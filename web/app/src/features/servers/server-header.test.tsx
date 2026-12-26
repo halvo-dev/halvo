@@ -5,7 +5,13 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { INCIDENT_CALM_MS } from "@/components/incident-callout";
-import { makeNode, makeServer, makeUser } from "@/mocks/fixtures";
+import {
+  makeLastCommand,
+  makeNode,
+  makeResourceServer,
+  makeServer,
+  makeUser,
+} from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
@@ -34,40 +40,165 @@ function serve(overrides: Parameters<typeof makeServer>[0] = {}) {
 
 describe("server header (TASK-0322)", () => {
   // Task: TASK-0322 AC-01
-  it("is the breadcrumb with the name as the one h1, then the tabs", async () => {
+  it("shows one server heading and shares its address with the list", async () => {
     signIn();
     serve();
     renderApp(`/servers/${SERVER_ID}`);
     const heading = await screen.findByRole("heading", { level: 1, name: "Lobby" });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
-    expect(crumbs).toContainElement(heading);
-    expect(heading.closest("li")).toHaveAttribute("aria-current", "page");
+    expect(within(crumbs).getByRole("link", { name: "Back to servers" })).toHaveAttribute(
+      "href",
+      "/servers",
+    );
+    const header = screen.getByRole("region", { name: "State and controls" });
+    expect(header).toContainElement(heading);
+    expect(header.querySelector("[data-slot=server-thumb]")).toBeInTheDocument();
     expect(document.title).toMatch(/^Lobby · /);
     // The tab bar is unchanged: every section is a link in one navigation.
     const tabs = screen.getByRole("navigation", { name: "Server sections" });
     expect(within(tabs).getByRole("link", { name: "Settings" })).toBeInTheDocument();
-    // The header block is gone: no image, no access badge, no address in the header.
     expect(screen.queryByText("Java 21")).toBeNull();
     expect(screen.queryByText("Owner")).toBeNull();
     expect(document.querySelector('[data-fact="primary-address"]')).toBeNull();
-    // The address and its alias are on the rail.
     const address = document.querySelector('[data-fact="game-address"]');
     expect(address).toHaveTextContent("203.0.113.5:25565");
-    expect(address).toHaveTextContent("(play.example.com)");
+    expect(address).toHaveTextContent("play.example.com");
+    expect(header).toContainElement(address as HTMLElement);
   });
 
   // Task: TASK-0322 AC-01
-  it("keeps the state and attention badges in the breadcrumb row outside the overview", async () => {
+  it("keeps the state and attention badges in the header outside the overview", async () => {
     signIn();
     serve({ suspended: true, config_pending_restart: true });
     renderApp(`/servers/${SERVER_ID}/settings`);
     const heading = await screen.findByRole("heading", { level: 1, name: "Lobby" });
     const badges = document.querySelector("[data-header-badges]");
     expect(badges).not.toBeNull();
-    expect(heading.closest("nav")?.parentElement).toContainElement(badges as HTMLElement);
+    expect(heading.closest("section")).toContainElement(badges as HTMLElement);
     expect(badges?.querySelector("[data-state]")).not.toBeNull();
     expect(badges).toHaveTextContent("Suspended");
+  });
+
+  it.each([
+    ["pending", "A restore is about to start"],
+    ["running", "A backup is being restored"],
+  ] as const)("names a %s restore once and says when power is back", async (state, phase) => {
+    signIn();
+    serve({ runtime_state: "offline", restore_state: state });
+    renderApp(`/servers/${SERVER_ID}`);
+    expect(await screen.findByText(phase)).toHaveAttribute("role", "status");
+    const main = screen.getByRole("main");
+    expect(main.textContent?.match(/is about to start|is being restored/g)).toHaveLength(1);
+    const reason = screen.getByText(
+      "Power actions are available again when the restore has finished.",
+    );
+    expect(reason).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Start" })).toHaveAccessibleDescription(
+      reason.textContent ?? "",
+    );
+  });
+
+  it("shows a running process and one recorded exit for code 143, without labeling it a crash", async () => {
+    signIn();
+    serve({
+      runtime_state: "running",
+      last_exit: { reason: "exited", exit_code: 143, occurred_at: "2026-12-25T18:54:00Z" },
+    });
+    renderApp(`/servers/${SERVER_ID}`);
+    await screen.findByRole("heading", { name: "Console" });
+    expect(document.querySelector("[data-header-badges] [data-state]")).toHaveTextContent(
+      "Running",
+    );
+    expect(document.querySelector("[data-console-header]")).not.toHaveTextContent(
+      /running|server state/i,
+    );
+    const exit = document.querySelectorAll("[data-last-exit]");
+    expect(exit).toHaveLength(1);
+    // One announced place for the process state.
+    const states = Array.from(document.querySelectorAll('[aria-live], [role="status"]')).filter(
+      (element) => element.textContent === "Running",
+    );
+    expect(states).toHaveLength(1);
+    expect(exit[0]).toHaveTextContent(/Last exit: The process exited.*Exit code 143/);
+    expect(exit[0]?.querySelector("time")).toHaveAttribute("datetime", "2026-12-25T18:54:00Z");
+    expect(document.querySelector("[data-last-crash]")).toBeNull();
+  });
+
+  // The daemon records `restarted` before it tries the start: only a running
+  // process that is younger than the crash proves it.
+  it.each([
+    ["offline", "2026-12-25T19:00:00Z", null, "Automatic restart scheduled", 1],
+    ["starting", "2026-12-25T19:00:00Z", null, "Automatic restart scheduled", 1],
+    ["running", "2026-12-25T18:54:00Z", null, "Automatic restart scheduled", 1],
+    ["running", null, null, "Automatic restart scheduled", 1],
+    ["running", "2026-12-25T19:00:00Z", null, "Restarted automatically", 2],
+    // A person's start before the crash explains nothing; one after it may be the start.
+    ["running", "2026-12-25T19:00:00Z", "2026-12-25T18:00:00Z", "Restarted automatically", 2],
+    ["running", "2026-12-25T19:00:00Z", "2026-12-25T18:59:58Z", "Started again", 2],
+  ] as const)(
+    "after a crash at 18:54: %s, started %s, last start command %s: %s",
+    async (runtime_state, started_at, commandAt, label, times) => {
+      signIn();
+      const applied = makeResourceServer().applied_resources;
+      if (applied == null) throw new Error("Missing applied resources fixture");
+      serve({
+        runtime_state,
+        last_command:
+          commandAt === null
+            ? null
+            : makeLastCommand({ action: "start", status: "succeeded", created_at: commandAt }),
+        last_crash: {
+          at: "2026-12-25T18:54:00Z",
+          exit_code: 143,
+          oom: false,
+          decision: "restarted",
+        },
+        last_exit: { reason: "exited", exit_code: 143, occurred_at: "2026-12-25T18:54:00Z" },
+        applied_resources: {
+          ...applied,
+          container: started_at === null ? null : { id: "c0ffee0123456789", started_at },
+        },
+      });
+      renderApp(`/servers/${SERVER_ID}`);
+      await screen.findByRole("heading", { name: "Console" });
+      // One line for both records of the same event.
+      expect(document.querySelectorAll("[data-exit-history]")).toHaveLength(1);
+      const row = document.querySelector<HTMLElement>("[data-exit-history]") as HTMLElement;
+      for (const text of [
+        "Automatic restart scheduled",
+        "Restarted automatically",
+        "Started again",
+      ]) {
+        if (text === label) expect(row).toHaveTextContent(text);
+        else expect(row).not.toHaveTextContent(text);
+      }
+      expect(row).toHaveTextContent(/Last crash.*Exit code 143/);
+      expect(row.querySelectorAll("time")).toHaveLength(times);
+      expect(row.querySelector('time[datetime="2026-12-25T18:54:00Z"]')).not.toBeNull();
+      expect(within(row).getByRole("link", { name: "Crash history" })).toHaveAttribute(
+        "href",
+        `/servers/${SERVER_ID}/activity?event=server%3Acrashed`,
+      );
+    },
+  );
+
+  it("keeps the crash history away from viewers without the activity permission", async () => {
+    signIn(makeUser({ root_admin: false }));
+    serve({
+      access: "subuser",
+      effective_permissions: ["server.details.read", "server.console.read"],
+      last_crash: {
+        at: "2026-12-25T18:54:00Z",
+        exit_code: 1,
+        oom: false,
+        decision: "crash_locked",
+      },
+    });
+    renderApp(`/servers/${SERVER_ID}`);
+    await screen.findByRole("heading", { name: "Console" });
+    expect(document.querySelector("[data-exit-history]")).toHaveTextContent("Last crash");
+    expect(screen.queryByRole("link", { name: "Crash history" })).toBeNull();
   });
 });
 

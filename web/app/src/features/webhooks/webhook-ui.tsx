@@ -1,10 +1,12 @@
 // Labels and badges shared by the webhook pages. Every value from the panel
 // (names, endpoints, payloads) is rendered as a React text node (T-B07).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { ChevronRightIcon, CircleCheckIcon, CircleOffIcon } from "lucide-react";
+import { CircleCheckIcon, CircleOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Facts } from "@/components/facts";
-import { Pill, type Tone } from "@/features/resources/resource-ui";
+import { Badge } from "@/components/ui/badge";
+import { Disclosure } from "@/features/admin/admin-ui";
+import { Pill, type Tone, toneToBadge } from "@/features/resources/resource-ui";
 import type {
   EndpointProblem,
   HeaderProblem,
@@ -38,9 +40,9 @@ export function useDeactivatedReasonText(): (
   };
 }
 
-export function WebhookBadges({ webhook }: { webhook: Webhook }) {
+/** The state beside a webhook's name; its format is a fact below ({@link WebhookFormat}). */
+export function WebhookStateBadge({ webhook }: { webhook: Webhook }) {
   const { t } = useLingui();
-  const typeLabel = useWebhookTypeLabel();
   return (
     <span className="flex flex-wrap items-center gap-2">
       {webhook.active ? (
@@ -60,8 +62,6 @@ export function WebhookBadges({ webhook }: { webhook: Webhook }) {
           {t`Off`}
         </Pill>
       )}
-      <Pill>{typeLabel(webhook.type)}</Pill>
-      {webhook.payload_template !== null && <Pill>{t`Custom template`}</Pill>}
     </span>
   );
 }
@@ -84,9 +84,10 @@ export function DeliveryStatePill({ state }: { state: WebhookDelivery["state"] }
     canceled: t`Canceled`,
   };
   return (
-    <Pill tone={deliveryTone[state] ?? "neutral"} data-delivery-state={state}>
+    // A state leads with its map symbol, as in the list of webhooks (DESIGN.md).
+    <Badge dot tone={toneToBadge[deliveryTone[state] ?? "neutral"]} data-delivery-state={state}>
       {labels[state] ?? state}
-    </Pill>
+    </Badge>
   );
 }
 
@@ -175,17 +176,46 @@ export function TechnicalDetails({
   className?: string;
 }) {
   return (
-    <details className={cn("group rounded-md text-sm", className)} data-slot="technical-details">
-      <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-        />
-        <Trans>Technical details</Trans>
-      </summary>
+    <Disclosure
+      className={className}
+      data-slot="technical-details"
+      label={<Trans>Technical details</Trans>}
+    >
       <div className="pt-2 pl-5.5">
         <Facts>{children}</Facts>
       </div>
-    </details>
+    </Disclosure>
+  );
+}
+
+/** The format of the messages, and whether an own template replaces the standard one. */
+export function WebhookFormat({ webhook }: { webhook: Webhook }) {
+  const { t } = useLingui();
+  const typeLabel = useWebhookTypeLabel();
+  return (
+    <>
+      <span className="block">{typeLabel(webhook.type)}</span>
+      {webhook.payload_template !== null && (
+        <span className="block text-xs font-normal text-muted-foreground">{t`Custom template`}</span>
+      )}
+    </>
+  );
+}
+
+/** A label above its value, for a grid of facts. */
+export function SummaryFact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 font-medium break-words">{children}</dd>
+    </div>
   );
 }

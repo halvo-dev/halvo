@@ -323,18 +323,19 @@ export function AdminGroup({
       tabIndex={-1}
       aria-labelledby={headingId}
       className={cn(
-        "flex min-w-0 scroll-mt-6 flex-col gap-6",
+        "flex min-w-0 scroll-mt-6 flex-col gap-5",
         !first && "border-t pt-6",
         regionFocusClass,
       )}
       data-admin-group=""
     >
+      {/* On phones the text has its own row under the tag; the switch follows it. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 id={headingId} className="sr-only">
           {t`Admin sections`}
         </h2>
         <AdminTag />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground max-sm:basis-full">
           {view.enabled ? (
             <Trans>Only admins see the sections below.</Trans>
           ) : (
@@ -342,7 +343,10 @@ export function AdminGroup({
           )}
         </p>
         {view.canToggle && (
-          <label htmlFor={switchId} className="flex items-center gap-2 text-sm font-medium">
+          <label
+            htmlFor={switchId}
+            className="flex min-h-8 items-center gap-2 text-sm font-medium pointer-coarse:min-h-11"
+          >
             <SettingsSwitch
               id={switchId}
               checked={view.enabled}
@@ -400,7 +404,7 @@ export function AdminInstallSection({
   return (
     <AdminServerSection id="server-install" report={report}>
       <PreviewSection title={t`Install`}>
-        <FactGrid>
+        <FactGrid className="max-sm:grid-cols-2">
           <FactCell label={t`State`}>{stateLabel(install.state)}</FactCell>
           <FactCell label={t`Exit code`}>{install.exit_code ?? "–"}</FactCell>
           <FactCell label={t`Started`}>{at(install.started_at)}</FactCell>
@@ -477,11 +481,12 @@ function InstallLogTail({ value }: { value: string }) {
         id={id}
         readOnly
         value={value}
-        rows={8}
+        // As tall as the log, between three and eight lines.
+        rows={Math.min(8, Math.max(3, value.split("\n").length))}
         spellCheck={false}
         wrap="off"
         translate="no"
-        className="w-full min-w-0 resize-y rounded-[10px] border border-border-strong bg-[#070b0e] p-3 font-mono text-xs leading-relaxed text-[#d8e2e7] outline-none selection:bg-[#d8e2e7] selection:text-[#070b0e] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="w-full min-w-0 resize-y rounded-lg border border-border-strong bg-[#070b0e] p-3 font-mono text-xs leading-relaxed text-[#d8e2e7] outline-none selection:bg-[#d8e2e7] selection:text-[#070b0e] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
       />
     </div>
   );

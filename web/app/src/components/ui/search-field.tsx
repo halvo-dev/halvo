@@ -3,8 +3,9 @@
 // Enter or the button applies the text (the caller puts it into the URL); typing
 // alone sends nothing, so a screen reader hears one result line per search
 // (the list's `role="status"` count) instead of one per keystroke. Escape in
-// the field clears the draft (native `type="search"`). Chips and selects next
-// to it apply at once.
+// the field clears the draft and, if a text was applied, the search with it: an
+// empty field over a filtered list would not say why rows are missing. Chips
+// and selects next to it apply at once.
 import { useLingui } from "@lingui/react/macro";
 import { SearchIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
@@ -82,7 +83,7 @@ export function SearchField({
     >
       <Label htmlFor={`${id}-input`}>{label}</Label>
       <div className="flex min-w-0 flex-wrap gap-2">
-        <div className="relative min-w-0 flex-1 basis-56">
+        <div className="relative min-w-0 flex-1 basis-48">
           <SearchIcon
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -92,18 +93,29 @@ export function SearchField({
             type="search"
             value={draft}
             onChange={(event) => setDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || busy) return;
+              setDraft("");
+              if (value !== "") onSearch("");
+            }}
             autoComplete="off"
             spellCheck={false}
-            className={cn("h-10 pl-9", mono === true && "font-mono")}
+            className={cn("h-10 pl-9 pointer-coarse:h-11", mono === true && "font-mono")}
             {...(placeholder !== undefined ? { placeholder } : {})}
             {...(maxLength !== undefined ? { maxLength } : {})}
             aria-invalid={error !== undefined}
             aria-describedby={describedBy}
           />
         </div>
-        <Button type="submit" variant="outline" aria-disabled={busy}>
+        <Button
+          type="submit"
+          variant="outline"
+          aria-disabled={busy}
+          className="max-[23.5rem]:px-3"
+        >
           <SearchIcon aria-hidden="true" />
-          {busy ? t`Searching…` : t`Search`}
+          {/* On the narrowest phones the icon alone, so field and button share a line. */}
+          <span className="max-[23.5rem]:sr-only">{busy ? t`Searching…` : t`Search`}</span>
         </Button>
         {actions}
       </div>

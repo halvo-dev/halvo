@@ -12,6 +12,7 @@ import { AuthCardPage } from "@/features/auth/auth-card-page";
 import { isExpiredStep, stepFailureText } from "@/features/auth/auth-state";
 import {
   CodeForm,
+  type FormFooter,
   PendingExpiry,
   RecoveryCodesPanel,
   StepButton,
@@ -20,7 +21,10 @@ import {
 import { useContinueSignIn } from "@/features/auth/login-page";
 import { CancelSignIn, StepEnded, StepGate } from "@/features/auth/mfa-page";
 import { createPasskey, passkeysSupported } from "@/features/auth/webauthn";
+import { useFocusTarget } from "@/lib/action-focus";
 import { api, type RecoveryCodes, type TotpSetup, unwrap } from "@/lib/api";
+import { headingFocusClass, useDeferredHeadingFocus, useFocusReturn } from "@/lib/focus";
+import { cn } from "@/lib/utils";
 
 type Method = "totp" | "passkey" | "email";
 
@@ -35,7 +39,7 @@ export function FirstFactorSetupPage({ next }: { next: string | undefined }) {
   if (ended) return <StepEnded title={title} />;
   if (codes !== undefined) {
     return (
-      <AuthCardPage title={t`Second factor set up`}>
+      <AuthCardPage title={t`Second factor set up`} crop="fox">
         <RecoveryCodesPanel
           codes={codes}
           doneLabel={t`I have stored the codes, continue`}
@@ -54,6 +58,7 @@ export function FirstFactorSetupPage({ next }: { next: string | undefined }) {
       next={next}
       render={(state) => (
         <AuthCardPage
+          crop="fox"
           title={title}
           description={
             <Trans>
@@ -86,6 +91,10 @@ function SetupChoice({
   const [method, setMethod] = useState<Method | undefined>(undefined);
   const [totp, setTotp] = useState<TotpSetup | undefined>(undefined);
   const [emailSent, setEmailSent] = useState(false);
+  // WCAG 2.4.3: back from a method, the focus goes to the first choice.
+  const choicesRef = useRef<HTMLUListElement>(null);
+  const firstChoice = useFocusTarget(() => choicesRef.current?.querySelector("button") ?? null);
+  const returnFocus = useFocusReturn();
 
   /** Runs one setup request; an ended pending session switches to the outcome. */
   async function guard<T>(request: () => Promise<T>): Promise<T | undefined> {
@@ -114,6 +123,7 @@ function SetupChoice({
         setMethod(undefined);
         setTotp(undefined);
         setEmailSent(false);
+        returnFocus(firstChoice);
       }}
     >
       <Trans>Choose another method</Trans>
@@ -126,7 +136,7 @@ function SetupChoice({
         // P-12 (TASK-0298): one primary choice, the recommended method (a
         // passkey where the browser supports it, else the authenticator app);
         // the others are outline plates below it.
-        <ul aria-label={t`Second factors`} className="flex flex-col gap-3">
+        <ul ref={choicesRef} aria-label={t`Second factors`} className="flex flex-col gap-3">
           {passkeys && (
             <li className="flex flex-col items-start gap-1.5">
               <Button
@@ -172,19 +182,21 @@ function SetupChoice({
         </ul>
       )}
       {method === "totp" && totp !== undefined && (
-        <TotpEnrollment
-          setup={totp}
-          onConfirm={(code) =>
-            complete(() =>
-              unwrap(api.POST("/api/client/auth/setup/totp/confirm", { body: { code } })),
-            )
-          }
-        >
-          {back}
-        </TotpEnrollment>
+        <SetupStep title={t`Authenticator app`}>
+          <TotpEnrollment
+            setup={totp}
+            onConfirm={(code) =>
+              complete(() =>
+                unwrap(api.POST("/api/client/auth/setup/totp/confirm", { body: { code } })),
+              )
+            }
+          >
+            {back}
+          </TotpEnrollment>
+        </SetupStep>
       )}
       {method === "passkey" && (
-        <div className="flex min-w-0 flex-col gap-3">
+        <SetupStep title={t`Passkey`}>
           <PasskeyNameForm
             submitLabel={t`Create passkey`}
             onSubmit={(name) =>
@@ -200,10 +212,10 @@ function SetupChoice({
             }
           />
           <div>{back}</div>
-        </div>
+        </SetupStep>
       )}
       {method === "email" && (
-        <div className="flex min-w-0 flex-col gap-4">
+        <SetupStep title={t`Codes by email`}>
           <p className="text-sm break-words">
             <Trans>
               At every sign-in you will receive a code at your email address. This needs a confirmed
@@ -237,11 +249,35 @@ function SetupChoice({
             />
           )}
           <div>{back}</div>
-        </div>
+        </SetupStep>
       )}
       <PendingExpiry expiresAt={pendingExpiresAt} />
       <CancelSignIn />
     </div>
+  );
+}
+
+/**
+ * One method's setup, which replaces the list of methods. Its heading takes the
+ * focus: the pressed button is gone, and screen readers announce the new step.
+ */
+function SetupStep({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  const panelRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useDeferredHeadingFocus(headingRef, panelRef);
+  return (
+    <section ref={panelRef} aria-labelledby={id} className="flex min-w-0 flex-col gap-4">
+      <h2
+        id={id}
+        ref={headingRef}
+        tabIndex={-1}
+        className={cn("text-section break-words", headingFocusClass)}
+      >
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -253,11 +289,14 @@ export function PasskeyNameForm({
   submitLabel,
   onSubmit,
   defaultName,
+  footer,
   children,
 }: {
   submitLabel: string;
   onSubmit: (name: string) => Promise<void>;
   defaultName?: string;
+  /** Places the submit button in the footer of a dialog; `children` is not used then. */
+  footer?: FormFooter | undefined;
   children?: ReactNode;
 }) {
   const { t, i18n } = useLingui();
@@ -286,6 +325,12 @@ export function PasskeyNameForm({
     }
   }
 
+  const submit = (
+    <Button type="submit" aria-disabled={pending} aria-busy={pending}>
+      <FingerprintIcon aria-hidden="true" />
+      {pending ? t`Waiting for your passkey…` : submitLabel}
+    </Button>
+  );
   return (
     <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
@@ -310,13 +355,14 @@ export function PasskeyNameForm({
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending} aria-busy={pending}>
-          <FingerprintIcon aria-hidden="true" />
-          {pending ? t`Waiting for your passkey…` : submitLabel}
-        </Button>
-        {children}
-      </div>
+      {footer !== undefined ? (
+        footer(submit)
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {submit}
+          {children}
+        </div>
+      )}
     </form>
   );
 }

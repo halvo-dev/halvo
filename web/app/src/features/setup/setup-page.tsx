@@ -10,6 +10,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ChevronDownIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleIcon,
@@ -17,8 +18,8 @@ import {
   ShieldAlertIcon,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { ContourBackdrop } from "@/components/illustrations/contour-backdrop";
 import { Illustration } from "@/components/illustrations/illustration";
+import { PanoramaScene } from "@/components/illustrations/panorama";
 import { ReliefVignette } from "@/components/illustrations/relief-vignette";
 import { BrandLockup } from "@/components/layout/brand-mark";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -26,7 +27,6 @@ import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -76,28 +76,50 @@ import { cn } from "@/lib/utils";
 // the code view reused the loading grid (TASK-0298).
 const SKELETON_STEPS = ["w-28", "w-20", "w-32", "w-24", "w-26", "w-36", "w-30"] as const;
 
+/**
+ * The wizard's page: the calm panorama and one wide card with the brand, the
+ * theme menu, the title and the step. Long steps scroll with the page; the
+ * picture stays where it is.
+ */
 function SetupFrame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col">
-      <ContourBackdrop seed="setup" />
-      <header className="flex min-h-14 items-center justify-between gap-2 border-b bg-background/92 pr-4 pl-3.5">
-        <p className="flex">
-          <BrandLockup />
-        </p>
-        <ThemeToggle />
-      </header>
-      <main id="main" className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-6 p-4 md:p-8">
-        <title>{`${title} · ${BRAND_NAME}`}</title>
-        <h1 tabIndex={-1} className={cn("text-title break-words", headingFocusClass)}>
-          {title}
-        </h1>
-        {children}
-      </main>
+    <div className="flex min-h-svh flex-col items-center px-[4.5vw] pt-[16svh] pb-8 min-[581px]:py-[clamp(1rem,7svh,5rem)]">
+      <PanoramaScene crop="calm" />
+      <div data-slot="setup-card" className="panorama-card w-full max-w-4xl">
+        <header className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0">
+            <BrandLockup size="lg" />
+          </p>
+          <ThemeToggle />
+        </header>
+        <main
+          id="main"
+          className="mt-5 flex min-w-0 flex-col gap-6 min-[581px]:mt-7 [&_[data-slot=input]]:h-11"
+        >
+          <title>{`${title} · ${BRAND_NAME}`}</title>
+          <h1
+            tabIndex={-1}
+            className={cn(
+              "text-[1.6875rem] leading-tight font-bold tracking-[-0.04em] break-words",
+              headingFocusClass,
+            )}
+          >
+            {title}
+          </h1>
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
 
-function SimpleCard({
+/** Steps on the left, the current one on the right behind a hairline; one column on phones. */
+const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-7";
+const setupStepClass =
+  "flex min-w-0 flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-7";
+
+/** One titled part of the setup card; no box of its own, the card is the box. */
+function SetupPart({
   title,
   description,
   children,
@@ -107,19 +129,15 @@ function SimpleCard({
   children?: ReactNode;
 }) {
   return (
-    <Card className="max-w-xl min-w-0">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="text-section break-words">{title}</h2>
-        </CardTitle>
+    <div className="flex max-w-xl min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="text-section break-words">{title}</h2>
         {description !== undefined && (
-          <CardDescription className="break-words">{description}</CardDescription>
+          <div className="text-sm break-words text-muted-foreground">{description}</div>
         )}
-      </CardHeader>
-      {children !== undefined && (
-        <CardContent className="flex flex-col gap-4">{children}</CardContent>
-      )}
-    </Card>
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -191,7 +209,8 @@ export function SetupPage() {
 
   const notices = (
     <>
-      <div aria-live="polite">
+      {/* Always there for screen readers; empty, it takes no gap. */}
+      <div aria-live="polite" className="empty:-mb-6">
         {staleNotice !== undefined && (
           <Alert data-notice="setup-stale">
             <ShieldAlertIcon aria-hidden="true" />
@@ -247,10 +266,7 @@ export function SetupPage() {
     return (
       <SetupFrame title={t`Set up Halvo`}>
         {notices}
-        <div
-          aria-busy="true"
-          className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]"
-        >
+        <div aria-busy="true" className={setupGridClass}>
           <p role="status" className="sr-only">
             {t`Loading the setup…`}
           </p>
@@ -262,7 +278,7 @@ export function SetupPage() {
               </div>
             ))}
           </div>
-          <div className="flex flex-col gap-4 rounded-xl border bg-panel p-5">
+          <div className={setupStepClass}>
             <Skeleton className="h-5 w-1/3" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-10 w-full" />
@@ -287,19 +303,12 @@ export function SetupPage() {
         <NotInitialized onRetry={() => void state.refetch()} />
       ) : !data.session ? (
         // P-12 (TASK-0298): the first screen an operator sees shows the whole
-        // way (the steps greyed, the code as the current one) and the hero.
-        <div key="code" className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+        // way (the steps greyed, the code as the current one).
+        <div key="code" className={setupGridClass}>
           <div className="hidden min-w-0 md:block">
             <StepList state={codeOverview(data)} codeCurrent />
           </div>
-          <div className="flex min-w-0 flex-col gap-4">
-            <Illustration
-              name="hero-signin"
-              fallback={<ReliefVignette kind="summit" className="w-24 sm:w-28" />}
-              // A banner strip, not a 2:1 hero: the code form is the task and
-              // stays on the first screen at 1280×800 (density rule 1).
-              className="aspect-[4/1] w-full max-w-xl overflow-hidden rounded-xl border object-cover object-[50%_40%]"
-            />
+          <div className={cn(setupStepClass, "max-md:border-t-0 max-md:pt-0")}>
             <CodeStepCount total={codeOverview(data).steps.length + 2} />
             <CodeForm
               focusOnMount={cameFrom === "wizard"}
@@ -318,14 +327,14 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
   const { t } = useLingui();
   if (isApiError(error, "setup_completed")) {
     return (
-      <SimpleCard
+      <SetupPart
         title={t`The setup is complete`}
         description={<Trans>Sign in with the admin account to manage this panel.</Trans>}
       >
         {/* P-12 (TASK-0298): the summit of the finish step, not a bare card. */}
         <Illustration
           name="wizard-done"
-          fallback={<ReliefVignette kind="summit" className="w-24 sm:w-28" />}
+          fallback={<ReliefVignette kind="summit" />}
           className="w-full max-w-xs"
         />
         <Link
@@ -335,22 +344,22 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
         >
           <Trans>Sign in</Trans>
         </Link>
-      </SimpleCard>
+      </SetupPart>
     );
   }
   if (isApiError(error, "forbidden")) {
     return (
-      <SimpleCard
+      <SetupPart
         title={t`Open the setup over HTTPS`}
         description={
           <Trans>
-            The setup only works over an encrypted connection. Open the address that sudo halvo
-            setup code printed; it starts with https://.
+            The setup only works over an encrypted connection. Open the address that{" "}
+            <Command>sudo halvo setup code</Command> printed; it starts with https://.
           </Trans>
         }
       >
         <span data-setup="https-required" />
-      </SimpleCard>
+      </SetupPart>
     );
   }
   return (
@@ -366,7 +375,7 @@ function SetupError({ error, onRetry }: { error: unknown; onRetry: () => void })
 function NotInitialized({ onRetry }: { onRetry: () => void }) {
   const { t } = useLingui();
   return (
-    <SimpleCard
+    <SetupPart
       title={t`Create a setup code first`}
       description={
         <Trans>
@@ -377,7 +386,7 @@ function NotInitialized({ onRetry }: { onRetry: () => void }) {
     >
       <pre
         translate="no"
-        className="rounded-md border bg-subtle px-3 py-2 font-mono text-sm break-all whitespace-pre-wrap"
+        className="rounded-md border bg-subtle px-3 py-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
         data-setup="not-initialized"
       >
         sudo halvo setup code
@@ -385,7 +394,7 @@ function NotInitialized({ onRetry }: { onRetry: () => void }) {
       <Button variant="outline" className="self-start" onClick={onRetry}>
         <Trans>Check again</Trans>
       </Button>
-    </SimpleCard>
+    </SetupPart>
   );
 }
 
@@ -461,8 +470,8 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
         title={<Trans>Did your browser warn about the certificate?</Trans>}
         description={
           <Trans>
-            Continue only if the fingerprint your browser shows matches the one sudo halvo setup
-            code printed in the terminal.
+            Continue only if the fingerprint your browser shows matches the one{" "}
+            <Command>sudo halvo setup code</Command> printed in the terminal.
           </Trans>
         }
         detailsLabel={<Trans>Why</Trans>}
@@ -470,18 +479,19 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
           <p>
             <Trans>
               Without a domain, Halvo starts with a self-signed certificate, so the browser warns
-              once. Continue only if the certificate fingerprint your browser shows matches the one
-              sudo halvo setup code printed in the terminal. Otherwise someone may be in between: do
-              not enter the code.
+              once. Continue only if the certificate fingerprint your browser shows matches the one{" "}
+              <Command>sudo halvo setup code</Command> printed in the terminal. Otherwise someone
+              may be in between: do not enter the code.
             </Trans>
           </p>
         }
       />
-      <SimpleCard
+      <SetupPart
         title={t`Enter the setup code`}
         description={
           <Trans>
-            sudo halvo setup code shows it in the server's terminal. It is valid for 24 hours.
+            <Command>sudo halvo setup code</Command> shows it in the server's terminal. It is valid
+            for 24 hours.
           </Trans>
         }
       >
@@ -518,7 +528,7 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
             {pending ? t`Checking…` : t`Start the setup`}
           </Button>
         </form>
-      </SimpleCard>
+      </SetupPart>
     </div>
   );
 }
@@ -572,6 +582,15 @@ function StepStateIcon({ state, current }: { state: SetupStepState["state"]; cur
   );
 }
 
+/** A command inside a sentence, on one line where the line has room. */
+function Command({ children }: { children: string }) {
+  return (
+    <code translate="no" className="font-mono text-[0.92em] text-foreground">
+      {children}
+    </code>
+  );
+}
+
 const stepClass =
   "relative flex min-h-9 items-center gap-2.5 rounded-md px-2 py-1.5 text-sm before:absolute before:top-[calc(50%+0.625rem)] before:bottom-[calc(-50%+0.625rem)] before:left-[0.9375rem] before:w-px before:bg-border";
 
@@ -593,12 +612,64 @@ function StepList({
           ? t`skipped`
           : t`open`;
   const finished = !codeCurrent && state.current_step === null;
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const currentIndex = codeCurrent
+    ? 0
+    : finished
+      ? state.steps.length + 1
+      : state.steps.findIndex((step) => step.step === state.current_step) + 1;
   return (
     <nav aria-label={t`Setup steps`} className="min-w-0">
+      {/* On a phone the step itself comes first: a bar with one part per step
+          stands for the list, which opens on request. */}
+      <div className="flex min-w-0 items-center justify-between gap-4 md:hidden">
+        <span
+          aria-hidden="true"
+          className="flex min-w-0 flex-1 gap-1 forced-color-adjust-none"
+          data-setup-progress=""
+        >
+          {["done", ...state.steps.map((step) => step.state), "pending"].map((value, index) => (
+            <span
+              key={index === 0 ? "code" : (state.steps[index - 1]?.step ?? "finish")}
+              className={cn(
+                "h-1.5 flex-1 rounded-full",
+                index === currentIndex
+                  ? "bg-primary"
+                  : value === "done"
+                    ? "bg-success"
+                    : value === "skipped"
+                      ? "bg-muted-foreground"
+                      : "bg-track",
+              )}
+            />
+          ))}
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={listId}
+          className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-sm text-sm font-medium hover:text-primary pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+          onClick={() => setOpen((value) => !value)}
+        >
+          <Trans>All steps</Trans>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(
+              "size-4 transition-transform motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+          />
+        </button>
+      </div>
       {/* A vertical stepper: a hairline joins the step markers, the current
           step is a raised plate with a hairline, like the current page in the
           sidebar (direction C; reference: Stripe onboarding). */}
-      <ol className="flex min-w-0 flex-col" data-setup-steps>
+      <ol
+        id={listId}
+        className={cn("flex min-w-0 flex-col max-md:mt-3", !open && "max-md:hidden")}
+        data-setup-steps
+      >
         <li
           className={cn(
             stepClass,
@@ -634,8 +705,8 @@ function StepList({
                 {i18n._(STEP_LABELS[step.step])}
                 <span className="sr-only">{`: ${stateText(step, current)}`}</span>
                 {step.state === "skipped" && (
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    {` · ${t`skipped`}`}
+                  <span aria-hidden="true" className="block text-xs text-muted-foreground">
+                    {t`skipped`}
                   </span>
                 )}
               </span>
@@ -719,71 +790,68 @@ function Wizard({
   if (handover !== undefined) {
     const origin = handover.origin;
     return (
-      <SimpleCard
+      <SetupPart
         title={t`Moving to your domain`}
         description={<Trans>The setup continues at {origin}. This takes a moment.</Trans>}
       >
         <p role="status" className="text-sm" data-setup="handover">
           {t`Continuing at ${origin}…`}
         </p>
-      </SimpleCard>
+      </SetupPart>
     );
   }
 
   return (
-    <div className="grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-4">
+    <div className={setupGridClass}>
+      <div className="flex min-w-0 flex-col gap-4 max-md:contents">
         <StepList state={state} />
         {expires !== undefined && (
-          <p className="text-xs break-words text-muted-foreground">
+          <p className="text-xs break-words text-muted-foreground max-md:order-last">
             <Trans>This setup session ends at {expires}.</Trans>
           </p>
         )}
       </div>
-      <section aria-labelledby="setup-step-title" className="flex min-w-0 flex-col gap-4">
-        <Card className="min-w-0">
-          <CardHeader>
-            <p className="text-xs font-medium text-muted-foreground tabular-nums">
-              <Trans>
-                Step {stepNumber} of {stepTotal}
-              </Trans>
-            </p>
-            <CardTitle>
-              <h2
-                id="setup-step-title"
-                ref={headingRef}
-                tabIndex={-1}
-                className={cn("text-section break-words", headingFocusClass)}
-                data-current-step={current ?? "finish"}
-              >
-                {title}
-              </h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex min-w-0 flex-col gap-4">
-            {props === undefined ? (
-              <FinishStep state={state} />
-            ) : current === "language" ? (
-              <LanguageStep {...props} />
-            ) : current === "instance" ? (
-              <InstanceStep {...props} onHandover={setHandover} />
-            ) : current === "admin" ? (
-              <AdminStep {...props} />
-            ) : current === "mail" ? (
-              <MailStep {...props} />
-            ) : current === "recovery" ? (
-              <RecoveryStep {...props} />
-            ) : current === "master_key" ? (
-              <MasterKeyStep {...props} />
-            ) : current === "backup_target" ? (
-              <BackupTargetStep {...props} />
-            ) : current === "node" ? (
-              <NodeStep {...props} />
-            ) : (
-              <EggsStep {...props} />
-            )}
-          </CardContent>
-        </Card>
+      <section
+        aria-labelledby="setup-step-title"
+        className={cn(setupStepClass, "max-md:border-t-0 max-md:pt-0")}
+      >
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-xs font-medium text-muted-foreground tabular-nums">
+            <Trans>
+              Step {stepNumber} of {stepTotal}
+            </Trans>
+          </p>
+          <h2
+            id="setup-step-title"
+            ref={headingRef}
+            tabIndex={-1}
+            className={cn("text-section break-words", headingFocusClass)}
+            data-current-step={current ?? "finish"}
+          >
+            {title}
+          </h2>
+        </div>
+        {props === undefined ? (
+          <FinishStep state={state} />
+        ) : current === "language" ? (
+          <LanguageStep {...props} />
+        ) : current === "instance" ? (
+          <InstanceStep {...props} onHandover={setHandover} />
+        ) : current === "admin" ? (
+          <AdminStep {...props} />
+        ) : current === "mail" ? (
+          <MailStep {...props} />
+        ) : current === "recovery" ? (
+          <RecoveryStep {...props} />
+        ) : current === "master_key" ? (
+          <MasterKeyStep {...props} />
+        ) : current === "backup_target" ? (
+          <BackupTargetStep {...props} />
+        ) : current === "node" ? (
+          <NodeStep {...props} />
+        ) : (
+          <EggsStep {...props} />
+        )}
         {(current === "recovery" || current === "master_key" || current === "node") && (
           <TerminalOnlyNotice />
         )}
@@ -827,7 +895,7 @@ function FinishStep({ state }: { state: SetupState }) {
     <div className="flex min-w-0 flex-col gap-4" data-setup="finish">
       <Illustration
         name="wizard-done"
-        fallback={<ReliefVignette kind="summit" className="w-24 sm:w-28" />}
+        fallback={<ReliefVignette kind="summit" />}
         className="w-full max-w-xs"
       />
       <p className="text-sm">

@@ -6,8 +6,9 @@
 // every start (D16, D33): the editor says so instead of promising a mount.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { SaveRow } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,16 +29,19 @@ import {
   MOUNT_LIMITS,
   type Mount,
   type MountDraft,
+  mountUpdate,
   narrowsAssignments,
   type PathProblem,
   pathBytes,
 } from "@/features/mounts/mount-model";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { useAllPages } from "@/features/servers/server-queries";
+import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError } from "@/lib/api";
 import { failureText, pointerErrors } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
 const POINTERS: Record<DraftField, string> = {
   name: "/name",
@@ -103,8 +107,10 @@ function PathHint({ path, children }: { path: string; children: ReactNode }) {
   return (
     <span className="flex flex-col gap-1">
       <span>{children}</span>
-      <span className="tabular-nums" data-bytes={bytes.total}>
-        {t`Longest part: ${n(bytes.longestSegment)} of ${n(MOUNT_LIMITS.segmentBytes)} bytes · whole path: ${n(bytes.total)} of ${n(MOUNT_LIMITS.pathBytes)} bytes (letters outside ASCII count as 2 to 4 bytes).`}
+      <span className="text-xs tabular-nums" data-bytes={bytes.total}>
+        {t`Longest part: ${n(bytes.longestSegment)} of ${n(MOUNT_LIMITS.segmentBytes)} bytes · whole path: ${n(bytes.total)} of ${n(MOUNT_LIMITS.pathBytes)} bytes`}
+        {/* Only a path with such letters needs the explanation. */}
+        {bytes.total !== path.length && <> {t`(letters outside ASCII count as 2 to 4 bytes)`}</>}
       </span>
     </span>
   );
@@ -149,7 +155,7 @@ function ChoiceList({
       aria-describedby={`${id}-hint`}
       className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <legend className="mb-1 text-sm font-medium">{legend}</legend>
+      <legend className="mb-2 text-sm leading-none font-medium">{legend}</legend>
       <p id={`${id}-hint`} className="text-sm break-words text-muted-foreground">
         {hint}
       </p>
@@ -217,6 +223,7 @@ export function MountEditor({
   saved,
   submitLabel,
   pendingLabel,
+  status,
   onSubmit,
   onCancel,
 }: {
@@ -225,6 +232,8 @@ export function MountEditor({
   saved?: Mount;
   submitLabel: string;
   pendingLabel: string;
+  /** What became of the last save, beside the button that sent it. */
+  status?: string;
   onSubmit: (draft: MountDraft) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -235,6 +244,12 @@ export function MountEditor({
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const dirty =
+    saved !== undefined
+      ? mountUpdate(saved, draft) !== undefined
+      : JSON.stringify(draft) !== JSON.stringify(initial);
+  useSaveRowInView(dirty);
+  useUnsavedChangesGuard(dirty && !pending);
   const user = useCurrentUser();
   const nodes = useAllNodes();
   const eggsAllowed = canPerform(user, "admin.eggs.read");
@@ -315,7 +330,7 @@ export function MountEditor({
   return (
     <FieldErrorsContext.Provider value={{ formId, errors }}>
       <form
-        className="card-row grid min-w-0 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:gap-6"
+        className="card-row grid min-w-0 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
         onSubmit={(event) => void submit(event)}
         noValidate
       >
@@ -363,61 +378,67 @@ export function MountEditor({
             onChange={(value) => set("targetPath", value)}
             mono
           />
-          <CheckboxField
-            pointer="/read_only"
-            label={t`Read-only`}
-            hint={t`A writable mount needs its own filesystem on the node, separate from the server data and backups; the node skips it otherwise.`}
-            checked={draft.readOnly}
-            onChange={(value) => set("readOnly", value)}
-          />
-          <CheckboxField
-            pointer="/user_mountable"
-            label={t`Users may switch it on`}
-            hint={t`Owners and subusers with the mount permission can enable it on servers it fits.`}
-            checked={draft.userMountable}
-            onChange={(value) => set("userMountable", value)}
-          />
         </SectionCard>
-        <SectionCard
-          title={t`Restrictions`}
-          description={<Trans>Leave a list empty to allow the mount everywhere.</Trans>}
-        >
-          <ChoiceList
-            id={`${formId}-nodes`}
-            legend={t`Nodes`}
-            hint={
-              draft.nodeIds.length === 0
-                ? t`Allowed on every node.`
-                : t`Allowed only on the chosen nodes.`
-            }
-            options={nodeOptions}
-            selected={draft.nodeIds}
-            onChange={(value) => set("nodeIds", value)}
-            loading={nodes.loading}
-            failed={nodes.failed}
-            retry={nodes.retry}
-            forbidden={
-              nodes.allowed ? undefined : t`Choosing nodes needs the permission to see nodes.`
-            }
-          />
-          <ChoiceList
-            id={`${formId}-eggs`}
-            legend={t`Eggs`}
-            hint={
-              draft.eggIds.length === 0
-                ? t`Allowed for every egg.`
-                : t`Allowed only for servers of the chosen eggs.`
-            }
-            options={eggOptions}
-            selected={draft.eggIds}
-            onChange={(value) => set("eggIds", value)}
-            loading={eggsAllowed && !eggs.isError && (eggs.isPending || eggs.hasNextPage)}
-            failed={eggs.isError}
-            retry={() => void eggs.refetch()}
-            forbidden={eggsAllowed ? undefined : t`Choosing eggs needs the permission to see eggs.`}
-            missingLabel={t`Deleted egg: the mount fits no server until you remove it.`}
-          />
-        </SectionCard>
+        <div className="flex min-w-0 flex-col gap-5">
+          <SectionCard title={t`Access`}>
+            <CheckboxField
+              pointer="/read_only"
+              label={t`Read-only`}
+              hint={t`A writable mount needs its own filesystem on the node, separate from the server data and backups; the node skips it otherwise.`}
+              checked={draft.readOnly}
+              onChange={(value) => set("readOnly", value)}
+            />
+            <CheckboxField
+              pointer="/user_mountable"
+              label={t`Users may switch it on`}
+              hint={t`Owners and subusers with the mount permission can enable it on servers it fits.`}
+              checked={draft.userMountable}
+              onChange={(value) => set("userMountable", value)}
+            />
+          </SectionCard>
+          <SectionCard
+            title={t`Restrictions`}
+            description={<Trans>Leave a list empty to allow the mount everywhere.</Trans>}
+          >
+            <ChoiceList
+              id={`${formId}-nodes`}
+              legend={t`Nodes`}
+              hint={
+                draft.nodeIds.length === 0
+                  ? t`Allowed on every node.`
+                  : t`Allowed only on the chosen nodes.`
+              }
+              options={nodeOptions}
+              selected={draft.nodeIds}
+              onChange={(value) => set("nodeIds", value)}
+              loading={nodes.loading}
+              failed={nodes.failed}
+              retry={nodes.retry}
+              forbidden={
+                nodes.allowed ? undefined : t`Choosing nodes needs the permission to see nodes.`
+              }
+            />
+            <ChoiceList
+              id={`${formId}-eggs`}
+              legend={t`Eggs`}
+              hint={
+                draft.eggIds.length === 0
+                  ? t`Allowed for every egg.`
+                  : t`Allowed only for servers of the chosen eggs.`
+              }
+              options={eggOptions}
+              selected={draft.eggIds}
+              onChange={(value) => set("eggIds", value)}
+              loading={eggsAllowed && !eggs.isError && (eggs.isPending || eggs.hasNextPage)}
+              failed={eggs.isError}
+              retry={() => void eggs.refetch()}
+              forbidden={
+                eggsAllowed ? undefined : t`Choosing eggs needs the permission to see eggs.`
+              }
+              missingLabel={t`Deleted egg: the mount fits no server until you remove it.`}
+            />
+          </SectionCard>
+        </div>
         {narrowing && (
           <Alert role="note" data-warning="mount-narrowing" className="xl:col-span-2">
             <TriangleAlertIcon aria-hidden="true" />
@@ -429,25 +450,37 @@ export function MountEditor({
             </AlertDescription>
           </Alert>
         )}
-        <Alert role="note" className="xl:col-span-2">
-          <InfoIcon aria-hidden="true" />
-          <AlertDescription className="break-words">
-            <Trans>Changes apply when a server starts the next time.</Trans>
-          </AlertDescription>
-        </Alert>
-        {formError !== undefined && (
-          <p role="alert" className="text-sm break-words text-destructive xl:col-span-2">
-            {formError}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2 xl:col-span-2">
-          <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+        <SaveRow
+          dirty={dirty}
+          className="xl:col-span-2"
+          status={
+            <p role="status" className="text-sm break-words empty:sr-only">
+              {status}
+            </p>
+          }
+        >
+          {formError !== undefined && (
+            <p role="alert" className="w-full text-sm break-words text-destructive">
+              {formError}
+            </p>
+          )}
+          <Button
+            size="wrap"
+            type="submit"
+            // An existing mount: saving leads only while there is something to save.
+            variant={saved !== undefined && !dirty && !pending ? "outline" : "default"}
+            aria-busy={pending}
+            aria-disabled={pending}
+          >
             {pending ? pendingLabel : submitLabel}
           </Button>
           <Button type="button" variant="outline" onClick={onCancel}>
             <Trans>Cancel</Trans>
           </Button>
-        </div>
+          <p className="text-sm text-muted-foreground">
+            <Trans>Changes apply when a server starts the next time.</Trans>
+          </p>
+        </SaveRow>
       </form>
     </FieldErrorsContext.Provider>
   );

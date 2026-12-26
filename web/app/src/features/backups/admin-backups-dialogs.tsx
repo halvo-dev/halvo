@@ -24,12 +24,13 @@ import { serverKeys, useAllPages } from "@/features/servers/server-queries";
 import { type AdminBackup, api, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText } from "@/lib/form-errors";
+import { cn } from "@/lib/utils";
 
 interface ControlledProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Where the focus goes when the dialog closes: the row's menu button. */
-  finalFocus: RefObject<HTMLButtonElement | null>;
+  finalFocus: RefObject<HTMLElement | null>;
 }
 
 /** A confirmation opened from the row menu: the shared ConfirmDialog in controlled mode. */
@@ -310,26 +311,32 @@ export function AdminBackupsRestoreDialog({
             )}
           </div>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-medium">
+            <legend className="mb-2 leading-none font-medium">
               <Trans>Mode</Trans>
             </legend>
-            <Label htmlFor={`${id}-replace`} className="w-fit cursor-pointer leading-snug">
+            <Label
+              htmlFor={`${id}-replace`}
+              className="w-fit cursor-pointer items-start leading-snug"
+            >
               <input
                 id={`${id}-replace`}
                 type="radio"
                 name="mode"
-                className={checkboxClass}
+                className={cn(checkboxClass, "mt-0.5")}
                 checked={mode === "replace"}
                 onChange={() => setMode("replace")}
               />
               <Trans>Replace: all current files are replaced</Trans>
             </Label>
-            <Label htmlFor={`${id}-merge`} className="w-fit cursor-pointer leading-snug">
+            <Label
+              htmlFor={`${id}-merge`}
+              className="w-fit cursor-pointer items-start leading-snug"
+            >
               <input
                 id={`${id}-merge`}
                 type="radio"
                 name="mode"
-                className={checkboxClass}
+                className={cn(checkboxClass, "mt-0.5")}
                 checked={mode === "merge"}
                 onChange={() => setMode("merge")}
               />
@@ -337,11 +344,14 @@ export function AdminBackupsRestoreDialog({
             </Label>
           </fieldset>
           {mode === "replace" && (
-            <Label htmlFor={`${id}-confirm`} className="w-fit cursor-pointer leading-snug">
+            <Label
+              htmlFor={`${id}-confirm`}
+              className="w-fit cursor-pointer items-start leading-snug"
+            >
               <input
                 id={`${id}-confirm`}
                 type="checkbox"
-                className={checkboxClass}
+                className={cn(checkboxClass, "mt-0.5")}
                 checked={confirmed}
                 onChange={(event) => setConfirmed(event.currentTarget.checked)}
               />

@@ -201,7 +201,7 @@ function UsernameForm({ account }: { account: Account }) {
         variant="outline"
         className="self-start"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
       >
         {pending ? <Trans>Saving…</Trans> : <Trans>Change username</Trans>}
       </Button>
@@ -282,7 +282,7 @@ function EmailForm({ account }: { account: Account }) {
       onSubmit={(event) => void handleSubmit(event)}
       className="flex min-w-0 flex-col gap-3"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+      <div className="mb-1 flex min-w-0 flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">
           <Trans>Current email address:</Trans>
         </span>
@@ -348,7 +348,7 @@ function EmailForm({ account }: { account: Account }) {
         variant="outline"
         className="self-start"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
       >
         {pending ? <Trans>Sending…</Trans> : <Trans>Send confirmation link</Trans>}
       </Button>

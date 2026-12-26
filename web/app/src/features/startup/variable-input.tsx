@@ -103,7 +103,7 @@ export function VariableInput({
           onChange={(event) => onChange(event.currentTarget.value)}
           autoComplete="off"
           spellCheck={false}
-          className="h-10 font-mono read-only:bg-muted/50"
+          className="h-10 font-mono read-only:border-border read-only:bg-muted"
           aria-invalid={error !== undefined}
           aria-describedby={describedBy}
           {...(rules.type === "integer" ? { inputMode: "numeric" as const } : {})}
@@ -124,12 +124,12 @@ export function VariableInput({
       )}
       {control}
       <div id={hintId} className="flex flex-col gap-0.5 text-sm text-muted-foreground">
-        <span className="break-words">
-          <code className="font-mono text-xs break-all">{variable.env_name}</code> ·{" "}
-          {rulesSummary(rules)}
-        </span>
+        {/* What it is comes first, the technical line second. */}
         {variable.description !== "" && <span className="break-words">{variable.description}</span>}
-        {note !== undefined && <span className="font-medium text-foreground">{note}</span>}
+        <span className="text-xs leading-5 break-words">
+          <code className="font-mono break-all">{variable.env_name}</code> · {rulesSummary(rules)}
+        </span>
+        {note !== undefined && <span className="text-xs leading-5 break-words">{note}</span>}
       </div>
       {error !== undefined && (
         <p id={errorId} className="text-sm break-words text-destructive">

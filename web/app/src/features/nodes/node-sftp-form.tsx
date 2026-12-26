@@ -5,14 +5,11 @@
 // override the node does not apply is listed in NodeSettings.unapplied_fields.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { CircleAlertIcon, InfoIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { SettingsToggle } from "@/components/layout/settings-layout";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { PreviewSection } from "@/features/eggs/egg-preview";
-import { checkboxClass } from "@/features/eggs/form-fields";
+import { useMayManageNode } from "@/features/nodes/node-access";
+import { useNodeDraft } from "@/features/nodes/node-drafts";
 import {
   SFTP_PREAUTH_MAX,
   SFTP_PREAUTH_MIN,
@@ -25,6 +22,12 @@ import {
   unappliedReason,
 } from "@/features/nodes/node-field-model";
 import { nodeKeys } from "@/features/nodes/node-queries";
+import {
+  FieldRow,
+  numberFieldClass,
+  SaveFooter,
+  settingsFormClass,
+} from "@/features/nodes/node-settings-ui";
 import { ApiError, api, type Node, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText } from "@/lib/form-errors";
@@ -66,6 +69,11 @@ export function NodeSftpForm({ node }: { node: Node }) {
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
+  const editable = useMayManageNode(node.id);
+  const dirty =
+    keyOnly !== (settings?.sftp_key_only ?? false) ||
+    NUMBER_FIELDS.some((field) => values[field] !== String(sftpNumber(settings, field)));
+  useNodeDraft(dirty && !pending);
   useEffect(() => {
     if (focusRequest === 0) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -114,7 +122,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !editable) return;
     setStatus("");
     setFormError(undefined);
     const next: Errors = {};
@@ -210,122 +218,109 @@ export function NodeSftpForm({ node }: { node: Node }) {
 
   const keyOnlyUnapplied = unappliedText("sftp_key_only");
   return (
-    <PreviewSection title={t`SFTP and uploads`}>
-      <form
-        ref={formRef}
-        noValidate
-        onSubmit={(event) => void submit(event)}
-        className="flex max-w-3xl flex-col gap-4"
-        data-node-sftp=""
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      className={settingsFormClass}
+      data-node-sftp=""
+    >
+      {NUMBER_FIELDS.map((field) => {
+        const fieldId = `${id}-${field}`;
+        const error = errors[field];
+        const unapplied = unappliedText(field);
+        return (
+          <FieldRow
+            key={field}
+            fieldId={fieldId}
+            label={label(field)}
+            hint={hint(field)}
+            error={error}
+          >
+            <Input
+              id={fieldId}
+              name={field}
+              type="number"
+              inputMode="numeric"
+              min={BOUNDS[field].min}
+              max={BOUNDS[field].max}
+              step={1}
+              value={values[field]}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setValues((current) => ({ ...current, [field]: value }));
+              }}
+              readOnly={!editable}
+              autoComplete="off"
+              className={numberFieldClass}
+              aria-invalid={error !== undefined}
+              aria-describedby={[
+                `${fieldId}-hint`,
+                unapplied !== undefined ? `${fieldId}-unapplied` : "",
+                error !== undefined ? `${fieldId}-error` : "",
+              ]
+                .filter((part) => part !== "")
+                .join(" ")}
+            />
+            {unapplied !== undefined && (
+              <p
+                id={`${fieldId}-unapplied`}
+                className="text-sm font-medium break-words text-warning"
+                data-unapplied={field}
+              >
+                {unapplied}
+              </p>
+            )}
+          </FieldRow>
+        );
+      })}
+      <FieldRow
+        fieldId={`${id}-key-only`}
+        label={<Trans>SFTP with SSH keys only</Trans>}
+        hint={
+          <Trans>
+            Refuses SFTP logins with a password on this node. Users need an SSH key in their
+            account.
+          </Trans>
+        }
+        toggle={
+          <SettingsToggle
+            id={`${id}-key-only`}
+            name="sftp_key_only"
+            checked={keyOnly}
+            disabled={!editable}
+            onChange={(event) => setKeyOnly(event.currentTarget.checked)}
+            aria-describedby={`${id}-key-only-hint${keyOnlyUnapplied !== undefined ? ` ${id}-key-only-unapplied` : ""}`}
+          />
+        }
       >
-        <p className="flex items-start gap-2 text-sm text-muted-foreground">
-          <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">
+        {keyOnlyUnapplied !== undefined && (
+          <p
+            id={`${id}-key-only-unapplied`}
+            className="text-sm font-medium break-words text-warning"
+            data-unapplied="sftp_key_only"
+          >
+            {keyOnlyUnapplied}
+          </p>
+        )}
+      </FieldRow>
+      {editable && (
+        <SaveFooter
+          label={<Trans>Save SFTP and uploads</Trans>}
+          pending={pending}
+          error={formError}
+          note={
             <Trans>
               The node applies these settings from daemon protocol version 1.12. For an older node,
               only the default values can be saved.
             </Trans>
-          </span>
-        </p>
-        {formError !== undefined && (
-          <Alert variant="destructive">
-            <CircleAlertIcon aria-hidden="true" />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {NUMBER_FIELDS.map((field) => {
-            const fieldId = `${id}-${field}`;
-            const error = errors[field];
-            const unapplied = unappliedText(field);
-            return (
-              <div key={field} className="flex min-w-0 flex-col gap-2">
-                <Label htmlFor={fieldId} className="leading-snug">
-                  {label(field)}
-                </Label>
-                <Input
-                  id={fieldId}
-                  name={field}
-                  type="number"
-                  inputMode="numeric"
-                  min={BOUNDS[field].min}
-                  max={BOUNDS[field].max}
-                  step={1}
-                  value={values[field]}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    setValues((current) => ({ ...current, [field]: value }));
-                  }}
-                  autoComplete="off"
-                  className="h-10 tabular-nums"
-                  aria-invalid={error !== undefined}
-                  aria-describedby={[
-                    `${fieldId}-hint`,
-                    unapplied !== undefined ? `${fieldId}-unapplied` : "",
-                    error !== undefined ? `${fieldId}-error` : "",
-                  ]
-                    .filter((part) => part !== "")
-                    .join(" ")}
-                />
-                <p id={`${fieldId}-hint`} className="text-sm break-words text-muted-foreground">
-                  {hint(field)}
-                </p>
-                {unapplied !== undefined && (
-                  <p
-                    id={`${fieldId}-unapplied`}
-                    className="text-sm font-medium break-words text-warning"
-                    data-unapplied={field}
-                  >
-                    {unapplied}
-                  </p>
-                )}
-                {error !== undefined && (
-                  <p id={`${fieldId}-error`} className="text-sm break-words text-destructive">
-                    {error}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <Label htmlFor={`${id}-key-only`} className="w-fit cursor-pointer leading-snug">
-            <input
-              id={`${id}-key-only`}
-              name="sftp_key_only"
-              type="checkbox"
-              className={checkboxClass}
-              checked={keyOnly}
-              onChange={(event) => setKeyOnly(event.currentTarget.checked)}
-              aria-describedby={`${id}-key-only-hint${keyOnlyUnapplied !== undefined ? ` ${id}-key-only-unapplied` : ""}`}
-            />
-            <Trans>SFTP with SSH keys only</Trans>
-          </Label>
-          <p id={`${id}-key-only-hint`} className="text-sm break-words text-muted-foreground">
-            <Trans>
-              Refuses SFTP logins with a password on this node. Users need an SSH key in their
-              account.
-            </Trans>
+          }
+        >
+          <p role="status" className="text-sm empty:sr-only">
+            {status}
           </p>
-          {keyOnlyUnapplied !== undefined && (
-            <p
-              id={`${id}-key-only-unapplied`}
-              className="text-sm font-medium break-words text-warning"
-              data-unapplied="sftp_key_only"
-            >
-              {keyOnlyUnapplied}
-            </p>
-          )}
-        </div>
-        <div>
-          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
-            {pending ? <Trans>Saving…</Trans> : <Trans>Save SFTP and uploads</Trans>}
-          </Button>
-        </div>
-        <p role="status" className="text-sm empty:sr-only">
-          {status}
-        </p>
-      </form>
-    </PreviewSection>
+        </SaveFooter>
+      )}
+    </form>
   );
 }

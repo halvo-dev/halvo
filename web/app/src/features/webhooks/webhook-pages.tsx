@@ -6,14 +6,22 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, type Ref, useCallback, useId, useRef, useState } from "react";
+import { CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { InfoPopover } from "@/components/ui/info-popover";
 import {
   SideSheet,
@@ -25,6 +33,7 @@ import {
 } from "@/components/ui/side-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { activityLabel } from "@/features/activity/activity-model";
+import { BackLink } from "@/features/admin/admin-ui";
 import { firstSheetField } from "@/features/backups/sheet-focus";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { ServerFrame } from "@/features/servers/server-frame";
@@ -53,11 +62,13 @@ import {
   withoutSecret,
 } from "@/features/webhooks/webhook-model";
 import {
+  SummaryFact,
   TechnicalDetails,
   useDeactivatedReasonText,
-  useWebhookTypeLabel,
-  WebhookBadges,
+  WebhookFormat,
+  WebhookStateBadge,
 } from "@/features/webhooks/webhook-ui";
+import { useFocusTarget } from "@/lib/action-focus";
 import { isApiError, problemCodeFromType, type Server } from "@/lib/api";
 import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
@@ -95,23 +106,16 @@ function NoPermission({ children }: { children: ReactNode }) {
   );
 }
 
-/** The link back to the list, above a detail or new page. */
+/** The link back to the list, above the title of a detail or new page. */
 function BackToList({ scope }: { scope: WebhookScope }) {
-  const className = `${buttonVariants({ variant: "ghost" })} self-start`;
   return scope.kind === "global" ? (
-    <Link to="/admin/webhooks" className={className}>
-      <ArrowLeftIcon aria-hidden="true" />
+    <BackLink to="/admin/webhooks">
       <Trans>All global webhooks</Trans>
-    </Link>
+    </BackLink>
   ) : (
-    <Link
-      to="/servers/$serverId/webhooks"
-      params={{ serverId: scope.serverId }}
-      className={className}
-    >
-      <ArrowLeftIcon aria-hidden="true" />
+    <BackLink to="/servers/$serverId/webhooks" params={{ serverId: scope.serverId }}>
       <Trans>All webhooks of this server</Trans>
-    </Link>
+    </BackLink>
   );
 }
 
@@ -120,33 +124,39 @@ function BackToList({ scope }: { scope: WebhookScope }) {
 export function GlobalWebhooksPage() {
   const { t } = useLingui();
   const access = useAccess(GLOBAL_SCOPE);
-  return (
-    <>
-      <PageHeader
-        title={t`Webhooks`}
-        description={
-          <Trans>
-            Global webhooks receive chosen events of the whole instance, signed with HMAC.
-          </Trans>
-        }
-      />
-      {access.canRead ? (
-        <WebhookList
-          scope={GLOBAL_SCOPE}
-          access={access}
-          label={t`Global webhooks`}
-          newLink={(className, children) => (
-            <Link to="/admin/webhooks/new" className={className}>
-              {children}
-            </Link>
-          )}
-        />
-      ) : (
+  const header = (action?: ReactNode) => (
+    <PageHeader
+      title={t`Webhooks`}
+      description={
+        <Trans>
+          Global webhooks receive chosen events of the whole instance, signed with HMAC.
+        </Trans>
+      }
+      action={action}
+    />
+  );
+  if (!access.canRead) {
+    return (
+      <>
+        {header()}
         <NoPermission>
-          <Trans>You do not have permission to manage global webhooks.</Trans>
+          <Trans>You do not have permission to see global webhooks.</Trans>
         </NoPermission>
+      </>
+    );
+  }
+  return (
+    <WebhookList
+      scope={GLOBAL_SCOPE}
+      access={access}
+      label={t`Global webhooks`}
+      header={header}
+      newLink={(className, children) => (
+        <Link to="/admin/webhooks/new" className={className}>
+          {children}
+        </Link>
       )}
-    </>
+    />
   );
 }
 
@@ -194,6 +204,7 @@ export function NewGlobalWebhookPage() {
   const access = useAccess(GLOBAL_SCOPE);
   return (
     <>
+      <BackToList scope={GLOBAL_SCOPE} />
       <PageHeader
         title={t`New global webhook`}
         description={<Trans>Choose where Halvo sends which events.</Trans>}
@@ -271,7 +282,15 @@ function NewWebhook({ scope }: { scope: WebhookScope }) {
   // in an info popover (it was a rail beside the form, TASK-0298).
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <BackToList scope={scope} />
+      {scope.kind === "server" && (
+        <div className="flex min-w-0 flex-col items-start gap-2">
+          <BackToList scope={scope} />
+          {/* The page's title is the server; this names the task. */}
+          <h2 className="text-section">
+            <Trans>New webhook</Trans>
+          </h2>
+        </div>
+      )}
       <WebhookForm
         scope={scope}
         initial={emptyDraft()}
@@ -330,9 +349,12 @@ export function GlobalWebhookPage({ webhookId }: { webhookId: string }) {
   const query = useWebhookQuery(GLOBAL_SCOPE, webhookId, access.canRead);
   return (
     <>
+      <BackToList scope={GLOBAL_SCOPE} />
       <PageHeader
         title={query.data?.name ?? t`Webhook`}
-        description={query.data !== undefined ? <WebhookBadges webhook={query.data} /> : undefined}
+        description={
+          query.data !== undefined ? <WebhookStateBadge webhook={query.data} /> : undefined
+        }
       />
       {access.canRead ? (
         <WebhookDetail
@@ -343,7 +365,7 @@ export function GlobalWebhookPage({ webhookId }: { webhookId: string }) {
         />
       ) : (
         <NoPermission>
-          <Trans>You do not have permission to manage global webhooks.</Trans>
+          <Trans>You do not have permission to see global webhooks.</Trans>
         </NoPermission>
       )}
     </>
@@ -429,7 +451,7 @@ function WebhookDetail({
     const notFound = !validId || isApiError(query.error, "not_found");
     return (
       <div className="flex flex-col gap-4">
-        <BackToList scope={scope} />
+        {scope.kind === "server" && <BackToList scope={scope} />}
         <LoadError
           title={
             notFound ? (
@@ -464,8 +486,13 @@ function WebhookDetailBody({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const reasonText = useDeactivatedReasonText();
-  const typeLabel = useWebhookTypeLabel();
   const [status, setStatus] = useState("");
+  // The rotated secret lives only here, until "Done" (S-13).
+  const [rotated, setRotated] = useState<{ value: string; version: number } | undefined>(undefined);
+  // After "Done" the panel's button is gone: the focus moves to the heading of
+  // the signing secret (WCAG 2.4.3).
+  const secretHeadingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useFocusReturn();
   const configHeadingId = useId();
 
   async function saved(next: Webhook) {
@@ -479,11 +506,12 @@ function WebhookDetailBody({
   const moreEvents = eventLabels.length - firstEvents.length;
 
   // TASK-0312 (density rules 1, 3, 5, 7): the configuration as a summary
-  // with one Edit action (the form opens in a side sheet), the secret, test
-  // and delete in a quiet rail beside it, the deliveries as a table below.
+  // with one Edit action (the form opens in a side sheet), test, secret and
+  // delete in one quiet row of equal parts below it (a rail beside the short
+  // summary left half the page empty), then the deliveries as a table.
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <BackToList scope={scope} />
+    <div className="flex min-w-0 flex-col gap-5">
+      {scope.kind === "server" && <BackToList scope={scope} />}
       <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
@@ -498,21 +526,18 @@ function WebhookDetailBody({
           </AlertDescription>
         </Alert>
       )}
-      <div
-        className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
-        data-slot="webhook-detail"
-      >
+      <div className="flex min-w-0 flex-col gap-5" data-slot="webhook-detail">
         <section
           aria-labelledby={configHeadingId}
-          className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm"
+          className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card px-4 py-4 sm:px-[23px] sm:py-5"
           data-column="configuration"
         >
           <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
-              <h2 id={configHeadingId} className="text-lg font-semibold break-words">
+              <h2 id={configHeadingId} className="text-section break-words">
                 {showTitle ? t`Webhook “${webhook.name}”` : t`Configuration`}
               </h2>
-              {showTitle && <WebhookBadges webhook={webhook} />}
+              {showTitle && <WebhookStateBadge webhook={webhook} />}
               {webhook.description !== "" && (
                 <p className="max-w-[70ch] text-sm break-words text-muted-foreground">
                   {webhook.description}
@@ -530,19 +555,21 @@ function WebhookDetailBody({
               />
             )}
           </div>
-          <dl className="grid min-w-0 gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <SummaryFact label={t`Endpoint`}>
+          <dl className="grid min-w-0 grid-cols-2 gap-x-8 gap-y-3 text-sm max-sm:gap-x-4 lg:grid-cols-3">
+            <SummaryFact label={t`Endpoint`} className="max-sm:col-span-full">
               <code translate="no" className="font-mono text-xs break-all">
                 {webhook.endpoint_display}
               </code>
             </SummaryFact>
-            <SummaryFact label={t`Format`}>{typeLabel(webhook.type)}</SummaryFact>
+            <SummaryFact label={t`Format`}>
+              <WebhookFormat webhook={webhook} />
+            </SummaryFact>
             <SummaryFact label={t`Created`}>
               <time dateTime={webhook.created_at}>
                 {formatDateTime(webhook.created_at, i18n.locale)}
               </time>
             </SummaryFact>
-            <SummaryFact label={t`Events (${n(eventLabels.length)})`} wide>
+            <SummaryFact label={t`Events (${n(eventLabels.length)})`} className="col-span-2">
               <span data-fact="events">
                 {firstEvents.join(", ")}
                 {moreEvents > 0 && (
@@ -591,25 +618,51 @@ function WebhookDetailBody({
           </TechnicalDetails>
         </section>
 
+        {rotated !== undefined && (
+          <SecretPanel
+            key={rotated.version}
+            secret={rotated.value}
+            version={rotated.version}
+            rotated
+            doneLabel={t`I have stored the new secret`}
+            onDone={() => {
+              setRotated(undefined);
+              returnFocus(secretHeadingRef);
+            }}
+          />
+        )}
+
         {access.canManage && (
           <aside
             aria-label={t`Webhook actions`}
-            className="flex min-w-0 flex-col divide-y rounded-xl border bg-panel"
+            className="grid min-w-0 divide-y rounded-xl border bg-card lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr] lg:divide-x lg:divide-y-0"
             data-column="actions"
           >
             <TestSend scope={scope} webhook={webhook} />
-            <SigningSecret scope={scope} webhook={webhook} onRotated={saved} />
+            <SigningSecret
+              scope={scope}
+              webhook={webhook}
+              headingRef={secretHeadingRef}
+              onRotated={async (secret, next) => {
+                setRotated({ value: secret, version: next.secret_version });
+                await saved(next);
+              }}
+            />
             <DeleteWebhook
               scope={scope}
               webhook={webhook}
               onDeleted={async () => {
+                // The secret of a deleted webhook is worth no question.
+                setRotated(undefined);
                 queryClient.removeQueries({ queryKey: webhookKeys.detail(scope, webhook.id) });
                 await queryClient.invalidateQueries({ queryKey: webhookKeys.list(scope) });
-                if (scope.kind === "global") await navigate({ to: "/admin/webhooks" });
+                if (scope.kind === "global")
+                  await navigate({ to: "/admin/webhooks", ignoreBlocker: true });
                 else
                   await navigate({
                     to: "/servers/$serverId/webhooks",
                     params: { serverId: scope.serverId },
+                    ignoreBlocker: true,
                   });
               }}
             />
@@ -633,37 +686,26 @@ function WebhookDetailBody({
 /** Event labels shown in the summary before "and N more". */
 const EVENTS_SHOWN = 4;
 
-function SummaryFact({
-  label,
-  children,
-  wide: wideProp,
-}: {
-  label: string;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  const wide = wideProp ?? false;
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-0.5", wide && "sm:col-span-2")}>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 font-medium break-words">{children}</dd>
-    </div>
-  );
-}
-
 /** One group of the action rail: a heading, a short line and its action. */
 function RailGroup({
   title,
+  text,
   headingRef,
   children,
 }: {
   title: string;
+  text: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col items-start gap-2 p-4">
+    <section
+      aria-labelledby={id}
+      // Side by side the parts share the rows of the panel: with texts of
+      // different length their buttons still stand on one line.
+      className="flex min-w-0 flex-col items-start gap-2 px-4 py-4 sm:px-[23px] lg:row-span-3 lg:grid lg:grid-rows-subgrid"
+    >
       <h2
         id={id}
         ref={headingRef}
@@ -672,7 +714,8 @@ function RailGroup({
       >
         {title}
       </h2>
-      {children}
+      <p className="text-sm text-muted-foreground">{text}</p>
+      <div className="flex w-full min-w-0 flex-col items-start gap-2">{children}</div>
     </section>
   );
 }
@@ -754,10 +797,10 @@ function DeleteWebhook({
 }) {
   const { t, i18n } = useLingui();
   return (
-    <RailGroup title={t`Delete the webhook`}>
-      <p className="text-sm text-muted-foreground">
-        <Trans>Stops all deliveries; the delivery log is kept until its retention ends.</Trans>
-      </p>
+    <RailGroup
+      title={t`Delete the webhook`}
+      text={<Trans>Stops all deliveries; the delivery log is kept until its retention ends.</Trans>}
+    >
       <ConfirmDialog
         trigger={
           <>
@@ -793,39 +836,39 @@ function DeleteWebhook({
 function SigningSecret({
   scope,
   webhook,
+  headingRef,
   onRotated,
 }: {
   scope: WebhookScope;
   webhook: Webhook;
-  onRotated: (webhook: Webhook) => Promise<void>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  onRotated: (secret: string, webhook: Webhook) => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
-  // The rotated secret lives only here, until "Done" (S-13).
-  const [secret, setSecret] = useState<{ value: string; version: number } | undefined>(undefined);
-  // After "Done" the panel's button is gone: the focus moves to this section's heading (WCAG 2.4.3).
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const returnFocus = useFocusReturn();
   const version = new Intl.NumberFormat(i18n.locale).format(webhook.secret_version);
-  if (secret !== undefined) {
-    return (
-      <SecretPanel
-        secret={secret.value}
-        version={secret.version}
-        rotated
-        doneLabel={t`I have stored the new secret`}
-        onDone={() => {
-          setSecret(undefined);
-          returnFocus(headingRef);
-        }}
-      />
-    );
-  }
+  // The new secret takes the focus while the dialog still fades out; the dialog
+  // must not take it back to its trigger then. Whoever closes the panel within
+  // that moment gets this section's heading, as after the fade.
+  const rotatedRef = useRef(false);
+  const keepOnSecret = useFocusTarget(() => {
+    if (!rotatedRef.current) return null;
+    if (document.querySelector("[data-secret-panel]") === null) return headingRef.current;
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active.closest("[data-secret-panel]") !== null
+      ? active
+      : null;
+  });
   return (
-    <RailGroup title={t`Signing secret`} headingRef={headingRef}>
-      <p className="text-sm text-muted-foreground">
-        {t`Deliveries are signed with secret version ${version} (kid).`}{" "}
-        <Trans>Rotate it if it leaked or got lost.</Trans>
-      </p>
+    <RailGroup
+      title={t`Signing secret`}
+      headingRef={headingRef}
+      text={
+        <>
+          {t`Deliveries are signed with secret version ${version} (kid).`}{" "}
+          <Trans>Rotate it if it leaked or got lost.</Trans>
+        </>
+      }
+    >
       <ConfirmDialog
         trigger={<Trans>Rotate the secret</Trans>}
         title={t`Rotate the signing secret?`}
@@ -837,11 +880,15 @@ function SigningSecret({
         }
         confirmLabel={t`Rotate the secret`}
         pendingLabel={t`Rotating…`}
+        finalFocus={keepOnSecret}
+        onOpenChange={(open) => {
+          if (open) rotatedRef.current = false;
+        }}
         onConfirm={async () => {
           try {
             const result = await rotateWebhookSecret(scope, webhook.id);
-            setSecret({ value: result.secret, version: result.secret_version });
-            await onRotated(withoutSecret(result));
+            rotatedRef.current = true;
+            await onRotated(result.secret, withoutSecret(result));
             return undefined;
           } catch (failure) {
             return failureText(i18n, failure, t`The secret could not be rotated. Try again.`);
@@ -880,13 +927,15 @@ function TestSend({ scope, webhook }: { scope: WebhookScope; webhook: Webhook })
     result.status_code >= 200 &&
     result.status_code < 300;
   return (
-    <RailGroup title={t`Test`}>
-      <p className="text-sm text-muted-foreground">
+    <RailGroup
+      title={t`Test`}
+      text={
         <Trans>
           Sends a signed test event now, without retries. Test events are not logged; at most 5 per
           minute.
         </Trans>
-      </p>
+      }
+    >
       <Button
         type="button"
         variant="outline"

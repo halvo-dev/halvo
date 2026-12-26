@@ -14,7 +14,19 @@ const SCENARIOS = [
   { scenario: "servers-many", count: 12, roomy: "compact" },
 ] as const;
 
-const CLIENT_HEADS = ["State", "Server", "Address", "CPU", "Memory", "Actions"];
+// Alpenglow: the server first, with its address under the name; "Usage" is the
+// one usage column of a narrow table and hidden on a wide one.
+const CLIENT_HEADS = [
+  "Server",
+  "Status",
+  "Node",
+  "CPU",
+  "Memory",
+  "Disk",
+  "Uptime",
+  "Usage",
+  "Actions",
+];
 
 interface Box {
   x: number;
@@ -145,7 +157,7 @@ for (const { scenario, count, roomy } of SCENARIOS) {
         await expect(page.locator("[data-server-row]")).toHaveCount(count);
         const first = page.locator("[data-server-row]").first();
         await expect(first.locator('[data-slot="state-label"]:visible').first()).toBeVisible();
-        await expect(first.locator('[data-usage="phone-memory"]')).toBeVisible();
+        await expect(first.locator('[data-usage="critical"]:visible')).toHaveCount(1);
         await expect(first.locator("[data-row-menu]")).toBeVisible();
         await expectNoHorizontalScroll(page);
         await waitForAnimations(page);
@@ -164,7 +176,7 @@ test("a pending start keeps the focus on its button and the row says what happen
   const row = page.locator('[data-server-row="srv_01jd0000000000000000000002"]');
   const actions = row.getByRole("group", { name: /^Actions for Survival/ });
   await row.getByRole("link", { name: /^Survival-Weltenbummler/ }).focus();
-  // Name, then the address's copy button (folded under the name below 2xl), then the group.
+  // Name, then the address's copy button (under the name), then the group.
   await page.keyboard.press("Tab");
   await expect(row.getByRole("button", { name: /^Copy the address of Survival/ })).toBeFocused();
   await page.keyboard.press("Tab");
@@ -215,6 +227,91 @@ test("advisories are one flag and one muted line, no boxed tags", async ({ page 
   await expect(flagged.first().locator("[data-row-flag]")).toHaveCount(1);
 });
 
+test("a phone row has one short line for its advisories and the full text in its menu", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "/servers?mock=servers");
+  const row = page
+    .locator("[data-server-row]")
+    .filter({ has: page.locator("[data-advisories]") })
+    .first();
+  const short = row.locator("[data-advisories-short]");
+  await expect(short).toHaveText("2 notices");
+  expect((await short.boundingBox())?.height).toBeLessThanOrEqual(20);
+  // Still in the row for screen readers, in full.
+  await expect(row.locator("[data-advisories]")).toContainText("Unlimited disk");
+  await row.getByRole("button", { name: /^More actions for/ }).click();
+  const full = page.getByRole("menu").locator("[data-menu-advisories]");
+  await expect(full).toBeVisible();
+  await expect(full).toContainText("Restart required: RAM, JVM settings");
+  await expect(full).toContainText("Unlimited disk — only the node reserve protects the host");
+  await waitForAnimations(page);
+  await expectNoAxeViolations(page);
+});
+
+test.describe("column widths in German", () => {
+  test.use({ locale: "de-DE" });
+
+  for (const { path, width } of [
+    { path: "/servers", width: 1280 },
+    { path: "/servers", width: 1440 },
+    { path: "/servers", width: 1600 },
+    { path: "/servers", width: 1920 },
+    { path: "/admin/servers", width: 1280 },
+    { path: "/admin/servers", width: 1440 },
+  ]) {
+    test(`every state stays on one line in ${path} at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${path}?mock=servers-many`);
+      await expect(page.locator("[data-server-row]")).toHaveCount(12);
+      const pills = page.locator('[data-server-row] [data-variant="pill"]');
+      // The longest state too, whether or not the scenario has it.
+      const heights = await pills.evaluateAll(
+        (nodes, longest) => {
+          const label = nodes[0]?.lastElementChild;
+          if (longest !== undefined && label) label.textContent = longest;
+          return nodes.map((node) => node.getBoundingClientRect().height);
+        },
+        path === "/servers" ? "Einrichtung fehlgeschlagen" : "Status unbekannt",
+      );
+      expect(heights).toHaveLength(12);
+      for (const height of heights) expect(height).toBeLessThanOrEqual(30);
+    });
+  }
+
+  for (const width of [1024, 1280, 1440]) {
+    test(`the server ID stays on one line in the admin list at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin/servers?mock=servers-many");
+      await expect(page.locator("[data-server-row]")).toHaveCount(12);
+      await page.evaluate(() => document.fonts.ready);
+      const ids = await page
+        .locator("[data-server-row] .font-mono")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => ({ text: node.textContent, lines: node.getClientRects().length })),
+        );
+      expect(ids).toHaveLength(12);
+      for (const id of ids) {
+        expect(id.text).toMatch(/^srv_[0-9a-z]{26}$/);
+        expect(id.lines).toBe(1);
+      }
+    });
+  }
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("the search field is as high as its button", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/servers?mock=servers");
+    const search = page.getByRole("search");
+    expect((await search.getByRole("searchbox").boundingBox())?.height).toBe(44);
+    expect((await search.getByRole("button", { name: "Search" }).boundingBox())?.height).toBe(44);
+  });
+});
+
 // Task: TASK-0432 AC-05
 test("the tip can be dismissed and stays dismissed", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -240,8 +337,8 @@ for (const { scenario, count } of SCENARIOS) {
       await expect(page.locator("[data-server-row]")).toHaveCount(count);
       await expect(page.locator("[data-server-card]")).toHaveCount(0);
       expect(await headTexts(page)).toEqual([
-        "State",
         "Server",
+        "Status",
         "Address",
         "Node",
         "Owner",
@@ -294,7 +391,13 @@ for (const { path, count, who } of LOAD_CASES) {
       await expect(page.locator("[data-server-row]")).toHaveCount(count);
       await waitForAnimations(page);
       const after = await geometry(page, "[data-server-row]");
-      expectSameBox(before.strip, after.strip);
+      // Alpenglow: the strip follows the table. It keeps its size and its
+      // distance to the table, which may grow by the notices of later rows.
+      const below = (shape: Geometry): Box | null =>
+        shape.strip === null || shape.table === null
+          ? null
+          : { ...shape.strip, y: shape.strip.y - (shape.table.y + shape.table.height) };
+      expectSameBox(below(before), below(after));
       // The table starts where it started; its height grows only by the
       // notices and long names of later rows, which the skeleton cannot know.
       expect(Math.abs((before.table?.y ?? 0) - (after.table?.y ?? -100))).toBeLessThanOrEqual(1);
@@ -325,7 +428,31 @@ for (const { path, count, who } of LOAD_CASES) {
 test.describe("touch screens", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
+  // Phones: the row menu has them, so a list of servers fits on the screen.
   for (const width of [390, 320]) {
+    test(`has the quick actions in the row menu at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await open(page, "/servers?mock=servers");
+      const row = page.locator('[data-server-row="srv_01jd0000000000000000000001"]');
+      expect((await row.boundingBox())?.height ?? 0).toBeLessThanOrEqual(90);
+      const trigger = row.locator("[data-row-menu]");
+      expect((await trigger.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await trigger.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      await waitForAnimations(page);
+      for (const name of ["Open console", "Stop", "Open files"]) {
+        const item = page.getByRole("menuitem", { name, exact: true });
+        await expect(item).toBeVisible();
+        expect((await item.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+      await page.keyboard.press("Escape");
+      await expectNoHorizontalScroll(page);
+      await waitForAnimations(page);
+      await expectNoAxeViolations(page);
+    });
+  }
+
+  for (const width of [1024, 768]) {
     test(`keeps the quick actions visible in each row at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await open(page, "/servers?mock=servers");

@@ -3,12 +3,14 @@
 // it from `/branding/logo.png` and `/branding/favicon.png`. The preview shows
 // only that served file, never the picked file itself (no blob or data URL
 // of unchecked bytes); SVG is never accepted.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ImageIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import { type ChangeEvent, useId, useRef, useState } from "react";
 import { SettingsRow, SettingsSection } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { SudoConfirmDialog } from "@/features/account/account-ui";
+import { useRemovalFocus } from "@/lib/action-focus";
 import { api, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes } from "@/lib/format";
@@ -74,6 +76,8 @@ function BrandingAssetField({ asset }: { asset: Asset }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<HTMLButtonElement>(null);
+  const removal = useRemovalFocus(uploadRef);
   const limits = BRANDING_LIMITS[asset];
   // Changes after every upload or removal so the browser loads the served file again.
   const [version, setVersion] = useState(() => String(Date.now()));
@@ -108,7 +112,8 @@ function BrandingAssetField({ asset }: { asset: Asset }) {
     setPending(true);
     try {
       const info = await uploadBranding(asset, file);
-      setShown("loading");
+      // A replaced image stays "present", or its remove button would vanish for a moment.
+      setShown((before) => (before === "present" ? before : "loading"));
       setVersion(info.updated_at);
       const dimensions = `${new Intl.NumberFormat(i18n.locale).format(info.width)} × ${new Intl.NumberFormat(i18n.locale).format(info.height)}`;
       setStatus(
@@ -173,6 +178,7 @@ function BrandingAssetField({ asset }: { asset: Asset }) {
           />
           <div className="flex flex-wrap gap-2">
             <Button
+              ref={uploadRef}
               type="button"
               variant="outline"
               aria-busy={pending}
@@ -213,12 +219,15 @@ function BrandingAssetField({ asset }: { asset: Asset }) {
         }
         confirmLabel={asset === "logo" ? t`Remove the logo` : t`Remove the favicon`}
         pendingLabel={t`Removing…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           await unwrap(
             api.DELETE("/api/application/settings/branding/{asset}", {
               params: { path: { asset } },
             }),
           );
+          // The remove button goes with the image.
+          removal.removed();
           setShown("loading");
           setVersion(String(Date.now()));
           setStatus(asset === "logo" ? t`The logo was removed.` : t`The favicon was removed.`);

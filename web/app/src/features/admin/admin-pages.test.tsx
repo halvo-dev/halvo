@@ -3,7 +3,7 @@
 // upload against the frozen contract (typed MSW handlers), including the
 // panel's refusals (403, 409, 429, sudo) and one text per error code.
 import { operationErrors } from "@halvo/api-client";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { brandingProblem, uploadBranding } from "@/features/admin-settings/branding-section";
 import type { Schemas } from "@/lib/api";
@@ -164,7 +164,10 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
     const list = await screen.findByRole("table", { name: "Roles" });
     expect(within(list).getByRole("link", { name: HOSTILE })).toBeInTheDocument();
     expect(document.querySelector("img")).toBeNull();
-    expect(within(list).getByText("1 node")).toBeVisible();
+    // The scope has its own column; on phones the same badge stands under the name instead.
+    const scoped = within(list).getByRole("link", { name: "Frankfurt" }).closest("tr");
+    expect(scoped?.querySelectorAll("td")[1]).toHaveTextContent("1 node");
+    expect(scoped?.querySelectorAll("td")[1]).toBeVisible();
     const row = within(list).getByRole("link", { name: HOSTILE }).closest("tr");
     expect(row?.querySelectorAll("td")[3]).toHaveTextContent("3");
   });
@@ -264,6 +267,54 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Delete role" }));
     const dialog = await screen.findByRole("alertdialog");
+    // The panel would refuse: the dialog says why and does not offer it.
+    expect(dialog).toHaveAccessibleDescription(/2 users still have the role/);
+    expect(within(dialog).getByRole("button", { name: "Delete role" })).toBeDisabled();
+  });
+
+  // Task: TASK-0640
+  it("says what a save does and what became of it beside the button", async () => {
+    signIn();
+    serveNodes();
+    let role = makeRole({ user_count: 2 });
+    network.use(
+      onGet("/api/application/roles/{role_id}", () => json(role)),
+      onPatch("/api/application/roles/{role_id}", async ({ request }) => {
+        const body = await request.json();
+        role = makeRole({ user_count: 2, name: body.name ?? role.name });
+        return json(role);
+      }),
+    );
+    const { user } = renderApp("/admin/roles/rol_01jd0000000000000000000001");
+    const save = await screen.findByRole("button", { name: "Save role" });
+    const row = save.closest<HTMLElement>("[data-save-row]");
+    expect(row).not.toHaveTextContent("Unsaved changes");
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Night shift");
+    expect(row).toHaveTextContent("Unsaved changes");
+    // Only other permissions or nodes end the sessions of the role's users.
+    expect(row).not.toHaveTextContent("signs the role's users out");
+    await user.click(permissionBox("admin.health.read"));
+    expect(row).toHaveTextContent("Saving signs the role's users out.");
+    await user.click(permissionBox("admin.health.read"));
+    expect(row).not.toHaveTextContent("signs the role's users out");
+    await user.click(save);
+    await waitFor(() => expect(row).toHaveTextContent("The role “Night shift” was saved."));
+    expect(row).not.toHaveTextContent("Unsaved changes");
+  });
+
+  // AC: SPEC-0010 AC-06
+  it("shows the refusal when a role came into use in the meantime", async () => {
+    signIn();
+    serveNodes();
+    network.use(
+      onGet("/api/application/roles/{role_id}", () => json(makeRole({ user_count: 0 }))),
+      onDelete("/api/application/roles/{role_id}", () => problem("role_in_use")),
+    );
+    const { user } = renderApp("/admin/roles/rol_01jd0000000000000000000001");
+    await user.click(await screen.findByRole("button", { name: "Delete role" }));
+    const dialog = await screen.findByRole("alertdialog");
     await user.click(within(dialog).getByRole("button", { name: "Delete role" }));
     expect(
       await within(dialog).findByText(
@@ -274,6 +325,26 @@ describe("/admin/roles (D1, D4, D5, D30, D52)", () => {
 });
 
 describe("/admin/users (D8, D9, D25, D26, D40)", () => {
+  it("offers to reset the filters where a search finds nobody", async () => {
+    signIn();
+    const queries: string[] = [];
+    network.use(
+      onGet("/api/application/roles", () => json({ data: [makeRole()], next_cursor: null })),
+      onGet("/api/application/users", ({ request }) => {
+        queries.push(new URL(request.url).search);
+        return json({ data: [], next_cursor: null });
+      }),
+    );
+    const { user } = renderApp("/admin/users?q=nobody&status=suspended");
+    expect(await screen.findByText("No user matches these filters.")).toBeVisible();
+    expect(queries.at(-1)).toContain("nobody");
+    // One way back, at the place where the result is missing.
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByText("There are no users yet.")).toBeVisible();
+    expect(queries.at(-1)).not.toContain("nobody");
+    expect(screen.queryByRole("button", { name: "Reset filters" })).not.toBeInTheDocument();
+  });
+
   // AC: SPEC-0010 AC-06
   it("searches from 2 characters on and sends the filters", async () => {
     signIn();
@@ -617,6 +688,35 @@ describe("branding (D17, D32)", () => {
     expect(logo.getAttribute("src")).toMatch(/^\/branding\/logo\.png\?v=/);
     expect(document.querySelector('img[src^="blob:"], img[src^="data:"]')).toBeNull();
   });
+
+  // Task: TASK-0640
+  it("keeps the remove button while a replaced logo loads", async () => {
+    signIn();
+    network.use(
+      onGet("/api/application/settings", () => json({ data: [] })),
+      onPut("/api/application/settings/branding/{asset}", () =>
+        json({
+          asset: "logo" as const,
+          content_type: "image/png" as const,
+          width: 1,
+          height: 1,
+          size_bytes: 4,
+          updated_at: "2026-11-25T08:00:00Z",
+        }),
+      ),
+    );
+    renderApp("/admin/settings#appearance");
+    fireEvent.load(await screen.findByRole("img", { name: "Current logo", hidden: true }));
+    const remove = await screen.findByRole("button", { name: "Remove the logo" });
+    const input = document.querySelector('[data-branding="logo"] input[type=file]');
+    if (input === null) throw new Error("No file input for the logo");
+    fireEvent.change(input, {
+      target: { files: [new File([new Uint8Array(4)], "logo.png", { type: "image/png" })] },
+    });
+    expect(await screen.findByText(/^The logo was saved/)).toBeVisible();
+    // The new picture has not loaded yet; the same button still stands there.
+    expect(screen.getByRole("button", { name: "Remove the logo" })).toBe(remove);
+  });
 });
 
 describe("no access (403) on every admin page (F11)", () => {
@@ -661,12 +761,12 @@ describe("no access (403) on every admin page (F11)", () => {
     ],
     [
       "/admin/settings",
-      "You do not have permission to manage the instance settings.",
+      "You do not have permission to see the instance settings.",
       () => network.use(onGet("/api/application/settings", () => problem("forbidden"))),
     ],
     [
       "/admin/settings/mail",
-      "You do not have permission to manage the instance settings.",
+      "You do not have permission to see the instance settings.",
       () => network.use(onGet("/api/application/settings", () => problem("forbidden"))),
     ],
   ];

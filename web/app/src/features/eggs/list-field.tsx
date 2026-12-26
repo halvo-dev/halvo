@@ -23,9 +23,12 @@ export function ListField<T>({
   itemName,
   addLabel,
   renderItem,
+  itemTitle,
   max,
   min = 0,
   layout = "inline",
+  hideLegend = false,
+  framed = false,
 }: {
   legend: string;
   description?: ReactNode;
@@ -37,12 +40,23 @@ export function ListField<T>({
   itemName: (position: number) => string;
   addLabel: string;
   renderItem: (item: Item<T>, index: number, update: (value: T) => void) => ReactNode;
+  /** What a block entry is about (its key), beside "variable 2" in its head. */
+  itemTitle?: (item: Item<T>) => string;
   max: number;
   min?: number;
   layout?: "inline" | "block";
+  /** The section title above says the same: the legend is for assistive technology only. */
+  hideLegend?: boolean;
+  /** A block list inside a block entry: a frame per entry; the outer list has hairlines only. */
+  framed?: boolean;
 }) {
   const { t } = useLingui();
   const { error, errorId, id } = useField(pointer);
+  const descriptionId = `${id}-description`;
+  const describedBy = [
+    description !== undefined ? descriptionId : "",
+    error !== undefined ? errorId : "",
+  ].filter(Boolean);
   const refs = useRef(new Map<string, HTMLElement>());
   const addRef = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<FocusTarget | undefined>(undefined);
@@ -93,13 +107,22 @@ export function ListField<T>({
   return (
     <fieldset
       className="flex min-w-0 flex-col gap-3"
-      aria-describedby={error ? errorId : undefined}
+      aria-describedby={describedBy.length > 0 ? describedBy.join(" ") : undefined}
     >
-      <legend className="mb-1 text-sm font-medium" id={`${id}-legend`}>
+      <legend
+        className={
+          hideLegend
+            ? "sr-only"
+            : cn("text-sm leading-none font-medium", description === undefined ? "mb-3" : "mb-2")
+        }
+        id={`${id}-legend`}
+      >
         {legend}
       </legend>
       {description !== undefined && (
-        <p className="-mt-2 text-sm break-words text-muted-foreground">{description}</p>
+        <p id={descriptionId} className="text-sm break-words text-muted-foreground">
+          {description}
+        </p>
       )}
       {error !== undefined && (
         <p id={errorId} className="text-sm text-destructive">
@@ -107,11 +130,22 @@ export function ListField<T>({
         </p>
       )}
       {items.length > 0 && (
-        <ol className={cn("flex flex-col", layout === "inline" ? "gap-2" : "gap-4")}>
+        <ol
+          className={cn(
+            "flex flex-col",
+            layout === "inline" ? "gap-2 max-sm:gap-1" : framed ? "gap-3" : "gap-5",
+          )}
+        >
           {items.map((item, index) => {
             const name = itemName(index + 1);
             const toolbar = (
-              <div className="flex shrink-0 items-start gap-1">
+              <div
+                className={cn(
+                  "flex shrink-0 items-start gap-1",
+                  // From sm on beside the input, below the height of its label.
+                  layout === "inline" && "max-sm:absolute max-sm:end-0 max-sm:top-0 sm:mt-5.5",
+                )}
+              >
                 <Button
                   type="button"
                   variant="ghost"
@@ -160,21 +194,38 @@ export function ListField<T>({
                 className={cn(
                   "min-w-0",
                   layout === "inline"
-                    ? "flex flex-wrap items-end gap-2 sm:flex-nowrap"
-                    : "flex flex-col gap-3 rounded-lg border p-3",
+                    ? // On a phone the buttons stand on the line of the field's label:
+                      // the field keeps the full width and no frame is needed.
+                      "relative flex items-start gap-2 max-sm:[&_label]:flex max-sm:[&_label]:min-h-11 max-sm:[&_label]:items-center max-sm:[&_label]:pe-36"
+                    : cn(
+                        "flex flex-col gap-3",
+                        framed
+                          ? "rounded-lg border p-3"
+                          : "border-t pt-4 first:border-t-0 first:pt-0",
+                      ),
                 )}
               >
                 {layout === "block" ? (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-medium break-words capitalize">{name}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-sm break-words">
+                        <span className="font-semibold capitalize">{name}</span>
+                        {itemTitle !== undefined && itemTitle(item) !== "" && (
+                          <span
+                            translate="no"
+                            className="font-mono text-xs break-all text-muted-foreground"
+                          >
+                            {itemTitle(item)}
+                          </span>
+                        )}
+                      </span>
                       {toolbar}
                     </div>
                     {renderItem(item, index, (value) => update(index, value))}
                   </>
                 ) : (
                   <>
-                    <div className="min-w-0 flex-1 basis-48">
+                    <div className="min-w-0 flex-1">
                       {renderItem(item, index, (value) => update(index, value))}
                     </div>
                     {toolbar}

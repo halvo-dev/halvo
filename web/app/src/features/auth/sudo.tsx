@@ -13,11 +13,13 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -37,7 +39,7 @@ import {
   mfaStatusQueryOptions,
 } from "@/features/account/account-queries";
 import { authStateQueryKey, stepFailureText } from "@/features/auth/auth-state";
-import { CodeForm, StepButton } from "@/features/auth/factor-ui";
+import { CodeForm, type FormFooter, StepButton } from "@/features/auth/factor-ui";
 import { getPasskeyAssertion, passkeysSupported } from "@/features/auth/webauthn";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { api, type Identity, isApiError, type Schemas, unwrap } from "@/lib/api";
@@ -205,6 +207,12 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   const [chosen, setChosen] = useState<string | undefined>(undefined);
 
   const loading = account.isPending || mfa.isPending || identities.isPending;
+  const popupRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  // The footer's place for the method's own button. Cancel beside it is one
+  // element for the whole life of the dialog: a key press or a click that
+  // starts on it while the methods load still cancels when it ends.
+  const [submitSlot, setSubmitSlot] = useState<HTMLElement | null>(null);
   const failed = account.isError || mfa.isError;
   const methods: Method[] = [];
   if (account.data?.has_password) methods.push({ kind: "password" });
@@ -214,6 +222,27 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   if (account.data?.email_verified) methods.push({ kind: "email" });
   for (const identity of identities.data?.data ?? []) methods.push({ kind: "idp", identity });
   const method = methods.find((candidate) => methodKey(candidate) === chosen) ?? methods[0];
+
+  // The focus starts where the user answers: the field of the first method, or
+  // its button when it has none (passkey, code by email, provider). It is never
+  // the choice of methods, so a password can be typed at once on every page.
+  const answer = useCallback(
+    () =>
+      formRef.current?.querySelector<HTMLElement>("input:not([type=radio])") ??
+      submitSlot?.querySelector<HTMLElement>("button, a"),
+    [submitSlot],
+  );
+  // While the methods load, that is Cancel. The answer takes the focus over,
+  // but only while the user has not touched the dialog: a key press that began
+  // on Cancel has to end there.
+  const [openedLoading] = useState(loading);
+  const touched = useRef(false);
+  const ready = !loading && !failed && method !== undefined;
+  useEffect(() => {
+    if (!ready || !openedLoading || touched.current) return;
+    if (popupRef.current?.contains(document.activeElement) !== true) return;
+    answer()?.focus();
+  }, [ready, openedLoading, answer]);
 
   function label(candidate: Method): string {
     switch (candidate.kind) {
@@ -238,14 +267,23 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   }
 
   return (
-    <DialogContent size="sm">
+    <DialogContent
+      size="sm"
+      ref={popupRef}
+      initialFocus={() => answer() ?? true}
+      onKeyDownCapture={() => {
+        touched.current = true;
+      }}
+      onPointerDownCapture={() => {
+        touched.current = true;
+      }}
+    >
       <DialogTitle>
         <Trans>Confirm it is you</Trans>
       </DialogTitle>
       <DialogDescription>
         <Trans>
-          Changes to the security of your account need a fresh confirmation. It stays valid for 15
-          minutes.
+          This step needs a fresh confirmation of your identity. It stays valid for 15 minutes.
         </Trans>
       </DialogDescription>
       {loading ? (
@@ -274,7 +312,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
           </Trans>
         </p>
       ) : (
-        <div className="flex min-w-0 flex-col gap-4">
+        <div ref={formRef} className="flex min-w-0 flex-col gap-4">
           {methods.length > 1 && (
             <fieldset className="flex min-w-0 flex-col gap-2">
               <legend className="mb-1 text-sm font-medium">
@@ -303,6 +341,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
             key={methodKey(method)}
             method={method}
             alternatives={methods.length > 1}
+            footer={(submit) => submitSlot !== null && createPortal(submit, submitSlot)}
             onEnter={enter}
             onConfirmed={onConfirmed}
           />
@@ -312,6 +351,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
         <DialogClose render={<Button type="button" variant="outline" />}>
           <Trans>Cancel</Trans>
         </DialogClose>
+        <div ref={setSubmitSlot} className="contents" />
       </DialogFooter>
     </DialogContent>
   );
@@ -326,12 +366,15 @@ async function enterSudo(body: SudoBody): Promise<void> {
 function SudoMethodForm({
   method,
   alternatives,
+  footer,
   onEnter,
   onConfirmed,
 }: {
   method: Method;
   /** The account has other sudo methods than this one (D92 hint). */
   alternatives: boolean;
+  /** Puts the method's own button into the dialog's one footer, next to Cancel. */
+  footer: FormFooter;
   onEnter: (body: SudoBody) => Promise<void>;
   onConfirmed: () => void;
 }) {
@@ -339,7 +382,7 @@ function SudoMethodForm({
   const [emailSent, setEmailSent] = useState(false);
   switch (method.kind) {
     case "password":
-      return <SudoPasswordForm onEnter={onEnter} alternatives={alternatives} />;
+      return <SudoPasswordForm onEnter={onEnter} alternatives={alternatives} footer={footer} />;
     case "totp":
       return (
         <CodeForm
@@ -347,7 +390,7 @@ function SudoMethodForm({
           label={t`6-digit code`}
           submitLabel={t`Confirm`}
           pendingLabel={t`Checking…`}
-          autoFocus
+          footer={footer}
           onSubmit={(code) => onEnter({ method: "totp", code })}
         />
       );
@@ -359,7 +402,7 @@ function SudoMethodForm({
           hint={<Trans>The code is used up afterwards.</Trans>}
           submitLabel={t`Confirm`}
           pendingLabel={t`Checking…`}
-          autoFocus
+          footer={footer}
           onSubmit={(code) => onEnter({ method: "recovery_code", code })}
         />
       );
@@ -369,6 +412,7 @@ function SudoMethodForm({
           icon={<FingerprintIcon aria-hidden="true" />}
           label={t`Use passkey`}
           pendingLabel={t`Waiting for your passkey…`}
+          footer={footer}
           onRun={async () => {
             const options = await unwrap(api.POST("/api/client/auth/sudo/passkey/options"));
             const credential = await getPasskeyAssertion(options.public_key);
@@ -383,6 +427,7 @@ function SudoMethodForm({
             variant={emailSent ? "outline" : "default"}
             label={emailSent ? t`Send a new code` : t`Send code by email`}
             pendingLabel={t`Sending…`}
+            footer={emailSent ? undefined : footer}
             onRun={async () => {
               await unwrap(api.POST("/api/client/auth/sudo/email/request"));
               setEmailSent(true);
@@ -395,6 +440,7 @@ function SudoMethodForm({
               submitLabel={t`Confirm`}
               pendingLabel={t`Checking…`}
               autoFocus
+              footer={footer}
               onSubmit={async (code) => {
                 await unwrap(api.POST("/api/client/auth/sudo/email/verify", { body: { code } }));
                 onConfirmed();
@@ -406,7 +452,7 @@ function SudoMethodForm({
     case "idp": {
       const name = method.identity.idp_name;
       return (
-        <div className="flex min-w-0 flex-col items-start gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <p className="text-sm break-words">
             <Trans>
               You leave this page to sign in at {name}; afterwards Halvo opens your security
@@ -414,13 +460,15 @@ function SudoMethodForm({
               confirmation stays valid for 15 minutes.
             </Trans>
           </p>
-          <a
-            href={sudoOAuthHref(method.identity)}
-            className={buttonVariants({ size: "wrap", className: "max-w-full text-left" })}
-          >
-            <LogInIcon aria-hidden="true" />
-            <span className="min-w-0 break-words">{t`Continue with ${name}`}</span>
-          </a>
+          {footer(
+            <a
+              href={sudoOAuthHref(method.identity)}
+              className={buttonVariants({ size: "wrap", className: "max-w-full" })}
+            >
+              <LogInIcon aria-hidden="true" />
+              <span className="min-w-0 break-words">{t`Continue with ${name}`}</span>
+            </a>,
+          )}
         </div>
       );
     }
@@ -431,9 +479,11 @@ function SudoMethodForm({
 function SudoPasswordForm({
   onEnter,
   alternatives,
+  footer,
 }: {
   onEnter: (body: SudoBody) => Promise<void>;
   alternatives: boolean;
+  footer: FormFooter;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
@@ -473,7 +523,12 @@ function SudoPasswordForm({
   }
 
   return (
-    <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-3">
+    <form
+      id={`${id}-form`}
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
+      className="flex flex-col gap-3"
+    >
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-password`}>{t`Password`}</Label>
         <Input
@@ -493,9 +548,11 @@ function SudoPasswordForm({
           </p>
         )}
       </div>
-      <Button type="submit" className="self-start" disabled={pending} aria-busy={pending}>
-        {pending ? t`Checking…` : t`Confirm`}
-      </Button>
+      {footer(
+        <Button type="submit" form={`${id}-form`} aria-disabled={pending} aria-busy={pending}>
+          {pending ? t`Checking…` : t`Confirm`}
+        </Button>,
+      )}
     </form>
   );
 }

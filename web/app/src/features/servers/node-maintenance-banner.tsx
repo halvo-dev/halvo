@@ -13,7 +13,7 @@ export function NodeMaintenanceBanner({ server }: { server: Pick<Server, "node_m
   // paused actions sits behind "What is paused". Static notice, no live region.
   return (
     <Callout
-      className="mb-6"
+      className="mb-3 md:mb-4"
       data-banner="node-maintenance"
       icon={<WrenchIcon aria-hidden="true" />}
       title={<Trans>The node of this server is in maintenance</Trans>}

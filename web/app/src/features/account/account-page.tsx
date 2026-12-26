@@ -194,7 +194,7 @@ function PasswordForm() {
           name={name}
           type="password"
           autoComplete={autoComplete}
-          className="h-10"
+          className="h-10 max-w-sm"
           aria-invalid={error !== undefined}
           aria-describedby={describedBy === "" ? undefined : describedBy}
         />
@@ -250,7 +250,13 @@ function PasswordForm() {
         t`At least ${PASSWORD_MIN_CODE_POINTS} characters. A passphrase of several words works well.`,
       )}
       {field("confirm_password", "confirm", t`Repeat the new password`, confirmRef, "new-password")}
-      <Button type="submit" className="self-start" aria-busy={pending} disabled={pending}>
+      <Button
+        type="submit"
+        variant="outline"
+        className="self-start"
+        aria-busy={pending}
+        aria-disabled={pending}
+      >
         {pending ? <Trans>Changing the password…</Trans> : <Trans>Change password</Trans>}
       </Button>
     </form>

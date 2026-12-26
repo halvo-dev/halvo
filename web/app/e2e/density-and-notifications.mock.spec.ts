@@ -32,28 +32,37 @@ test.describe("viewport budget at 1280×800 (rule 1)", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
   // Task: TASK-0305 AC-01
-  test("the dashboard shows every summary widget without scrolling", async ({ page }) => {
+  // Alpenglow: the banner's counts, the notices and the usage come first; the
+  // servers, health, users and the server states follow below them.
+  test("the dashboard answers how things are without scrolling", async ({ page }, testInfo) => {
+    const text = uiText(testInfo);
     await page.goto("/admin?mock=servers");
-    await expect(page.locator("[data-relief=nodes]")).toBeVisible();
+    await expect(page.locator("[data-usage-history]")).toBeVisible();
     for (const selector of [
-      "[data-widget=health]",
-      "[data-widget=users]",
-      // TASK-0434 AC-04: the panel's version is the page's footer line now.
+      "[data-widget=servers-count]",
       "[data-widget=nodes-count]",
-      "[data-widget=servers]",
-      "[data-relief=nodes]",
+      "[data-incident]",
+      "[data-hint=health-checks]",
+      "[data-hint=admins-without-mfa]",
+      "[data-history-readout]",
       "[data-activity-event]",
     ]) {
       expect(await top(page, selector), selector).toBeLessThan(800);
     }
-    // The server states, the numbers admins come for, are whole on the first screen.
-    const servers = await page.locator("[data-widget=servers]").boundingBox();
-    expect((servers?.y ?? 0) + (servers?.height ?? 0)).toBeLessThanOrEqual(800);
-    // The node table is one click away (rule 5) and repeats the relief.
-    const table = page.locator("[data-widget=nodes]");
-    await expect(table.getByRole("table")).toBeHidden();
-    await table.locator("summary").click();
-    await expect(table.getByRole("table")).toBeVisible();
+    // The states stand in the head of the servers, everything else below them.
+    const servers = await top(page, "[data-server-row]");
+    await expect(page.locator("[data-widget=servers]")).toBeVisible();
+    expect(await top(page, "[data-widget=servers]")).toBeLessThan(servers);
+    for (const selector of ["[data-widget=health]", "[data-widget=users]", "[data-widget=nodes]"]) {
+      await expect(page.locator(selector)).toBeVisible();
+      expect(await top(page, selector), selector).toBeGreaterThan(servers);
+    }
+    // The node table is one click away (rule 5).
+    const nodes = page.getByRole("button", { name: text("Show the nodes as a table") });
+    const table = page.getByRole("table", { name: text("Nodes") });
+    await expect(table).toBeHidden();
+    await nodes.click();
+    await expect(table).toBeVisible();
   });
 
   // Task: TASK-0305 AC-01
@@ -114,17 +123,28 @@ test.describe("focus", () => {
     const limit = await headerBottom(page);
     for (let step = 0; step < 40; step += 1) {
       await page.keyboard.press("Tab");
-      // The header's own controls, the skip link and the sticky sidebar are
-      // never under the header; the page body is no stop.
+      // The header's own controls and the skip link are never under the
+      // header; the page body is no stop. The sidebar stands beside the
+      // header, so there the focused element itself must be on top.
       const box = await page.evaluate(() => {
         const element = document.activeElement;
         if (element === null || element === document.body) return null;
+        if (element.closest("aside") !== null) {
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          const x = (Math.max(left, 0) + Math.min(right, innerWidth)) / 2;
+          const y = (Math.max(top, 0) + Math.min(bottom, innerHeight)) / 2;
+          return { onTop: element.contains(document.elementFromPoint(x, y)) };
+        }
         if (element.closest("header, nav[aria-label]") !== null) return null;
         if (getComputedStyle(element).position === "fixed") return null;
         const rect = element.getBoundingClientRect();
         return { y: rect.y, height: rect.height };
       });
       if (box === null) continue;
+      if ("onTop" in box) {
+        expect(box.onTop, `step ${step}`).toBe(true);
+        continue;
+      }
       // Entirely behind the header would fail 2.4.11; partly is allowed, so
       // the bottom edge must be below it.
       expect(box.y + box.height, `step ${step}`).toBeGreaterThan(limit);
@@ -205,7 +225,7 @@ test.describe("reduced motion", () => {
   // Task: TASK-0305 AC-03
   test("the disclosure chevrons do not animate", async ({ page }) => {
     await page.goto("/admin?mock=servers");
-    const chevron = page.locator("[data-widget=nodes] summary svg");
+    const chevron = page.locator("[data-widget=nodes] button svg");
     await expect(chevron).toBeVisible();
     // The app's reduced-motion rule leaves 0.01 ms, the conventional "off".
     const duration = await chevron.evaluate(

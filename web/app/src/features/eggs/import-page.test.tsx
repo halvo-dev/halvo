@@ -233,6 +233,7 @@ describe("/admin/eggs/import?preview= review step (AC-36, T-L04)", () => {
     const report = await screen.findByRole("region", { name: "Issues" });
     const errors = within(report).getByRole("heading", { name: "Errors (2)" }).closest("section");
     if (errors === null) throw new Error("errors group");
+    expect(errors).toHaveTextContent("The startup command uses shell syntax");
     expect(errors).toHaveTextContent("startup_shell_construct");
     expect(errors).toHaveTextContent("Shell construct `;` at byte offset 31");
     expect(errors).toHaveTextContent("Source/startup");

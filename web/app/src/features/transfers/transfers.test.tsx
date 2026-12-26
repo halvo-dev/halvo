@@ -259,6 +259,8 @@ describe("admin server transfer section", () => {
       name: "Cancel the transfer of Lobby?",
     });
     expect(dialog).toHaveTextContent("the server stays stopped on its current node");
+    expect(within(dialog).getByRole("button", { name: "Keep running" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Cancel transfer" }));
     await waitFor(() => expect(cancels).toBe(1));
     expect(await within(section).findByText("The transfer is being canceled.")).toBeVisible();
@@ -278,6 +280,21 @@ describe("admin server transfer section", () => {
       /The commit on the target node has started, so the transfer can no longer be canceled\./,
     );
     expect(within(section).queryByRole("button", { name: "Revert to the source node" })).toBeNull();
+  });
+
+  it("says that the permission is missing, without a retry (403)", async () => {
+    signIn();
+    serveServer(null);
+    network.use(onGet("/api/application/servers/{server_id}/transfer", () => problem("forbidden")));
+    renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Transfer" });
+    expect(
+      await within(section).findByText(
+        "You do not have permission to see the transfers of this server.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(within(section).queryByRole("alert")).toBeNull();
   });
 
   // AC: SPEC-0011 AC-07
@@ -380,6 +397,9 @@ describe("/admin/transfers and batches", () => {
     );
     await user.selectOptions(screen.getByRole("combobox", { name: "Show" }), "failed");
     expect(await screen.findByText("No transfer matches this filter.")).toBeVisible();
+    // Every transfer is not a filter: there simply was none.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Show" }), "all");
+    expect(await screen.findByText("No transfers yet")).toBeVisible();
   });
 
   // AC: SPEC-0011 AC-07
@@ -436,6 +456,8 @@ describe("/admin/transfers and batches", () => {
     await user.click(screen.getByRole("button", { name: "Cancel the batch" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Cancel the batch?" });
     expect(dialog).toHaveTextContent("Transfers that are already being committed finish.");
+    expect(within(dialog).getByRole("button", { name: "Keep running" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Cancel the batch" }));
     expect(await screen.findByText("The batch is being canceled.")).toBeVisible();
     // Only the committing transfer is left: nothing can be canceled any more.

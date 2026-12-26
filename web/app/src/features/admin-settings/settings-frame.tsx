@@ -122,7 +122,7 @@ function SettingsBody({ children }: { children: (settings: SettingsList) => Reac
       <Alert>
         <CircleAlertIcon aria-hidden="true" />
         <AlertDescription>
-          <Trans>You do not have permission to manage the instance settings.</Trans>
+          <Trans>You do not have permission to see the instance settings.</Trans>
         </AlertDescription>
       </Alert>
     );
@@ -144,7 +144,7 @@ function SettingsBody({ children }: { children: (settings: SettingsList) => Reac
         </div>
         <div className="flex flex-col gap-4">
           <Skeleton className="h-5 w-40" />
-          <div className="flex flex-col divide-y rounded-[10px] border">
+          <div className="flex flex-col divide-y rounded-xl border">
             {[0, 1, 2].map((row) => (
               <div key={row} className="grid gap-3 p-5 lg:grid-cols-[2fr_3fr]">
                 <div className="flex flex-col gap-2">
@@ -170,7 +170,7 @@ function SettingsBody({ children }: { children: (settings: SettingsList) => Reac
   }
   return (
     <DirtyFormsContext value={context}>
-      <div className="flex min-w-0 flex-col gap-6">{children(query.data)}</div>
+      <div className="flex min-w-0 flex-col gap-5">{children(query.data)}</div>
     </DirtyFormsContext>
   );
 }

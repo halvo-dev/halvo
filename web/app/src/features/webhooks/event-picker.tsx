@@ -8,6 +8,7 @@
 // ~185 events) each group is a native disclosure whose summary says "x of y
 // selected"; groups with selected events start open, typing a filter opens
 // the groups it matches. A single group (server webhooks) stays a plain list.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -15,12 +16,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { activityLabel } from "@/features/activity/activity-model";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import {
   subscribableEvents,
   WEBHOOK_LIMITS,
   type WebhookScope,
 } from "@/features/webhooks/webhook-model";
+import { keepEnterFromSubmitting } from "@/lib/keyboard";
 
 type Group = "server" | "account" | "admin";
 
@@ -100,6 +103,8 @@ export function EventPicker({
           className="h-10"
           autoComplete="off"
           value={filter}
+          // Enter in a search field looks for something; it must not send the form around it.
+          onKeyDown={keepEnterFromSubmitting}
           onChange={(event) => {
             const value = event.currentTarget.value;
             setFilter(value);
@@ -174,12 +179,17 @@ export function EventPicker({
                   <input
                     id={checkboxId}
                     type="checkbox"
+                    // The box is 16 px, the label's line 20 px.
                     className={`${checkboxClass} mt-0.5`}
                     checked={set.has(name)}
                     onChange={(event) => toggle(name, event.currentTarget.checked)}
                     data-event={name}
                   />
-                  <Label htmlFor={checkboxId} title={name} className="min-w-0 break-words">
+                  <Label
+                    htmlFor={checkboxId}
+                    title={name}
+                    className="min-w-0 leading-5 break-words"
+                  >
                     {activityLabel(name, i18n.locale)}
                   </Label>
                 </li>
@@ -241,10 +251,11 @@ export function EventPicker({
         );
       })}
       {count > 0 && (
-        <details className="text-sm" data-technical-events="">
-          <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-            {t`Technical names of the selected events (${n(count)})`}
-          </summary>
+        <Disclosure
+          className="text-sm"
+          data-technical-events=""
+          label={t`Technical names of the selected events (${n(count)})`}
+        >
           <p className="mt-2 text-muted-foreground">
             <Trans>A regular webhook sends these names in the event field of each delivery.</Trans>
           </p>
@@ -257,7 +268,7 @@ export function EventPicker({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
       {unknown.length > 0 && (
         <div className="flex flex-col gap-2 text-sm">

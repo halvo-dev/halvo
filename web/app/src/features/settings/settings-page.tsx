@@ -2,14 +2,16 @@
 // description (server.settings.rename) and reinstall with a confirmation
 // (server.settings.reinstall). The description is rendered as text (T-B07).
 // Page audit P-03 (TASK-0294): "Über diesen Server" facts on top (with
-// the server ID and, TASK-0322, the SFTP connection), the form beside a
-// separated danger zone at 1280 px. TASK-0435: the admin sections (details
+// the server ID and, TASK-0322, the SFTP connection), the form as
+// settings rows and a separated danger zone. TASK-0435: the admin sections (details
 // with owner and external ID, placement, install, lifecycle) on the same tab.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type UseQueryResult, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SettingsPanel, SettingsRow } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -38,11 +40,13 @@ import { formatAddress } from "@/features/servers/server-ui";
 import { checkDetails, NAME_MAX, useDetailsErrorText } from "@/features/settings/details-rules";
 import { TransferSection } from "@/features/transfers/transfer-section";
 import { type AdminServer, ApiError, api, isApiError, type Server, unwrap } from "@/lib/api";
+import { regionFocusClass } from "@/lib/focus";
 import { failureText, pointerErrors } from "@/lib/form-errors";
 import { formatDateTime, formatMiB } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
+import { cn } from "@/lib/utils";
 
 export function SettingsPage({ serverId }: { serverId: string }) {
   return (
@@ -69,21 +73,17 @@ function ServerSettings({ server }: { server: Server }) {
       ? { kind: "admin", installState: admin.install.state, onChanged: view.onChanged }
       : undefined;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {admin !== undefined && <DeletionNotice admin={admin} />}
       <AboutServer server={server} />
       {/* Name and description: the owner's form; an admin without the owner's
           rights edits them with the admin details below instead. */}
-      {(!canAdminDetails || canRename || reinstall !== undefined) && (
-        <div className="card-row grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {canRename ? (
-            <RenameForm server={server} />
-          ) : !canAdminDetails ? (
-            <NameAndDescription server={server} />
-          ) : null}
-          {reinstall !== undefined && <DangerZone server={server} via={reinstall} />}
-        </div>
-      )}
+      {canRename ? (
+        <RenameForm server={server} />
+      ) : !canAdminDetails ? (
+        <NameAndDescription server={server} />
+      ) : null}
+      {reinstall !== undefined && <DangerZone server={server} via={reinstall} />}
       {!canRename && !canReinstall && !view.allowed && (
         <p className="text-sm text-muted-foreground">
           <Trans>You do not have permission to change the settings of this server.</Trans>
@@ -187,16 +187,21 @@ function AboutServer({ server }: { server: Server }) {
     <Card role="region" aria-labelledby={headingId}>
       <CardHeader>
         <CardTitle>
-          <h2 id={headingId} className="text-lg font-semibold">
+          <h2 id={headingId} className="text-section">
             {t`About this server`}
           </h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:gap-x-8 xl:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 max-[22.4375rem]:gap-x-3 sm:gap-x-8 md:grid-cols-4">
           <Fact term={t`Address`}>
             {primary !== null && primary !== undefined ? (
-              <Mono>{formatAddress(primary.ip, primary.port)}</Mono>
+              <span
+                translate="no"
+                className="break-all select-all max-[22.4375rem]:text-[0.8125rem]"
+              >
+                {formatAddress(primary.ip, primary.port)}
+              </span>
             ) : (
               <span className="text-muted-foreground">{t`No port assigned`}</span>
             )}
@@ -208,7 +213,7 @@ function AboutServer({ server }: { server: Server }) {
           </Fact>
           <Fact term={t`Image`}>
             {server.image_label !== undefined && server.image_label !== "" ? (
-              <Mono>{server.image_label}</Mono>
+              <span translate="no">{server.image_label}</span>
             ) : (
               <span className="text-muted-foreground">{t`Not reported`}</span>
             )}
@@ -280,7 +285,7 @@ function AboutSftp({ sftp }: { sftp: UseQueryResult<SftpDetails> }) {
           <SftpConnectionFacts
             details={details}
             facts={["address", "host", "port", "username"]}
-            className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4"
+            className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 min-[85rem]:grid-cols-[repeat(3,auto)_minmax(0,1fr)]"
           />
           {details.host_key_fingerprint !== null && (
             <dl>
@@ -301,7 +306,12 @@ function AboutSftp({ sftp }: { sftp: UseQueryResult<SftpDetails> }) {
       );
   }
   return (
-    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3 border-t pt-4">
+    <section
+      id="sftp"
+      tabIndex={-1}
+      aria-labelledby={headingId}
+      className={cn("flex min-w-0 scroll-mt-6 flex-col gap-3 border-t pt-4", regionFocusClass)}
+    >
       <h3 id={headingId} className="text-sm font-semibold">
         <Trans>SFTP</Trans>
       </h3>
@@ -332,6 +342,18 @@ function NameAndDescription({ server }: { server: Server }) {
   );
 }
 
+/** The head of a panel whose rows reach its edges. */
+function PanelHead({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2
+      id={id}
+      className="flex items-center gap-2 px-4 py-3.5 text-section sm:px-[1.4375rem] sm:pt-5"
+    >
+      {children}
+    </h2>
+  );
+}
+
 /** Reinstall, set apart from the everyday form. */
 function DangerZone({ server, via }: { server: Server; via: ReinstallVia }) {
   const { t } = useLingui();
@@ -339,17 +361,13 @@ function DangerZone({ server, via }: { server: Server; via: ReinstallVia }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col rounded-xl border border-danger-line bg-panel shadow-sm"
+      className="flex min-w-0 flex-col divide-y rounded-xl border border-danger-line bg-card"
     >
-      <div className="flex items-center gap-2 border-b border-danger-line px-5 py-4">
+      <PanelHead id={headingId}>
         <TriangleAlertIcon aria-hidden="true" className="size-4 shrink-0 text-destructive" />
-        <h2 id={headingId} className="text-lg font-semibold">
-          {t`Danger zone`}
-        </h2>
-      </div>
-      <div className="flex flex-col divide-y">
-        <ReinstallSection server={server} via={via} />
-      </div>
+        {t`Danger zone`}
+      </PanelHead>
+      <ReinstallSection server={server} via={via} />
     </section>
   );
 }
@@ -377,6 +395,7 @@ function RenameForm({ server }: { server: Server }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setFormError(undefined);
     if (!dirty) {
@@ -417,74 +436,84 @@ function RenameForm({ server }: { server: Server }) {
     }
   }
 
+  const headingId = `${formId}-heading`;
   const nameId = `${formId}-name`;
   const descriptionId = `${formId}-description`;
   return (
-    <PreviewSection title={t`Name and description`}>
+    <section aria-labelledby={headingId} className="min-w-0">
       <form
-        aria-label={t`Name and description`}
-        className="flex flex-col gap-4"
+        aria-labelledby={headingId}
         onSubmit={(event) => void submit(event)}
         noValidate
+        className="min-w-0"
       >
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={nameId}>{t`Name`}</Label>
-          <Input
-            ref={nameRef}
-            id={nameId}
-            name="name"
-            required
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
-            maxLength={NAME_MAX}
-            autoComplete="off"
-            className="h-10"
-            aria-invalid={errors.has("/name")}
-            aria-describedby={errors.has("/name") ? `${nameId}-error` : undefined}
-          />
-          {errors.has("/name") && (
-            <p id={`${nameId}-error`} className="text-sm text-destructive">
-              {errors.get("/name")}
+        <SettingsPanel>
+          <PanelHead id={headingId}>{t`Name and description`}</PanelHead>
+          <SettingsRow label={<Label htmlFor={nameId}>{t`Name`}</Label>}>
+            <Input
+              ref={nameRef}
+              id={nameId}
+              name="name"
+              required
+              value={name}
+              onChange={(event) => setName(event.currentTarget.value)}
+              maxLength={NAME_MAX}
+              autoComplete="off"
+              className="h-10"
+              aria-invalid={errors.has("/name")}
+              aria-describedby={errors.has("/name") ? `${nameId}-error` : undefined}
+            />
+            {errors.has("/name") && (
+              <p id={`${nameId}-error`} className="text-sm text-destructive">
+                {errors.get("/name")}
+              </p>
+            )}
+          </SettingsRow>
+          <SettingsRow label={<Label htmlFor={descriptionId}>{t`Description`}</Label>}>
+            <textarea
+              ref={descriptionRef}
+              id={descriptionId}
+              name="description"
+              value={description}
+              rows={3}
+              onChange={(event) => setDescription(event.currentTarget.value)}
+              className={textareaClass}
+              aria-invalid={errors.has("/description")}
+              aria-describedby={`${descriptionId}-hint${errors.has("/description") ? ` ${descriptionId}-error` : ""}`}
+            />
+            <p id={`${descriptionId}-hint`} className="text-xs text-muted-foreground tabular-nums">
+              {t`${[...description].length} of 500 characters`}
             </p>
-          )}
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={descriptionId}>{t`Description`}</Label>
-          <textarea
-            ref={descriptionRef}
-            id={descriptionId}
-            name="description"
-            value={description}
-            rows={4}
-            onChange={(event) => setDescription(event.currentTarget.value)}
-            className={textareaClass}
-            aria-invalid={errors.has("/description")}
-            aria-describedby={`${descriptionId}-hint${errors.has("/description") ? ` ${descriptionId}-error` : ""}`}
-          />
-          <p id={`${descriptionId}-hint`} className="text-sm text-muted-foreground">
-            {t`${[...description].length} of 500 characters`}
-          </p>
-          {errors.has("/description") && (
-            <p id={`${descriptionId}-error`} className="text-sm break-words text-destructive">
-              {errors.get("/description")}
-            </p>
-          )}
-        </div>
-        {formError !== undefined && (
-          <p role="alert" className="text-sm break-words text-destructive">
-            {formError}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={pending} aria-busy={pending}>
-            {pending ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
-          </Button>
-          <p role="status" className="text-sm">
-            {status}
-          </p>
-        </div>
+            {errors.has("/description") && (
+              <p id={`${descriptionId}-error`} className="text-sm break-words text-destructive">
+                {errors.get("/description")}
+              </p>
+            )}
+          </SettingsRow>
+          <div className="flex flex-col gap-3 px-4 py-3.5 sm:px-[1.4375rem]">
+            {formError !== undefined && (
+              <p role="alert" className="text-sm break-words text-destructive">
+                {formError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {/* The accent marks the save that has something to save (DESIGN.md). */}
+              <Button
+                type="submit"
+                variant={dirty || pending ? "default" : "outline"}
+                aria-disabled={pending}
+                aria-busy={pending}
+              >
+                {pending ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
+              </Button>
+              <p role="status" className="text-sm">
+                {status}
+              </p>
+            </div>
+          </div>
+        </SettingsPanel>
       </form>
-    </PreviewSection>
+    </section>
   );
 }
 
@@ -542,40 +571,48 @@ export function ReinstallSection({ server, via: viaProp }: { server: Server; via
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 px-5 py-4" data-danger="reinstall">
-      <h3 className="text-sm font-semibold">{t`Reinstall`}</h3>
-      <p className="text-sm text-muted-foreground">
-        <Trans>
-          Runs the egg's install script again. A running server is stopped first. Files on the
-          server are not deleted, but the script may overwrite some of them.
-        </Trans>
-      </p>
-      <ConfirmDialog
-        trigger={
-          <>
-            <RotateCcwIcon aria-hidden="true" />
-            <Trans>Reinstall</Trans>
-          </>
-        }
-        triggerDisabled={reason !== undefined}
-        triggerDescribedBy={reason !== undefined ? reasonId : undefined}
-        title={t`Reinstall ${server.name}?`}
-        description={
-          <Trans>
-            A running server is stopped first, then the egg's install script runs again. Files on
-            the server are not deleted.
-          </Trans>
-        }
-        confirmLabel={t`Reinstall`}
-        pendingLabel={t`Requesting…`}
-        onConfirm={reinstall}
-      />
+    <div
+      className="flex min-w-0 flex-col gap-2 px-4 py-4 sm:px-[1.4375rem]"
+      data-danger="reinstall"
+    >
+      {/* What it does on the left, the button on the right, as in the admin's lifecycle. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <div className="flex min-w-0 max-w-prose grow basis-80 flex-col gap-1 max-sm:basis-full">
+          <h3 className="text-sm font-semibold">{t`Reinstall`}</h3>
+          <p className="text-sm text-muted-foreground">
+            <Trans>
+              Runs the egg's install script again. A running server is stopped first. Files on the
+              server are not deleted, but the script may overwrite some of them.
+            </Trans>
+          </p>
+        </div>
+        <ConfirmDialog
+          trigger={
+            <>
+              <RotateCcwIcon aria-hidden="true" />
+              <Trans>Reinstall</Trans>
+            </>
+          }
+          triggerDisabled={reason !== undefined}
+          triggerDescribedBy={reason !== undefined ? reasonId : undefined}
+          title={t`Reinstall ${server.name}?`}
+          description={
+            <Trans>
+              A running server is stopped first, then the egg's install script runs again. Files on
+              the server are not deleted.
+            </Trans>
+          }
+          confirmLabel={t`Reinstall`}
+          pendingLabel={t`Requesting…`}
+          onConfirm={reinstall}
+        />
+      </div>
       {reason !== undefined && (
         <p id={reasonId} className="text-sm text-muted-foreground">
           {reason}
         </p>
       )}
-      <p role="status" className="text-sm">
+      <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
     </div>

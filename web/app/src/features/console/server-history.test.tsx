@@ -175,7 +175,7 @@ describe("UsageHistoryChart (Task: TASK-0342 AC-07)", () => {
 
   it("shows the times in the account's zone, also after the setting changes", () => {
     const zoneTime = (timeZone: string) =>
-      new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", timeZone }).format(FROM);
+      new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone }).format(FROM);
     // The browser zone of the test run differs from both account zones below.
     expect(zoneTime("Asia/Tokyo")).not.toBe(zoneTime("America/New_York"));
     setDisplayTimeZone("Asia/Tokyo");

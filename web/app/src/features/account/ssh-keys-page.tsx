@@ -4,6 +4,7 @@
 // the account (D72). The password SFTP switch needs no sudo (D23, access class
 // `account_settings`). SSH public keys are no secrets, but the pasted line
 // stays in the form only and is never written to storage or a URL (T-B07).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -40,12 +41,14 @@ import {
   SectionCard,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { textareaClass } from "@/features/eggs/form-fields";
+import { type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import { type Account, ApiError, api, type MfaStatus, type Schemas, unwrap } from "@/lib/api";
 import { headingFocusClass } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
-import { formatBytes, formatDateTime, getDisplayTimeZone } from "@/lib/format";
+import { formatBytes, formatDateMinute, formatDateTime } from "@/lib/format";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -137,8 +140,8 @@ export function AccountSshKeysPage() {
   return (
     <>
       <PageHeader title={t`SSH keys`} meta={user?.username} tabs={<AccountNav />} />
-      <div className="grid min-w-0 gap-6 min-[88rem]:grid-cols-[minmax(0,1fr)_20rem] min-[88rem]:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 gap-5 min-[100rem]:grid-cols-[minmax(0,1fr)_20rem] min-[100rem]:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           <SshKeysSection adding={adding} setAdding={setAdding} />
         </div>
         <aside aria-label={t`SFTP sign-in`} className="min-w-0">
@@ -164,15 +167,17 @@ function SshKeysSection({
   const sudo = useSudo();
   const keys = useQuery(sshKeysQueryOptions);
   const [removing, setRemoving] = useState<SshKey | undefined>(undefined);
-  // Kept after closing so the title does not flash empty during the exit animation.
-  const [removingName, setRemovingName] = useState("");
+  // Kept after closing so the dialog does not flash empty during the exit animation.
+  const [asked, setAsked] = useState<SshKey | undefined>(undefined);
+  const removingName = asked?.name ?? "";
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const limitId = useId();
   const sectionId = useId();
-  // After a removal the row is gone: focus moves to the add button instead.
-  const removedRef = useRef(false);
+  // At the limit the add button is disabled; the heading always stays.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(addButtonRef, headingRef);
   const all = keys.data?.data ?? [];
   const full = all.length >= SSH_KEY_LIMIT;
 
@@ -181,7 +186,7 @@ function SshKeysSection({
     setNotice(undefined);
     try {
       if (await sudo.ensure()) {
-        setRemovingName(key.name);
+        setAsked(key);
         setRemoving(key);
       }
     } catch (error) {
@@ -237,7 +242,12 @@ function SshKeysSection({
       <section aria-labelledby={`${sectionId}-title`} className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-            <h2 id={`${sectionId}-title`} className="text-section break-words">
+            <h2
+              id={`${sectionId}-title`}
+              ref={headingRef}
+              tabIndex={-1}
+              className={cn("text-section break-words", headingFocusClass)}
+            >
               {t`Your SSH keys`}
             </h2>
             <p className="max-w-prose text-sm break-words text-muted-foreground">
@@ -281,7 +291,11 @@ function SshKeysSection({
                     action={adding ? undefined : addButton}
                   />
                 ) : (
-                  <SshKeysTable keys={all} onRemove={(key) => void askRemove(key)} />
+                  <SshKeysTable
+                    keys={all}
+                    removal={removal}
+                    onRemove={(key) => void askRemove(key)}
+                  />
                 )}
                 <p
                   id={limitId}
@@ -306,23 +320,29 @@ function SshKeysSection({
         }}
         title={t`Remove the SSH key “${removingName}”?`}
         description={
-          <Trans>
-            The key can no longer be used to sign in to SFTP. For your security every other session
-            of your account must sign in again, and running consoles, file transfers and SFTP
-            connections end.
-          </Trans>
+          <>
+            {asked !== undefined && (
+              // Two keys may carry the same name; the fingerprint tells them apart.
+              <p translate="no" className="font-mono break-all text-foreground">
+                {asked.fingerprint}
+              </p>
+            )}
+            <p>
+              <Trans>
+                The key can no longer be used to sign in to SFTP. For your security every other
+                session of your account must sign in again, and running consoles, file transfers and
+                SFTP connections end.
+              </Trans>
+            </p>
+          </>
         }
         confirmLabel={t`Remove key`}
         pendingLabel={t`Removing…`}
-        finalFocus={() => {
-          if (!removedRef.current) return true;
-          removedRef.current = false;
-          return addButtonRef.current ?? true;
-        }}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (removing === undefined) return;
           await deleteKey(removing.id);
-          removedRef.current = true;
+          removal.removed(removing.id);
           setNotice(t`The SSH key “${removing.name}” was removed.`);
           await queryClient.invalidateQueries({ queryKey: sshKeysQueryOptions.queryKey });
         }}
@@ -331,26 +351,25 @@ function SshKeysSection({
   );
 }
 
-// The stacked layout (MWG responsive-table, as on the admin backups list):
-// below 40 rem of container width the head row is hidden and every cell names
-// its column through `data-label`.
-const stack = {
-  table: "@max-2xl/ssh:block",
-  head: "@max-2xl/ssh:hidden",
-  body: "@max-2xl/ssh:block",
-  row: "@max-2xl/ssh:grid @max-2xl/ssh:grid-cols-2 @max-2xl/ssh:gap-x-4 @max-2xl/ssh:gap-y-3 @max-2xl/ssh:px-4 @max-2xl/ssh:py-3.5",
-  cell: "@max-2xl/ssh:block @max-2xl/ssh:min-w-0 @max-2xl/ssh:p-0 @max-2xl/ssh:text-left @max-2xl/ssh:whitespace-normal @max-2xl/ssh:before:block @max-2xl/ssh:before:text-xs @max-2xl/ssh:before:font-normal @max-2xl/ssh:before:text-muted-foreground @max-2xl/ssh:before:content-[attr(data-label)]",
-  wide: "@max-2xl/ssh:col-span-2",
-} as const;
+// Below 48 rem of container width a key is two or three lines of text.
+const stack = stackedLines;
 
 /** Characters of the fingerprint that always stay visible at its end. */
 const FINGERPRINT_TAIL = 8;
 
-function SshKeysTable({ keys, onRemove }: { keys: SshKey[]; onRemove: (key: SshKey) => void }) {
+function SshKeysTable({
+  keys,
+  removal,
+  onRemove,
+}: {
+  keys: SshKey[];
+  removal: RemovalFocus;
+  onRemove: (key: SshKey) => void;
+}) {
   const { t } = useLingui();
   const captionId = useId();
   return (
-    <div className="@container/ssh min-w-0">
+    <div className="@container/rows min-w-0">
       <TableFrame role="region" aria-labelledby={captionId} tabIndex={0}>
         <Table className={stack.table}>
           <TableCaption id={captionId} className="sr-only">
@@ -369,7 +388,7 @@ function SshKeysTable({ keys, onRemove }: { keys: SshKey[]; onRemove: (key: SshK
           </TableHeader>
           <TableBody className={stack.body}>
             {keys.map((key) => (
-              <KeyRow key={key.id} sshKey={key} onRemove={() => onRemove(key)} />
+              <KeyRow key={key.id} sshKey={key} removal={removal} onRemove={() => onRemove(key)} />
             ))}
           </TableBody>
         </Table>
@@ -378,7 +397,15 @@ function SshKeysTable({ keys, onRemove }: { keys: SshKey[]; onRemove: (key: SshK
   );
 }
 
-function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) {
+function KeyRow({
+  sshKey,
+  removal,
+  onRemove,
+}: {
+  sshKey: SshKey;
+  removal: RemovalFocus;
+  onRemove: () => void;
+}) {
   const { t, i18n } = useLingui();
   const typeLabel = useTypeLabel();
   const fingerprint = sshKey.fingerprint;
@@ -389,47 +416,46 @@ function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) 
         scope="row"
         className={cn(
           stack.cell,
-          stack.wide,
+          stack.name,
+          stack.besideOne,
           "max-w-80 min-w-40 py-3 text-sm font-medium whitespace-normal hyphens-manual text-foreground",
         )}
       >
         <span className="break-words">{sshKey.name}</span>
       </TableHead>
-      <TableCell data-label={t`Type`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
         <Badge>{typeLabel(sshKey.type)}</Badge>
       </TableCell>
-      <TableCell data-label={t`Fingerprint`} className={stack.cell}>
+      <TableCell className={stack.cell}>
         {/* Truncated in the middle on wide tables (the start and the end are what
             people compare); the whole text stays in the DOM for copying and
             screen readers, and wraps in full in the stacked layout. */}
         <span
           translate="no"
           title={fingerprint}
-          className="flex max-w-64 min-w-0 font-mono text-[0.8125rem] @max-2xl/ssh:block @max-2xl/ssh:max-w-none @max-2xl/ssh:break-all"
+          className="flex max-w-64 min-w-0 font-mono text-[0.8125rem] @max-3xl/rows:block @max-3xl/rows:max-w-none @max-3xl/rows:break-all"
         >
-          <span className="truncate @max-2xl/ssh:overflow-visible @max-2xl/ssh:whitespace-normal">
+          <span className="truncate @max-3xl/rows:overflow-visible @max-3xl/rows:whitespace-normal">
             {fingerprint.slice(0, cut)}
           </span>
           <span className="shrink-0">{fingerprint.slice(cut)}</span>
         </span>
       </TableCell>
-      <TableCell data-label={t`Added`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell data-label={t`Added`} className={cn(stack.cell, stack.named, "whitespace-nowrap")}>
         <time dateTime={sshKey.created_at} title={formatDateTime(sshKey.created_at, i18n.locale)}>
-          {formatDay(sshKey.created_at, i18n.locale)}
+          {formatDateMinute(sshKey.created_at, i18n.locale)}
         </time>
       </TableCell>
-      <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-2xl/ssh:w-auto")}>
-        <span className="flex justify-end @max-2xl/ssh:justify-start">
+      <TableCell className={cn(stack.cell, stack.actions)}>
+        <span className="flex justify-end">
           <Button
+            {...removal.control(sshKey.id)}
             variant="ghost"
             aria-label={t`Remove SSH key ${sshKey.name}`}
-            className="size-10 px-0 text-muted-foreground hover:text-destructive @max-2xl/ssh:w-auto @max-2xl/ssh:px-2.5"
+            className="size-10 px-0 text-muted-foreground hover:text-destructive"
             onClick={onRemove}
           >
             <Trash2Icon aria-hidden="true" />
-            <span aria-hidden="true" className="hidden @max-2xl/ssh:inline">
-              {t`Remove`}
-            </span>
           </Button>
         </span>
       </TableCell>
@@ -437,21 +463,10 @@ function KeyRow({ sshKey, onRemove }: { sshKey: SshKey; onRemove: () => void }) 
   );
 }
 
-/** A day in the account's time zone, without the time. */
-function formatDay(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const timeZone = getDisplayTimeZone();
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    ...(timeZone !== undefined ? { timeZone } : {}),
-  }).format(date);
-}
-
 /** The table while the keys load: the frame and two rows of bars. */
 function SshKeysSkeleton({ label }: { label: string }) {
   return (
-    <div aria-busy="true" className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
+    <div aria-busy="true" className="min-w-0 overflow-hidden rounded-xl border bg-card">
       <p role="status" className="sr-only">
         {label}
       </p>
@@ -611,13 +626,13 @@ function AddKeyForm({
   return (
     <section
       aria-labelledby={`${id}-heading`}
-      className="flex max-w-3xl min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+      className="flex max-w-3xl min-w-0 flex-col gap-4 rounded-xl border bg-card p-4 sm:px-[1.4375rem] sm:py-5"
     >
       <h2
         id={`${id}-heading`}
         ref={headingRef}
         tabIndex={-1}
-        className={cn("text-lg font-semibold", headingFocusClass)}
+        className={cn("text-section", headingFocusClass)}
       >
         {t`Add an SSH key`}
       </h2>
@@ -686,10 +701,17 @@ function AddKeyForm({
           {errorText("name")}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Adding…` : t`Add key`}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              // Like ConfirmDialog: the form stays while the request runs, and so does its error.
+              if (!pending) onCancel();
+            }}
+          >
             <Trans>Cancel</Trans>
           </Button>
         </div>

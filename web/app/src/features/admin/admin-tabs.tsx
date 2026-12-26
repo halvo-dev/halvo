@@ -29,14 +29,16 @@ export function parseTab<K extends string>(ids: readonly K[], value: unknown): K
   return ids.find((id) => id === value);
 }
 
+/** The tab of `SectionTabs` (components/layout/section-tabs.tsx), keyed on `aria-selected`. */
 const tabClass =
-  "relative flex min-h-10 flex-none touch-manipulation items-center px-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none aria-selected:text-foreground aria-selected:after:absolute aria-selected:after:inset-x-2 aria-selected:after:bottom-0 aria-selected:after:border-b-2 aria-selected:after:border-primary";
+  "relative inline-flex min-h-10 flex-none touch-manipulation items-center rounded-md px-1 pt-2 pb-3 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-offset-[-2px] motion-reduce:transition-none pointer-coarse:min-h-11 aria-selected:text-primary aria-selected:after:absolute aria-selected:after:inset-x-0.5 aria-selected:after:bottom-0 aria-selected:after:h-0.5 aria-selected:after:bg-primary forced-colors:aria-selected:after:bg-[Highlight]";
 
 export function AdminTabs<K extends string>({
   label,
   tabs,
   active,
   onSelect,
+  notice,
   children,
 }: {
   /** The accessible name of the tablist. */
@@ -44,6 +46,8 @@ export function AdminTabs<K extends string>({
   tabs: readonly AdminTab<K>[];
   active: K;
   onSelect: (id: K) => void;
+  /** What concerns every tab (warnings), once, between the tabs and the panel. */
+  notice?: ReactNode;
   children: (id: K) => ReactNode;
 }) {
   const base = useId();
@@ -82,7 +86,7 @@ export function AdminTabs<K extends string>({
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className="flex min-w-0 gap-1 overflow-x-auto border-b [scrollbar-width:thin]"
+        className="flex min-w-0 gap-x-4 overflow-x-auto overscroll-x-contain border-b [scrollbar-width:thin]"
       >
         {tabs.map((tab) => (
           <button
@@ -111,6 +115,7 @@ export function AdminTabs<K extends string>({
           </button>
         ))}
       </div>
+      {notice}
       {tabs.map((tab) => (
         <TabPanel
           key={tab.id}
@@ -170,7 +175,7 @@ function TabPanel({
   return (
     <div ref={ref} id={id} role="tabpanel" aria-labelledby={labelledBy} data-tab-panel={tab}>
       {/* Spacing lives on a child: an until-found panel keeps its own box. */}
-      {seen && <div className="flex min-w-0 flex-col gap-6 pt-6">{children}</div>}
+      {seen && <div className="flex min-w-0 flex-col gap-5 pt-5">{children}</div>}
     </div>
   );
 }

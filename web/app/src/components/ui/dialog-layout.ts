@@ -26,9 +26,9 @@ const sizeClass: Record<DialogSize, string> = {
  */
 export function dialogPopupClass(size: DialogSize, className?: ClassValue): string {
   return cn(
-    "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(85dvh,720px)] w-full flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-xl border border-b-0 border-border-strong bg-popover text-sm text-popover-foreground shadow-lg outline-none",
+    "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(85dvh,720px)] w-full flex-col gap-4 overflow-y-auto overscroll-contain rounded-t-xl border border-b-0 bg-popover klarsicht:border-border-strong text-sm text-popover-foreground shadow-lg outline-none",
     "[--dialog-pad:1rem] [--dialog-pad-end:max(1rem,env(safe-area-inset-bottom))] px-(--dialog-pad) pt-(--dialog-pad) pb-(--dialog-pad-end) scroll-pt-16 scroll-pb-24",
-    "sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border-b sm:[--dialog-pad-end:1.5rem] sm:[--dialog-pad:1.5rem]",
+    "sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border-b sm:[--dialog-pad-end:22px] sm:[--dialog-pad:22px]",
     sizeClass[size],
     "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 max-sm:data-open:slide-in-from-bottom-8 max-sm:data-closed:slide-out-to-bottom-8 sm:data-open:zoom-in-95 sm:data-closed:zoom-out-95 motion-reduce:animate-none",
     className
@@ -36,7 +36,7 @@ export function dialogPopupClass(size: DialogSize, className?: ClassValue): stri
 }
 
 export const dialogBackdropClass =
-  "fixed inset-0 z-50 overflow-hidden overscroll-contain bg-[rgb(4_7_9/0.6)] backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
+  "fixed inset-0 z-50 overflow-hidden overscroll-contain bg-scrim/67 backdrop-blur-[4px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none"
 
 /**
  * The title row sticks to the top of the popup. It reaches into the popup's
@@ -45,17 +45,30 @@ export const dialogBackdropClass =
  * negative `top`. One line where it fits; long German titles wrap.
  */
 export const dialogTitleClass =
-  "sticky -top-(--dialog-pad) z-10 -mt-(--dialog-pad) bg-popover pt-(--dialog-pad) pb-1 text-base font-semibold tracking-[-0.01em] break-words"
+  "sticky -top-(--dialog-pad) z-10 -mt-(--dialog-pad) bg-popover pt-(--dialog-pad) pb-1 text-section break-words"
 
 export const dialogDescriptionClass = "max-w-[70ch] text-sm break-words text-muted-foreground"
+
+/**
+ * The actions of a dialog or side sheet, in the order of the markup, so the Tab
+ * order is the order on the screen (WCAG 2.4.3). From `sm` one row at the end.
+ * Below it they share the width and wrap when their labels are long: Cancel
+ * stands left of the action or above it, a label longer than the row breaks,
+ * and a status text beside the buttons takes its own line. The descendant
+ * selectors also reach an action inside a `display: contents` slot.
+ */
+export const actionRowClass =
+  "flex flex-wrap gap-2 max-sm:[&_:is(a,button)]:h-auto max-sm:[&_:is(a,button)]:min-h-11 max-sm:[&_:is(a,button)]:max-w-full max-sm:[&_:is(a,button)]:grow max-sm:[&_:is(a,button)]:py-2 max-sm:[&_:is(a,button)]:whitespace-normal max-sm:[&>div]:basis-full sm:flex-nowrap sm:justify-end"
 
 /**
  * The action row sticks to the bottom and reaches into the bottom padding.
  * While the popup scrolls (`data-overflowing`) a hairline separates it from
  * the content passing beneath.
  */
-export const dialogFooterClass =
-  "sticky -bottom-(--dialog-pad-end) z-10 -mb-(--dialog-pad-end) flex flex-col-reverse gap-2 border-t border-transparent bg-popover pt-3 pb-(--dialog-pad-end) sm:flex-row sm:justify-end in-data-overflowing:border-border"
+export const dialogFooterClass = cn(
+  "sticky -bottom-(--dialog-pad-end) z-10 -mb-(--dialog-pad-end) border-t border-transparent bg-popover pt-3 pb-(--dialog-pad-end) in-data-overflowing:border-border",
+  actionRowClass
+)
 
 /**
  * Marks the popup with `data-overflowing` while its content is taller than

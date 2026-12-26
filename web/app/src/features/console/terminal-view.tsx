@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import "@xterm/xterm/css/xterm.css";
 import "@/features/console/terminal.css";
 import "@/features/console/terminal-colors.css";
@@ -19,7 +20,7 @@ import {
 } from "@/features/account/applied-preferences";
 import { downgradeTrueColor } from "@/features/console/ansi";
 import { loadConsoleFont } from "@/features/console/console-fonts";
-import { TERMINAL_BACKGROUND, TERMINAL_FOREGROUND } from "@/features/console/palette";
+import { TERMINAL_THEME } from "@/features/console/palette";
 
 /** Where console output goes. Only terminal data is written; nothing becomes HTML. */
 export interface TerminalSink {
@@ -81,6 +82,7 @@ export function TerminalView({
   /** Overlays inside the output region (the console's "new lines" button). */
   children?: ReactNode;
 }) {
+  const { t } = useLingui();
   const containerRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const handleRef = useRef<TerminalHandle | null>(null);
@@ -93,6 +95,14 @@ export function TerminalView({
   useEffect(() => {
     latest.current = settings;
   });
+
+  // xterm speaks English by itself; it reads these when it announces something.
+  const promptLabel = t`Console output`;
+  const tooMuchOutput = t`Too much new output to read aloud. Go through the lines yourself.`;
+  useEffect(() => {
+    Terminal.strings.promptLabel = promptLabel;
+    Terminal.strings.tooMuchOutput = tooMuchOutput;
+  }, [promptLabel, tooMuchOutput]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -107,7 +117,7 @@ export function TerminalView({
       fontFamily: CONSOLE_FONT_STACKS.system,
       fontSize: latest.current.fontSize,
       // Colours must match terminal-colors.css; the runtime <style> is blocked by the CSP.
-      theme: { background: TERMINAL_BACKGROUND, foreground: TERMINAL_FOREGROUND },
+      theme: TERMINAL_THEME,
     });
     if (terminal.options.disableStdin) {
       // Read-only output must let the browser move focus to and from the
@@ -194,7 +204,7 @@ export function TerminalView({
       style={{ "--halvo-terminal-font-size": `${fontSize}px` } as CSSProperties}
       // TASK-0322: the console box sets the height; the output takes what the
       // header, notices and the command field leave.
-      className="halvo-terminal relative min-h-24 min-w-0 flex-1 overflow-hidden bg-[#070b0e] px-3 py-2 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+      className="halvo-terminal relative min-h-24 min-w-0 flex-1 overflow-hidden rounded-t-lg px-2.5 py-2 sm:px-4 sm:py-3 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
     >
       <div ref={containerRef} className="size-full" />
       {children}

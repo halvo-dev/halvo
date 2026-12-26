@@ -1,6 +1,6 @@
 // Audit WEB-17 (TASK-0230): the dialog stays open while its request runs, so
 // Escape or Cancel cannot hide a request that continues and its error.
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -34,7 +34,10 @@ describe("ConfirmDialog while pending (audit WEB-17)", () => {
     );
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(await screen.findByRole("button", { name: "Delete server" }));
-    expect(screen.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Deleting…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
 
     await user.keyboard("{Escape}");
     expect(screen.getByRole("alertdialog", { name: "Delete the server?" })).toBeInTheDocument();
@@ -99,5 +102,64 @@ describe("ConfirmDialog in controlled mode", () => {
     answer = undefined;
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  });
+});
+
+// An action that is itself a cancel names its dismiss button; closing, the
+// pending lock and the focus stay the same.
+describe("ConfirmDialog with its own dismiss text", () => {
+  it("replaces Cancel, stays open while pending and returns the focus", async () => {
+    const user = userEvent.setup();
+    const request = deferred();
+    let confirms = 0;
+    renderWithProviders(
+      <ConfirmDialog
+        trigger="Cancel uploads"
+        title="Cancel the running uploads?"
+        description="3 files are not uploaded."
+        confirmLabel="Cancel uploads"
+        pendingLabel="Canceling…"
+        dismissLabel="Keep uploading"
+        onConfirm={() => {
+          confirms += 1;
+          return request.promise;
+        }}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Cancel uploads" });
+    const closed = () =>
+      waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    await user.click(trigger);
+    let dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).toBeNull();
+    // The first focus stays on the button that changes nothing.
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Keep uploading" })).toHaveFocus(),
+    );
+    await user.keyboard("{Enter}");
+    await closed();
+    expect(trigger).toHaveFocus();
+
+    await user.click(trigger);
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+    await closed();
+    expect(trigger).toHaveFocus();
+    expect(confirms).toBe(0);
+
+    await user.click(trigger);
+    dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel uploads" }));
+    await user.click(within(dialog).getByRole("button", { name: "Keep uploading" }));
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Canceling…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    request.resolve(undefined);
+    await closed();
+    expect(confirms).toBe(1);
   });
 });

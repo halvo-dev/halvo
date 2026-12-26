@@ -123,7 +123,10 @@ export function useSettingText() {
     "mail.mailgun_api_key": { label: localized("Mailgun API key", "Mailgun-API-Schlüssel") },
     "mail.mailgun_region": { label: localized("Mailgun region", "Mailgun-Region") },
     "mail.mailgun_domain": { label: localized("Mailgun sending domain", "Mailgun-Versanddomain") },
-    "mail.transport": { label: localized("Mail transport", "E-Mail-Transport") },
+    "mail.transport": {
+      label: localized("Mail transport", "E-Mail-Transport"),
+      hint: t`How Halvo hands over its mails. The fields of a service count only while it is chosen here.`,
+    },
     "mail.allow_private_network": {
       label: t`Allow a mail server on a private network`,
       hint: t`Needed for a relay on this machine or in the local network. Leave it off for a public mail provider.`,
@@ -164,7 +167,7 @@ export function useSettingText() {
     "databases.prefer_local_hosts": {
       label: localized(
         "Prefer database hosts assigned to the node",
-        "Datenbankhosts des Nodes bevorzugen",
+        "Dem Knoten zugewiesene Datenbank-Hosts bevorzugen",
       ),
     },
     "databases.client_creation_enabled": {
@@ -245,6 +248,25 @@ export function useSettingText() {
           case "tls":
             return t`TLS`;
         }
+      }
+      if (key === "mail.transport") {
+        // Names of the services; never translated.
+        const names: Record<string, string> = {
+          smtp: "SMTP",
+          mailgun: "Mailgun",
+          mandrill: "Mandrill",
+          postmark: "Postmark",
+          sendmail: "sendmail",
+          log: localized(
+            "Panel log only (sends nothing)",
+            "Nur ins Panel-Protokoll (versendet nichts)",
+          ),
+        };
+        return names[value] ?? value;
+      }
+      if (key === "mail.mailgun_region") {
+        if (value === "us") return localized("United States (us)", "USA (us)");
+        if (value === "eu") return localized("European Union (eu)", "Europäische Union (eu)");
       }
       if (key === "app.units") {
         if (value === "binary") return t`Binary (MiB, GiB)`;

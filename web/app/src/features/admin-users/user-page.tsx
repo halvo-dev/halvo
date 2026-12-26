@@ -10,14 +10,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, Notice } from "@/features/admin/admin-ui";
+import { AdminQueryFrame, BackLink, Notice } from "@/features/admin/admin-ui";
 import { roleListQueryOptions } from "@/features/admin-roles/role-queries";
 import { useMailSetup } from "@/features/admin-settings/settings-model";
 import { ExportUserSection } from "@/features/admin-users/export-user-section";
@@ -39,6 +39,7 @@ import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
 type Action = "suspend" | "unsuspend" | "mfa" | "grant-root" | "revoke-root" | "delete";
 
@@ -47,18 +48,17 @@ export function AdminUserPage({ userId }: { userId: string }) {
   const user = useQuery(adminUserQueryOptions(userId));
   return (
     <>
+      <BackLink to="/admin/users">
+        <Trans>All users</Trans>
+      </BackLink>
       <PageHeader
         title={user.data?.username ?? t`User`}
-        description={
-          <Link to="/admin/users" className="underline underline-offset-3">
-            <Trans>All users</Trans>
-          </Link>
-        }
+        meta={user.data !== undefined && <UserMeta user={user.data} />}
       />
       {/* TASK-0304 (density rule 3): from 1280 px the cards flow into two
           columns (top to bottom, then the second column), so reading and
           focus order stay the order of the cards. */}
-      <div className="flex min-w-0 flex-col gap-6 xl:block xl:columns-2 xl:gap-x-6 xl:*:mb-6 xl:*:break-inside-avoid">
+      <div className="flex min-w-0 flex-col gap-5 xl:block xl:columns-2 xl:gap-x-5 xl:*:mb-5 xl:*:break-inside-avoid">
         <AdminQueryFrame
           query={user}
           loadingLabel={t`Loading the user…`}
@@ -80,13 +80,33 @@ export function AdminUserPage({ userId }: { userId: string }) {
   );
 }
 
+/** The account's state beside its name: suspended, pending, root, second factor. */
+function UserMeta({ user }: { user: AdminUser }) {
+  const { t } = useLingui();
+  return (
+    <span className="flex flex-wrap gap-2">
+      <UserBadges user={user} />
+      {user.mfa_enabled ? (
+        <Badge tone="success">{t`Second factor on`}</Badge>
+      ) : (
+        <Badge>{t`No second factor`}</Badge>
+      )}
+    </span>
+  );
+}
+
 function UserDetail({ target }: { target: AdminUser }) {
   const { t, i18n } = useLingui();
   const current = useCurrentUser();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [action, setAction] = useState<Action | undefined>(undefined);
+  // What became of an action in "Access"; every other section says it itself.
   const [status, setStatus] = useState("");
+  // One question for the whole page, whichever of its forms was edited.
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [rolesDirty, setRolesDirty] = useState(false);
+  useUnsavedChangesGuard(profileDirty || rolesDirty);
   const self = current?.id === target.id;
   const actorRoot = current?.root_admin === true;
   // SPEC-0010 D53: the actions follow the caller's grants (hidden only; the
@@ -95,7 +115,7 @@ function UserDetail({ target }: { target: AdminUser }) {
   const canSetup = canPerform(current, "admin.users.setup");
   const ownedCount = useOwnedServers(target.id).servers?.length;
 
-  function saved(next: AdminUser, message: string) {
+  function saved(next: AdminUser, message = "") {
     queryClient.setQueryData(userKeys.detail(next.id), next);
     void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
     void queryClient.invalidateQueries({ queryKey: ["admin", "roles"] });
@@ -173,26 +193,24 @@ function UserDetail({ target }: { target: AdminUser }) {
         );
         queryClient.removeQueries({ queryKey: userKeys.detail(target.id) });
         await queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
-        await navigate({ to: "/admin/users" });
+        await navigate({ to: "/admin/users", ignoreBlocker: true });
       },
     },
   };
   const dialog = action === undefined ? undefined : dialogs[action];
 
+  // What the admin came for (account, roles, access) comes first; the servers
+  // and the export follow, right above the deletion they decide about.
+  const rest = (
+    <>
+      <OwnedServersSection target={target} />
+      <ExportUserSection target={target} />
+    </>
+  );
+
   return (
     <>
-      <p role="status" className="text-sm break-words empty:sr-only">
-        {status}
-      </p>
       <SectionCard title={t`Overview`}>
-        <p className="flex flex-wrap gap-2">
-          <UserBadges user={target} />
-          {target.mfa_enabled ? (
-            <Badge tone="success">{t`Second factor on`}</Badge>
-          ) : (
-            <Badge>{t`No second factor`}</Badge>
-          )}
-        </p>
         <Facts>
           <Fact label={t`Email address`}>
             <span className="break-all">{target.email}</span>{" "}
@@ -214,40 +232,48 @@ function UserDetail({ target }: { target: AdminUser }) {
           <Fact label={t`Created`}>{formatDateTime(target.created_at, i18n.locale)}</Fact>
         </Facts>
       </SectionCard>
-      <OwnedServersSection target={target} />
-      <ExportUserSection target={target} />
-
       {self ? (
-        <Notice>
-          <Trans>
-            This is your own account. Change your email address, password and second factors in{" "}
-            <Link to="/account" className="underline underline-offset-3">
-              your account settings
-            </Link>
-            . Nobody can change their own roles, suspension or root flag.
-          </Trans>
-        </Notice>
+        <>
+          <Notice>
+            <Trans>
+              This is your own account. Change your email address, password and second factors in{" "}
+              <Link to="/account" className="underline underline-offset-3">
+                your account settings
+              </Link>
+              . Nobody can change their own roles, suspension or root flag.
+            </Trans>
+          </Notice>
+          {rest}
+        </>
       ) : target.root_admin && !actorRoot ? (
         // D25: a root target needs a human root actor; every change would be refused.
-        <Notice>
-          <Trans>This user is a root admin. Only root admins can change root admins.</Trans>
-        </Notice>
+        <>
+          <Notice>
+            <Trans>This user is a root admin. Only root admins can change root admins.</Trans>
+          </Notice>
+          {rest}
+        </>
       ) : !canManage ? (
         <>
           {target.setup_pending && canSetup && (
-            <SetupMailSection target={target} canSetPassword={false} onStatus={setStatus} />
+            <SetupMailSection target={target} canSetPassword={false} />
           )}
           <Notice>
             <Trans>You can view this user but not change them.</Trans>
           </Notice>
+          {rest}
         </>
       ) : (
         <>
-          <ProfileForm target={target} actorRoot={actorRoot} onSaved={saved} patch={patch} />
-          <RolesForm target={target} onSaved={saved} patch={patch} />
-          {target.setup_pending && canSetup && (
-            <SetupMailSection target={target} canSetPassword onStatus={setStatus} />
-          )}
+          <ProfileForm
+            target={target}
+            actorRoot={actorRoot}
+            onSaved={saved}
+            onDirty={setProfileDirty}
+            patch={patch}
+          />
+          <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
+          {target.setup_pending && canSetup && <SetupMailSection target={target} canSetPassword />}
           <SectionCard
             title={t`Access`}
             description={
@@ -256,7 +282,7 @@ function UserDetail({ target }: { target: AdminUser }) {
               </Trans>
             }
           >
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col divide-y [&>*]:py-3.5 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
               <ActionRow
                 text={
                   target.suspended
@@ -269,7 +295,7 @@ function UserDetail({ target }: { target: AdminUser }) {
                     <Trans>Lift suspension</Trans>
                   </Button>
                 ) : (
-                  <Button variant="outline" onClick={() => setAction("suspend")}>
+                  <Button variant="destructive" onClick={() => setAction("suspend")}>
                     <Trans>Suspend user</Trans>
                   </Button>
                 )}
@@ -282,7 +308,7 @@ function UserDetail({ target }: { target: AdminUser }) {
                 }
               >
                 {target.mfa_enabled && (
-                  <Button variant="outline" onClick={() => setAction("mfa")}>
+                  <Button variant="destructive" onClick={() => setAction("mfa")}>
                     <Trans>Reset second factors</Trans>
                   </Button>
                 )}
@@ -308,7 +334,11 @@ function UserDetail({ target }: { target: AdminUser }) {
                   ))}
               </ActionRow>
             </div>
+            <p role="status" className="text-sm break-words empty:sr-only">
+              {status}
+            </p>
           </SectionCard>
+          {rest}
           <SectionCard title={t`Delete user`}>
             <ActionRow
               text={
@@ -368,11 +398,13 @@ function ProfileForm({
   target,
   actorRoot,
   onSaved,
+  onDirty,
   patch,
 }: {
   target: AdminUser;
   actorRoot: boolean;
-  onSaved: (user: AdminUser, message: string) => void;
+  onSaved: (user: AdminUser) => void;
+  onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
   const { t, i18n } = useLingui();
@@ -386,6 +418,11 @@ function ProfileForm({
   const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const dirty = username !== target.username || email !== target.email || verify || setPassword;
+  useEffect(() => {
+    onDirty(dirty && !pending);
+  }, [dirty, pending, onDirty]);
   const formRef = useRef<HTMLFormElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
@@ -425,6 +462,7 @@ function ProfileForm({
       }
     }
     setFormError(undefined);
+    setNotice("");
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setFormError(t`Check the marked fields.`);
@@ -432,7 +470,7 @@ function ProfileForm({
       return;
     }
     if (Object.keys(body).length === 0) {
-      setFormError(t`Nothing to save: nothing was changed.`);
+      setNotice(t`Nothing to save: nothing was changed.`);
       return;
     }
     setPending(true);
@@ -445,7 +483,8 @@ function ProfileForm({
       formRef.current?.reset();
       setUsername(next.username);
       setEmail(next.email);
-      onSaved(next, t`The account of ${next.username} was saved.`);
+      onSaved(next);
+      setNotice(t`The account of ${next.username} was saved.`);
     } catch (error) {
       if (error instanceof SudoCancelled) {
         setFormError(t`Not saved: your identity was not confirmed.`);
@@ -466,7 +505,11 @@ function ProfileForm({
       }
       setErrors(mapped);
       focusFirst(mapped);
-      setFormError(failureText(i18n, error, t`The account could not be saved. Try again.`));
+      setFormError(
+        isApiError(error, "conflict")
+          ? t`The account was not saved.`
+          : failureText(i18n, error, t`The account could not be saved. Try again.`),
+      );
     } finally {
       setPending(false);
     }
@@ -559,12 +602,16 @@ function ProfileForm({
         )}
         <Button
           type="submit"
+          variant="outline"
           className="self-start"
           aria-busy={pending}
           aria-disabled={pending || undefined}
         >
           {pending ? t`Saving…` : t`Save account`}
         </Button>
+        <p role="status" className="text-sm break-words empty:sr-only">
+          {notice}
+        </p>
       </form>
     </SectionCard>
   );
@@ -573,10 +620,12 @@ function ProfileForm({
 function RolesForm({
   target,
   onSaved,
+  onDirty,
   patch,
 }: {
   target: AdminUser;
-  onSaved: (user: AdminUser, message: string) => void;
+  onSaved: (user: AdminUser) => void;
+  onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
   const { t, i18n } = useLingui();
@@ -592,13 +641,18 @@ function RolesForm({
     .sort()
     .join();
   const changed = [...selected].sort().join() !== before;
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    onDirty(changed && !pending);
+  }, [changed, pending, onDirty]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
     setError(undefined);
+    setNotice("");
     if (!changed) {
-      setError(t`Nothing to save: nothing was changed.`);
+      setNotice(t`Nothing to save: nothing was changed.`);
       return;
     }
     if (selected.size > 20) {
@@ -609,7 +663,8 @@ function RolesForm({
     try {
       const next = await patch({ role_ids: [...selected] });
       setSelected(new Set(next.roles.map((role) => role.id)));
-      onSaved(next, t`The roles of ${next.username} were saved.`);
+      onSaved(next);
+      setNotice(t`The roles of ${next.username} were saved.`);
     } catch (failure) {
       setError(failureText(i18n, failure, t`The roles could not be saved. Try again.`));
     } finally {
@@ -650,6 +705,7 @@ function RolesForm({
         {roles.isSuccess && roles.data.length > 0 && (
           <Button
             type="submit"
+            variant="outline"
             className="self-start"
             aria-busy={pending}
             aria-disabled={pending || undefined}
@@ -657,6 +713,9 @@ function RolesForm({
             {pending ? t`Saving…` : t`Save roles`}
           </Button>
         )}
+        <p role="status" className="text-sm break-words empty:sr-only">
+          {notice}
+        </p>
       </form>
     </SectionCard>
   );
@@ -670,16 +729,15 @@ function RolesForm({
 function SetupMailSection({
   target,
   canSetPassword,
-  onStatus,
 }: {
   target: AdminUser;
   canSetPassword: boolean;
-  onStatus: (message: string) => void;
 }) {
   const { t, i18n } = useLingui();
   const mail = useMailSetup();
   const [error, setError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
   const noMailText = canSetPassword
     ? t`No mail server is set up, so this user gets no setup mail and cannot sign in yet. Set a password for them under Account above and give it to them in a safe way, or set up mail and resend the mail.`
     : t`No mail server is set up, so this user gets no setup mail and cannot sign in yet. Ask an admin who can change users to set a password for them, or set up mail and resend the mail.`;
@@ -688,13 +746,14 @@ function SetupMailSection({
     if (pending) return;
     setPending(true);
     setError(undefined);
+    setNotice("");
     try {
       await unwrap(
         api.POST("/api/application/users/{user_id}/account-setup/resend", {
           params: { path: { user_id: target.id } },
         }),
       );
-      onStatus(t`A new account setup mail was sent to ${target.email}.`);
+      setNotice(t`A new account setup mail was sent to ${target.email}.`);
     } catch (failure) {
       setError(
         isApiError(failure, "mail_not_configured")
@@ -725,7 +784,7 @@ function SetupMailSection({
           <Button
             variant="outline"
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={() => void resend()}
           >
             {pending ? t`Sending…` : t`Resend the setup mail`}
@@ -737,6 +796,9 @@ function SetupMailSection({
           {error}
         </p>
       )}
+      <p role="status" className="text-sm break-words empty:sr-only">
+        {notice}
+      </p>
     </SectionCard>
   );
 }

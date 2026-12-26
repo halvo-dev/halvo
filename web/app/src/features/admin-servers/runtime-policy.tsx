@@ -82,6 +82,7 @@ function CrashPolicyForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setError(undefined);
     if (!dirty) {
@@ -123,11 +124,11 @@ function CrashPolicyForm({
       data-crash-policy=""
     >
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">{t`Crash policy`}</legend>
+        <legend className="mb-2 text-sm leading-none font-medium">{t`Crash policy`}</legend>
         <label className="flex min-h-10 items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
             checked={enabled}
             onChange={(event) => setEnabled(event.currentTarget.checked)}
           />
@@ -141,7 +142,7 @@ function CrashPolicyForm({
         <label className="flex min-h-10 items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
             checked={cleanExit}
             onChange={(event) => setCleanExit(event.currentTarget.checked)}
           />
@@ -159,10 +160,15 @@ function CrashPolicyForm({
         </p>
       )}
       <AdminServerSaveRow dirty={dirty}>
-        <Button type="submit" aria-busy={pending} disabled={pending}>
+        <Button
+          type="submit"
+          variant={dirty ? "default" : "outline"}
+          aria-busy={pending}
+          aria-disabled={pending}
+        >
           {pending ? <Trans>Saving…</Trans> : <Trans>Save crash policy</Trans>}
         </Button>
-        <p role="status" className="text-sm">
+        <p role="status" className="text-sm empty:sr-only">
           {status}
         </p>
       </AdminServerSaveRow>
@@ -214,6 +220,7 @@ function IoWeightForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setError(undefined);
     const parsed = Number(value.trim());
@@ -285,7 +292,7 @@ function IoWeightForm({
               aria-invalid={fieldError !== undefined}
               aria-describedby={fieldError !== undefined ? `${id}-io-error` : `${id}-io-hint`}
             />
-            <Button type="submit" variant="outline" aria-busy={pending} disabled={pending}>
+            <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Saving…</Trans> : <Trans>Save IO weight</Trans>}
             </Button>
           </div>
@@ -306,7 +313,7 @@ function IoWeightForm({
               {error}
             </p>
           )}
-          <p role="status" className="text-sm">
+          <p role="status" className="text-sm empty:sr-only">
             {status}
           </p>
         </form>

@@ -1,5 +1,5 @@
 // TASK-0455 (SPEC-0015 D36, D37): Nachtwache and "Seit Ihrem letzten Besuch".
-// The incident callout with the silent node's terrain and the open outage
+// The incident callout with the state tile and the open outage
 // line, the calm note of a node silent for under two minutes, the recovery
 // line that survives a reload, and the since-last-visit line under the title
 // of the landing page (admin dashboard, subuser server list) in its
@@ -22,7 +22,7 @@ function line(page: Page) {
 
 const states: { name: string; open: (page: Page) => Promise<void> }[] = [
   {
-    name: "incident with terrain and outage line",
+    name: "incident with state tile and outage line",
     open: async (page) => {
       await page.goto("/admin?mock=node-outage");
       const callout = page.locator("[data-incident=node]");
@@ -121,8 +121,8 @@ test("the recovery line survives a reload until it is dismissed by keyboard", as
   await page.keyboard.press("Enter");
   await expect(recovered).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Network" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Network overview" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resource usage" })).toBeVisible();
   await expect(recovered).toHaveCount(0);
 });
 
@@ -167,19 +167,14 @@ test("coming back to the landing page in the same session marks the visit again"
 });
 
 // Task: TASK-0455 AC-03
-test("the terrain draws itself once, and not at all under reduced motion", async ({ page }) => {
+test("the callout stands still and its minutes are not announced", async ({ page }) => {
   await page.goto("/admin?mock=node-outage");
-  const ghost = page.locator("[data-incident=node] [data-ring=ghost]").first();
-  await expect(ghost).toBeAttached();
-  const full = await ghost.evaluate((element) => getComputedStyle(element).transitionDuration);
-  expect(Number.parseFloat(full)).toBeGreaterThan(0.1);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.reload();
-  const reduced = await page
-    .locator("[data-incident=node] [data-ring=ghost]")
-    .first()
-    .evaluate((element) => getComputedStyle(element).transitionDuration);
-  expect(Number.parseFloat(reduced)).toBeLessThan(0.01);
+  const mark = page.locator("[data-incident=node] [data-incident-mark=down]");
+  await expect(mark).toBeVisible();
+  const moving = await mark.evaluate((element) =>
+    [element, ...element.querySelectorAll("*")].some((part) => part.getAnimations().length > 0),
+  );
+  expect(moving).toBe(false);
   // The minutes are not a live region.
   await expect(page.locator("[data-incident=node]")).not.toHaveAttribute("aria-live", /.+/);
   await expect(

@@ -2,9 +2,11 @@
 // where backups go. Create and edit with the S3 secret write-only (S-13), the
 // node-local and private-network warnings, the target budgets and their
 // measured usage, the probe (test) result and delete (409 when in use).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArchiveIcon,
   ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
@@ -17,9 +19,10 @@ import {
 import { type FormEvent, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
@@ -63,7 +66,13 @@ import { Fact, Facts } from "@/features/eggs/egg-preview";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { Meter } from "@/features/servers/server-usage";
-import { ApiError, api, type Schemas, unwrap } from "@/lib/api";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
+import { ApiError, api, isApiError, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime, inputUnits } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -78,21 +87,21 @@ const NAME_MAX = 191;
 export function BackupTargetsPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const allowed = canPerform(user, "admin.backup_targets.manage");
+  const canManage = canPerform(user, "admin.backup_targets.manage");
   return (
     <AdminBackupsFrame
       title={t`Backup targets`}
       description={<Trans>Where the backups of each node are stored.</Trans>}
-      action={allowed ? <TargetDialog /> : undefined}
-      allowed={allowed}
-      noPermission={t`You do not have permission to manage backup targets.`}
+      action={canManage ? <TargetDialog /> : undefined}
+      allowed={canPerform(user, "admin.backup_targets.read")}
+      noPermission={t`You do not have permission to see backup targets.`}
     >
-      <TargetList />
+      <TargetList canManage={canManage} />
     </AdminBackupsFrame>
   );
 }
 
-function TargetList() {
+function TargetList({ canManage }: { canManage: boolean }) {
   const { t } = useLingui();
   const query = useBackupTargets();
   if (query.isPending) {
@@ -117,21 +126,24 @@ function TargetList() {
   const targets = query.data.data;
   if (targets.length === 0) {
     return (
-      <Alert data-empty="targets">
-        <CircleAlertIcon aria-hidden="true" />
-        <AlertTitle>
-          <Trans>No backup target yet</Trans>
-        </AlertTitle>
-        <AlertDescription>
-          <Trans>
-            Backups are unavailable until a target exists. Add one and make it the default, or bind
-            it to nodes on their node pages.
-          </Trans>
-        </AlertDescription>
-      </Alert>
+      <EmptyState
+        data-empty="targets"
+        icon={<ArchiveIcon />}
+        title={<Trans>No backup target yet</Trans>}
+        description={
+          canManage ? (
+            <Trans>
+              Backups are unavailable until a target exists. Add one and make it the default, or
+              bind it to nodes on their node pages.
+            </Trans>
+          ) : (
+            <Trans>Backups are unavailable until a target exists.</Trans>
+          )
+        }
+      />
     );
   }
-  return <TargetTable targets={targets} />;
+  return <TargetTable targets={targets} canManage={canManage} />;
 }
 
 /**
@@ -142,8 +154,15 @@ function TargetList() {
  * expansion. Below a 48 rem
  * wide container the table stacks (MWG responsive-table).
  */
-function TargetTable({ targets }: { targets: readonly BackupTarget[] }) {
+function TargetTable({
+  targets,
+  canManage,
+}: {
+  targets: readonly BackupTarget[];
+  canManage: boolean;
+}) {
   const { t } = useLingui();
+  const removal = useRemovalFocus(pageHeading);
   const captionId = useId();
   return (
     <div className="@container/backups min-w-0">
@@ -170,7 +189,7 @@ function TargetTable({ targets }: { targets: readonly BackupTarget[] }) {
           </TableHeader>
           <TableBody className={stack.body}>
             {targets.map((target) => (
-              <TargetRow key={target.id} target={target} />
+              <TargetRow key={target.id} target={target} removal={removal} canManage={canManage} />
             ))}
           </TableBody>
         </Table>
@@ -185,12 +204,22 @@ type TestState =
   | { state: "done"; result: Schemas["BackupTargetTestResult"] }
   | { state: "error"; message: string };
 
-function TargetRow({ target }: { target: BackupTarget }) {
+function TargetRow({
+  target,
+  removal,
+  canManage,
+}: {
+  target: BackupTarget;
+  removal: RemovalFocus;
+  /** Without it the row only shows the target: no edit, test or delete. */
+  canManage: boolean;
+}) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
   const kindLabel = useTargetKindLabel();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const finalFocus = useRowRemovalFocus(removal, menuRef);
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [test, setTest] = useState<TestState>({ state: "idle" });
@@ -223,6 +252,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
           params: { path: { target_id: target.id } },
         }),
       );
+      removal.removed(target.id);
       await queryClient.invalidateQueries({ queryKey: backupKeys.targets() });
       return undefined;
     } catch (error) {
@@ -237,70 +267,68 @@ function TargetRow({ target }: { target: BackupTarget }) {
           scope="row"
           className={cn(
             stack.cell,
-            stack.wide,
-            "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
+            stack.name,
+            // Three actions stand beside the name here.
+            canManage &&
+              "@max-3xl/backups:min-h-7 @max-3xl/backups:pr-34 pointer-coarse:@max-3xl/backups:min-h-8 pointer-coarse:@max-3xl/backups:pr-37",
+            "min-w-44 py-2 text-sm font-normal @max-3xl/backups:text-sm whitespace-normal text-foreground",
           )}
         >
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold break-words" data-target-name="">
-              {name}
-            </span>
-            {target.is_default && (
-              <Pill tone="good" data-badge="default">
-                {t`Default`}
-              </Pill>
-            )}
-            {warning && (
-              <span className="inline-flex items-center" data-row-flag="">
-                <ShieldAlertIcon aria-hidden="true" className="size-4 text-warning" />
-                <span className="sr-only">{t`The details hold a warning.`}</span>
+            <span className="flex min-w-0 items-start gap-1.5">
+              <span className="min-w-0 font-semibold break-words" data-target-name="">
+                {name}
               </span>
-            )}
+              {warning && (
+                <span className="inline-flex h-5 shrink-0 items-center" data-row-flag="">
+                  <ShieldAlertIcon aria-hidden="true" className="size-4 text-warning" />
+                  <span className="sr-only">{t`The details hold a warning.`}</span>
+                </span>
+              )}
+            </span>
+            {target.is_default && <Pill data-badge="default">{t`Default`}</Pill>}
           </span>
           <TestResult test={test} />
         </TableHead>
-        <TableCell
-          data-label={t`Kind`}
-          className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}
-        >
+        <TableCell className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}>
           {kindLabel(target.kind)}
         </TableCell>
-        <TableCell data-label={t`Used`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
           {target.used_bytes !== null ? (
             <span className="flex flex-col gap-1">
-              <span className="tabular-nums">
+              <span className="text-balance tabular-nums">
                 {target.max_bytes !== null
                   ? t`${bytes(target.used_bytes)} of ${bytes(target.max_bytes)}`
                   : bytes(target.used_bytes)}
               </span>
               {/* P-12 (TASK-0298): the usage bar repeats the figure (decorative). */}
               {target.max_bytes !== null && target.max_bytes > 0 && (
-                <Meter value={(target.used_bytes / target.max_bytes) * 100} className="w-24" />
+                <Meter
+                  value={(target.used_bytes / target.max_bytes) * 100}
+                  className="w-24 @max-3xl/backups:hidden"
+                />
               )}
             </span>
           ) : (
             <span className="text-muted-foreground">{t`Not measured yet`}</span>
           )}
         </TableCell>
-        <TableCell data-label={t`Repositories`} numeric className={stack.cell}>
+        <TableCell numeric className={cn(stack.cell, stack.away)}>
           {n(target.repository_count)}
         </TableCell>
-        <TableCell data-label={t`Bound nodes`} numeric className={stack.cell}>
+        <TableCell numeric className={cn(stack.cell, stack.away)}>
           {n(target.node_ids.length)}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
-          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
-            <TargetDialog target={target} />
+        <TableCell className={cn(stack.cell, stack.actions, "w-0 py-1.5")}>
+          <span className="flex items-center justify-end gap-1">
+            {canManage && <TargetDialog target={target} />}
             <button
               type="button"
               aria-expanded={expanded}
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-10")}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -309,30 +337,34 @@ function TargetRow({ target }: { target: BackupTarget }) {
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className="hidden @max-3xl/backups:inline">
-                {t`Details`}
-              </span>
             </button>
-            <RowMenu
-              label={t`More actions for ${name}`}
-              triggerRef={menuRef}
-              contentClassName="min-w-44"
-            >
-              <DropdownMenuItem disabled={test.state === "running"} onClick={() => void runTest()}>
-                <PlayIcon aria-hidden="true" />
-                {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
-                <Trash2Icon aria-hidden="true" />
-                <Trans>Delete</Trans>
-              </DropdownMenuItem>
-            </RowMenu>
+            {canManage && (
+              <span className="contents" {...removal.control(target.id)}>
+                <RowMenu
+                  label={t`More actions for ${name}`}
+                  triggerRef={menuRef}
+                  contentClassName="min-w-44"
+                >
+                  <DropdownMenuItem
+                    disabled={test.state === "running"}
+                    onClick={() => void runTest()}
+                  >
+                    <PlayIcon aria-hidden="true" />
+                    {test.state === "running" ? <Trans>Testing…</Trans> : <Trans>Test</Trans>}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}>
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Delete</Trans>
+                  </DropdownMenuItem>
+                </RowMenu>
+              </span>
+            )}
           </span>
           <ConfirmDialog
             open={confirmDelete}
             onOpenChange={setConfirmDelete}
-            finalFocus={menuRef}
+            finalFocus={finalFocus}
             title={t`Delete ${name}?`}
             description={
               target.repository_count > 0 ? (
@@ -359,7 +391,7 @@ function TargetRow({ target }: { target: BackupTarget }) {
         data-target-details={target.id}
         className="bg-subtle hover:bg-subtle @max-3xl/backups:block"
       >
-        <TableCell colSpan={6} className="px-4 pt-3 pb-4 @max-3xl/backups:block">
+        <TableCell colSpan={6} className="pt-3 pb-4 @max-3xl/backups:block @max-3xl/backups:px-4">
           {expanded && <TargetDetails target={target} />}
         </TableCell>
       </TableRow>
@@ -406,10 +438,18 @@ function TestResult({ test }: { test: TestState }) {
 function TargetDetails({ target }: { target: BackupTarget }) {
   const { t, i18n } = useLingui();
   const bytes = (value: number) => formatBytes(value, i18n.locale);
+  const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm" data-slot="target-details">
       {target.kind === "node_local" && <NodeLocalWarning />}
       {target.allow_private_network && <PrivateNetworkWarning />}
+      {/* The stacked list leaves these two columns to the details. */}
+      <div className="@3xl/backups:hidden">
+        <Facts>
+          <Fact label={t`Repositories`}>{n(target.repository_count)}</Fact>
+          <Fact label={t`Bound nodes`}>{n(target.node_ids.length)}</Fact>
+        </Facts>
+      </div>
       <Facts>
         {target.root !== null && (
           <Fact label={t`Directory`}>
@@ -686,6 +726,10 @@ function TargetDialog({ target }: { target?: BackupTarget }) {
         setFormError(
           t`The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again.`,
         );
+      } else if (isApiError(error, "conflict")) {
+        setFormError(
+          t`The target was not created: a target with the same details exists already. Check your entries.`,
+        );
       } else {
         setFormError(
           failureText(
@@ -759,16 +803,22 @@ function TargetDialog({ target }: { target?: BackupTarget }) {
         {...(editing ? { "aria-label": t`Edit ${name}` } : {})}
         render={
           editing ? (
-            <Button variant="outline" size="sm" className="pointer-coarse:h-11" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-coarse:h-11 @max-3xl/backups:size-10 @max-3xl/backups:border-transparent @max-3xl/backups:bg-transparent @max-3xl/backups:px-0 pointer-coarse:@max-3xl/backups:size-11"
+            />
           ) : (
-            <Button size="lg" />
+            <Button />
           )
         }
       >
         {editing ? (
           <>
             <PencilIcon aria-hidden="true" />
-            <Trans>Edit</Trans>
+            <span className="@max-3xl/backups:hidden">
+              <Trans>Edit</Trans>
+            </span>
           </>
         ) : (
           <>

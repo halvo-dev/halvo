@@ -7,6 +7,7 @@ import {
   areaOfHash,
   GENERAL_PAGE_SECTIONS,
   MAIL_PAGE_SECTIONS,
+  mailServerKeys,
   SETTINGS_AREAS,
   sectionKeys,
   sectionOf,
@@ -50,8 +51,29 @@ describe("settings sections", () => {
     expect(sectionOf("something.new")).toBe("general");
   });
 
+  it("split the mail server keys by transport without losing one", () => {
+    const all = sectionKeys("mail-server");
+    for (const transport of ["smtp", "mailgun", "postmark", "mandrill", "sendmail", "log"]) {
+      const { used, other } = mailServerKeys(transport);
+      expect([...used, ...other].sort()).toEqual([...all].sort());
+      expect(used).toEqual(
+        expect.arrayContaining(["mail.transport", "mail.from_address", "mail.from_name"]),
+      );
+    }
+    expect(mailServerKeys("mailgun").used).toEqual([
+      "mail.transport",
+      "mail.mailgun_domain",
+      "mail.mailgun_region",
+      "mail.mailgun_api_key",
+      "mail.from_address",
+      "mail.from_name",
+    ]);
+    expect(mailServerKeys("smtp").other).not.toContain("mail.allow_private_network");
+  });
+
   it("keep the reading order of the mail server form", () => {
-    expect(sectionKeys("mail-server").slice(0, 3)).toEqual([
+    expect(sectionKeys("mail-server").slice(0, 4)).toEqual([
+      "mail.transport",
       "mail.host",
       "mail.port",
       "mail.encryption",

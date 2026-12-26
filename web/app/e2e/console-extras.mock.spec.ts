@@ -8,6 +8,7 @@ import { expectNoAxeViolations } from "./axe";
 import { recordCspViolations, unexpectedCspViolations } from "./helpers";
 
 const SERVER = "/servers/srv_01jd0000000000000000000001?mock=servers";
+const SAMPLE = "/servers/srv_01jd0000000000000000000001?mock=console-sample";
 const DOCS_URL = "https://docs.example.org/console";
 
 async function openConsole(page: Page) {
@@ -230,4 +231,99 @@ test("negative 2: an entry at a password prompt is masked, never stored, and the
   const stored = await page.evaluate(() => JSON.stringify({ ...window.localStorage }));
   expect(stored).toContain("login");
   expect(stored).not.toContain("hunter2");
+});
+
+// Alpenglow, rule 5: the reading position holds while lines arrive, and the
+// command field keeps the focus through the view controls.
+test("a paused console holds its place and the command field keeps the focus", async ({ page }) => {
+  await openConsole(page);
+  for (let round = 0; round < 3; round += 1) await send(page, "flood");
+  const field = page.getByRole("textbox", { name: "Console command" });
+  const follow = page.getByRole("button", { name: "Follow" });
+  await follow.click();
+  await expect(follow).toHaveAttribute("aria-pressed", "false");
+  await expect(field).toBeFocused();
+  const firstRow = () =>
+    page.locator(".halvo-terminal .xterm-rows > div").evaluateAll((rows) =>
+      rows
+        .slice(0, 5)
+        .map((row) => row.textContent)
+        .join("|"),
+    );
+  const before = await firstRow();
+  // Every flood adds a "held back" message under the output, which gets shorter.
+  for (const held of ["20", "40", "60"]) {
+    await send(page, "flood");
+    await expect(page.getByRole("button", { name: `${held} new lines` })).toBeVisible();
+    await expect.poll(firstRow).toBe(before);
+  }
+  await page.getByRole("button", { name: "Errors" }).click();
+  await expect(field).toBeFocused();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(field).toBeFocused();
+});
+
+// xterm measures its cells in the page, so an inherited letter spacing made
+// every row wider than the terminal and cut the last characters of a wrapped line.
+for (const width of [390, 1440]) {
+  test(`a wrapped line keeps its last characters (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openConsole(page);
+    await send(page, "W".repeat(400));
+    const rows = page.locator(".halvo-terminal .xterm-rows > div").filter({ hasText: /^W+$/ });
+    await expect(rows.first()).toBeVisible();
+    const overflow = await rows.first().evaluate((row) => {
+      const text = document.createRange();
+      text.selectNodeContents(row);
+      return text.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    });
+    expect(overflow).toBeLessThan(1);
+  });
+}
+
+// The `console-sample` scenario (design comparisons) and the empty filter result.
+test.describe("the sample log", () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`filters to its warnings and errors, or says that none match (${viewport.width} px)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(SAMPLE);
+      const output = page.getByRole("region", { name: "Console output" });
+      await expect(output).toContainText("Saved the game");
+      const note = page.locator("[data-console-empty-filter]");
+      await expect(note).toBeEmpty();
+      await page.getByRole("button", { name: "Errors", exact: true }).click();
+      await expect(output).toContainText("Shop 'spawn-3' has no owner");
+      await expect(output).not.toContainText("Saved the game");
+      await expect(note).toBeEmpty();
+
+      // The default scenario has no error: the text stands inside the output.
+      await page.goto(SERVER);
+      await expect(output).toContainText("Halvo test server ready");
+      const input = page.getByLabel("Console command");
+      await input.focus();
+      await page.getByRole("button", { name: "Errors", exact: true }).click();
+      await expect(note).toHaveText("No errors in the loaded output.");
+      await expect(note).toBeInViewport({ ratio: 1 });
+      await expect(input).toBeFocused();
+      const back = page.getByRole("button", { name: "Show all lines" });
+      const [area, text, button] = await Promise.all([
+        output.boundingBox(),
+        note.boundingBox(),
+        back.boundingBox(),
+      ]);
+      if (area === null || text === null || button === null) throw new Error("not laid out");
+      expect(text.y).toBeGreaterThanOrEqual(area.y);
+      expect(button.y + button.height).toBeLessThanOrEqual(area.y + area.height);
+      expect(button.height).toBeGreaterThanOrEqual(24);
+      await expectNoAxeViolations(page);
+      await back.click();
+      await expect(output).toContainText("Halvo test server ready");
+      await expect(note).toBeEmpty();
+    });
+  }
 });

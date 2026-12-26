@@ -1,0 +1,19 @@
+import { cn } from "@/lib/utils";
+
+/**
+ * Where the panels of the main grid stand. In the document the servers follow
+ * the usage, as on a phone; wide screens place the activity on the right:
+ * beside the usage, or beside the servers for callers who may not read nodes.
+ */
+export function dashboardColumns({ usage, activity }: { usage: boolean; activity: boolean }) {
+  const below = usage && activity;
+  return {
+    grid: cn(
+      "card-row grid min-w-0 grid-cols-1 gap-5 max-[780px]:gap-4",
+      activity &&
+        "min-[781px]:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)] min-[781px]:[reading-flow:grid-rows] min-[1251px]:grid-cols-[minmax(0,1.8fr)_minmax(330px,1fr)]",
+    ),
+    servers: cn(below && "min-[781px]:col-span-full min-[781px]:row-start-2"),
+    activity: "min-[781px]:col-start-2 min-[781px]:row-start-1",
+  };
+}

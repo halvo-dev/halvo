@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerActivityEvent } from "@/features/activity/activity-model";
 import type { Server } from "@/lib/api";
@@ -7,6 +8,7 @@ import { FIXED_NOW, makeResourceServer, makeServer, makeUser } from "@/mocks/fix
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
+import { pagedNodes } from "@/test/nodes";
 
 describe("/servers (AC-46)", () => {
   // AC: SPEC-0001 AC-46
@@ -99,7 +101,7 @@ describe("/servers (AC-46)", () => {
 
     const lobby = (await screen.findByRole("link", { name: "Lobby" })).closest("tr");
     expect(lobby).not.toBeNull();
-    // The state shows in its column and, stacked, above the name on phones (CSS).
+    // The state shows in its column.
     expect(within(lobby as HTMLElement).getAllByText("Running").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Setting up").length).toBeGreaterThan(0);
 
@@ -140,6 +142,10 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     return row as HTMLElement;
   }
 
+  // Alpenglow: the server first (with its address), then the state and the
+  // values; "Usage" is the one value of a narrow table.
+  const HEADS = ["Server", "Status", "Node", "CPU", "Memory", "Disk", "Uptime", "Usage", "Actions"];
+
   function heads(container: HTMLElement): string[] {
     return [...container.querySelectorAll("thead th")].map((head) => head.textContent ?? "");
   }
@@ -158,17 +164,36 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
       "data-server-table",
       "roomy",
     );
-    expect(heads(container)).toEqual(["State", "Server", "Address", "CPU", "Memory", "Actions"]);
+    expect(heads(container)).toEqual(HEADS);
     const row = within(rowOf("Lobby"));
     expect(row.getAllByText("203.0.113.5:25565").length).toBeGreaterThan(0);
     expect(
-      row.getAllByRole("button", { name: "Copy the address of Lobby" }).length,
+      row.getAllByRole("button", { name: "Copy the address of Lobby: 203.0.113.5:25565" }).length,
     ).toBeGreaterThan(0);
     expect(row.getByText("29 min")).toHaveAttribute("datetime", "2026-11-23T09:31:00Z");
     expect(row.getByText("/ 400%")).toBeInTheDocument();
     expect(row.getAllByText("/ 8 GiB").length).toBeGreaterThan(0);
     expect(row.getByText("/ 20 GiB")).toBeInTheDocument();
-    expect(container.querySelector('tr [data-slot="category-glyph"]')).not.toBeNull();
+    expect(container.querySelector('tr [data-slot="server-thumb"]')).not.toBeNull();
+  });
+
+  it("keeps the uptime in the facts line for tables that hide its column", async () => {
+    signIn();
+    const stopped = makeServer({
+      id: "srv_01jd0000000000000000000003",
+      name: "Lab",
+      runtime_state: "offline",
+    });
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [lobby, stopped], next_cursor: null })),
+    );
+    renderApp("/servers");
+    await screen.findByRole("link", { name: "Lobby" });
+    const fact = within(rowOf("Lobby")).getByText("Running for 29 min");
+    expect(fact).toHaveAttribute("datetime", "2026-11-23T09:31:00Z");
+    // Never beside the column (@container queries: checked in the browser, e2e).
+    expect(fact.closest("[data-row-uptime]")).toHaveClass("@min-[76rem]/servers:hidden");
+    expect(rowOf("Lab").querySelector("[data-row-uptime]")).toBeNull();
   });
 
   // Task: TASK-0432 AC-01
@@ -184,9 +209,100 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
       "data-server-table",
       "compact",
     );
-    expect(heads(container)).toEqual(["State", "Server", "Address", "CPU", "Memory", "Actions"]);
-    expect(container.querySelector("[data-uptime]")).toBeNull();
+    expect(heads(container)).toEqual(HEADS);
     expect(container.querySelectorAll("tr [data-meter]").length).toBeGreaterThan(0);
+  });
+
+  // Alpenglow: one, or twelve servers with a long name: the same table, the
+  // address on its own line only while the rows are roomy.
+  it.each([1, 12])("lists %i server(s) in the one table, long names in full", async (count) => {
+    signIn();
+    const long = "Survival-Weltenbummler-Hauptserver-mit-einem-wirklich-sehr-langen-Namen";
+    const data = Array.from({ length: count }, (_, index) =>
+      makeServer({
+        id: `srv_01jd00000000000000000000${String(index + 10)}`,
+        name: index === 0 ? long : `Server ${index}`,
+      }),
+    );
+    server.use(onGet("/api/client/servers", () => json({ data, next_cursor: null })));
+    const { container } = renderApp("/servers");
+    expect(await screen.findByRole("link", { name: long })).toHaveTextContent(long);
+    expect(container.querySelectorAll("[data-server-row]")).toHaveLength(count);
+    expect(screen.getByRole("table", { name: "Servers" })).toHaveAttribute(
+      "data-server-table",
+      count === 1 ? "roomy" : "compact",
+    );
+  });
+
+  it("says why a row has no address to copy, and offers none in its menu", async () => {
+    signIn();
+    const at = (ip: string) => ({ id: `alloc_${ip}`, ip, port: 25565, alias: null });
+    const data = [
+      makeServer({ name: "Wildcard", primary_allocation: at("0.0.0.0") }),
+      makeServer({
+        id: "srv_01jd0000000000000000000002",
+        name: "Unassigned",
+        primary_allocation: null,
+      }),
+      makeServer({
+        id: "srv_01jd0000000000000000000003",
+        name: "Six",
+        primary_allocation: at("2001:db8::5"),
+      }),
+    ];
+    server.use(onGet("/api/client/servers", () => json({ data, next_cursor: null })));
+    const { user } = renderApp("/servers");
+    await screen.findByRole("link", { name: "Wildcard" });
+    expect(within(rowOf("Wildcard")).getByText("No public address set")).toBeInTheDocument();
+    expect(rowOf("Wildcard")).not.toHaveTextContent("0.0.0.0");
+    expect(within(rowOf("Unassigned")).getByText("No address assigned")).toBeInTheDocument();
+    expect(
+      within(rowOf("Six")).getByRole("button", {
+        name: "Copy the address of Six: [2001:db8::5]:25565",
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "More actions for Wildcard" }));
+    expect(await screen.findByRole("menuitem", { name: "Open console" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Copy address" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "More actions for Six" }));
+    // The menu also names the address, for the rows that are too narrow for it.
+    expect(await screen.findByRole("group", { name: "[2001:db8::5]:25565" })).toBeVisible();
+    await user.click(await screen.findByRole("menuitem", { name: "Copy address" }));
+    expect(await window.navigator.clipboard.readText()).toBe("[2001:db8::5]:25565");
+  });
+
+  it("names the usage value nearest to its limit, and the age of an old report", async () => {
+    signIn();
+    const resources = lobby.resources;
+    if (resources === null || resources === undefined) throw new Error("fixture without a report");
+    const data = [
+      { ...lobby, resources: { ...resources, disk_used_bytes: lobby.limits.disk_mib * 2 ** 20 } },
+      {
+        ...lobby,
+        id: "srv_01jd0000000000000000000002",
+        name: "Quiet",
+        resources: { ...resources, sampled_at: "2026-11-23T09:40:00Z" },
+      },
+      makeServer({
+        id: "srv_01jd0000000000000000000003",
+        name: "Stopped",
+        runtime_state: "offline",
+      }),
+    ];
+    server.use(onGet("/api/client/servers", () => json({ data, next_cursor: null })));
+    renderApp("/servers");
+    await screen.findByRole("link", { name: "Lobby" });
+    const usage = (name: string, id: string) =>
+      rowOf(name).querySelector(`td > [data-usage="${id}"]`);
+    // The disk is full, so a narrow table shows the disk; otherwise the memory.
+    expect(usage("Lobby", "critical")).toHaveTextContent(/^Disk/);
+    expect(usage("Quiet", "critical")).toHaveTextContent(/^Memory/);
+    expect(usage("Quiet", "memory")).toHaveTextContent("20 min old");
+    expect(usage("Lobby", "memory")).not.toHaveTextContent("old");
+    // Never a zero for a stopped server: a dash with the reason.
+    expect(usage("Stopped", "cpu")).toHaveTextContent(/^—Offline/);
   });
 
   // Task: TASK-0432 AC-01
@@ -196,7 +312,7 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     const { container } = renderApp("/servers");
     expect(await screen.findByText("Loading servers…")).toHaveAttribute("role", "status");
     expect(container.querySelector('[data-server-table="skeleton"]')).not.toBeNull();
-    expect(heads(container)).toEqual(["State", "Server", "Address", "CPU", "Memory", "Actions"]);
+    expect(heads(container)).toEqual(HEADS);
     expect(container.querySelector('[data-summary-strip="loading"]')).not.toBeNull();
   });
 
@@ -424,6 +540,42 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(survivalRow.querySelector("[data-advisories]")).toBeNull();
   });
 
+  it("names one advisory in short, counts several, and has the full text in the row menu", async () => {
+    signIn();
+    const limits = { ...lobby.limits, unlimited: { disk: true, cpu: false } };
+    const servers = [
+      makeResourceServer({ limits, restart_required: true, restart_required_fields: ["memory"] }),
+      makeServer({ id: "srv_01jd0000000000000000000002", name: "Survival", limits }),
+      makeServer({
+        id: "srv_01jd0000000000000000000003",
+        name: "Creative",
+        limits,
+        suspended: true,
+      }),
+    ];
+    server.use(onGet("/api/client/servers", () => json({ data: servers, next_cursor: null })));
+    renderApp("/servers");
+    await screen.findByRole("link", { name: "Lobby" });
+    const short = (name: string) => rowOf(name).querySelector("[data-advisories-short]");
+    expect(short("Lobby")).toHaveTextContent(/^2 notices$/);
+    expect(short("Survival")).toHaveTextContent(/^No disk limit$/);
+    // A severe reason is never only a number.
+    expect(short("Creative")).toHaveTextContent(/^Suspended \+1$/);
+    // Screen readers get the reasons in full, not the short line.
+    expect(short("Lobby")).toHaveAttribute("aria-hidden", "true");
+    expect(rowOf("Lobby").querySelector("[data-advisories]")).toHaveTextContent(
+      "Restart required: RAM · Unlimited disk — only the node reserve protects the host",
+    );
+    await userEvent
+      .setup()
+      .click(within(rowOf("Lobby")).getByRole("button", { name: "More actions for Lobby" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText("Restart required: RAM")).toBeInTheDocument();
+    expect(
+      within(menu).getByText("Unlimited disk — only the node reserve protects the host"),
+    ).toBeInTheDocument();
+  });
+
   // Task: TASK-0432 AC-04
   it("shows every state column and the usage totals as numbers to an owner", async () => {
     signIn();
@@ -620,5 +772,37 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     const rail = within(await screen.findByRole("complementary", { name: "About these servers" }));
     expect(await rail.findByRole("alert")).toHaveTextContent(/activity|error|went wrong/i);
     expect(rail.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+// The node list pages. Every reader that pages it on its own asks for the same
+// page again: the list keeps one reader and hands the names to its rows.
+describe("/servers reads the node list once", () => {
+  it("asks for each page of nodes exactly once, however many rows name one", async () => {
+    signIn();
+    const cursors: (string | null)[] = [];
+    const nodes = pagedNodes(cursors);
+    server.use(
+      nodes.handler,
+      onGet("/api/client/servers", () =>
+        json({
+          data: ["1", "2", "3", "4"].map((id) =>
+            makeServer({
+              id: `srv_01jd000000000000000000000${id}`,
+              name: `Server ${id}`,
+              node_id: "node_01jd0000000000000000000003",
+            }),
+          ),
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderApp("/servers");
+    expect(await screen.findAllByRole("link", { name: /^Server \d$/ })).toHaveLength(4);
+    // Every row is mounted before the first page of nodes arrives.
+    nodes.release();
+    const rows = await screen.findAllByRole("row", { name: /node-3/ });
+    expect(rows).toHaveLength(4);
+    expect(cursors).toEqual([null, "page-2", "page-3"]);
   });
 });

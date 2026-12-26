@@ -1,15 +1,24 @@
 import { useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FolderIcon, PlayIcon, SquareIcon, TerminalIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CopyIcon, FolderIcon, PlayIcon, SquareIcon, TerminalIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenuItem, DropdownMenuLinkItem } from "@/components/ui/dropdown-menu";
+import { useMenuCopy } from "@/components/ui/copy-button";
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuLinkItem,
+} from "@/components/ui/dropdown-menu";
 import { RowMenu } from "@/components/ui/row-menu";
 import { dropStart, noteStart, peekStart } from "@/features/console/power-intent";
 import { LastCommandStatus } from "@/features/servers/power-controls";
+import { isPowerPending, sendPower, usePowerRequest } from "@/features/servers/power-request";
+import { type AddressAllocation, gameAddress } from "@/features/servers/server-address";
 import { powerBlocks, serverKeys, serverQueryOptions } from "@/features/servers/server-queries";
-import { ApiError, api, type Server, unwrap } from "@/lib/api";
+import { AdvisoryMenuGroup, type ServerAdvisory } from "@/features/servers/server-ui";
+import { ApiError, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
@@ -88,6 +97,8 @@ export function useQuickPower(server: Server): QuickPower {
     holding && (phase.kind === "sending" || phase.kind === "sent") ? phase.action : current;
   const allowed = holding || allowedNow;
   const blocked = powerBlocks(server)[action] !== undefined;
+  // A request sent on the server's own page is still unanswered.
+  const locked = usePowerRequest(server.id)?.status === "pending";
 
   // The list has no live channel: while a sent command has not reached its
   // state, the row reads the server and the list now and then, for at most a
@@ -135,7 +146,7 @@ export function useQuickPower(server: Server): QuickPower {
   }, [phase, resolved, allowedNow, server.id]);
 
   function send() {
-    if (holding || blocked || !allowed) return;
+    if (holding || blocked || !allowed || isPowerPending(queryClient, server.id)) return;
     const chosen = action;
     // TASK-0442: the shared start note (power-intent.ts), so the console head
     // also knows this viewer started it; its ID arms the row's first light.
@@ -143,12 +154,7 @@ export function useQuickPower(server: Server): QuickPower {
     setPhase({ kind: "sending", action: chosen, id });
     void attempt(
       async () => {
-        const answer = await unwrap(
-          api.POST("/api/client/servers/{server_id}/power", {
-            params: { path: { server_id: server.id } },
-            body: { action: chosen },
-          }),
-        );
+        const answer = await sendPower(queryClient, server.id, chosen);
         setPhase({
           kind: "sent",
           action: chosen,
@@ -184,7 +190,7 @@ export function useQuickPower(server: Server): QuickPower {
   return {
     action,
     allowed,
-    inert: tracking || blocked,
+    inert: tracking || blocked || locked,
     pending: tracking,
     phase,
     send,
@@ -286,7 +292,16 @@ const inertClass = "aria-disabled:cursor-not-allowed aria-disabled:opacity-55";
  * named after the server. Hidden until the row is hovered or holds focus on
  * devices that hover; always shown on touch screens (the caller decides).
  */
-export function ServerQuickActions({ server, power }: { server: Server; power: QuickPower }) {
+export function ServerQuickActions({
+  server,
+  power,
+  named,
+}: {
+  server: Server;
+  power: QuickPower;
+  /** A card: the console is a text link, the other actions stay icons. */
+  named?: boolean;
+}) {
   const { t } = useLingui();
   const user = useCurrentUser();
   const canConsole = canPerform(user, "server.console.read", server);
@@ -294,7 +309,7 @@ export function ServerQuickActions({ server, power }: { server: Server; power: Q
   if (!canConsole && !canFiles && !power.allowed) return null;
 
   const name = server.name;
-  const linkClass = cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative z-10 size-10");
+  const linkClass = cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative z-10 size-8");
   const powerLabel = power.pending
     ? power.action === "stop"
       ? t`Stopping…`
@@ -309,7 +324,20 @@ export function ServerQuickActions({ server, power }: { server: Server; power: Q
       className="m-0 flex min-w-0 items-center gap-0.5 border-0 p-0"
       data-quick-actions="row"
     >
-      {canConsole && (
+      {canConsole && named === true && (
+        <Link
+          to="/servers/$serverId"
+          params={{ serverId: server.id }}
+          className={cn(
+            buttonVariants({ variant: "link", size: "sm" }),
+            "relative z-10 mr-1 -ml-1.5 h-8 gap-1.5 px-1.5 text-sm [&_svg:not([class*='size-'])]:size-4",
+          )}
+        >
+          <TerminalIcon aria-hidden="true" />
+          {t`Open console`}
+        </Link>
+      )}
+      {canConsole && named !== true && (
         <Link
           to="/servers/$serverId"
           params={{ serverId: server.id }}
@@ -324,7 +352,7 @@ export function ServerQuickActions({ server, power }: { server: Server; power: Q
         <Button
           variant="ghost"
           size="icon"
-          className={cn("relative z-10 size-10", inertClass)}
+          className={cn("relative z-10 size-8", inertClass)}
           aria-disabled={power.inert || undefined}
           aria-busy={power.pending || undefined}
           aria-label={powerLabel}
@@ -363,51 +391,102 @@ export function ServerRowMenu({
   server,
   power,
   label,
+  advisories,
+  shortNotices,
 }: {
   server: Server;
   power: QuickPower;
   label: string;
+  /** Notices the row shows only in short on a phone. */
+  advisories?: readonly ServerAdvisory[];
+  /** The row shows its notices in short at every width (long lists). */
+  shortNotices?: boolean | undefined;
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
   const canConsole = canPerform(user, "server.console.read", server);
   const canFiles = canPerform(user, "server.files.read", server);
+  const copyAddress = useCopyAddressItem(server.primary_allocation);
   return (
-    <RowMenu label={label}>
-      <DropdownMenuLinkItem
-        render={<Link to="/servers/$serverId" params={{ serverId: server.id }} />}
-      >
-        <TerminalIcon aria-hidden="true" />
-        {canConsole ? t`Open console` : t`Open server`}
-      </DropdownMenuLinkItem>
-      {power.allowed && (
-        <DropdownMenuItem
-          disabled={power.inert}
-          onClick={power.send}
-          data-power-item={power.action}
-        >
-          {power.action === "stop" ? (
-            <SquareIcon aria-hidden="true" />
-          ) : (
-            <PlayIcon aria-hidden="true" />
-          )}
-          {power.action === "stop" ? t`Stop` : t`Start`}
-        </DropdownMenuItem>
-      )}
-      {canFiles && (
+    <span className="relative inline-flex">
+      {copyAddress.status}
+      <RowMenu label={label}>
+        <AdvisoryMenuGroup advisories={advisories ?? []} everywhere={shortNotices} />
         <DropdownMenuLinkItem
-          render={
-            <Link
-              to="/servers/$serverId/files"
-              params={{ serverId: server.id }}
-              search={{ path: "." }}
-            />
-          }
+          render={<Link to="/servers/$serverId" params={{ serverId: server.id }} />}
         >
-          <FolderIcon aria-hidden="true" />
-          {t`Open files`}
+          <TerminalIcon aria-hidden="true" />
+          {canConsole ? t`Open console` : t`Open server`}
         </DropdownMenuLinkItem>
-      )}
-    </RowMenu>
+        {power.allowed && (
+          <DropdownMenuItem
+            disabled={power.inert}
+            onClick={power.send}
+            data-power-item={power.action}
+          >
+            {power.action === "stop" ? (
+              <SquareIcon aria-hidden="true" />
+            ) : (
+              <PlayIcon aria-hidden="true" />
+            )}
+            {power.action === "stop" ? t`Stop` : t`Start`}
+          </DropdownMenuItem>
+        )}
+        {canFiles && (
+          <DropdownMenuLinkItem
+            render={
+              <Link
+                to="/servers/$serverId/files"
+                params={{ serverId: server.id }}
+                search={{ path: "." }}
+              />
+            }
+          >
+            <FolderIcon aria-hidden="true" />
+            {t`Open files`}
+          </DropdownMenuLinkItem>
+        )}
+        {copyAddress.item}
+      </RowMenu>
+    </span>
   );
+}
+
+/** The outcome of copying from a row menu (`useMenuCopy`), left of the menu button. */
+export function RowCopyStatus({ children }: { children: ReactNode }) {
+  return (
+    <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
+      {children}
+    </span>
+  );
+}
+
+/**
+ * "Copy address" for a row menu, with its feedback left of the menu button.
+ * A narrow table shows no address, so it stays reachable here. No item
+ * without an address to connect to.
+ */
+export function useCopyAddressItem(allocation: AddressAllocation | null | undefined): {
+  item: ReactNode;
+  status: ReactNode;
+} {
+  const { t } = useLingui();
+  const { copy, status } = useMenuCopy();
+  const address = gameAddress(allocation);
+  if (address.kind !== "address") return { item: undefined, status: undefined };
+  return {
+    item: (
+      // The group names the address (and its alias), which a narrow row hides.
+      <DropdownMenuGroup>
+        <DropdownMenuLabel translate="no" className="max-w-60 break-all" data-menu-address="">
+          {[address.text, allocation?.alias ?? ""].filter((text) => text !== "").join(" · ")}
+        </DropdownMenuLabel>
+        <DropdownMenuItem onClick={() => copy(address.text)}>
+          <CopyIcon aria-hidden="true" />
+          {t`Copy address`}
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+    ),
+    status: <RowCopyStatus>{status}</RowCopyStatus>,
+  };
 }

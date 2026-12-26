@@ -4,8 +4,8 @@
 // sign in, 409 identity_last_login_method).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LinkIcon, UnlinkIcon } from "lucide-react";
-import { useState } from "react";
+import { LinkIcon } from "lucide-react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   accountQueryKey,
@@ -15,11 +15,14 @@ import {
 import {
   changeFailureText,
   EmptyNote,
+  ListTime,
   QueryFrame,
   SectionCard,
+  SectionRow,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { useSudo } from "@/features/auth/sudo";
+import { useRemovalFocus } from "@/lib/action-focus";
 import {
   api,
   type Identity,
@@ -27,7 +30,6 @@ import {
   type OAuthProvider,
   unwrap,
 } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
 
 /** The start of linking: a top-level GET the panel answers with 302 (D63). */
 export function identityLinkHref(provider: Pick<OAuthProvider, "id">): string {
@@ -60,6 +62,8 @@ export function IdentitiesSection() {
   const kindLabel = useProviderKindLabel();
   const identities = useQuery(identitiesQueryOptions);
   const providers = useQuery(oauthProvidersQueryOptions);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(headingRef);
   const [unlinking, setUnlinking] = useState<Identity | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -89,6 +93,7 @@ export function IdentitiesSection() {
   return (
     <SectionCard
       title={t`Linked accounts`}
+      headingRef={headingRef}
       description={<Trans>Sign in with an account of another service.</Trans>}
     >
       {failure !== undefined && (
@@ -112,27 +117,28 @@ export function IdentitiesSection() {
           ) : (
             <ul aria-label={t`Linked accounts`} className="flex min-w-0 flex-col divide-y">
               {list.data.map((identity) => (
-                <li
+                <SectionRow
                   key={identity.id}
-                  className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3"
+                  actions={
+                    <Button
+                      {...removal.control(identity.id)}
+                      variant="outline"
+                      aria-label={t`Unlink ${identity.idp_name}`}
+                      onClick={() => void askUnlink(identity)}
+                    >
+                      <Trans>Unlink</Trans>
+                    </Button>
+                  }
                 >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="font-medium break-words">{identity.idp_name}</p>
-                    <p className="text-sm break-words text-muted-foreground">
-                      {identity.external_name ?? kindLabel(identity.kind)}
-                      {" · "}
-                      {t`Linked ${formatDateTime(identity.created_at, i18n.locale)}`}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    aria-label={t`Unlink ${identity.idp_name}`}
-                    onClick={() => void askUnlink(identity)}
-                  >
-                    <UnlinkIcon aria-hidden="true" />
-                    <Trans>Unlink</Trans>
-                  </Button>
-                </li>
+                  <p className="font-medium break-words">{identity.idp_name}</p>
+                  <p className="text-sm break-words text-muted-foreground tabular-nums">
+                    {identity.external_name ?? kindLabel(identity.kind)}
+                    {" · "}
+                    <Trans>
+                      Linked <ListTime at={identity.created_at} />
+                    </Trans>
+                  </p>
+                </SectionRow>
               ))}
             </ul>
           )
@@ -169,6 +175,7 @@ export function IdentitiesSection() {
         description={<Trans>You can no longer sign in with this account.</Trans>}
         confirmLabel={t`Unlink`}
         pendingLabel={t`Unlinking…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (unlinking === undefined) return;
           await unwrap(
@@ -176,6 +183,7 @@ export function IdentitiesSection() {
               params: { path: { identity_id: unlinking.id } },
             }),
           );
+          removal.removed(unlinking.id);
           setNotice(t`${unlinking.idp_name} was unlinked.`);
           await queryClient.invalidateQueries({ queryKey: accountQueryKey });
         }}

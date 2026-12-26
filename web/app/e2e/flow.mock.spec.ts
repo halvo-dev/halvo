@@ -60,7 +60,11 @@ test("log in → node → enrollment → server → start → console → stop �
   });
   const terminal = page.getByRole("region", { name: "Console output" });
   await expect(terminal).toContainText("Halvo test server ready", { timeout: 10_000 });
-  await expect(page.getByText("Connected. Server state: Running")).toBeVisible();
+  // The console head names the connection, the pill in the header the state.
+  const connection = page.locator("[data-console-header] [data-connection]");
+  const processState = page.locator("[data-process-state]");
+  await expect(connection).toHaveText("Connected");
+  await expect(processState).toHaveText("Running");
 
   // A command and its echo; ↑ brings it back.
   const input = page.getByLabel("Console command");
@@ -79,7 +83,8 @@ test("log in → node → enrollment → server → start → console → stop �
   await expect(page.getByRole("status").filter({ hasText: "The server is stopped." })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.getByText("Connected. Server state: Offline")).toBeVisible();
+  await expect(connection).toHaveText("Connected");
+  await expect(processState).toHaveText("Offline");
 
   // Log out: /servers then needs a new login.
   await page.getByRole("button", { name: "User menu" }).focus();

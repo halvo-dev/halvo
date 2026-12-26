@@ -227,7 +227,7 @@ export function MoveRepositoryDialog({
           </form>
         </DialogContent>
       </Dialog>
-      <p role="status" className="text-sm">
+      <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
     </div>
@@ -319,7 +319,7 @@ export function LostNodeRepositories({ nodeId }: { nodeId: string }) {
           ))}
         </ul>
       )}
-      <p role="status" className="text-sm">
+      <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
     </section>

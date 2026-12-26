@@ -292,13 +292,21 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
       const item = link.closest("[data-server-row], [data-server-card]");
       if (!(item instanceof HTMLElement)) throw new Error(`no item for ${name}`);
       return {
-        meta: item.querySelector("[data-row-meta]")?.textContent ?? "",
+        // A card names the uptime as a value of its own; a row repeats it in
+        // its facts for tables that hide the column.
+        meta: [...(item.querySelector("[data-row-meta]")?.childNodes ?? [])]
+          .filter((node) => !(node instanceof Element && node.matches("[data-row-uptime]")))
+          .map((node) => node.textContent)
+          .join(""),
         advisories: item.querySelector("[data-advisories]")?.textContent ?? "",
         state: item.querySelector("[data-state]")?.textContent ?? "",
         address: within(item).queryAllByText(/^203\.0\.113\.\d+:\d+$/)[0]?.textContent ?? "",
         cpu: item.querySelector('[data-usage="cpu"]')?.textContent ?? "",
         memory: item.querySelector('[data-usage="memory"]')?.textContent ?? "",
-        copy: within(item).queryAllByRole("button", { name: `Copy the address of ${name}` }).length,
+        noValues: item.querySelector("[data-card-no-values]")?.textContent ?? "",
+        copy: within(item).queryAllByRole("button", {
+          name: new RegExp(`^Copy the address of ${name}: 203\\.`),
+        }).length,
         menu: within(item).getAllByRole("button", { name: `More actions for ${name}` }).length,
       };
     };
@@ -316,15 +324,67 @@ describe("/servers card and table views (TASK-0587 AC-01, AC-02)", () => {
       expect(card.state).toBe(row?.state);
       expect(card.address).toBe(row?.address);
       // A card names each value; the numbers are the row's.
-      expect(card.cpu).toContain(row?.cpu.trim());
-      expect(card.memory).toContain(row?.memory.trim());
+      if (card.noValues === "") {
+        expect(card.cpu).toContain(row?.cpu.trim());
+        expect(card.memory).toContain(row?.memory.trim());
+      }
       expect(card.copy).toBeGreaterThan(0);
       expect(card.menu).toBe(1);
     }
     expect(cardFacts[0]?.advisories).toContain("Restart required");
     expect(cardFacts[1]?.meta).toContain("Subuser");
+    // Without live values the limits stand in for empty meters; the reason is only spoken.
+    expect(cardFacts[0]?.noValues).toBe("");
+    expect(cardFacts[1]?.noValues).toBe(
+      "No live values while the server is not running.CPUmax. 100%Memorymax. 1 GiBDisk max. 2 GiB",
+    );
+    expect(cards.querySelectorAll("[data-meter]")).toHaveLength(2);
     // The disk shows on every card, as on the roomy rows.
     expect(cards.querySelectorAll('[data-usage="disk"]')).toHaveLength(2);
+  });
+
+  it.each([
+    ["offline", "No live values while the server is not running.", false],
+    ["starting", "No live values from this server yet.", false],
+    ["stopping", "No live values while the server is stopping.", false],
+    ["unknown", "No live values from this server yet.", false],
+    // A running server should have values: here the gap is shown.
+    ["running", "No live values from this server yet.", true],
+  ] as const)(
+    "says why a card of a server in state %s has no values",
+    async (state, reason, shown) => {
+      signIn();
+      server.use(
+        onGet("/api/client/account", () => json(account({ dashboard_layout: "grid" }))),
+        onGet("/api/client/servers", () =>
+          json({ data: [makeServer({ name: "Lobby", runtime_state: state })], next_cursor: null }),
+        ),
+      );
+      renderApp("/servers");
+      const cards = await screen.findByRole("list", { name: "Servers" });
+      const text = within(cards).getByText(reason);
+      expect(text.classList.contains("sr-only")).toBe(!shown);
+      const block = cards.querySelector("[data-card-no-values]");
+      // No dash and no empty meter for a value nobody knows.
+      expect(block?.textContent).not.toContain("—");
+      expect(cards.querySelector("[data-meter]")).toBeNull();
+    },
+  );
+
+  it("says the age of old values at both meters and not again in the disk line", async () => {
+    signIn();
+    // The fixture's report is from 2026-11-23: old by the real clock.
+    server.use(
+      onGet("/api/client/account", () => json(account({ dashboard_layout: "grid" }))),
+      onGet("/api/client/servers", () => json({ data: [own], next_cursor: null })),
+    );
+    renderApp("/servers");
+    const cards = await screen.findByRole("list", { name: "Servers" });
+    const text = (metric: string) =>
+      cards.querySelector(`[data-usage="${metric}"]`)?.textContent ?? "";
+    expect(text("cpu")).toMatch(/ old/);
+    expect(text("memory")).toMatch(/ old/);
+    expect(text("disk")).toMatch(/GiB \/ 20 GiB$/);
   });
 
   it("moves the focus to the card's menu when the viewer may not take the next action", async () => {

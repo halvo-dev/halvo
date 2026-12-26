@@ -2,12 +2,13 @@
 // settings and the account tabs. A sticky section nav on the left with
 // scrollspy (MWG `scrollspy`: `scroll-target-group` + `:target-current` where
 // supported, IntersectionObserver elsewhere, `aria-current` mirrored for
-// assistive technology), each setting as a row (label and description left,
-// control right from 1024 px, stacked below) and one sticky save bar that
+// assistive technology), each setting as a row (label and description left and
+// control right in a wide panel, stacked in a narrow one) and one sticky save bar that
 // appears on change instead of a save button per section.
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import {
+  Children,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -33,7 +34,7 @@ export interface SettingsNavSection {
 }
 
 const navLinkClass =
-  "relative flex min-h-10 items-center rounded-md px-3 py-2 text-sm break-words text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-offset-[-2px] aria-[current=true]:bg-muted aria-[current=true]:font-semibold aria-[current=true]:text-foreground aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-2 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full aria-[current=true]:before:bg-primary";
+  "relative flex min-h-10 items-center rounded-md px-3 py-2 text-sm break-words text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-offset-[-2px] aria-[current=true]:bg-primary/12 aria-[current=true]:font-semibold aria-[current=true]:text-foreground";
 
 function supportsTargetGroup(): boolean {
   return typeof CSS !== "undefined" && CSS.supports("scroll-target-group: auto");
@@ -172,7 +173,7 @@ export function SettingsLayout({
           <nav
             ref={desktopNav}
             aria-label={label}
-            className="hidden self-start lg:sticky lg:top-[calc(var(--shell-top,3.5rem)+1.5rem)] lg:flex lg:flex-col lg:gap-6"
+            className="hidden self-start lg:sticky lg:top-[calc(var(--shell-top,4.25rem)+1.5rem)] lg:flex lg:flex-col lg:gap-6"
           >
             <SectionLinks sections={sections} active={active} onNavigate={choose} />
             {aside}
@@ -180,11 +181,11 @@ export function SettingsLayout({
           {/* Phones and tablets: the same links behind one disclosure, so the
               fields start on the first screen (audit §3.6: no link cloud). */}
           <details
-            className="group min-w-0 rounded-[10px] border bg-panel lg:hidden"
+            className="group min-w-0 rounded-xl border bg-card lg:hidden"
             open={open}
             onToggle={(event) => setOpen(event.currentTarget.open)}
           >
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-[10px] px-4 py-2 text-sm font-medium focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 py-2 text-sm font-medium focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 break-words">
                 <Trans>On this page</Trans>
                 {activeTitle !== undefined && (
@@ -250,12 +251,12 @@ export function SettingsSection({
       data-settings-section={id}
     >
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="flex max-w-prose min-w-0 flex-col gap-1">
+        <div className="flex max-w-[72ch] min-w-0 flex-col gap-1">
           <h2 id={headingId} className="text-section break-words">
             {title}
           </h2>
           {description !== undefined && description !== null && (
-            <div className="max-w-[56ch] text-sm break-words text-muted-foreground">
+            <div className="text-sm text-pretty break-words text-muted-foreground">
               {description}
             </div>
           )}
@@ -272,7 +273,7 @@ export function SettingsPanel({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "@container/settings flex min-w-0 flex-col divide-y rounded-[10px] border bg-panel shadow-sm",
+        "@container/settings flex min-w-0 flex-col divide-y rounded-xl border bg-card",
         className,
       )}
       {...props}
@@ -280,37 +281,78 @@ export function SettingsPanel({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
+const rowClass =
+  "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none";
+const rowDescriptionClass =
+  "flex min-w-0 flex-col gap-1.5 text-sm break-words text-muted-foreground";
+
+function hasContent(node: ReactNode): boolean {
+  return node !== undefined && node !== null && node !== false;
+}
+
 /**
  * One setting: what it is (label, description, lock tags) on the left, the
  * control and its messages on the right; stacked while its panel is narrower
- * than 32 rem (a container query, so a half-width column stacks too).
+ * than 42 rem (a container query, so the half-width columns of the mail page
+ * stack too): below that, badges and help text would break every few words.
+ *
+ * A switch goes into `toggle` (`SettingsToggle`): it is small enough to stay
+ * beside its label in a narrow panel too, at the right edge, with the
+ * description and `children` (messages, reset) below both.
  */
 export function SettingsRow({
   label,
   description,
+  toggle,
   children,
   className,
   ...props
 }: {
   label: ReactNode;
   description?: ReactNode;
+  toggle?: ReactNode;
   children?: ReactNode;
 } & Omit<ComponentProps<"div">, "children">) {
-  return (
-    <div
-      className={cn(
-        "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-5 @lg/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none",
-        className,
-      )}
-      {...props}
-    >
-      <div className="flex min-w-0 flex-col gap-1.5">
-        {label}
-        {description !== undefined && description !== null && description !== false && (
-          <div className="flex min-w-0 flex-col gap-1.5 text-sm break-words text-muted-foreground">
-            {description}
+  if (toggle !== undefined) {
+    // No messages, no second line: `false` and `null` children do not count.
+    const messages = Children.toArray(children).length > 0;
+    return (
+      <div
+        className={cn(
+          rowClass,
+          "grid-cols-[minmax(0,1fr)_auto]",
+          messages && "@2xl/settings:grid-rows-[auto_1fr]",
+          className,
+        )}
+        {...props}
+      >
+        {/* Narrow: label and description are items of the grid themselves, so
+            the description runs below the switch over the full width. */}
+        <div
+          className={cn(
+            "contents @2xl/settings:flex @2xl/settings:min-w-0 @2xl/settings:flex-col @2xl/settings:gap-1.5",
+            messages && "@2xl/settings:row-span-2",
+          )}
+        >
+          <div className="min-w-0 self-center @2xl/settings:self-auto">{label}</div>
+          {hasContent(description) && (
+            <div className={cn(rowDescriptionClass, "order-last col-span-full")}>{description}</div>
+          )}
+        </div>
+        <div className="min-w-0 self-center @2xl/settings:self-start">{toggle}</div>
+        {messages && (
+          <div className="order-last col-span-full flex min-w-0 flex-col gap-2 @2xl/settings:col-span-1 @2xl/settings:col-start-2">
+            {children}
           </div>
         )}
+      </div>
+    );
+  }
+  return (
+    <div className={cn(rowClass, className)} {...props}>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {label}
+        {hasContent(description) && <div className={rowDescriptionClass}>{description}</div>}
       </div>
       {children !== undefined && <div className="flex min-w-0 flex-col gap-2">{children}</div>}
     </div>
@@ -343,6 +385,21 @@ export function SettingsSwitch({
       )}
       {...props}
     />
+  );
+}
+
+/**
+ * The switch of a `SettingsRow` with its state as a word. In a narrow panel
+ * the word stands before the switch, so the switches line up at the right edge.
+ */
+export function SettingsToggle({ checked, ...props }: ComponentProps<typeof SettingsSwitch>) {
+  return (
+    <div className="flex min-h-6 flex-row-reverse items-center gap-3 @2xl/settings:min-h-10 @2xl/settings:flex-row">
+      <SettingsSwitch checked={checked} {...props} />
+      <span aria-hidden="true" className="text-sm text-muted-foreground">
+        {checked ? <Trans>On</Trans> : <Trans>Off</Trans>}
+      </span>
+    </div>
   );
 }
 
@@ -418,7 +475,7 @@ export function SettingsSaveBar({
         <section
           ref={bar}
           aria-label={t`Unsaved changes`}
-          className="sticky bottom-4 z-30 flex min-w-0 flex-col gap-2 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg"
+          className="sticky bottom-4 z-30 flex min-w-0 flex-col gap-2 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg"
           data-save-bar
         >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -505,7 +562,7 @@ export function SaveRow({
         "flex flex-wrap items-center gap-x-3 gap-y-2",
         className,
         dirty &&
-          "sticky bottom-4 z-20 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg",
+          "sticky bottom-4 z-20 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg",
       )}
     >
       {children}

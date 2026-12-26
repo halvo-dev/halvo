@@ -65,6 +65,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const [hasOutput, setHasOutput] = useState(false);
   // The newest output line is a password prompt (console-history.ts).
   const [passwordPrompt, setPasswordPrompt] = useState(false);
+  // The level filter hides every line of the output.
+  const [nothingShown, setNothingShown] = useState(false);
 
   const terminalRef = useRef<Terminal | undefined>(undefined);
   const viewSinkRef = useRef<TerminalSink | undefined>(undefined);
@@ -74,9 +76,14 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const heldOverflowRef = useRef(false);
   const filterRef = useRef<ConsoleFilter>("all");
   const pausedRef = useRef(false);
+  // Whether a line passed the filter since the last reset or redraw.
+  const shownRef = useRef(false);
+  const topRef = useRef<number | undefined>(undefined);
   const matchesRef = useRef<FindMatch[]>([]);
   const findRef = useRef<FindState>(NO_FIND);
   const refindQueued = useRef(false);
+  // Drops a restore of the reading position that waits for its frame.
+  const cancelRestoreRef = useRef<() => void>(() => undefined);
 
   const atBottom = useCallback((): boolean => {
     const terminal = terminalRef.current;
@@ -98,6 +105,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     const terminal = terminalRef.current;
     setMatch(match);
     if (terminal === undefined || match === undefined) return;
+    cancelRestoreRef.current();
     terminal.scrollToLine(Math.max(0, match.row - Math.floor(terminal.rows / 2)));
     setViewportY(terminal.buffer.active.viewportY);
   }, []);
@@ -161,6 +169,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const redraw = useCallback(() => {
     const sink = viewSinkRef.current;
     if (sink === undefined) return;
+    cancelRestoreRef.current();
     heldRef.current = [];
     heldOverflowRef.current = false;
     sink.reset();
@@ -168,6 +177,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       .filter((line) => matchesFilter(line.plain, filterRef.current))
       .map((line) => line.raw);
     if (visible.length > 0) sink.writeLines(visible);
+    shownRef.current = visible.length > 0;
+    setNothingShown(visible.length === 0 && linesRef.current.length > 0);
     scrollToEnd();
     setNewLines(0);
     setScrolledUp(false);
@@ -192,7 +203,12 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
           setHasOutput(true);
           setPasswordPrompt(isPasswordPrompt(newest));
         }
-        if (visible.length === 0) return;
+        if (visible.length === 0) {
+          if (newest !== undefined && !shownRef.current) setNothingShown(true);
+          return;
+        }
+        shownRef.current = true;
+        setNothingShown(false);
         if (pausedRef.current) {
           // Bounded like the kept lines (review should-fix 3): past the
           // limit, resuming redraws from the kept lines instead.
@@ -211,6 +227,9 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         linesRef.current = [];
         heldRef.current = [];
         heldOverflowRef.current = false;
+        // `nothingShown` stays until the new backlog arrives, so a reconnect
+        // does not announce the same empty result again.
+        shownRef.current = false;
         viewSinkRef.current?.reset();
         setNewLines(0);
         setHasOutput(false);
@@ -237,8 +256,19 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         return () => undefined;
       }
       terminalRef.current = terminal;
+      let cols = terminal.cols;
+      let frame = 0;
+      let restoring = false;
+      // The reading position: the top row while the reader is paused or
+      // scrolled up, undefined while the output is followed.
+      const place = () => {
+        if (restoring) return;
+        const top = terminal.buffer.active.viewportY;
+        topRef.current = pausedRef.current || !atBottom() ? top : undefined;
+      };
       const update = () => {
         setViewportY(terminal.buffer.active.viewportY);
+        place();
         const bottom = atBottom();
         setScrolledUp(!bottom);
         if (bottom && !pausedRef.current) setNewLines(0);
@@ -246,7 +276,37 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       const scroll = terminal.onScroll(update);
       const resize = terminal.onResize(() => {
         setLayout((value) => value + 1);
-        update();
+        // xterm keeps the last row in place when the height changes (a message
+        // under the output appears); a reader's first row has to stay instead.
+        // Another width wraps the rows anew, so the old row number means nothing.
+        const top = topRef.current;
+        const sameWidth = terminal.cols === cols;
+        cols = terminal.cols;
+        if (top === undefined || !sameWidth) {
+          update();
+          return;
+        }
+        // xterm scrolls relative to a position it brings up to date in a later
+        // frame, so the first try can land beside the row: look and try again.
+        cancelAnimationFrame(frame);
+        restoring = true;
+        let tries = 0;
+        cancelRestoreRef.current = () => {
+          cancelAnimationFrame(frame);
+          restoring = false;
+        };
+        const restore = () => {
+          terminal.scrollToLine(top);
+          tries += 1;
+          const { viewportY: at, baseY } = terminal.buffer.active;
+          if (at !== Math.min(top, baseY) && tries < 6) {
+            frame = requestAnimationFrame(restore);
+            return;
+          }
+          restoring = false;
+          update();
+        };
+        frame = requestAnimationFrame(restore);
       });
       const selection = terminal.onSelectionChange(() => setSelectionText(terminal.getSelection()));
       const links = terminal.registerLinkProvider(webLinkProvider(terminal));
@@ -258,6 +318,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       element?.addEventListener("keyup", onViewport);
       attachStream(streamSink);
       return () => {
+        cancelAnimationFrame(frame);
         scroll.dispose();
         resize.dispose();
         selection.dispose();
@@ -286,10 +347,14 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     (on: boolean) => {
       if (!on) {
         pausedRef.current = true;
+        topRef.current = terminalRef.current?.buffer.active.viewportY;
         setPaused(true);
         return;
       }
       pausedRef.current = false;
+      // Following again wins over a place a height change was about to restore.
+      cancelRestoreRef.current();
+      topRef.current = undefined;
       setPaused(false);
       if (heldOverflowRef.current) {
         redraw();
@@ -392,6 +457,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     passwordPrompt,
     filter,
     setFilter,
+    nothingShown,
     following: !paused && !scrolledUp,
     setFollow,
     newLines,

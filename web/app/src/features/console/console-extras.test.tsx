@@ -205,7 +205,7 @@ describe("console extras (Task: TASK-0586)", () => {
       onPost("/api/client/auth/logout", answer),
     );
     const app = renderApp("/servers");
-    await app.user.click(await screen.findByRole("button", { name: "User menu" }));
+    await app.user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await app.user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     await screen.findByRole("heading", { level: 1, name: "Sign in to Halvo" });
     expect(loadHistory(user.id, SERVER_ID)).toEqual([]);
@@ -220,7 +220,7 @@ describe("console extras (Task: TASK-0586)", () => {
       onPost("/api/client/auth/logout", () => problem("internal")),
     );
     const app = renderApp("/servers");
-    await app.user.click(await screen.findByRole("button", { name: "User menu" }));
+    await app.user.click(await screen.findByRole("button", { name: /^User menu/ }));
     await app.user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Sign-out failed");
     expect(loadHistory(user.id, SERVER_ID)).toEqual(["list"]);

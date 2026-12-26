@@ -21,7 +21,7 @@ import {
 import { buttonVariants } from "@/components/ui/button";
 import type { MapState } from "@/components/ui/state-mark";
 import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
-import { nodeListQueryOptions, useAllNodes } from "@/features/nodes/node-queries";
+import { type NodeOptions, nodeListQueryOptions } from "@/features/nodes/node-queries";
 import { type AdminServerListItem, api, type Node, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -91,11 +91,10 @@ async function readNodeServers(
   return { servers, more: true };
 }
 
-export function DashboardIncidents() {
+/** `nodes`: every page of the nodes, read once by the page (review B2: not only the first 25). */
+export function DashboardIncidents({ nodes: all }: { nodes: NodeOptions }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
-  // Review B2: every node page (bounded by useAllNodes), not only the first 25.
-  const all = useAllNodes();
   // A second observer of the same list adds the poll while a node is silent;
   // an infinite query refetches every loaded page.
   useInfiniteQuery({
@@ -169,7 +168,7 @@ export function DashboardIncidents() {
         to="/admin/nodes/$nodeId"
         params={{ nodeId: first.id }}
         className={buttonVariants({ variant: "outline", size: "sm" })}
-        aria-label={t`Open node ${name}`}
+        aria-label={t`Open node: ${name}`}
       >
         <Trans>Open node</Trans>
       </Link>

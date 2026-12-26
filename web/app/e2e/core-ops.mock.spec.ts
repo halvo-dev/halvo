@@ -62,7 +62,7 @@ const states: PageState[] = [
     open: async (page) => {
       await page.goto(`${SERVER}?mock=servers`);
       // TASK-0292 (P-02): kill sits in the power group's overflow menu.
-      await page.getByRole("button", { name: "More power actions" }).click();
+      await page.getByRole("button", { name: "More server actions" }).click();
       await page.getByRole("menuitem", { name: "Kill" }).click();
       await expect(page.getByRole("alertdialog")).toBeVisible();
     },

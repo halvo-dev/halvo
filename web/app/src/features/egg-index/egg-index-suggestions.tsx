@@ -7,10 +7,14 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRightIcon, CloudOffIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  BoxIcon,
+  CloudOffIcon,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
+} from "lucide-react";
 import { useId } from "react";
-import { CategoryGlyph } from "@/components/category-glyph";
-import { categoryOf } from "@/components/category-model";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isForbidden } from "@/features/admin/admin-ui";
@@ -116,7 +120,7 @@ export function EggIndexSuggestions({ installedNames }: { installedNames: readon
         </div>
         <Link
           to="/admin/egg-index"
-          className="group/link inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4"
+          className="group/link inline-flex items-center gap-1 rounded-sm py-0.5 text-sm font-medium pointer-coarse:py-3 text-primary hover:underline hover:underline-offset-4"
         >
           <Trans>All eggs in the index</Trans>
           <ArrowRightIcon
@@ -135,11 +139,11 @@ export function EggIndexSuggestions({ installedNames }: { installedNames: readon
           <p role="status" className="sr-only">
             {t`Loading suggestions from the egg index…`}
           </p>
-          <ul aria-hidden="true" className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+          <ul aria-hidden="true" className="grid gap-5 @2xl:grid-cols-2 @5xl:grid-cols-3">
             {Array.from({ length: SUGGESTION_COUNT }, (_, index) => `s-${index}`).map((key) => (
               <li
                 key={key}
-                className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border-strong bg-subtle p-4"
+                className="flex flex-col gap-2.5 rounded-xl border border-dashed border-border-strong bg-subtle px-4 py-4 sm:px-[23px] sm:py-5"
               >
                 <Skeleton className="h-4 w-32" />
                 <Skeleton className="h-3 w-full max-w-60" />
@@ -150,7 +154,7 @@ export function EggIndexSuggestions({ installedNames }: { installedNames: readon
         </div>
       ) : (
         <div className="@container">
-          <ul aria-labelledby={headingId} className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+          <ul aria-labelledby={headingId} className="grid gap-5 @2xl:grid-cols-2 @5xl:grid-cols-3">
             {picked.map((egg) => (
               <SuggestionCard
                 key={`${egg.source_id}/${egg.id}`}
@@ -181,12 +185,16 @@ function SuggestionCard({
   const { t } = useLingui();
   // D24: the description is plain text; the card shows its first line.
   const firstLine = egg.description.split("\n")[0]?.trim() ?? "";
-  const category = categoryOf(egg.tags);
   return (
     <li className="flex min-w-0" data-suggestion={egg.id}>
-      <article className="flex min-w-0 flex-1 flex-col gap-3 rounded-xl border border-dashed border-border-strong bg-subtle p-4">
+      <article className="flex min-w-0 flex-1 flex-col gap-3 rounded-xl border border-dashed border-border-strong bg-subtle px-4 py-4 sm:px-[23px] sm:py-5">
         <header className="flex min-w-0 items-start gap-3">
-          <CategoryGlyph kind={category.kind} className="mt-0.5" />
+          <span
+            aria-hidden="true"
+            className="mt-0.5 grid size-[34px] shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
+          >
+            <BoxIcon className="size-4" />
+          </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <h3 className="font-semibold break-words hyphens-manual">{egg.name}</h3>
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

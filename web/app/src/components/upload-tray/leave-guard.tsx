@@ -60,7 +60,7 @@ export function LeaveDialog({
           <Button ref={stayRef} variant="outline" onClick={onStay}>
             <Trans>Stay here</Trans>
           </Button>
-          <Button variant="destructive" onClick={onCancelUploads}>
+          <Button variant="destructive-solid" onClick={onCancelUploads}>
             <Trans>Cancel uploads</Trans>
           </Button>
           <Button onClick={onKeepUploading}>

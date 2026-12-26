@@ -544,6 +544,56 @@ describe("a webhook's page (D24–D27, D42, D48, D50)", () => {
     expect(screen.getByText(/signed with secret version 2/)).toBeInTheDocument();
   });
 
+  // Task: TASK-0640 (r4 finding 10)
+  it("asks before the page is left with a secret nobody has stored yet", async () => {
+    signIn(player);
+    serveServer();
+    serveWebhooks([structuredClone(stored)]);
+    network.use(
+      onPost("/api/client/servers/{server_id}/webhooks/{webhook_id}/rotate-secret", () =>
+        json({ ...stored, secret_version: 2, secret: SECRET }),
+      ),
+    );
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { user, router } = renderApp(page);
+    await user.click(await screen.findByRole("button", { name: "Rotate the secret" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Rotate the secret" }));
+    await screen.findByLabelText("Secret (version 2)");
+
+    await user.click(screen.getByRole("link", { name: "Overview" }));
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      "Leave without storing the signing secret? It cannot be shown again.",
+    );
+    expect(router.state.location.pathname).toBe(page);
+    expect(screen.getByLabelText("Secret (version 2)")).toHaveValue(SECRET);
+
+    // Stored: nothing is left to lose, and the page is left without a question.
+    await user.click(screen.getByRole("button", { name: "I have stored the new secret" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Signing secret" })).toHaveFocus(),
+    );
+    await user.click(screen.getByRole("link", { name: "Overview" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/servers/${SERVER_ID}`));
+    expect(confirm).toHaveBeenCalledOnce();
+    confirm.mockRestore();
+  });
+
+  // Task: TASK-0640 (r3 finding 1)
+  it("does not send the form when Enter is pressed in the event filter", async () => {
+    signIn(player);
+    serveServer();
+    const captured = serveWebhooks([]);
+    const { user } = renderApp(`${LIST}/new`);
+    await user.type(await screen.findByLabelText("Name"), "Status");
+    await user.type(screen.getByLabelText("Endpoint URL"), "https://hooks.example.com/x");
+    await chooseEvent(user, "server:crashed");
+    await user.type(screen.getByRole("searchbox"), "backup{Enter}");
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    expect(captured.created).toEqual([]);
+    expect(screen.queryByRole("heading", { name: "Signing secret" })).toBeNull();
+  });
+
   // AC: SPEC-0008 AC-14
   it("shows deliveries with the payload as text and loads older ones (T-B07)", async () => {
     signIn(player);
@@ -571,7 +621,9 @@ describe("a webhook's page (D24–D27, D42, D48, D50)", () => {
     expect(within(first).getByText("HTTP 404")).toBeInTheDocument();
     await user.click(within(first).getByRole("button", { name: /^Details of / }));
     expect(screen.getByText(/<img src=x onerror/)).toBeInTheDocument();
-    expect(container.querySelector("img")).toBeNull();
+    // The header shows the server's own picture; the markup added no element.
+    expect(container.querySelector("img:not([data-slot=server-thumb])")).toBeNull();
+    expect(container.querySelector("[onerror]")).toBeNull();
     // The state filter narrows the loaded deliveries.
     await user.click(screen.getByRole("button", { name: /^Failed/ }));
     expect(deliveryRows(table)).toHaveLength(1);
@@ -788,7 +840,7 @@ describe("global webhooks (admin.webhooks.manage)", () => {
     signIn(player);
     renderApp("/admin/webhooks");
     expect(
-      await screen.findByText("You do not have permission to manage global webhooks."),
+      await screen.findByText("You do not have permission to see global webhooks."),
     ).toBeInTheDocument();
   });
 });

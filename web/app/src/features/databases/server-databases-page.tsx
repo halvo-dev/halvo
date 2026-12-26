@@ -2,16 +2,16 @@
 // a server with the limit (0 = turned off), create, connection details, show
 // and rotate the password, and delete. Actions follow the caller's
 // effective_permissions; the panel decides every request (S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminServerSection } from "@/features/admin-servers/admin-server-sections";
 import { AdminServerDatabases } from "@/features/databases/admin-server-databases";
@@ -22,6 +22,7 @@ import {
   isDatabaseSettling,
 } from "@/features/databases/database-model";
 import { AdminGroup, useAdminView } from "@/features/eggs/admin-server-page";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { api, type Server, unwrap } from "@/lib/api";
@@ -38,32 +39,33 @@ export function ServerDatabasesPage({ serverId }: { serverId: string }) {
  * TASK-0435: with the admin sections shown, the admin section (host choice,
  * limit; no passwords, D22) takes the place of the owner's list, so the tab
  * never lists the databases twice. On a server of their own an admin turns
- * the admin sections off to see the owner's list with its passwords.
+ * the admin sections off to see the owner's list with its passwords. The
+ * owner's list also stands in when the admin data could not be loaded, below
+ * the error, for a viewer who may read it. The group keeps its place in the
+ * tree, so its switch keeps the focus.
  */
 function DatabasesTab({ server }: { server: Server }) {
   const user = useCurrentUser();
   const view = useAdminView(server);
   const adminList = view.enabled && canPerform(user, "admin.servers.databases", server);
-  const group = (
-    <AdminGroup view={view} first={adminList}>
-      {(loaded) => (
-        <AdminServerSection id="server-databases" report={view.report}>
-          <AdminServerDatabases
-            admin={loaded}
-            deleting={view.deleting}
-            onChanged={view.onChanged}
-          />
-        </AdminServerSection>
-      )}
-    </AdminGroup>
-  );
-  if (adminList || (view.allowed && !canPerform(user, "server.databases.read", server))) {
-    return group;
-  }
+  const canRead = canPerform(user, "server.databases.read", server);
+  const adminFailed = view.enabled && view.state.isError;
+  const ownerList = !adminList && (canRead || !view.allowed);
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <ServerDatabases server={server} />
-      {group}
+      {ownerList && <ServerDatabases server={server} />}
+      <AdminGroup key="admin" view={view} first={!ownerList}>
+        {(loaded) => (
+          <AdminServerSection id="server-databases" report={view.report}>
+            <AdminServerDatabases
+              admin={loaded}
+              deleting={view.deleting}
+              onChanged={view.onChanged}
+            />
+          </AdminServerSection>
+        )}
+      </AdminGroup>
+      {adminList && adminFailed && canRead && <ServerDatabases server={server} />}
     </div>
   );
 }
@@ -96,6 +98,7 @@ function ServerDatabases({ server }: { server: Server }) {
   const [status, setStatus] = useState("");
   const fullId = useId();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: databaseKeys.server(server.id) });
@@ -125,46 +128,49 @@ function ServerDatabases({ server }: { server: Server }) {
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         {/* TASK-0303 (density rule 2): the count sits on the heading's line.
             TASK-0306: the explanation sits behind an info button. */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <h2 id={headingId} className="text-section">
-              {t`Databases`}
-            </h2>
-            {!disabled && query.isSuccess && (
+        <SectionHead
+          id={headingId}
+          headingRef={headingRef}
+          title={t`Databases`}
+          count={
+            !disabled &&
+            query.isSuccess && (
               <p data-fact="database-limit" className="text-muted-foreground tabular-nums">
                 {t`${n(databases.length)} of ${n(limit)} databases used`}
               </p>
-            )}
-            <InfoPopover label={t`About databases`}>
-              <p className="max-w-[60ch]">
-                <Trans>
-                  MySQL or MariaDB databases for plugins and mods of this server. Each database has
-                  its own user that can only access it.
-                </Trans>
-              </p>
-            </InfoPopover>
-          </div>
-          {canCreate && !disabled && (
-            <div className="flex flex-col items-start gap-1 sm:items-end">
-              <DatabaseCreateDialog
-                scope="client"
-                serverId={server.id}
-                serverName={server.name}
-                disabled={full}
-                describedBy={full ? fullId : undefined}
-                onCreated={async (created) => {
-                  setStatus(t`The database “${created.schema}” is being created.`);
-                  await refresh();
-                }}
-              />
-              {full && (
-                <p id={fullId} className="text-sm text-muted-foreground">
-                  <Trans>The database limit is reached. Delete a database or ask an admin.</Trans>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+            )
+          }
+          aboutLabel={t`About databases`}
+          about={
+            <Trans>
+              MySQL or MariaDB databases for plugins and mods of this server. Each database has its
+              own user that can only access it.
+            </Trans>
+          }
+          action={
+            canCreate &&
+            !disabled && (
+              <>
+                <DatabaseCreateDialog
+                  scope="client"
+                  serverId={server.id}
+                  serverName={server.name}
+                  disabled={full}
+                  describedBy={full ? fullId : undefined}
+                  onCreated={async (created) => {
+                    setStatus(t`The database “${created.schema}” is being created.`);
+                    await refresh();
+                  }}
+                />
+                {full && (
+                  <p id={fullId} className="text-sm text-muted-foreground">
+                    <Trans>The database limit is reached. Delete a database or ask an admin.</Trans>
+                  </p>
+                )}
+              </>
+            )
+          }
+        />
         {/* §3.10 (TASK-0298): with no databases the empty state says it once. */}
         {disabled && !(query.isSuccess && databases.length === 0) && (
           <Alert data-notice="databases-disabled">
@@ -181,10 +187,7 @@ function ServerDatabases({ server }: { server: Server }) {
           {status}
         </p>
         {query.isPending ? (
-          <div
-            aria-busy="true"
-            className="flex flex-col divide-y rounded-xl border bg-card shadow-sm"
-          >
+          <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card">
             <p role="status" className="sr-only">
               {t`Loading the databases…`}
             </p>
@@ -240,6 +243,7 @@ function ServerDatabases({ server }: { server: Server }) {
             serverName={server.name}
             databases={databases}
             listKey={databaseKeys.server(server.id)}
+            focusAfterRemoval={headingRef}
             actions={{
               rotate: canPerform(user, "server.databases.update", server),
               delete: canPerform(user, "server.databases.delete", server),

@@ -3,6 +3,7 @@
 // text with an inline edit, set primary, remove and the self-service add from
 // the node's automatic range. Buttons follow the caller's
 // effective_permissions; the panel decides (S-01).
+
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,7 +14,7 @@ import {
   StarIcon,
   Trash2Icon,
 } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -21,7 +22,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
@@ -30,9 +30,17 @@ import { AdminServerSection } from "@/features/admin-servers/admin-server-sectio
 import { AllocationsEditor } from "@/features/admin-servers/allocations-editor";
 import { AdminSections } from "@/features/eggs/admin-server-page";
 import { Pill } from "@/features/resources/resource-ui";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
+import {
+  type FocusTarget,
+  type RemovalFocus,
+  useFocusKeeper,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, type Server, type ServerAllocation, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText, idempotencyKey } from "@/lib/form-errors";
@@ -81,6 +89,11 @@ function ServerNetwork({ server }: { server: Server }) {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const removal = useRemovalFocus(addRef, headingRef);
+  // "Make primary" goes away with its success: the port is the primary one.
+  const keepFocus = useFocusKeeper(headingRef);
   const canRead = canPerform(user, "server.allocations.read", server);
   const query = useQuery({
     queryKey: allocationKeys.server(server.id),
@@ -114,12 +127,12 @@ function ServerNetwork({ server }: { server: Server }) {
         <p role="status" className="sr-only">
           {t`Loading the ports…`}
         </p>
-        <Skeleton className="h-5 w-28" />
-        <div className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+        <SectionHead id={headingId} title={t`Ports`} />
+        <div className="flex flex-col divide-y rounded-xl border bg-card">
           {[0, 1].map((row) => (
             <div
               key={row}
-              className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
+              className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
             >
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-4 w-full max-w-80" />
@@ -132,12 +145,15 @@ function ServerNetwork({ server }: { server: Server }) {
   }
   if (query.isError) {
     return (
-      <LoadError
-        title={<Trans>The ports could not be loaded</Trans>}
-        error={query.error}
-        fallback={t`Try again in a moment.`}
-        onRetry={() => query.refetch()}
-      />
+      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+        <SectionHead id={headingId} title={t`Ports`} />
+        <LoadError
+          title={<Trans>The ports could not be loaded</Trans>}
+          error={query.error}
+          fallback={t`Try again in a moment.`}
+          onRetry={() => query.refetch()}
+        />
+      </section>
     );
   }
 
@@ -146,48 +162,49 @@ function ServerNetwork({ server }: { server: Server }) {
   const primary = allocations.find((allocation) => allocation.primary);
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby={headingId} className="flex flex-col gap-4">
+      <section aria-labelledby={headingId} className="flex flex-col gap-4" {...keepFocus}>
         {/* TASK-0312 (density rules 2 and 8): one header row — title, count,
             the help behind an info button, "Add a port" on the right. */}
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 id={headingId} className="text-section">
-                {t`Ports`}
-              </h2>
-              <span className="text-sm text-muted-foreground tabular-nums" data-count="ports">
-                <Plural value={allocations.length} one="# port assigned" other="# ports assigned" />
-              </span>
-            </div>
-            <div className="flex min-w-0 items-center gap-1">
-              <p className="text-sm text-muted-foreground">
-                <Trans>Players connect to the primary port.</Trans>
-              </p>
-              <InfoPopover label={t`About ports`}>
+        <SectionHead
+          id={headingId}
+          headingRef={headingRef}
+          title={t`Ports`}
+          count={
+            <span className="text-sm text-muted-foreground tabular-nums" data-count="ports">
+              <Plural value={allocations.length} one="# port assigned" other="# ports assigned" />
+            </span>
+          }
+          aboutLabel={t`About ports`}
+          about={
+            <>
+              <Trans>Players connect to the primary port.</Trans>{" "}
+              <Trans>
+                Additional ports reach the same port number inside the container. Changes apply at
+                the next start or restart.
+              </Trans>{" "}
+              {primary !== undefined ? (
                 <Trans>
-                  Additional ports reach the same port number inside the container. Changes apply at
-                  the next start or restart.
-                </Trans>{" "}
-                {primary !== undefined ? (
-                  <Trans>
-                    Adding a port picks the next free port on {primary.ip} from the node's range, up
-                    to the server's port limit.
-                  </Trans>
-                ) : (
-                  <Trans>Adding a port picks the next free port from the node's range.</Trans>
-                )}
-              </InfoPopover>
-            </div>
-          </div>
-          {canPerform(user, "server.allocations.create", server) && (
-            <AddAllocation
-              server={server}
-              primaryIp={primary?.ip}
-              allocationIds={allocations.map((allocation) => allocation.id).join(",")}
-              onChanged={refresh}
-            />
-          )}
-        </div>
+                  Adding a port picks the next free port on {primary.ip} from the node's range, up
+                  to the server's port limit.
+                </Trans>
+              ) : (
+                <Trans>Adding a port picks the next free port from the node's range.</Trans>
+              )}
+            </>
+          }
+          action={
+            canPerform(user, "server.allocations.create", server) && (
+              <AddAllocation
+                server={server}
+                buttonRef={addRef}
+                fallback={headingRef}
+                primaryIp={primary?.ip}
+                allocationIds={allocations.map((allocation) => allocation.id).join(",")}
+                onChanged={refresh}
+              />
+            )
+          }
+        />
         {allocations.length === 0 ? (
           <EmptyState
             data-empty="allocations"
@@ -203,7 +220,7 @@ function ServerNetwork({ server }: { server: Server }) {
           />
         ) : (
           <ul
-            className="flex flex-col divide-y rounded-xl border bg-card shadow-sm"
+            className="flex flex-col divide-y rounded-xl border bg-card"
             aria-label={t`Ports of ${server.name}`}
           >
             {allocations.map((allocation) => (
@@ -211,6 +228,7 @@ function ServerNetwork({ server }: { server: Server }) {
                 key={allocation.id}
                 server={server}
                 allocation={allocation}
+                removal={removal}
                 onChanged={refresh}
               />
             ))}
@@ -224,10 +242,12 @@ function ServerNetwork({ server }: { server: Server }) {
 function PortRow({
   server,
   allocation,
+  removal,
   onChanged,
 }: {
   server: Server;
   allocation: ServerAllocation;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
@@ -238,10 +258,12 @@ function PortRow({
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
   const address = formatAddress(allocation.ip, allocation.port);
   const fallback = t`The change could not be saved. Check your connection and try again.`;
 
   async function makePrimary() {
+    if (pending) return;
     setPending(true);
     setStatus("");
     await attempt(
@@ -269,6 +291,7 @@ function PortRow({
             params: { path: { server_id: server.id, allocation_id: allocation.id } },
           }),
         );
+        removal.removed(allocation.id);
         await onChanged();
         return undefined;
       },
@@ -285,13 +308,13 @@ function PortRow({
 
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
       data-allocation={allocation.id}
       data-primary={allocation.primary ? "true" : undefined}
     >
       <div className="flex min-w-0 flex-col items-start gap-1.5">
         <span className="flex min-w-0 flex-wrap items-center gap-2">
-          <span translate="no" className="font-mono text-sm font-medium break-all tabular-nums">
+          <span translate="no" className="text-sm font-semibold break-all tabular-nums">
             {address}
           </span>
           {allocation.primary && (
@@ -312,7 +335,12 @@ function PortRow({
         <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
           <MacvlanBadge kind={allocation.kind} />
         </span>
-        {allocation.running ? (
+        {!server.node_online ? (
+          // The last thing the node said is not what is true now.
+          <Badge dot tone="neutral">
+            {t`Use unknown`}
+          </Badge>
+        ) : allocation.running ? (
           <Badge dot tone="success">
             {t`In use by the running server`}
           </Badge>
@@ -330,13 +358,14 @@ function PortRow({
       />
       {/* TASK-0312 (rule 11, as the database rows): one primary action and
           the row menu; the primary port can be neither re-made nor removed. */}
-      <div className="flex min-w-0 flex-col items-start gap-2 md:items-end">
+      <div className="flex min-w-0 flex-col items-stretch gap-2 md:max-lg:col-span-full lg:items-end">
         {(canUpdate || canDelete) && !allocation.primary && (
-          <div className="flex items-center gap-1 md:justify-end">
+          <div className="flex items-center justify-end gap-1">
             {canUpdate && (
               <Button
                 variant="outline"
-                disabled={pending}
+                className="mr-auto lg:mr-0"
+                aria-disabled={pending}
                 aria-busy={pending}
                 onClick={() => void makePrimary()}
                 aria-label={t`Make primary: ${address}`}
@@ -347,20 +376,22 @@ function PortRow({
             )}
             {canDelete && (
               <>
-                <RowMenu
-                  label={t`More actions for ${address}`}
-                  triggerRef={menuRef}
-                  contentClassName="min-w-44"
-                >
-                  <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Remove</Trans>
-                  </DropdownMenuItem>
-                </RowMenu>
+                <span className="contents" {...removal.control(allocation.id)}>
+                  <RowMenu
+                    label={t`More actions for ${address}`}
+                    triggerRef={menuRef}
+                    contentClassName="min-w-44"
+                  >
+                    <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Remove</Trans>
+                    </DropdownMenuItem>
+                  </RowMenu>
+                </span>
                 <ConfirmDialog
                   open={removing}
                   onOpenChange={setRemoving}
-                  finalFocus={menuRef}
+                  finalFocus={afterRemoval}
                   title={t`Remove ${address} from ${server.name}?`}
                   description={
                     <Trans>
@@ -368,7 +399,7 @@ function PortRow({
                       are deleted.
                     </Trans>
                   }
-                  confirmLabel={t`Remove`}
+                  confirmLabel={t`Remove port`}
                   pendingLabel={t`Removing…`}
                   destructive
                   onConfirm={remove}
@@ -429,6 +460,7 @@ function NotesField({
   }, [editing]);
 
   function close() {
+    if (pending) return;
     refocusEdit.current = true;
     setEditing(false);
     setError(undefined);
@@ -509,16 +541,10 @@ function NotesField({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={pending} aria-busy={pending}>
+          <Button type="submit" aria-disabled={pending} aria-busy={pending}>
             {pending ? <Trans>Saving…</Trans> : <Trans>Save notes</Trans>}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={pending}
-            aria-busy={pending}
-            onClick={close}
-          >
+          <Button type="button" variant="ghost" aria-disabled={pending} onClick={close}>
             <Trans>Cancel</Trans>
           </Button>
         </div>
@@ -527,31 +553,35 @@ function NotesField({
   }
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-1.5">
+    <div className="flex min-w-0 flex-col items-start gap-0.5">
       <span className="text-xs text-muted-foreground">{t`Notes`}</span>
-      {saved !== "" ? (
-        <p className="text-sm break-words" data-notes="">
-          {saved}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t`No notes`}</p>
-      )}
-      {canUpdate && (
-        <Button
-          ref={editRef}
-          variant="ghost"
-          className="-ml-2.5"
-          onClick={() => {
-            setNotes(saved);
-            setStatus("");
-            setEditing(true);
-          }}
-          aria-label={saved !== "" ? t`Edit notes: ${address}` : t`Add notes: ${address}`}
-        >
-          <PencilIcon aria-hidden="true" />
-          {saved !== "" ? <Trans>Edit notes</Trans> : <Trans>Add notes</Trans>}
-        </Button>
-      )}
+      {/* The pencil stands behind the text it edits; its name says which notes. */}
+      <div className="flex max-w-full min-w-0 items-start gap-1">
+        {saved !== "" ? (
+          <p className="min-w-0 py-1.5 text-sm break-words" data-notes="">
+            {saved}
+          </p>
+        ) : (
+          <p className="py-1.5 text-sm text-muted-foreground">{t`No notes`}</p>
+        )}
+        {canUpdate && (
+          <Button
+            ref={editRef}
+            variant="ghost"
+            size="icon"
+            className="size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:-my-1.5 pointer-coarse:size-11"
+            onClick={() => {
+              setNotes(saved);
+              setStatus("");
+              setEditing(true);
+            }}
+            aria-label={saved !== "" ? t`Edit notes: ${address}` : t`Add notes: ${address}`}
+            title={saved !== "" ? t`Edit notes` : t`Add notes`}
+          >
+            <PencilIcon aria-hidden="true" />
+          </Button>
+        )}
+      </div>
       <p role="status" className="text-sm break-words empty:sr-only">
         {status}
       </p>
@@ -569,11 +599,16 @@ function NotesField({
  */
 function AddAllocation({
   server,
+  buttonRef,
+  fallback,
   primaryIp,
   allocationIds,
   onChanged,
 }: {
   server: Server;
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  /** Takes the focus when neither button can. */
+  fallback: FocusTarget;
   /** The primary port's address, or undefined when the server has none. */
   primaryIp: string | undefined;
   /** The server's current allocation IDs; a change lifts a refusal. */
@@ -590,6 +625,9 @@ function AddAllocation({
   const blocked = refusal?.allocationIds === allocationIds ? refusal.reason : undefined;
   const setBlocked = (reason: string) => setRefusal({ reason, allocationIds });
   const [status, setStatus] = useState("");
+  // A refusal disables the button and offers "Check again", which then goes away.
+  const checkRef = useRef<HTMLButtonElement>(null);
+  const keepFocus = useFocusKeeper(buttonRef, checkRef, fallback);
   // A retry after a network failure reuses the key, so the port is added once.
   const lastAttempt = useRef<{ key: string; body: string } | undefined>(undefined);
 
@@ -600,6 +638,7 @@ function AddAllocation({
       : t`A port can be added only to a server with a primary port. Ask an admin to assign one.`);
 
   async function add() {
+    if (pending) return;
     setPending(true);
     setStatus("");
     try {
@@ -636,9 +675,14 @@ function AddAllocation({
     .filter((id) => id !== undefined)
     .join(" ");
   return (
-    <div className="flex max-w-full min-w-0 flex-col items-start gap-2 sm:max-w-80 sm:items-end">
+    <div
+      className="flex max-w-full min-w-0 flex-col items-start gap-2 sm:max-w-80 sm:items-end"
+      {...keepFocus}
+    >
       <Button
-        disabled={pending || reason !== undefined}
+        ref={buttonRef}
+        disabled={reason !== undefined}
+        aria-disabled={pending}
         aria-busy={pending}
         onClick={() => void add()}
         aria-describedby={describedBy}
@@ -663,10 +707,12 @@ function AddAllocation({
       )}
       {blocked !== undefined && (
         <Button
+          ref={checkRef}
           variant="outline"
-          disabled={pending}
+          aria-disabled={pending}
           aria-busy={pending}
           onClick={() => {
+            if (pending) return;
             setRefusal(undefined);
             void add();
           }}

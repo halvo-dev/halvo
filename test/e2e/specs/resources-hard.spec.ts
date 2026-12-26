@@ -57,6 +57,7 @@ import {
   consoleOutput,
   consoleReady,
   openDiagnostics,
+  openNodeDetails,
   power as powerButtons,
   resources,
   routes,
@@ -101,6 +102,7 @@ test("AC-41: the node page shows the hard quota mode of the XFS prjquota data fi
   const { page } = admin;
   await login(admin, state.admin, "admin-password");
   await page.goto(routes.node(state.nodeId ?? ""));
+  await openNodeDetails(page);
   const ui = resources(page);
   await expect(ui.quotaMode(expected ?? "")).toBeVisible({ timeout: 90_000 });
   if (expected === "project_quota") {

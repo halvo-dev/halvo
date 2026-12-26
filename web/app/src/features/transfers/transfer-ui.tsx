@@ -3,6 +3,7 @@
 // transfer and the node names. Every value is rendered as text (T-B07).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ArrowRightLeftIcon } from "lucide-react";
+import { ToneState } from "@/features/admin/admin-ui";
 import { Fact, Facts } from "@/features/eggs/egg-preview";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill, Progress } from "@/features/resources/resource-ui";
@@ -21,9 +22,9 @@ import { problemMessage } from "@/lib/problem-messages";
 export function TransferStateBadge({ state }: { state: TransferState }) {
   const { i18n } = useLingui();
   return (
-    <Pill tone={stateTone(state)} data-transfer-state={state}>
+    <ToneState tone={stateTone(state)} data-transfer-state={state}>
       {i18n._(STATE_LABELS[state])}
-    </Pill>
+    </ToneState>
   );
 }
 
@@ -44,12 +45,25 @@ export function TransferringBadge({ transferring }: { transferring: boolean | un
 
 /**
  * The names of the nodes the caller may list (admin.nodes.read, every page);
- * an unknown or unlisted node shows its ID.
+ * an unlisted node shows its ID, and without the permission the end of the ID
+ * tells the nodes apart (`NodeNamesHint` says why).
  */
 export function useNodeName(): (nodeId: string) => string {
-  const { nodes } = useAllNodes();
+  const { t } = useLingui();
+  const { nodes, allowed } = useAllNodes();
   const names = new Map(nodes.map((node) => [node.id, node.name]));
-  return (nodeId) => names.get(nodeId) ?? nodeId;
+  return (nodeId) => names.get(nodeId) ?? (allowed ? nodeId : t`Node …${nodeId.slice(-6)}`);
+}
+
+/** Says why the nodes have no names, on a page that shows them. */
+export function NodeNamesHint() {
+  const { allowed } = useAllNodes();
+  if (allowed) return null;
+  return (
+    <p className="text-sm text-muted-foreground" data-hint="node-names">
+      <Trans>You do not have permission to see the names of the nodes.</Trans>
+    </p>
+  );
 }
 
 /** Progress of the bytes of the current attempt: text plus a decorative bar. */
@@ -82,46 +96,53 @@ export function TransferFacts({ transfer }: { transfer: Transfer }) {
   const source = nodeName(transfer.source_node_id);
   const target = nodeName(transfer.target_node_id);
   return (
-    <Facts>
-      <Fact label={t`From`}>
-        <span className="break-words">{source}</span>
-      </Fact>
-      <Fact label={t`To`}>
-        <span className="break-words">{target}</span>
-      </Fact>
-      <Fact label={t`State`}>
-        <TransferStateBadge state={transfer.state} />
-      </Fact>
-      {transfer.phase !== null && (
-        <Fact label={t`Step`}>{i18n._(PHASE_LABELS[transfer.phase])}</Fact>
-      )}
-      {transfer.attempt > 0 && (
-        <Fact label={t`Attempt`}>{t`${n(transfer.attempt)} of ${n(4)}`}</Fact>
-      )}
-      {transfer.error_code !== null && (
-        <Fact label={t`Failure`}>
-          <span className="break-words">
-            {problemMessage(i18n, transfer.error_code)}{" "}
-            <ErrorCodeDisclosure code={transfer.error_code} />
-          </span>
-        </Fact>
-      )}
-      <Fact label={t`Backups`}>
-        {transfer.take_node_local_repository
-          ? t`Node-local backups move along`
-          : t`Node-local backups are deleted with the source`}
-      </Fact>
-      <Fact label={t`After success`}>
-        {transfer.start_on_completion ? t`Start on the target node` : t`Stay stopped`}
-      </Fact>
-      {(transfer.skipped_special_files > 0 || transfer.skipped_symlinks > 0) && (
-        <Fact label={t`Skipped`}>
-          {t`${n(transfer.skipped_special_files)} special files, ${n(transfer.skipped_symlinks)} unsafe symbolic links`}
-        </Fact>
-      )}
-      <Fact label={t`Requested`}>{at(transfer.created_at)}</Fact>
-      <Fact label={t`Started`}>{at(transfer.started_at)}</Fact>
-      <Fact label={t`Finished`}>{at(transfer.finished_at)}</Fact>
-    </Facts>
+    // Where it is on the left, its options and times on the right once there is room.
+    <div className="@container">
+      <div className="grid min-w-0 items-start gap-x-10 gap-y-2 @4xl:grid-cols-2">
+        <Facts>
+          <Fact label={t`From`}>
+            <span className="break-words">{source}</span>
+          </Fact>
+          <Fact label={t`To`}>
+            <span className="break-words">{target}</span>
+          </Fact>
+          <Fact label={t`State`}>
+            <TransferStateBadge state={transfer.state} />
+          </Fact>
+          {transfer.phase !== null && (
+            <Fact label={t`Step`}>{i18n._(PHASE_LABELS[transfer.phase])}</Fact>
+          )}
+          {transfer.attempt > 0 && (
+            <Fact label={t`Attempt`}>{t`${n(transfer.attempt)} of ${n(4)}`}</Fact>
+          )}
+          {transfer.error_code !== null && (
+            <Fact label={t`Failure`}>
+              <span className="break-words">
+                {problemMessage(i18n, transfer.error_code)}{" "}
+                <ErrorCodeDisclosure code={transfer.error_code} />
+              </span>
+            </Fact>
+          )}
+        </Facts>
+        <Facts>
+          <Fact label={t`Backups`}>
+            {transfer.take_node_local_repository
+              ? t`Node-local backups move along`
+              : t`Node-local backups are deleted with the source`}
+          </Fact>
+          <Fact label={t`After success`}>
+            {transfer.start_on_completion ? t`Start on the target node` : t`Stay stopped`}
+          </Fact>
+          {(transfer.skipped_special_files > 0 || transfer.skipped_symlinks > 0) && (
+            <Fact label={t`Skipped`}>
+              {t`${n(transfer.skipped_special_files)} special files, ${n(transfer.skipped_symlinks)} unsafe symbolic links`}
+            </Fact>
+          )}
+          <Fact label={t`Requested`}>{at(transfer.created_at)}</Fact>
+          <Fact label={t`Started`}>{at(transfer.started_at)}</Fact>
+          <Fact label={t`Finished`}>{at(transfer.finished_at)}</Fact>
+        </Facts>
+      </div>
+    </div>
   );
 }

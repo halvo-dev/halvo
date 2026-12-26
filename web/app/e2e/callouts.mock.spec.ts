@@ -20,6 +20,8 @@ interface CalloutCase {
   summary?: string;
   /** Text that only the opened disclosure shows. */
   hidden?: string | RegExp;
+  /** Facts of the same incident that stand elsewhere on the page, exactly once. */
+  beside?: { selector: string; text: RegExp };
   live: boolean;
 }
 
@@ -28,6 +30,7 @@ const cases: CalloutCase[] = [
     name: "node reachability failure",
     open: async (page) => {
       await page.goto(`${NODE}?mock=parity`);
+      await page.locator("[data-node-details] summary").click();
       await page.locator("[data-node-reachability-check]").click();
     },
     selector: "[data-node-reachability=unreachable] [data-slot=callout]",
@@ -100,7 +103,8 @@ const cases: CalloutCase[] = [
     open: (page) => page.goto(`${LOBBY}?mock=parity`).then(),
     selector: "[data-crash-loop]",
     summary: "Details",
-    hidden: /out of memory \(exit code 137\)/,
+    hidden: /crashed twice within a minute/,
+    beside: { selector: "[data-exit-history]", text: /out of memory .*Exit code 137/ },
     live: false,
   },
   {
@@ -147,6 +151,12 @@ async function openCallout(page: Page, c: CalloutCase) {
   await expect(callout).toHaveAttribute("data-slot", "callout");
   if (c.live) await expect(callout).toHaveAttribute("role", "alert");
   else await expect(callout).not.toHaveAttribute("role", "alert");
+  if (c.beside !== undefined) {
+    const facts = page.locator(c.beside.selector);
+    await expect(facts).toHaveCount(1);
+    await expect(facts).toContainText(c.beside.text);
+    await expect(callout).not.toContainText(c.beside.text);
+  }
   // A short banner at the reference viewport (before: up to 322 px).
   expect((await callout.boundingBox())?.height ?? 0).toBeLessThan(200);
   return callout;

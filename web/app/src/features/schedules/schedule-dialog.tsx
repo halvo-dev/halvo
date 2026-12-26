@@ -509,7 +509,7 @@ export function ScheduleDialog({
               timezoneError={errors.timezone}
             />
             <fieldset className="flex flex-col gap-3">
-              <legend className="mb-1 font-medium">
+              <legend className="mb-2 font-semibold">
                 <Trans>Options</Trans>
               </legend>
               <Check
@@ -531,7 +531,7 @@ export function ScheduleDialog({
               className="flex min-w-0 flex-col gap-3"
               aria-describedby={described("tasks", `${id}-tasks-hint`)}
             >
-              <legend className="mb-1 font-medium">
+              <legend className="mb-2 font-semibold">
                 <Trans>Tasks</Trans>
               </legend>
               <p id={`${id}-tasks-hint`} className="text-sm text-muted-foreground">

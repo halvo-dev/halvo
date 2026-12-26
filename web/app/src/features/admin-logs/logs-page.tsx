@@ -7,11 +7,12 @@
 // among the loaded lines, a text filter over the loaded lines, and "only
 // errors", which asks the panel for the errors of the whole day. The lines
 // are a virtualized table (log-table.tsx), loaded page by page.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon, FileTextIcon, SearchXIcon, Trash2Icon } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useState } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -20,6 +21,7 @@ import { LoadMoreButton } from "@/components/ui/load-more";
 import { SearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QueryFrame, SudoConfirmDialog } from "@/features/account/account-ui";
+import { FilterBar, FilterSelect, filterSearchClass } from "@/features/admin/admin-filters";
 import { AdminQueryFrame, LoadingFrame, useNumber } from "@/features/admin/admin-ui";
 import {
   filterRecords,
@@ -36,7 +38,8 @@ import {
   todayUtc,
 } from "@/features/admin-logs/log-model";
 import { LogTable, useLevelLabel } from "@/features/admin-logs/log-table";
-import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
+import { checkboxClass } from "@/features/eggs/form-fields";
+import { useRemovalFocus } from "@/lib/action-focus";
 import { api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes } from "@/lib/format";
@@ -131,7 +134,7 @@ function LogSkeleton({ toolbar: toolbarProp }: { toolbar?: boolean }) {
           <Skeleton className="h-10 w-40" />
         </div>
       )}
-      <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
         <div className="h-8 border-b border-border-strong bg-subtle" />
         {["a", "b", "c", "d", "e", "f"].map((row) => (
           <div key={row} className="flex h-9 items-center gap-4 border-b px-3 last:border-b-0">
@@ -146,8 +149,10 @@ function LogSkeleton({ toolbar: toolbarProp }: { toolbar?: boolean }) {
   );
 }
 
+// The look of `SegmentedControl`; the levels stay native radio buttons with a
+// count, so the arrow keys move between them.
 const segmentClass =
-  "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground has-checked:bg-card has-checked:text-foreground has-checked:shadow-xs has-checked:ring-1 has-checked:ring-border-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
+  "relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border border-transparent px-2.5 py-1 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground has-checked:border-border-strong has-checked:bg-secondary has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-ring has-focus-visible:outline-solid pointer-coarse:min-h-11 motion-reduce:transition-none forced-colors:has-checked:border-[Highlight]";
 
 function LogBrowser({ days }: { days: LogDay[] }) {
   const { t, i18n } = useLingui();
@@ -181,6 +186,9 @@ function LogBrowser({ days }: { days: LogDay[] }) {
   // panel still decides the DELETE).
   const canDelete = canPerform(useCurrentUser(), "admin.settings.manage");
   const [status, setStatus] = useState("");
+  // Another day takes the place of the deleted one; today has no delete button.
+  const dayRef = useRef<HTMLSelectElement>(null);
+  const removal = useRemovalFocus(dayRef);
   const day = days.find((candidate) => candidate.date === chosen) ?? days[0];
   const date = day?.date ?? "";
   const lines = useInfiniteQuery({
@@ -204,64 +212,88 @@ function LogBrowser({ days }: { days: LogDay[] }) {
   if (day === undefined) return null;
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-panel p-4 shadow-sm">
-        <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="flex w-full min-w-0 flex-col gap-1.5 sm:w-80">
-            <Label htmlFor={`${id}-day`}>{t`Day`}</Label>
-            <select
-              id={`${id}-day`}
-              className={selectClass}
-              value={date}
-              onChange={(event) => {
-                setChosen(event.currentTarget.value);
-                setStatus("");
-              }}
-            >
-              {days.map((candidate) => (
-                <option key={candidate.date} value={candidate.date}>
-                  {dayLabel(candidate.date)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <p
-            className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground tabular-nums"
-            data-fact="day"
-          >
-            <span>{formatBytes(day.size_bytes, i18n.locale)}</span>
-            {/* The separator leads its item, so a wrapped line never ends in a dot. */}
-            <span>
-              <span aria-hidden="true">· </span>
-              {day.parts === 1 ? t`1 file` : t`${n(day.parts)} files`}
+      <FilterBar
+        label={t`Filter the log lines`}
+        status={
+          records.length > 0 ? (
+            <span className="tabular-nums" data-fact="line-count">
+              {filtered
+                ? t`${n(shown.length)} of ${n(records.length)} loaded lines match.`
+                : lines.hasNextPage
+                  ? t`${n(records.length)} lines loaded, more available.`
+                  : records.length === 1
+                    ? t`1 line.`
+                    : t`${n(records.length)} lines.`}
             </span>
-            {today && (
-              <span>
-                <span aria-hidden="true">· </span>
-                {t`still being written, cannot be deleted`}
-              </span>
-            )}
-          </p>
-          <div className="flex flex-wrap gap-2 sm:ml-auto">
-            <a
-              href={logDownloadHref(date)}
-              download={`panel-${date}.jsonl`}
-              className={buttonVariants({ variant: "outline" })}
+          ) : (
+            ""
+          )
+        }
+        onReset={
+          // Without a match the empty state below offers it.
+          filtered && shown.length > 0
+            ? () => setLogSearch({ level: undefined, q: undefined })
+            : undefined
+        }
+        aside={
+          <>
+            <p
+              className="flex min-w-0 flex-wrap items-center gap-x-3 text-sm text-muted-foreground tabular-nums"
+              data-fact="day"
             >
-              <DownloadIcon aria-hidden="true" />
-              <Trans>Download the day</Trans>
-            </a>
-            {!today && canDelete && (
-              <Button variant="outline" onClick={() => setRemoving(true)}>
-                <Trash2Icon aria-hidden="true" />
-                <Trans>Delete the day</Trans>
-              </Button>
-            )}
-          </div>
-        </div>
-        <search className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3 border-t pt-4">
-          <fieldset className="flex min-w-0 flex-col gap-1.5">
+              <span>{formatBytes(day.size_bytes, i18n.locale)}</span>
+              <span>{day.parts === 1 ? t`1 file` : t`${n(day.parts)} files`}</span>
+              {today && <span>{t`still being written, cannot be deleted`}</span>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={logDownloadHref(date)}
+                download={`panel-${date}.jsonl`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <DownloadIcon aria-hidden="true" />
+                <Trans>Download the day</Trans>
+              </a>
+              {!today && canDelete && (
+                <Button variant="destructive" onClick={() => setRemoving(true)}>
+                  <Trash2Icon aria-hidden="true" />
+                  <Trans>Delete the day</Trans>
+                </Button>
+              )}
+            </div>
+          </>
+        }
+      >
+        <SearchField
+          className={filterSearchClass}
+          label={t`Search the loaded lines`}
+          placeholder={t`Message, path, IP …`}
+          value={text}
+          onSearch={(q) => {
+            setText(q);
+            return true;
+          }}
+        />
+        <FilterSelect
+          ref={dayRef}
+          label={t`Day`}
+          className="flex-[1_1_100%] sm:w-60"
+          value={date}
+          onChange={(event) => {
+            setChosen(event.currentTarget.value);
+            setStatus("");
+          }}
+        >
+          {days.map((candidate) => (
+            <option key={candidate.date} value={candidate.date}>
+              {dayLabel(candidate.date)}
+            </option>
+          ))}
+        </FilterSelect>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <fieldset className="flex min-w-0 flex-col">
             <legend className="mb-1.5 text-sm leading-none font-medium">{t`Level`}</legend>
-            <div className="flex max-w-full flex-wrap gap-0.5 rounded-lg border bg-subtle p-0.5">
+            <div className="flex w-fit max-w-full flex-wrap gap-[3px] rounded-lg border bg-background p-[3px]">
               {segments.map((option) => (
                 <label key={option.value} className={segmentClass} data-segment={option.value}>
                   <input
@@ -280,17 +312,7 @@ function LogBrowser({ days }: { days: LogDay[] }) {
               ))}
             </div>
           </fieldset>
-          <SearchField
-            className="w-full sm:w-96"
-            label={t`Search the loaded lines`}
-            placeholder={t`Message, path, IP …`}
-            value={text}
-            onSearch={(q) => {
-              setText(q);
-              return true;
-            }}
-          />
-          <div className="flex min-h-10 min-w-0 items-center gap-2">
+          <div className="flex min-h-7 min-w-0 items-center gap-2 pointer-coarse:min-h-11">
             <input
               id={`${id}-errors`}
               type="checkbox"
@@ -311,8 +333,8 @@ function LogBrowser({ days }: { days: LogDay[] }) {
               {t`Loads the errors of the whole day from the panel, not only of the loaded lines.`}
             </span>
           </div>
-        </search>
-      </div>
+        </div>
+      </FilterBar>
       <p role="status" className="text-sm break-words empty:sr-only">
         {status}
       </p>
@@ -341,19 +363,6 @@ function LogBrowser({ days }: { days: LogDay[] }) {
                 />
               ) : (
                 <>
-                  <p
-                    className="text-sm text-muted-foreground tabular-nums"
-                    aria-live="polite"
-                    data-fact="line-count"
-                  >
-                    {filtered
-                      ? t`${n(shown.length)} of ${n(records.length)} loaded lines match.`
-                      : lines.hasNextPage
-                        ? t`${n(records.length)} lines loaded, more available.`
-                        : records.length === 1
-                          ? t`1 line.`
-                          : t`${n(records.length)} lines.`}
-                  </p>
                   {shown.length === 0 ? (
                     <EmptyState
                       icon={<SearchXIcon />}
@@ -406,8 +415,10 @@ function LogBrowser({ days }: { days: LogDay[] }) {
         description={t`Every file of this day is deleted from the panel's log directory. Download it first if you still need it.`}
         confirmLabel={t`Delete the day`}
         pendingLabel={t`Deleting…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           await unwrap(api.DELETE("/api/application/logs/{date}", { params: { path: { date } } }));
+          removal.removed();
           setChosen(undefined);
           setStatus(t`The log of ${dayLabel(date)} was deleted.`);
           queryClient.removeQueries({ queryKey: [...logKeys.all, "lines", date] });

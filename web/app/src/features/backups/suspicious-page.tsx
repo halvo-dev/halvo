@@ -3,17 +3,19 @@
 // repository. They are evidence and never deleted automatically; an admin
 // marks one as reviewed or deletes it explicitly by its ID. Paths and tags
 // come from the repository and are rendered as text only (T-B07).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, ShieldCheckIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
+import { FactCell, FactGrid, Mono } from "@/features/admin/admin-ui";
 import { AdminBackupsFrame } from "@/features/backups/admin-backups-nav";
 import {
   ADMIN_PAGE_SIZE,
@@ -22,14 +24,16 @@ import {
   type SuspiciousSnapshot,
   shortSnapshotId,
 } from "@/features/backups/backup-model";
-import { Fact, Facts, occurrenceKeys } from "@/features/eggs/egg-preview";
-import { selectClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
+import { pageHeading, type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import { api, unwrap } from "@/lib/api";
+import { headingFocusClass, useFocusReturn } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime } from "@/lib/format";
+import { occurrenceKeys } from "@/lib/occurrence-keys";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export function SuspiciousPage({
   filters,
@@ -40,7 +44,6 @@ export function SuspiciousPage({
 }) {
   const { t } = useLingui();
   const user = useCurrentUser();
-  const id = useId();
   return (
     <AdminBackupsFrame
       title={t`Suspicious backup data`}
@@ -55,49 +58,46 @@ export function SuspiciousPage({
       noPermission={t`You do not have permission to see suspicious backup data.`}
     >
       <div className="flex flex-col gap-4">
-        <search className="flex flex-col gap-2">
-          <div className="flex max-w-xs flex-col gap-1.5">
-            <Label htmlFor={`${id}-kind`}>{t`Kind`}</Label>
-            <select
-              id={`${id}-kind`}
-              className={selectClass}
-              value={filters.kind ?? ""}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                const kind = value === "snapshot" || value === "path" ? value : undefined;
-                const { kind: _previous, ...rest } = filters;
-                onFilters(kind !== undefined ? { ...rest, kind } : rest);
+        <FilterBar label={t`Filter the suspicious data`}>
+          <FilterSelect
+            label={t`Kind`}
+            className="flex-[1_1_100%] sm:w-60"
+            value={filters.kind ?? ""}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              const kind = value === "snapshot" || value === "path" ? value : undefined;
+              const { kind: _previous, ...rest } = filters;
+              onFilters(kind !== undefined ? { ...rest, kind } : rest);
+            }}
+          >
+            <option value="">{t`Snapshots and paths`}</option>
+            <option value="snapshot">{t`Unknown snapshots`}</option>
+            <option value="path">{t`Unknown paths`}</option>
+          </FilterSelect>
+        </FilterBar>
+        {filters.node_id !== undefined && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <span>
+              <Trans>
+                Only repositories of node{" "}
+                <code translate="no" className="font-mono text-xs break-all">
+                  {filters.node_id}
+                </code>
+              </Trans>
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const { node_id: _node, ...rest } = filters;
+                onFilters(rest);
               }}
             >
-              <option value="">{t`Snapshots and paths`}</option>
-              <option value="snapshot">{t`Unknown snapshots`}</option>
-              <option value="path">{t`Unknown paths`}</option>
-            </select>
-          </div>
-          {filters.node_id !== undefined && (
-            <p className="flex flex-wrap items-center gap-2 text-sm">
-              <span>
-                <Trans>
-                  Only repositories of node{" "}
-                  <code translate="no" className="font-mono text-xs break-all">
-                    {filters.node_id}
-                  </code>
-                </Trans>
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const { node_id: _node, ...rest } = filters;
-                  onFilters(rest);
-                }}
-              >
-                <XIcon aria-hidden="true" />
-                <Trans>Show all nodes</Trans>
-              </Button>
-            </p>
-          )}
-        </search>
+              <XIcon aria-hidden="true" />
+              <Trans>Show all nodes</Trans>
+            </Button>
+          </p>
+        )}
         <SuspiciousResults filters={filters} />
       </div>
     </AdminBackupsFrame>
@@ -127,6 +127,7 @@ function SuspiciousResults({ filters }: { filters: SuspiciousFilters }) {
   });
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: [...backupKeys.all, "suspicious"] });
+  const removal = useRemovalFocus(pageHeading);
 
   if (query.isPending) {
     return (
@@ -161,7 +162,7 @@ function SuspiciousResults({ filters }: { filters: SuspiciousFilters }) {
       <ul className="flex flex-col gap-3" aria-label={t`Suspicious data`}>
         {items.map((item) => (
           <li key={item.id}>
-            <SuspiciousCard item={item} onChanged={refresh} />
+            <SuspiciousCard item={item} removal={removal} onChanged={refresh} />
           </li>
         ))}
       </ul>
@@ -178,15 +179,19 @@ function SuspiciousResults({ filters }: { filters: SuspiciousFilters }) {
 
 function SuspiciousCard({
   item,
+  removal,
   onChanged,
 }: {
   item: SuspiciousSnapshot;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const headingId = useId();
   const canManage = canPerform(user, "admin.backups.manage");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useFocusReturn();
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const label =
@@ -202,6 +207,7 @@ function SuspiciousCard({
           body: { action },
         }),
       );
+      if (action === "delete") removal.removed(String(item.id));
       await onChanged();
       return undefined;
     } catch (error) {
@@ -214,16 +220,23 @@ function SuspiciousCard({
     const failure = await review("reviewed");
     setStatus(failure ?? t`Marked as reviewed.`);
     setPending(false);
+    // The button is gone once the item is reviewed.
+    if (failure === undefined) returnFocus(headingRef);
   }
 
   return (
     <Card role="article" aria-labelledby={headingId} data-suspicious={item.id}>
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h2 id={headingId} className="font-medium break-words">
-            {label}
-          </h2>
-          <span className="flex flex-wrap gap-1.5">
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <h2
+              id={headingId}
+              ref={headingRef}
+              tabIndex={-1}
+              className={cn("font-semibold break-words", headingFocusClass)}
+            >
+              {label}
+            </h2>
             {item.reviewed ? (
               <Pill tone="neutral" data-badge="reviewed">
                 {t`Reviewed`}
@@ -233,36 +246,75 @@ function SuspiciousCard({
                 {t`Not reviewed`}
               </Pill>
             )}
-          </span>
-        </div>
-        <Facts>
-          <Fact label={t`Repository`}>
-            <code translate="no" className="font-mono text-xs break-all">
-              {item.repository_id}
-            </code>
-          </Fact>
-          {item.snapshot_id !== null && (
-            <Fact label={t`Snapshot ID`}>
-              <code translate="no" className="font-mono text-xs break-all">
-                {item.snapshot_id}
-              </code>
-            </Fact>
+          </div>
+          {canManage && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {!item.reviewed && (
+                <Button
+                  variant="outline"
+                  aria-busy={pending}
+                  aria-disabled={pending}
+                  onClick={() => {
+                    if (!pending) void markReviewed();
+                  }}
+                >
+                  <CheckIcon aria-hidden="true" />
+                  {pending ? <Trans>Marking…</Trans> : <Trans>Mark as reviewed</Trans>}
+                </Button>
+              )}
+              <span className="contents" {...removal.control(String(item.id))}>
+                <ConfirmDialog
+                  trigger={
+                    <>
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </>
+                  }
+                  triggerVariant="destructive"
+                  triggerLabel={t`Delete ${label}`}
+                  title={t`Delete ${label}?`}
+                  description={
+                    <Trans>
+                      The data is removed from the repository by an exclusive job; other operations
+                      on this repository wait for it. Keep it instead if you still need it as
+                      evidence.
+                    </Trans>
+                  }
+                  confirmLabel={t`Delete data`}
+                  pendingLabel={t`Deleting…`}
+                  destructive
+                  finalFocus={removal.finalFocus}
+                  onConfirm={() => review("delete")}
+                />
+              </span>
+            </div>
           )}
-          {item.path !== null && (
-            <Fact label={t`Path`}>
-              <code translate="no" className="font-mono text-xs break-all">
-                {item.path}
-              </code>
-            </Fact>
+        </div>
+        <FactGrid className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+          <FactCell label={t`Repository`}>
+            <Mono>{item.repository_id}</Mono>
+          </FactCell>
+          {item.time !== null && (
+            <FactCell label={t`Snapshot time`}>{formatDateTime(item.time, i18n.locale)}</FactCell>
           )}
           {item.bytes !== null && (
-            <Fact label={t`Size`}>{formatBytes(item.bytes, i18n.locale)}</Fact>
+            <FactCell label={t`Size`}>{formatBytes(item.bytes, i18n.locale)}</FactCell>
           )}
-          {item.time !== null && (
-            <Fact label={t`Snapshot time`}>{formatDateTime(item.time, i18n.locale)}</Fact>
+          <FactCell label={t`First seen`}>
+            {formatDateTime(item.first_seen_at, i18n.locale)}
+          </FactCell>
+          {item.snapshot_id !== null && (
+            <FactCell label={t`Snapshot ID`} wide>
+              <Mono>{item.snapshot_id}</Mono>
+            </FactCell>
+          )}
+          {item.path !== null && (
+            <FactCell label={t`Path`} wide>
+              <Mono>{item.path}</Mono>
+            </FactCell>
           )}
           {item.tags.length > 0 && (
-            <Fact label={t`Tags`}>
+            <FactCell label={t`Tags`} wide>
               <ul className="flex flex-wrap gap-1" translate="no">
                 {occurrenceKeys(item.tags).map((key, index) => (
                   <li key={key}>
@@ -272,48 +324,10 @@ function SuspiciousCard({
                   </li>
                 ))}
               </ul>
-            </Fact>
+            </FactCell>
           )}
-          <Fact label={t`First seen`}>{formatDateTime(item.first_seen_at, i18n.locale)}</Fact>
-        </Facts>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            {!item.reviewed && (
-              <Button
-                variant="outline"
-                aria-busy={pending}
-                aria-disabled={pending}
-                onClick={() => {
-                  if (!pending) void markReviewed();
-                }}
-              >
-                <CheckIcon aria-hidden="true" />
-                {pending ? <Trans>Marking…</Trans> : <Trans>Mark as reviewed</Trans>}
-              </Button>
-            )}
-            <ConfirmDialog
-              trigger={
-                <>
-                  <Trash2Icon aria-hidden="true" />
-                  <Trans>Delete</Trans>
-                </>
-              }
-              triggerLabel={t`Delete ${label}`}
-              title={t`Delete ${label}?`}
-              description={
-                <Trans>
-                  The data is removed from the repository by an exclusive job; other operations on
-                  this repository wait for it. Keep it instead if you still need it as evidence.
-                </Trans>
-              }
-              confirmLabel={t`Delete data`}
-              pendingLabel={t`Deleting…`}
-              destructive
-              onConfirm={() => review("delete")}
-            />
-          </div>
-        )}
-        <p role="status" className="text-sm">
+        </FactGrid>
+        <p role="status" className="text-sm empty:sr-only">
           {status}
         </p>
       </CardContent>

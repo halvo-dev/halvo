@@ -80,7 +80,9 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     signIn();
     serveNode();
     const { user } = renderApp(PAGE);
-    expect(await screen.findByRole("heading", { level: 1, name: "Ports of node-1" })).toBeVisible();
+    // TASK-0640 Q2: the ports are a tab of the node's page, under the node's own heading.
+    expect(await screen.findByRole("heading", { level: 1, name: "node-1" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Ports" })).toHaveAttribute("aria-selected", "true");
     const table = await screen.findByRole("table", { name: "Ports of node-1" });
     const groups = within(table).getAllByRole("rowgroup").slice(1);
     expect(groups).toHaveLength(2);
@@ -129,6 +131,43 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     await user.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByText(/selected/)).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Ports" })).toHaveFocus();
+  });
+
+  // TASK-0640 Q2: the row that opened the dialog is gone, the focus stays in the list.
+  it("moves the focus to the next port after a deletion and back to the menu after a cancel", async () => {
+    signIn();
+    let ports = seed;
+    const deletes: string[] = [];
+    network.use(
+      onGet("/api/application/nodes/{node_id}", () => json(makeResourceNode())),
+      onGet("/api/application/nodes/{node_id}/allocations", () =>
+        json({ data: ports, next_cursor: null }),
+      ),
+      onDelete("/api/application/nodes/{node_id}/allocations/{allocation_id}", ({ params }) => {
+        deletes.push(String(params.allocation_id));
+        ports = ports.filter((port) => port.id !== params.allocation_id);
+        return new Response(null, { status: 204 });
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const open = async (address: string) => {
+      const menu = await screen.findByRole("button", { name: `Actions for ${address}` });
+      await user.click(menu);
+      await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+      return { menu, dialog: await screen.findByRole("alertdialog") };
+    };
+    const first = await open("203.0.113.5:25566");
+    await user.click(within(first.dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(first.menu).toHaveFocus());
+    expect(deletes).toEqual([]);
+
+    const second = await open("203.0.113.5:25566");
+    await user.click(within(second.dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(second.menu).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Actions for 203.0.113.5:25567" })).toHaveFocus(),
+    );
+    expect(deletes).toEqual(["alloc_01jd0000000000000000000002"]);
   });
 
   // AC: SPEC-0005 AC-32
@@ -188,11 +227,17 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
   // AC: SPEC-0005 AC-32
   it("shows a load error with a retry", async () => {
     signIn();
-    serveNode();
+    serveNode(seed, { auto_allocation: { enabled: true, port_start: 25565, port_end: 25664 } });
     network.use(onGet("/api/application/nodes/{node_id}/allocations", () => problem("internal")));
     renderApp(PAGE);
     expect(await screen.findByText("The ports could not be loaded")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThan(0);
+    // TASK-0640 Q2: the range is known, how much of it is taken is not; unknown is never zero.
+    const range = await screen.findByRole("region", { name: "Automatic range for owners" });
+    expect(range).toHaveTextContent("25565–25664");
+    expect(range).toHaveTextContent("taken is unknown");
+    expect(range).not.toHaveTextContent("0 of 100");
+    expect(range).not.toHaveTextContent("Not created yet");
   });
 
   // AC: SPEC-0005 AC-32
@@ -231,7 +276,15 @@ describe("/admin/nodes/$nodeId/allocations (§ Behavior 1, AC-32, P-09)", () => 
     // Enter in a field submits natively.
     await user.type(ports, "{Enter}");
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/wildcard address/);
-    await user.click(within(dialog).getByRole("button", { name: "Create ports" }));
+    // TASK-0640 Q2: the button is not disabled while it runs, so a failure leaves the focus on it.
+    const submit = within(dialog).getByRole("button", { name: "Create ports" });
+    submit.focus();
+    answers.splice(2, 0, () => problem("internal"));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(await within(dialog).findByRole("alert")).not.toHaveTextContent(/wildcard address/);
+    expect(submit).toHaveFocus();
+    await user.click(submit);
     expect(
       await screen.findByText("Ports created: 10. Skipped because they already existed: 1."),
     ).toBeInTheDocument();

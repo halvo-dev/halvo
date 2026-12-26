@@ -2,10 +2,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Schemas } from "@/lib/api";
+import { formatListTime } from "@/lib/format";
 import { makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { makeAuthState, serveAuthState, serveSudo } from "@/test/auth";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 
 const SECRET = `halvo_k_${"a".repeat(32)}_bcdefgh`;
@@ -248,6 +250,7 @@ describe("account API keys (D16, D56, D72)", () => {
   it("lists keys in a table with scope popover, last use and expiry marks", async () => {
     signIn();
     const now = Date.now();
+    const lastUsed = new Date(now - 3 * 3_600_000).toISOString();
     server.use(
       onGet("/api/client/account/api-keys", () =>
         json({
@@ -260,7 +263,7 @@ describe("account API keys (D16, D56, D72)", () => {
               scopes: ["server.console.command", "server.details.read"],
               allowed_ips: ["192.0.2.10", "192.0.2.11", "2001:db8::/48"],
               expires_at: new Date(now + 5 * 86_400_000).toISOString(),
-              last_used_at: new Date(now - 3 * 3_600_000).toISOString(),
+              last_used_at: lastUsed,
               last_used_ip: "192.0.2.10",
             }),
             key({
@@ -301,7 +304,9 @@ describe("account API keys (D16, D56, D72)", () => {
     expect(deploy).toHaveTextContent("All server permissions");
     expect(deploy).toHaveTextContent("Any address");
     expect(deploy).toHaveTextContent("Never");
-    expect(monitoring).toHaveTextContent("3 hours ago");
+    // The clock time is in the row itself, not only in a tooltip.
+    expect(monitoring).toHaveTextContent(formatListTime(lastUsed, "en", now));
+    expect(formatListTime(lastUsed, "en", now)).toMatch(/^(today|yesterday) \d{2}:\d{2} [AP]M$/);
     expect(monitoring).toHaveTextContent("192.0.2.10");
     expect(monitoring).toHaveTextContent("in 5 days");
     expect(old).toHaveTextContent("Expired");
@@ -379,4 +384,41 @@ describe("application API keys (D17, D24)", () => {
       await screen.findByText("You do not have permission to see application API keys."),
     ).toBeInTheDocument();
   });
+});
+
+it("keeps the create form open against Cancel while the request runs", async () => {
+  signIn();
+  serveSudo();
+  const finished = deferred();
+  server.use(
+    onGet("/api/client/account/api-keys", () => json({ data: [], next_cursor: null })),
+    onPost("/api/client/account/api-keys", async () => {
+      await finished.promise;
+      return problem("internal");
+    }),
+  );
+  try {
+    const { user } = renderApp("/account/api-keys");
+    await user.click(await screen.findByRole("button", { name: "New API key" }));
+    await user.type(screen.getByLabelText("Description"), "CI");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    finished.resolve();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "New API key" })).not.toBeInTheDocument();
+  } finally {
+    finished.resolve();
+  }
+});
+
+it("names the prefix in the confirmation, for keys with the same description", async () => {
+  signIn();
+  serveSudo();
+  const keys = [key(), key({ id: "key_01jd0000000000000000000002", prefix: "zyxwvuts" })];
+  server.use(onGet("/api/client/account/api-keys", () => json({ data: keys, next_cursor: null })));
+  const { user } = renderApp("/account/api-keys");
+  const buttons = await screen.findAllByRole("button", { name: "Delete API key Deploy-Skript" });
+  await user.click(buttons[1] as HTMLElement);
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("halvo_k_zyxwvuts…");
 });

@@ -5,7 +5,6 @@
 // timeline when there is room, a dialog sheet otherwise. Every recorded value
 // is rendered as a React text node, never as markup (T-B07).
 
-import { msg, plural } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
@@ -29,7 +28,6 @@ import {
 import { ActivityGlyph } from "@/features/activity/activity-glyph";
 import {
   type AnyActivityEvent,
-  activityLabel,
   actorLabel,
   OWNER_MARKER,
   ownerLabel,
@@ -37,11 +35,7 @@ import {
   propertyText,
   subjectTypeLabel,
 } from "@/features/activity/activity-model";
-import {
-  activityDetail,
-  activityNote,
-  activitySentence,
-} from "@/features/activity/activity-sentences";
+import { activityNote } from "@/features/activity/activity-sentences";
 import {
   ACTIVITY_CATEGORIES,
   type ActivityCategory,
@@ -50,9 +44,9 @@ import {
   dayLabel,
   groupTimeline,
   isFailureEvent,
-  mainSubject,
   type TimelineRun,
 } from "@/features/activity/activity-timeline-model";
+import { eventSentence } from "@/features/activity/event-sentence";
 import {
   formatDateTime,
   formatListTime,
@@ -67,7 +61,6 @@ import { cn } from "@/lib/utils";
 /** The timeline width from which the detail pane sits beside it (56rem). */
 const PANE_MIN_WIDTH = 896;
 
-type I18nLike = ReturnType<typeof useLingui>["i18n"];
 type Heading = "h2" | "h3";
 
 /** Whether the timeline has room for the pane, from its own width (not the viewport). */
@@ -90,59 +83,6 @@ function useDisplayTimeZone(): string | undefined {
   return useSyncExternalStore(subscribeDisplayTimeZone, getDisplayTimeZone, getDisplayTimeZone);
 }
 
-// Sentinels for the React parts of a translated sentence.
-const ACTOR = "⁣actor⁣";
-const OBJECT = "⁣object⁣";
-
-const FILE_EVENTS =
-  /^server:(file\.(chmod|compress|create-directory|decompress|delete|download|rename|write)|sftp\.)/u;
-
-function Name({ children }: { children: ReactNode }) {
-  return (
-    <strong className="font-semibold break-words hyphens-manual text-foreground">{children}</strong>
-  );
-}
-
-/** The object of a sentence: "backup **Wochenend-Sicherung**", "**Lobby**", "**23 files**". */
-function objectParts(i18n: I18nLike, event: AnyActivityEvent): { node: ReactNode; text: string } {
-  const properties = event.properties as Record<string, unknown>;
-  if (FILE_EVENTS.test(event.event)) {
-    const count = typeof properties.file_count === "number" ? properties.file_count : undefined;
-    const paths = Array.isArray(properties.paths) ? properties.paths : [];
-    const first = typeof paths[0] === "string" ? paths[0] : undefined;
-    const text =
-      count === 1 && first !== undefined
-        ? first
-        : count !== undefined
-          ? i18n._(msg`${plural(count, { one: "# file", other: "# files" })}`)
-          : i18n._(msg`files`);
-    return { node: <Name>{text}</Name>, text };
-  }
-  const subject = mainSubject(event);
-  if (subject === undefined) {
-    const text = i18n._(msg`an object`);
-    return { node: text, text };
-  }
-  if (subject.type === "user" && subject.id === OWNER_MARKER) {
-    const text = ownerLabel(i18n, subject.name);
-    return { node: <Name>{text}</Name>, text };
-  }
-  if (subject.type === "server" || subject.type === "user") {
-    const text = subject.name ?? subjectTypeLabel(i18n, subject.type);
-    return { node: subject.name !== null ? <Name>{text}</Name> : text, text };
-  }
-  const type = subjectTypeLabel(i18n, subject.type);
-  if (subject.name === null) return { node: type, text: type };
-  return {
-    node: (
-      <>
-        {type} <Name>{subject.name}</Name>
-      </>
-    ),
-    text: `${type} ${subject.name}`,
-  };
-}
-
 /** A quiet separator between the parts of a row. */
 function Sep() {
   return (
@@ -155,27 +95,24 @@ function Sep() {
   );
 }
 
-function eventSentence(i18n: I18nLike, event: AnyActivityEvent): { node: ReactNode; text: string } {
-  const properties = event.properties as Record<string, unknown>;
-  const actor = actorLabel(i18n, event.actor, event.event);
-  const object = objectParts(i18n, event);
-  const detail = activityDetail(event.event, properties) ?? "";
-  const descriptor = activitySentence(event.event, properties);
-  const translated =
-    descriptor !== undefined
-      ? i18n._({ ...descriptor, values: { actor: ACTOR, object: OBJECT, detail } })
-      : // An event this build has no sentence for: the actor and the catalog description.
-        `${ACTOR}: ${activityLabel(event.event, i18n.locale)}`;
-  const parts = translated.split(/(⁣(?:actor|object)⁣)/u).filter((part) => part !== "");
-  const node = parts.map((part, index) => {
-    // The parts never reorder between renders, so the index is a stable key.
-    const key = `${index}-${part}`;
-    if (part === ACTOR) return <Name key={key}>{actor}</Name>;
-    if (part === OBJECT) return <span key={key}>{object.node}</span>;
-    return <span key={key}>{part}</span>;
-  });
-  const text = translated.replaceAll(ACTOR, actor).replaceAll(OBJECT, object.text);
-  return { node, text };
+/**
+ * The IP of a row: it moves to the next line in one piece and breaks only when
+ * it is wider. On a phone it has its own line, without a dot in front.
+ */
+function RowIp({ ip }: { ip: string }) {
+  return (
+    <span className="text-muted-foreground max-sm:block">
+      <span className="max-sm:hidden">
+        <Sep />
+      </span>
+      <code
+        translate="no"
+        className="inline-block max-w-full align-baseline font-mono text-xs break-all"
+      >
+        {ip}
+      </code>
+    </span>
+  );
 }
 
 /** Whether the row shows the IP: sign-in and account events, where it matters most. */
@@ -222,7 +159,7 @@ export function ActivityTimeline({
     <div ref={layoutRef} className="@container min-w-0">
       <div
         className={cn(
-          "grid min-w-0 items-start gap-6",
+          "grid min-w-0 items-start gap-5",
           wide && "@4xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]",
         )}
       >
@@ -244,7 +181,7 @@ export function ActivityTimeline({
                     <Plural value={day.count} one="# entry" other="# entries" />
                   </span>
                 </DayHeading>
-                <ol className="flex min-w-0 flex-col rounded-xl border bg-card shadow-sm">
+                <ol className="flex min-w-0 flex-col rounded-xl border bg-card">
                   {day.runs.map((run) => (
                     <li
                       key={run.events[0].id}
@@ -284,7 +221,7 @@ export function ActivityTimeline({
           <section
             id={paneId}
             aria-label={t`Entry details`}
-            className="sticky top-[calc(var(--shell-top)+1rem)] flex max-h-[calc(100svh-var(--shell-top)-2rem)] min-w-0 flex-col overflow-y-auto overscroll-contain rounded-xl border bg-panel shadow-sm"
+            className="sticky top-[calc(var(--shell-top)+1rem)] flex max-h-[calc(100svh-var(--shell-top)-2rem)] min-w-0 flex-col overflow-y-auto overscroll-contain rounded-xl border bg-panel"
             data-activity-pane=""
           >
             {selected !== undefined ? (
@@ -387,8 +324,8 @@ function EventRow({
       data-event={event.event}
       data-event-id={event.id}
       className={cn(
-        "relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors has-[>button:hover]:bg-accent/40 motion-reduce:transition-none",
-        nested && "pl-11",
+        "relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors xl:px-[23px] has-[>button:hover]:bg-accent/40 motion-reduce:transition-none",
+        nested && "pl-11 xl:pl-[3.1875rem]",
         selected && "bg-accent/60",
       )}
     >
@@ -406,14 +343,7 @@ function EventRow({
               <span className="text-muted-foreground">{note}</span>
             </>
           )}
-          {showsIp(event) && event.ip !== null && (
-            <span className="text-muted-foreground">
-              <Sep />
-              <code translate="no" className="font-mono text-xs break-all">
-                {event.ip}
-              </code>
-            </span>
-          )}
+          {showsIp(event) && event.ip !== null && <RowIp ip={event.ip} />}
         </p>
         <EventTime iso={event.occurred_at} now={now} timeZone={timeZone} />
       </div>
@@ -476,7 +406,7 @@ function RunRow({
   const until = clockTime(first.occurred_at, i18n.locale, timeZone);
   return (
     <article aria-labelledby={sentenceId} data-event={first.event} data-run={count}>
-      <div className="relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors has-[>button:hover]:bg-accent/40 motion-reduce:transition-none">
+      <div className="relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors xl:px-[23px] has-[>button:hover]:bg-accent/40 motion-reduce:transition-none">
         <ActivityGlyph
           category={activityCategory(first.event)}
           failure={isFailureEvent(first)}
@@ -484,7 +414,7 @@ function RunRow({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
           <p id={sentenceId} className="min-w-0 flex-1 text-sm break-words text-foreground/90">
-            <span className="mr-1.5 inline-flex rounded-sm bg-muted px-1.5 py-px font-mono text-xs font-semibold text-foreground tabular-nums">
+            <span className="mr-1.5 inline-flex rounded-sm bg-secondary px-1.5 py-px text-xs font-semibold text-foreground tabular-nums">
               {count}×
             </span>
             {sentence.node}
@@ -494,14 +424,7 @@ function RunRow({
                 between {from} and {until}
               </Trans>
             </span>
-            {showsIp(first) && first.ip !== null && (
-              <span className="text-muted-foreground">
-                <Sep />
-                <code translate="no" className="font-mono text-xs break-all">
-                  {first.ip}
-                </code>
-              </span>
-            )}
+            {showsIp(first) && first.ip !== null && <RowIp ip={first.ip} />}
           </p>
           <EventTime iso={first.occurred_at} now={now} timeZone={timeZone} />
         </div>
@@ -614,7 +537,7 @@ function EventDetails({
   );
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-5" data-activity-details={event.id}>
+    <div className="flex min-w-0 flex-col gap-4 p-5 sm:px-[23px]" data-activity-details={event.id}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2.5">
           <ActivityGlyph
@@ -778,7 +701,7 @@ function LoadedOverview({
   };
   const total = events.length;
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-5" data-activity-overview="">
+    <div className="flex min-w-0 flex-col gap-4 p-5 sm:px-[23px]" data-activity-overview="">
       <div className="flex flex-col gap-1">
         <Title className="text-section">{t`Overview`}</Title>
         {newest !== undefined && oldest !== undefined && (
@@ -820,13 +743,13 @@ function LoadedOverview({
                   preserveAspectRatio="none"
                   aria-hidden="true"
                   focusable="false"
-                  className="h-1.5 w-full overflow-hidden rounded-full"
+                  className="h-[5px] w-full overflow-hidden rounded-full"
                 >
                   <rect width="100" height="4" className="fill-track" />
                   <rect
                     width={Math.max(2, (count / max) * 100)}
                     height="4"
-                    className="fill-chart-1"
+                    className="fill-foreground/55"
                   />
                 </svg>
               </li>

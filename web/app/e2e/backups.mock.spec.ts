@@ -332,8 +332,11 @@ test.describe("keyboard only", () => {
     await page.keyboard.press("Space");
     await dialog.getByRole("button", { name: "Replace all files" }).focus();
     await page.keyboard.press("Enter");
+    // The server header explains the paused power actions in words of its own.
     await expect(
-      page.getByText(/A restore is about to start|A backup is being restored/),
+      page
+        .locator("[data-banner=restoring]")
+        .getByText(/A restore is about to start|A backup is being restored/),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Create backup" })).toBeDisabled();
     // The mock finishes the restore after a few polls; the banner disappears.

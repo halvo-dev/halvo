@@ -612,7 +612,7 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
     );
     renderApp("/admin/settings");
     expect(
-      await screen.findByText("You do not have permission to manage the instance settings."),
+      await screen.findByText("You do not have permission to see the instance settings."),
     ).toBeInTheDocument();
     const nav = screen.getByRole("navigation", { name: "Main" });
     expect(within(nav).queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
@@ -864,6 +864,85 @@ describe("/admin/settings/mail (D11, D14, D19)", () => {
     expect(within(test).getByText(/You have unsaved changes to the mail server/)).toBeVisible();
   });
 
+  describe("fields of the other mail services", () => {
+    async function openMail() {
+      const { user } = renderApp("/admin/settings/mail");
+      const server = await screen.findByRole("region", { name: "Mail server" });
+      const other = server.querySelector("details");
+      if (other === null) throw new Error("no disclosure for the other services");
+      const summary = within(other).getByText("Other mail services");
+      return { user, server, other, summary };
+    }
+
+    it("sit closed behind one line, and every mail key stays on the page", async () => {
+      signIn();
+      serveSettings(makeSettings(configuredMail));
+      const { user, server, other, summary } = await openMail();
+      expect(other).not.toHaveAttribute("open");
+      expect(other).not.toContainElement(within(server).getByLabelText("SMTP server"));
+      expect(other).toContainElement(within(server).getByLabelText("Mailgun sending domain"));
+      expect(other).toContainElement(within(server).getByLabelText("Postmark server token"));
+      for (const entry of settingsCatalog.filter((candidate) =>
+        candidate.key.startsWith("mail."),
+      )) {
+        expect(document.querySelectorAll(`[data-setting="${entry.key}"]`)).toHaveLength(1);
+      }
+      await user.click(summary);
+      expect(other).toHaveAttribute("open");
+    });
+
+    it("follow the chosen transport; stored values of the former one open the line", async () => {
+      signIn();
+      serveSettings(makeSettings(configuredMail));
+      const { user, server, other } = await openMail();
+      await user.selectOptions(within(server).getByLabelText("Mail transport"), "mailgun");
+      expect(other).not.toContainElement(within(server).getByLabelText("Mailgun sending domain"));
+      expect(other).toContainElement(within(server).getByLabelText("SMTP server"));
+      expect(other).toHaveAttribute("open");
+      expect(within(server).getByLabelText("Mail transport")).toHaveFocus();
+    });
+
+    it("are open from the start when one of them has a stored value", async () => {
+      signIn();
+      serveSettings(
+        makeSettings({
+          ...configuredMail,
+          "mail.postmark_token": { has_value: true, source: "environment", locked: true },
+        }),
+      );
+      const { other } = await openMail();
+      expect(other).toHaveAttribute("open");
+    });
+
+    it("open again for a field error and when a discard gives the focus back", async () => {
+      signIn();
+      serveSettings(makeSettings(configuredMail));
+      network.use(
+        onPatch("/api/application/settings", () =>
+          problem("validation_failed", {
+            errors: [{ pointer: "/values/mail.mailgun_domain", code: "setting_invalid" }],
+          }),
+        ),
+      );
+      const { user, server, other, summary } = await openMail();
+      await user.click(summary);
+      const domain = within(server).getByLabelText("Mailgun sending domain");
+      await user.type(domain, "mg.example.com");
+      await user.click(summary);
+      expect(other).not.toHaveAttribute("open");
+      await user.click(saveButton());
+      await waitFor(() => expect(domain).toHaveFocus());
+      expect(other).toHaveAttribute("open");
+      expect(domain).toHaveAccessibleDescription(problemMessage(i18n, "setting_invalid"));
+
+      await user.click(summary);
+      expect(other).not.toHaveAttribute("open");
+      await user.click(within(saveBar()).getByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(domain).toHaveFocus());
+      expect(other).toHaveAttribute("open");
+    });
+  });
+
   // AC: SPEC-0008 AC-14
   it("turns a notification mail off for the instance", async () => {
     signIn();
@@ -956,5 +1035,26 @@ describe("backup mails of a server (D14)", () => {
     await user.click(await within(region).findByRole("checkbox", { name: "Manual backups" }));
     await user.click(within(region).getByRole("button", { name: "Save" }));
     expect(await within(region).findByRole("alert")).toHaveTextContent("The server is suspended.");
+  });
+});
+
+// S-01: sending is a change for the panel, so a role that may only read the
+// settings is not offered it.
+describe("mail page of a role that may only read", () => {
+  it.each([
+    ["admin.settings.read", 0],
+    ["admin.settings.manage", 1],
+  ])("%s", async (permission, buttons) => {
+    signIn(
+      makeUser({ root_admin: false }),
+      ["admin.settings.read", permission].map((key) => ({
+        permission: key,
+        scope: { all: true, node_ids: [] },
+      })),
+    );
+    serveSettings();
+    renderApp("/admin/settings/mail");
+    await screen.findByRole("heading", { level: 2, name: "Mail server" });
+    expect(screen.queryAllByRole("button", { name: "Send test mail" })).toHaveLength(buttons);
   });
 });

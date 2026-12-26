@@ -138,20 +138,11 @@ describe("/admin/backups (AC-29)", () => {
       "href",
       `/admin/servers/${SERVER_ID}`,
     );
-    const server = screen.getByRole("group", { name: "Server" });
-    await user.click(within(server).getByRole("button", { name: "Deleted" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Server" }), "Deleted");
     await waitFor(() => expect(router.state.location.search).toEqual({ orphaned: true }));
     await waitFor(() => expect(queries.at(-1)).toContain("orphaned=true"));
-    expect(
-      within(screen.getByRole("group", { name: "Server" })).getByRole("button", {
-        name: "Deleted",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await user.click(
-      within(await screen.findByRole("group", { name: "State" })).getByRole("button", {
-        name: "Finished",
-      }),
-    );
+    expect(screen.getByRole("combobox", { name: "Server" })).toHaveDisplayValue("Deleted");
+    await user.selectOptions(screen.getByRole("combobox", { name: "State" }), "Finished");
     await waitFor(() => expect(queries.at(-1)).toContain("state=succeeded"));
   });
 
@@ -184,7 +175,7 @@ describe("/admin/backups (AC-29)", () => {
     const { user } = renderApp("/admin/backups");
     const summary = await screen.findByRole("region", { name: "Summary" });
     const value = (key: string) => summary.querySelector(`[data-summary=${key}] dd`)?.textContent;
-    expect(value("count")).toBe("4");
+    expect(screen.getByText("4 backups shown.")).toBeInTheDocument();
     expect(value("active")).toBe("1");
     expect(value("failed")).toBe("1");
     expect(value("locked")).toBe("1");
@@ -685,6 +676,7 @@ describe("admin server page backups (AC-29, D18, D29)", () => {
     await user.type(limit, "1001");
     await user.click(within(backups).getByRole("button", { name: "Save the limit" }));
     expect(limit).toHaveAccessibleDescription(/Enter a whole number from 0 to 1,000\./);
+    expect(limit).toHaveFocus();
     await user.clear(limit);
     await user.type(limit, "0");
     await user.click(within(backups).getByRole("button", { name: "Save the limit" }));
@@ -694,7 +686,8 @@ describe("admin server page backups (AC-29, D18, D29)", () => {
     expect(limits).toEqual([{ backup_limit: 0 }]);
 
     // TASK-0435: deletion is in the settings tab's lifecycle section.
-    await user.click(screen.getByRole("link", { name: "Settings" }));
+    const tabs = screen.getByRole("navigation", { name: "Server sections" });
+    await user.click(within(tabs).getByRole("link", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Delete server" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Lobby?" });
     const keep = within(dialog).getByLabelText("Keep the backups");
@@ -703,7 +696,7 @@ describe("admin server page backups (AC-29, D18, D29)", () => {
     expect(keep).toHaveAccessibleDescription(
       "All backups of the server are deleted too. This cannot be undone.",
     );
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete server" }));
     await waitFor(() => expect(calls).toEqual(["?force=false&keep_backups=false"]));
   });
 });

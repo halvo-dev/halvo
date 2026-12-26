@@ -1,6 +1,6 @@
 // TASK-0292 (page audit P-02): the console-first server overview. Keyboard use
-// of the power overflow menu and the diagnostics disclosure, the rail beside
-// the console from 1280 px, the tab row's edge fade on phones, axe in both
+// of the power overflow menu and the diagnostics disclosure, the usage tiles in
+// one row above the full-width console (Alpenglow), the tab row's edge fade on phones, axe in both
 // colour schemes for every state (running, offline, crash loop, suspended),
 // reflow at 320 CSS px in German, no CSP violation, and screenshots at 1440
 // and 390 px in dark and light for the task's Results.
@@ -24,10 +24,12 @@ async function open(page: Page, path: string) {
   await expect(page.locator("[data-live-charts]")).toBeVisible();
 }
 
-test.describe("wide: console with the rail", () => {
+test.describe("wide: tiles above the console", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the rail sits beside the console, the console is at least 60 svh", async ({ page }) => {
+  test("the usage tiles sit above the console, which takes the full width and half the height", async ({
+    page,
+  }) => {
     const violations = await recordCspViolations(page);
     await open(page, `${LOBBY}?mock=servers`);
     const output = page.getByRole("region", { name: "Console output" });
@@ -40,9 +42,17 @@ test.describe("wide: console with the rail", () => {
     expect(consoleBox).not.toBeNull();
     expect(meters).not.toBeNull();
     if (consoleBox !== null && meters !== null) {
-      expect(meters.x).toBeGreaterThan(consoleBox.x + consoleBox.width - 1);
-      expect(consoleBox.height).toBeGreaterThanOrEqual(900 * 0.6 - 1);
+      expect(consoleBox.y).toBeGreaterThan(meters.y + meters.height - 1);
+      expect(Math.abs(consoleBox.x - meters.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(consoleBox.width - meters.width)).toBeLessThanOrEqual(1);
+      expect(consoleBox.height).toBeGreaterThanOrEqual(900 * 0.5);
     }
+    // CPU, memory, disk and network: one row of four.
+    const tops = await page
+      .locator("[data-live-charts] [data-usage]")
+      .evaluateAll((tiles) => tiles.map((tile) => Math.round(tile.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(4);
+    expect(new Set(tops).size).toBe(1);
     // The resource facts are one closed disclosure.
     await expect(page.getByText("Disk limit")).toBeHidden();
     expect(unexpectedCspViolations(await violations())).toEqual([]);
@@ -50,7 +60,7 @@ test.describe("wide: console with the rail", () => {
 
   test("keyboard: kill from the overflow menu, Escape returns the focus", async ({ page }) => {
     await open(page, `${LOBBY}?mock=servers`);
-    const more = page.getByRole("button", { name: "More power actions" });
+    const more = page.getByRole("button", { name: "More server actions" });
     await more.focus();
     await page.keyboard.press("Enter");
     const kill = page.getByRole("menuitem", { name: "Kill" });
@@ -74,11 +84,14 @@ test.describe("wide: console with the rail", () => {
     await expect(page.getByText("Effective command line")).toBeVisible();
   });
 
-  test("offline: the start call sits in the console area", async ({ page }) => {
+  test("offline: the start call sits in the console's command row", async ({ page }) => {
     await open(page, `${SURVIVAL}?mock=servers`);
-    const notice = page.locator("[data-console-notice]");
-    await expect(notice).toContainText("The server is offline.");
-    await expect(notice.getByRole("button", { name: "Start the server" })).toBeVisible();
+    const box = page.locator("[data-console-box]");
+    await expect(box.getByRole("button", { name: "Start the server" })).toBeVisible();
+    await expect(box.getByText("Start the server to send commands.")).toBeVisible();
+    await expect(box.getByRole("textbox", { name: "Console command" })).toBeDisabled();
+    // The state itself stands once, in the header.
+    await expect(page.locator("[data-process-state][aria-live=polite]")).toHaveText("Offline");
   });
 
   for (const colorScheme of ["dark", "light"] as const) {

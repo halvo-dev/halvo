@@ -13,7 +13,7 @@ import { api, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
-/** The shared `/admin/backups/targets` list query (admin.backup_targets.manage). */
+/** The shared `/admin/backups/targets` list query (admin.backup_targets.read). */
 export function backupTargetsQueryOptions(enabled: boolean) {
   return {
     queryKey: backupKeys.targets(),
@@ -26,7 +26,7 @@ export function backupTargetsQueryOptions(enabled: boolean) {
 export function useBackupTargets(enabled = true) {
   const user = useCurrentUser();
   return useQuery(
-    backupTargetsQueryOptions(enabled && canPerform(user, "admin.backup_targets.manage")),
+    backupTargetsQueryOptions(enabled && canPerform(user, "admin.backup_targets.read")),
   );
 }
 
@@ -34,7 +34,7 @@ export function AdminBackupsNav() {
   const { t } = useLingui();
   const user = useCurrentUser();
   const canRead = canPerform(user, "admin.backups.read");
-  const canTargets = canPerform(user, "admin.backup_targets.manage");
+  const canTargets = canPerform(user, "admin.backup_targets.read");
   return (
     <SectionTabs label={t`Backup sections`}>
       {canRead && (

@@ -4,13 +4,14 @@
 // (users switch user-mountable mounts with server.mounts.update). Both never
 // show a host path (ServerMount). Changes apply at the next start
 // (config_pending_restart); while the server transfers they are refused (D29).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { InfoIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { HardDriveIcon } from "lucide-react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge, QueryFrame, SectionCard } from "@/features/account/account-ui";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Badge, QueryFrame } from "@/features/account/account-ui";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { MOUNT_LIMITS, type ServerMount } from "@/features/mounts/mount-model";
@@ -19,7 +20,9 @@ import {
   mountKeys,
   serverMountsQueryOptions,
 } from "@/features/mounts/mount-queries";
+import { SectionHead } from "@/features/servers/section-head";
 import { serverKeys } from "@/features/servers/server-queries";
+import { useFocusKeeper } from "@/lib/action-focus";
 import { type AdminServer, ApiError, api, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -94,6 +97,9 @@ export function AdminServerMounts({
   const enabled = new Set((query.data?.data ?? []).filter((m) => m.enabled).map((m) => m.mount_id));
   const selected = draft ?? enabled;
   const tooMany = selected.size > MOUNT_LIMITS.serverMounts;
+  // Nothing is left to save after a save: its button is disabled again.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const keepFocus = useFocusKeeper(headingRef);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -124,7 +130,7 @@ export function AdminServerMounts({
   }
 
   return (
-    <PreviewSection title={t`Mounts`}>
+    <PreviewSection title={t`Mounts`} headingRef={headingRef}>
       <QueryFrame
         query={query}
         loadingLabel={t`Loading the mounts…`}
@@ -136,7 +142,11 @@ export function AdminServerMounts({
               <Trans>No mount fits this server's node and egg.</Trans>
             </p>
           ) : (
-            <form className="flex min-w-0 flex-col gap-3" onSubmit={(event) => void save(event)}>
+            <form
+              className="flex min-w-0 flex-col gap-3"
+              onSubmit={(event) => void save(event)}
+              {...keepFocus}
+            >
               <fieldset
                 className="flex min-w-0 flex-col gap-3"
                 disabled={!canManage || transferring}
@@ -194,7 +204,8 @@ export function AdminServerMounts({
                   variant="outline"
                   className="w-fit"
                   aria-busy={pending}
-                  disabled={pending || draft === undefined || tooMany}
+                  aria-disabled={pending}
+                  disabled={draft === undefined || tooMany}
                 >
                   {pending ? <Trans>Saving…</Trans> : <Trans>Save mounts</Trans>}
                 </Button>
@@ -225,6 +236,7 @@ export function ServerMountsSection({ server }: { server: Server }) {
   const [status, setStatus] = useState("");
 
   async function toggle(mount: ServerMount, enabled: boolean) {
+    if (pendingId !== undefined) return;
     setPendingId(mount.mount_id);
     setFailure(undefined);
     setStatus("");
@@ -258,16 +270,28 @@ export function ServerMountsSection({ server }: { server: Server }) {
   }
 
   return (
-    <div className="flex max-w-3xl min-w-0 flex-col gap-4">
-      <SectionCard
+    <section aria-labelledby={`${statusId}-title`} className="flex min-w-0 flex-col gap-4">
+      <SectionHead
+        id={`${statusId}-title`}
         title={t`Mounts`}
-        description={
+        count={
+          query.isSuccess &&
+          query.data.data.length > 0 && (
+            <p className="text-muted-foreground">
+              <Trans>Changes apply when the server starts the next time.</Trans>
+            </p>
+          )
+        }
+        aboutLabel={t`About mounts`}
+        about={
           <Trans>
             Directories of the node that an admin shares with servers. They appear below /mnt/ in
             the server.
           </Trans>
         }
-      >
+      />
+      {/* The rows load inside the same panel they will stand in. */}
+      <div className="has-[>[aria-busy=true]]:rounded-xl has-[>[aria-busy=true]]:border has-[>[aria-busy=true]]:bg-card has-[>[aria-busy=true]]:px-4 has-[>[aria-busy=true]]:py-3.5">
         <QueryFrame
           query={query}
           loadingLabel={t`Loading the mounts…`}
@@ -275,28 +299,36 @@ export function ServerMountsSection({ server }: { server: Server }) {
         >
           {(list) =>
             list.data.length === 0 ? (
-              <p className="text-sm break-words text-muted-foreground" data-empty="mounts">
-                <Trans>No mount is available for this server.</Trans>
-              </p>
+              <EmptyState
+                data-empty="mounts"
+                icon={<HardDriveIcon />}
+                titleAs="h3"
+                title={<Trans>No mount is available for this server.</Trans>}
+              />
             ) : (
-              <ul aria-label={t`Mounts`} className="flex min-w-0 flex-col divide-y">
+              <ul
+                aria-label={t`Mounts`}
+                className="flex min-w-0 flex-col divide-y rounded-xl border bg-card"
+              >
                 {list.data.map((mount) => {
                   const toggleable = mount.user_mountable && canToggle && !transferring;
                   const reasonId = `${statusId}-${mount.mount_id}`;
                   return (
                     <li
                       key={mount.mount_id}
-                      className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3"
+                      className="grid min-w-0 gap-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-6 sm:px-[1.4375rem]"
                       data-mount={mount.mount_id}
                     >
                       <MountLine mount={mount} nameId={`${reasonId}-name`} />
-                      <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end">
-                        <label className="flex items-center gap-2 text-sm">
+                      <div className="flex min-w-0 flex-col items-start gap-1 sm:max-w-64 sm:items-end">
+                        <label className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11">
                           <input
                             type="checkbox"
                             className={checkboxClass}
                             checked={mount.enabled}
-                            disabled={!toggleable || pendingId !== undefined}
+                            disabled={!toggleable}
+                            aria-disabled={pendingId !== undefined}
+                            aria-busy={pendingId === mount.mount_id}
                             aria-labelledby={`${reasonId}-name ${reasonId}-label`}
                             aria-describedby={!toggleable ? reasonId : undefined}
                             onChange={(event) => void toggle(mount, event.currentTarget.checked)}
@@ -307,7 +339,10 @@ export function ServerMountsSection({ server }: { server: Server }) {
                           </span>
                         </label>
                         {!toggleable && (
-                          <p id={reasonId} className="text-xs break-words text-muted-foreground">
+                          <p
+                            id={reasonId}
+                            className="text-xs break-words text-muted-foreground sm:text-right"
+                          >
                             {!mount.user_mountable ? (
                               <Trans>Set by an admin</Trans>
                             ) : transferring ? (
@@ -330,16 +365,10 @@ export function ServerMountsSection({ server }: { server: Server }) {
             )
           }
         </QueryFrame>
-        <Alert role="note">
-          <InfoIcon aria-hidden="true" />
-          <AlertDescription className="break-words">
-            <Trans>Changes apply when the server starts the next time.</Trans>
-          </AlertDescription>
-        </Alert>
-        <p role="status" className="text-sm break-words empty:sr-only">
-          {status}
-        </p>
-      </SectionCard>
-    </div>
+      </div>
+      <p role="status" className="text-sm break-words empty:sr-only">
+        {status}
+      </p>
+    </section>
   );
 }

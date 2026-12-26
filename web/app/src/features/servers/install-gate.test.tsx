@@ -1,11 +1,19 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { isServerSettling, powerBlocks } from "@/features/servers/server-queries";
 import type { Server } from "@/lib/api";
-import { makeLastCommand, makeNode, makeServer, makeUser, PAPER_EGG_ID } from "@/mocks/fixtures";
+import {
+  makeLastCommand,
+  makeNode,
+  makeResourceNode,
+  makeServer,
+  makeUser,
+  PAPER_EGG_ID,
+} from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
+import { serveAdminServers } from "@/test/servers";
 
 const SERVER_ID = "srv_01jd0000000000000000000001";
 const owner = makeUser({ id: "usr_01jd0000000000000000000002", root_admin: false });
@@ -89,10 +97,12 @@ describe("power gate by install_state (SPEC-0002 § Behavior 7, AC-38)", () => {
     signIn(owner);
     serveOne({
       install_state: "succeeded",
-      last_command: makeLastCommand({ action: "reinstall", status: "succeeded" }),
+      last_command: makeLastCommand({ action: "reinstall", status: "accepted" }),
     });
     renderApp(`/servers/${SERVER_ID}`);
-    expect(await screen.findByText("Last command: Reinstall, succeeded.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Last command: Reinstall, accepted by the node."),
+    ).toBeInTheDocument();
   });
 
   // AC: SPEC-0002 AC-38
@@ -127,19 +137,50 @@ describe("M1 views tolerate both egg values (D30)", () => {
   });
 });
 
-describe("node page shows userns_remap (D29)", () => {
+describe("user namespaces of a node (SPEC-0002 D29)", () => {
+  const NODE_ID = "node_01jd0000000000000000000001";
+
   it.each([
-    [true, "User namespaces: remapped"],
-    [false, "User namespaces: not remapped"],
-    [null, "User namespaces: unknown until the daemon connects"],
-  ] as const)("%s → %s", async (value, text) => {
+    [true, "Remapped"],
+    [false, "Not remapped"],
+    // Before the daemon connects the panel does not know: never "not remapped".
+    [null, "Unknown until the daemon connects"],
+  ] as const)("the node page shows %s as %s", async (value, text) => {
+    signIn();
+    serveAdminServers([]);
+    server.use(
+      onGet("/api/application/nodes/{node_id}", () =>
+        json(makeResourceNode({ userns_remap: value })),
+      ),
+    );
+    renderApp(`/admin/nodes/${NODE_ID}`);
+    const host = await screen.findByRole("region", { name: "Host" });
+    const term = within(host).getByText("User namespaces", { selector: "dt" });
+    expect(term.nextElementSibling).toHaveTextContent(new RegExp(`^${text}$`));
+  });
+
+  it("the node list names only a missing isolation", async () => {
     signIn();
     server.use(
       onGet("/api/application/nodes", () =>
-        json({ data: [makeNode({ userns_remap: value })], next_cursor: null }),
+        json({
+          data: [
+            makeNode({ userns_remap: true }),
+            makeNode({
+              id: "node_01jd0000000000000000000002",
+              name: "node-2",
+              userns_remap: false,
+            }),
+          ],
+          next_cursor: null,
+        }),
       ),
     );
     renderApp("/admin/nodes");
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    const remapped = await screen.findByRole("article", { name: "node-1" });
+    expect(remapped).not.toHaveTextContent("User namespaces");
+    const exposed = screen.getByRole("article", { name: "node-2" });
+    const term = within(exposed).getByText("User namespaces", { selector: "dt" });
+    expect(term.nextElementSibling).toHaveTextContent(/^Not remapped$/);
   });
 });

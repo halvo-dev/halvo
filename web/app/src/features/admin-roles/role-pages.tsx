@@ -2,6 +2,8 @@
 // (list), `/admin/roles/new` and `/admin/roles/$roleId` (edit, delete).
 // Reading needs `admin.roles.read`, changes `admin.roles.manage`; the panel
 // decides every request (S-01), this page shows its answers.
+import { type Permission, permissions } from "@halvo/permissions";
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -22,6 +24,7 @@ import {
 import { Badge, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
 import {
   AdminQueryFrame,
+  BackLink,
   NoAccess,
   RowMeta,
   rowLinkClass,
@@ -41,6 +44,7 @@ import {
   roleListQueryOptions,
   roleQueryOptions,
 } from "@/features/admin-roles/role-queries";
+import { permissionDescription } from "@/features/subusers/permission-matrix";
 import { api, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useAdminPermission, useCurrentUser } from "@/lib/session";
@@ -50,7 +54,7 @@ function ScopeBadge({ role }: { role: Role }) {
   const n = useNumber();
   if (role.nodes.all) return <Badge>{t`All nodes`}</Badge>;
   const count = role.nodes.node_ids.length;
-  return <Badge tone="warning">{count === 1 ? t`1 node` : t`${n(count)} nodes`}</Badge>;
+  return <Badge>{count === 1 ? t`1 node` : t`${n(count)} nodes`}</Badge>;
 }
 
 export function RolesPage() {
@@ -108,7 +112,7 @@ export function RolesPage() {
                 <TableHeader sticky>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>{t`Role`}</TableHead>
-                    <TableHead>{t`Scope`}</TableHead>
+                    <TableHead className="hidden sm:table-cell">{t`Scope`}</TableHead>
                     <TableHead numeric className="hidden sm:table-cell">
                       {t`Permissions`}
                     </TableHead>
@@ -127,8 +131,11 @@ export function RolesPage() {
                           {role.name}
                         </Link>
                         {role.description !== "" && <RowMeta>{role.description}</RowMeta>}
+                        <div className="mt-1.5 sm:hidden">
+                          <ScopeBadge role={role} />
+                        </div>
                       </TableCell>
-                      <TableCell className="py-3">
+                      <TableCell className="hidden py-3 sm:table-cell">
                         <ScopeBadge role={role} />
                       </TableCell>
                       <TableCell numeric className="hidden py-3 sm:table-cell">
@@ -155,6 +162,9 @@ function NewRoleForm() {
   const queryClient = useQueryClient();
   return (
     <>
+      <BackLink to="/admin/roles">
+        <Trans>All roles</Trans>
+      </BackLink>
       <PageHeader title={t`New role`} />
       <div className="min-w-0">
         <RoleEditor
@@ -175,7 +185,11 @@ function NewRoleForm() {
             );
             queryClient.setQueryData(roleKeys.detail(created.id), created);
             await queryClient.invalidateQueries({ queryKey: roleKeys.list() });
-            await navigate({ to: "/admin/roles/$roleId", params: { roleId: created.id } });
+            await navigate({
+              to: "/admin/roles/$roleId",
+              params: { roleId: created.id },
+              ignoreBlocker: true,
+            });
           }}
         />
       </div>
@@ -192,29 +206,25 @@ export function RolePage({ roleId }: { roleId: string }) {
   const [status, setStatus] = useState("");
   const title = role.data?.name ?? t`Role`;
   const canManage = canPerform(useCurrentUser(), "admin.roles.manage");
+  const inUse = role.data !== undefined && role.data.user_count > 0;
 
   return (
     <>
+      <BackLink to="/admin/roles">
+        <Trans>All roles</Trans>
+      </BackLink>
       <PageHeader
         title={title}
-        description={
-          <Link to="/admin/roles" className="underline underline-offset-3">
-            <Trans>All roles</Trans>
-          </Link>
-        }
         action={
           role.isSuccess &&
           canManage && (
-            <Button variant="outline" onClick={() => setRemoving(true)}>
+            <Button variant="destructive" onClick={() => setRemoving(true)}>
               <Trash2Icon aria-hidden="true" />
               <Trans>Delete role</Trans>
             </Button>
           )
         }
       />
-      <p role="status" className="mb-4 text-sm break-words empty:sr-only">
-        {status}
-      </p>
       <div className="min-w-0">
         <AdminQueryFrame
           query={role}
@@ -239,6 +249,7 @@ export function RolePage({ roleId }: { roleId: string }) {
                 key={current.id}
                 initial={roleDraft(current)}
                 holders={current.user_count}
+                status={status}
                 submitLabel={t`Save role`}
                 pendingLabel={t`Saving…`}
                 onCancel={() => void navigate({ to: "/admin/roles" })}
@@ -268,15 +279,17 @@ export function RolePage({ roleId }: { roleId: string }) {
         onOpenChange={setRemoving}
         title={t`Delete the role “${role.data?.name ?? ""}”?`}
         description={
-          role.data !== undefined && role.data.user_count > 0 ? (
-            <Trans>
-              The role is still assigned to users. Remove it from every user first; a role in use
-              cannot be deleted.
-            </Trans>
+          role.data !== undefined && inUse ? (
+            t`${plural(role.data.user_count, {
+              one: "# user still has the role. Remove it from this user first; a role in use cannot be deleted.",
+              other:
+                "# users still have the role. Remove it from every user first; a role in use cannot be deleted.",
+            })}`
           ) : (
             <Trans>The role is deleted. This cannot be undone.</Trans>
           )
         }
+        confirmDisabled={inUse}
         confirmLabel={t`Delete role`}
         pendingLabel={t`Deleting…`}
         onConfirm={async () => {
@@ -287,7 +300,7 @@ export function RolePage({ roleId }: { roleId: string }) {
           );
           queryClient.removeQueries({ queryKey: roleKeys.detail(roleId) });
           await queryClient.invalidateQueries({ queryKey: roleKeys.list() });
-          await navigate({ to: "/admin/roles" });
+          await navigate({ to: "/admin/roles", ignoreBlocker: true });
         }}
       />
     </>
@@ -296,7 +309,7 @@ export function RolePage({ roleId }: { roleId: string }) {
 
 /** A role for a caller who may read but not change roles (SPEC-0010 D53). */
 function RoleSummary({ role }: { role: Role }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   return (
     <SectionCard
       title={t`Permissions`}
@@ -306,8 +319,11 @@ function RoleSummary({ role }: { role: Role }) {
         <ScopeBadge role={role} />
         <ul className="flex flex-col gap-1 text-sm" data-role="permissions">
           {role.permissions.map((key) => (
-            <li key={key} className="font-mono break-all">
-              {key}
+            <li key={key} className="break-words">
+              {/* A key of a newer panel has no text here: it stays as it is. */}
+              {Object.hasOwn(permissions, key)
+                ? permissionDescription(key as Permission, i18n.locale)
+                : key}
             </li>
           ))}
         </ul>

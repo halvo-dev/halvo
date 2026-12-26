@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CircleAlertIcon, UserIcon } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { ChevronsUpDownIcon, CircleAlertIcon, UserIcon } from "lucide-react";
+import { type ComponentProps, startTransition, useState, useSyncExternalStore } from "react";
+import { SIDEBAR_QUERY, useMediaChange } from "@/components/layout/main-nav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -16,11 +17,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { accountInitials } from "@/features/account/account-identity";
 import { accountQueryKey } from "@/features/account/account-queries";
 import { announceAccountChange } from "@/features/account/applied-preferences";
 import { api, unwrap } from "@/lib/api";
 import { activateLocale, i18n, isLocale, LOCALES, type Locale } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 // A failed save is shown in the shell (the menu has closed by then).
 let languageSaveFailed = false;
@@ -94,55 +97,139 @@ export function LanguageSaveNotice() {
   );
 }
 
-export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
+/** The entries of the account menu; both triggers open the same ones. */
+function UserMenuContent({
+  onSignOut,
+  onLanguageSwitch,
+  ...props
+}: {
+  onSignOut: () => void;
+  onLanguageSwitch?: (() => void) | undefined;
+} & ComponentProps<typeof DropdownMenuContent>) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const navigate = useNavigate();
   const switchLanguage = useSwitchLanguage();
+  return (
+    <DropdownMenuContent {...props}>
+      {user !== undefined && (
+        <>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="break-all">{user.username}</DropdownMenuLabel>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>{t`Language`}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={i18n.locale}
+          onValueChange={(value: unknown) => {
+            if (typeof value === "string" && isLocale(value) && value !== i18n.locale) {
+              switchLanguage(value);
+              onLanguageSwitch?.();
+            }
+          }}
+        >
+          {Object.entries(LOCALES).map(([code, name]) => (
+            <DropdownMenuRadioItem key={code} value={code} lang={code}>
+              {name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => void navigate({ to: "/account" })}>
+        {t`Account and password`}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void navigate({ to: "/account/security" })}>
+        {t`Security and sign-in`}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={onSignOut}>{t`Sign out`}</DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+}
 
+/** The account menu as an icon in the header (the navigation layout `top`). */
+export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
+  const { t } = useLingui();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={buttonVariants({ variant: "ghost", size: "icon-lg" })}
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "icon-lg" }),
+          "text-muted-foreground",
+        )}
         aria-label={t`User menu`}
       >
-        <UserIcon aria-hidden="true" />
+        <UserIcon aria-hidden="true" className="size-4.5" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-48">
-        {user !== undefined && (
-          <>
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="break-all">{user.username}</DropdownMenuLabel>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{t`Language`}</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={i18n.locale}
-            onValueChange={(value: unknown) => {
-              if (typeof value === "string" && isLocale(value) && value !== i18n.locale) {
-                switchLanguage(value);
-              }
-            }}
+      <UserMenuContent onSignOut={onSignOut} align="end" className="min-w-56" />
+    </DropdownMenu>
+  );
+}
+
+/** What the account is, in one word; nothing while a role holder's grants still load. */
+function useRoleLabel(): string | undefined {
+  const { t } = useLingui();
+  const user = useCurrentUser();
+  if (user === undefined) return undefined;
+  if (user.root_admin) return t`Administrator`;
+  if (user.adminGrants === undefined) return undefined;
+  return user.adminGrants.grants.length > 0 ? t`Admin through a role` : t`User`;
+}
+
+/**
+ * The account block at the foot of the sidebar; it opens the account menu.
+ * The menu closes when the window crosses the drawer's width: with its sidebar
+ * hidden it would stay open unseen and keep the page from scrolling.
+ */
+export function AccountBlock({
+  onSignOut,
+  onLanguageSwitch,
+}: {
+  onSignOut: () => void;
+  onLanguageSwitch?: () => void;
+}) {
+  const { t } = useLingui();
+  const user = useCurrentUser();
+  const role = useRoleLabel();
+  const [open, setOpen] = useState(false);
+  // As a transition it closes after the drawer's button took over the focus;
+  // at once, the focused menu item would be gone before that.
+  useMediaChange(SIDEBAR_QUERY, () => startTransition(() => setOpen(false)));
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
+        data-account-block=""
+        className="flex min-h-12.5 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent motion-reduce:transition-none"
+      >
+        {/* The name is "User menu" plus what is shown (WCAG 2.5.3). */}
+        <span className="sr-only">{t`User menu`}</span>{" "}
+        <span
+          aria-hidden="true"
+          className="grid size-8.75 shrink-0 place-items-center rounded-full bg-linear-135 from-cta-hover to-cta text-[0.8125rem] font-bold text-cta-foreground forced-colors:border forced-colors:text-[CanvasText]"
+        >
+          {user === undefined ? "" : accountInitials(user.username)}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span
+            translate="no"
+            className="text-sm leading-snug font-semibold [overflow-wrap:anywhere] text-foreground"
           >
-            {Object.entries(LOCALES).map(([code, name]) => (
-              <DropdownMenuRadioItem key={code} value={code} lang={code}>
-                {name}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void navigate({ to: "/account" })}>
-          {t`Account and password`}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => void navigate({ to: "/account/security" })}>
-          {t`Security and sign-in`}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={onSignOut}>{t`Sign out`}</DropdownMenuItem>
-      </DropdownMenuContent>
+            {user?.username}
+          </span>{" "}
+          {role !== undefined && <span className="text-xs text-sidebar-foreground">{role}</span>}
+        </span>
+        <ChevronsUpDownIcon aria-hidden="true" className="size-4 shrink-0 text-foreground" />
+      </DropdownMenuTrigger>
+      <UserMenuContent
+        onSignOut={onSignOut}
+        onLanguageSwitch={onLanguageSwitch}
+        side="top"
+        align="start"
+        className="min-w-56"
+      />
     </DropdownMenu>
   );
 }

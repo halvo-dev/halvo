@@ -121,6 +121,7 @@ export function EnrollmentPanel({
           }
           command={install}
           copyLabel={t`Copy the install command`}
+          first
           testId="install-command"
         />
       )}
@@ -137,6 +138,7 @@ export function EnrollmentPanel({
         title={install !== null ? t`If halvod is already installed` : undefined}
         command={enrollment.command}
         copyLabel={install !== null ? t`Copy the enroll command` : t`Copy command`}
+        first={install === null}
         testId="enrollment-command"
       />
       <p
@@ -202,12 +204,15 @@ function CommandBlock({
   command,
   copyLabel,
   testId,
+  first,
 }: {
   title?: string | undefined;
   hint?: string | undefined;
   command: string;
   copyLabel: string;
   testId: string;
+  /** The step to do first: the one primary button of the panel. */
+  first?: boolean;
 }) {
   const titleId = useId();
   const commandRef = useRef<HTMLPreElement>(null);
@@ -232,7 +237,7 @@ function CommandBlock({
       </pre>
       <div className="flex flex-wrap items-center gap-2">
         <CopyButton
-          variant="default"
+          variant={first === true ? "default" : "outline"}
           value={command}
           onFailed={() => selectContents(commandRef.current)}
         >

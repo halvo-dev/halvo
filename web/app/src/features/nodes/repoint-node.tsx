@@ -1,11 +1,13 @@
 // SPEC-0012 D58: deliberately re-enroll against the current panel origin.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useRef, useState } from "react";
+import { SettingsSection } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
-import { PreviewSection } from "@/features/eggs/egg-preview";
 import { EnrollmentPanel } from "@/features/nodes/enrollment-panel";
+import { plainRowClass } from "@/features/nodes/node-settings-ui";
 import { api, type Enrollment, type Node, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { cn } from "@/lib/utils";
 
 export function RepointNode({ node }: { node: Node }) {
   const { t, i18n } = useLingui();
@@ -36,9 +38,9 @@ export function RepointNode({ node }: { node: Node }) {
   }
 
   return (
-    <PreviewSection title={t`Change the panel address or certificate pin`}>
-      <div className="flex min-w-0 flex-col items-start gap-3">
-        <p className="text-sm break-words">
+    <SettingsSection id="node-panel-address" title={t`Change the panel address or certificate pin`}>
+      <div className={cn(plainRowClass, "flex flex-col items-start gap-3")}>
+        <p className="text-sm break-words text-muted-foreground">
           <Trans>
             Existing nodes keep their enrolled panel address. Keep the previous endpoint reachable
             until you run the new enrollment command on this node. The command uses the current
@@ -51,15 +53,18 @@ export function RepointNode({ node }: { node: Node }) {
           variant="outline"
           className="max-w-full text-left"
           aria-busy={pending}
-          disabled={pending}
+          aria-disabled={pending}
           onClick={() => void prepare()}
         >
           {pending ? t`Preparing command…` : t`Prepare re-point and re-pin command`}
         </Button>
-        <p className="text-sm break-words">
+        <p className="text-sm break-words text-muted-foreground">
           <Trans>
-            Run the command as root on the node, then restart halvod with sudo systemctl restart
-            halvod.
+            Run the command as root on the node, then restart halvod with{" "}
+            <code translate="no" className="font-mono text-xs">
+              sudo systemctl restart halvod
+            </code>
+            .
           </Trans>
         </p>
         {error !== undefined && (
@@ -80,6 +85,6 @@ export function RepointNode({ node }: { node: Node }) {
           </div>
         )}
       </div>
-    </PreviewSection>
+    </SettingsSection>
   );
 }

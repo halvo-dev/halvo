@@ -46,6 +46,8 @@ export function serverTone(server: Server): ServerTone {
 export interface ServerSummary {
   total: number;
   counts: Record<ServerTone, number>;
+  /** Servers whose row says "State unknown"; `counts` does not hold them. */
+  unknown: number;
   /** Memory of the servers with a fresh report, and the limits of all listed servers. */
   memory: { usedBytes: number; reported: number; allocatedBytes: number };
   /** Disk of the servers with a measurement, and the limits of the limited ones. */
@@ -68,10 +70,13 @@ export function summarize(servers: readonly Server[], now: number): ServerSummar
     error: 0,
     offline: 0,
   };
+  let unknown = 0;
   const memory = { usedBytes: 0, reported: 0, allocatedBytes: 0 };
   const disk = { usedBytes: 0, measured: 0, allocatedBytes: 0, unlimited: 0 };
   for (const server of servers) {
-    counts[serverTone(server)] += 1;
+    const tone = serverTone(server);
+    if (tone === "offline" && server.runtime_state === "unknown") unknown += 1;
+    else counts[tone] += 1;
     memory.allocatedBytes += mibToBytes(server.limits.memory_mib);
     const report = freshReport(server, now);
     if (report !== undefined && report !== null) {
@@ -87,7 +92,7 @@ export function summarize(servers: readonly Server[], now: number): ServerSummar
       disk.measured += 1;
     }
   }
-  return { total: servers.length, counts, memory, disk };
+  return { total: servers.length, counts, unknown, memory, disk };
 }
 
 /** What the list knows about a server's egg: the admin egg list's name and tags, if readable. */
@@ -149,4 +154,29 @@ export function formatUptime(since: string, now: number, locale: string): string
     return rest === 0 ? unit(hours, "hour") : `${unit(hours, "hour")} ${unit(rest, "minute")}`;
   }
   return unit(Math.floor(hours / 24), "day");
+}
+
+/**
+ * What is known after a crash whose policy decided to restart. The daemon
+ * records the decision before it tries the start, so the decision alone is
+ * only a plan ("scheduled"). "restarted" needs a process that runs and started
+ * after the crash; when a person's start or restart came between the crash and
+ * that start, it may be theirs, so the panel only says that it runs again. A
+ * command given after the process had started cannot have started it.
+ */
+export type RestartOutcome =
+  | { kind: "scheduled" }
+  | { kind: "restarted" | "running-again"; startedAt: string };
+
+export function restartOutcome(server: Server, crashAt: string): RestartOutcome {
+  const crashed = Date.parse(crashAt);
+  const startedAt = runningSince(server);
+  if (startedAt === undefined || !(Date.parse(startedAt) > crashed)) return { kind: "scheduled" };
+  const command = server.last_command;
+  const commanded = command !== null ? Date.parse(command.created_at) : Number.NaN;
+  const byHand =
+    (command?.action === "start" || command?.action === "restart") &&
+    commanded > crashed &&
+    commanded <= Date.parse(startedAt);
+  return { kind: byHand ? "running-again" : "restarted", startedAt };
 }

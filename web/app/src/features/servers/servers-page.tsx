@@ -19,7 +19,7 @@ export function ServersPage() {
   const { t } = useLingui();
   const user = useCurrentUser();
   // TASK-0455 (SPEC-0015 D37): without admin rights this is the landing page,
-  // so the since-last-visit line takes the description's place here.
+  // so the since-last-visit line takes the scope line's place here.
   const visit = useSinceLastVisit(useAdminLanding() === false);
   const now = useMinuteNow();
   // TASK-0587: the tab and the search are the route's search params.

@@ -13,6 +13,7 @@ import { useDirtyForms } from "@/features/admin-settings/settings-frame";
 import type { MailTestResult } from "@/features/admin-settings/settings-model";
 import { ApiError, api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 
@@ -35,6 +36,9 @@ export function TestMailSection({ configured }: { configured: boolean }) {
   const [test, setTest] = useState<TestState>({ state: "idle" });
   const sending = test.state === "sending";
   const unsaved = dirty.has("settings");
+  // Sending is a change for the panel (admin.settings.manage); there is
+  // nothing to read here without it.
+  const allowed = canPerform(user, "admin.settings.manage");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -74,6 +78,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
     test.state === "done" && !test.result.ok && test.result.error_type !== null
       ? problemCodeFromType(test.result.error_type)
       : undefined;
+  if (!allowed) return null;
   return (
     <SettingsSection
       id="settings-test-mail"
@@ -85,7 +90,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
         </Trans>
       }
     >
-      <div className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-[1.4375rem]">
         {unsaved && (
           <p className="flex items-start gap-2 text-sm" data-warning="unsaved-mail">
             <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -136,7 +141,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
             </Button>
           </div>
         </form>
-        <div role="status" className="text-sm">
+        <div role="status" className="text-sm empty:sr-only">
           {sending && (
             <p className="break-words text-muted-foreground" data-test-result="sending">
               <Trans>Sending the test mail… This can take up to 15 seconds.</Trans>

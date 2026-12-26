@@ -3,6 +3,7 @@
 // changes: the section nav marks it, and its save row turns into a sticky bar
 // at the bottom of the viewport. A sticky element only sticks inside its own
 // section, so the bar shown is always the one of the section in view.
+
 import { Trans } from "@lingui/react/macro";
 import { ShieldIcon } from "lucide-react";
 import {
@@ -16,6 +17,7 @@ import {
   useState,
 } from "react";
 import { SaveRow, SettingsAnchor } from "@/components/layout/settings-layout";
+import { useSaveRowInView } from "@/lib/action-focus";
 
 type Report = (key: string, dirty: boolean) => void;
 
@@ -52,8 +54,9 @@ export function useDirtySections(): { dirty: ReadonlySet<string>; report: Report
 }
 
 /**
- * One nav target of the page. `danger` draws the separated danger zone
- * (lifecycle: suspend, transfer, delete).
+ * One nav target of the page. `danger` marks the danger zone (lifecycle:
+ * suspend, transfer, delete). Only the panel that can lose data carries the
+ * red border; moving a server keeps everything, so its panel stays plain.
  */
 export function AdminServerSection({
   id,
@@ -81,11 +84,11 @@ export function AdminServerSection({
           <section
             aria-labelledby={headingId}
             data-danger-zone=""
-            className="flex min-w-0 flex-col gap-6 rounded-[10px] border border-destructive/40 p-4 sm:p-5"
+            className="flex min-w-0 flex-col gap-5"
           >
             {title !== undefined && (
               <div className="flex max-w-prose flex-col gap-1">
-                <h2 id={headingId} className="text-section break-words text-destructive">
+                <h2 id={headingId} className="text-section break-words">
                   {title}
                 </h2>
                 {description !== undefined && (
@@ -125,6 +128,7 @@ export function AdminServerSaveRow({
   className?: string;
   children: ReactNode;
 }) {
+  useSaveRowInView(dirty);
   return (
     <SaveRow
       dirty={dirty}

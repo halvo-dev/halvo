@@ -1,19 +1,29 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Link, useMatchRoute } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { PaletteTrigger } from "@/components/command-palette/palette-trigger";
 import { BrandMark } from "@/components/layout/brand-mark";
 import {
-  MobileNavDrawer,
+  NavDrawer,
   type NavEntry,
-  SidebarNav,
-  useNavSections,
+  navItemClass,
+  PageContext,
+  Sidebar,
+  SidebarToggle,
+  useCurrentElsewhere,
+  useMainNav,
 } from "@/components/layout/main-nav";
+import {
+  belongsTo,
+  browserStorage,
+  readSidebarHidden,
+  writeSidebarHidden,
+} from "@/components/layout/nav-model";
 import { PortalContainerContext } from "@/components/layout/portal-container";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { LanguageSaveNotice, UserMenu } from "@/components/layout/user-menu";
+import { AccountBlock, LanguageSaveNotice, UserMenu } from "@/components/layout/user-menu";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,12 +44,8 @@ import { NotificationCenter } from "@/features/notifications/notification-center
 import { UpdateBanner } from "@/features/updates/update-banner";
 import { cn } from "@/lib/utils";
 
-// Nachtrelief (TASK-0262): the current page is a raised plate with a hairline
-// and its icon in the alpenglow, as in the sidebar.
-const navLinkClass =
-  "flex min-h-10 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground data-[status=active]:shadow-[inset_0_0_0_1px_var(--border-strong)] [&[data-status=active]>svg]:text-primary";
 /** A top-bar entry stays on one line; what does not fit moves into "More". */
-const topLinkClass = `${navLinkClass} whitespace-nowrap`;
+const topLinkClass = `${navItemClass} gap-2 px-3 py-2 whitespace-nowrap`;
 const menuLinkClass =
   "flex min-h-10 cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[status=active]:font-semibold";
 /** `gap-1` between top-bar entries, in CSS px. */
@@ -57,8 +63,14 @@ function EntryContent({ entry }: { entry: NavEntry }) {
 }
 
 function NavItem({ entry, className }: { entry: NavEntry; className: string }) {
+  const elsewhere = useCurrentElsewhere(entry.to);
   return (
-    <Link to={entry.to} activeOptions={{ exact: entry.exact === true }} className={className}>
+    <Link
+      to={entry.to}
+      activeOptions={{ exact: entry.exact === true, includeSearch: false }}
+      className={className}
+      {...elsewhere}
+    >
       <EntryContent entry={entry} />
     </Link>
   );
@@ -96,7 +108,6 @@ export function visibleEntryCount(
  */
 function TopNav({ entries }: { entries: NavEntry[] }) {
   const { t } = useLingui();
-  const matchRoute = useMatchRoute();
   const barRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLUListElement>(null);
   const moreMeasureRef = useRef<HTMLSpanElement>(null);
@@ -132,9 +143,9 @@ function TopNav({ entries }: { entries: NavEntry[] }) {
 
   const shown = entries.slice(0, visible);
   const overflow = entries.slice(visible);
-  const overflowActive = overflow.some(
-    (entry) => matchRoute({ to: entry.to, fuzzy: entry.exact !== true }) !== false,
-  );
+  const overflowActive = useRouterState({
+    select: (state) => overflow.some((entry) => belongsTo(state.location.pathname, entry)),
+  });
   const moreContent = (badges: NavEntry[]) => (
     <>
       <Trans>More</Trans>
@@ -150,7 +161,10 @@ function TopNav({ entries }: { entries: NavEntry[] }) {
 
   return (
     // Below `md` the drawer from the header's menu button takes over (TASK-0253).
-    <nav aria-label={t`Main`} className="hidden border-b border-sidebar-border p-2 md:block">
+    <nav
+      aria-label={t`Main`}
+      className="hidden border-b border-sidebar-border px-[calc(3%-0.75rem)] py-1.5 md:block"
+    >
       <div ref={barRef} className="relative flex min-w-0 items-center gap-1">
         <ul className="flex min-w-0 items-center gap-1">
           {shown.map((entry) => (
@@ -174,7 +188,12 @@ function TopNav({ entries }: { entries: NavEntry[] }) {
                   closeOnClick
                   label={entry.label}
                   className={menuLinkClass}
-                  render={<Link to={entry.to} activeOptions={{ exact: entry.exact === true }} />}
+                  render={
+                    <Link
+                      to={entry.to}
+                      activeOptions={{ exact: entry.exact === true, includeSearch: false }}
+                    />
+                  }
                 >
                   <EntryContent entry={entry} />
                 </MenuPrimitive.LinkItem>
@@ -237,11 +256,12 @@ function useStickyTop(
 }
 
 /**
- * The signed-in frame (TASK-0253): the header (and, in the top-bar layout,
- * the bar) sticks to the top; the sidebar sticks below it and scrolls on its
- * own; only the page content moves with the document scroll. The document
- * keeps scrolling (not an inner container), so find-in-page, scroll
- * restoration, anchor jumps and the mobile browser bars behave as usual.
+ * The signed-in frame (Alpenglow B2): the sidebar has the full height, the
+ * header belongs to the main column. In the top layout the header spans the
+ * page, carries the brand and the account menu, and the bar sits below it.
+ * Only the page content moves with the document scroll. The document keeps
+ * scrolling (not an inner container), so find-in-page, scroll restoration,
+ * anchor jumps and the mobile browser bars behave as usual.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const signOut = useSignOut();
@@ -249,82 +269,105 @@ export function AppShell({ children }: { children: ReactNode }) {
   const shellRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const layout = useNavigationLayout();
+  const inSidebar = layout === "sidebar";
+  const [sidebarHidden, setSidebarHidden] = useState(() => readSidebarHidden(browserStorage()));
   useAccountChangeSync();
   useAccountRegion();
   useStickyTop(shellRef, topRef);
-  const sections = useNavSections();
+  const { sections, places } = useMainNav();
   const entries = sections.flatMap((section) => section.entries);
+  const leave = () => void signOut.signOut();
   return (
     <PortalContainerContext value={portalContainer}>
-      <div
-        ref={shellRef}
-        className="flex min-h-svh flex-col [--shell-top:3.5rem]"
-        data-navigation={layout}
-      >
+      <div ref={shellRef} className="flex min-h-svh [--shell-top:4.25rem]" data-navigation={layout}>
         <a
           href="#main"
           className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-3"
         >
           <Trans>Skip to main content</Trans>
         </a>
-        {/* A translucent bar over the dusk (mockup C); the blur keeps text that
-            scrolls beneath it from competing with the header. */}
-        <div
-          ref={topRef}
-          className="sticky top-0 z-40 bg-background/92 backdrop-blur-[10px]"
-          data-shell="top"
-        >
-          <header className="flex h-14 items-center justify-between gap-2 border-b pr-4 pl-3.5">
-            <div className="flex min-w-0 items-center gap-1">
-              <MobileNavDrawer sections={sections} />
-              <BrandMark />
+        {inSidebar && !sidebarHidden && (
+          <Sidebar sections={sections} account={<AccountBlock onSignOut={leave} />} />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div ref={topRef} className="sticky top-0 z-40 bg-sidebar" data-shell="top">
+            <header className="flex min-h-15 items-center gap-2 border-b border-sidebar-border px-[3%] sm:gap-3.5 min-[67.5625rem]:min-h-17">
+              <NavDrawer
+                sections={sections}
+                layout={inSidebar ? "sidebar" : "top"}
+                {...(inSidebar && {
+                  account: (close: () => void) => (
+                    // A failed sign-out or language save is reported in the page
+                    // behind the drawer, so both close it.
+                    <AccountBlock
+                      onLanguageSwitch={close}
+                      onSignOut={() => {
+                        close();
+                        leave();
+                      }}
+                    />
+                  ),
+                })}
+              />
+              {inSidebar ? (
+                <SidebarToggle
+                  hidden={sidebarHidden}
+                  onHiddenChange={(hidden) => {
+                    writeSidebarHidden(browserStorage(), hidden);
+                    setSidebarHidden(hidden);
+                  }}
+                />
+              ) : (
+                <div className="max-md:hidden">
+                  <BrandMark />
+                </div>
+              )}
+              {/* The top layout has one button more: no room for the text on a phone. */}
+              <PageContext places={places} className={inSidebar ? undefined : "max-sm:hidden"} />
+              <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5">
+                {/* TASK-0443: the Wegweiser palette (Ctrl/⌘ K). */}
+                <PaletteTrigger pages={entries} />
+                <NotificationCenter />
+                <ThemeToggle />
+                {!inSidebar && <UserMenu onSignOut={leave} />}
+              </div>
+              {/* Menus are portaled here, inside the banner landmark. Out of the
+                  flow, not `contents`: an open menu would become a flex item and
+                  its gap would push the controls to the left. */}
+              <div ref={portalContainer} className="absolute" />
+            </header>
+            {!inSidebar && <TopNav entries={entries} />}
+          </div>
+          <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+            <div className="mx-auto w-[94%] max-w-[100rem] pt-4.5 pb-15 md:pt-6.5">
+              {signOut.failed && (
+                <Alert variant="destructive" className="mb-6">
+                  <CircleAlertIcon aria-hidden="true" />
+                  <AlertTitle>
+                    <Trans>Sign-out failed</Trans>
+                  </AlertTitle>
+                  <AlertDescription className="flex flex-col items-start gap-3">
+                    <p>
+                      <Trans>You are still signed in. Check your connection and try again.</Trans>
+                    </p>
+                    <Button
+                      variant="outline"
+                      aria-busy={signOut.pending}
+                      disabled={signOut.pending}
+                      onClick={leave}
+                    >
+                      <Trans>Try signing out again</Trans>
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+              <LanguageSaveNotice />
+              <BannerList />
+              <UpdateBanner />
+              <UploadGuard />
+              <LazyUploadTray />
+              {children}
             </div>
-            <div className="flex items-center gap-1">
-              {/* TASK-0443: the Wegweiser palette (Ctrl/⌘ K). */}
-              <PaletteTrigger pages={entries} />
-              <NotificationCenter />
-              <ThemeToggle />
-              <UserMenu onSignOut={() => void signOut.signOut()} />
-              {/* Menus are portaled here, inside the banner landmark; `contents` keeps it out of the layout. */}
-              <div ref={portalContainer} className="contents" />
-            </div>
-          </header>
-          {layout === "top" && <TopNav entries={entries} />}
-        </div>
-        <div className="flex flex-1">
-          {layout === "sidebar" && <SidebarNav sections={sections} />}
-          <main
-            id="main"
-            tabIndex={-1}
-            className="min-w-0 flex-1 px-4 pt-5 pb-12 outline-none md:px-8 md:pt-7 md:pb-14"
-          >
-            {signOut.failed && (
-              <Alert variant="destructive" className="mb-6">
-                <CircleAlertIcon aria-hidden="true" />
-                <AlertTitle>
-                  <Trans>Sign-out failed</Trans>
-                </AlertTitle>
-                <AlertDescription className="flex flex-col items-start gap-3">
-                  <p>
-                    <Trans>You are still signed in. Check your connection and try again.</Trans>
-                  </p>
-                  <Button
-                    variant="outline"
-                    aria-busy={signOut.pending}
-                    disabled={signOut.pending}
-                    onClick={() => void signOut.signOut()}
-                  >
-                    <Trans>Try signing out again</Trans>
-                  </Button>
-                </AlertDescription>
-              </Alert>
-            )}
-            <LanguageSaveNotice />
-            <BannerList />
-            <UpdateBanner />
-            <UploadGuard />
-            <LazyUploadTray />
-            {children}
           </main>
         </div>
       </div>

@@ -21,6 +21,7 @@ import {
   useHighContrast,
   useThemePreference,
 } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 function isThemePreference(value: unknown): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
@@ -42,12 +43,18 @@ export function ThemeToggle() {
       <div className="flex">
         <DropdownMenu>
           <DropdownMenuTrigger
-            className={buttonVariants({ variant: "ghost", size: "icon-lg" })}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon-lg" }),
+              "text-muted-foreground",
+            )}
             aria-label={t`Theme`}
           >
-            <Icon aria-hidden="true" />
+            <Icon aria-hidden="true" className="size-4.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-1rem)]">
+          <DropdownMenuContent
+            align="end"
+            className="w-72 max-[24.5rem]:w-[calc(100vw-1.25rem)] max-w-[calc(100vw-1rem)]"
+          >
             <DropdownMenuGroup>
               <DropdownMenuLabel>{t`Theme`}</DropdownMenuLabel>
               <DropdownMenuRadioGroup

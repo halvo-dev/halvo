@@ -1,5 +1,6 @@
 // The egg editor (AC-35): every field of an EggDefinition, startup commands as
 // ordered argv lists (D34, no shell line), field errors from 422 pointers.
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -35,6 +36,7 @@ import {
   TextField,
 } from "@/features/eggs/form-fields";
 import { ListField } from "@/features/eggs/list-field";
+import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError, type EggDefinition } from "@/lib/api";
 import { problemMessage } from "@/lib/problem-messages";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
@@ -44,6 +46,8 @@ export type SubmitOutcome =
   | { ok: true }
   | { ok: false; fieldErrors?: ReadonlyMap<string, string>; formError?: ReactNode };
 
+/** EggVariable.env_name of the contract. */
+const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const ARGV0 = /^\/startup\/\d+\/argv\/0$/;
 // Examples for the startup hint; kept out of the message text (ICU braces).
 const memoryPlaceholder = "{{server.memory_mib}}";
@@ -152,6 +156,7 @@ export function EggEditor({
   onSubmit,
   initialErrors,
   secondaryAction,
+  quietUntilChanged,
   status,
   tab: linkedTab,
   onTab,
@@ -163,6 +168,8 @@ export function EggEditor({
   /** Errors to show from the start, e.g. import issues with a target pointer. */
   initialErrors?: ReadonlyMap<string, string>;
   secondaryAction?: ReactNode;
+  /** The submit button turns into the primary action with the first unsaved change. */
+  quietUntilChanged?: boolean;
   /** A short status in the save bar, e.g. "Saved as version 3." */
   status?: ReactNode;
   /**
@@ -229,8 +236,21 @@ export function EggEditor({
     if (pending) return;
     setFormError(undefined);
     const result = fromDraft(draft);
+    // What the panel would refuse anyway, said in words before it is sent.
+    const next = new Map<string, string>();
+    if (draft.name.trim() === "") next.set("/name", t`Enter a name.`);
+    for (const [index, { value: variable }] of draft.variables.entries()) {
+      if (!ENV_NAME.test(variable.env_name)) {
+        next.set(
+          `/variables/${index}/env_name`,
+          t`Enter a name of uppercase letters, digits and underscores that does not start with a digit.`,
+        );
+      }
+      if (variable.name.trim() === "") {
+        next.set(`/variables/${index}/name`, t`Enter a display name.`);
+      }
+    }
     if (result.problems !== undefined) {
-      const next = new Map<string, string>();
       for (const [pointer, problem] of result.problems) {
         next.set(
           pointer,
@@ -239,6 +259,8 @@ export function EggEditor({
             : t`Enter a whole number without decimals.`,
         );
       }
+    }
+    if (result.problems !== undefined || next.size > 0) {
       showErrors(next);
       setFocusSummary((count) => count + 1);
       return;
@@ -282,14 +304,19 @@ export function EggEditor({
   });
   const dirty = changed.size > 0;
   // Leaving with unsaved changes asks first, like every other form (rule 11).
+  useSaveRowInView(dirty);
   useUnsavedChangesGuard(dirty && !pending, { keepOnSamePage: true });
 
   return (
     <FieldErrorsContext value={{ formId, errors }}>
       <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex flex-col">
-        <div ref={summaryRef} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        <div
+          ref={summaryRef}
+          tabIndex={-1}
+          className="flex flex-col gap-3 outline-none not-empty:mb-5"
+        >
           {formError !== undefined && (
-            <Alert variant="destructive" className="mb-4">
+            <Alert variant="destructive">
               <CircleAlertIcon aria-hidden="true" />
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
@@ -316,7 +343,13 @@ export function EggEditor({
         {/* One save bar for every tab. With unsaved changes it sticks to the
             bottom of the viewport and says so (like the admin server page). */}
         <SaveRow dirty={dirty} status={status} className="mt-6">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button
+            type="submit"
+            // An existing egg: saving leads only while there is something to save.
+            variant={quietUntilChanged && !dirty && !pending ? "outline" : "default"}
+            aria-busy={pending}
+            aria-disabled={pending}
+          >
             {pending ? pendingLabel : submitLabel}
           </Button>
           {secondaryAction}
@@ -332,15 +365,15 @@ function EditorTab({ id, draft, change }: { id: EggEditorTab; draft: EggDraft; c
     case "general":
       return <GeneralSection draft={draft} change={change} />;
     case "startup":
-      // Images and startup commands on the left, stop and start detection on
-      // the right from 1280 px (density rule 3).
+      // Images beside stop and start detection from 1280 px (density rule 3); the
+      // startup commands take the whole row, their arguments are long.
       return (
-        <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-6">
-            <ImagesSection draft={draft} change={change} />
+        <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
+          <ImagesSection draft={draft} change={change} />
+          <StopSection draft={draft} change={change} />
+          <div className="min-w-0 xl:col-span-full">
             <StartupSection draft={draft} change={change} />
           </div>
-          <StopSection draft={draft} change={change} />
         </div>
       );
     case "variables":
@@ -349,7 +382,7 @@ function EditorTab({ id, draft, change }: { id: EggEditorTab; draft: EggDraft; c
       return <InstallSection draft={draft} change={change} />;
     case "files":
       return (
-        <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-5">
           <ConfigFilesSection draft={draft} change={change} />
           <Section title={t`Protected files`}>
             <ListField
@@ -391,10 +424,25 @@ function ErrorSummary({
 }) {
   const { t } = useLingui();
   const count = errors.size;
+  // The common fields by their label; a deeper one keeps the panel's pointer.
+  function fieldName(pointer: string): string | undefined {
+    if (pointer === "/name") return t`Name`;
+    if (pointer === "/author") return t`Author`;
+    if (pointer === "/description") return t`Description`;
+    const variable = /^\/variables\/(\d+)\/(env_name|name|default)$/.exec(pointer);
+    if (variable === null) return undefined;
+    const n = Number(variable[1]) + 1;
+    if (variable[2] === "env_name") return t`Variable ${n}: environment name`;
+    return variable[2] === "name"
+      ? t`Variable ${n}: display name`
+      : t`Variable ${n}: default value`;
+  }
   return (
     <Alert variant="destructive">
       <CircleAlertIcon aria-hidden="true" />
-      <AlertTitle>{t`${count} fields need attention`}</AlertTitle>
+      <AlertTitle>
+        {t`${plural(count, { one: "# field needs attention", other: "# fields need attention" })}`}
+      </AlertTitle>
       <AlertDescription>
         <ul className="flex flex-col gap-1">
           {[...errors].map(([pointer, message]) => (
@@ -407,7 +455,9 @@ function ErrorSummary({
                 }}
                 className="underline underline-offset-3"
               >
-                <code className="text-xs break-all">{pointer === "" ? "/" : pointer}</code>
+                {fieldName(pointer) ?? (
+                  <code className="text-xs break-all">{pointer === "" ? "/" : pointer}</code>
+                )}
               </a>{" "}
               {message}
             </li>
@@ -426,7 +476,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     <Card role="region" aria-labelledby={id}>
       <CardHeader>
         <CardTitle>
-          <h2 id={id} className="text-lg font-semibold">
+          <h2 id={id} className="text-section break-words">
             {title}
           </h2>
         </CardTitle>
@@ -479,6 +529,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
         <div className="flex min-w-0 flex-col gap-5">
           <ListField
             legend={t`Tags`}
+            description={<Trans>Lowercase letters, digits and hyphens.</Trans>}
             pointer="/tags"
             items={draft.tags}
             onChange={(items) => change("tags", items)}
@@ -493,15 +544,14 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
                 value={item.value}
                 onChange={update}
                 maxLength={32}
-                hint={<Trans>Lowercase letters, digits and hyphens.</Trans>}
               />
             )}
           />
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium">
+            <legend className="mb-2 text-sm leading-none font-medium">
               <Trans>Features</Trans>
             </legend>
-            <p className="-mt-1 text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               <Trans>Stored with the egg; nothing acts on them yet.</Trans>
             </p>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -542,6 +592,8 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
         onChange={(items) => change("images", items)}
         create={() => ({ label: "", ref: "" })}
         itemName={(n) => t`image ${n}`}
+        itemTitle={(item) => item.value.label}
+        hideLegend
         addLabel={t`Add image`}
         min={1}
         max={16}
@@ -580,7 +632,7 @@ function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) 
         value={draft.default_port}
         onChange={(value) => change("default_port", value)}
         hint={<Trans>The port the game binds inside the container, 1024 to 65535.</Trans>}
-        className="max-w-xs"
+        className="sm:max-w-xs"
       />
       <ListField<DraftStartup>
         legend={t`Startup commands`}
@@ -597,6 +649,7 @@ function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) 
         onChange={(items) => change("startup", items)}
         create={() => emptyStartup()}
         itemName={(n) => t`startup command ${n}`}
+        itemTitle={(item) => item.value.label}
         addLabel={t`Add startup command`}
         min={1}
         max={16}
@@ -653,7 +706,7 @@ function StopSection({ draft, change }: { draft: EggDraft; change: Change }) {
   return (
     <Section title={t`Stop and start detection`}>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium">
+        <legend className="mb-2 text-sm leading-none font-medium">
           <Trans>How the server is stopped</Trans>
         </legend>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -752,6 +805,7 @@ function StopSection({ draft, change }: { draft: EggDraft; change: Change }) {
           label={t`Remove colour codes before matching`}
           checked={draft.strip_ansi}
           onChange={(value) => change("strip_ansi", value)}
+          className="sm:pt-8"
         />
         <NumberField
           pointer="/startup_timeout_seconds"
@@ -777,6 +831,7 @@ function ConfigFilesSection({ draft, change }: { draft: EggDraft; change: Change
         onChange={(items) => change("config_files", items)}
         create={emptyConfigFile}
         itemName={(n) => t`config file ${n}`}
+        itemTitle={(item) => item.value.path}
         addLabel={t`Add config file`}
         max={32}
         renderItem={(item, index, update) => {
@@ -821,6 +876,8 @@ function ConfigFilesSection({ draft, change }: { draft: EggDraft; change: Change
                 onChange={(edits) => update({ ...file, edits })}
                 create={emptyEdit}
                 itemName={(n) => t`edit ${n}`}
+                itemTitle={(item) => item.value.key}
+                framed
                 addLabel={t`Add edit`}
                 min={1}
                 max={128}
@@ -964,6 +1021,8 @@ function VariablesSection({ draft, change }: { draft: EggDraft; change: Change }
         onChange={(items) => change("variables", items)}
         create={emptyVariable}
         itemName={(n) => t`variable ${n}`}
+        itemTitle={(item) => item.value.env_name}
+        hideLegend
         addLabel={t`Add variable`}
         max={64}
         renderItem={(item, index, update) => (
@@ -988,123 +1047,119 @@ function VariableEditor({
   const setRules = (next: DraftRules) => onChange({ ...variable, rules: next });
   const r = `${base}/rules`;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          pointer={`${base}/env_name`}
-          label={t`Environment name`}
-          value={variable.env_name}
-          onChange={(env_name) => onChange({ ...variable, env_name })}
-          mono
-          maxLength={64}
-          hint={
-            <Trans>Uppercase letters, digits and underscores, for example SERVER_JARFILE.</Trans>
-          }
-        />
-        <TextField
-          pointer={`${base}/name`}
-          label={t`Display name`}
-          value={variable.name}
-          onChange={(name) => onChange({ ...variable, name })}
-          maxLength={64}
-        />
-      </div>
+    // One grid for the whole variable: two columns, four from 1280 px, where the
+    // description stands beside the type and its limits.
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <TextField
+        pointer={`${base}/env_name`}
+        label={t`Environment name`}
+        value={variable.env_name}
+        onChange={(env_name) => onChange({ ...variable, env_name })}
+        mono
+        maxLength={64}
+        hint={<Trans>Uppercase letters, digits and underscores.</Trans>}
+        placeholder="SERVER_JARFILE"
+      />
+      <TextField
+        pointer={`${base}/name`}
+        label={t`Display name`}
+        value={variable.name}
+        onChange={(name) => onChange({ ...variable, name })}
+        maxLength={64}
+      />
+      <TextField
+        pointer={`${base}/default`}
+        label={t`Default value`}
+        value={variable.default}
+        onChange={(value) => onChange({ ...variable, default: value })}
+        mono
+      />
+      <SelectField
+        pointer={`${base}/user_access`}
+        label={t`Server owner access`}
+        value={variable.user_access}
+        onChange={(user_access) => onChange({ ...variable, user_access })}
+        options={[
+          { value: "write", label: t`Can change` },
+          { value: "read", label: t`Can see` },
+          { value: "hidden", label: t`Hidden (admins only)` },
+        ]}
+        hint={
+          variable.user_access === "hidden" ? (
+            <Trans>Hidden from owners, but visible to code running in the server.</Trans>
+          ) : undefined
+        }
+      />
       <TextAreaField
         pointer={`${base}/description`}
         label={t`Description`}
         value={variable.description}
         onChange={(description) => onChange({ ...variable, description })}
         rows={2}
+        className="sm:col-span-2 xl:row-span-2"
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
-          pointer={`${base}/default`}
-          label={t`Default value`}
-          value={variable.default}
-          onChange={(value) => onChange({ ...variable, default: value })}
-          mono
-        />
-        <SelectField
-          pointer={`${base}/user_access`}
-          label={t`Server owner access`}
-          value={variable.user_access}
-          onChange={(user_access) => onChange({ ...variable, user_access })}
-          options={[
-            { value: "write", label: t`Can change` },
-            { value: "read", label: t`Can see` },
-            { value: "hidden", label: t`Hidden (admins only)` },
-          ]}
-          hint={
-            variable.user_access === "hidden" ? (
-              <Trans>Hidden from owners, but visible to code running in the server.</Trans>
-            ) : undefined
-          }
-        />
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          pointer={`${r}/type`}
-          label={t`Value type`}
-          value={rules.type}
-          onChange={(type) => setRules({ ...emptyRules(type), required: rules.required })}
-          options={[
-            { value: "string", label: t`Text` },
-            { value: "integer", label: t`Whole number` },
-            { value: "boolean", label: t`Switch (two values)` },
-            { value: "enum", label: t`Choice from a list` },
-          ]}
-          hint={<Trans>Changing the type resets its rules.</Trans>}
-        />
-        <CheckboxField
-          pointer={`${r}/required`}
-          label={t`A value is required`}
-          checked={rules.required}
-          onChange={(required) => setRules({ ...rules, required })}
-          className="sm:pt-8"
-        />
-      </div>
+      <SelectField
+        pointer={`${r}/type`}
+        label={t`Value type`}
+        value={rules.type}
+        onChange={(type) => setRules({ ...emptyRules(type), required: rules.required })}
+        options={[
+          { value: "string", label: t`Text` },
+          { value: "integer", label: t`Whole number` },
+          { value: "boolean", label: t`Switch (two values)` },
+          { value: "enum", label: t`Choice from a list` },
+        ]}
+        hint={<Trans>Changing the type resets its rules.</Trans>}
+      />
+      <CheckboxField
+        pointer={`${r}/required`}
+        label={t`A value is required`}
+        checked={rules.required}
+        onChange={(required) => setRules({ ...rules, required })}
+        className="sm:pt-8"
+      />
       {rules.type === "string" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <NumberField
-              pointer={`${r}/min_length`}
-              label={t`Minimum length`}
-              value={rules.min_length}
-              onChange={(min_length) => setRules({ ...rules, min_length })}
-              hint={<Trans>Empty for no limit.</Trans>}
-            />
-            <NumberField
-              pointer={`${r}/max_length`}
-              label={t`Maximum length`}
-              value={rules.max_length}
-              onChange={(max_length) => setRules({ ...rules, max_length })}
-              hint={<Trans>Empty for no limit.</Trans>}
+          <NumberField
+            pointer={`${r}/min_length`}
+            label={t`Minimum length`}
+            value={rules.min_length}
+            onChange={(min_length) => setRules({ ...rules, min_length })}
+            hint={<Trans>Empty for no limit.</Trans>}
+          />
+          <NumberField
+            pointer={`${r}/max_length`}
+            label={t`Maximum length`}
+            value={rules.max_length}
+            onChange={(max_length) => setRules({ ...rules, max_length })}
+            hint={<Trans>Empty for no limit.</Trans>}
+          />
+          <div className="col-span-full min-w-0">
+            <ListField
+              legend={t`Patterns`}
+              description={<Trans>RE2 regular expressions, matched anywhere in the value.</Trans>}
+              pointer={`${r}/patterns`}
+              items={rules.patterns}
+              onChange={(patterns) => setRules({ ...rules, patterns })}
+              create={() => ""}
+              itemName={(n) => t`pattern ${n}`}
+              addLabel={t`Add pattern`}
+              max={4}
+              renderItem={(item, index, update) => (
+                <TextField
+                  pointer={`${r}/patterns/${index}`}
+                  label={t`Pattern ${index + 1}`}
+                  value={item.value}
+                  onChange={update}
+                  mono
+                />
+              )}
             />
           </div>
-          <ListField
-            legend={t`Patterns`}
-            description={<Trans>RE2 regular expressions, matched anywhere in the value.</Trans>}
-            pointer={`${r}/patterns`}
-            items={rules.patterns}
-            onChange={(patterns) => setRules({ ...rules, patterns })}
-            create={() => ""}
-            itemName={(n) => t`pattern ${n}`}
-            addLabel={t`Add pattern`}
-            max={4}
-            renderItem={(item, index, update) => (
-              <TextField
-                pointer={`${r}/patterns/${index}`}
-                label={t`Pattern ${index + 1}`}
-                value={item.value}
-                onChange={update}
-                mono
-              />
-            )}
-          />
         </>
       )}
       {rules.type === "integer" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <>
           <NumberField
             pointer={`${r}/minimum`}
             label={t`Minimum`}
@@ -1119,10 +1174,10 @@ function VariableEditor({
             onChange={(maximum) => setRules({ ...rules, maximum })}
             hint={<Trans>Empty for no limit.</Trans>}
           />
-        </div>
+        </>
       )}
       {rules.type === "boolean" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <>
           <TextField
             pointer={`${r}/true_value`}
             label={t`Value when on`}
@@ -1141,28 +1196,30 @@ function VariableEditor({
             maxLength={16}
             hint={<Trans>For example 0 or false.</Trans>}
           />
-        </div>
+        </>
       )}
       {rules.type === "enum" && (
-        <ListField
-          legend={t`Allowed values`}
-          pointer={`${r}/values`}
-          items={rules.values}
-          onChange={(values) => setRules({ ...rules, values })}
-          create={() => ""}
-          itemName={(n) => t`allowed value ${n}`}
-          addLabel={t`Add allowed value`}
-          max={64}
-          renderItem={(item, index, update) => (
-            <TextField
-              pointer={`${r}/values/${index}`}
-              label={t`Value ${index + 1}`}
-              value={item.value}
-              onChange={update}
-              mono
-            />
-          )}
-        />
+        <div className="min-w-0 sm:col-span-2">
+          <ListField
+            legend={t`Allowed values`}
+            pointer={`${r}/values`}
+            items={rules.values}
+            onChange={(values) => setRules({ ...rules, values })}
+            create={() => ""}
+            itemName={(n) => t`allowed value ${n}`}
+            addLabel={t`Add allowed value`}
+            max={64}
+            renderItem={(item, index, update) => (
+              <TextField
+                pointer={`${r}/values/${index}`}
+                label={t`Value ${index + 1}`}
+                value={item.value}
+                onChange={update}
+                mono
+              />
+            )}
+          />
+        </div>
       )}
     </div>
   );

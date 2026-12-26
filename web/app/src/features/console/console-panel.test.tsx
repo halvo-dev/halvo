@@ -1,12 +1,18 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { TerminalView } from "@/features/console/terminal-view";
 import { consoleSessionFrames, makeConsoleToken, makeServer, NODE_ORIGIN } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { FakeTerminal } from "@/test/fake-terminal";
 import { FakeWebSocket } from "@/test/fake-websocket";
 import { server } from "@/test/msw";
+
+vi.mock(import("@/features/console/terminal-view"), async (load) => {
+  const original = await load();
+  return { ...original, TerminalView: vi.fn(original.TerminalView) };
+});
 
 const SERVER_ID = "srv_01jd0000000000000000000001";
 
@@ -45,6 +51,41 @@ function terminal(): FakeTerminal {
 }
 
 describe("ConsolePanel (AC-46, AC-47)", () => {
+  it("updates 1.8 of 2 GiB and the CPU profile without rendering the terminal", async () => {
+    const { ws } = await openConsole();
+    const before = vi.mocked(TerminalView).mock.calls.length;
+    expect(before).toBeGreaterThan(0);
+    const at = Date.now();
+    const gibibyte = 1024 ** 3;
+    act(() => {
+      for (const [offset, cpu] of [
+        [0, 40],
+        [10_000, 55],
+      ] as const) {
+        ws.receive({
+          type: "stats",
+          sampled_at: new Date(at + offset).toISOString(),
+          cpu_usage_permille: cpu,
+          memory_current_bytes: Math.round(1.8 * gibibyte),
+          memory_max_bytes: 2 * gibibyte,
+          disk_used_bytes: 50_000_000,
+          disk_state: "ok",
+          network_rx_bytes: offset,
+          network_tx_bytes: offset * 2,
+        });
+      }
+    });
+    expect(screen.getByRole("meter", { name: "Memory" })).toHaveAttribute(
+      "aria-valuetext",
+      "1.8 GiB / 2 GiB, near the limit",
+    );
+    expect(document.querySelector("[data-cpu-profile]")).toHaveAttribute(
+      "data-cpu-profile",
+      "ridge",
+    );
+    expect(vi.mocked(TerminalView).mock.calls).toHaveLength(before);
+  });
+
   // AC: SPEC-0001 AC-47
   it("reaches the command input by Tab, sends with Enter and retains keyboard focus", async () => {
     const { ws, user } = await openConsole();
@@ -63,6 +104,137 @@ describe("ConsolePanel (AC-46, AC-47)", () => {
     expect(input).toHaveValue("hello");
     await user.tab();
     expect(input).not.toHaveFocus();
+  });
+
+  // Alpenglow, rule 5: the view controls never take the place in the command field.
+  it("keeps the command field focused after filter, follow and reconnect", async () => {
+    const { ws, user } = await openConsole();
+    const input = screen.getByRole("textbox", { name: "Console command" });
+    await user.click(input);
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(screen.getByRole("button", { name: "Errors" })).toHaveAttribute("aria-pressed", "true");
+    expect(input).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Follow" }));
+    expect(screen.getByRole("button", { name: "Follow" })).toHaveAttribute("aria-pressed", "false");
+    expect(input).toHaveFocus();
+
+    act(() => ws.serverClose(1006));
+    await waitFor(() => expect(input).toBeDisabled());
+    // A browser drops the focus of a field that becomes disabled; jsdom does not.
+    act(() => input.blur());
+    expect(document.body).toHaveFocus();
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    const next = FakeWebSocket.latest();
+    act(() => {
+      next.open();
+      next.receive({
+        type: "auth_ok",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        perms: ["console.command"],
+      });
+      next.receive({ type: "status", state: "running" });
+    });
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveFocus();
+  });
+
+  it("says once that the filter hides every line, until a matching line arrives", async () => {
+    const { ws, user } = await openConsole();
+    const note = () => document.querySelector("[data-console-empty-filter]");
+    const input = screen.getByRole("textbox", { name: "Console command" });
+    // The live region is there before the text, so the text is announced.
+    expect(note()).toHaveAttribute("aria-live", "polite");
+    expect(note()).toBeEmptyDOMElement();
+    act(() => ws.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    expect(note()).toBeEmptyDOMElement();
+
+    await user.click(input);
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(note()).toHaveTextContent("No errors in the loaded output.");
+    expect(input).toHaveFocus();
+    const region = note();
+    const text = region?.firstChild;
+    // More hidden lines leave the text alone: it is not announced again.
+    act(() => ws.receive({ type: "output", lines: ["[12:00:01 WARN]: Can't keep up!"] }));
+    expect(note()).toBe(region);
+    expect(note()?.firstChild).toBe(text);
+
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    expect(note()).toBeEmptyDOMElement();
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(note()).toHaveTextContent("No errors in the loaded output.");
+    act(() => ws.receive({ type: "output", lines: ["[12:00:02 ERROR]: Broken"] }));
+    expect(note()).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: "Show all lines" })).toBeNull();
+    expect(terminal().text).toContain("Broken");
+    expect(input).toHaveFocus();
+  });
+
+  it("leads back to all lines from the empty filter result and keeps the focus in the console", async () => {
+    const { ws, user } = await openConsole();
+    act(() => ws.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    expect(terminal().text).not.toContain("Done");
+    const back = screen.getByRole("button", { name: "Show all lines" });
+    act(() => back.focus());
+    await user.keyboard("{Enter}");
+    expect(terminal().text).toContain("Done");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Show all lines" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Console output" })).toHaveFocus();
+
+    // The same when a matching line takes the button away.
+    await user.click(screen.getByRole("button", { name: "Warnings" }));
+    act(() => screen.getByRole("button", { name: "Show all lines" }).focus());
+    act(() => ws.receive({ type: "output", lines: ["[12:00:01 WARN]: Can't keep up!"] }));
+    expect(screen.getByRole("region", { name: "Console output" })).toHaveFocus();
+  });
+
+  it("shows no empty text without output and does not repeat it after a reconnect", async () => {
+    const { ws, user } = await openConsole();
+    const note = () => document.querySelector("[data-console-empty-filter]");
+    await user.click(screen.getByRole("button", { name: "Errors" }));
+    expect(note()).toBeEmptyDOMElement();
+    act(() => ws.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    const text = note()?.firstChild;
+    expect(note()).toHaveTextContent("No errors in the loaded output.");
+    act(() => ws.serverClose(1006));
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    const next = FakeWebSocket.latest();
+    act(() => {
+      next.open();
+      next.receive({
+        type: "auth_ok",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        perms: ["console.command"],
+      });
+    });
+    expect(note()?.firstChild).toBe(text);
+    act(() => next.receive({ type: "output", lines: ["[12:00:00 INFO]: Done"] }));
+    expect(note()?.firstChild).toBe(text);
+  });
+
+  it("does not pull the focus back when the person went elsewhere meanwhile", async () => {
+    const { ws, user } = await openConsole();
+    const input = screen.getByRole("textbox", { name: "Console command" });
+    await user.click(input);
+    act(() => ws.serverClose(1006));
+    await waitFor(() => expect(input).toBeDisabled());
+    const back = screen.getByRole("link", { name: "Back to servers" });
+    act(() => back.focus());
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    const next = FakeWebSocket.latest();
+    act(() => {
+      next.open();
+      next.receive({
+        type: "auth_ok",
+        expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+        perms: ["console.command"],
+      });
+      next.receive({ type: "status", state: "running" });
+    });
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(back).toHaveFocus();
   });
 
   // AC: SPEC-0001 AC-47 (TASK-0480): the output region is a tab stop right
@@ -123,11 +295,31 @@ describe("ConsolePanel (AC-46, AC-47)", () => {
       for (const frame of consoleSessionFrames.slice(1)) ws.receive(frame);
     });
 
-    expect(await screen.findByText("Connected. Server state: Running")).toBeInTheDocument();
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
     expect(terminal().text).toBe("Halvo test server ready\r\necho: earlier line\r\n");
     const log = screen.getByRole("log", { name: "Console messages" });
     expect(within(log).getByText(/42 lines of output were dropped/)).toBeInTheDocument();
     expect(within(log).getByText(/The server is not running\./)).toBeInTheDocument();
+  });
+
+  it("sums a repeated notice in one line instead of squeezing the output", async () => {
+    const { ws } = await openConsole();
+    act(() => {
+      ws.receive({ type: "notice", code: "output_throttled", count: 100 });
+      ws.receive({ type: "notice", code: "output_throttled", count: 20 });
+      ws.receive({ type: "notice", code: "output_dropped", count: 3 });
+      ws.receive({ type: "notice", code: "output_throttled", count: 5 });
+    });
+    const log = screen.getByRole("log", { name: "Console messages" });
+    expect(
+      within(log)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      expect.stringMatching(/^120 lines of output were held back/),
+      expect.stringMatching(/^3 lines of output were dropped/),
+      expect.stringMatching(/^5 lines of output were held back/),
+    ]);
   });
 
   // AC: SPEC-0001 AC-46
@@ -136,7 +328,9 @@ describe("ConsolePanel (AC-46, AC-47)", () => {
     const hostile = '<img src=x onerror="window.__pwned=1"><b>bold</b>';
     act(() => ws.receive({ type: "output", lines: [hostile] }));
     expect(terminal().text).toContain(hostile);
-    expect(document.body.innerHTML).not.toContain("<img src=");
+    // The whole page, not only the output: the header's picture is the one image.
+    expect(document.querySelector("img:not([data-slot=server-thumb])")).toBeNull();
+    expect(document.querySelector("[onerror]")).toBeNull();
     expect(document.querySelector("b")).toBeNull();
   });
 
@@ -214,6 +408,7 @@ describe("ConsolePanel (AC-46, AC-47)", () => {
     expect(screen.getByLabelText("Console command")).toHaveAccessibleDescription(
       "You can read this console but not send commands.",
     );
+    expect(screen.getByText("You can read this console but not send commands.")).toBeVisible();
   });
 
   // AC: SPEC-0001 AC-46

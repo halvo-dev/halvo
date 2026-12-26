@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MapState, StateLabel, StateMark } from "@/components/ui/state-mark";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, isForbidden } from "@/features/admin/admin-ui";
+import { AdminQueryFrame, Disclosure, isForbidden } from "@/features/admin/admin-ui";
 import {
   checkLines,
   checkLink,
@@ -71,11 +71,11 @@ function useNow(): number {
 
 /** The text link to the page where a finding is acted on (DESIGN.md: links in widgets). */
 const actionLinkClass =
-  "group/link inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4";
+  "group/link inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11";
 
 /** A disclosure summary: a 40 px target with a chevron that turns when open. */
 const summaryClass =
-  "flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md text-sm [&::-webkit-details-marker]:hidden";
+  "flex min-h-10 cursor-pointer list-none items-start gap-2 rounded-md text-sm pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden";
 
 function DisclosureChevron() {
   return (
@@ -141,8 +141,8 @@ export function HealthPage() {
         title={t`Health`}
         description={<Trans>The state of the panel, its nodes and its background work.</Trans>}
       />
-      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,21rem)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           {/* One polite live region for the page (MWG accessible-error-announcement, progress). */}
           <p role="status" className="text-sm break-words empty:sr-only" data-run-status="">
             {status}
@@ -163,7 +163,11 @@ export function HealthPage() {
           </AdminQueryFrame>
         </div>
         {!forbidden && (
-          <aside aria-label={t`About the checks`} className="flex min-w-0 flex-col gap-6">
+          // On a phone it follows the report: shown with it, or it would be pushed away.
+          <aside
+            aria-label={t`About the checks`}
+            className={cn("flex min-w-0 flex-col gap-5", report.isPending && "max-xl:hidden")}
+          >
             {user?.root_admin === true && <MonitoringToken />}
             <AboutChecks />
           </aside>
@@ -176,30 +180,28 @@ export function HealthPage() {
 /** The loading state in the page's shape: the hero and two groups. */
 function HealthSkeleton() {
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-health="loading">
-      <div className="flex items-start gap-4 rounded-xl border bg-panel p-5 shadow-sm sm:p-6">
+    <div className="flex min-w-0 flex-col gap-5" data-health="loading">
+      <div className="flex items-start gap-4 rounded-xl border bg-panel px-4 py-4 sm:px-[23px] sm:py-5">
         <Skeleton className="size-9 shrink-0 rounded-md" />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Skeleton className="h-6 w-64 max-w-full" />
           <Skeleton className="h-4 w-48 max-w-full" />
         </div>
       </div>
-      {[["a", "b"], ["c"]].map((rows) => (
-        <div key={rows.join()} className="flex flex-col gap-2">
-          <Skeleton className="h-5 w-36" />
-          <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
-            {rows.map((key) => (
-              <div key={key} className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:gap-6">
-                <div className="flex w-52 flex-col gap-1.5">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3.5 w-16" />
-                </div>
-                <Skeleton className="h-4 w-full max-w-md" />
+      <div className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+        {["a", "b", "c"].map((key) => (
+          <div key={key} className="flex flex-col gap-4 px-4 py-4 sm:px-[23px]">
+            <Skeleton className="h-4 w-36" />
+            <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
+              <div className="flex w-52 flex-col gap-1.5">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3.5 w-16" />
               </div>
-            ))}
+              <Skeleton className="h-4 w-full max-w-md" />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
@@ -225,9 +227,12 @@ function Report({ report, runButton }: { report: HealthReport; runButton: ReactN
   return (
     <>
       <Summary report={report} runButton={runButton} />
-      {groups.map((group) => (
-        <GroupSection key={group.id} group={group} />
-      ))}
+      {/* One list with the areas as its sections, not a frame per area. */}
+      <div className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card">
+        {groups.map((group) => (
+          <GroupSection key={group.id} group={group} />
+        ))}
+      </div>
     </>
   );
 }
@@ -248,7 +253,7 @@ function Summary({ report, runButton }: { report: HealthReport; runButton: React
     <section
       aria-labelledby={`${id}-title`}
       className={cn(
-        "flex min-w-0 flex-col gap-5 rounded-xl border bg-panel p-5 shadow-sm sm:p-6",
+        "flex min-w-0 flex-col gap-5 rounded-xl border bg-panel px-4 py-4 sm:px-[23px] sm:py-5",
         report.status === "failed" && "border-destructive/40",
       )}
       data-fact="summary"
@@ -318,7 +323,7 @@ function SummaryCount({
   tone?: string | undefined;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-count={kind}>
+    <div className="flex min-w-0 flex-col justify-between gap-1" data-count={kind}>
       <dt className="text-sm break-words text-muted-foreground">{label}</dt>
       <dd className={cn("text-[1.375rem] leading-7 font-[650] tabular-nums", tone)}>{value}</dd>
     </div>
@@ -333,16 +338,19 @@ function GroupSection({ group }: { group: HealthGroup }) {
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="flex min-w-0 flex-col gap-2"
+      className="flex min-w-0 flex-col pb-1.5"
       data-group={group.id}
       data-status={group.status}
     >
-      <h2 id={`${id}-title`} className="text-section break-words">
+      <h2
+        id={`${id}-title`}
+        className="px-4 pt-4 pb-1 text-[13px] leading-5 font-medium break-words text-muted-foreground sm:px-[23px]"
+      >
         {title}
       </h2>
-      <div className="flex min-w-0 flex-col divide-y overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div className="flex min-w-0 flex-col">
         {group.attention.length > 0 && (
-          <ul aria-label={title} className="flex min-w-0 flex-col divide-y">
+          <ul aria-label={title} className="flex min-w-0 flex-col">
             {group.attention.map((check) => (
               <CheckRow key={check.id} check={check} />
             ))}
@@ -363,13 +371,16 @@ function PassedChecks({ checks }: { checks: HealthCheck[] }) {
       <summary
         className={cn(
           summaryClass,
-          "rounded-none px-4 py-2 hover:bg-accent/50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "rounded-none px-4 py-2.5 pointer-coarse:py-3 sm:px-[23px] hover:bg-accent/50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         )}
       >
-        <DisclosureChevron />
-        <StateMark state="running" />
+        {/* Marks beside the first line, also when the names wrap. */}
+        <span className="flex h-5 shrink-0 items-center gap-2">
+          <DisclosureChevron />
+          <StateMark state="running" />
+        </span>
         <span className="min-w-0 break-words">
-          <span className="font-medium">
+          <span className="font-medium hyphens-none">
             {checks.length === 1 ? t`1 check passed` : t`${count} checks passed`}
           </span>
           <span className="text-muted-foreground">
@@ -398,7 +409,7 @@ function CheckRow({ check }: { check: HealthCheck }) {
   const showLink = link !== undefined && canPerform(user, link.permission);
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 px-4 py-3.5 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-1.5 px-4 py-2.5 sm:px-[23px] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]"
       data-check={check.id}
     >
       <div className="flex min-w-0 flex-col gap-1">
@@ -419,9 +430,9 @@ function CheckRow({ check }: { check: HealthCheck }) {
             {sentence}
           </p>
         ))}
-        <div className="-mb-2 flex min-w-0 flex-col items-start">
+        <div className="flex min-w-0 flex-wrap items-start gap-x-5 gap-y-1">
           {showLink && (
-            <Link to={link.to} className={cn(actionLinkClass, "min-h-10")}>
+            <Link to={link.to} className={cn(actionLinkClass, "min-h-8 pointer-coarse:min-h-11")}>
               {i18n._(link.label)}
               <ChevronRightIcon
                 aria-hidden="true"
@@ -459,16 +470,8 @@ function RawDetails({ check }: { check: HealthCheck }) {
     })),
   ];
   return (
-    <details className="group/disclosure min-w-0 basis-full" data-raw="">
-      <summary
-        className={cn(
-          summaryClass,
-          "w-fit text-muted-foreground hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        )}
-      >
-        <DisclosureChevron />
-        <Trans>Raw data</Trans>
-      </summary>
+    // Beside the link while closed; open, the values take the whole row.
+    <Disclosure className="open:basis-full" data-raw="" label={<Trans>Raw data</Trans>}>
       <dl className="mt-1 grid grid-cols-1 gap-x-4 [font-variant-ligatures:none] gap-y-0.5 rounded-md bg-subtle px-3 py-2 text-sm sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
         {rows.map((row) => (
           <div key={row.key} className="contents">
@@ -490,7 +493,7 @@ function RawDetails({ check }: { check: HealthCheck }) {
           </div>
         ))}
       </dl>
-    </details>
+    </Disclosure>
   );
 }
 

@@ -148,7 +148,7 @@ test.describe("editor in a shadow root (AC-42)", () => {
     await expect(dialog).toContainText("changed-elsewhere.txt was changed elsewhere");
     await expect(dialog.getByRole("button", { name: "Reload" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Download my version" })).toBeVisible();
-    await dialog.getByRole("button", { name: "Overwrite" }).click();
+    await dialog.getByRole("button", { name: "Overwrite the file" }).click();
     await expect(page.getByText("Saved.")).toBeVisible();
 
     // A normal file saves with its ETag on the first try.

@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -27,14 +26,23 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, ListSkeleton, NoAccess, useNumber } from "@/features/admin/admin-ui";
+import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
+import {
+  AdminQueryFrame,
+  BackLink,
+  flushListClass,
+  ListSkeleton,
+  NoAccess,
+  rowLinkClass,
+  stackedLines,
+  useNumber,
+} from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import {
   CheckboxField,
   checkboxClass,
   FieldErrorsContext,
   fieldId,
-  selectClass,
 } from "@/features/eggs/form-fields";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Progress } from "@/features/resources/resource-ui";
@@ -64,7 +72,7 @@ import {
   transferListQueryOptions,
 } from "@/features/transfers/transfer-queries";
 import { parseTransferFilter, TRANSFER_FILTERS } from "@/features/transfers/transfer-search";
-import { TransferStateBadge, useNodeName } from "@/features/transfers/transfer-ui";
+import { NodeNamesHint, TransferStateBadge, useNodeName } from "@/features/transfers/transfer-ui";
 import { api, unwrap } from "@/lib/api";
 import { idempotencyKey, pointerErrors } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -72,9 +80,10 @@ import { isImeComposing } from "@/lib/keyboard";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
-const stack = stackedTable;
+const stack = stackedLines;
 
 const FILTERS = TRANSFER_FILTERS;
 
@@ -98,7 +107,7 @@ function ServerLink({ serverId, name }: { serverId: string; name: string }) {
     <Link
       to="/admin/servers/$serverId"
       params={{ serverId }}
-      className="min-w-0 font-medium break-all underline underline-offset-3"
+      className={cn(rowLinkClass, "inline-block py-0.5")}
     >
       {name}
     </Link>
@@ -114,7 +123,6 @@ export function TransfersPage({
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
-  const filterId = useId();
   const captionId = useId();
   const allowed = canPerform(user, "admin.servers.read");
   const transfers = useInfiniteQuery({
@@ -153,23 +161,22 @@ export function TransfersPage({
         </NoAccess>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
-          {/* TASK-0311: the filter is one toolbar line above the table. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 [&>select]:w-auto [&>select]:min-w-56">
-            <Label htmlFor={filterId}>{t`Show`}</Label>
-            <select
-              id={filterId}
+          <FilterBar label={t`Filter the transfers`}>
+            <FilterSelect
+              label={t`Show`}
+              className="flex-[1_1_100%] sm:w-60"
               value={filter}
               onChange={(event) => onFilter(parseTransferFilter(event.currentTarget.value))}
-              className={selectClass}
             >
               {FILTERS.map((value) => (
                 <option key={value} value={value}>
                   {filterLabel(value)}
                 </option>
               ))}
-            </select>
-          </div>
+            </FilterSelect>
+          </FilterBar>
           <div className="flex min-w-0 flex-col gap-3">
+            <NodeNamesHint />
             <AdminQueryFrame
               query={{ ...transfers, data: list }}
               skeleton={<ListSkeleton />}
@@ -185,6 +192,8 @@ export function TransfersPage({
                     title={
                       filter === "active" ? (
                         <Trans>No server is moving right now.</Trans>
+                      ) : filter === "all" ? (
+                        <Trans>No transfers yet</Trans>
                       ) : (
                         <Trans>No transfer matches this filter.</Trans>
                       )
@@ -226,7 +235,7 @@ export function TransfersPage({
                                   scope="row"
                                   className={cn(
                                     stack.cell,
-                                    stack.wide,
+                                    stack.name,
                                     "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
                                   )}
                                 >
@@ -235,7 +244,7 @@ export function TransfersPage({
                                     name={serverName(transfer.server_id)}
                                   />
                                 </TableHead>
-                                <TableCell data-label={t`State`} className={stack.cell}>
+                                <TableCell className={stack.cell}>
                                   <TransferStateBadge state={transfer.state} />
                                   {/* P-12 (TASK-0298): a streaming transfer shows its bar. */}
                                   {percent !== undefined && transfer.state === "streaming" && (
@@ -247,28 +256,30 @@ export function TransfersPage({
                                     </div>
                                   )}
                                 </TableCell>
-                                <TableCell
-                                  data-label={t`Nodes`}
-                                  className={cn(stack.cell, "break-words")}
-                                >
+                                <TableCell className={cn(stack.cell, "break-words")}>
                                   {t`From ${source} to ${target}`}
                                 </TableCell>
                                 <TableCell
-                                  data-label={t`Started`}
-                                  className={cn(stack.cell, "whitespace-nowrap")}
+                                  className={cn(
+                                    stack.cell,
+                                    "whitespace-nowrap @max-3xl/rows:text-muted-foreground",
+                                  )}
                                 >
                                   <time dateTime={transfer.created_at}>
                                     {formatDateTime(transfer.created_at, i18n.locale)}
                                   </time>
                                 </TableCell>
                                 <TableCell
-                                  className={cn(stack.cell, stack.wide, "whitespace-nowrap")}
+                                  className={cn(
+                                    stack.cell,
+                                    "whitespace-nowrap @max-3xl/rows:empty:hidden",
+                                  )}
                                 >
                                   {transfer.batch_id !== null && (
                                     <Link
                                       to="/admin/transfers/batches/$batchId"
                                       params={{ batchId: transfer.batch_id }}
-                                      className="text-sm underline underline-offset-3"
+                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline @max-3xl/rows:py-[3px] @max-3xl/rows:text-[13px] pointer-coarse:py-2.5 pointer-coarse:@max-3xl/rows:py-1"
                                     >
                                       <Trans>Open the batch</Trans>
                                     </Link>
@@ -326,6 +337,7 @@ export function NewTransferBatchPage() {
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const lastKey = useRef<{ key: string; body: string } | undefined>(undefined);
   const listed = (servers.data?.pages.flatMap((page) => page.data) ?? []).filter(
     (server) => server.deletion_state === null,
@@ -395,7 +407,11 @@ export function NewTransferBatchPage() {
       );
       queryClient.setQueryData(transferKeys.batch(batch.id), batch);
       await queryClient.invalidateQueries({ queryKey: transferKeys.all });
-      await navigate({ to: "/admin/transfers/batches/$batchId", params: { batchId: batch.id } });
+      await navigate({
+        to: "/admin/transfers/batches/$batchId",
+        params: { batchId: batch.id },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       const fieldErrors = pointerErrors(error, pointerText);
       // Entry errors (`/server_ids/3`) are shown together on the server group.
@@ -420,14 +436,10 @@ export function NewTransferBatchPage() {
   const serversError = errors.get("/server_ids");
   return (
     <>
-      <PageHeader
-        title={t`Move servers`}
-        description={
-          <Link to="/admin/transfers" className="underline underline-offset-3">
-            <Trans>All transfers</Trans>
-          </Link>
-        }
-      />
+      <BackLink to="/admin/transfers">
+        <Trans>All transfers</Trans>
+      </BackLink>
+      <PageHeader title={t`Move servers`} />
       {!allowed ? (
         <NoAccess>
           <Trans>You do not have permission to move servers.</Trans>
@@ -436,7 +448,8 @@ export function NewTransferBatchPage() {
         <FieldErrorsContext.Provider value={{ formId, errors }}>
           <form
             // TASK-0304 (density rule 3): servers and target side by side from 1280 px.
-            className="card-row grid min-w-0 gap-4 xl:grid-cols-2 xl:gap-6"
+            className="card-row grid min-w-0 gap-5 xl:grid-cols-2"
+            {...guard}
             onSubmit={(event) => void submit(event)}
             noValidate
           >
@@ -446,7 +459,7 @@ export function NewTransferBatchPage() {
                 <Trans>
                   Up to 100 servers. Each one gets as many allocations on the target node as it has
                   now. Only as many transfers per node run at the same time as the setting
-                  "Concurrent transfers per node" allows; the others wait.
+                  “Concurrent transfers per node” allows; the others wait.
                 </Trans>
               }
             >
@@ -490,7 +503,11 @@ export function NewTransferBatchPage() {
                   {(rows) =>
                     rows.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
-                        <Trans>No server matches.</Trans>
+                        {query === "" ? (
+                          <Trans>There is no server to move.</Trans>
+                        ) : (
+                          <Trans>No server matches.</Trans>
+                        )}
                       </p>
                     ) : (
                       <ul className="flex max-h-80 min-w-0 flex-col gap-2 overflow-y-auto">
@@ -521,7 +538,7 @@ export function NewTransferBatchPage() {
                                   }}
                                 />
                                 <span className="flex min-w-0 flex-col">
-                                  <span className="font-medium break-all">{server.name}</span>
+                                  <span className="font-medium wrap-anywhere">{server.name}</span>
                                   <span className="break-words text-muted-foreground">
                                     {permitted
                                       ? t`On ${node}`
@@ -564,7 +581,7 @@ export function NewTransferBatchPage() {
                 onChange={setTarget}
               />
               <fieldset className="flex min-w-0 flex-col gap-3">
-                <legend className="mb-1 text-sm font-medium">
+                <legend className="mb-3 text-sm leading-snug font-medium">
                   {t`Allocations on the target node (optional bounds)`}
                 </legend>
                 <AutoAllocationFields
@@ -592,7 +609,7 @@ export function NewTransferBatchPage() {
               </p>
             )}
             <div className="flex flex-wrap gap-2 xl:col-span-2">
-              <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+              <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
                 {pending ? <Trans>Starting…</Trans> : <Trans>Start the transfers</Trans>}
               </Button>
               <Link to="/admin/transfers" className={buttonVariants({ variant: "outline" })}>
@@ -650,17 +667,15 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
     });
   return (
     <>
+      <BackLink to="/admin/transfers">
+        <Trans>All transfers</Trans>
+      </BackLink>
       <PageHeader
         title={t`Transfer batch`}
-        description={
-          <Link to="/admin/transfers" className="underline underline-offset-3">
-            <Trans>All transfers</Trans>
-          </Link>
-        }
         action={
           batch.isSuccess && canTransfer && batchRunning(batch.data) ? (
             <Button
-              variant="outline"
+              variant="destructive"
               disabled={!cancelable}
               aria-describedby={!cancelable ? "batch-cancel-reason" : undefined}
               onClick={() => setConfirm(true)}
@@ -675,6 +690,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
         {status}
       </p>
       <div className="flex min-w-0 flex-col gap-4">
+        <NodeNamesHint />
         <AdminQueryFrame
           query={batch}
           loadingLabel={t`Loading the batch…`}
@@ -705,7 +721,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
                 )}
                 <SectionCard title={t`Summary`} description={t`To ${target}`}>
                   <dl
-                    className="grid min-w-0 grid-cols-2 gap-3 text-sm sm:grid-cols-4"
+                    className="grid min-w-0 grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-x-6 gap-y-4"
                     data-summary="batch"
                   >
                     {(
@@ -719,25 +735,32 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
                         [t`Reverted`, summary.reverted],
                       ] as const
                     ).map(([label, value]) => (
-                      <div key={label} className="flex min-w-0 flex-col">
-                        <dt className="break-words text-muted-foreground">{label}</dt>
-                        <dd className="text-lg font-semibold tabular-nums">{n(value)}</dd>
+                      <div
+                        key={label}
+                        className="flex min-w-0 flex-col gap-0.5 max-sm:first:col-span-2"
+                      >
+                        <dt className="text-xs break-words text-muted-foreground">{label}</dt>
+                        <dd
+                          className={cn(
+                            "text-[1.375rem] leading-7 font-[650] tabular-nums",
+                            value === 0 && "text-faint-foreground",
+                          )}
+                        >
+                          {n(value)}
+                        </dd>
                       </div>
                     ))}
                   </dl>
                 </SectionCard>
                 <SectionCard title={t`Transfers of the batch`}>
-                  <ul
-                    aria-label={t`Transfers of the batch`}
-                    className="flex min-w-0 flex-col divide-y"
-                  >
+                  <ul aria-label={t`Transfers of the batch`} className={flushListClass}>
                     {current.transfers.map((entry) => (
                       <li
                         key={entry.transfer_id}
-                        className="flex min-w-0 flex-col gap-1 py-3"
+                        className="flex min-w-0 flex-col gap-1 py-3 last:pb-0"
                         data-transfer={entry.transfer_id}
                       >
-                        <p className="flex min-w-0 flex-wrap items-center gap-2">
+                        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           <ServerLink
                             serverId={entry.server_id}
                             name={serverName(entry.server_id)}
@@ -771,6 +794,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
         }
         confirmLabel={t`Cancel the batch`}
         pendingLabel={t`Canceling…`}
+        dismissLabel={t`Keep running`}
         finalFocus={() =>
           confirmed.current ? (document.querySelector<HTMLElement>("main h1") ?? true) : true
         }

@@ -2,7 +2,7 @@ import type * as React from "react"
 import { useState } from "react"
 import { cn } from "@/lib/utils"
 
-// TASK-0262 (direction C "Nachtrelief"): states are drawn as map symbols, so a
+// TASK-0262: states are drawn as map symbols, so a
 // state never depends on colour alone (WCAG 1.4.1). Each shape is distinct in
 // greyscale: a filled dot, a half-filled circle (echoing the half-circle logo
 // direction of ADR-0032), a dashed ring, a crossed square and an empty ring.
@@ -18,7 +18,7 @@ const stateColor: Record<MapState, string> = {
   offline: "text-neutral-solid",
 }
 
-/** The symbol alone, 12 px on a 12-unit grid (the Nachtrelief mockup's `mark`). */
+/** The symbol alone, 12 px on a 12-unit grid (TASK-0262). */
 function StateMark({
   state,
   pulse: pulseProp,
@@ -105,30 +105,58 @@ const labelColor: Record<MapState, string> = {
 }
 
 /**
+ * The tinted capsule of a state (Alpenglow); each pair is contrast-checked. The
+ * tints are close to the page and to a hovered row, so a fine line in the
+ * state's colour draws the capsule on every ground, without taking space.
+ */
+const pillColor: Record<MapState, string> = {
+  running: "bg-success-soft text-success",
+  starting: "bg-warning-soft text-warning",
+  installing: "bg-info-soft text-info",
+  error: "bg-danger-soft text-destructive",
+  offline: "bg-secondary text-muted-foreground",
+}
+
+/**
  * Symbol plus label, the one way to show a state in a row, a header or a
  * legend. The label is required: it is what assistive technology reads.
+ * `variant="pill"` sets it in a tinted capsule (server rows and the server
+ * header); the map symbol stays, so the state never depends on the tint.
  */
 function StateLabel({
   state,
   pulse,
+  variant,
   className,
   children,
   ...props
 }: React.ComponentProps<"span"> & {
   state: MapState
   pulse?: boolean | undefined
+  variant?: "plain" | "pill" | undefined
 }) {
+  const pill = variant === "pill"
   return (
     <span
       data-slot="state-label"
+      data-variant={pill ? "pill" : undefined}
       className={cn(
-        "inline-flex max-w-full items-center gap-[7px] text-[0.84375rem] leading-5 font-medium break-words",
-        labelColor[state],
+        "inline-flex max-w-full items-center gap-[7px] text-[13px] leading-5 font-medium",
+        // A pill is as wide as its words. Where the place is narrower the words
+        // wrap inside it, never past its edge; a column that shows states is
+        // wide enough for one line at the usual widths.
+        pill
+          ? ["rounded-[14px] px-2.5 py-1 break-words inset-ring inset-ring-current/25", pillColor[state]]
+          : ["break-words", labelColor[state]],
         className
       )}
       {...props}
     >
-      <StateMark state={state} pulse={pulse ?? state === "starting"} />
+      <StateMark
+        state={state}
+        pulse={pulse ?? state === "starting"}
+        className={pill ? "size-2.5" : undefined}
+      />
       <span className="min-w-0">{children}</span>
     </span>
   )

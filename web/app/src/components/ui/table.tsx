@@ -2,12 +2,14 @@ import type * as React from "react"
 import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 
-// TASK-0262 (Nachtrelief): the one table. A framed sheet on the panel
-// surface; quiet 12 px column heads; hairline rows; numbers right-aligned in
-// tabular figures (`numeric`); the row hover is a faint lift, never a colour.
-// TASK-0302 (density rule 4): 36 px rows with one line of text, 44 px on a
-// coarse pointer; `<TableHeader sticky>` keeps the column heads under the
-// app header while the page scrolls.
+// The one table. A framed sheet on the panel surface; quiet 13 px column
+// heads on a faint band; hairline rows; numbers right-aligned in tabular
+// figures (`numeric`; names and free text keep Inter's normal figures, whose
+// hyphen is narrow); the row hover is the soft surface, never a colour.
+// Density rule 4: 40 px rows with one line of text, 44 px on a coarse
+// pointer; the first and last column keep the panel's inset (`table-inset`);
+// `<TableHeader sticky>` keeps the column heads under the app header while the
+// page scrolls.
 
 /**
  * True inside a `TableFrame` that scrolls sideways. The frame is then a
@@ -43,8 +45,9 @@ function useHorizontalOverflow(ref: React.RefObject<HTMLElement | null>): boolea
 // stop only while it overflows, so a table that fits adds no tab stop. Name
 // the frame (`aria-label` or `aria-labelledby` of the caption) and it is a
 // named region; a caller's own `tabIndex` wins.
-// While the table fits, the frame clips instead of scrolling (`overflow-x:
-// clip` is no scroll container), so a sticky header sticks to the page; once
+// While the table fits, the frame clips instead of scrolling (`overflow:
+// clip` is no scroll container; it rounds the head band and the last row's
+// hover with the frame), so a sticky header sticks to the page; once
 // it overflows it scrolls sideways and a sticky header turns static (see
 // `FrameScrollsSideways`), so it scrolls with the page instead of covering rows.
 // TASK-0338: the frame is `relative`, the containing block of absolutely
@@ -64,7 +67,7 @@ function TableFrame({ className, tabIndex, ...props }: React.ComponentProps<"div
         tabIndex={tabIndex ?? (overflowing ? 0 : undefined)}
         data-overflowing={overflowing ? "" : undefined}
         className={cn(
-          "relative overflow-x-clip rounded-xl border bg-card shadow-sm data-overflowing:overflow-x-auto",
+          "relative overflow-clip rounded-xl border bg-card data-overflowing:overflow-x-auto",
           // WCAG 2.4.11 (TASK-0311): a control focused in the body scrolls into
           // view below a sticky head instead of under it.
           "[&_tbody_:is(a,button,input,select,textarea,[tabindex])]:scroll-mt-12",
@@ -80,7 +83,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <table
       data-slot="table"
-      className={cn("w-full border-collapse text-sm tabular-nums", className)}
+      className={cn("w-full border-collapse text-sm", className)}
       {...props}
     />
   )
@@ -105,9 +108,10 @@ function TableHeader({
       data-slot="table-header"
       data-sticky={sticky ? "" : undefined}
       className={cn(
-        "[&_tr]:border-b",
+        // The band belongs to the head only: a row header in the body is a `th` too.
+        "[&_th]:bg-subtle [&_tr]:border-b",
         sticky &&
-          "[&_th]:sticky [&_th]:top-(--shell-top,0px) [&_th]:z-10 [&_th]:bg-card [&_th]:shadow-[inset_0_-1px_0_var(--border)]",
+          "[&_th]:sticky [&_th]:top-(--shell-top,0px) [&_th]:z-10 [&_th]:shadow-[inset_0_-1px_0_var(--border)]",
         className
       )}
       {...props}
@@ -130,7 +134,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/60 aria-selected:bg-info-soft",
+        "border-b transition-colors hover:bg-secondary aria-selected:bg-primary/10",
         className
       )}
       {...props}
@@ -148,8 +152,8 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "px-3 py-2 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground",
-        numeric && "text-right",
+        "table-inset py-2.5 text-left align-middle text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground",
+        numeric && "text-right tabular-nums",
         className
       )}
       {...props}
@@ -167,8 +171,8 @@ function TableCell({
     <td
       data-slot="table-cell"
       className={cn(
-        "px-3 py-2 align-middle pointer-coarse:py-3",
-        numeric && "text-right whitespace-nowrap",
+        "table-inset align-middle",
+        numeric && "text-right whitespace-nowrap tabular-nums",
         className
       )}
       {...props}
@@ -191,7 +195,8 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
  * the backup tables use it (TASK-0290/0306). Wrap the `TableFrame` in an
  * element with `stackedTable.container`; below 48 rem of its width the head
  * row is hidden, each row becomes a two-column grid and every cell names its
- * column through `data-label`. `wide` cells take both columns.
+ * column through `data-label`. `wide` cells take both columns. The padding is the
+ * row's: the taller cells of a touch screen (`TableCell`) do not add to it.
  */
 const stackedTable = {
   container: "@container/rows min-w-0",
@@ -199,14 +204,16 @@ const stackedTable = {
   head: "@max-3xl/rows:hidden",
   body: "@max-3xl/rows:block",
   row: "@max-3xl/rows:grid @max-3xl/rows:grid-cols-2 @max-3xl/rows:gap-x-4 @max-3xl/rows:gap-y-2.5 @max-3xl/rows:px-4 @max-3xl/rows:py-3.5",
-  cell: "@max-3xl/rows:block @max-3xl/rows:min-w-0 @max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:whitespace-normal @max-3xl/rows:before:block @max-3xl/rows:before:text-xs @max-3xl/rows:before:font-normal @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
+  cell: "@max-3xl/rows:block @max-3xl/rows:min-w-0 @max-3xl/rows:p-0 pointer-coarse:@max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:whitespace-normal @max-3xl/rows:before:block @max-3xl/rows:before:text-xs @max-3xl/rows:before:font-normal @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
   wide: "@max-3xl/rows:col-span-2",
   /** The actions cell: shrinks to its buttons in the table, full width when stacked. */
   actions: "w-0 py-1.5 @max-3xl/rows:w-auto",
-  actionsRow: "flex items-center justify-end gap-1 @max-3xl/rows:justify-start",
-  /** The expansion row under an item. */
+  /** Details and the row menu end at the right edge; a page may set
+   * `@max-3xl/rows:mr-auto` on a visible main action. */
+  actionsRow: "flex items-center justify-end gap-1",
+  /** The expansion row under an item; it starts where the first column does. */
   details: "bg-subtle hover:bg-subtle @max-3xl/rows:block",
-  detailsCell: "px-4 pt-3 pb-4 @max-3xl/rows:block",
+  detailsCell: "pt-3 pb-4 @max-3xl/rows:block @max-3xl/rows:px-4",
   /** The details toggle: an icon button that shows its label when stacked. */
   toggle: "size-10 @max-3xl/rows:w-auto @max-3xl/rows:gap-1.5 @max-3xl/rows:px-2.5",
   toggleLabel: "hidden @max-3xl/rows:inline",

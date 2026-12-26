@@ -6,19 +6,18 @@
 // filter as chips and a page limit of 10 rows ("Show more" reveals the next
 // ten and loads older pages of 50 from the panel when needed); the payload and
 // the technical facts sit in the row's expansion. Below 48 rem the rows stack.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, RotateCwIcon, SendIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Fact, Facts } from "@/components/facts";
 import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -29,6 +28,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { activityLabel } from "@/features/activity/activity-model";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { listDeliveries, redeliverWebhook } from "@/features/webhooks/webhook-api";
 import {
@@ -39,7 +39,7 @@ import {
   type WebhookScope,
   webhookKeys,
 } from "@/features/webhooks/webhook-model";
-import { DeliveryStatePill } from "@/features/webhooks/webhook-ui";
+import { DeliveryStatePill, SummaryFact } from "@/features/webhooks/webhook-ui";
 import { regionFocusClass } from "@/lib/focus";
 import { failureText, idempotencyKey } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -79,7 +79,19 @@ function matchesFilter(delivery: WebhookDelivery, filter: DeliveryFilter): boole
   }
 }
 
-const stack = stackedTable;
+const stack = {
+  ...stackedLines,
+  name: cn(
+    stackedLines.name,
+    "@max-3xl/rows:min-h-7 @max-3xl/rows:pr-24 pointer-coarse:@max-3xl/rows:min-h-8 pointer-coarse:@max-3xl/rows:pr-26",
+  ),
+  // The two buttons stand in the corner of a stacked row; what "Redeliver"
+  // answers follows in the row's own flow, so it never covers a value.
+  actions: "w-0 py-1.5 @max-3xl/rows:w-full",
+  actionsRow: cn(stackedLines.actionsRow, "@max-3xl/rows:contents"),
+  corner:
+    "@max-3xl/rows:absolute @max-3xl/rows:top-1 @max-3xl/rows:size-10 @max-3xl/rows:px-0 pointer-coarse:@max-3xl/rows:size-11",
+};
 const COLUMNS = 6;
 
 export function DeliveryLog({
@@ -354,19 +366,16 @@ function DeliveryRow({
           scope="row"
           className={cn(
             stack.cell,
-            stack.wide,
-            "min-w-48 text-sm font-medium whitespace-normal text-foreground",
+            stack.name,
+            "min-w-40 text-sm font-medium whitespace-normal text-foreground @5xl/rows:min-w-52",
           )}
         >
           <span className="break-words">{event}</span>
         </TableHead>
-        <TableCell data-label={t`State`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell className={cn(stack.cell, "whitespace-nowrap @max-3xl/rows:whitespace-nowrap")}>
           <DeliveryStatePill state={delivery.state} />
         </TableCell>
-        <TableCell
-          data-label={t`Last attempt`}
-          className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}
-        >
+        <TableCell className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}>
           {delivery.last_attempt_at !== null ? (
             <time dateTime={delivery.last_attempt_at}>
               {formatDateTime(delivery.last_attempt_at, i18n.locale)}
@@ -375,13 +384,25 @@ function DeliveryRow({
             t`Not attempted yet`
           )}
         </TableCell>
-        <TableCell data-label={t`Response`} className={cn(stack.cell, "min-w-24 max-w-64")}>
+        <TableCell
+          className={cn(
+            stack.cell,
+            "max-w-64",
+            delivery.attempts === 0 && stack.away,
+            // "No response (…)" is a sentence, a status code is not.
+            delivery.attempts > 0 && delivery.status_code === null ? "min-w-44" : "min-w-24",
+          )}
+        >
           {response}
         </TableCell>
-        <TableCell data-label={t`Attempts`} numeric className={stack.cell}>
+        <TableCell
+          data-label={t`Attempts`}
+          numeric
+          className={cn(stack.cell, stack.named, delivery.attempts === 0 && stack.away)}
+        >
           {n(delivery.attempts)}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
+        <TableCell className={cn(stack.cell, stack.actions)}>
           <span className={cn(stack.actionsRow, "items-start")}>
             {redeliver}
             <button
@@ -390,7 +411,12 @@ function DeliveryRow({
               aria-controls={`${id}-details`}
               aria-label={t`Details of ${event}`}
               onClick={() => setOpen((value) => !value)}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), stack.toggle)}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon" }),
+                "size-10",
+                stack.corner,
+                "@max-3xl/rows:right-2",
+              )}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -399,9 +425,6 @@ function DeliveryRow({
                   open && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className={stack.toggleLabel}>
-                {t`Details`}
-              </span>
             </button>
           </span>
         </TableCell>
@@ -414,7 +437,7 @@ function DeliveryRow({
       >
         <TableCell colSpan={COLUMNS} className={stack.detailsCell}>
           {open && (
-            <div className="grid min-w-0 gap-4 whitespace-normal lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+            <div className="flex min-w-0 flex-col gap-4 whitespace-normal">
               <div className="flex min-w-0 flex-col gap-2">
                 <div className="flex items-center gap-2">
                   <input
@@ -433,28 +456,28 @@ function DeliveryRow({
                   {raw ? delivery.payload : formatPayload(delivery.payload)}
                 </pre>
               </div>
-              <Facts>
-                <Fact label={t`Created`}>
+              <dl className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 text-sm @3xl/rows:grid-cols-[repeat(4,auto)] @3xl/rows:justify-start @3xl/rows:gap-x-10">
+                <SummaryFact label={t`Created`}>
                   <time dateTime={delivery.created_at}>
                     {formatDateTime(delivery.created_at, i18n.locale)}
                   </time>
-                </Fact>
-                <Fact label={t`Event key`}>
+                </SummaryFact>
+                <SummaryFact label={t`Event key`}>
                   <code translate="no" className="font-mono text-xs break-all">
                     {delivery.event}
                   </code>
-                </Fact>
-                <Fact label={t`Key version (kid)`}>
+                </SummaryFact>
+                <SummaryFact label={t`Key version (kid)`}>
                   <span className="tabular-nums">
                     {delivery.secret_version !== null ? n(delivery.secret_version) : "–"}
                   </span>
-                </Fact>
-                <Fact label={t`Delivery ID`}>
+                </SummaryFact>
+                <SummaryFact label={t`Delivery ID`} className="@max-3xl/rows:col-span-full">
                   <code translate="no" className="font-mono text-xs break-all">
                     {delivery.id}
                   </code>
-                </Fact>
-              </Facts>
+                </SummaryFact>
+              </dl>
             </div>
           )}
         </TableCell>
@@ -462,6 +485,9 @@ function DeliveryRow({
     </>
   );
 }
+
+const outcomeClass =
+  "w-0 min-w-full text-right text-xs whitespace-normal wrap-anywhere @max-3xl/rows:text-left";
 
 function RedeliverDelivery({
   scope,
@@ -505,23 +531,28 @@ function RedeliverDelivery({
     }
   }
 
+  const text = pending ? t`Queuing…` : t`Redeliver`;
   return (
-    <span className="flex shrink-0 flex-col items-end gap-1 @max-3xl/rows:items-start">
+    <span className="flex shrink-0 flex-col items-end gap-1 @max-3xl/rows:contents">
       <Button
         type="button"
         variant="ghost"
+        className={cn(stack.corner, "@max-3xl/rows:right-12 pointer-coarse:@max-3xl/rows:right-13")}
         aria-busy={pending}
         aria-disabled={pending}
+        title={text}
         onClick={() => void send()}
       >
         <RotateCwIcon aria-hidden="true" />
-        {pending ? <Trans>Queuing…</Trans> : <Trans>Redeliver</Trans>}
+        {/* In a narrow table the icon stands for the word; the name and the title keep it. */}
+        <span className="@max-5xl/rows:sr-only">{text}</span>
       </Button>
-      <span role="status" className="max-w-48 text-xs break-words empty:sr-only">
+      {/* As wide as the button, so the message never widens the column or reaches the next one. */}
+      <span role="status" className={cn(outcomeClass, "empty:sr-only")}>
         {status}
       </span>
       {error !== undefined && (
-        <span role="alert" className="max-w-48 text-xs break-words text-destructive">
+        <span role="alert" className={cn(outcomeClass, "text-destructive")}>
           {error}
         </span>
       )}

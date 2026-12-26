@@ -22,7 +22,7 @@ import {
 } from "@/features/transfers/transfer-model";
 import { serverTransferQueryOptions, transferKeys } from "@/features/transfers/transfer-queries";
 import { TransferFacts, TransferProgress } from "@/features/transfers/transfer-ui";
-import { type AdminServer, api, unwrap } from "@/lib/api";
+import { type AdminServer, api, isApiError, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
@@ -84,6 +84,13 @@ export function TransferSection({
         </p>
         <Skeleton className="h-16 w-full" />
       </div>
+    );
+  } else if (isApiError(query.error, "forbidden")) {
+    // Not a failure to retry: this admin may open the server, not its transfers.
+    body = (
+      <p className="text-sm break-words text-muted-foreground" data-reason="transfer-forbidden">
+        <Trans>You do not have permission to see the transfers of this server.</Trans>
+      </p>
     );
   } else if (query.isError) {
     body = (
@@ -269,6 +276,7 @@ function TransferActions({
         }
         confirmLabel={t`Cancel transfer`}
         pendingLabel={t`Canceling…`}
+        dismissLabel={t`Keep running`}
         finalFocus={finalFocus}
         onConfirm={() => send("cancel")}
       />

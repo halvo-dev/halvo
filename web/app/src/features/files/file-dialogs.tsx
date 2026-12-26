@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   AlertDialog,
@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/ui/control";
 import {
   Dialog,
   DialogClose,
@@ -22,9 +23,6 @@ import { Label } from "@/components/ui/label";
 import type { ArchiveFormat } from "@/features/files/daemon";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import type { NameProblem } from "@/features/files/paths";
-
-const selectClass =
-  "h-10 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30";
 
 export function useNameProblemText() {
   const { t } = useLingui();
@@ -60,6 +58,8 @@ export interface InputDialogProps {
   /** Sends the value; a thrown error is shown in the dialog. */
   onSubmit: (value: string) => Promise<void>;
   onClose: () => void;
+  /** Where the focus goes on close; empty: back to the control that opened the dialog. */
+  finalFocus?: RefObject<HTMLElement | null>;
   inputMode?: "text" | "numeric";
   monospace?: boolean;
   children?: ReactNode;
@@ -70,23 +70,27 @@ export function InputDialog(props: InputDialogProps) {
   const { i18n } = useLingui();
   const id = useId();
   const [value, setValue] = useState(props.initialValue);
-  const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-  const [failure, setFailure] = useState<string | undefined>(undefined);
+  // What the field itself refuses, or the answer of the node to this value.
+  const [error, setError] = useState<string | undefined>(undefined);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const error = props.validate(value);
-    setFieldError(error);
-    setFailure(undefined);
-    if (error !== undefined) return;
+    const problem = props.validate(value);
+    setError(problem);
+    if (problem !== undefined) {
+      inputRef.current?.focus();
+      return;
+    }
     setPending(true);
     try {
       await props.onSubmit(value);
       props.onClose();
     } catch (submitError) {
-      setFailure(fileErrorMessage(i18n, submitError));
+      setError(fileErrorMessage(i18n, submitError));
+      inputRef.current?.focus();
     } finally {
       setPending(false);
     }
@@ -100,7 +104,7 @@ export function InputDialog(props: InputDialogProps) {
         if (!open && !pending) props.onClose();
       }}
     >
-      <DialogContent size="sm">
+      <DialogContent size="sm" finalFocus={props.finalFocus}>
         <form
           noValidate
           onSubmit={(event) => void handleSubmit(event)}
@@ -113,6 +117,7 @@ export function InputDialog(props: InputDialogProps) {
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${id}-value`}>{props.label}</Label>
             <Input
+              ref={inputRef}
               id={`${id}-value`}
               value={value}
               onChange={(event) => setValue(event.target.value)}
@@ -121,26 +126,21 @@ export function InputDialog(props: InputDialogProps) {
               spellCheck={false}
               inputMode={props.inputMode}
               className={props.monospace === true ? "h-10 font-mono" : "h-10"}
-              aria-invalid={fieldError !== undefined}
-              aria-describedby={fieldError !== undefined ? errorId : undefined}
+              aria-invalid={error !== undefined}
+              aria-describedby={error !== undefined ? errorId : undefined}
             />
-            {fieldError !== undefined && (
-              <p id={errorId} className="text-sm text-destructive">
-                {fieldError}
+            {error !== undefined && (
+              <p id={errorId} role="alert" className="text-sm break-words text-destructive">
+                {error}
               </p>
             )}
           </div>
           {props.children}
-          {failure !== undefined && (
-            <p role="alert" className="text-sm break-words text-destructive">
-              {failure}
-            </p>
-          )}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>
               <Trans>Cancel</Trans>
             </DialogClose>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? props.pendingLabel : props.submitLabel}
             </Button>
           </DialogFooter>
@@ -182,8 +182,10 @@ export function DeleteDialog({
   names,
   onConfirm,
   onClose,
+  finalFocus,
 }: {
   names: readonly string[];
+  finalFocus: RefObject<HTMLElement | null>;
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -196,11 +198,12 @@ export function DeleteDialog({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
+      finalFocus={finalFocus}
       title={count === 1 ? t`Delete ${single}?` : t`Delete ${count} entries?`}
       description={
         <Trans>Folders are deleted with everything in them. This cannot be undone.</Trans>
       }
-      confirmLabel={t`Delete`}
+      confirmLabel={count === 1 ? t`Delete entry` : t`Delete entries`}
       pendingLabel={t`Deleting…`}
       destructive
       onConfirm={async () => {

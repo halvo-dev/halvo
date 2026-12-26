@@ -27,6 +27,7 @@ import { isDaemonError } from "@/features/files/daemon";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import { FilesApi } from "@/features/files/files-api";
 import { type FilesAccess, FilesTokenSource } from "@/features/files/files-token";
+import { sendPower } from "@/features/servers/power-request";
 import { serverKeys } from "@/features/servers/server-queries";
 import { startupKeys } from "@/features/startup/startup-page";
 import { api, type Server, type ServerStartup, unwrap } from "@/lib/api";
@@ -119,19 +120,21 @@ export function FeatureNotices({
         ref={areaRef}
         tabIndex={-1}
         aria-live="polite"
-        className="flex flex-col gap-3 outline-none"
+        className="flex flex-col gap-2 outline-none"
         data-feature-area=""
       >
         {features.map((feature) => (
-          <Alert key={feature} data-feature={feature}>
+          <Alert key={feature} className="rounded-xl bg-panel px-4 py-3" data-feature={feature}>
             <PuzzleIcon aria-hidden="true" />
             <AlertTitle>{title(feature)}</AlertTitle>
-            <AlertDescription className="flex flex-col items-start gap-3">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p>{noticeText(feature)}</p>
               {/* The buttons are shrink-0; max-w-full lets a long label wrap at 320 px. */}
               <div className="flex max-w-full flex-wrap gap-2">
+                {/* Outline: the header's power action is the page's one filled button. */}
                 <Button
                   size="wrap"
+                  variant="outline"
                   className="max-w-full"
                   ref={(element) => {
                     if (element === null) reviewButtons.current.delete(feature);
@@ -147,7 +150,7 @@ export function FeatureNotices({
                 </Button>
                 <Button
                   size="wrap"
-                  variant="outline"
+                  variant="ghost"
                   className="max-w-full"
                   onClick={() => onDismiss(feature)}
                 >
@@ -240,12 +243,7 @@ function usePowerAfterChange(server: Server, state: ServerStatusState | undefine
   );
   async function run(): Promise<void> {
     try {
-      await unwrap(
-        api.POST("/api/client/servers/{server_id}/power", {
-          params: { path: { server_id: server.id } },
-          body: { action },
-        }),
-      );
+      await sendPower(queryClient, server.id, action);
     } finally {
       await queryClient.invalidateQueries({ queryKey: serverKeys.detail(server.id) });
     }

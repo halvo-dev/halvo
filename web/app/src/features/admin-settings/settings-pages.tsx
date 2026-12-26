@@ -5,21 +5,27 @@
 // toggle per notification mail.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useLocation } from "@tanstack/react-router";
-import { ChevronRightIcon, MailWarningIcon } from "lucide-react";
+import { MailWarningIcon } from "lucide-react";
 import { Fragment } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Disclosure } from "@/features/admin/admin-ui";
 import { BrandingSection } from "@/features/admin-settings/branding-section";
 import { MailDeliveryStatusSection } from "@/features/admin-settings/mail-status";
-import { SettingsDraftScope, SettingsForm } from "@/features/admin-settings/settings-form";
+import {
+  SettingsDraftScope,
+  SettingsForm,
+  useShownSetting,
+} from "@/features/admin-settings/settings-form";
 import { SettingsFrame } from "@/features/admin-settings/settings-frame";
 import {
   areaOfHash,
   MAIL_PAGE_SECTIONS,
+  mailServerKeys,
   SETTINGS_AREAS,
   type SettingsSection,
   sectionKeys,
 } from "@/features/admin-settings/settings-groups";
-import { mailConfigured } from "@/features/admin-settings/settings-model";
+import { mailConfigured, type SettingsList } from "@/features/admin-settings/settings-model";
 import { TestMailSection } from "@/features/admin-settings/test-mail";
 
 export function GeneralSettingsPage() {
@@ -39,7 +45,7 @@ export function GeneralSettingsPage() {
         // A new scope per area: its own drafts and save bar. Leaving an area
         // with unsaved changes asks first (the frame's unsaved-changes guard).
         <SettingsDraftScope key={area} keys={keys} settings={settings}>
-          <div className="flex min-w-0 flex-col gap-6" data-settings-area-panel={area}>
+          <div className="flex min-w-0 flex-col gap-5" data-settings-area-panel={area}>
             {sections.map((section) => (
               <Fragment key={section}>
                 <SettingsForm
@@ -148,14 +154,7 @@ function CaptchaChoices() {
       </span>
       {/* Density rule 5: the three choices are help for the decision, not
           something to read on every visit, so they sit behind a disclosure. */}
-      <details className="group" data-captcha-help="">
-        <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm font-medium text-foreground hover:underline hover:underline-offset-4 [&::-webkit-details-marker]:hidden">
-          <ChevronRightIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
-          />
-          <Trans>What the choices mean</Trans>
-        </summary>
+      <Disclosure data-captcha-help="" label={<Trans>What the choices mean</Trans>}>
         <span className="mt-1 flex flex-col gap-2 pl-5.5">
           <span>
             <Trans>
@@ -177,11 +176,24 @@ function CaptchaChoices() {
             </Trans>
           </span>
         </span>
-      </details>
-      <span>
-        <Trans>Only root admins can change these settings, after confirming their identity.</Trans>
-      </span>
+      </Disclosure>
     </span>
+  );
+}
+
+/** The mail server fields: those of the chosen transport, the other services behind a disclosure. */
+function MailServerForm({ title, settings }: { title: string; settings: SettingsList }) {
+  const transport = useShownSetting(settings, "mail.transport");
+  const { used, other } = mailServerKeys(String(transport));
+  return (
+    <SettingsForm
+      form="mail-server"
+      title={title}
+      description={<SectionDescription section="mail-server" />}
+      keys={used}
+      settings={settings}
+      more={{ label: <Trans>Other mail services</Trans>, keys: other }}
+    />
   );
 }
 
@@ -212,31 +224,29 @@ export function MailSettingsPage() {
           )}
           <SettingsDraftScope keys={keys} settings={settings}>
             {/* TASK-0305 round 2: two columns from 1280 px (rule 3) instead of a
-                four-entry section nav: the connection on the left; trying it,
-                its delivery state and the notification switches on the right. */}
-            <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2" data-mail-columns="">
-              <div className="flex min-w-0 flex-col gap-6">
-                <SettingsForm
-                  form="mail-server"
-                  title={title("mail-server")}
-                  description={<SectionDescription section="mail-server" />}
-                  keys={sectionKeys("mail-server")}
-                  settings={settings}
-                />
+                four-entry section nav: the connection on the left, trying it and
+                its delivery state on the right; the notification switches below
+                over the full width. No shared bottom edge: the form is much
+                longer, and an empty stretch inside a card says nothing. */}
+            <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:items-start" data-mail-columns="">
+              <div className="flex min-w-0 flex-col gap-5">
+                <MailServerForm title={title("mail-server")} settings={settings} />
               </div>
-              <div className="flex min-w-0 flex-col gap-6">
+              {/* Stays in view beside the long form: change, save, test. */}
+              <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-[calc(var(--shell-top,4.25rem)+1.5rem)]">
                 <TestMailSection configured={mailConfigured(settings)} />
                 {/* SPEC-0012 D45(10) (TASK-0118): whether mails actually go out. */}
                 <MailDeliveryStatusSection />
-                <SettingsForm
-                  form="notifications"
-                  title={title("notifications")}
-                  description={<SectionDescription section="notifications" />}
-                  keys={sectionKeys("notifications")}
-                  settings={settings}
-                />
               </div>
             </div>
+            <SettingsForm
+              form="notifications"
+              title={title("notifications")}
+              description={<SectionDescription section="notifications" />}
+              keys={sectionKeys("notifications")}
+              settings={settings}
+              columns
+            />
           </SettingsDraftScope>
         </>
       )}

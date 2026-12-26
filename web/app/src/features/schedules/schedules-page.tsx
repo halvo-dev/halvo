@@ -4,6 +4,7 @@
 // the run history (D13, last 50). Actions follow the caller's
 // effective_permissions plus the action permission of every task (D60, D63);
 // the panel decides every request (S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,7 +24,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { RowMenu } from "@/components/ui/row-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -57,8 +57,16 @@ import {
   TaskSummary,
   useStepStateLabel,
 } from "@/features/schedules/schedule-ui";
+import { rowToggle } from "@/features/servers/row-toggle";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
+import {
+  type RemovalFocus,
+  useFocusTarget,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, problemCodeFromType, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -106,6 +114,12 @@ function ServerSchedules({ server }: { server: Server }) {
   const [status, setStatus] = useState("");
   const fullId = useId();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const createRef = useRef<HTMLSpanElement>(null);
+  const removal = useRemovalFocus(
+    useFocusTarget(() => createRef.current?.querySelector("button") ?? null),
+    headingRef,
+  );
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: scheduleKeys.server(server.id) });
@@ -131,52 +145,52 @@ function ServerSchedules({ server }: { server: Server }) {
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       {/* TASK-0303 (density rule 2): the count sits on the heading's line.
           TASK-0306: the explanation sits behind an info button. */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <h2 id={headingId} className="text-section">
-            {t`Schedules`}
-          </h2>
-          {query.isSuccess && (
+      <SectionHead
+        id={headingId}
+        headingRef={headingRef}
+        title={t`Schedules`}
+        count={
+          query.isSuccess && (
             <p data-fact="schedule-limit" className="text-muted-foreground tabular-nums">
               {t`${n(schedules.length)} of ${n(SCHEDULES_MAX)} schedules`}
             </p>
-          )}
-          <InfoPopover label={t`About schedules`}>
-            <p className="max-w-[60ch]">
-              <Trans>
-                A schedule runs its tasks at the times of its cron expression: console commands,
-                power actions and backups.
-              </Trans>
-            </p>
-          </InfoPopover>
-        </div>
-        {canCreate && (
-          <div className="flex flex-col items-start gap-1 sm:items-end">
-            <ScheduleDialog
-              server={server}
-              disabled={full}
-              describedBy={full ? fullId : undefined}
-              onSaved={async (saved) => {
-                setStatus(t`The schedule “${saved.name}” was created.`);
-                await refresh();
-              }}
-            />
-            {full && (
-              <p id={fullId} className="text-sm text-muted-foreground">
-                <Trans>The server has the maximum of 20 schedules. Delete one first.</Trans>
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+          )
+        }
+        aboutLabel={t`About schedules`}
+        about={
+          <Trans>
+            A schedule runs its tasks at the times of its cron expression: console commands, power
+            actions and backups.
+          </Trans>
+        }
+        action={
+          canCreate && (
+            <>
+              <span ref={createRef} className="contents">
+                <ScheduleDialog
+                  server={server}
+                  disabled={full}
+                  describedBy={full ? fullId : undefined}
+                  onSaved={async (saved) => {
+                    setStatus(t`The schedule “${saved.name}” was created.`);
+                    await refresh();
+                  }}
+                />
+              </span>
+              {full && (
+                <p id={fullId} className="text-sm text-muted-foreground">
+                  <Trans>The server has the maximum of 20 schedules. Delete one first.</Trans>
+                </p>
+              )}
+            </>
+          )
+        }
+      />
       <p role="status" className="text-sm empty:sr-only">
         {status}
       </p>
       {query.isPending ? (
-        <div
-          aria-busy="true"
-          className="flex flex-col divide-y rounded-xl border bg-card shadow-sm"
-        >
+        <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card">
           <p role="status" className="sr-only">
             {t`Loading the schedules…`}
           </p>
@@ -212,6 +226,7 @@ function ServerSchedules({ server }: { server: Server }) {
         <ScheduleTable
           server={server}
           schedules={schedules}
+          removal={removal}
           onChanged={refresh}
           onStatus={setStatus}
         />
@@ -223,11 +238,13 @@ function ServerSchedules({ server }: { server: Server }) {
 function ScheduleTable({
   server,
   schedules,
+  removal,
   onChanged,
   onStatus,
 }: {
   server: Server;
   schedules: readonly Schedule[];
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onStatus: (status: string) => void;
 }) {
@@ -258,6 +275,7 @@ function ScheduleTable({
                 key={schedule.id}
                 server={server}
                 schedule={schedule}
+                removal={removal}
                 onChanged={onChanged}
                 onStatus={onStatus}
               />
@@ -272,11 +290,13 @@ function ScheduleTable({
 function ScheduleRow({
   server,
   schedule,
+  removal,
   onChanged,
   onStatus,
 }: {
   server: Server;
   schedule: Schedule;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onStatus: (status: string) => void;
 }) {
@@ -295,6 +315,7 @@ function ScheduleRow({
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | undefined>(undefined);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
   const name = schedule.name;
   const authorityLost = !schedule.active && schedule.paused_reason === "schedule_authority_lost";
   const running = isRunActive(schedule.last_run_state);
@@ -303,7 +324,7 @@ function ScheduleRow({
   const flagged = authorityLost || showBlocked;
 
   async function execute() {
-    if (pending !== undefined) return;
+    if (pending !== undefined || running) return;
     setPending("run");
     setError(undefined);
     try {
@@ -358,6 +379,7 @@ function ScheduleRow({
         }),
       );
       onStatus(t`The schedule “${name}” was deleted.`);
+      removal.removed(schedule.id);
       await onChanged();
       return undefined;
     } catch (failure) {
@@ -369,8 +391,9 @@ function ScheduleRow({
   return (
     <>
       <TableRow data-schedule={schedule.id} className={cn(stack.row, expanded && "border-b-0")}>
-        {/* A long state (paused: permission lost) wraps instead of widening the table. */}
-        <TableCell className={cn(stack.cell, stack.wide, "min-w-36")}>
+        {/* A long state (paused: permission lost) takes one line where the table has the
+            room and wraps in a narrow one instead of widening it. */}
+        <TableCell className={cn(stack.cell, stack.wide, "min-w-36 @5xl/rows:whitespace-nowrap")}>
           <ScheduleStateLabel schedule={schedule} />
         </TableCell>
         <TableHead
@@ -381,13 +404,16 @@ function ScheduleRow({
             "min-w-36 py-2 text-sm font-normal whitespace-normal text-foreground",
           )}
         >
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold break-words" data-schedule-name="">
-              {name}
+          <span className="flex min-w-0 items-start gap-x-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold break-words" data-schedule-name="">
+                {name}
+              </span>
+              <ScheduleBadges schedule={schedule} withState={false} />
             </span>
-            <ScheduleBadges schedule={schedule} withState={false} />
+            {/* Outside the wrapping group, so a long name does not push it below. */}
             {flagged && (
-              <span className="inline-flex items-center" data-row-flag="">
+              <span className="mt-0.5 inline-flex shrink-0 items-center" data-row-flag="">
                 <ShieldAlertIcon
                   aria-hidden="true"
                   className={cn("size-4", authorityLost ? "text-destructive" : "text-warning")}
@@ -420,12 +446,19 @@ function ScheduleRow({
           {schedule.active && schedule.next_run_at !== null ? (
             <time dateTime={schedule.next_run_at}>{short(schedule.next_run_at)}</time>
           ) : (
-            <span className="text-muted-foreground">
+            <span className="whitespace-normal text-muted-foreground">
               {schedule.active ? t`Not planned` : t`None while paused`}
             </span>
           )}
         </TableCell>
-        <TableCell data-label={t`Last run`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          data-label={t`Last run`}
+          // Only the skipped states are sentences; they wrap instead of widening the table.
+          className={cn(
+            stack.cell,
+            schedule.last_run_state?.startsWith("skipped") ? "min-w-40" : "whitespace-nowrap",
+          )}
+        >
           {schedule.last_run_state !== null ? (
             <RunStatePill state={schedule.last_run_state} />
           ) : (
@@ -438,15 +471,18 @@ function ScheduleRow({
               <Button
                 variant="outline"
                 size="sm"
+                className={rowToggle.mainAction}
                 aria-busy={pending === "run"}
-                disabled={blocked || running}
-                aria-disabled={pending === "run"}
+                disabled={blocked}
+                aria-disabled={pending === "run" || running}
                 aria-label={`${runText}: ${name}`}
+                title={runText}
                 {...(showBlocked ? { "aria-describedby": reasonId } : {})}
                 onClick={() => void execute()}
               >
                 <PlayIcon aria-hidden="true" />
-                {runText}
+                {/* A table of medium width gives this room to the schedule's name. */}
+                <span className="@3xl/rows:@max-5xl/rows:sr-only">{runText}</span>
               </Button>
             )}
             <button
@@ -455,7 +491,7 @@ function ScheduleRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), stack.toggle)}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowToggle.button)}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -464,39 +500,41 @@ function ScheduleRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className={stack.toggleLabel}>
+              <span aria-hidden="true" className={rowToggle.label}>
                 {t`Details`}
               </span>
             </button>
             {(canUpdate || canDelete) && (
-              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                {canUpdate && (
-                  <DropdownMenuItem
-                    disabled={blocked || pending === "toggle"}
-                    onClick={() => void toggle()}
-                  >
-                    {schedule.active ? (
-                      <PauseIcon aria-hidden="true" />
-                    ) : (
-                      <PlayIcon aria-hidden="true" />
-                    )}
-                    {schedule.active ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
-                  </DropdownMenuItem>
-                )}
-                {canUpdate && (
-                  <DropdownMenuItem onClick={() => setDialog("edit")}>
-                    <PencilIcon aria-hidden="true" />
-                    <Trans>Edit</Trans>
-                  </DropdownMenuItem>
-                )}
-                {canUpdate && canDelete && <DropdownMenuSeparator />}
-                {canDelete && (
-                  <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Delete</Trans>
-                  </DropdownMenuItem>
-                )}
-              </RowMenu>
+              <span className="contents" {...removal.control(schedule.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  {canUpdate && (
+                    <DropdownMenuItem
+                      disabled={blocked || pending === "toggle"}
+                      onClick={() => void toggle()}
+                    >
+                      {schedule.active ? (
+                        <PauseIcon aria-hidden="true" />
+                      ) : (
+                        <PlayIcon aria-hidden="true" />
+                      )}
+                      {schedule.active ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
+                    </DropdownMenuItem>
+                  )}
+                  {canUpdate && (
+                    <DropdownMenuItem onClick={() => setDialog("edit")}>
+                      <PencilIcon aria-hidden="true" />
+                      <Trans>Edit</Trans>
+                    </DropdownMenuItem>
+                  )}
+                  {canUpdate && canDelete && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </DropdownMenuItem>
+                  )}
+                </RowMenu>
+              </span>
             )}
           </span>
           {canUpdate && (
@@ -516,7 +554,7 @@ function ScheduleRow({
             <ConfirmDialog
               open={dialog === "delete"}
               onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-              finalFocus={menuRef}
+              finalFocus={afterRemoval}
               title={t`Delete ${name}?`}
               description={
                 <Trans>

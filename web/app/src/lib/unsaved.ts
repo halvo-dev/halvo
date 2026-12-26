@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { useBlocker } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Asks before leaving a form with unsaved changes: on client-side navigation
@@ -10,12 +10,18 @@ import { useEffect, useRef } from "react";
  *
  * `keepOnSamePage`: a navigation that only changes the search (`?tab=`) does
  * not ask, for an editor whose draft lives above its tabs (the egg editor).
+ * `keepWithin`: the same for a page of several paths: a navigation to this path
+ * or one below it does not ask (the node page with its ports). A reload or a
+ * closed tab always asks.
+ * `question`: what is lost, when it is not a change (a secret shown only once).
  */
 export function useUnsavedChangesGuard(
   dirty: boolean,
-  options?: { keepOnSamePage?: boolean },
+  options?: { keepOnSamePage?: boolean; keepWithin?: string; question?: string },
 ): void {
   const keepOnSamePage = options?.keepOnSamePage ?? false;
+  const keepWithin = options?.keepWithin;
+  const question = options?.question;
   const { t } = useLingui();
   const dirtyRef = useRef(dirty);
   useEffect(() => {
@@ -25,10 +31,29 @@ export function useUnsavedChangesGuard(
     shouldBlockFn: ({ current, next }) => {
       if (!dirtyRef.current) return false;
       if (keepOnSamePage && current.pathname === next.pathname) return false;
-      return !window.confirm(t`Discard your unsaved changes?`);
+      if (keepWithin !== undefined && isWithin(next.pathname, keepWithin)) return false;
+      return !window.confirm(question ?? t`Discard your unsaved changes?`);
     },
     enableBeforeUnload: () => dirtyRef.current,
   });
+}
+
+/**
+ * The same guard for a form that only creates something, or whose fields are
+ * uncontrolled: there is no stored state to compare with, so any input counts
+ * as a change. Spread the result on the `<form>`; nothing asks while `pending`.
+ * The navigation after a success passes `ignoreBlocker: true`: a fast answer
+ * can arrive before React has told the guard that the request runs.
+ */
+export function useEditedFormGuard(pending: boolean): { onChange: () => void } {
+  const [edited, setEdited] = useState(false);
+  useUnsavedChangesGuard(edited && !pending);
+  return { onChange: () => setEdited(true) };
+}
+
+/** `path` is `root` or below it, by whole segments: `/nodes/ab` is not within `/nodes/a`. */
+function isWithin(path: string, root: string): boolean {
+  return path === root || path.startsWith(`${root}/`);
 }
 
 /** A navigation the leave guard holds until the person chose (see useLeaveGuard). */

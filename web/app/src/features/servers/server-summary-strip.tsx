@@ -1,20 +1,22 @@
 import { useLingui } from "@lingui/react/macro";
 import { useSyncExternalStore } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { StateMark } from "@/components/ui/state-mark";
+import { UsageBar } from "@/components/ui/usage-meter";
 import { share } from "@/features/resources/resource-model";
 import type { ServerSummary, ServerTone } from "@/features/servers/server-overview-model";
-import { Meter } from "@/features/servers/server-usage";
+import { StateCounts } from "@/features/servers/server-state-counts";
 import { formatBytes, getUnitSystem, subscribeUnitSystem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// TASK-0278 AC-01: a quiet strip above the list with the key numbers of the
+// TASK-0278 AC-01: a quiet strip below the list with the key numbers of the
 // listed servers. Only the list's own data; a value the list cannot know is a
 // dash, never a zero.
 //
-// TASK-0432 AC-04: every state is a fixed column in a fixed order (a zero is
-// muted, it does not disappear), so the strip never changes shape; numbers,
-// not sentences. Memory and disk show "in use / limit" only where the viewer
+// TASK-0432 AC-04: every state the list knows has a fixed place in a fixed
+// order (a zero is muted, it does not disappear), so the strip never changes
+// shape; numbers, not sentences (`StateCounts`). A state the list does not
+// carry (the admin list has no install state) has no place at all. "State
+// unknown" is rare and shows only when a server is in it. Memory and disk show "in use / limit" only where the viewer
 // sets those limits (owner or admin of every listed server); a subuser sees
 // the state counts only.
 
@@ -27,7 +29,10 @@ export const SUMMARY_TONES: readonly ServerTone[] = [
   "offline",
 ];
 
-const NO_COUNTS: ServerSummary["counts"] = {
+/** Servers per state; a state the list cannot know stays out. */
+export type StripCounts = Partial<ServerSummary["counts"]> & { unknown?: number | undefined };
+
+const NO_COUNTS: StripCounts = {
   running: 0,
   starting: 0,
   installing: 0,
@@ -41,8 +46,9 @@ export function ServerSummaryStrip({
   disk,
   loading,
   loadingUsage,
+  loadingUnknown,
 }: {
-  counts?: ServerSummary["counts"] | undefined;
+  counts?: StripCounts | undefined;
   /** Left out where the viewer does not set limits (subusers, the admin list). */
   memory?: ServerSummary["memory"] | undefined;
   disk?: ServerSummary["disk"] | undefined;
@@ -53,65 +59,50 @@ export function ServerSummaryStrip({
   loading?: boolean;
   /** While loading: draw the usage part (the viewer's remembered variant). */
   loadingUsage?: boolean;
+  /** While loading: draw the place "State unknown", which the loaded strip had last time. */
+  loadingUnknown?: boolean | undefined;
 }) {
   const counts = countsProp ?? NO_COUNTS;
   const pending = loading === true;
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
   const bytes = (value: number) => formatBytes(value, i18n.locale, units);
-  const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
-  const label: Record<ServerTone, string> = {
+  const label: Record<ServerTone | "unknown", string> = {
     running: t`Running`,
     starting: t`Starting or stopping`,
     installing: t`Installing`,
     error: t`Failed`,
     offline: t`Offline`,
+    unknown: t`State unknown`,
   };
+  const places = [...SUMMARY_TONES, "unknown" as const].flatMap((key) => {
+    const value = counts[key];
+    if (key === "unknown" && pending) return loadingUnknown === true ? [{ key, value: 0 }] : [];
+    return value === undefined || (key === "unknown" && value === 0) ? [] : [{ key, value }];
+  });
   const usage = pending ? loadingUsage !== false : memory !== undefined || disk !== undefined;
   return (
     <section
       aria-label={pending ? undefined : t`Summary`}
       aria-hidden={pending || undefined}
       data-summary-strip={pending ? "loading" : ""}
-      className="@container/strip rounded-xl border bg-panel px-4 py-3 shadow-sm"
+      className="@container/strip rounded-xl border bg-card px-[23px] py-4 max-sm:px-4"
     >
       <div
         className={cn(
           "grid min-w-0 gap-x-5 gap-y-3",
-          usage ? "@4xl/strip:grid-cols-[auto_minmax(0,1fr)]" : undefined,
+          usage ? "@4xl/strip:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : undefined,
         )}
       >
-        <dl className="grid min-w-0 grid-cols-3 gap-x-5 gap-y-3 @md/strip:grid-cols-5 @4xl/strip:grid-cols-[repeat(5,minmax(5.5rem,auto))]">
-          {SUMMARY_TONES.map((tone) => {
-            const zero = counts[tone] === 0;
-            return (
-              // pb-2: as tall as a usage column (value line + meter), so the
-              // strip keeps its height with or without the usage part.
-              <div key={tone} className="flex min-w-0 flex-col gap-0.5 pb-2" data-summary={tone}>
-                <dt className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                  <StateMark state={tone} pulse={false} />
-                  <span className="min-w-0 break-words">{label[tone]}</span>
-                </dt>
-                <dd
-                  data-zero={zero ? "" : undefined}
-                  className={cn(
-                    "text-lg leading-7 font-[650] tabular-nums",
-                    zero && "text-faint-foreground",
-                    tone === "error" && !zero && "text-destructive",
-                  )}
-                >
-                  {pending ? (
-                    <span className="flex h-7 items-center">
-                      <Skeleton className="h-4 w-6" />
-                    </span>
-                  ) : (
-                    number(counts[tone])
-                  )}
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
+        <StateCounts
+          counts={places.map(({ key, value }) => ({
+            key,
+            state: key === "unknown" ? "offline" : key,
+            label: label[key],
+            value,
+          }))}
+          loading={pending}
+        />
         {usage && (
           <dl className="grid min-w-0 grid-cols-1 gap-x-5 gap-y-3 border-t @sm/strip:grid-cols-2 pt-3 @4xl/strip:border-t-0 @4xl/strip:border-l @4xl/strip:pt-0 @4xl/strip:pl-5">
             {pending && (
@@ -169,16 +160,15 @@ function Total({
   missing,
   loading,
 }: {
-  id: string;
+  id: "memory" | "disk";
   term: string;
   used?: string | undefined;
   limit?: string | undefined;
   share?: number | undefined;
   missing?: string;
   loading?: boolean;
-  /** While loading: draw the usage part (the viewer's remembered variant). */
-  loadingUsage?: boolean;
 }) {
+  const { t } = useLingui();
   return (
     <div className="flex min-w-0 flex-col gap-0.5" data-summary={id}>
       <dt className="text-xs break-words text-muted-foreground">{term}</dt>
@@ -198,11 +188,21 @@ function Total({
               <span className="text-xs text-muted-foreground">{missing}</span>
             </>
           )}
-          {used !== undefined && limit !== undefined && (
-            <span className="text-xs text-muted-foreground tabular-nums">/ {limit}</span>
+          {used !== undefined && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {limit !== undefined ? `/ ${limit}` : t`no overall limit`}
+            </span>
           )}
         </span>
-        <Meter value={value} className="w-full max-w-40" />
+        {loading === true ? (
+          <Skeleton className="h-[5px] max-w-40" />
+        ) : value !== undefined ? (
+          <UsageBar share={value} metric={id} className="max-w-40" />
+        ) : (
+          // Without a limit or a value there is no scale: an empty track would read
+          // as "0 %". Its line stays, so both totals and the skeleton are one height.
+          <span aria-hidden="true" className="block h-[5px]" />
+        )}
       </dd>
     </div>
   );

@@ -22,23 +22,27 @@ import {
   Badge,
   changeFailureText,
   EmptyNote,
+  FullTime,
+  ListTime,
   QueryFrame,
   SectionCard,
+  SectionRow,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { RecoveryCodesPanel } from "@/features/auth/factor-ui";
 import { PASSKEY_NAME_MAX, PasskeyNameForm } from "@/features/auth/first-factor-setup-page";
 import { useSudo } from "@/features/auth/sudo";
 import { createPasskey, passkeysSupported } from "@/features/auth/webauthn";
+import { useRemovalFocus } from "@/lib/action-focus";
 import { api, type Passkey, type RecoveryCodes, unwrap } from "@/lib/api";
 import { useFocusReturn } from "@/lib/focus";
-import { formatDateTime } from "@/lib/format";
 
 /** D6: at most 20 passkeys per user. */
 export const PASSKEY_LIMIT = 20;
 
 export function PasskeysSection() {
   const { t, i18n } = useLingui();
+  const id = useId();
   const queryClient = useQueryClient();
   const sudo = useSudo();
   const passkeys = useQuery(passkeysQueryOptions);
@@ -51,10 +55,13 @@ export function PasskeysSection() {
   // Hidden while the sudo dialog asks again in the middle of a dialog (F2).
   const [addHidden, setAddHidden] = useState(false);
   const [renameHidden, setRenameHidden] = useState(false);
+  // Like ConfirmDialog: open while the request runs, so its error stays visible.
+  const [saving, setSaving] = useState(false);
   // WCAG 2.4.3: after the codes, the focus goes to "Add passkey", or the heading at the limit.
   const headingRef = useRef<HTMLHeadingElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useFocusReturn();
+  const removal = useRemovalFocus(addRef, headingRef);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: accountQueryKey });
 
@@ -69,18 +76,21 @@ export function PasskeysSection() {
   }
 
   async function register(name: string) {
-    const result = await sudo.retryInDialog(
-      async () => {
-        const options = await unwrap(api.POST("/api/client/account/passkeys/options"));
-        const credential = await createPasskey(options.public_key);
-        return unwrap(
-          api.POST("/api/client/account/passkeys", {
-            body: { challenge_id: options.challenge_id, credential, name },
-          }),
-        );
-      },
-      { setHidden: setAddHidden, close: () => setAdding(false) },
-    );
+    setSaving(true);
+    const result = await sudo
+      .retryInDialog(
+        async () => {
+          const options = await unwrap(api.POST("/api/client/account/passkeys/options"));
+          const credential = await createPasskey(options.public_key);
+          return unwrap(
+            api.POST("/api/client/account/passkeys", {
+              body: { challenge_id: options.challenge_id, credential, name },
+            }),
+          );
+        },
+        { setHidden: setAddHidden, close: () => setAdding(false) },
+      )
+      .finally(() => setSaving(false));
     if (result === undefined) return;
     setAdding(false);
     setNotice(t`The passkey “${result.passkey.name}” was added.`);
@@ -104,7 +114,11 @@ export function PasskeysSection() {
         supported &&
         passkeys.data !== undefined &&
         passkeys.data.data.length < PASSKEY_LIMIT && (
-          <Button ref={addRef} onClick={() => void withSudo(() => setAdding(true))}>
+          <Button
+            ref={addRef}
+            variant="outline"
+            onClick={() => void withSudo(() => setAdding(true))}
+          >
             <FingerprintIcon aria-hidden="true" />
             <Trans>Add passkey</Trans>
           </Button>
@@ -147,69 +161,87 @@ export function PasskeysSection() {
           ) : (
             <ul aria-label={t`Passkeys`} className="flex min-w-0 flex-col divide-y">
               {list.data.map((passkey) => (
-                <li
+                <SectionRow
                   key={passkey.id}
-                  className="flex min-w-0 flex-wrap items-start justify-between gap-3 py-3"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
-                      <span className="min-w-0 break-words">{passkey.name}</span>
-                      {passkey.requires_reregistration === true && (
-                        <Badge tone="warning">{t`Register again`}</Badge>
+                  inline
+                  actions={
+                    <>
+                      {!passkey.suspect && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-10 text-muted-foreground hover:text-foreground"
+                          aria-label={t`Rename passkey ${passkey.name}`}
+                          aria-describedby={`${id}-${passkey.id}`}
+                          title={t`Rename`}
+                          onClick={() => void withSudo(() => setRenaming(passkey))}
+                        >
+                          <PencilIcon aria-hidden="true" />
+                        </Button>
                       )}
-                      {passkey.suspect && <Badge tone="danger">{t`Blocked`}</Badge>}
-                      {passkey.backup_state && <Badge>{t`Synced`}</Badge>}
-                    </p>
-                    <p className="text-sm break-words text-muted-foreground">
-                      {t`Added ${formatDateTime(passkey.created_at, i18n.locale)}`}
-                      {" · "}
-                      {passkey.last_used_at === null
-                        ? t`Never used`
-                        : t`Last used ${formatDateTime(passkey.last_used_at, i18n.locale)}`}
-                    </p>
-                    {passkey.requires_reregistration === true && (
-                      <p className="text-sm break-words text-muted-foreground">
-                        <Trans>
-                          This passkey belongs to the previous panel domain. Add a new passkey on
-                          this domain before removing the old one.
-                        </Trans>
-                      </p>
-                    )}
-                    {passkey.suspect && (
-                      <p className="text-sm break-words text-destructive">
-                        <Trans>
-                          This passkey may have been copied and can no longer be used. Remove it.
-                        </Trans>
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {!passkey.suspect && (
                       <Button
-                        variant="outline"
-                        aria-label={t`Rename passkey ${passkey.name}`}
-                        onClick={() => void withSudo(() => setRenaming(passkey))}
+                        {...removal.control(passkey.id)}
+                        variant="ghost"
+                        size="icon"
+                        className="size-10 text-muted-foreground hover:text-destructive"
+                        aria-label={t`Remove passkey ${passkey.name}`}
+                        aria-describedby={`${id}-${passkey.id}`}
+                        title={t`Remove`}
+                        onClick={() => void withSudo(() => setRemoving(passkey))}
                       >
-                        <PencilIcon aria-hidden="true" />
-                        <Trans>Rename</Trans>
+                        <Trash2Icon aria-hidden="true" />
                       </Button>
+                    </>
+                  }
+                >
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                    <span className="min-w-0 break-words">{passkey.name}</span>
+                    {passkey.requires_reregistration === true && (
+                      <Badge tone="warning">{t`Register again`}</Badge>
                     )}
-                    <Button
-                      variant="outline"
-                      aria-label={t`Remove passkey ${passkey.name}`}
-                      onClick={() => void withSudo(() => setRemoving(passkey))}
-                    >
-                      <Trash2Icon aria-hidden="true" />
-                      <Trans>Remove</Trans>
-                    </Button>
-                  </div>
-                </li>
+                    {passkey.suspect && <Badge tone="danger">{t`Blocked`}</Badge>}
+                    {passkey.backup_state && <Badge>{t`Synced`}</Badge>}
+                  </p>
+                  <p className="text-sm break-words text-muted-foreground tabular-nums">
+                    {passkey.last_used_at === null ? (
+                      t`Never used`
+                    ) : (
+                      <Trans>
+                        Last used <ListTime at={passkey.last_used_at} />
+                      </Trans>
+                    )}
+                    {" · "}
+                    <Trans>
+                      Added <FullTime id={`${id}-${passkey.id}`} at={passkey.created_at} />
+                    </Trans>
+                  </p>
+                  {passkey.requires_reregistration === true && (
+                    <p className="text-sm break-words text-muted-foreground">
+                      <Trans>
+                        This passkey belongs to the previous panel domain. Add a new passkey on this
+                        domain before removing the old one.
+                      </Trans>
+                    </p>
+                  )}
+                  {passkey.suspect && (
+                    <p className="text-sm break-words text-destructive">
+                      <Trans>
+                        This passkey may have been copied and can no longer be used. Remove it.
+                      </Trans>
+                    </p>
+                  )}
+                </SectionRow>
               ))}
             </ul>
           )
         }
       </QueryFrame>
-      <Dialog open={adding && !addHidden} onOpenChange={setAdding}>
+      <Dialog
+        open={adding && !addHidden}
+        onOpenChange={(open) => {
+          if (open || !saving) setAdding(open);
+        }}
+      >
         {adding && (
           <DialogContent size="md" keepMounted>
             <DialogTitle>
@@ -218,23 +250,32 @@ export function PasskeysSection() {
             <DialogDescription>
               <Trans>Your browser asks where to store the passkey and how to confirm it.</Trans>
             </DialogDescription>
-            <PasskeyNameForm submitLabel={t`Create passkey`} onSubmit={register}>
-              <DialogClose render={<Button type="button" variant="outline" />}>
-                <Trans>Cancel</Trans>
-              </DialogClose>
-            </PasskeyNameForm>
+            <PasskeyNameForm
+              submitLabel={t`Create passkey`}
+              onSubmit={register}
+              footer={(submit) => (
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>
+                    <Trans>Cancel</Trans>
+                  </DialogClose>
+                  {submit}
+                </DialogFooter>
+              )}
+            />
           </DialogContent>
         )}
       </Dialog>
       <Dialog
         open={renaming !== undefined && !renameHidden}
         onOpenChange={(open) => {
-          if (!open) setRenaming(undefined);
+          if (!open && !saving) setRenaming(undefined);
         }}
       >
         {renaming !== undefined && (
           <RenameDialog
             passkey={renaming}
+            pending={saving}
+            onPendingChange={setSaving}
             sudoDialog={{ setHidden: setRenameHidden, close: () => setRenaming(undefined) }}
             onRenamed={async () => {
               setRenaming(undefined);
@@ -250,12 +291,24 @@ export function PasskeysSection() {
         }}
         title={t`Remove the passkey “${removing?.name ?? ""}”?`}
         description={
-          <Trans>
-            You can no longer sign in with it. Remove it also from the device if you like.
-          </Trans>
+          <>
+            {removing !== undefined && (
+              <p className="font-medium text-foreground tabular-nums">
+                <Trans>
+                  Added <FullTime at={removing.created_at} />
+                </Trans>
+              </p>
+            )}
+            <p>
+              <Trans>
+                You can no longer sign in with it. Remove it also from the device if you like.
+              </Trans>
+            </p>
+          </>
         }
         confirmLabel={t`Remove`}
         pendingLabel={t`Removing…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (removing === undefined) return;
           // 409 mfa_last_factor and identity_last_login_method stay in the dialog (D90).
@@ -264,6 +317,7 @@ export function PasskeysSection() {
               params: { path: { passkey_id: removing.id } },
             }),
           );
+          removal.removed(removing.id);
           setNotice(t`The passkey “${removing.name}” was removed.`);
           await refresh();
         }}
@@ -274,10 +328,15 @@ export function PasskeysSection() {
 
 function RenameDialog({
   passkey,
+  pending,
+  onPendingChange: setPending,
   onRenamed,
   sudoDialog,
 }: {
   passkey: Passkey;
+  /** The request runs; the dialog around this form then stays open. */
+  pending: boolean;
+  onPendingChange: (pending: boolean) => void;
   onRenamed: () => Promise<void>;
   sudoDialog: { setHidden: (hidden: boolean) => void; close: () => void };
 }) {
@@ -286,7 +345,6 @@ function RenameDialog({
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -351,7 +409,7 @@ function RenameDialog({
           <DialogClose render={<Button type="button" variant="outline" />}>
             <Trans>Cancel</Trans>
           </DialogClose>
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Saving…` : t`Save`}
           </Button>
         </DialogFooter>

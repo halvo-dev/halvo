@@ -5,11 +5,13 @@ import { ChevronRightIcon, CircleAlertIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SettingsSwitch } from "@/components/layout/settings-layout";
+import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
+import { BackLink } from "@/features/admin/admin-ui";
 import {
   adminServerListQueryOptions,
   nodeAllocationsQueryOptions,
@@ -19,7 +21,11 @@ import {
   CreateServerSummary,
   type SummaryNode,
 } from "@/features/admin-servers/admin-server-create-summary";
-import { OwnerPicker, type PickedUser } from "@/features/admin-servers/owner-picker";
+import {
+  OwnerPicker,
+  ownerTypedButNotPicked,
+  type PickedUser,
+} from "@/features/admin-servers/owner-picker";
 import { checkVariableValue, type ValueProblem } from "@/features/eggs/egg-model";
 import { useRulesSummary } from "@/features/eggs/egg-preview";
 import { eggOptionsQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
@@ -73,6 +79,7 @@ import { inputUnits } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 
 type ServerCreateRequest = Schemas["ServerCreateRequest"];
 
@@ -181,6 +188,19 @@ export function CreateServerPage({ fromBackupId }: { fromBackupId?: string | und
   }
   return (
     <>
+      {fromBackup ? (
+        <BackLink to="/admin/backups">
+          <Trans>All backups</Trans>
+        </BackLink>
+      ) : canPerform(user, "admin.servers.read") ? (
+        <BackLink to="/admin/servers">
+          <Trans>All servers</Trans>
+        </BackLink>
+      ) : (
+        <BackLink to="/servers">
+          <Trans>Servers</Trans>
+        </BackLink>
+      )}
       <PageHeader
         title={fromBackup ? t`Create a server from a backup` : t`Create server`}
         description={
@@ -256,6 +276,7 @@ function CreateServerForm({
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const [eggId, setEggId] = useState<string | undefined>(prefill?.egg_id ?? undefined);
   const [nodeId, setNodeId] = useState<string>("");
   const [allocation, setAllocation] = useState("auto");
@@ -269,6 +290,13 @@ function CreateServerForm({
   // SPEC-0001: without a chosen owner the panel makes the caller the owner.
   const [owner, setOwner] = useState<PickedUser | undefined>(undefined);
   const canPickOwner = canPerform(user, "admin.users.read");
+  // Cancel leads where the back link leads.
+  const listPath =
+    fromBackup !== undefined
+      ? "/admin/backups"
+      : canPerform(user, "admin.servers.read")
+        ? "/admin/servers"
+        : "/servers";
   // The live values the summary shows; the form itself stays uncontrolled.
   const [draft, setDraft] = useState<CreateServerDraft>(() => ({
     memoryMib: prefill?.limits.memory_mib ?? LIMITS.memory_mib.initial,
@@ -398,6 +426,9 @@ function CreateServerForm({
     const next: Errors = {};
     const name = String(data.get("name") ?? "").trim();
     if (name === "" || [...name].length > NAME_MAX) next.name = fieldText("name");
+    if (ownerTypedButNotPicked(data, owner)) {
+      next.owner_id = t`Pick a user from the list, or clear the search.`;
+    }
     const nodeId = String(data.get("node_id") ?? "");
     let deploy: ServerCreateRequest["deploy"];
     if (deploying) {
@@ -584,7 +615,11 @@ function CreateServerForm({
         }),
       );
       await queryClient.invalidateQueries({ queryKey: serverKeys.list() });
-      await navigate({ to: "/servers/$serverId", params: { serverId: server.id } });
+      await navigate({
+        to: "/servers/$serverId",
+        params: { serverId: server.id },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       if (!(error instanceof ApiError)) {
         setFormError(t`The server could not be created. Check your connection and try again.`);
@@ -641,9 +676,11 @@ function CreateServerForm({
         focusFirstInvalid();
       } else {
         setFormError(
-          error.code !== undefined
-            ? problemMessage(i18n, error.code)
-            : t`The server could not be created. Try again.`,
+          error.code === "conflict"
+            ? t`The server was not created: something with the same details exists already. Check your entries.`
+            : error.code !== undefined
+              ? problemMessage(i18n, error.code)
+              : t`The server could not be created. Try again.`,
         );
       }
     } finally {
@@ -706,9 +743,7 @@ function CreateServerForm({
     <Trans>Choosing nodes needs the permission to see nodes.</Trans>
   ) : nodes.loading ? (
     <Trans>Loading nodes…</Trans>
-  ) : nodes.failed ? (
-    <Trans>Nodes could not be loaded.</Trans>
-  ) : nodeOptions.length === 0 ? (
+  ) : nodes.failed ? undefined : nodeOptions.length === 0 ? (
     <Trans>
       There are no nodes yet.{" "}
       <Link to="/admin/nodes" className="underline underline-offset-4">
@@ -722,11 +757,9 @@ function CreateServerForm({
   if (!canReadEggs) eggHint = <Trans>You need permission to see eggs to create a server.</Trans>;
   else if (eggs.isPending) eggHint = <Trans>Loading eggs…</Trans>;
   else if (eggs.isError) {
-    eggHint = isApiError(eggs.error, "feature_unavailable") ? (
-      problemMessage(i18n, "feature_unavailable")
-    ) : (
-      <Trans>Eggs could not be loaded.</Trans>
-    );
+    eggHint = isApiError(eggs.error, "feature_unavailable")
+      ? problemMessage(i18n, "feature_unavailable")
+      : undefined;
   } else if (eggOptions.length === 0) {
     eggHint = (
       <Trans>
@@ -745,20 +778,16 @@ function CreateServerForm({
       noValidate
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void handleSubmit(event)}
-      onChange={(event) => setDraft(readDraft(event.currentTarget))}
-      className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:gap-8"
+      onChange={(event) => {
+        setDraft(readDraft(event.currentTarget));
+        guard.onChange();
+      }}
+      className="flex min-w-0 flex-col gap-5 max-xl:[&_:is(a,button,input,select,summary,textarea)]:scroll-mb-36 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
     >
       <h2 id={`${id}-title`} className="sr-only">
         {fromBackup !== undefined ? t`Create a server from a backup` : t`Create server`}
       </h2>
-      <div className="flex min-w-0 flex-col gap-6">
-        {formError !== undefined && (
-          <Alert variant="destructive">
-            <CircleAlertIcon aria-hidden="true" />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-
+      <div className="flex min-w-0 flex-col gap-5">
         <FormSection id={`${id}-basics`} title={t`Basics`}>
           {/* TASK-0313 (density rule 3): name and owner side by side from 1280 px. */}
           <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:items-start">
@@ -808,7 +837,7 @@ function CreateServerForm({
           {/* D21: automatic placement needs tagged nodes; without any, only the node choice. */}
           {fromBackup === undefined && tagged && (
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-sm font-medium">{t`Placement`}</legend>
+              <legend className="mb-2 text-sm leading-none font-medium">{t`Placement`}</legend>
               <label className="flex min-h-10 items-start gap-2 text-sm">
                 <input
                   type="radio"
@@ -874,6 +903,15 @@ function CreateServerForm({
                     </option>
                   ))}
                 </select>
+                {nodes.failed && (
+                  <LoadError
+                    compact
+                    title={t`Nodes could not be loaded.`}
+                    error={nodes.error}
+                    fallback={t`Nodes could not be loaded.`}
+                    onRetry={nodes.retry}
+                  />
+                )}
               </FormField>
             )}
 
@@ -1005,13 +1043,30 @@ function CreateServerForm({
                 );
               }}
             >
-              {eggOptions.length === 0 && <option value="">{t`No eggs`}</option>}
+              {eggOptions.length === 0 && (
+                <option value="">
+                  {!canReadEggs || eggs.isSuccess
+                    ? t`No eggs`
+                    : eggs.isError
+                      ? t`Not available`
+                      : t`Loading eggs…`}
+                </option>
+              )}
               {eggOptions.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.name}
                 </option>
               ))}
             </select>
+            {eggs.isError && !isApiError(eggs.error, "feature_unavailable") && (
+              <LoadError
+                compact
+                title={t`Eggs could not be loaded.`}
+                error={eggs.error}
+                fallback={t`Eggs could not be loaded.`}
+                onRetry={() => eggs.refetch()}
+              />
+            )}
           </FormField>
           {eggs.hasNextPage && (
             <div>
@@ -1213,10 +1268,16 @@ function CreateServerForm({
         eggLoading={selectedEggId !== undefined && definition === undefined && !egg.isError}
         actions={
           <>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            {/* Beside the button: the form is far longer than the screen. */}
+            {formError !== undefined && (
+              <p role="alert" className="w-full flex-none! text-sm break-words text-destructive">
+                {formError}
+              </p>
+            )}
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Creating…</Trans> : <Trans>Create server</Trans>}
             </Button>
-            <Link to="/servers" className={buttonVariants({ variant: "outline" })}>
+            <Link to={listPath} className={buttonVariants({ variant: "outline" })}>
               <Trans>Cancel</Trans>
             </Link>
           </>
@@ -1231,7 +1292,7 @@ function FormSection({ id, title, children }: { id: string; title: string; child
   return (
     <section
       aria-labelledby={id}
-      className="flex min-w-0 flex-col gap-5 rounded-[10px] border bg-panel p-4 shadow-sm sm:p-5"
+      className="flex min-w-0 flex-col gap-5 rounded-xl border bg-card p-4 sm:px-[1.4375rem] sm:py-5"
     >
       <h3 id={id} className="text-section break-words">
         {title}
@@ -1258,8 +1319,8 @@ function OptionalSection({
   children: ReactNode;
 }) {
   return (
-    <details className="group min-w-0 rounded-[10px] border bg-panel shadow-sm" data-optional="">
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-[10px] px-4 py-3 hover:bg-accent/40 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+    <details className="group min-w-0 rounded-xl border bg-card" data-optional="">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-4 py-3 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-[1.4375rem] [&::-webkit-details-marker]:hidden">
         <span id={id} className="flex items-center gap-1.5 text-section break-words">
           <ChevronRightIcon
             aria-hidden="true"
@@ -1269,7 +1330,10 @@ function OptionalSection({
         </span>
         <span className="text-sm text-muted-foreground">{summary}</span>
       </summary>
-      <section aria-labelledby={id} className="flex min-w-0 flex-col gap-5 border-t p-4 sm:p-5">
+      <section
+        aria-labelledby={id}
+        className="flex min-w-0 flex-col gap-5 border-t p-4 sm:px-[1.4375rem] sm:py-5"
+      >
         {children}
       </section>
     </details>
@@ -1433,7 +1497,7 @@ function EggFields({
               <Trans>Skip the install script</Trans>
             </Label>
           </div>
-          <p id={`${formId}-skip_install-hint`} className="text-sm text-muted-foreground">
+          <p id={`${formId}-skip_install-hint`} className="ps-6 text-sm text-muted-foreground">
             <Trans>The server starts without the files the script would download.</Trans>
           </p>
           {errors.skip_install !== undefined && (
@@ -1453,7 +1517,7 @@ function EggFields({
           className="flex flex-col gap-4"
           aria-describedby={errors.variables !== undefined ? `${variablesId}-error` : undefined}
         >
-          <legend className="mb-3 text-sm font-medium">
+          <legend className="mb-3 text-sm font-semibold">
             <Trans>Variables</Trans>
           </legend>
           {errors.variables !== undefined && (
@@ -1461,41 +1525,43 @@ function EggFields({
               {errors.variables}
             </p>
           )}
-          {definition.variables.map((variable, index) => (
-            <VariableField
-              key={variable.env_name}
-              formId={formId}
-              index={index}
-              variable={initial(variable)}
-              override={overrides[variable.env_name]}
-              error={errors[`var:${index}`]}
-              generate={SECRET_ENVS.includes(variable.env_name)}
-              extra={
-                variable.rules.type !== "string" ? undefined : variable.env_name ===
-                  BACKEND_ADDRESS_ENV ? (
-                  <BackendPicker
-                    formId={`${formId}-var-${index}`}
-                    backends={backends}
-                    copySecret={hasForwardingSecret}
-                    onPick={(address) => setValues({ [BACKEND_ADDRESS_ENV]: address })}
-                    onSecret={(secret) => setValues({ [FORWARDING_SECRET_ENV]: secret })}
-                  />
-                ) : variable.env_name === BACKEND_SECRET_ENV ? (
-                  <ProxyPicker
-                    formId={`${formId}-var-${index}`}
-                    servers={backends}
-                    onPick={(secret) =>
-                      setValues({
-                        [BACKEND_SECRET_ENV]: secret,
-                        ...literal(BACKEND_ENABLED_ENV, true),
-                        ...literal(ONLINE_MODE_ENV, false),
-                      })
-                    }
-                  />
-                ) : undefined
-              }
-            />
-          ))}
+          <div className="grid min-w-0 gap-5 md:grid-cols-2 md:items-start">
+            {definition.variables.map((variable, index) => (
+              <VariableField
+                key={variable.env_name}
+                formId={formId}
+                index={index}
+                variable={initial(variable)}
+                override={overrides[variable.env_name]}
+                error={errors[`var:${index}`]}
+                generate={SECRET_ENVS.includes(variable.env_name)}
+                extra={
+                  variable.rules.type !== "string" ? undefined : variable.env_name ===
+                    BACKEND_ADDRESS_ENV ? (
+                    <BackendPicker
+                      formId={`${formId}-var-${index}`}
+                      backends={backends}
+                      copySecret={hasForwardingSecret}
+                      onPick={(address) => setValues({ [BACKEND_ADDRESS_ENV]: address })}
+                      onSecret={(secret) => setValues({ [FORWARDING_SECRET_ENV]: secret })}
+                    />
+                  ) : variable.env_name === BACKEND_SECRET_ENV ? (
+                    <ProxyPicker
+                      formId={`${formId}-var-${index}`}
+                      servers={backends}
+                      onPick={(secret) =>
+                        setValues({
+                          [BACKEND_SECRET_ENV]: secret,
+                          ...literal(BACKEND_ENABLED_ENV, true),
+                          ...literal(ONLINE_MODE_ENV, false),
+                        })
+                      }
+                    />
+                  ) : undefined
+                }
+              />
+            ))}
+          </div>
         </fieldset>
       )}
     </>

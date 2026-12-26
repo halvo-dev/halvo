@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
@@ -33,8 +32,20 @@ import {
   SideSheetTrigger,
 } from "@/components/ui/side-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  stackedTable as stack,
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFrame,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { revealFocused } from "@/features/backups/sheet-focus";
 import { Pill } from "@/features/resources/resource-ui";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import {
@@ -45,11 +56,18 @@ import {
 } from "@/features/subusers/permission-matrix";
 import { PermissionPicker } from "@/features/subusers/permission-picker";
 import { grantableAreas, PermissionChips } from "@/features/subusers/permission-summary";
+import {
+  type FocusTarget,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, type Server, type Subuser, unwrap } from "@/lib/api";
 import { failureText, idempotencyKey } from "@/lib/form-errors";
 import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export const subuserKeys = {
   server: (serverId: string) => [...serverKeys.detail(serverId), "subusers"] as const,
@@ -84,6 +102,8 @@ function ServerSubusers({ server }: { server: Server }) {
   }
 
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const inviteRef = useRef<HTMLButtonElement>(null);
   const ownId = server.subuser_id ?? null;
   const total = query.data?.data.length;
   let body: ReactNode;
@@ -95,7 +115,7 @@ function ServerSubusers({ server }: { server: Server }) {
     );
   } else if (query.isPending) {
     body = (
-      <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
+      <div aria-busy="true" className="flex flex-col divide-y rounded-xl border bg-card">
         <p role="status" className="sr-only">
           {t`Loading the subusers…`}
         </p>
@@ -135,7 +155,14 @@ function ServerSubusers({ server }: { server: Server }) {
     );
   } else {
     body = (
-      <SubuserTable server={server} subusers={query.data.data} ownId={ownId} onChanged={refresh} />
+      <SubuserTable
+        server={server}
+        subusers={query.data.data}
+        ownId={ownId}
+        onChanged={refresh}
+        inviteRef={inviteRef}
+        headingRef={headingRef}
+      />
     );
   }
 
@@ -145,33 +172,30 @@ function ServerSubusers({ server }: { server: Server }) {
       <section aria-labelledby={headingId} className="flex flex-col gap-4">
         {/* TASK-0306 (density rule 2): heading, count and the explanation
             behind an info button share one row. */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 id={headingId} className="flex flex-wrap items-baseline gap-x-2 text-section">
-              {t`Subusers`}
-              {total !== undefined && (
-                <span className="text-sm font-normal text-muted-foreground tabular-nums">
-                  {t`${total} of 50`}
-                </span>
-              )}
-            </h2>
-            {canPerform(user, "server.subusers.create", server) && (
-              <InfoPopover label={t`About subusers`}>
-                <p className="max-w-[60ch]">
-                  <Trans>
-                    Subusers work on this server with the permissions you give them. The chips show
-                    what each person may do. A server can have up to 50 subusers.
-                  </Trans>
-                </p>
-              </InfoPopover>
-            )}
-          </div>
-          {canPerform(user, "server.subusers.create", server) && (
-            <div className="shrink-0">
-              <InviteDialog server={server} onChanged={refresh} />
-            </div>
-          )}
-        </div>
+        <SectionHead
+          id={headingId}
+          headingRef={headingRef}
+          title={t`Subusers`}
+          count={
+            total !== undefined && (
+              <span className="text-sm text-muted-foreground tabular-nums">{t`${total} of 50`}</span>
+            )
+          }
+          aboutLabel={t`About subusers`}
+          about={
+            canPerform(user, "server.subusers.create", server) ? (
+              <Trans>
+                Subusers work on this server with the permissions you give them. The chips show what
+                each person may do. A server can have up to 50 subusers.
+              </Trans>
+            ) : undefined
+          }
+          action={
+            canPerform(user, "server.subusers.create", server) && (
+              <InviteDialog server={server} onChanged={refresh} triggerRef={inviteRef} />
+            )
+          }
+        />
         {body}
       </section>
     </div>
@@ -209,7 +233,7 @@ function OwnMembership({ server, subuserId }: { server: Server; subuserId: strin
     <Card role="region" aria-labelledby={headingId}>
       <CardHeader>
         <CardTitle>
-          <h2 id={headingId} className="text-lg font-semibold">
+          <h2 id={headingId} className="text-section">
             {t`Your access`}
           </h2>
         </CardTitle>
@@ -340,67 +364,53 @@ function SubuserTable({
   subusers,
   ownId,
   onChanged,
+  inviteRef,
+  headingRef,
 }: {
   server: Server;
   subusers: Subuser[];
   ownId: string | null;
   onChanged: () => Promise<void>;
+  inviteRef: FocusTarget;
+  headingRef: FocusTarget;
 }) {
   const { t } = useLingui();
   const captionId = useId();
+  // The menu of a removed person is gone: the next person's menu, else Invite.
+  const removal = useRemovalFocus(inviteRef, headingRef);
   return (
-    <div className="@container min-w-0 rounded-xl border bg-card shadow-sm">
-      <table
-        aria-labelledby={captionId}
-        className="block w-full border-collapse text-sm @3xl:table"
-        data-table="subusers"
-      >
-        <caption id={captionId} className="sr-only">
-          {t`Subusers of ${server.name}`}
-        </caption>
-        {/* TASK-0306 (density rule 4): the column heads stay under the app header. */}
-        <thead className="hidden @3xl:table-header-group [&_th]:sticky [&_th]:top-(--shell-top,0px) [&_th]:z-10 [&_th]:bg-card [&_th]:shadow-[inset_0_-1px_0_var(--border)]">
-          <tr className="border-b">
-            <th scope="col" className={headClass}>
-              {t`Person`}
-            </th>
-            <th scope="col" className={headClass}>
-              {t`May do`}
-            </th>
-            <th scope="col" className={headClass}>
-              {t`Added`}
-            </th>
-            <th scope="col" className={`${headClass} text-right`}>
-              <span className="sr-only">{t`Actions`}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="block divide-y @3xl:table-row-group">
-          {subusers.map((subuser) => (
-            <SubuserRow
-              key={subuser.id}
-              server={server}
-              subuser={subuser}
-              self={subuser.id === ownId}
-              onChanged={onChanged}
-            />
-          ))}
-        </tbody>
-      </table>
+    <div className={stack.container}>
+      <TableFrame aria-labelledby={captionId}>
+        <Table className={stack.table} data-table="subusers">
+          <TableCaption id={captionId} className="sr-only">
+            {t`Subusers of ${server.name}`}
+          </TableCaption>
+          {/* TASK-0306 (density rule 4): the column heads stay under the app header. */}
+          <TableHeader sticky className={stack.head}>
+            <TableRow className="hover:bg-transparent">
+              <TableHead scope="col">{t`Person`}</TableHead>
+              <TableHead scope="col">{t`May do`}</TableHead>
+              <TableHead scope="col">{t`Added`}</TableHead>
+              <TableHead scope="col">
+                <span className="sr-only">{t`Actions`}</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className={stack.body}>
+            {subusers.map((subuser) => (
+              <SubuserRow
+                key={subuser.id}
+                server={server}
+                subuser={subuser}
+                self={subuser.id === ownId}
+                onChanged={onChanged}
+                removal={removal}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      </TableFrame>
     </div>
-  );
-}
-
-const headClass =
-  "px-4 py-2 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground";
-const cellClass = "block min-w-0 px-4 py-1.5 align-middle @3xl:table-cell @3xl:py-3";
-
-/** The column name shown inside a cell while the rows are stacked. */
-function StackLabel({ children }: { children: string }) {
-  return (
-    <span className="mb-1 block text-xs font-medium text-muted-foreground @3xl:hidden">
-      {children}
-    </span>
   );
 }
 
@@ -409,11 +419,13 @@ function SubuserRow({
   subuser,
   self,
   onChanged,
+  removal,
 }: {
   server: Server;
   subuser: Subuser;
   self: boolean;
   onChanged: () => Promise<void>;
+  removal: RemovalFocus;
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
@@ -430,6 +442,7 @@ function SubuserRow({
           params: { path: { server_id: server.id, subuser_id: subuser.id } },
         }),
       );
+      removal.removed(subuser.id);
       await onChanged();
       return undefined;
     } catch (error) {
@@ -438,11 +451,15 @@ function SubuserRow({
   }
 
   return (
-    <tr
-      className="block py-2 transition-colors hover:bg-muted/40 @3xl:table-row @3xl:py-0"
-      data-subuser={subuser.id}
-    >
-      <th scope="row" className={`${cellClass} text-left font-normal`}>
+    <TableRow className={cn(stack.row, "@max-3xl/rows:relative")} data-subuser={subuser.id}>
+      <TableHead
+        scope="row"
+        className={cn(
+          stack.cell,
+          stack.wide,
+          "text-sm font-normal whitespace-normal text-foreground @max-3xl/rows:pr-12",
+        )}
+      >
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"
@@ -451,24 +468,32 @@ function SubuserRow({
             {initials(email)}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span translate="no" className="min-w-0 font-medium break-all">
+            <span translate="no" className="min-w-0 font-medium wrap-anywhere">
               {email}
             </span>
             {self && <Pill tone="neutral">{t`You`}</Pill>}
           </span>
         </div>
-      </th>
-      <td className={cellClass}>
-        <StackLabel>{t`May do`}</StackLabel>
+      </TableHead>
+      <TableCell data-label={t`May do`} className={cn(stack.cell, stack.wide, "py-2.5")}>
         <PermissionChips keys={subuser.permissions} />
-      </td>
-      <td className={`${cellClass} tabular-nums @3xl:w-px @3xl:whitespace-nowrap`}>
-        <StackLabel>{t`Added`}</StackLabel>
+      </TableCell>
+      <TableCell
+        data-label={t`Added`}
+        className={cn(stack.cell, stack.wide, "whitespace-nowrap tabular-nums")}
+      >
         <time dateTime={subuser.created_at} title={addedFull} className="text-muted-foreground">
           {added}
         </time>
-      </td>
-      <td className={`${cellClass} pt-2 pb-2 @3xl:w-px @3xl:text-right @3xl:whitespace-nowrap`}>
+      </TableCell>
+      {/* Stacked, the menu stands at the top right of its person. */}
+      <TableCell
+        className={cn(
+          stack.cell,
+          stack.actions,
+          "text-right @max-3xl/rows:absolute @max-3xl/rows:top-2.5 @max-3xl/rows:right-2 @max-3xl/rows:empty:hidden",
+        )}
+      >
         {!self && (canUpdate || canDelete) && (
           <SubuserActions
             server={server}
@@ -477,10 +502,11 @@ function SubuserRow({
             canDelete={canDelete}
             onChanged={onChanged}
             onRemove={remove}
+            removal={removal}
           />
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -495,6 +521,7 @@ function SubuserActions({
   canDelete,
   onChanged,
   onRemove,
+  removal,
 }: {
   server: Server;
   subuser: Subuser;
@@ -502,28 +529,32 @@ function SubuserActions({
   canDelete: boolean;
   onChanged: () => Promise<void>;
   onRemove: () => Promise<string | undefined>;
+  removal: RemovalFocus;
 }) {
   const { t } = useLingui();
   const email = subuser.email;
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, triggerRef);
   const [dialog, setDialog] = useState<"edit" | "remove" | undefined>(undefined);
   return (
     <>
-      <RowMenu label={t`Actions for ${email}`} triggerRef={triggerRef}>
-        {canUpdate && (
-          <DropdownMenuItem onClick={() => setDialog("edit")}>
-            <PencilIcon aria-hidden="true" />
-            <Trans>Edit permissions</Trans>
-          </DropdownMenuItem>
-        )}
-        {canUpdate && canDelete && <DropdownMenuSeparator />}
-        {canDelete && (
-          <DropdownMenuItem variant="destructive" onClick={() => setDialog("remove")}>
-            <Trash2Icon aria-hidden="true" />
-            <Trans>Remove</Trans>
-          </DropdownMenuItem>
-        )}
-      </RowMenu>
+      <span className="contents" {...removal.control(subuser.id)}>
+        <RowMenu label={t`Actions for ${email}`} triggerRef={triggerRef}>
+          {canUpdate && (
+            <DropdownMenuItem onClick={() => setDialog("edit")}>
+              <PencilIcon aria-hidden="true" />
+              <Trans>Edit permissions</Trans>
+            </DropdownMenuItem>
+          )}
+          {canUpdate && canDelete && <DropdownMenuSeparator />}
+          {canDelete && (
+            <DropdownMenuItem variant="destructive" onClick={() => setDialog("remove")}>
+              <Trash2Icon aria-hidden="true" />
+              <Trans>Remove</Trans>
+            </DropdownMenuItem>
+          )}
+        </RowMenu>
+      </span>
       {canUpdate && (
         <EditPermissionsDialog
           server={server}
@@ -538,7 +569,7 @@ function SubuserActions({
         <ConfirmDialog
           open={dialog === "remove"}
           onOpenChange={(open) => setDialog(open ? "remove" : undefined)}
-          finalFocus={triggerRef}
+          finalFocus={afterRemoval}
           title={t`Remove ${email} from ${server.name}?`}
           description={
             <Trans>
@@ -546,7 +577,7 @@ function SubuserActions({
               ends; other users reconnect automatically.
             </Trans>
           }
-          confirmLabel={t`Remove`}
+          confirmLabel={t`Remove subuser`}
           pendingLabel={t`Removing…`}
           destructive
           onConfirm={onRemove}
@@ -596,7 +627,15 @@ function usePermissionErrors() {
   };
 }
 
-function InviteDialog({ server, onChanged }: { server: Server; onChanged: () => Promise<void> }) {
+function InviteDialog({
+  server,
+  onChanged,
+  triggerRef,
+}: {
+  server: Server;
+  onChanged: () => Promise<void>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+}) {
   const { t, i18n } = useLingui();
   const formId = useId();
   const emailId = `${formId}-email`;
@@ -623,6 +662,7 @@ function InviteDialog({ server, onChanged }: { server: Server; onChanged: () => 
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     const trimmed = email.trim();
     if (!/^[^\s@]+@[^\s@]+$/.test(trimmed) || trimmed.length < 3 || trimmed.length > 254) {
       setEmailError(t`Enter a valid email address.`);
@@ -677,12 +717,13 @@ function InviteDialog({ server, onChanged }: { server: Server; onChanged: () => 
     <div className="flex flex-col items-start gap-2">
       <SideSheet
         open={open}
+        dirty={email.trim() !== "" || selected.size > 0}
         onOpenChange={(next) => {
           setOpen(next);
           if (!next) reset();
         }}
       >
-        <SideSheetTrigger render={<Button />}>
+        <SideSheetTrigger ref={triggerRef} render={<Button />}>
           <UserPlusIcon aria-hidden="true" />
           <Trans>Invite a subuser</Trans>
         </SideSheetTrigger>
@@ -750,17 +791,27 @@ function InviteDialog({ server, onChanged }: { server: Server; onChanged: () => 
             <SideSheetClose render={<Button variant="outline" />}>
               <Trans>Cancel</Trans>
             </SideSheetClose>
-            <Button type="submit" form={formId} aria-busy={pending} disabled={pending}>
+            <Button type="submit" form={formId} aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Inviting…</Trans> : <Trans>Invite</Trans>}
             </Button>
           </SideSheetFooter>
         </SideSheetContent>
       </SideSheet>
-      <p role="status" className="text-sm break-words">
+      <p role="status" className="text-sm break-words empty:sr-only">
         {status}
       </p>
     </div>
   );
+}
+
+/** Whether a selection is what the subuser already has (the implicit key does not count). */
+function sameKeys(selected: ReadonlySet<string>, held: readonly string[]): boolean {
+  const of = (keys: Iterable<string>) =>
+    [...keys]
+      .filter((key) => key !== IMPLICIT_PERMISSION)
+      .sort()
+      .join();
+  return of(selected) === of(held);
 }
 
 function EditPermissionsDialog({
@@ -790,6 +841,7 @@ function EditPermissionsDialog({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     const permissions = [...selected].filter((key) => key !== IMPLICIT_PERMISSION).sort();
     setPending(true);
     setKeyErrors(new Map());
@@ -824,8 +876,11 @@ function EditPermissionsDialog({
   return (
     <SideSheet
       open={open}
+      dirty={!sameKeys(selected, subuser.permissions)}
       onOpenChange={(next) => {
         onOpenChange(next);
+        // It opens with what the person has, also after changes were discarded.
+        setSelected(new Set(subuser.permissions));
         setKeyErrors(new Map());
         setFormError(undefined);
       }}
@@ -856,7 +911,7 @@ function EditPermissionsDialog({
           <SideSheetClose render={<Button variant="outline" />}>
             <Trans>Cancel</Trans>
           </SideSheetClose>
-          <Button type="submit" form={formId} aria-busy={pending} disabled={pending}>
+          <Button type="submit" form={formId} aria-busy={pending} aria-disabled={pending}>
             {pending ? <Trans>Saving…</Trans> : <Trans>Save permissions</Trans>}
           </Button>
         </SideSheetFooter>

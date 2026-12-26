@@ -23,3 +23,12 @@ it("leaves Tab and Shift+Tab to the browser in the read-only terminal", () => {
     expect(handler(new KeyboardEvent("keydown", { key }))).toBe(true);
   }
 });
+
+// Task: TASK-0640 (r4 finding 23)
+it("gives the terminal its spoken texts in the reader's language", () => {
+  renderWithProviders(<TerminalView label="Konsole" onReady={vi.fn()} />, { locale: "de" });
+  expect(FakeTerminal.strings).toEqual({
+    promptLabel: "Konsolenausgabe",
+    tooMuchOutput: "Zu viele neue Ausgaben zum Vorlesen. Gehen Sie die Zeilen selbst durch.",
+  });
+});

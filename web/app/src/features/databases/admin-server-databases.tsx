@@ -6,12 +6,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FeatureLimitForm } from "@/features/admin-servers/feature-limit-form";
 import { useDatabaseHosts } from "@/features/databases/database-hosts-page";
 import { DatabaseCreateDialog, DatabaseList } from "@/features/databases/database-list";
 import {
@@ -19,8 +18,8 @@ import {
   DATABASE_POLL_MS,
   databaseKeys,
   isDatabaseSettling,
-  parseWhole,
 } from "@/features/databases/database-model";
+import { SectionHead } from "@/features/servers/section-head";
 import { serverKeys } from "@/features/servers/server-queries";
 import { type AdminServer, api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
@@ -80,6 +79,7 @@ export function AdminServerDatabases({
   const databases = query.data?.data ?? [];
 
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const limitText =
     limit === undefined
       ? undefined
@@ -94,38 +94,41 @@ export function AdminServerDatabases({
   // then the framed table without a card around it, the limit form below.
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <h2 id={headingId} className="text-section">
-            {t`Databases`}
-          </h2>
-          {limitText !== undefined && (
+      <SectionHead
+        id={headingId}
+        headingRef={headingRef}
+        title={t`Databases`}
+        count={
+          limitText !== undefined && (
             <p data-fact="database-limit" className="text-muted-foreground tabular-nums">
               {limitText}
             </p>
-          )}
-        </div>
-        {canManage && canHosts && (
-          <div className="flex flex-wrap items-start gap-2">
-            <Link to="/admin/database-hosts" className={buttonVariants({ variant: "outline" })}>
-              <Trans>Database hosts</Trans>
-            </Link>
-            {!deleting && (
-              <DatabaseCreateDialog
-                scope="admin"
-                serverId={server.id}
-                serverName={server.name}
-                hosts={hostList}
-                disabled={hostList.length === 0}
-                onCreated={async (created) => {
-                  setStatus(t`The database “${created.schema}” is being created.`);
-                  await refresh();
-                }}
-              />
-            )}
-          </div>
-        )}
-      </div>
+          )
+        }
+        action={
+          canManage &&
+          canHosts && (
+            <div className="flex flex-wrap items-start gap-2">
+              <Link to="/admin/database-hosts" className={buttonVariants({ variant: "outline" })}>
+                <Trans>Database hosts</Trans>
+              </Link>
+              {!deleting && (
+                <DatabaseCreateDialog
+                  scope="admin"
+                  serverId={server.id}
+                  serverName={server.name}
+                  hosts={hostList}
+                  disabled={hostList.length === 0}
+                  onCreated={async (created) => {
+                    setStatus(t`The database “${created.schema}” is being created.`);
+                    await refresh();
+                  }}
+                />
+              )}
+            </div>
+          )
+        }
+      />
       {canManage && (
         <>
           {canHosts && hostsFailed && (
@@ -179,6 +182,7 @@ export function AdminServerDatabases({
               serverName={server.name}
               databases={databases}
               listKey={listKey}
+              focusAfterRemoval={headingRef}
               actions={{ rotate: !deleting, delete: !deleting, viewPassword: false }}
               onChanged={refresh}
             />
@@ -208,85 +212,53 @@ function DatabaseLimitForm({
   onSaved: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
-  const id = useId();
   const queryClient = useQueryClient();
   const server = admin.server;
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [status, setStatus] = useState("");
-  const [pending, setPending] = useState(false);
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    const raw = String(new FormData(event.currentTarget).get("database_limit") ?? "");
-    const value = parseWhole(raw, 0, DATABASE_LIMIT_MAX);
-    if (value === undefined) {
-      setError(t`Enter a whole number from 0 to 100.`);
-      event.currentTarget.querySelector<HTMLElement>('[name="database_limit"]')?.focus();
-      return;
-    }
-    setError(undefined);
-    setStatus("");
-    setPending(true);
+  async function save(value: number): Promise<{ status: string } | { error: string }> {
+    // The panel requires the backup limit in the same request: it stays as it is.
+    const backupLimit = server.backup_limit ?? 0;
+    let saved: number | undefined;
     try {
-      const saved = await unwrap(
+      const limits = await unwrap(
         api.PATCH("/api/application/servers/{server_id}/feature-limits", {
           params: { path: { server_id: server.id } },
-          body: { backup_limit: server.backup_limit ?? 0, database_limit: value },
+          body: { backup_limit: backupLimit, database_limit: value },
         }),
       );
-      const limit = saved.database_limit ?? value;
-      setStatus(
-        limit === 0
-          ? t`Databases are now turned off for this server.`
-          : t`The database limit is now ${n(limit)}.`,
-      );
+      saved = limits.database_limit;
       await queryClient.invalidateQueries({ queryKey: serverKeys.detail(server.id) });
       await onSaved();
     } catch (failure) {
-      setError(failureText(i18n, failure, t`The database limit could not be saved. Try again.`));
-    } finally {
-      setPending(false);
+      return {
+        error: failureText(i18n, failure, t`The database limit could not be saved. Try again.`),
+      };
     }
+    const limit = saved ?? value;
+    return {
+      status:
+        limit === 0
+          ? t`Databases are now turned off for this server.`
+          : t`The database limit is now ${n(limit)}.`,
+    };
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
-      <Label htmlFor={`${id}-limit`}>{t`Database limit`}</Label>
-      <div className="flex flex-wrap items-start gap-2">
-        <Input
-          id={`${id}-limit`}
-          name="database_limit"
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={DATABASE_LIMIT_MAX}
-          step={1}
-          defaultValue={server.database_limit ?? 0}
-          autoComplete="off"
-          className="h-10 w-32 tabular-nums"
-          aria-invalid={error !== undefined}
-          aria-describedby={`${id}-limit-hint${error !== undefined ? ` ${id}-limit-error` : ""}`}
-        />
-        <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
-          {pending ? <Trans>Saving…</Trans> : <Trans>Save the database limit</Trans>}
-        </Button>
-      </div>
-      <p id={`${id}-limit-hint`} className="text-sm text-muted-foreground">
+    <FeatureLimitForm
+      name="database_limit"
+      label={t`Database limit`}
+      hint={
         <Trans>
           0 to 100 databases the owner and subusers may create. 0 turns databases off; existing
           databases stay.
         </Trans>
-      </p>
-      {error !== undefined && (
-        <p id={`${id}-limit-error`} className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <p role="status" className="text-sm">
-        {status}
-      </p>
-    </form>
+      }
+      current={server.database_limit ?? 0}
+      max={DATABASE_LIMIT_MAX}
+      saveLabel={t`Save the database limit`}
+      invalidText={t`Enter a whole number from 0 to 100.`}
+      onSave={save}
+    />
   );
 }

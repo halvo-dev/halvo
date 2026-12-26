@@ -1,7 +1,40 @@
-# Illustrations for Nachtrelief
+# Illustrations
 
-Status: proposal (coordinator, 2026-11-30). Jonas generates the raster
-illustrations himself (ChatGPT); nothing is taken from the web.
+Status: in use since 2026-12-25 (Alpenglow). One world: the panorama behind
+sign-in, setup and the dashboard, and seven small scenes from the same evening
+for status pages, the finished setup and three empty lists. The scenes were
+generated with ChatGPT through Codex on 2026-12-25, with the panorama as style
+and character reference, and picked by hand. Nothing is taken from the web.
+
+## The panorama (Alpenglow)
+
+The fox above the valley at dusk, `src/assets/alpenglow/valley-*.webp` (3:1, in
+960, 1448 and 2172 px). It shows on the dashboard, on sign-in and on the setup
+and small auth pages, nowhere else: admin forms, files, logs and the console
+stay calm. Code: `components/illustrations/panorama.tsx` and `panorama.css`.
+
+- `<PanoramaBanner className? children />`: the dashboard's rounded panel. The
+  children sit on the scrimmed left side. The panel is dark in every theme (it
+  scopes the `dark` tokens), so its content uses the normal token classes.
+- `<PanoramaScene crop? />`: the fixed full-page ground. `sign-in` is the fox,
+  on phones in a lower band above the tall sign-in card; `fox` is the same
+  picture larger (second factor); `calm` is the mountain side of the picture
+  with a stronger scrim (setup, password reset, account setup, recovery).
+- `.panorama-card`: the card on the scene, dark glass at night and paper by day.
+
+Rules:
+
+- The picture is decorative: `alt=""`, never the only carrier of a message.
+  Its box has a fixed size and its own ground colour, so nothing shifts and the
+  text stays readable while it loads or when it is missing.
+- Text on the picture needs 4.5:1 against the rendered pixels at the worst
+  place, at 320, 390, 768, 1024, 1440 and 1920 px, with the longest German
+  text. Sample the pixels after changing a crop, a scrim or the picture. The
+  scrim and the content width (58 %, on phones 75 %) belong together.
+- Klarsicht puts the banner text on a solid ground and dims the scene; forced
+  colours drop the picture.
+- `sizes` understates the width on phones on purpose, so a 3x screen loads the
+  1448 px file.
 
 ## Principles (research summary)
 
@@ -16,120 +49,95 @@ illustrations himself (ChatGPT); nothing is taken from the web.
 - Real products (Mobbin, 2026): Stripe, Snowflake and Sweatpals use icon-sized
   marks in dark empty states; Shopify and hilos use one small, on-brand spot
   illustration with a single action. That is the scale Halvo should use.
-- One style, one palette, dark and light: illustrations use the Nachtrelief
-  tokens and must work on `#0a0f13` (dark) and `#f3f1ec` (light).
+- One world, one hand: every scene is another moment of the panorama's evening,
+  with the same fox. `wizard-done` is the same evening, a little earlier.
+  A picture that looks like it came from another set does
+  not go in.
+- The scenes are the same in both themes, framed like the dashboard
+  banner. The page around them changes, the picture does not.
+- The text outweighs the picture. In an empty list the scene stays at 180 px
+  (144 px on phones) beside or above the message, and the action keeps its place.
 
-## Two layers
+## The scenes
 
-### A. Code-native (built by a worker, no external assets)
+`<Illustration name fallback className? />` shows a scene as a framed picture:
+3:2, 15 px radius (`rounded-xl`), a hairline in the night colour, no shadow. The
+box is reserved before the file arrives. Files: WebP in
+`web/app/src/components/illustrations/art/`, at most 60 kB per 2x file.
 
-On-brand, light, animatable, theme-aware, no licensing questions:
+| Name | Where | 1x / 2x | Motif |
+|---|---|---|---|
+| `not-found` | 404 page | 600x400 / 1200x800 | the fox sits where a forest path ends in tall grass |
+| `error` | error page | 600x400 / 1200x800 | the fox waits at a footbridge with planks missing |
+| `maintenance` | error page while the panel reports maintenance | 600x400 / 1200x800 | the fox sleeps by a small campfire under a rock |
+| `wizard-done` | setup complete | 600x400 / 1200x800 | sunset over a sea of mist, the fox on a summit rock |
+| `empty-servers` | no servers | 400x267 / 800x533 | the fox looks across an empty plain |
+| `empty-nodes` | no nodes | 400x267 / 800x533 | the fox looks up at an unlit signal beacon |
+| `empty-backups` | no backups | 400x267 / 800x533 | the fox looks into an empty rock shelter |
 
-1. **Contour backdrop**: a generative topographic line field (SVG, seeded per
-   page, `currentColor` + token opacity) behind the sign-in card, the setup
-   wizard and the error pages. Static under `prefers-reduced-motion`; a very
-   slow drift otherwise.
-2. **Relief vignettes for empty states**: small contour "islands" (like the
-   dashboard relief) with a map symbol in the centre: a peak for no servers, a
-   dashed outline for no nodes, a camp symbol for no backups, etc.
-3. **Live details**: the node relief rings pulse gently with CPU, the
-   server state marks animate on change (starting → running), and the console
-   header gets a thin "elevation profile" of recent CPU.
+`hero-signin` is still in the folder but shown nowhere since the panorama.
 
-### B. Generated by Jonas (ChatGPT): the fox in the night terrain
+- Decorative: `alt=""`, lazy, never the only carrier of a message. If a file
+  is missing or fails to load, the symbol tile takes its place (the status
+  pages then show their text alone).
+- Klarsicht keeps the scenes as they are: no text sits on them and the frame
+  separates them from the page. Forced colours drop them.
 
-A small, consistent set. Character: the Halvo fox (geometric, polygonal, as
-in `docs/brand/halvo-icon-on-dark-512.png`) as a calm guide in a night
-mountain landscape. No text in the images, no game logos or trademarked game
-art (Minecraft etc.), no other characters.
+### Symbol tiles
 
-| # | File name | Where | Size / format | Motif |
-|---|---|---|---|---|
-| 1 | `hero-signin.png` | sign-in and setup background, right half on desktop | 2400×1600, PNG | wide night valley, contour-like ridges, the fox sitting on a ledge looking at a distant glowing camp (servers as small lights) |
-| 2 | `wizard-done.png` | last wizard step | 1200×900, transparent PNG | the fox on a summit next to a small flag, first light behind the ridge |
-| 3 | `empty-servers.png` | server list empty | 800×600, transparent | the fox at the foot of an empty plateau, a tent folded next to it (ready to build) |
-| 4 | `empty-backups.png` | backups empty | 800×600, transparent | a small cave/stash in a rock, empty, the fox looking in |
-| 5 | `empty-nodes.png` | nodes empty | 800×600, transparent | an unlit beacon tower on a hill, the fox carrying a lantern towards it |
-| 6 | `not-found.png` | 404 | 1200×900, transparent | the fox holding a map upside down at a fork in a path |
-| 7 | `error.png` | 500 / panel unreachable | 1200×900, transparent | a rope bridge with one plank missing, the fox sitting calmly on the near side |
-| 8 | `maintenance.png` | maintenance page | 1200×900, transparent | the fox by a small campfire with tools, tent half pitched |
+Schedules, databases, subusers, users and searches without results use a plain
+map symbol in a quiet 56 px tile (`ReliefVignette`, through
+`EmptyState vignette="..."`): waypoint flag, cairn, shared trail, huts, survey
+mark. The contour rings around the symbols went with the contour backdrop: next
+to the scenes they looked like a second style.
 
-### Prompt template (paste into ChatGPT, one image per request)
+### Brief for a new scene
 
-> Flat vector-style illustration, geometric low-poly fox (two-tone face like a
-> split mask, sharp triangles, no fur texture) in a calm night mountain
-> landscape built from topographic contour lines. Limited palette only:
-> night background `#0a0f13` and `#0f161c`, terrain lines `#2b3b47` and
-> `#95a8b2`, alpenglow accent `#ff9e6b` (used sparingly for light sources and
-> the fox's ear tips), highlight `#e4ecf0`. No text, no letters, no logos, no
-> people, no game characters. Soft, quiet mood, lots of negative space, clean
-> edges, no gradients except a subtle dusk glow behind the horizon. Motif:
-> **[motif from the table]**. Output: **[size]**, [transparent background /
-> full background].
+Give the generator the panorama and one approved fox scene as references, ask
+for landscape 3:2, and describe:
 
-For the light theme, either ask for a second version with background
-`#f3f1ec`, terrain `#bcb5a8` / `#4b5961`, accent `#ac4315`, or keep the
-transparent images and let the app put them on a dark plate in light mode.
+- World: another moment of the same evening, painted by the same hand.
+- Fox: natural slender proportions, pale cream-grey coat, orange-red inner
+  ears, large pale tail, dark lower legs, small dark eye, closed calm mouth, in
+  profile or three-quarter view. It sits, walks, lies or looks. It never stands
+  upright, holds things, smiles, wears clothes or looks into the camera.
+- Drawing: painterly flat shapes with crisp edges, few layered planes, little
+  detail in the foreground.
+- Light: one low source near the horizon with an apricot rim light, the rest
+  deep teal and ink blue (`#07141f` to `#17394a`). Apricot (`#ffa575`) covers
+  less than a sixth of the picture.
+- Composition: one idea that reads at 280 px, one fox at 25 to 40 % of the
+  height and at least 8 % away from the edges, at most one object. Vary the
+  viewpoint and the pose.
+- Never: text, symbols, logos, UI, people, other animals, game references,
+  particles, sparkles, magic light, lens flare, neon, purple or magenta, glossy
+  3D, vignette frames, cut-out shapes, contour lines, low-poly facets.
 
-Deliver the files as PNG (transparent where marked). The app converts them to
-AVIF/WebP and two sizes (1x/2x) at build time, sets `alt=""` because the text
-next to them carries the meaning, and lazy-loads everything except the
-sign-in hero.
+Check each result for anatomy, light direction and artefacts, and at its real
+size in both themes. The ground has to read as ground, and the rim light has to
+come from the bright side.
 
-## Built (TASK-0272)
+### Adding or replacing a file
 
-Layer A ships in `web/app/src/components/illustrations/`:
+Convert the 3:2 PNG to both sizes and put `<name>.webp` and `<name>@2x.webp`
+into `art/`. The build picks them up by name (Vite `import.meta.glob`) and does
+not convert anything. The sizes above are in `illustration-model.ts`.
 
-- `ContourBackdrop` (`contour-field.ts` + `contour-backdrop.tsx`): marching
-  squares over a seeded height field, 14 smoothed contour lines with an index
-  contour every fifth, one seed per page (`signin`, `auth`, `setup`,
-  `not-found`, `error`, `maintenance`). It is computed after the first paint
-  in an idle callback (cached per seed) and fades in while the terrain drifts
-  once into place (4.5 s, then it rests). A permanent drift would need a pause
-  control under WCAG 2.2.2 (moving content longer than 5 s), so the drift is a
-  one-time settle; reduced motion shows the field still.
-- `ReliefVignette` / `EmptyStateArt` (`relief-vignette.tsx`): three-ring
-  islands with a map symbol, used through `EmptyState vignette="…"`: peak
-  (servers), beacon (nodes), camp (backups), waypoint flag (schedules), cairn
-  (databases), shared trail (subusers), huts (users), survey mark (filter or
-  search without results), summit with flag (finished setup, until
-  `wizard-done` exists).
-- Live details: the dashboard relief rings fade between readings (200 ms per
-  ring, 30 ms apart, colour and opacity only); a state mark that changes on
-  screen settles in once (180 ms, opacity and a 0.9 → 1 scale; first renders
-  never animate); the console header shows a thin elevation profile of the
-  recent CPU samples (`features/console/cpu-profile.tsx`).
+```bash
+cwebp -preset drawing -m 6 -sharp_yuv -af -q 86 -resize 1200 800 not-found.png -o not-found@2x.webp
+cwebp -preset drawing -m 6 -sharp_yuv -af -q 86 -resize 600 400 not-found.png -o not-found.webp
+```
 
-### Dropping in the raster files (layer B)
+Lower `-q` until the 2x file is at most 60 kB, then look for banding in the dark
+sky.
 
-Put the files into `web/app/src/components/illustrations/art/`; the next build
-picks them up by name (Vite `import.meta.glob`, fingerprinted like every other
-asset). No code change.
+## Live details
 
-- `<name>.png` is the 1x file, `<name>@2x.png` the 2x file; the same with
-  `.webp` and `.avif`. Every format found is offered as a `<source>`, PNG (or
-  WebP) is the `<img>`. 1x sizes: `hero-signin` 1200×800, `wizard-done`,
-  `not-found`, `error`, `maintenance` 600×450, `empty-*` 400×300 (deliver the
-  table's size as the 2x file).
-- The build does not convert images: converting at build time needs a new
-  dev dependency (for example `sharp`), which this task did not add. Until
-  that is decided, convert by hand, e.g. on macOS
-  `sips -Z 1200 hero-signin@2x.png --out hero-signin.png` for the 1x file and
-  `cwebp -q 82 hero-signin@2x.png -o hero-signin@2x.webp` for WebP.
-- Everything except `hero-signin` loads lazily; `alt=""` throughout (the text
-  next to each picture carries the meaning). While a file is missing, or if it
-  fails to load, the backdrop or vignette stays in its place.
-- `hero-signin` fills the right half of the sign-in pages from 1024 px and
-  moves the card to the left half; `wizard-done` sits above the last setup
-  step; `not-found`, `error` and `maintenance` sit above the status page's
-  title (`maintenance` while the panel reports maintenance); `empty-servers`,
-  `empty-nodes` and `empty-backups` replace their vignette.
-
-## Order
-
-1. Worker builds layer A now (no assets needed).
-2. Jonas generates 1, 3 and 6 first (most visible); the worker wires them in;
-   then the rest.
+The dashboard relief rings fade between readings (200 ms per ring, 30 ms apart,
+colour and opacity only). A state mark that changes on screen settles in once (180 ms, opacity and a
+0.9 to 1 scale; first renders never animate). The console header shows a thin
+elevation profile of the recent CPU samples
+(`features/console/cpu-profile.tsx`).
 
 ## Sources
 

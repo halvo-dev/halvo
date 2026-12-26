@@ -68,8 +68,9 @@ const STATES: State[] = [
   },
 ];
 
-test.describe("1440 px", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
+// Beside the sidebar the key tables need the full width up to 1600 px.
+test.describe("1680 px", () => {
+  test.use({ viewport: { width: 1680, height: 1000 } });
 
   test("API keys: the usage rail sits beside the table, the scope popover works with the keyboard", async ({
     page,
@@ -133,6 +134,34 @@ test.describe("1440 px", () => {
     const cut = await head.evaluate((element) => element.scrollWidth > element.clientWidth);
     expect(cut).toBe(true);
   });
+});
+
+test.describe("1440 px", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  for (const [path, tableName, railName] of [
+    ["/account/api-keys?mock=servers", "API keys", "How to use the key"],
+    ["/account/ssh-keys?mock=servers", "SSH keys", "SFTP sign-in"],
+  ] as const) {
+    test(`${tableName}: the table has the full width, the card follows below`, async ({ page }) => {
+      await page.goto(path);
+      const table = page.getByRole("table", { name: tableName });
+      const rail = page.getByRole("complementary", { name: railName });
+      await expect(table).toBeVisible();
+      await expect(rail).toBeVisible();
+      const boxes = async () => ({
+        table: await table.boundingBox(),
+        rail: await rail.boundingBox(),
+      });
+      await expect
+        .poll(async () => {
+          const { table: above, rail: below } = await boxes();
+          return above !== null && below !== null && below.y >= above.y + above.height;
+        })
+        .toBe(true);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 
   for (const colorScheme of ["dark", "light"] as const) {
     for (const state of STATES) {

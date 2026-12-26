@@ -14,11 +14,12 @@
 // the UI (D51). One sticky save bar (`SettingsSaveBar`) like other settings.
 // Below, for admins: resources and limits and the crash policy. On a server of
 // their own an admin edits as the owner until "Show admin sections" is on.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { type SaveBarStatus, SettingsSaveBar } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -35,7 +36,7 @@ import {
   TechnicalDetails,
   useAdminView,
 } from "@/features/eggs/admin-server-page";
-import { Fact, Facts, PreviewSection, useAccessLabel } from "@/features/eggs/egg-preview";
+import { Fact, PreviewSection, useAccessLabel } from "@/features/eggs/egg-preview";
 import { eggOptionsQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
 import { argvToLine } from "@/features/resources/resource-model";
@@ -43,6 +44,7 @@ import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys, useAllPages } from "@/features/servers/server-queries";
 import { CommandLine } from "@/features/startup/command-template";
 import { VariableInput, type VariableLike } from "@/features/startup/variable-input";
+import { useFocusKeeper } from "@/lib/action-focus";
 import {
   type AdminServer,
   ApiError,
@@ -122,12 +124,25 @@ function ServerStartupView({ server }: { server: Server }) {
 function StartupLoading() {
   const { t } = useLingui();
   return (
-    <div aria-busy="true" className="card-row grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+    <div aria-busy="true" className="card-row grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
       <p role="status" className="sr-only">
         {t`Loading the startup settings…`}
       </p>
-      <Skeleton aria-hidden="true" className="h-72 w-full rounded-xl" />
-      <Skeleton aria-hidden="true" className="h-72 w-full rounded-xl" />
+      {["image", "variables"].map((panel) => (
+        <div
+          key={panel}
+          aria-hidden="true"
+          className="flex min-w-0 flex-col gap-5 rounded-xl border bg-card px-4 py-5 sm:px-[1.4375rem]"
+        >
+          <Skeleton className="h-5 w-32" />
+          {[0, 1, 2].map((field) => (
+            <div key={field} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }
@@ -387,6 +402,9 @@ function StartupEditor({ source }: { source: Source }) {
     (reinstall ? 1 : 0) +
     variableChanges;
   useUnsavedChangesGuard(changes > 0 && !pending);
+  // The save bar closes after a save or a discard, together with its buttons.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const keepFocus = useFocusKeeper(headingRef);
 
   function discard() {
     setValues(initialValues);
@@ -570,7 +588,7 @@ function StartupEditor({ source }: { source: Source }) {
           {t`An image of the egg`}
         </label>
         {!useCustom && (
-          <div className="flex max-w-md flex-col gap-2 pl-6">
+          <div className="flex min-w-0 flex-col gap-2 pl-6">
             <Label htmlFor={imageId}>{t`Image`}</Label>
             <select
               id={imageId}
@@ -629,7 +647,7 @@ function StartupEditor({ source }: { source: Source }) {
     );
   } else if (canImage) {
     imageField = (
-      <div className="flex max-w-md flex-col gap-2">
+      <div className="flex min-w-0 flex-col gap-2">
         <Label htmlFor={imageId}>{t`Docker image`}</Label>
         <select
           id={imageId}
@@ -650,20 +668,18 @@ function StartupEditor({ source }: { source: Source }) {
     );
   } else {
     imageField = (
-      <Facts>
-        <Fact label={t`Docker image`}>
-          {source.startup.custom_image ? (
-            t`A custom image set by an admin`
-          ) : (
-            <>
-              {source.startup.image_label ?? "–"}
-              <span className="block text-xs font-normal text-muted-foreground">
-                {t`Read only: you do not have permission to change the image.`}
-              </span>
-            </>
-          )}
-        </Fact>
-      </Facts>
+      <ReadOnlyField label={t`Docker image`}>
+        {source.startup.custom_image ? (
+          t`A custom image set by an admin`
+        ) : (
+          <>
+            {source.startup.image_label ?? "–"}
+            <span className="block text-xs font-normal text-muted-foreground">
+              {t`Read only: you do not have permission to change the image.`}
+            </span>
+          </>
+        )}
+      </ReadOnlyField>
     );
   }
 
@@ -674,19 +690,24 @@ function StartupEditor({ source }: { source: Source }) {
       className={cn("flex min-w-0 scroll-mt-6 flex-col gap-6", regionFocusClass)}
       onSubmit={submit}
       noValidate
+      {...keepFocus}
     >
       {/* TASK-0303 (density rule 3): command beside the variables from 1280 px on.
           TASK-0441: grid-cols-1 lets the one column shrink below the egg
           select's longest option (320 px reflow on the admin view, TASK-0435). */}
-      <div className="card-row grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
-        <PreviewSection title={t`Image and command`} className="overflow-visible">
+      <div className="card-row grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+        <PreviewSection
+          title={t`Image and command`}
+          headingRef={headingRef}
+          className="overflow-visible"
+        >
           {source.kind === "admin" && (
             <AdminFieldsNote>
               <Trans>Only admins can change the egg and the startup command.</Trans>
             </AdminFieldsNote>
           )}
           {source.kind === "admin" && (
-            <div className="flex max-w-md flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={eggId}>{t`Egg`}</Label>
               <select
                 id={eggId}
@@ -726,7 +747,7 @@ function StartupEditor({ source }: { source: Source }) {
             </div>
           )}
           {source.kind === "admin" ? (
-            <div className="flex max-w-md flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label htmlFor={startupId}>{t`Startup command`}</Label>
               <select
                 id={startupId}
@@ -745,14 +766,12 @@ function StartupEditor({ source }: { source: Source }) {
               {fieldError("/startup_label", startupId)}
             </div>
           ) : (
-            <Facts>
-              <Fact label={t`Startup command`}>
-                {initialStartup}
-                <span className="block text-xs font-normal text-muted-foreground">
-                  {t`Read only: only an admin can change the startup command.`}
-                </span>
-              </Fact>
-            </Facts>
+            <ReadOnlyField label={t`Startup command`}>
+              {initialStartup}
+              <span className="block text-xs font-normal text-muted-foreground">
+                {t`Read only: only an admin can change the startup command.`}
+              </span>
+            </ReadOnlyField>
           )}
           {imageField}
           <div className="flex min-w-0 flex-col gap-2">
@@ -899,6 +918,16 @@ function StartupEditor({ source }: { source: Source }) {
         saveLabel={t`Save startup settings`}
       />
     </form>
+  );
+}
+
+/** A value the viewer may not change, set like the fields beside it. */
+function ReadOnlyField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <dl className="flex min-w-0 flex-col gap-1 text-sm">
+      <dt className="font-medium">{label}</dt>
+      <dd className="min-w-0 break-words text-muted-foreground">{children}</dd>
+    </dl>
   );
 }
 

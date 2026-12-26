@@ -62,8 +62,13 @@ import {
   noteDeliberateStop,
   noteStart,
 } from "@/features/console/power-intent";
+import {
+  isPowerPending,
+  sendPower as requestPower,
+  usePowerRequest,
+} from "@/features/servers/power-request";
 import { serverKeys, serverListQueryOptions, useAllPages } from "@/features/servers/server-queries";
-import { ApiError, api, type Server, unwrap } from "@/lib/api";
+import { ApiError, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
@@ -235,8 +240,12 @@ export default function CommandPalette({
    * so a later dismissal returns the focus to the trigger (review B1).
    */
   const navigated = useRef(false);
+  /** Set when "Stop" hands over to its confirmation, which takes the focus itself. */
+  const confirming = useRef(false);
   useEffect(() => {
-    if (open) navigated.current = false;
+    if (!open) return;
+    navigated.current = false;
+    confirming.current = false;
   }, [open]);
 
   // The list the server pages already read; while the palette is open its
@@ -329,6 +338,11 @@ export default function CommandPalette({
    * opens it; a refusal stays in the palette as an alert line.
    */
   async function sendPower(server: Server, action: PowerAction): Promise<string | undefined> {
+    // One command per server at a time, also when the server page sent the other
+    // one while this confirmation was open (power-request.ts).
+    if (isPowerPending(queryClient, server.id)) {
+      return t`The command could not be sent. Try again.`;
+    }
     if (action !== "start") noteDeliberateStop(server.id);
     // TASK-0442: the server page this opens marks the moment the start brings
     // the server up (console head), as for every other start entry point.
@@ -336,12 +350,7 @@ export default function CommandPalette({
     if (starts) noteStart(server.id);
     return attempt(
       async (): Promise<string | undefined> => {
-        await unwrap(
-          api.POST("/api/client/servers/{server_id}/power", {
-            params: { path: { server_id: server.id } },
-            body: { action },
-          }),
-        );
+        await requestPower(queryClient, server.id, action);
         navigated.current = true;
         void navigate({ to: "/servers/$serverId", params: { serverId: server.id } });
         return undefined;
@@ -373,9 +382,11 @@ export default function CommandPalette({
     }
     const server = item.server;
     if (server === undefined || pending !== undefined) return;
+    if (isPowerPending(queryClient, server.id)) return;
     // Stop asks first, in the shared confirmation: the palette never runs a
     // stop on a single keystroke.
     if (target.action === "stop") {
+      confirming.current = true;
       close(false);
       setConfirmStop(server);
       return;
@@ -395,8 +406,6 @@ export default function CommandPalette({
     setFailure(undefined);
   }
 
-  const busy = pending !== undefined;
-
   return (
     <>
       <Dialog.Root
@@ -409,12 +418,14 @@ export default function CommandPalette({
           <Dialog.Popup
             data-command-palette=""
             aria-label={t`Jump to`}
-            finalFocus={() => (navigated.current ? false : (returnFocus.current ?? true))}
+            finalFocus={() =>
+              navigated.current || confirming.current ? false : (returnFocus.current ?? true)
+            }
             className={cn(
               // Phones: a full-height sheet from the top (AC-04).
               "fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-popover text-sm text-popover-foreground outline-none",
               // From md: 640 px under the header, the list scrolls inside (mockup).
-              "md:inset-x-auto md:top-22 md:bottom-auto md:left-1/2 md:h-auto md:max-h-[calc(100dvh-7rem)] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-strong md:shadow-lg",
+              "md:inset-x-auto md:top-22 md:bottom-auto md:left-1/2 md:h-auto md:max-h-[calc(100dvh-7rem)] md:w-[min(40rem,calc(100vw-2rem))] md:-translate-x-1/2 md:rounded-xl md:border md:shadow-lg",
               "data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 max-md:data-open:slide-in-from-top-4 md:data-open:zoom-in-[0.98] motion-reduce:animate-none",
             )}
           >
@@ -432,7 +443,7 @@ export default function CommandPalette({
               autoHighlight="always"
               keepHighlight
             >
-              <div className="flex h-14 shrink-0 items-center gap-2.5 border-b px-3.5">
+              <div className="flex h-14 shrink-0 items-center gap-3 border-b pr-3 pl-4.5">
                 <SearchIcon
                   aria-hidden="true"
                   className="size-[18px] shrink-0 text-muted-foreground"
@@ -444,7 +455,7 @@ export default function CommandPalette({
                   spellCheck={false}
                   enterKeyHint="go"
                   data-palette-input=""
-                  className="h-full min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-faint-foreground focus-visible:outline-none"
+                  className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-faint-foreground focus-visible:outline-none"
                 />
                 {/* The visible Esc doubles as the close button on touch screens. */}
                 <Dialog.Close className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:-outline-offset-2 md:size-auto">
@@ -508,11 +519,11 @@ export default function CommandPalette({
               </Autocomplete.Empty>
               <Autocomplete.List
                 aria-label={t`Results`}
-                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-1.5 pb-2 outline-none data-empty:hidden md:max-h-[26.25rem]"
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-2 outline-none data-empty:hidden md:max-h-[26.25rem]"
               >
                 {(section: PaletteSection) => (
                   <Autocomplete.Group key={section.group} items={section.items}>
-                    <Autocomplete.GroupLabel className="px-2.5 pt-3 pb-1 text-xs font-bold tracking-[0.02em] text-muted-foreground">
+                    <Autocomplete.GroupLabel className="px-2.5 pt-3 pb-1.5 text-xs font-medium tracking-[0.07em] text-muted-foreground uppercase">
                       {groupLabel(section.group)}
                     </Autocomplete.GroupLabel>
                     <Autocomplete.Collection>
@@ -521,8 +532,7 @@ export default function CommandPalette({
                           key={item.key}
                           item={item}
                           tokens={tokens}
-                          pending={pending?.key === item.key}
-                          busy={busy}
+                          pendingKey={pending?.key}
                           stateOf={stateOf}
                           icon={
                             item.target.kind === "page"
@@ -542,7 +552,7 @@ export default function CommandPalette({
               </Autocomplete.List>
               <div
                 aria-hidden="true"
-                className="mt-auto flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t bg-subtle px-3.5 py-2.5 text-[0.78125rem] text-muted-foreground"
+                className="mt-auto flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t px-4.5 py-2.5 text-xs text-muted-foreground"
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Kbd>↑</Kbd>
@@ -610,16 +620,15 @@ function StopConfirmation({
 function PaletteRow({
   item,
   tokens,
-  pending,
-  busy,
+  pendingKey,
   stateOf,
   icon: Icon,
   onChoose,
 }: {
   item: PaletteItem;
   tokens: string[];
-  pending: boolean;
-  busy: boolean;
+  /** The palette's own command that is on its way. */
+  pendingKey: string | undefined;
   stateOf: (server: Server) => { mark: MapState; label: string };
   icon: LucideIcon | undefined;
   onChoose: () => void;
@@ -627,6 +636,11 @@ function PaletteRow({
   const { t } = useLingui();
   const server = item.server;
   const state = server === undefined ? undefined : stateOf(server);
+  // A command the server page or the list sent blocks this one until it is answered.
+  const request = usePowerRequest(server?.id ?? "");
+  const locked = item.target.kind === "power" && request?.status === "pending";
+  const pending = pendingKey === undefined ? locked : pendingKey === item.key;
+  const busy = pendingKey !== undefined || locked;
   const danger = item.target.kind === "power" && item.target.action === "stop";
   let lead: ReactNode;
   if (item.target.kind === "server" && state !== undefined) {
@@ -636,7 +650,7 @@ function PaletteRow({
       <Icon
         aria-hidden="true"
         strokeWidth={1.75}
-        className="size-3.5 text-muted-foreground group-data-highlighted:text-primary"
+        className="size-4 text-muted-foreground group-data-highlighted:text-primary"
       />
     );
   }
@@ -665,14 +679,14 @@ function PaletteRow({
       onClick={onChoose}
       className={cn(
         "group grid min-h-10 cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-2.5 py-1.5 outline-none select-none pointer-coarse:min-h-11",
-        "data-highlighted:bg-accent data-highlighted:shadow-[inset_0_0_0_1px_var(--border-strong)]",
+        "data-highlighted:bg-accent forced-colors:data-highlighted:outline-2 forced-colors:data-highlighted:-outline-offset-2",
         danger && "[&_[data-palette-title]]:text-destructive",
         busy && "cursor-progress",
       )}
     >
       <span className="flex items-center justify-center">{lead}</span>
       <Title item={item} tokens={tokens} comma={meta !== null} />
-      <span className="inline-flex items-center gap-1.5 text-[0.78125rem] whitespace-nowrap text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 text-[0.8125rem] whitespace-nowrap text-muted-foreground">
         {meta}
       </span>
       <Kbd aria-hidden="true" className="invisible group-data-highlighted:visible">

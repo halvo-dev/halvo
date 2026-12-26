@@ -116,7 +116,7 @@ describe("/servers/$serverId/databases (AC-15)", () => {
     // The change in progress stays on the row.
     expect(
       await within(rotating).findByText(
-        /the database host did not confirm the last step\. Attempt 2/,
+        /^The database host did not confirm the last step\. Attempt 2/,
       ),
     ).toBeInTheDocument();
     expect(within(rotating).queryByRole("button", { name: /^Show password/ })).toBeNull();
@@ -335,7 +335,9 @@ describe("/servers/$serverId/databases (AC-15)", () => {
     const { user } = renderApp(PAGE, { locale: "de" });
     await user.click(await screen.findByRole("button", { name: "Details zu sq3h7k2mf_luckperms" }));
     expect(await screen.findByText("<img src=x onerror=alert(1)>Host")).toBeInTheDocument();
-    expect(document.querySelector("main img")).toBeNull();
+    // The header shows the server's own picture; the markup added no element.
+    expect(document.querySelector("main img:not([data-slot=server-thumb])")).toBeNull();
+    expect(document.querySelector("[onerror]")).toBeNull();
     expect(screen.getByText("1 von 5 Datenbanken belegt")).toBeInTheDocument();
   });
 
@@ -447,7 +449,7 @@ describe("/servers/$serverId/databases (AC-15)", () => {
     expect(screen.getByText("Being created")).toBeInTheDocument();
     fail = false;
     await user.click(screen.getByRole("button", { name: "Load the progress again" }));
-    expect(await screen.findByText("Creating: database created…")).toBeInTheDocument();
+    expect(await screen.findByText("Last step: database created")).toBeInTheDocument();
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
   });
 });

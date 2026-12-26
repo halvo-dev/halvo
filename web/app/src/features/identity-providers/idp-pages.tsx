@@ -1,14 +1,15 @@
+import { NoAccess } from "@/features/admin/admin-ui";
 // Admin identity providers (SPEC-0009 D13, D14, D43, D49, D89; AC-15):
 // `/admin/identity-providers` (list, delete), `/new` and `/$idpId` (edit,
 // redirect address). Reading needs `admin.settings.read`, changes
 // `admin.settings.manage` (hidden only; the panel decides, S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleAlertIcon, LogInIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { LogInIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -18,6 +19,7 @@ import { StateLabel } from "@/components/ui/state-mark";
 import { QueryFrame, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
 import {
   AdminQueryFrame,
+  BackLink,
   framedItemClass,
   framedListClass,
   ListSkeleton,
@@ -25,23 +27,13 @@ import {
 } from "@/features/admin/admin-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { IdentityProviderForm, useKindLabel } from "@/features/identity-providers/idp-form";
+import { pageHeading, useRemovalFocus } from "@/lib/action-focus";
 import { api, type IdentityProvider, unwrap } from "@/lib/api";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const providersQueryKey = ["identity-providers"] as const;
-
-function NoAccess() {
-  return (
-    <Alert>
-      <CircleAlertIcon aria-hidden="true" />
-      <AlertDescription>
-        <Trans>You do not have permission to see the sign-in providers.</Trans>
-      </AlertDescription>
-    </Alert>
-  );
-}
 
 export function IdentityProvidersPage() {
   const { t } = useLingui();
@@ -50,6 +42,9 @@ export function IdentityProvidersPage() {
   const kindLabel = useKindLabel();
   const canRead = canPerform(user, "admin.settings.read");
   const canManage = canPerform(user, "admin.settings.manage");
+  // D89: every new provider is a new login authority, so the panel takes it
+  // from a root admin only.
+  const canCreate = canManage && user?.root_admin === true;
   const providers = useQuery({
     queryKey: providersQueryKey,
     queryFn: () => unwrap(api.GET("/api/application/identity-providers")),
@@ -57,6 +52,7 @@ export function IdentityProvidersPage() {
   });
   const [removing, setRemoving] = useState<IdentityProvider | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const removal = useRemovalFocus(pageHeading);
 
   return (
     <>
@@ -67,7 +63,7 @@ export function IdentityProvidersPage() {
         }
         action={
           canRead &&
-          canManage && (
+          canCreate && (
             <Link to="/admin/identity-providers/new" className={buttonVariants({})}>
               <PlusIcon aria-hidden="true" />
               <Trans>New provider</Trans>
@@ -76,7 +72,9 @@ export function IdentityProvidersPage() {
         }
       />
       {!canRead ? (
-        <NoAccess />
+        <NoAccess>
+          <Trans>You do not have permission to see the sign-in providers.</Trans>
+        </NoAccess>
       ) : (
         <div className="flex min-w-0 flex-col gap-4">
           <p role="status" className="text-sm break-words empty:sr-only">
@@ -107,7 +105,7 @@ export function IdentityProvidersPage() {
                         key={provider.id}
                         className={cn(
                           framedItemClass,
-                          "flex-row flex-wrap items-start justify-between gap-3",
+                          "flex-row items-start justify-between gap-3",
                         )}
                       >
                         <div className="flex min-w-0 flex-col gap-1">
@@ -137,7 +135,10 @@ export function IdentityProvidersPage() {
                         </div>
                         {canManage && (
                           <Button
-                            variant="outline"
+                            {...removal.control(provider.id)}
+                            variant="ghost"
+                            size="icon"
+                            className="-my-1 text-muted-foreground"
                             aria-label={t`Delete provider ${provider.name}`}
                             onClick={() => {
                               setNotice(undefined);
@@ -145,7 +146,6 @@ export function IdentityProvidersPage() {
                             }}
                           >
                             <Trash2Icon aria-hidden="true" />
-                            <Trans>Delete</Trans>
                           </Button>
                         )}
                       </li>
@@ -165,12 +165,13 @@ export function IdentityProvidersPage() {
         title={t`Delete the provider “${removing?.name ?? ""}”?`}
         description={
           <Trans>
-            Its linked accounts are removed; those users sign in another way. A provider that is the
-            only way to sign in for some user cannot be deleted.
+            The links to this provider are removed; the user accounts stay and sign in another way.
+            A provider that is the only way to sign in for some user cannot be deleted.
           </Trans>
         }
         confirmLabel={t`Delete provider`}
         pendingLabel={t`Deleting…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (removing === undefined) return;
           await unwrap(
@@ -178,6 +179,7 @@ export function IdentityProvidersPage() {
               params: { path: { idp_id: removing.id } },
             }),
           );
+          removal.removed(removing.id);
           setNotice(t`The provider “${removing.name}” was deleted.`);
           await queryClient.invalidateQueries({ queryKey: providersQueryKey });
         }}
@@ -194,9 +196,20 @@ export function NewIdentityProviderPage() {
   const queryClient = useQueryClient();
   return (
     <>
+      <BackLink to="/admin/identity-providers">
+        <Trans>All sign-in providers</Trans>
+      </BackLink>
       <PageHeader title={t`New sign-in provider`} />
       {!canPerform(user, "admin.settings.manage") ? (
-        <NoAccess />
+        <NoAccess>
+          <Trans>You do not have permission to see the sign-in providers.</Trans>
+        </NoAccess>
+      ) : user?.root_admin !== true ? (
+        <NoAccess>
+          <Trans>
+            Only root admins can add a sign-in provider, after confirming their identity.
+          </Trans>
+        </NoAccess>
       ) : (
         <div className="min-w-0">
           <IdentityProviderForm
@@ -210,6 +223,7 @@ export function NewIdentityProviderPage() {
               await navigate({
                 to: "/admin/identity-providers/$idpId",
                 params: { idpId: created.id },
+                ignoreBlocker: true,
               });
             }}
           />
@@ -238,11 +252,16 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
   });
   return (
     <>
+      <BackLink to="/admin/identity-providers">
+        <Trans>All sign-in providers</Trans>
+      </BackLink>
       <PageHeader title={provider.data?.name ?? t`Sign-in provider`} />
       {!canRead ? (
-        <NoAccess />
+        <NoAccess>
+          <Trans>You do not have permission to see the sign-in providers.</Trans>
+        </NoAccess>
       ) : (
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <QueryFrame
             query={provider}
             loadingLabel={t`Loading the provider…`}
@@ -252,7 +271,7 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
               <>
                 <RedirectAddress uri={data.redirect_uri} />
                 <IdentityProviderForm
-                  key={data.updated_at}
+                  key={data.id}
                   provider={data}
                   readOnly={!canPerform(user, "admin.settings.manage")}
                   onCancel={() => void navigate({ to: "/admin/identity-providers" })}
@@ -270,6 +289,7 @@ export function EditIdentityProviderPage({ idpId }: { idpId: string }) {
                       queryKey: providersQueryKey,
                       exact: true,
                     });
+                    return updated;
                   }}
                 />
               </>

@@ -2,28 +2,12 @@
 // addressed by the JSON Pointer of its value, so a 422 `errors[].pointer` from the
 // panel lands on the right field (AC-35, AC-37).
 import { createContext, type ReactNode, useContext } from "react";
+import { selectClass, textareaClass } from "@/components/ui/control";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-// TASK-0269: the same surface, edge and focus as the Nachtrelief `Input`
-// (components/ui/input.tsx): the panel surface by day, the sunken night in dark
-// (never the light `--input` fill), and the one 2 px focus ring.
-const controlSurface =
-  "rounded-md border border-input bg-card text-sm text-foreground transition-[border-color,box-shadow,background-color] outline-offset-0 hover:border-muted-foreground focus-visible:border-ring aria-invalid:border-destructive aria-invalid:outline-destructive dark:bg-subtle";
-
-// TASK-0441: an unavailable control follows the unavailable rule of DESIGN.md
-// (Button): a borderless `--muted` slab with a `--muted-foreground` value, opacity 1,
-// no hover edge, in both themes (`dark:bg-subtle` above must not win when disabled).
-// The shared `Input` (components/ui/input.tsx) uses the same classes.
-const unavailable =
-  "disabled:cursor-not-allowed disabled:border-transparent disabled:bg-muted disabled:text-muted-foreground disabled:hover:border-transparent dark:disabled:bg-muted";
-
-export const selectClass = `h-10 w-full min-w-0 px-2.5 ${controlSurface} ${unavailable}`;
-
-// Read-only stays a bordered field (its value can be selected and copied) on the
-// muted surface, in dark too.
-export const textareaClass = `min-h-24 w-full min-w-0 px-2.5 py-2 ${controlSurface} placeholder:text-muted-foreground read-only:bg-muted read-only:text-muted-foreground dark:read-only:bg-muted ${unavailable}`;
+export { selectClass, textareaClass };
 
 export const checkboxClass = "size-4 shrink-0 accent-primary";
 
@@ -162,7 +146,7 @@ export function TextAreaField({
         rows={rows}
         onChange={(event) => onChange(event.currentTarget.value)}
         spellCheck={!mono}
-        className={cn(textareaClass, mono && "font-mono whitespace-pre")}
+        className={cn(textareaClass, "grow", mono && "font-mono whitespace-pre")}
         aria-invalid={error !== undefined}
         aria-describedby={describedBy(hint !== undefined && hintId, error !== undefined && errorId)}
       />
@@ -221,13 +205,13 @@ export function CheckboxField({
   const { id, error, errorId, hintId } = useField(pointer);
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <input
           id={id}
           type="checkbox"
           checked={checked}
           onChange={(event) => onChange(event.currentTarget.checked)}
-          className={checkboxClass}
+          className={cn(checkboxClass, "mt-0.5")}
           aria-invalid={error !== undefined}
           aria-describedby={describedBy(
             hint !== undefined && hintId,
@@ -238,7 +222,10 @@ export function CheckboxField({
           {label}
         </Label>
       </div>
-      <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      {/* The help starts under the label, not under the box. */}
+      <div className="flex min-w-0 flex-col gap-1 ps-6 empty:hidden">
+        <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
+      </div>
     </div>
   );
 }

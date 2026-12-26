@@ -25,6 +25,12 @@ import { type BackupMockState, createBackupHandlers, initialBackups } from "@/mo
 import { createCaptchaMock } from "@/mocks/captcha";
 import { replyWithConsoleExtras } from "@/mocks/console-extras";
 import {
+  applyConsoleSample,
+  CONSOLE_SAMPLE_LINES,
+  CONSOLE_SAMPLE_SCENARIO,
+  consoleSampleFrames,
+} from "@/mocks/console-sample";
+import {
   adminExtras,
   advanceDeletion,
   type CoreOpsContext,
@@ -140,6 +146,7 @@ export type MockScenario =
   | "notifications"
   | "features"
   | "features-subuser"
+  | typeof CONSOLE_SAMPLE_SCENARIO
   | "parity"
   | "parity-remote"
   | "servers-one"
@@ -236,6 +243,8 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "notifications",
   "features",
   "features-subuser",
+  // The `servers` seed with a Paper log in the console of Lobby (console-sample.ts).
+  CONSOLE_SAMPLE_SCENARIO,
   // SPEC-0014 (TASK-0137): the `servers` seed with every parity-remainder state:
   // Lobby crash-locked with a detached console, live stats and a denied
   // "logs" folder; Survival on an outdated node; node-1 with tags, orphan
@@ -676,6 +685,16 @@ function initialState(scenario: MockScenario): MockState {
         });
       }
       return { ...seeded, scenario };
+    }
+    case CONSOLE_SAMPLE_SCENARIO: {
+      const seeded = initialState("servers");
+      return {
+        ...seeded,
+        scenario,
+        servers: seeded.servers.map((server) =>
+          server.id === FEATURE_SERVER ? applyConsoleSample(server) : server,
+        ),
+      };
     }
     case "eggs-many":
       return { ...initialState("servers"), scenario, eggs: manyEggs() };
@@ -1997,8 +2016,14 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
           if (!authed) {
             authed = true;
             send(runtimeFrames(server));
+            const sample =
+              state.scenario === CONSOLE_SAMPLE_SCENARIO && server.id === FEATURE_SERVER;
             if (server.runtime_state === "running")
-              send({ type: "output", lines: ["Halvo test server ready"] });
+              send({
+                type: "output",
+                lines: sample ? [...CONSOLE_SAMPLE_LINES] : ["Halvo test server ready"],
+              });
+            if (sample) for (const frame of consoleSampleFrames()) send(frame);
             // SPEC-0014 D2, D57: the parity scenario's detached console and live samples.
             if (isParity(state.scenario) && server.id === FEATURE_SERVER) {
               send({ type: "console_state", state: "detached" });

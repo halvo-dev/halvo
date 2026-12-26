@@ -414,7 +414,7 @@ function TransferForm({
           />
 
           <fieldset className="flex min-w-0 flex-col gap-3">
-            <legend className="mb-1 text-sm font-medium">{t`Allocations on the target node`}</legend>
+            <legend className="mb-2 text-sm leading-none font-medium">{t`Allocations on the target node`}</legend>
             <p className="text-sm break-words text-muted-foreground">
               {currentCount === 1
                 ? t`The server has 1 allocation now. Its allocations stay reserved on the current node until the transfer has ended.`
@@ -568,7 +568,7 @@ function TransferForm({
           <SideSheetClose render={<Button type="button" variant="outline" />}>
             <Trans>Cancel</Trans>
           </SideSheetClose>
-          <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+          <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? <Trans>Starting…</Trans> : <Trans>Start transfer</Trans>}
           </Button>
         </SideSheetFooter>
@@ -606,7 +606,7 @@ export function StartTransferDialog({
       <SideSheetTrigger
         ref={triggerRef}
         disabled={disabled}
-        render={<Button variant="outline" size="wrap" />}
+        render={<Button variant="outline" size="wrap" className="self-start" />}
       >
         <ArrowRightLeftIcon aria-hidden="true" />
         <Trans>Move to another node</Trans>

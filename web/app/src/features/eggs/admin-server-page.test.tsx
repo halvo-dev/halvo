@@ -139,7 +139,7 @@ describe("one server page: the admin sections (AC-38, TASK-0435)", () => {
     // Page-local state only: never in the shared query cache, also not after leaving.
     expect(serializedQueryCache(queryClient)).not.toContain("EXAMPLE-hidden-value");
     await user.click(screen.getByRole("link", { name: "Overview" }));
-    await screen.findAllByRole("link", { name: "Install and lifecycle (admin)" });
+    await screen.findByRole("heading", { name: "Console" });
     expect(screen.queryByDisplayValue("EXAMPLE-hidden-value")).toBeNull();
     expect(serializedQueryCache(queryClient)).not.toContain("EXAMPLE-hidden-value");
   });
@@ -307,18 +307,17 @@ describe("one server page: the admin sections (AC-38, TASK-0435)", () => {
   });
 
   // Task: TASK-0435 AC-01
-  it("links the overview's rail to the admin sections for admins only", async () => {
+  it("links the header menu to the admin sections for admins only", async () => {
     signIn();
     server.use(
       onGet("/api/client/servers/{server_id}", () => json(makeServer())),
       onPost("/api/client/servers/{server_id}/console-token", () => problem("node_offline")),
     );
-    renderApp(`/servers/${SERVER_ID}`);
-    // The rail renders once per layout (stacked and two columns); every copy links the same.
-    const links = await screen.findAllByRole("link", { name: "Install and lifecycle (admin)" });
-    for (const link of links) {
-      expect(link).toHaveAttribute("href", `${SETTINGS}#server-install`);
-    }
+    const { user } = renderApp(`/servers/${SERVER_ID}`);
+    await user.click(await screen.findByRole("button", { name: "More server actions" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Install and lifecycle (admin)" }),
+    ).toHaveAttribute("href", `${SETTINGS}#server-install`);
   });
 
   // TASK-0293 AC-01, TASK-0435 AC-05: placement and ownership in the settings tab.

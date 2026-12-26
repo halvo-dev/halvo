@@ -16,7 +16,7 @@ import {
   SettingsRow,
   SettingsSaveBar,
   SettingsSection,
-  SettingsSwitch,
+  SettingsToggle,
 } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -426,7 +426,7 @@ function PreferencesForm({ account }: { account: Account }) {
           {options.map((option) => (
             <label
               key={option.value}
-              className="flex min-h-10 items-center gap-2 text-sm"
+              className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11"
               lang={option.lang}
             >
               <input
@@ -517,7 +517,7 @@ function PreferencesForm({ account }: { account: Account }) {
 
   const timezoneError = errorText("timezone");
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-5">
       <form noValidate onSubmit={submit} className="min-w-0">
         <AccountColumns
           first={
@@ -656,19 +656,15 @@ function PreferencesForm({ account }: { account: Account }) {
                       </Trans>
                     </p>
                   }
-                >
-                  <div className="flex min-h-10 items-center gap-3">
-                    <SettingsSwitch
+                  toggle={
+                    <SettingsToggle
                       id={controlId("security_notices")}
                       checked={draft.security_notices}
                       onChange={(event) => change("security_notices", event.currentTarget.checked)}
                       aria-describedby={`${controlId("security_notices")}-hint`}
                     />
-                    <span aria-hidden="true" className="text-sm text-muted-foreground">
-                      {draft.security_notices ? t`On` : t`Off`}
-                    </span>
-                  </div>
-                </SettingsRow>
+                  }
+                />
               </SettingsSection>
             </>
           }

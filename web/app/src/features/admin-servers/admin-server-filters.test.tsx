@@ -73,7 +73,9 @@ describe("/admin/servers filters (TASK-0321)", () => {
   it("reads every filter from the URL and sends it to the panel", async () => {
     signIn();
     const requests = serveList();
-    renderApp(`/admin/servers?state=transitioning&node=${NODE_ID}&egg=${PAPER_EGG_ID}&q=Server`);
+    const { user } = renderApp(
+      `/admin/servers?state=transitioning&node=${NODE_ID}&egg=${PAPER_EGG_ID}&q=Server`,
+    );
     expect(await screen.findByRole("link", { name: "Server 2" })).toBeInTheDocument();
     const last = requests.at(-1);
     expect(last?.get("state")).toBe("transitioning");
@@ -81,6 +83,11 @@ describe("/admin/servers filters (TASK-0321)", () => {
     expect(last?.get("egg_id")).toBe(PAPER_EGG_ID);
     expect(last?.get("query")).toBe("Server");
     expect(screen.getByLabelText("State")).toHaveValue("transitioning");
+    // Alpenglow: node, owner and egg are in the panel; its button counts them.
+    const filters = screen.getByRole("button", { name: "Filters Active filters: 2" });
+    expect(filters).toHaveAttribute("aria-expanded", "false");
+    await user.click(filters);
+    expect(filters).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByLabelText("Node")).toHaveValue(NODE_ID);
     expect(await screen.findByLabelText("Egg")).toHaveValue(PAPER_EGG_ID);
   });
@@ -98,6 +105,7 @@ describe("/admin/servers filters (TASK-0321)", () => {
     await user.selectOptions(toolbar.getByLabelText("State"), "Starting or stopping");
     await waitFor(() => expect(router.state.location.search).toEqual({ state: "transitioning" }));
     expect(await screen.findByText("2 servers match the filters.")).toBeInTheDocument();
+    await user.click(toolbar.getByRole("button", { name: "Filters" }));
     await user.selectOptions(await toolbar.findByLabelText("Node"), "node-2");
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ state: "transitioning", node: OTHER_NODE }),
@@ -107,6 +115,20 @@ describe("/admin/servers filters (TASK-0321)", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({}));
     expect(toolbar.getByLabelText("Search servers")).toHaveFocus();
     expect(await screen.findByText("5 servers shown.")).toBeInTheDocument();
+  });
+
+  it("resets the filters of the panel only and returns the focus to its button", async () => {
+    signIn();
+    serveList();
+    const { user, router } = renderApp(`/admin/servers?state=transitioning&node=${OTHER_NODE}`);
+    await screen.findByRole("table");
+    const filters = screen.getByRole("button", { name: "Filters Active filters: 1" });
+    await user.click(filters);
+    await user.click(screen.getByRole("button", { name: "Reset these filters" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ state: "transitioning" }));
+    expect(filters).toHaveFocus();
+    expect(filters).toHaveAccessibleName("Filters");
+    expect(screen.queryByRole("button", { name: "Reset these filters" })).toBeNull();
   });
 
   // Task: TASK-0321 AC-04
@@ -142,6 +164,17 @@ describe("/admin/servers filters (TASK-0321)", () => {
 });
 
 describe("/admin/servers row menu (TASK-0321)", () => {
+  // The row's link lies over the ID, so the menu is the way to copy it.
+  it("copies the full server ID from the row menu", async () => {
+    signIn();
+    serveList();
+    const { user } = renderApp("/admin/servers");
+    await user.click(await screen.findByRole("button", { name: "Actions for Server 3" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy the server ID" }));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(await window.navigator.clipboard.readText()).toBe("srv_01jd0000000000000000000003");
+  });
+
   // Task: TASK-0321 AC-01
   it("edits a server from its row with the admin details form", async () => {
     signIn();

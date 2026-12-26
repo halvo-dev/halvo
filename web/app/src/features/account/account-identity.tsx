@@ -62,13 +62,13 @@ function Identity({ account }: { account: Account }) {
     >
       <div
         aria-hidden="true"
-        className="flex size-14 shrink-0 items-center justify-center rounded-full border border-border-strong bg-muted font-mono text-lg font-semibold text-foreground"
+        className="flex size-14 shrink-0 items-center justify-center rounded-full border border-border-strong bg-muted text-lg font-semibold text-foreground"
       >
         {accountInitials(account.username)}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span translate="no" className="text-section font-mono break-all">
+          <span translate="no" className="text-section break-all">
             {account.username}
           </span>
           <span translate="no" className="text-sm break-all text-muted-foreground">
@@ -92,7 +92,7 @@ function Identity({ account }: { account: Account }) {
                   </Badge>
                   <Link
                     to="/account/security"
-                    className="font-medium text-primary underline-offset-4 hover:underline"
+                    className="inline-flex min-h-6 items-center rounded-sm font-medium text-primary underline-offset-4 hover:underline pointer-coarse:min-h-11"
                   >
                     <Trans>Set one up</Trans>
                   </Link>

@@ -8,6 +8,7 @@ import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } fr
 // mock's FIXED_NOW, so the clock is pinned there to see them as fresh.
 
 const FIXED_NOW = new Date("2026-11-23T10:00:00Z");
+const LOBBY_ID = "srv_01jd0000000000000000000001";
 const SURVIVAL_ID = "srv_01jd0000000000000000000002";
 
 async function open(page: Page, path: string) {
@@ -187,26 +188,58 @@ test.describe("card and table views (TASK-0587 AC-01, AC-02)", () => {
     await open(page, "/servers?mock=servers-many");
     const row = page.locator(`[data-server-row="${SURVIVAL_ID}"]`);
     const rowMeta = (await row.locator("[data-row-meta]").textContent()) ?? "";
-    // The address column (the folded copy under the name is hidden from xl).
     const rowAddress =
-      (await row.locator("td").nth(2).locator('[translate="no"]').textContent()) ?? "";
+      (await row.locator('[data-server-address] button [translate="no"]').textContent()) ?? "";
     const rowAdvisories = await row.locator("[data-advisories]").allTextContents();
     await page.getByRole("button", { name: "Cards" }).click();
     const card = page.locator(`[data-server-card="${SURVIVAL_ID}"]`);
     await expect(card.locator("[data-row-meta]")).toHaveText(rowMeta);
-    await expect(card.locator("[data-card-address] [translate=no]")).toHaveText(rowAddress);
+    await expect(card.locator("[data-card-address] button [translate=no]")).toHaveText(rowAddress);
     expect(await card.locator("[data-advisories]").allTextContents()).toEqual(rowAdvisories);
+    // Survival is offline: its limits instead of two dashes, the reason for screen readers.
+    await expect(card).toContainText("No live values while the server is not running.");
+    await expect(card.locator("[data-usage=cpu] dd")).toHaveText("max. 200%");
+    await expect(card.locator("[data-usage=memory] dd")).toHaveText("max. 4 GiB");
+    await expect(card.locator("[data-usage=disk]")).toBeVisible();
     for (const usage of ["cpu", "memory", "disk"]) {
-      await expect(card.locator(`[data-usage="${usage}"]`)).toBeVisible();
+      await expect(
+        page.locator(`[data-server-card="${LOBBY_ID}"] [data-usage=${usage}]`),
+      ).toBeVisible();
     }
     await expect(card.getByRole("button", { name: /^More actions for Survival/ })).toBeVisible();
     await expect(card.getByRole("group", { name: /^Actions for Survival/ })).toBeVisible();
     // The whole card leads to the server: the name link's overlay takes a
     // click on the card body (`force` clicks there instead of refusing the
     // covered element).
-    await card.locator("[data-usage=cpu]").click({ force: true });
+    await card.locator("[data-usage=disk]").click({ force: true });
     await expect(page).toHaveURL(new RegExp(`/servers/${SURVIVAL_ID}`));
   });
+});
+
+// Alpenglow: the way back from a console keeps the filters and the place in the list.
+test("going back from a console restores the filters and the scroll position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, "/servers?mock=servers-many");
+  await toolbar(page).getByRole("button", { name: "Mine", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]ownership=owner\b/);
+  await expect(rows(page)).toHaveCount(12);
+  const row = rows(page).nth(9);
+  await row.scrollIntoViewIfNeeded();
+  const top = await page.evaluate(() => window.scrollY);
+  expect(top).toBeGreaterThan(100);
+  await row.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/servers\/srv_/);
+  await expect(rows(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]ownership=owner\b/);
+  await expect(rows(page)).toHaveCount(12);
+  await expect(toolbar(page).getByRole("button", { name: "Mine", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect
+    .poll(async () => Math.abs((await page.evaluate(() => window.scrollY)) - top))
+    .toBeLessThanOrEqual(2);
 });
 
 test.describe("German, long names, 320 px (TASK-0587 AC-02)", () => {
@@ -238,3 +271,40 @@ test.describe("German, long names, 320 px (TASK-0587 AC-02)", () => {
     });
   }
 });
+
+// A value near its limit has a warning sign. The sign must not move the value:
+// it stands on the baseline of its limit and the bars of a row are level.
+for (const view of ["table", "cards"] as const) {
+  test(`a value near its limit keeps its line and its bar in place (${view})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await open(page, "/servers?mock=servers-many");
+    if (view === "cards") await page.getByRole("button", { name: "Cards" }).click();
+    const server = page
+      .locator("[data-server-row], [data-server-card]")
+      .filter({ hasText: "Kreativwelt" });
+    await expect(server.locator("[data-usage=cpu]")).toContainText("near the limit");
+    const usages = await server.evaluate((element) =>
+      ["cpu", "memory", "disk"].map((metric) => {
+        const usage = element.querySelector(`[data-usage=${metric}]`) as Element;
+        // The bottom edge of an empty inline block is the baseline of its text.
+        const baselines = [...usage.querySelectorAll("span")]
+          .filter((span) => /^[ /]*[0-9]/u.test(span.lastChild?.nodeValue ?? ""))
+          .map((span) => {
+            const probe = document.createElement("span");
+            probe.className = "inline-block size-0";
+            span.append(probe);
+            const { bottom } = probe.getBoundingClientRect();
+            probe.remove();
+            return bottom;
+          });
+        return { baselines, bar: usage.querySelector("[data-meter]")?.getBoundingClientRect().top };
+      }),
+    );
+    for (const { baselines } of usages) {
+      expect(baselines.length).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(0.5);
+    }
+    expect(usages[0]?.bar).toBeDefined();
+    expect(usages[0]?.bar).toBeCloseTo(usages[1]?.bar ?? 0, 1);
+  });
+}

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 // An underline tab bar (Linear/Vercel pattern): the active tab is marked by a
 // 2 px accent bar on the bar's own border and by weight, not by a filled pill.
 const tabClass =
-  "relative inline-flex min-h-10 shrink-0 snap-start items-center whitespace-nowrap rounded-t-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors hover:text-foreground hover:after:bg-border-strong focus-visible:outline-offset-[-2px] data-[status=active]:text-foreground data-[status=active]:after:bg-primary";
+  "relative inline-flex min-h-10 min-w-6 shrink-0 snap-start items-center whitespace-nowrap rounded-t-md px-1 py-2 text-sm pointer-coarse:min-h-11 font-medium text-muted-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors hover:text-foreground hover:after:bg-border-strong focus-visible:outline-offset-[-2px] data-[status=active]:text-primary data-[status=active]:after:bg-primary forced-colors:data-[status=active]:after:bg-[Highlight]";
 
 type TabKey =
   | "overview"
@@ -196,9 +196,9 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
   const inline = fold ? shown.filter((tab) => !SECONDARY.has(tab.key)) : shown;
   const more = fold ? shown.filter((tab) => SECONDARY.has(tab.key)) : [];
   const activeMore = more.find((tab) => tab.key === openSection);
-  const { listRef, more: edges } = useOverflowEdges();
+  const { listRef, more: edges } = useOverflowEdges(inline.length + more.length);
   return (
-    <nav aria-label={t`Server sections`} className="mb-6 border-b">
+    <nav aria-label={t`Server sections`} className="mb-4 border-b md:mb-5">
       {/* TASK-0292 (MWG `tabs`, `scrollability-affordance-hints`): always one
           row; when it does not fit it scrolls sideways (the page never does)
           and fades out at the edge that has more tabs. */}
@@ -207,7 +207,7 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
         data-more-start={edges.start || undefined}
         data-more-end={edges.end || undefined}
         className={cn(
-          "-mb-px flex snap-x scroll-px-10 gap-x-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]",
+          "-mb-px flex snap-x scroll-px-10 gap-x-4 sm:gap-x-5 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]",
           edges.start && edges.end
             ? "[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)]"
             : edges.start
@@ -263,6 +263,9 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
   );
 }
 
+/** The width of the fade at an end that hides tabs (2.5 rem). */
+const FADE = 40;
+
 /**
  * Which ends of the tab row hide tabs (MWG `scrollability-affordance-hints`,
  * IntersectionObserver variant: the CSS-only fade needs registered properties
@@ -270,7 +273,7 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
  * the current tab into view when the page opens (every server page mounts its
  * own tab row), without moving the page.
  */
-function useOverflowEdges() {
+function useOverflowEdges(tabCount: number) {
   const listRef = useRef<HTMLUListElement>(null);
   const [more, setMore] = useState({ start: false, end: false });
 
@@ -299,15 +302,36 @@ function useOverflowEdges() {
     return () => observer.disconnect();
   });
 
+  // The row changes after it mounts: the server's permissions remove tabs, the
+  // web font widens the labels. The current tab is kept in view through that,
+  // until the reader moves the row themselves.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a different number of tabs means other elements to watch
   useEffect(() => {
     const list = listRef.current;
-    const active = list?.querySelector<HTMLElement>('[data-status="active"]');
-    if (list == null || active == null || list.scrollWidth <= list.clientWidth) return;
-    const left = active.offsetLeft - list.offsetLeft;
-    if (left < list.scrollLeft || left + active.offsetWidth > list.scrollLeft + list.clientWidth) {
-      list.scrollLeft = left - (list.clientWidth - active.offsetWidth) / 2;
-    }
-  }, []);
+    if (list === null) return;
+    const reveal = () => {
+      const active = list.querySelector<HTMLElement>('[data-status="active"]');
+      if (active === null || list.scrollWidth <= list.clientWidth) return;
+      const left = active.offsetLeft - list.offsetLeft;
+      const right = left + active.offsetWidth;
+      // Clear of the fade at the edge, not only inside the box.
+      if (left < list.scrollLeft + FADE || right > list.scrollLeft + list.clientWidth - FADE) {
+        list.scrollLeft = left - (list.clientWidth - active.offsetWidth) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
+    const stop = () => observer.disconnect();
+    const moves = ["pointerdown", "wheel", "keydown"] as const;
+    for (const type of moves) list.addEventListener(type, stop, { passive: true });
+    return () => {
+      stop();
+      for (const type of moves) list.removeEventListener(type, stop);
+    };
+  }, [tabCount]);
 
   return { listRef, more };
 }

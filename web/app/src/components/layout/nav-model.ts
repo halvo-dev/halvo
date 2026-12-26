@@ -5,58 +5,70 @@
 // persistence are unit tested without rendering the shell.
 
 /** Every route the main navigation links to. */
-export type NavPath =
-  | "/admin"
-  | "/servers"
-  | "/admin/servers"
-  | "/admin/transfers"
-  | "/admin/nodes"
-  | "/admin/mounts"
-  | "/admin/eggs"
-  | "/admin/backups"
-  | "/admin/database-hosts"
-  | "/admin/users"
-  | "/admin/roles"
-  | "/admin/webhooks"
-  | "/admin/activity"
-  | "/admin/api-keys"
-  | "/admin/identity-providers"
-  | "/admin/health"
-  | "/admin/logs"
-  | "/admin/settings"
-  | "/admin/updates";
+export const NAV_PATHS = [
+  "/admin",
+  "/servers",
+  "/admin/servers",
+  "/admin/transfers",
+  "/admin/nodes",
+  "/admin/mounts",
+  "/admin/eggs",
+  "/admin/backups",
+  "/admin/backups/targets",
+  "/admin/database-hosts",
+  "/admin/users",
+  "/admin/roles",
+  "/admin/webhooks",
+  "/admin/activity",
+  "/admin/api-keys",
+  "/admin/identity-providers",
+  "/admin/health",
+  "/admin/logs",
+  "/admin/settings",
+  "/admin/updates",
+] as const;
 
-export type NavGroupId = "servers" | "infrastructure" | "access" | "system";
+export type NavPath = (typeof NAV_PATHS)[number];
+
+/** Pages that belong to an entry without lying below its path. */
+const PAGES_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
+  "/admin/eggs": ["/admin/egg-index"],
+};
+
+export type NavGroupId = "infrastructure" | "management" | "access" | "system";
 
 /** The groups in display order. */
 export const NAV_GROUP_IDS: readonly NavGroupId[] = [
-  "servers",
   "infrastructure",
+  "management",
   "access",
   "system",
 ];
 
-/** An entry before filtering: its link, its group (none = top level) and whether it is allowed. */
+/** Where an entry sits: a collapsible group, or the foot of the sidebar that is always visible. */
+export type NavPlace = NavGroupId | "foot";
+
+/** An entry before filtering: its link, its place (none = top level) and whether it is allowed. */
 export interface NavCandidate<E> {
-  group?: NavGroupId;
+  group?: NavPlace;
   allowed: boolean;
   entry: E;
 }
 
 export interface NavSection<E> {
-  /** `undefined` for the ungrouped entries at the top (Dashboard, Servers). */
-  id: NavGroupId | undefined;
+  /** `undefined` for the ungrouped entries at the top (Dashboard, Servers, …). */
+  id: NavPlace | undefined;
   entries: E[];
 }
 
 /**
  * The permitted entries in display order: first the ungrouped ones, then
- * every group that keeps at least one entry. A group whose entries are all
+ * every group that keeps at least one entry, then the foot (Settings). A group whose entries are all
  * forbidden is left out entirely, so a non-admin sees no empty headings.
  */
 export function groupNavEntries<E>(candidates: readonly NavCandidate<E>[]): NavSection<E>[] {
   const top: E[] = [];
-  const grouped = new Map<NavGroupId, E[]>();
+  const grouped = new Map<NavPlace, E[]>();
   for (const candidate of candidates) {
     if (!candidate.allowed) continue;
     if (candidate.group === undefined) {
@@ -69,7 +81,7 @@ export function groupNavEntries<E>(candidates: readonly NavCandidate<E>[]): NavS
   }
   const sections: NavSection<E>[] = [];
   if (top.length > 0) sections.push({ id: undefined, entries: top });
-  for (const id of NAV_GROUP_IDS) {
+  for (const id of [...NAV_GROUP_IDS, "foot"] as const) {
     const entries = grouped.get(id);
     if (entries !== undefined && entries.length > 0) sections.push({ id, entries });
   }
@@ -87,14 +99,26 @@ export function pathMatches(pathname: string, to: string, exact = false): boolea
   return !exact && path.startsWith(`${to}/`);
 }
 
+/** Whether `pathname` is a page of the entry that lies outside its path (the egg index). */
+export function isPageElsewhere(pathname: string, to: string): boolean {
+  return (PAGES_ELSEWHERE[to] ?? []).some((path) => pathMatches(pathname, path));
+}
+
+/** Whether `pathname` belongs to the entry: its own pages and the ones that lie elsewhere. */
+export function belongsTo(pathname: string, entry: { to: string; exact?: boolean }): boolean {
+  return (
+    pathMatches(pathname, entry.to, entry.exact === true) || isPageElsewhere(pathname, entry.to)
+  );
+}
+
 /** The group holding the entry of `pathname`, if any. */
 export function activeGroupOf(
   sections: readonly NavSection<{ to: string; exact?: boolean }>[],
   pathname: string,
 ): NavGroupId | undefined {
   for (const section of sections) {
-    if (section.id === undefined) continue;
-    if (section.entries.some((entry) => pathMatches(pathname, entry.to, entry.exact === true))) {
+    if (section.id === undefined || section.id === "foot") continue;
+    if (section.entries.some((entry) => belongsTo(pathname, entry))) {
       return section.id;
     }
   }
@@ -104,27 +128,31 @@ export function activeGroupOf(
 export type GroupState = Partial<Record<NavGroupId, boolean>>;
 
 /**
- * Until this browser stores a choice, every group is closed: the sidebar
- * shows Dashboard, Servers and four headings. The group of the current page
- * opens on its own (see `useGroupState`), and what the user opens or closes
- * is remembered.
+ * Until this browser stores a choice, the everyday admin groups are open and
+ * the rarely used ones are folded. The group of the current page opens on its
+ * own (see `useGroupState`), and what the user opens or closes is remembered.
  */
-export const DEFAULT_OPEN_GROUPS: GroupState = {};
+export const DEFAULT_OPEN_GROUPS: Readonly<Record<NavGroupId, boolean>> = {
+  infrastructure: true,
+  management: true,
+  access: false,
+  system: false,
+};
 
 export const GROUP_STATE_KEY = "halvo.nav.groups";
 
 /**
- * The open/closed state stored in this browser. Anything unreadable (blocked
- * storage, a broken or foreign value) yields the defaults; unknown keys and
- * non-boolean values are dropped.
+ * The choices stored in this browser; `isGroupOpen` adds the defaults.
+ * Anything unreadable (blocked storage, a broken or foreign value) yields
+ * none; unknown keys and non-boolean values are dropped.
  */
 export function readGroupState(storage: Pick<Storage, "getItem"> | undefined): GroupState {
   try {
     const raw = storage?.getItem(GROUP_STATE_KEY);
-    if (raw === null || raw === undefined) return { ...DEFAULT_OPEN_GROUPS };
+    if (raw === null || raw === undefined) return {};
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return { ...DEFAULT_OPEN_GROUPS };
+      return {};
     }
     const state: GroupState = {};
     for (const id of NAV_GROUP_IDS) {
@@ -135,7 +163,7 @@ export function readGroupState(storage: Pick<Storage, "getItem"> | undefined): G
     }
     return state;
   } catch {
-    return { ...DEFAULT_OPEN_GROUPS };
+    return {};
   }
 }
 
@@ -160,7 +188,46 @@ export function browserStorage(): Storage | undefined {
   }
 }
 
-/** Whether group `id` is shown open: its stored state, else closed. */
+/** Whether group `id` is shown open: its stored state, else its default. */
 export function isGroupOpen(state: GroupState, id: NavGroupId): boolean {
-  return state[id] === true;
+  return state[id] ?? DEFAULT_OPEN_GROUPS[id];
+}
+
+export const SIDEBAR_HIDDEN_KEY = "halvo.nav.sidebar-hidden";
+
+/** Whether this browser hides the desktop sidebar (the button in the header). */
+export function readSidebarHidden(storage: Pick<Storage, "getItem"> | undefined): boolean {
+  try {
+    return storage?.getItem(SIDEBAR_HIDDEN_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Stores the choice; a blocked or full storage only loses the convenience. */
+export function writeSidebarHidden(
+  storage: Pick<Storage, "setItem"> | undefined,
+  hidden: boolean,
+): void {
+  try {
+    storage?.setItem(SIDEBAR_HIDDEN_KEY, String(hidden));
+  } catch {
+    // The button still works, the sidebar just comes back next time.
+  }
+}
+
+/**
+ * The label of the entry `pathname` belongs to, for the page context in the
+ * header. The longest matching path wins.
+ */
+export function entryLabelOf(
+  entries: readonly { to: string; label: string; exact?: boolean }[],
+  pathname: string,
+): string | undefined {
+  let best: { to: string; label: string } | undefined;
+  for (const entry of entries) {
+    if (!belongsTo(pathname, entry)) continue;
+    if (best === undefined || entry.to.length > best.to.length) best = entry;
+  }
+  return best?.label;
 }

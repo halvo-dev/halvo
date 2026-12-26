@@ -143,7 +143,7 @@ describe("/servers/$serverId/network (P-UI-09, AC-34)", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Remove 203.0.113.5:19132 from Lobby?",
     });
-    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await user.click(within(dialog).getByRole("button", { name: "Remove port" }));
     await waitFor(() => expect(calls).toContain(`delete:${extra.id}`));
   });
 
@@ -185,7 +185,7 @@ describe("/servers/$serverId/network (P-UI-09, AC-34)", () => {
     await waitFor(() => expect(add).toBeDisabled());
     await removeFromMenu(user, "203.0.113.5:19132");
     const dialog = await screen.findByRole("alertdialog");
-    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await user.click(within(dialog).getByRole("button", { name: "Remove port" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Add a port" })).toBeEnabled());
     expect(screen.queryByText(/reached its port limit/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add a port" }));

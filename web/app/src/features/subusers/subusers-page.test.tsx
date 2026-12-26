@@ -47,7 +47,8 @@ describe("/servers/$serverId/subusers (P-UI-10, AC-34)", () => {
         .getAllByRole("columnheader")
         .map((head) => head.textContent),
     ).toEqual(["Person", "May do", "Added", "Actions"]);
-    expect(screen.getByRole("heading", { name: /Subusers\s*1 of 50/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Subusers" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 50")).toBeInTheDocument();
   });
 
   // Task: TASK-0294 AC-01
@@ -129,7 +130,9 @@ describe("/servers/$serverId/subusers (P-UI-10, AC-34)", () => {
     serve([makeSubuser({ email: "<img src=x onerror=alert(1)>@example.com" })]);
     renderApp(PAGE);
     expect(await screen.findByText("<img src=x onerror=alert(1)>@example.com")).toBeInTheDocument();
-    expect(document.querySelector("img")).toBeNull();
+    // The header shows the server's own picture; the markup added no element.
+    expect(document.querySelector("img:not([data-slot=server-thumb])")).toBeNull();
+    expect(document.querySelector("[onerror]")).toBeNull();
   });
 
   // AC: SPEC-0005 AC-34
@@ -297,7 +300,7 @@ describe("/servers/$serverId/subusers (P-UI-10, AC-34)", () => {
     const confirm = await screen.findByRole("alertdialog", {
       name: "Remove helper@example.com from Lobby?",
     });
-    await user.click(within(confirm).getByRole("button", { name: "Remove" }));
+    await user.click(within(confirm).getByRole("button", { name: "Remove subuser" }));
     await waitFor(() => expect(removed).toBe(true));
   });
 

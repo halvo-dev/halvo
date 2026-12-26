@@ -9,6 +9,7 @@ import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { MOCK_SSH_KEYS, parseMockSshKey, sshFingerprint } from "@/mocks/ssh-keys";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { makeAuthState, makeMfaStatus, serveAuthState, serveSudo } from "@/test/auth";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 
 function sshKey(overrides: Partial<Schemas["SshKey"]> = {}): Schemas["SshKey"] {
@@ -464,4 +465,44 @@ describe("the mock parser (fixtures of the UI tests)", () => {
       detail: "ssh: key type does not match the encoded key",
     });
   });
+});
+
+it("keeps the add form open against Cancel while the request runs", async () => {
+  signIn();
+  serveSudo();
+  serveKeys();
+  const finished = deferred();
+  server.use(
+    onPost("/api/client/account/ssh-keys", async () => {
+      await finished.promise;
+      return problem("internal");
+    }),
+  );
+  try {
+    const { user } = renderApp("/account/ssh-keys");
+    await screen.findByText(/You have no SSH keys yet/);
+    await user.click(screen.getByRole("button", { name: "Add SSH key" }));
+    await user.click(screen.getByLabelText("Public key"));
+    await user.paste(MOCK_SSH_KEYS.ed25519);
+    await user.tab();
+    await user.click(screen.getByRole("button", { name: "Add key" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    finished.resolve();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "Add an SSH key" })).not.toBeInTheDocument();
+  } finally {
+    finished.resolve();
+  }
+});
+
+it("names the fingerprint in the confirmation, for keys with the same name", async () => {
+  signIn();
+  serveSudo();
+  const other = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  serveKeys([sshKey(), sshKey({ id: "sshk_01jd0000000000000000000002", fingerprint: other })]);
+  const { user } = renderApp("/account/ssh-keys");
+  const buttons = await screen.findAllByRole("button", { name: "Remove SSH key Laptop" });
+  await user.click(buttons[1] as HTMLElement);
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent(other);
 });

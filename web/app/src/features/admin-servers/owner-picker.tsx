@@ -8,11 +8,20 @@ import { Label } from "@/components/ui/label";
 import { USER_QUERY_MIN, userDirectoryQueryOptions } from "@/features/admin-servers/admin-queries";
 import type { UserDirectoryEntry } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
+import { keepEnterFromSubmitting } from "@/lib/keyboard";
 
 export interface PickedUser {
   id: string;
   /** "username <email>", plain text. */
   label: string;
+}
+
+/** The search box in the form data: text without a picked user is not an owner. */
+const OWNER_SEARCH_FIELD = "owner_search";
+
+/** True when a name was typed but nobody was picked, so the form must not go on without a word. */
+export function ownerTypedButNotPicked(form: FormData, owner: PickedUser | undefined): boolean {
+  return owner === undefined && String(form.get(OWNER_SEARCH_FIELD) ?? "").trim() !== "";
 }
 
 /**
@@ -34,7 +43,7 @@ export function OwnerPicker({
   inputRef?: RefObject<HTMLInputElement | null>;
   inputId: string;
   legend: string;
-  /** What is chosen or current, shown under the legend. */
+  /** What is chosen or current, shown under the search box. */
   status?: ReactNode;
   /** The present owner: listed, but it cannot be picked. */
   currentOwnerId: string | undefined;
@@ -52,15 +61,20 @@ export function OwnerPicker({
 
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium">{legend}</legend>
-      {status !== undefined && <p className="text-sm break-all text-muted-foreground">{status}</p>}
-      <Label htmlFor={inputId}>{t`Find a user by name or email`}</Label>
+      <legend className="mb-2 text-sm leading-none font-medium">{legend}</legend>
+      {/* The legend names the field for the eye; the box says what to type. */}
+      <Label htmlFor={inputId} className="sr-only">
+        {t`Find a user by name or email`}
+      </Label>
       <Input
         ref={inputRef}
         id={inputId}
+        name={OWNER_SEARCH_FIELD}
         type="search"
         value={search}
         onChange={(event) => setSearch(event.currentTarget.value)}
+        onKeyDown={keepEnterFromSubmitting}
+        placeholder={t`Name or email`}
         autoComplete="off"
         spellCheck={false}
         className="h-10"
@@ -73,9 +87,14 @@ export function OwnerPicker({
           {error}
         </p>
       )}
-      <div id={resultsId} className="flex flex-col gap-1">
+      {status !== undefined && (
+        <p className="text-sm wrap-anywhere text-muted-foreground">{status}</p>
+      )}
+      <div id={resultsId} className="flex flex-col gap-1 empty:hidden">
         {trimmed.length < USER_QUERY_MIN ? (
-          <p className="text-sm text-muted-foreground">{t`Type at least two characters.`}</p>
+          (trimmed !== "" || status === undefined) && (
+            <p className="text-sm text-muted-foreground">{t`Type at least two characters.`}</p>
+          )
         ) : query.isPending ? (
           <p role="status" className="text-sm text-muted-foreground">
             {t`Searching…`}

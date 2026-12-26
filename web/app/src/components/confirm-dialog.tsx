@@ -7,8 +7,12 @@
 // Controlled mode (TASK-0298): leave out `trigger` and pass `open`,
 // `onOpenChange` and `finalFocus`, so a row menu item can open the dialog and
 // the focus returns to the menu button once the item is gone.
+//
+// Focus (`lib/action-focus.ts`): the confirm button keeps it while the request
+// runs and when the error shows; on close it goes to `finalFocus`, else to the
+// trigger, else (trigger gone or disabled by the action) to the page's heading.
 import { Trans } from "@lingui/react/macro";
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -19,6 +23,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { pageHeading, useFocusTarget } from "@/lib/action-focus";
 import { attempt } from "@/lib/attempt";
 
 export function ConfirmDialog({
@@ -32,6 +37,7 @@ export function ConfirmDialog({
   children,
   confirmLabel,
   pendingLabel,
+  dismissLabel,
   destructive: destructiveProp,
   confirmDisabled: confirmDisabledProp,
   onConfirm,
@@ -52,6 +58,11 @@ export function ConfirmDialog({
   children?: ReactNode;
   confirmLabel: string;
   pendingLabel: string;
+  /**
+   * The button that closes without acting; default "Cancel". Name it when the
+   * action itself is a cancel, so the two buttons cannot be confused.
+   */
+  dismissLabel?: string;
   destructive?: boolean;
   confirmDisabled?: boolean;
   /** Resolves to an error text to show, or undefined when done (the dialog closes). */
@@ -77,6 +88,13 @@ export function ConfirmDialog({
   }
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useFocusTarget(() => {
+    const target = finalFocus?.current ?? null;
+    if (target !== null || trigger === undefined) return target;
+    const button = triggerRef.current;
+    return button?.isConnected === true && !button.disabled ? button : pageHeading.current;
+  });
 
   async function confirm() {
     if (pending) return;
@@ -106,6 +124,7 @@ export function ConfirmDialog({
     >
       {trigger !== undefined && (
         <AlertDialogTrigger
+          ref={triggerRef}
           render={
             <Button
               variant={triggerVariant}
@@ -120,7 +139,7 @@ export function ConfirmDialog({
           {trigger}
         </AlertDialogTrigger>
       )}
-      <AlertDialogContent size={size} {...(finalFocus !== undefined ? { finalFocus } : {})}>
+      <AlertDialogContent size={size} finalFocus={returnFocus}>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription render={<div />}>{description}</AlertDialogDescription>
         {children}
@@ -131,13 +150,14 @@ export function ConfirmDialog({
         )}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>
-            <Trans>Cancel</Trans>
+            {dismissLabel ?? <Trans>Cancel</Trans>}
           </AlertDialogClose>
           <Button
             size="wrap"
-            variant={destructive ? "destructive" : "default"}
+            variant={destructive ? "destructive-solid" : "default"}
             aria-busy={pending}
-            disabled={pending || confirmDisabled}
+            aria-disabled={pending}
+            disabled={confirmDisabled && !pending}
             onClick={() => void confirm()}
           >
             {pending ? pendingLabel : confirmLabel}

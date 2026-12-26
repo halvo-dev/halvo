@@ -563,6 +563,7 @@ export function UploadTray() {
         }
         confirmLabel={t`Cancel uploads`}
         pendingLabel={t`Canceling…`}
+        dismissLabel={t`Keep uploading`}
         destructive
         onConfirm={async () => {
           cancelAllUploads();

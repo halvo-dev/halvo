@@ -267,7 +267,9 @@ test.describe("keyboard only", () => {
       await expectNoAxeViolations(page);
       await expectNoHorizontalScroll(page);
       await page.setViewportSize({ width: 320, height: 640 });
-      await expectNoHorizontalScroll(page);
+      // Chromium applies the page header's container units up to 0.3 s after a
+      // live resize; what counts is that nothing scrolls sideways once it has.
+      await expect(() => expectNoHorizontalScroll(page)).toPass({ timeout: 3000 });
       await action.scrollIntoViewIfNeeded();
       await page.screenshot({ path: testInfo.outputPath(`redelivery-${scope}-320.png`) });
     });
@@ -414,7 +416,9 @@ test.describe("keyboard only", () => {
     await expect(page.getByLabel("Secret (version 2)")).toHaveValue(/^[A-Za-z0-9_-]{43}$/);
     // M2: closing the panel moves the focus to the section, never to <body>.
     await pressButton(page, "I have stored the new secret");
-    await expect(page.getByRole("heading", { name: "Signing secret" })).toBeFocused();
+    // Also when the dialog was still fading out: it must not take the focus back.
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Signing secret", exact: true })).toBeFocused();
     await expect(page.getByLabel(/Secret \(version/)).toHaveCount(0);
     await expect(page.getByText(/signed with secret version 2/)).toBeVisible();
   });
@@ -479,7 +483,7 @@ test.describe("webhooks with delivery health (P-05)", () => {
     }
   }
 
-  test("detail: summary and actions side by side at 1440, deliveries below, raw data by keyboard", async ({
+  test("detail: summary, then its three actions in one row at 1440, deliveries below, raw data by keyboard", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -488,18 +492,27 @@ test.describe("webhooks with delivery health (P-05)", () => {
     const actions = page.locator('[data-column="actions"]');
     const deliveries = page.locator('[data-column="deliveries"]');
     await expect(deliveries.getByText("7 von 9 erfolgreich")).toBeVisible();
-    const left = await config.boundingBox();
-    const right = await actions.boundingBox();
+    // The summary takes the full width; test, secret and delete share one row
+    // below it, so no half of the page stays empty (TASK-0640, was a rail).
+    const summary = await config.boundingBox();
+    const row = await actions.boundingBox();
     const below = await deliveries.boundingBox();
-    // TASK-0312: the configuration and its actions share the first row; the table spans below.
-    expect(left && right && right.x > left.x + left.width - 1).toBe(true);
-    expect(left && below && below.y >= left.y + left.height).toBe(true);
+    expect(summary && row && row.y >= summary.y + summary.height).toBe(true);
+    expect(summary && row && Math.abs(row.width - summary.width) < 1).toBe(true);
+    const parts = await actions
+      .locator("section")
+      .evaluateAll((sections) =>
+        sections.map((section) => Math.round(section.getBoundingClientRect().top)),
+      );
+    expect(parts).toHaveLength(3);
+    expect(new Set(parts).size).toBe(1);
+    expect(row && below && below.y >= row.y + row.height).toBe(true);
     // Identity, state and the Edit action are visible without scrolling (density rule 1).
     await expect(page.getByRole("button", { name: "Webhook bearbeiten" })).toBeInViewport();
     // The overview names the events; their keys show once the disclosure opens.
     const technical = config.locator('[data-slot="technical-details"]').first();
     await expect(technical.getByText("server:power.start", { exact: true })).toBeHidden();
-    await technical.getByText("Technische Details").focus();
+    await technical.locator("summary").focus();
     await page.keyboard.press("Enter");
     await expect(technical.getByText("server:power.start", { exact: true })).toBeVisible();
   });

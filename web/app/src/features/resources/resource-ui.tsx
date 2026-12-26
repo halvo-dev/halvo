@@ -181,7 +181,16 @@ export function useMigrationPhaseLabel() {
 }
 
 /** A labelled progress bar (native `<progress>`, announced with its value). */
-export function Progress({ label, permille }: { label: string; permille: number }) {
+export function Progress({
+  label,
+  permille,
+  dim,
+}: {
+  label: string;
+  permille: number;
+  /** The last known value of something that no longer reports. */
+  dim?: boolean | undefined;
+}) {
   const { i18n } = useLingui();
   const percent = new Intl.NumberFormat(i18n.locale, {
     style: "percent",
@@ -193,7 +202,8 @@ export function Progress({ label, permille }: { label: string; permille: number 
         aria-label={label}
         max={1000}
         value={Math.min(1000, Math.max(0, permille))}
-        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
+        data-dim={dim === true ? "" : undefined}
+        className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted accent-primary [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary data-dim:accent-muted-foreground data-dim:[&::-moz-progress-bar]:bg-foreground/25 data-dim:[&::-webkit-progress-value]:bg-foreground/25 forced-colors:border forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:forced-color-adjust-none forced-colors:[&::-moz-progress-bar]:bg-[Highlight] forced-colors:[&::-webkit-progress-bar]:bg-[Canvas] forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
       />
       <span className="shrink-0 text-xs tabular-nums">{percent}</span>
     </div>
@@ -207,6 +217,7 @@ export function Progress({ label, permille }: { label: string; permille: number 
  */
 export function AllocationBar({
   label,
+  metric,
   used,
   allocated,
   allowed,
@@ -215,6 +226,8 @@ export function AllocationBar({
   over,
 }: {
   label: string;
+  /** The colour of what is measured, the same as in the meters and the charts. */
+  metric: "memory" | "disk";
   used: number | null;
   allocated: number;
   allowed: number | null;
@@ -232,23 +245,39 @@ export function AllocationBar({
     <div className="flex min-w-0 flex-col gap-1.5" data-allocation={label}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span className="font-medium">{label}</span>
-        {exceeded && (
+        {exceeded ? (
           <Pill tone="bad" data-badge="over-allowed">
             {t`Over the allowed allocation`}
           </Pill>
+        ) : (
+          allowed !== null && (
+            <span className="text-sm font-medium tabular-nums" data-allocation-free="">
+              {t`${format(Math.max(0, allowed - allocated))} free to allocate`}
+            </span>
+          )
         )}
       </div>
-      <div aria-hidden="true" className="relative h-3 w-full overflow-hidden rounded-full bg-muted">
+      <div
+        aria-hidden="true"
+        className="relative h-2.5 w-full overflow-hidden rounded-full bg-track forced-color-adjust-none"
+      >
         <div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full",
-            exceeded ? "bg-destructive/50" : "bg-primary/35",
+            exceeded
+              ? "bg-destructive/50"
+              : metric === "memory"
+                ? "bg-chart-2/40"
+                : "bg-chart-3/40",
           )}
           style={{ width: pct(allocated) }}
         />
         {used !== null && (
           <div
-            className="absolute inset-y-0 left-0 rounded-full bg-primary"
+            className={cn(
+              "absolute inset-y-0 left-0 rounded-full",
+              metric === "memory" ? "bg-chart-2" : "bg-chart-3",
+            )}
             style={{ width: pct(used) }}
           />
         )}

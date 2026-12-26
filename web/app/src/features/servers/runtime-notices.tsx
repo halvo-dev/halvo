@@ -15,7 +15,8 @@ export function useCrashDecisionLabel() {
   return (decision: Crash["decision"]): string => {
     switch (decision) {
       case "restarted":
-        return t`restarted automatically`;
+        // The daemon records this before it tries the start (restartOutcome).
+        return t`Automatic restart scheduled`;
       case "crash_locked":
         return t`not restarted: crash loop`;
       case "policy_disabled":
@@ -40,38 +41,38 @@ export function CrashFacts({ crash }: { crash: Crash }) {
   );
 }
 
+/** The gap every banner above a server page keeps to what follows. */
+const bannerGap = "mb-3 md:mb-4";
+
 export function RuntimeNotices({ server }: { server: Server }) {
   // TASK-0309 (density rule 10): the next step stays visible; the
-  // explanation and the last crash sit behind "Details". Both are states the
+  // explanation sits behind "Details". Both are states the
   // page loads, not reactions to an action: no live region.
   return (
     <>
       {server.crash_locked === true && (
         <Callout
           variant="destructive"
+          className={bannerGap}
           data-crash-loop=""
           icon={<CircleAlertIcon aria-hidden="true" />}
           title={<Trans>Crash loop: the server stays offline</Trans>}
           description={<Trans>Find the cause in the console, then start the server by hand.</Trans>}
           detailsLabel={<Trans>Details</Trans>}
           details={
-            <>
-              <p>
-                <Trans>
-                  The server crashed twice within a minute, so it was not restarted again. Find the
-                  cause in the console, then start the server by hand. Scheduled starts are skipped
-                  until then.
-                </Trans>
-              </p>
-              {server.last_crash !== null && server.last_crash !== undefined && (
-                <CrashFacts crash={server.last_crash} />
-              )}
-            </>
+            <p>
+              <Trans>
+                The server crashed twice within a minute, so it was not restarted again. Find the
+                cause in the console, then start the server by hand. Scheduled starts are skipped
+                until then.
+              </Trans>
+            </p>
           }
         />
       )}
       {server.node_outdated === true && (
         <Callout
+          className={bannerGap}
           data-node-outdated=""
           icon={<TriangleAlertIcon aria-hidden="true" />}
           title={<Trans>Node outdated: denylist, crash policy and IO weight are not applied</Trans>}

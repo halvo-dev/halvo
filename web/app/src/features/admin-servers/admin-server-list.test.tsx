@@ -1,9 +1,11 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIXED_NOW, makeAdminServerListItem } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
+import { pagedNodes } from "@/test/nodes";
 
 describe("/admin/servers one layout (TASK-0278, TASK-0432)", () => {
   beforeEach(() => {
@@ -48,7 +50,7 @@ describe("/admin/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(link).toHaveAttribute("href", "/admin/servers/srv_01jd0000000000000000000001");
     expect(container.querySelector("[data-server-card]")).toBeNull();
     const heads = [...container.querySelectorAll("thead th")].map((head) => head.textContent);
-    expect(heads).toEqual(["State", "Server", "Address", "Node", "Owner", "Actions"]);
+    expect(heads).toEqual(["Server", "Status", "Address", "Node", "Owner", "Actions"]);
     const row = link.closest("tr") as HTMLElement;
     expect(row).toHaveAttribute("data-server-row", "srv_01jd0000000000000000000001");
     expect(within(row).getByText("External ID: shop-42")).toBeInTheDocument();
@@ -85,12 +87,44 @@ describe("/admin/servers one layout (TASK-0278, TASK-0432)", () => {
     );
     const { container } = renderApp("/admin/servers");
     await screen.findByRole("table");
-    // Every state column stays, zeros included (TASK-0432 AC-04).
-    expect(container.querySelector('[data-summary="installing"] dd')).toHaveTextContent("0");
-    expect(container.querySelector('[data-summary="error"] dd')).toHaveTextContent("0");
+    // The admin list has no install state: no place says "0" about something it does not know.
+    expect(container.querySelector('[data-summary="installing"]')).toBeNull();
+    expect(container.querySelector('[data-summary="error"]')).toBeNull();
+    expect(container.querySelector('[data-summary="unknown"]')).toBeNull();
     expect(container.querySelector('[data-summary="running"] dd')).toHaveTextContent("2");
     expect(container.querySelector('[data-summary="starting"] dd')).toHaveTextContent("2");
     expect(container.querySelector('[data-summary="offline"] dd')).toHaveTextContent("1");
     expect(container.querySelector('[data-summary="memory"]')).toBeNull();
+  });
+});
+
+describe("/admin/servers reads the node list once", () => {
+  it("asks for each page of nodes exactly once for the rows and the open filters", async () => {
+    signIn();
+    const cursors: (string | null)[] = [];
+    const nodes = pagedNodes(cursors);
+    network.use(
+      nodes.handler,
+      onGet("/api/application/servers", () =>
+        json({
+          data: ["1", "2", "3", "4"].map((id) =>
+            makeAdminServerListItem({
+              id: `srv_01jd000000000000000000000${id}`,
+              name: `Server ${id}`,
+              node_id: "node_01jd0000000000000000000003",
+            }),
+          ),
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderApp("/admin/servers");
+    expect(await screen.findAllByRole("link", { name: /^Server \d$/ })).toHaveLength(4);
+    await userEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    // Every row and the node filter are mounted before the first page arrives.
+    nodes.release();
+    expect(await screen.findByRole("option", { name: "node-3" })).toBeInTheDocument();
+    expect(await screen.findAllByRole("row", { name: /node-3/ })).toHaveLength(4);
+    expect(cursors).toEqual([null, "page-2", "page-3"]);
   });
 });

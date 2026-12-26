@@ -47,7 +47,7 @@ let contrastPreference = readContrast();
 let highContrast = false;
 
 /** The page colours of index.html's `theme-color` metas (Nachtrelief / Tageskarte). */
-const THEME_COLOR = { dark: "#0a0f13", light: "#f3f1ec" } as const;
+const THEME_COLOR = { dark: "#0b1016", light: "#ecf0f5" } as const;
 const KLARSICHT_THEME_COLOR = { dark: "#05080a", light: "#f7f5f0" } as const;
 
 /**

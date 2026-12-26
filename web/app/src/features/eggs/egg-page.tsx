@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -10,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackLink } from "@/features/admin/admin-ui";
 import {
   EggEditor,
   type EggEditorTab,
@@ -91,6 +93,7 @@ export function EggPage({
   } else {
     body = (
       <>
+        <EggOrigin record={query.data} />
         <ReimportWarning record={query.data} />
         <EggDetails
           record={query.data}
@@ -105,6 +108,9 @@ export function EggPage({
   const record = allowed ? query.data : undefined;
   return (
     <>
+      <BackLink to="/admin/eggs">
+        <Trans>All eggs</Trans>
+      </BackLink>
       <PageHeader
         title={title}
         description={record !== undefined ? <EggMeta record={record} /> : undefined}
@@ -158,10 +164,36 @@ function ReimportWarning({ record }: { record: EggRecord }) {
   );
 }
 
-function EggMeta({ record }: { record: EggRecord }) {
-  const { t, i18n } = useLingui();
-  const servers = record.server_count;
+/** Under the facts of the page header: the last change and where the egg came from. */
+function EggOrigin({ record }: { record: EggRecord }) {
+  const { i18n } = useLingui();
+  const source = record.source;
   const updated = formatDateTime(record.updated_at, i18n.locale);
+  return (
+    <p className="-mt-4 mb-5 text-sm break-words text-muted-foreground">
+      <Trans>Updated {updated}</Trans>
+      {source !== null && (
+        <>
+          {" · "}
+          {source.update_url !== null ? (
+            <Trans>
+              Source: <span className="wrap-anywhere">{source.update_url}</span>, imported{" "}
+              {formatDateTime(source.imported_at, i18n.locale)}.
+            </Trans>
+          ) : (
+            <Trans>
+              Imported {formatDateTime(source.imported_at, i18n.locale)}, without a source URL.
+            </Trans>
+          )}
+        </>
+      )}
+    </p>
+  );
+}
+
+function EggMeta({ record }: { record: EggRecord }) {
+  const { t } = useLingui();
+  const servers = record.server_count;
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
       <span>{t`Version ${record.version}`}</span>
@@ -169,7 +201,6 @@ function EggMeta({ record }: { record: EggRecord }) {
       <span>
         {record.source !== null ? t`Imported from ${record.source.format}` : t`Created in Halvo`}
       </span>
-      <span>{t`Updated ${updated}`}</span>
     </span>
   );
 }
@@ -177,9 +208,8 @@ function EggMeta({ record }: { record: EggRecord }) {
 function EggActions({ record }: { record: EggRecord }) {
   const user = useCurrentUser();
   if (!canPerform(user, "admin.eggs.manage")) return null;
-  // Stacked on narrow screens: the header's action slot does not shrink (320 CSS px reflow).
   return (
-    <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
+    <div className="flex min-w-0 flex-wrap items-start gap-2">
       {record.source?.update_url != null && <RefreshButton record={record} />}
       <DeleteEggDialog record={record} />
     </div>
@@ -194,6 +224,7 @@ function RefreshButton({ record }: { record: EggRecord }) {
   const [error, setError] = useState<string | undefined>(undefined);
 
   async function refresh() {
+    if (pending) return;
     setPending(true);
     setError(undefined);
     try {
@@ -216,7 +247,7 @@ function RefreshButton({ record }: { record: EggRecord }) {
       <Button
         variant="outline"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
         onClick={() => void refresh()}
       >
         <RefreshCwIcon aria-hidden="true" />
@@ -236,6 +267,7 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const name = record.definition.name;
+  const servers = record.server_count;
 
   async function remove(): Promise<string | undefined> {
     try {
@@ -253,7 +285,7 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
     }
     queryClient.removeQueries({ queryKey: eggKeys.detail(record.id) });
     await queryClient.invalidateQueries({ queryKey: eggKeys.all });
-    await navigate({ to: "/admin/eggs" });
+    await navigate({ to: "/admin/eggs", ignoreBlocker: true });
     return undefined;
   }
 
@@ -268,8 +300,17 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
       triggerVariant="destructive"
       title={t`Delete ${name}?`}
       description={
-        <Trans>The egg is deleted for good. Eggs that servers still use cannot be deleted.</Trans>
+        servers > 0 ? (
+          t`${plural(servers, {
+            one: "# server still uses this egg. Move or delete it first; an egg in use cannot be deleted.",
+            other:
+              "# servers still use this egg. Move or delete them first; an egg in use cannot be deleted.",
+          })}`
+        ) : (
+          <Trans>The egg is deleted for good. This cannot be undone.</Trans>
+        )
       }
+      confirmDisabled={servers > 0}
       confirmLabel={t`Delete egg`}
       pendingLabel={t`Deleting…`}
       destructive
@@ -289,7 +330,7 @@ function EggDetails({
   tab: EggEditorTab | undefined;
   onTab: ((tab: EggEditorTab) => void) | undefined;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const { fromError } = useEditorErrors();
@@ -318,29 +359,14 @@ function EggDetails({
     setEditorKey((key) => key + 1);
   }
 
-  const source = record.source;
-
   return (
     <div className="flex flex-col gap-4">
-      {source !== null && (
-        <p className="text-sm break-words text-muted-foreground">
-          {source.update_url !== null ? (
-            <Trans>
-              Source: <span className="break-all">{source.update_url}</span>, imported{" "}
-              {formatDateTime(source.imported_at, i18n.locale)}.
-            </Trans>
-          ) : (
-            <Trans>
-              Imported {formatDateTime(source.imported_at, i18n.locale)}, without a source URL.
-            </Trans>
-          )}
-        </p>
-      )}
       <EggEditor
         key={editorKey}
         initial={base.definition}
         tab={tab}
         onTab={onTab}
+        quietUntilChanged
         submitLabel={t`Save changes`}
         pendingLabel={t`Saving…`}
         status={

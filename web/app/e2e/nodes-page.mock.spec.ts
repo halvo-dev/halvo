@@ -28,9 +28,9 @@ for (const colorScheme of ["dark", "light"] as const) {
   });
 }
 
-test("shows offline hints, the 501 case and the grid with 12 nodes", async ({ page }) => {
+test("shows offline hints, the 501 case and one list with 12 nodes", async ({ page }) => {
   await page.goto("/admin/nodes?mock=nodes-12");
-  await expect(page.locator("[data-node-cards=grid]")).toBeVisible();
+  await expect(page.locator("[data-node-cards] article")).toHaveCount(12);
   await expect(page.locator("[data-attention=offline]")).toHaveCount(2);
   await expect(page.locator("[data-attention=offline]").first()).toContainText(
     "systemctl status halvod",
@@ -70,4 +70,35 @@ test("adds a node with the keyboard and returns the focus", async ({ page }) => 
   await expect(dialog).toHaveCount(0);
   await expect(add).toBeFocused();
   await expect(page.locator("article[data-node]")).toHaveCount(2);
+});
+
+// TASK-0640: at rest the share stands in the value line only; a percentage at the
+// start of the chart read like the value of an hour ago.
+for (const width of [1440, 390]) {
+  test(`the usage charts show a value only under the cursor (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/admin/nodes/node_01jd0000000000000000000001?mock=servers");
+    const cpu = page.locator('[data-node-usage] [data-usage="cpu"]');
+    const readout = cpu.locator("[data-history-readout]");
+    await expect(cpu.locator("dd").first()).toHaveText(/^1[.,]4 .+ 8 .+ · 1[78]\s?%$/);
+    // Screen readers still get it: clipped, not removed.
+    const shown = async () => ((await readout.boundingBox())?.width ?? 0) > 1;
+    await expect.poll(shown).toBe(false);
+    const before = await cpu.boundingBox();
+    await cpu.locator("svg[tabindex], [tabindex='0']").first().focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(shown).toBe(true);
+    await expect(readout).toContainText("%");
+    expect(await cpu.boundingBox()).toEqual(before);
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+// TASK-0640: unknown is not zero, so it gets no empty bar.
+test("draws no meter for a node without CPU data", async ({ page }) => {
+  await page.goto("/admin/nodes?mock=nodes-12");
+  const card = page.getByRole("article", { name: "hel-02" });
+  await expect(card.locator("[data-sparkline=unavailable]")).toBeVisible();
+  await expect(card.locator('[data-usage="cpu"] [data-meter]')).toHaveCount(0);
+  await expect(card.locator('[data-usage="memory"] [data-meter]')).toBeVisible();
 });

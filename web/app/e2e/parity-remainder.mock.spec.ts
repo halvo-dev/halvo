@@ -49,10 +49,13 @@ test.describe("server page", () => {
     await page.goto(`${LOBBY}?${MOCK}`);
     const loop = page.locator("[data-crash-loop]");
     await expect(loop).toContainText("Crash loop: the server stays offline");
-    await expect(loop.locator("[data-last-crash]")).toContainText(
-      "out of memory (exit code 137), not restarted: crash loop",
+    const lastCrash = page.locator("[data-exit-history]");
+    await expect(lastCrash).toContainText("Last crash: out of memory");
+    await expect(lastCrash).toContainText("Exit code 137");
+    await expect(lastCrash).toContainText("not restarted: crash loop");
+    await expect(page.locator("[data-console-detached]")).toContainText(
+      "Commands cannot reach the server until the node reattaches.",
     );
-    await expect(page.locator("[data-console-detached]")).toContainText("Console output is paused");
     // Review L4: commands cannot reach a detached server, so the input says why.
     await expect(page.getByLabel("Console command")).toBeDisabled();
     await expect(
@@ -363,22 +366,28 @@ test.describe("admin server page", () => {
 test.describe("nodes", () => {
   // AC: SPEC-0014 AC-10
   test("tags, orphan containers, locked settings and node charts", async ({ page }) => {
-    await page.goto(`${NODE}?tab=settings&${MOCK}`);
-    const runtime = page.locator("[data-orphans]");
-    await expect(runtime.getByRole("table")).toContainText("halvo-srv_01jd0000000000000000000099");
+    await page.goto(`${NODE}?${MOCK}`);
+    // TASK-0640: unknown containers show on the overview, the runtime report in its technical details.
+    await page.getByText("Show the containers").click();
+    await expect(page.locator("[data-orphans]").getByRole("table")).toContainText(
+      "halvo-srv_01jd0000000000000000000099",
+    );
+    await page.locator("[data-node-details] summary").click();
     await expect(page.getByText("Turned off on the node (--no-remote-settings)")).toBeVisible();
     await expect(page.getByText("No: IO weight not supported on this node")).toBeVisible();
+    await page.getByRole("tab", { name: "Settings" }).click();
     // D59: the locked fields are read-only and say why.
     await expect(page.locator('[data-locked-field="memory_reserve_mib"]')).toBeVisible();
     await expect(page.locator('input[name="memory_reserve_mib"]')).toHaveAttribute("readonly", "");
-    // D57: the node charts from the panel's hour of samples, shown over the
-    // account's 5-minute period: the 390 % outlier 58 minutes ago is outside
-    // the window, so neither the text nor the axis may use it (review M1).
+    // D57: the curves show the panel's hour of samples (TASK-0640: no longer the
+    // account's 5 minutes), so the 390 % outlier 58 minutes ago belongs to the
+    // range, the range names its hour, and the axis ends at the node's limit.
     await page.getByRole("tab", { name: "Overview" }).click();
-    const cpu = page.locator('[data-chart-summary="node-cpu"]');
-    await expect(cpu).toContainText("now");
+    const cpu = page.locator('[data-usage="cpu"]');
+    await expect(cpu).toContainText("to 3.9 in the last hour");
+    await expect(cpu).toContainText("100%");
     await expect(cpu).not.toContainText("390");
-    await expect(page.locator('[data-chart-summary="node-memory"]')).toContainText("now");
+    await expect(page.locator('[data-usage="memory"]')).toContainText("in the last hour");
     await page.getByRole("tab", { name: "Settings" }).click();
     // Review M2: a locked backup limit is read-only with the same note.
     await expect(page.locator('input[name="backup_upload_limit_kib"]')).toHaveAttribute(
@@ -487,7 +496,7 @@ const states: State[] = [
     name: "node page with tags, runtime report and charts",
     open: async (page) => {
       await page.goto(`${NODE}?${MOCK}`);
-      await expect(page.locator('[data-chart-summary="node-cpu"]')).toBeVisible();
+      await expect(page.locator('[data-usage="cpu"] svg').first()).toBeVisible();
     },
   },
   {
@@ -545,10 +554,11 @@ test.describe("reflow at 320 CSS px with long German text", () => {
     {
       name: "node page",
       open: async (page) => {
-        await page.goto(`${NODE}?tab=settings&${MOCK}`);
-        await expect(
-          page.getByRole("heading", { name: "Unbekannte Halvo-Container" }),
-        ).toBeVisible();
+        await page.goto(`${NODE}?${MOCK}`);
+        await page.getByText("Container anzeigen").click();
+        await expect(page.locator("[data-orphans]").getByRole("table")).toBeVisible();
+        await page.locator("[data-node-details] summary").click();
+        await expect(page.getByRole("region", { name: "Laufzeitbericht" })).toBeVisible();
       },
     },
     {

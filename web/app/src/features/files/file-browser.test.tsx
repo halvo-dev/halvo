@@ -11,7 +11,7 @@ import {
   onDaemonPut,
 } from "@/mocks/daemon-http";
 import { makeEntry, makeEntryList, makeOperation, NODE_ORIGIN } from "@/mocks/fixtures";
-import { json } from "@/mocks/http";
+import { json, onGet, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { BASE_URL, FILES_URL, SERVER_ID, serveFiles } from "@/test/files";
 import { server } from "@/test/msw";
@@ -56,7 +56,10 @@ describe("file browser listing (AC-41, § 7.2)", () => {
       "href",
       `${FILES_URL}/edit?path=server.properties`,
     );
-    expect(screen.getByText(/Disk usage: 512 MiB of 10 GiB/)).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "Disk usage" })).toHaveAttribute(
+      "aria-valuetext",
+      "512 MiB / 10 GiB",
+    );
     expect(screen.getByRole("navigation", { name: "Folder path" })).toHaveTextContent(
       "Server files",
     );
@@ -150,6 +153,23 @@ describe("states per code (§ 7.10)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(text);
   });
 
+  it.each(["?path=.", "/edit?path=server.properties"])(
+    "a server that is not there has no tabs on any page: files%s",
+    async (address) => {
+      signIn();
+      serveFiles({ tokenProblem: "not_found" });
+      server.use(onGet("/api/client/servers/{server_id}", () => problem("not_found")));
+      renderApp(`${FILES_URL}${address}`);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Server not found" }),
+      ).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This server does not exist or you cannot access it.",
+      );
+      expect(screen.queryByRole("navigation", { name: "Server sections" })).not.toBeInTheDocument();
+    },
+  );
+
   it.each([
     ["not_found", "This folder does not exist (any more)."],
     ["file_type_unsupported", "This is not a folder."],
@@ -223,6 +243,36 @@ describe("write actions (AC-41)", () => {
     await user.click(screen.getByRole("button", { name: "Create folder" }));
     expect(await screen.findByText("Created the folder maps.")).toBeInTheDocument();
     expect(bodies).toEqual([{ path: "maps" }]);
+  });
+
+  // Task: TASK-0640 (r4 finding 11)
+  it("keeps the rename dialog with the name and shows the refusal at the field", async () => {
+    const { user } = await openFiles();
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/moves", async ({ request }) => {
+        const { items } = await request.json();
+        return json({
+          results: items.map((item) => ({
+            ...item,
+            error: item.to === "backup.zip" ? "file_exists" : null,
+          })),
+        });
+      }),
+    );
+    await waitForTable();
+    await openActions(user, "server.properties");
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const name = await screen.findByLabelText("New name");
+    await user.clear(name);
+    await user.type(name, "backup.zip{Enter}");
+    await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
+    expect(name).toHaveValue("backup.zip");
+    expect(name).toHaveFocus();
+    expect(name).toHaveAccessibleDescription(/A file or folder with this name already exists\./);
+    await user.clear(name);
+    await user.type(name, "backup-2.zip{Enter}");
+    expect(await screen.findByText("Renamed.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   // AC: SPEC-0003 AC-41
@@ -301,7 +351,7 @@ describe("write actions (AC-41)", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Delete world?");
-    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete entry" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Not everything was deleted");
     expect(alert).toHaveTextContent(
@@ -422,7 +472,9 @@ describe("batches of at most 100 (daemon maxItems, review finding 5)", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select all entries" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Delete entries",
+      }),
     );
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Not everything was deleted");
@@ -448,7 +500,9 @@ describe("batches of at most 100 (daemon maxItems, review finding 5)", () => {
     await user.click(screen.getByRole("checkbox", { name: "Select all entries" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(
-      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Delete entries",
+      }),
     );
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("f100.txt: Too many requests.");
@@ -803,7 +857,9 @@ describe("toolbar, filter and times (TASK-0438)", () => {
     const table = await waitForTable();
     expect(within(table).getAllByRole("row").slice(1)).toHaveLength(1);
     expect(within(table).getByRole("link", { name: "server.properties" })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 3 entries");
+    // The server header has status lines of its own.
+    const files = table.closest("section") as HTMLElement;
+    expect(within(files).getByRole("status")).toHaveTextContent("Showing 1 of 3 entries");
     expect(screen.getByLabelText("Filter in this folder")).toHaveValue("PROP");
     // "Select all" acts on the shown rows only.
     await user.click(screen.getByRole("checkbox", { name: "Select all entries shown" }));

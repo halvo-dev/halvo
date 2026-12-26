@@ -3,6 +3,7 @@
 // and lock (D17), rename and lock (D39), delete (D27), restore with merge or
 // replace (D32) and download (D37, D82). Actions follow the caller's
 // effective_permissions; the panel decides every request (S-01).
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -44,12 +45,12 @@ import {
 } from "@/components/ui/dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { InfoPopover } from "@/components/ui/info-popover";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RowMenu } from "@/components/ui/row-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -59,14 +60,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Mono } from "@/features/admin/admin-ui";
+import { Disclosure, Mono } from "@/features/admin/admin-ui";
 import { AdminServerSection } from "@/features/admin-servers/admin-server-sections";
 import {
   adminBackupDurationSeconds,
   formatAdminBackupDuration,
   formatAdminBackupTime,
 } from "@/features/backups/admin-backups-model";
-import { backupTableStack as stack } from "@/features/backups/admin-backups-table";
 import { AdminServerBackups } from "@/features/backups/admin-server-backups";
 import { useBackupDownload } from "@/features/backups/backup-download";
 import {
@@ -104,8 +104,16 @@ import {
 import { type Rope, ropeFor, safetyOutcome } from "@/features/backups/safety-rope-model";
 import { AdminSections } from "@/features/eggs/admin-server-page";
 import { checkboxClass, textareaClass } from "@/features/eggs/form-fields";
+import { rowToggle } from "@/features/servers/row-toggle";
+import { SectionHead } from "@/features/servers/section-head";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { isRestoring, serverKeys } from "@/features/servers/server-queries";
+import {
+  type FocusTarget,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, type Backup, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import {
@@ -178,6 +186,8 @@ function ServerBackups({ server }: { server: Server }) {
   const blockedId = useId();
   const activeNoteId = useId();
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(headingRef);
   // TASK-0456 review B2/B4: one restore start per server at a time, and one
   // status line that every restore dialog (rows and the way back) reports to
   // and moves focus to after a start.
@@ -240,37 +250,42 @@ function ServerBackups({ server }: { server: Server }) {
           {/* TASK-0306 (density rules 2 and 8): one row: heading, count and the
             explanation behind an info button; notifications and the one
             primary action on the right. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <h2 id={headingId} className="text-section">
-                {t`Backups`}
-              </h2>
-              {limit !== undefined && !disabled && query.isSuccess && (
+          <SectionHead
+            id={headingId}
+            headingRef={headingRef}
+            title={t`Backups`}
+            count={
+              limit !== undefined &&
+              !disabled &&
+              query.isSuccess && (
                 <p data-fact="backup-limit" className="text-muted-foreground tabular-nums">
                   {t`${n(counted)} of ${n(limit)} backups used`}
                 </p>
-              )}
-              <InfoPopover label={t`About backups`}>
-                <p className="max-w-[60ch]">
-                  <Trans>
-                    A backup saves all files of the server. Restoring one can replace the current
-                    files; downloading one gives you every file of the server.
-                  </Trans>
-                </p>
-              </InfoPopover>
-            </div>
-            <div className="flex flex-wrap items-start gap-2">
-              {!disabled && <BackupNotifications server={server} />}
-              {canCreate && !disabled && (
-                <CreateBackupDialog
-                  server={server}
-                  disabled={restoring}
-                  describedBy={restoring ? blockedId : undefined}
-                  onCreated={refresh}
-                />
-              )}
-            </div>
-          </div>
+              )
+            }
+            aboutLabel={t`About backups`}
+            about={
+              <Trans>
+                A backup saves all files of the server. Restoring one can replace the current files;
+                downloading one gives you every file of the server.
+              </Trans>
+            }
+            action={
+              !disabled && (
+                <div className="flex flex-wrap items-start gap-2">
+                  <BackupNotifications server={server} />
+                  {canCreate && (
+                    <CreateBackupDialog
+                      server={server}
+                      disabled={restoring}
+                      describedBy={restoring ? blockedId : undefined}
+                      onCreated={refresh}
+                    />
+                  )}
+                </div>
+              )
+            }
+          />
           {/* §3.10 (TASK-0298): with no backups the empty state says it once. */}
           {disabled && !(query.isSuccess && backups.length === 0) && (
             <Alert data-notice="backups-disabled">
@@ -345,6 +360,7 @@ function ServerBackups({ server }: { server: Server }) {
               backups={backups}
               restoring={restoring}
               blockedId={blockedId}
+              removal={removal}
               onChanged={refresh}
             />
           )}
@@ -422,6 +438,22 @@ function AdminBackupNotices() {
   );
 }
 
+/**
+ * The shared stacked rows; on phones the three short facts (size, created,
+ * duration) stand in one line where they fit, so no fact is left alone below.
+ */
+const stack = {
+  ...stackedTable,
+  row: cn(
+    stackedTable.row,
+    "@min-[22rem]/rows:@max-3xl/rows:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
+  ),
+  wide: "@max-3xl/rows:col-span-full",
+};
+
+/** A column needs its dash; a stacked row leaves out what is not known yet. */
+const unknownFact = "@max-3xl/rows:hidden";
+
 const noticeLinkClass =
   "rounded-sm font-medium whitespace-nowrap underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -460,18 +492,20 @@ function BackupTable({
   backups,
   restoring,
   blockedId,
+  removal,
   onChanged,
 }: {
   server: Server;
   backups: readonly Backup[];
   restoring: boolean;
   blockedId: string;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t } = useLingui();
   const captionId = useId();
   return (
-    <div className="@container/backups min-w-0">
+    <div className={stack.container}>
       <TableFrame aria-labelledby={captionId}>
         <Table className={stack.table}>
           <TableCaption id={captionId} className="sr-only">
@@ -502,6 +536,7 @@ function BackupTable({
                 backups={backups}
                 restoring={restoring}
                 blockedId={blockedId}
+                removal={removal}
                 onChanged={onChanged}
               />
             ))}
@@ -529,6 +564,7 @@ function BackupRow({
   backups,
   restoring,
   blockedId,
+  removal,
   onChanged,
 }: {
   server: Server;
@@ -536,6 +572,7 @@ function BackupRow({
   backups: readonly Backup[];
   restoring: boolean;
   blockedId: string;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
@@ -550,6 +587,8 @@ function BackupRow({
   const activeId = useId();
   const detailsId = useId();
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
+  const flow = use(RestoreFlowContext);
   const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState<"edit" | "delete" | undefined>(undefined);
   const succeeded = backup.state === "succeeded";
@@ -579,13 +618,16 @@ function BackupRow({
             "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
           )}
         >
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold break-words" data-backup-name="">
-              {name}
+          <span className="flex min-w-0 items-start gap-x-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold break-words" data-backup-name="">
+                {name}
+              </span>
+              <BackupBadges backup={backup} withState={false} />
             </span>
-            <BackupBadges backup={backup} withState={false} />
+            {/* Outside the wrapping group, so it never stands alone on a line. */}
             {(warning || failed) && (
-              <span className="inline-flex items-center" data-row-flag="">
+              <span className="mt-0.5 inline-flex shrink-0 items-center" data-row-flag="">
                 {failed ? (
                   <CircleAlertIcon aria-hidden="true" className="size-4 text-destructive" />
                 ) : (
@@ -599,7 +641,11 @@ function BackupRow({
           </span>
           {backup.state === "running" && (
             <div className="mt-1.5 max-w-72">
-              <OperationProgress progress={backup.progress} label={t`Progress of ${name}`} />
+              <OperationProgress
+                progress={backup.progress}
+                label={t`Progress of ${name}`}
+                silent={!server.node_online}
+              />
             </div>
           )}
           {offerDownload && <DownloadStatus name={name} download={download} />}
@@ -615,30 +661,48 @@ function BackupRow({
             </span>
           )}
         </TableHead>
-        <TableCell data-label={t`Size`} numeric className={stack.cell}>
+        <TableCell
+          data-label={t`Size`}
+          numeric
+          className={cn(stack.cell, !(succeeded && backup.total_bytes !== null) && unknownFact)}
+        >
           {succeeded && backup.total_bytes !== null
             ? formatBytes(backup.total_bytes, i18n.locale, units)
             : dash}
         </TableCell>
-        <TableCell data-label={t`Created`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          data-label={t`Created`}
+          className={cn(
+            stack.cell,
+            "whitespace-nowrap",
+            !(succeeded && backup.total_bytes !== null) &&
+              "@min-[22rem]/rows:@max-3xl/rows:col-span-2",
+          )}
+        >
           <time dateTime={backup.created_at}>
             {formatAdminBackupTime(backup.created_at, i18n.locale, timeZone)}
           </time>
         </TableCell>
-        <TableCell data-label={t`Duration`} numeric className={stack.cell}>
+        <TableCell
+          data-label={t`Duration`}
+          numeric
+          className={cn(stack.cell, duration === null && unknownFact)}
+        >
           {duration !== null ? formatAdminBackupDuration(duration, i18n.locale) : dash}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
-          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
+        <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
+          <span className={stack.actionsRow}>
             {!deleting && canRestore && succeeded && (
-              <RestoreDialog
-                server={server}
-                backup={backup}
-                backups={backups}
-                disabled={restoring}
-                describedBy={restoring ? blockedId : undefined}
-                onRestored={onChanged}
-              />
+              <span className={rowToggle.mainAction}>
+                <RestoreDialog
+                  server={server}
+                  backup={backup}
+                  backups={backups}
+                  disabled={restoring}
+                  describedBy={restoring ? blockedId : undefined}
+                  onRestored={onChanged}
+                />
+              </span>
             )}
             <button
               type="button"
@@ -646,10 +710,7 @@ function BackupRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowToggle.button)}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -658,56 +719,58 @@ function BackupRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className="hidden @max-3xl/backups:inline">
+              <span aria-hidden="true" className={rowToggle.label}>
                 {t`Details`}
               </span>
             </button>
             {hasMenu && (
-              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                {offerDownload && (
-                  <DropdownMenuItem
-                    disabled={download.state.kind === "preparing"}
-                    onClick={() => void download.prepare()}
-                  >
-                    <DownloadIcon aria-hidden="true" />
-                    {download.state.kind === "preparing" ? (
-                      <Trans>Preparing…</Trans>
-                    ) : (
-                      <Trans>Download</Trans>
-                    )}
-                  </DropdownMenuItem>
-                )}
-                {canDelete && !running && (
-                  <DropdownMenuItem onClick={() => setDialog("edit")}>
-                    {backup.locked ? (
-                      <LockIcon aria-hidden="true" />
-                    ) : (
-                      <PencilIcon aria-hidden="true" />
-                    )}
-                    <Trans>Rename or lock</Trans>
-                  </DropdownMenuItem>
-                )}
-                {canDelete && (offerDownload || !running) && <DropdownMenuSeparator />}
-                {canDelete && (
-                  <DropdownMenuItem
-                    variant="destructive"
-                    disabled={deleteBlocked}
-                    aria-describedby={
-                      active
-                        ? activeId
-                        : backup.locked
-                          ? lockedId
-                          : restoring
-                            ? blockedId
-                            : undefined
-                    }
-                    onClick={() => setDialog("delete")}
-                  >
-                    <Trash2Icon aria-hidden="true" />
-                    <Trans>Delete</Trans>
-                  </DropdownMenuItem>
-                )}
-              </RowMenu>
+              <span className="contents" {...removal.control(backup.id)}>
+                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                  {offerDownload && (
+                    <DropdownMenuItem
+                      disabled={download.state.kind === "preparing"}
+                      onClick={() => void download.prepare()}
+                    >
+                      <DownloadIcon aria-hidden="true" />
+                      {download.state.kind === "preparing" ? (
+                        <Trans>Preparing…</Trans>
+                      ) : (
+                        <Trans>Download</Trans>
+                      )}
+                    </DropdownMenuItem>
+                  )}
+                  {canDelete && !running && (
+                    <DropdownMenuItem onClick={() => setDialog("edit")}>
+                      {backup.locked ? (
+                        <LockIcon aria-hidden="true" />
+                      ) : (
+                        <PencilIcon aria-hidden="true" />
+                      )}
+                      <Trans>Rename or lock</Trans>
+                    </DropdownMenuItem>
+                  )}
+                  {canDelete && (offerDownload || !running) && <DropdownMenuSeparator />}
+                  {canDelete && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={deleteBlocked}
+                      aria-describedby={
+                        active
+                          ? activeId
+                          : backup.locked
+                            ? lockedId
+                            : restoring
+                              ? blockedId
+                              : undefined
+                      }
+                      onClick={() => setDialog("delete")}
+                    >
+                      <Trash2Icon aria-hidden="true" />
+                      <Trans>Delete</Trans>
+                    </DropdownMenuItem>
+                  )}
+                </RowMenu>
+              </span>
             )}
           </span>
           {canDelete && !running && !deleting && (
@@ -724,10 +787,14 @@ function BackupRow({
             <DeleteBackup
               server={server}
               backup={backup}
-              onDeleted={onChanged}
+              onDeleted={async () => {
+                removal.removed(backup.id);
+                flow.announce(t`The deletion of “${name}” has started.`);
+                await onChanged();
+              }}
               open={dialog === "delete"}
               onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-              finalFocus={menuRef}
+              finalFocus={afterRemoval}
             />
           )}
         </TableCell>
@@ -736,9 +803,9 @@ function BackupRow({
         id={detailsId}
         hidden={!expanded}
         data-backup-details={backup.id}
-        className="bg-subtle hover:bg-subtle @max-3xl/backups:block"
+        className={stack.details}
       >
-        <TableCell colSpan={6} className="px-4 pt-3 pb-4 @max-3xl/backups:block">
+        <TableCell colSpan={6} className={stack.detailsCell}>
           {expanded && (
             <BackupDetails backup={backup} lockedHint={canDelete && backup.locked && !active} />
           )}
@@ -831,11 +898,8 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
           </ul>
         )}
       </div>
-      <details className="group min-w-0">
-        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <Trans>Technical details</Trans>
-        </summary>
-        <dl className="mt-2 grid min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
+      <Disclosure label={<Trans>Technical details</Trans>}>
+        <dl className="grid pt-2 pl-5.5 min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-xs text-muted-foreground">{t`Backup ID`}</dt>
           <dd className="min-w-0">
             <Mono>{backup.id}</Mono>
@@ -849,7 +913,7 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
             </>
           )}
         </dl>
-      </details>
+      </Disclosure>
     </div>
   );
 }
@@ -1302,7 +1366,7 @@ function DeleteBackup({
   onDeleted: () => Promise<void>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  finalFocus: RefObject<HTMLElement | null>;
+  finalFocus: FocusTarget;
 }) {
   const { t, i18n } = useLingui();
   const name = backup.name;
@@ -1580,7 +1644,7 @@ function RestoreDialog({
               </DialogClose>
               <Button
                 type="submit"
-                variant={withRope ? "default" : "destructive"}
+                variant={withRope ? "default" : "destructive-solid"}
                 aria-disabled={pending}
                 aria-busy={pending}
               >

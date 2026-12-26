@@ -10,11 +10,13 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ChevronRightIcon, InfoIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { SaveRow } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SectionCard } from "@/features/account/account-ui";
+import { Disclosure } from "@/features/admin/admin-ui";
 import {
   checkRoleDraft,
   impliedBy,
@@ -29,9 +31,11 @@ import {
 import { checkboxClass, textareaClass } from "@/features/eggs/form-fields";
 import { nodeListQueryOptions } from "@/features/nodes/node-queries";
 import { permissionDescription } from "@/features/subusers/permission-matrix";
+import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { problemMessage } from "@/lib/problem-messages";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 export function useAdminGroupLabel() {
@@ -111,11 +115,22 @@ function pointerField(pointer: string): FieldKey | undefined {
     : undefined;
 }
 
+/** The same text for the same role, whatever order its keys were chosen in. */
+function draftKey(draft: RoleDraft): string {
+  return JSON.stringify([
+    draft.name.trim(),
+    draft.description,
+    [...draft.selected].sort(),
+    draft.allNodes || [...draft.nodeIds].sort(),
+  ]);
+}
+
 export function RoleEditor({
   initial,
   submitLabel,
   pendingLabel,
   holders,
+  status,
   onSubmit,
   onCancel,
 }: {
@@ -124,6 +139,8 @@ export function RoleEditor({
   pendingLabel: string;
   /** Users holding the role (an edit ends their sessions, D6). */
   holders?: number;
+  /** What became of the last save, beside the button that sent it. */
+  status?: string;
   /** Throws an ApiError to show the panel's answer. */
   onSubmit: (draft: RoleDraft) => Promise<void>;
   onCancel: () => void;
@@ -136,6 +153,15 @@ export function RoleEditor({
   const [errors, setErrors] = useState<ReadonlyMap<FieldKey, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const dirty = draftKey(draft) !== draftKey(initial);
+  // What ends the holders' sessions (D6): other permissions or nodes, not the name.
+  const signsOut =
+    holders !== undefined &&
+    holders > 0 &&
+    draftKey({ ...draft, name: initial.name, description: initial.description }) !==
+      draftKey(initial);
+  useSaveRowInView(dirty);
+  useUnsavedChangesGuard(dirty && !pending);
   // Areas the user opened; areas whose chosen keys block saving open by themselves.
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const focusAfterErrors = useRef(false);
@@ -208,6 +234,7 @@ export function RoleEditor({
     }
     setPending(true);
     setFormError(undefined);
+    setErrors(new Map());
     try {
       await onSubmit(draft);
     } catch (error) {
@@ -299,12 +326,12 @@ export function RoleEditor({
     <form
       noValidate
       onSubmit={(event) => void submit(event)}
-      className="flex min-w-0 flex-col gap-6"
+      className="flex min-w-0 flex-col gap-5"
     >
       {/* TASK-0312 (density rules 3 and 5): from 1280 px the role and its
           nodes sit side by side above the permission matrix, which takes the
           full width with its areas as collapsible groups in two columns. */}
-      <div className="card-row grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
         <SectionCard title={t`Role`}>
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={`${id}-name-focus`}>{t`Name`}</Label>
@@ -513,14 +540,17 @@ export function RoleEditor({
                   className="group/area min-w-0 rounded-lg border"
                   data-group={group}
                 >
-                  <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-3 py-2 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-x-2 rounded-lg px-3 py-2 hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                     <ChevronRightIcon
                       aria-hidden="true"
                       className="size-4 shrink-0 text-muted-foreground transition-transform group-open/area:rotate-90 motion-reduce:transition-none"
                     />
-                    <span className="text-sm font-medium break-words">{groupLabel(group)}</span>
+                    <span className="min-w-0 flex-1 text-sm font-medium break-words">
+                      {groupLabel(group)}
+                    </span>
+                    {/* At the right edge, so the counts of all groups line up. */}
                     <span
-                      className="text-sm text-muted-foreground tabular-nums"
+                      className="shrink-0 text-sm text-muted-foreground tabular-nums"
                       data-group-count=""
                     >
                       {t`${n(granted)} of ${n(keys.length)}`}
@@ -557,10 +587,11 @@ export function RoleEditor({
             })}
           </div>
           {draft.selected.size > 0 && (
-            <details className="text-sm" data-technical-keys="">
-              <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-                {t`Technical keys of the role (${n(stored.length)})`}
-              </summary>
+            <Disclosure
+              className="text-sm"
+              data-technical-keys=""
+              label={t`Technical keys of the role (${n(stored.length)})`}
+            >
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {stored.map((key) => (
                   <li key={key}>
@@ -570,7 +601,7 @@ export function RoleEditor({
                   </li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           )}
         </div>
       </SectionCard>
@@ -582,19 +613,34 @@ export function RoleEditor({
             : t`${n(holders)} users hold this role. Saving a change of permissions or nodes signs them out everywhere. Only an admin who holds at least the rights of every holder can change it.`}
         </p>
       )}
-      {formError !== undefined && (
-        <p role="alert" className="text-sm break-words text-destructive">
-          {formError}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" aria-busy={pending} aria-disabled={pending || undefined}>
+      <SaveRow
+        dirty={dirty}
+        // The row sticks to the screen, the paragraph above it does not.
+        {...(signsOut ? { dirtyText: t`Unsaved changes. Saving signs the role's users out.` } : {})}
+        status={
+          <p role="status" className="text-sm break-words empty:sr-only">
+            {status}
+          </p>
+        }
+      >
+        {formError !== undefined && (
+          <p role="alert" className="w-full text-sm break-words text-destructive">
+            {formError}
+          </p>
+        )}
+        <Button
+          type="submit"
+          // An existing role: saving leads only while there is something to save.
+          variant={holders !== undefined && !dirty && !pending ? "outline" : "default"}
+          aria-busy={pending}
+          aria-disabled={pending || undefined}
+        >
           {pending ? pendingLabel : submitLabel}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>
           <Trans>Cancel</Trans>
         </Button>
-      </div>
+      </SaveRow>
     </form>
   );
 }

@@ -1,8 +1,7 @@
-// TASK-0272 AC-04: the slots for the raster illustrations of layer B
-// (docs/design/illustrations.md). Jonas drops the files into
-// `src/components/illustrations/art/` and the next build picks them up: Vite
-// fingerprints them like every other asset, no new dependency, no code change.
-// Until a file is there, the slot shows its code-native fallback.
+// TASK-0272 AC-04: the slots for the raster scenes (docs/design/illustrations.md).
+// The build picks the files up from `src/components/illustrations/art/`: Vite
+// fingerprints them like every other asset. While a file is missing, the slot
+// shows its code-drawn fallback.
 //
 // File names: `<name>.<avif|webp|png>` is the 1x file, `<name>@2x.<ext>` the 2x
 // one. AVIF and WebP are offered as <source>s, PNG (or WebP) is the <img>.
@@ -10,13 +9,13 @@
 /** The illustrations of docs/design/illustrations.md, with their 1x size in CSS px. */
 export const ILLUSTRATIONS = {
   "hero-signin": { width: 1200, height: 800 },
-  "wizard-done": { width: 600, height: 450 },
-  "empty-servers": { width: 400, height: 300 },
-  "empty-backups": { width: 400, height: 300 },
-  "empty-nodes": { width: 400, height: 300 },
-  "not-found": { width: 600, height: 450 },
-  error: { width: 600, height: 450 },
-  maintenance: { width: 600, height: 450 },
+  "wizard-done": { width: 600, height: 400 },
+  "empty-servers": { width: 400, height: 267 },
+  "empty-backups": { width: 400, height: 267 },
+  "empty-nodes": { width: 400, height: 267 },
+  "not-found": { width: 600, height: 400 },
+  error: { width: 600, height: 400 },
+  maintenance: { width: 600, height: 400 },
 } as const;
 
 export type IllustrationName = keyof typeof ILLUSTRATIONS;

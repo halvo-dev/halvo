@@ -1,14 +1,14 @@
-// TASK-0266: the Nachtrelief dashboard. The relief draws a node from its
-// stats (lit contours plus the load as text); an offline node shows the
-// dashed outline and "No data"; the newest audit entries are listed.
+// The dashboard's real resource readings, scoped widgets and incident order.
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Node } from "@/lib/api";
 import { mockAuditLog } from "@/mocks/activity-webhooks";
-import { makeNode, makeResourceNode, makeUser } from "@/mocks/fixtures";
+import { makeAdminServerListItem, makeNode, makeResourceNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
+import { pagedNodes } from "@/test/nodes";
 
 const ONLINE = makeResourceNode({ name: "fra-01" });
 const OFFLINE = makeNode({
@@ -19,6 +19,7 @@ const OFFLINE = makeNode({
 const CPUS = (ONLINE.cpu_cores ?? []).reduce((sum, core) => sum + core.logical_cpus.length, 0);
 
 function serve(activity = mockAuditLog().slice(0, 5)) {
+  const now = Date.now();
   network.use(
     onGet("/api/application/dashboard", () =>
       json({
@@ -43,7 +44,7 @@ function serve(activity = mockAuditLog().slice(0, 5)) {
         node_id: params.node_id,
         samples: [
           {
-            sampled_at: "2026-11-30T20:00:00Z",
+            sampled_at: new Date(now - 15_000).toISOString(),
             // 38 % of the node's capacity.
             cpu_usage_permille: CPUS * 380,
             memory_total_bytes: 64 * 1024 ** 3,
@@ -58,36 +59,45 @@ function serve(activity = mockAuditLog().slice(0, 5)) {
   );
 }
 
-describe("/admin dashboard relief (TASK-0266)", () => {
-  it("draws each node as relief with its load as text and the dashed outline without data", async () => {
+describe("/admin network overview", () => {
+  it("shows node load as a keyboard-readable chart and offline measurements as a last reading", async () => {
     signIn();
     serve();
+    network.use(
+      onGet("/api/application/servers", () =>
+        json({ data: [makeAdminServerListItem({ name: "Lobby" })], next_cursor: "more" }),
+      ),
+    );
     const { user } = renderApp("/admin");
-    const network = await screen.findByRole("region", { name: "Network" });
-    // Task: TASK-0305 AC-01
-    // The node count is the panel's description; the table is behind a disclosure.
-    expect(within(network).getByText("1 of 2 nodes online")).toBeVisible();
-    const online = await within(network).findByText("38% CPU");
-    const figure = online.closest("figure") as HTMLElement;
-    expect(within(figure).getByText("fra-01")).toBeVisible();
-    expect(figure.querySelector("svg")?.getAttribute("data-rings")).toBe("3");
-    expect(figure.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    const offline = (within(network)
-      .getAllByText("hel-01")
-      .map((name) => name.closest("figure"))
-      .find((figure) => figure !== null) ?? null) as HTMLElement;
-    expect(within(offline).getByText("No data")).toBeVisible();
-    expect(offline.querySelector("svg")?.getAttribute("data-rings")).toBe("none");
-    // Server states: map symbol + label + number; the strip keeps its own name.
-    const servers = within(network).getByRole("region", { name: "Servers" });
-    expect(within(servers).getByText("9 in total")).toBeVisible();
-    expect(servers.querySelector("[data-count=running] dd")).toHaveTextContent("4");
-    // The table repeats the numbers, one click away.
-    await user.click(within(network).getByText("Show the nodes as a table"));
+    expect(await screen.findByText("1 of 2 nodes online")).toBeVisible();
+    expect(screen.getByText("4 of 9 servers running")).toBeVisible();
+    const resource = await screen.findByRole("region", { name: "Resource usage" });
+    const chart = await within(resource).findByRole("img", {
+      name: "CPU and memory usage, last hour",
+    });
+    chart.focus();
+    await user.keyboard("{Home}");
+    expect(chart).toHaveFocus();
+    // CPU 38 %, and 24 of 64 GiB are 38 % too.
+    expect(resource.querySelector("[data-history-readout]")).toHaveTextContent(/CPU38%Memory38%$/);
+    // More servers than rows: the head gives the panel's counts, only those above zero.
+    const servers = screen.getByRole("region", { name: "Servers" });
+    expect(within(servers).getByText("9")).toBeVisible();
+    const states = await within(servers).findByRole("list", { name: "Server states" });
+    expect(
+      within(states)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Running4", "Starting or stopping1", "Installing1", "Suspended1", "Offline2"]);
+    await user.click(screen.getByText("Show the nodes as a table"));
     const table = await screen.findByRole("table", { name: "Nodes" });
     const row = within(table).getByRole("row", { name: /fra-01/ });
     expect(within(row).getByText("38%")).toBeVisible();
     expect(within(row).getByText("24 GiB / 64 GiB")).toBeVisible();
+    await user.selectOptions(within(resource).getByRole("combobox", { name: "Node" }), OFFLINE.id);
+    expect(await within(resource).findByText("The node is offline.")).toBeVisible();
+    expect(within(resource).queryByRole("img")).not.toBeInTheDocument();
+    expect(within(resource).getByText(/last reading/i)).toBeVisible();
   });
 
   it("lists the newest audit entries and says when there are none", async () => {
@@ -95,7 +105,7 @@ describe("/admin dashboard relief (TASK-0266)", () => {
     serve();
     const first = renderApp("/admin");
     const list = await screen.findByRole("list", { name: "Recent activity" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(list).getAllByRole("listitem")).toHaveLength(4);
     first.unmount();
     serve([]);
     renderApp("/admin");
@@ -170,7 +180,7 @@ describe("/admin incident and order (TASK-0434)", () => {
       expect(found).toHaveTextContent(/Node hel-01 has not responded for 14 minutes/);
       return found as HTMLElement;
     });
-    expect(within(incident).getByRole("link", { name: "Open node hel-01" })).toHaveAttribute(
+    expect(within(incident).getByRole("link", { name: "Open node: hel-01" })).toHaveAttribute(
       "href",
       `/admin/nodes/${SILENT.id}`,
     );
@@ -181,16 +191,17 @@ describe("/admin incident and order (TASK-0434)", () => {
   });
 
   // Task: TASK-0434 AC-04
-  it("orders network, health, users, activity and ends with the panel's version", async () => {
+  it("orders usage, servers, activity and summary facts, ending with the panel's version", async () => {
     signIn();
     serveOutage();
     renderApp("/admin");
     await screen.findByRole("list", { name: "Recent activity" });
     const order = [
-      screen.getByRole("region", { name: "Network" }),
+      screen.getByRole("region", { name: "Resource usage" }),
+      screen.getByRole("region", { name: /^Servers/ }),
+      screen.getByRole("region", { name: "Recent activity" }),
       screen.getByRole("region", { name: "Health" }),
       screen.getByRole("region", { name: "Users" }),
-      screen.getByRole("region", { name: "Recent activity" }),
       document.querySelector("[data-widget=version]") as HTMLElement,
     ];
     for (let index = 1; index < order.length; index += 1) {
@@ -207,16 +218,16 @@ describe("/admin incident and order (TASK-0434)", () => {
   });
 
   // Task: TASK-0434 AC-06
-  it("draws loading nodes as contour rings with a status line, not as no data", async () => {
+  it("labels loading nodes and does not show a no-data chart before they load", async () => {
     signIn();
     serve();
     network.use(onGet("/api/application/nodes", () => new Promise<never>(() => {})));
     renderApp("/admin");
-    const loading = await screen.findByText("Loading the nodes…");
+    const resource = await screen.findByRole("region", { name: "Resource usage" });
+    const loading = await within(resource).findByText("Loading the nodes…");
     expect(loading).toHaveAttribute("role", "status");
-    const row = loading.closest("[data-relief=loading]") as HTMLElement;
-    expect(row.querySelectorAll("svg[data-rings=loading]")).toHaveLength(3);
-    expect(within(row).queryByText("No data")).toBeNull();
+    expect(loading.closest("[data-usage-state=loading]")).toHaveAttribute("aria-busy", "true");
+    expect(within(resource).queryByRole("img")).not.toBeInTheDocument();
   });
 });
 
@@ -389,5 +400,24 @@ describe("/admin Nachtwache confirmation (TASK-0455 review B1)", () => {
     expect(calm).toHaveTextContent("Node hel-01 is not reporting right now");
     expect(document.querySelector("[data-incident=node]")).toBeNull();
     expect(document.querySelector("[data-incident=recovered]")).toBeNull();
+  });
+});
+
+describe("/admin reads the node list once", () => {
+  it("asks for each page of nodes exactly once for the notice, the chart and the table", async () => {
+    signIn();
+    const cursors: (string | null)[] = [];
+    const nodes = pagedNodes(cursors);
+    serve();
+    network.use(nodes.handler);
+    renderApp("/admin");
+    // The widgets that read the nodes are mounted before the first page arrives.
+    expect(await screen.findByText("1 of 2 nodes online")).toBeVisible();
+    expect((await screen.findAllByText("Loading the nodes…")).length).toBeGreaterThan(0);
+    nodes.release();
+    await waitFor(() => expect(cursors).toContain("page-3"));
+    await userEvent.click(await screen.findByText("Show the nodes as a table"));
+    expect(await screen.findByRole("row", { name: /node-3/ })).toBeInTheDocument();
+    expect(cursors).toEqual([null, "page-2", "page-3"]);
   });
 });

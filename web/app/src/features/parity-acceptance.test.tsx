@@ -22,15 +22,18 @@ beforeEach(() => {
 
 afterEach(() => window.history.replaceState(null, "", "/"));
 
+const DETACHED = "Commands cannot reach the server until the node reattaches.";
+
 describe("parity remainder acceptance in the web job", () => {
   // AC: SPEC-0014 AC-10
   it("shows the crash loop and disables a detached console until it reattaches", async () => {
     renderApp(`/servers/${SERVER}`);
     expect(await screen.findByText("Crash loop: the server stays offline")).toBeInTheDocument();
-    expect(
-      screen.getByText(/out of memory \(exit code 137\), not restarted: crash loop/),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Console output is paused")).toBeInTheDocument();
+    const lastCrash = document.querySelector("[data-exit-history]");
+    expect(lastCrash).toHaveTextContent(/Last crash: out of memory/);
+    expect(lastCrash).toHaveTextContent(/Exit code 137/);
+    expect(lastCrash).toHaveTextContent(/not restarted: crash loop/);
+    expect(screen.getByText(DETACHED)).toBeInTheDocument();
     await waitFor(() => expect(FakeWebSocket.instances.length).toBeGreaterThan(0));
     const socket = FakeWebSocket.latest();
     act(() => {
@@ -46,7 +49,7 @@ describe("parity remainder acceptance in the web job", () => {
       screen.getByText("Commands cannot be sent while the console output is paused."),
     ).toBeInTheDocument();
     act(() => socket.receive({ type: "console_state", state: "attached" }));
-    expect(screen.queryByText("Console output is paused")).not.toBeInTheDocument();
+    expect(screen.queryByText(DETACHED)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Console command")).toBeEnabled();
   });
 
@@ -80,12 +83,18 @@ describe("parity remainder acceptance in the web job", () => {
 
   // AC: SPEC-0014 AC-10
   it("shows orphan containers and locks remote settings while saving valid tags", async () => {
-    const { user } = renderApp(`/admin/nodes/${NODE}?tab=settings`);
+    const { user } = renderApp(`/admin/nodes/${NODE}`);
+    // TASK-0640: unknown containers are a notice of the overview, the report is a technical detail.
+    await user.click(await screen.findByText("Show the containers"));
+    expect(screen.getByRole("table", { name: "Unknown Halvo containers" })).toHaveTextContent(
+      "halvo-srv_01jd0000000000000000000099",
+    );
+    await user.click(screen.getByText("Technical details"));
     const report = await screen.findByRole("region", { name: "Runtime report" });
-    expect(report).toHaveTextContent("halvo-srv_01jd0000000000000000000099");
     expect(report).toHaveTextContent("Turned off on the node (--no-remote-settings)");
     expect(report).toHaveTextContent("No: IO weight not supported on this node");
-    const reserve = screen.getByRole("spinbutton", { name: /Memory reserve/ });
+    await user.click(screen.getByRole("tab", { name: "Settings" }));
+    const reserve = await screen.findByRole("spinbutton", { name: /Memory reserve/ });
     expect(reserve).toHaveAttribute("readonly");
     expect(reserve).toHaveAccessibleDescription(/Locked by the node/);
     const tags = screen.getByLabelText("Tags (separated by commas)");

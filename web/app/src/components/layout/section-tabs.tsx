@@ -1,8 +1,8 @@
 // TASK-0320: the one tab row of pages that share tabs by route (account,
 // admin settings, backups, database hosts). Before, the account and settings
 // rows used underlined tabs and the backup and database rows pill tabs that
-// wrapped into a second row on phones. Direction C `.tab` (quiet labels on one
-// hairline, the current one with an alpenglow underline), as in `AdminTabs`.
+// wrapped into a second row on phones. Alpenglow `.tabs` (quiet labels on one
+// hairline, the current one in the accent with an underline), as in `AdminTabs`.
 // MWG `tabs` (strategy 1): one row that scrolls sideways when it does not fit,
 // and the current tab is scrolled into view of the row, not the page. The
 // router marks the current link with `aria-current="page"`; a caller that
@@ -10,11 +10,13 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
 export const sectionTabClass =
-  "relative inline-flex min-h-10 flex-none touch-manipulation items-center whitespace-nowrap rounded-md px-3 pt-2 pb-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-offset-[-2px] motion-reduce:transition-none aria-[current=page]:text-foreground aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-0.5 aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-primary";
+  "relative inline-flex min-h-10 flex-none touch-manipulation items-center whitespace-nowrap rounded-md px-1 pt-2 pb-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-offset-[-2px] motion-reduce:transition-none pointer-coarse:min-h-11 aria-[current=page]:text-primary aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-0.5 aria-[current=page]:after:bg-primary forced-colors:aria-[current=page]:after:bg-[Highlight]";
 
-/** Scrolls the tab row (not the page) so the current tab is in view. */
-function keepTabInView(list: HTMLUListElement | null) {
-  const tab = list?.querySelector<HTMLElement>("[aria-current=page]");
+/** Scrolls the tab row (not the page) so `tab` is in view: the current one, or the focused one. */
+function keepTabInView(
+  list: HTMLUListElement | null,
+  tab = list?.querySelector<HTMLElement>("[aria-current=page]"),
+) {
   if (tab == null || list == null) return;
   const left = tab.offsetLeft - list.offsetLeft;
   if (left < list.scrollLeft || left + tab.offsetWidth > list.scrollLeft + list.clientWidth) {
@@ -37,7 +39,8 @@ export function SectionTabs({ label, children }: { label: string; children: Reac
     <nav aria-label={label} className="min-w-0" data-section-tabs="">
       <ul
         ref={list}
-        className="flex min-w-0 gap-x-0.5 overflow-x-auto overscroll-x-contain border-b [scrollbar-width:thin]"
+        onFocus={(event) => keepTabInView(event.currentTarget, event.target)}
+        className="flex min-w-0 gap-x-4 overflow-x-auto overscroll-x-contain border-b [scrollbar-width:thin]"
       >
         {children}
       </ul>

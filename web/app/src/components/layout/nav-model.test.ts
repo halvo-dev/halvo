@@ -3,13 +3,19 @@
 import { describe, expect, it } from "vitest";
 import {
   activeGroupOf,
+  entryLabelOf,
   GROUP_STATE_KEY,
   groupNavEntries,
   isGroupOpen,
+  NAV_GROUP_IDS,
+  NAV_PATHS,
   type NavCandidate,
   pathMatches,
   readGroupState,
+  readSidebarHidden,
+  SIDEBAR_HIDDEN_KEY,
   writeGroupState,
+  writeSidebarHidden,
 } from "@/components/layout/nav-model";
 
 type Entry = { to: string; exact?: boolean };
@@ -18,9 +24,10 @@ const candidates = (allowed: (to: string) => boolean): NavCandidate<Entry>[] => 
   { allowed: true, entry: { to: "/admin", exact: true } },
   { allowed: true, entry: { to: "/servers" } },
   { group: "system", allowed: allowed("/admin/health"), entry: { to: "/admin/health" } },
-  { group: "servers", allowed: allowed("/admin/servers"), entry: { to: "/admin/servers" } },
-  { group: "access", allowed: allowed("/admin/users"), entry: { to: "/admin/users" } },
-  { group: "servers", allowed: allowed("/admin/eggs"), entry: { to: "/admin/eggs" } },
+  { group: "management", allowed: allowed("/admin/servers"), entry: { to: "/admin/servers" } },
+  { group: "foot", allowed: allowed("/admin/settings"), entry: { to: "/admin/settings" } },
+  { group: "access", allowed: allowed("/admin/webhooks"), entry: { to: "/admin/webhooks" } },
+  { group: "management", allowed: allowed("/admin/eggs"), entry: { to: "/admin/eggs" } },
   { group: "infrastructure", allowed: allowed("/admin/nodes"), entry: { to: "/admin/nodes" } },
 ];
 
@@ -34,18 +41,19 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("groupNavEntries", () => {
-  it("puts the ungrouped entries first and the groups in their fixed order", () => {
+  it("puts the ungrouped entries first and the groups in their fixed order, the foot last", () => {
     const sections = groupNavEntries(candidates(() => true));
     expect(sections.map((section) => section.id)).toEqual([
       undefined,
-      "servers",
       "infrastructure",
+      "management",
       "access",
       "system",
+      "foot",
     ]);
     expect(sections[0]?.entries.map((entry) => entry.to)).toEqual(["/admin", "/servers"]);
     // Inside a group the candidates keep their order.
-    expect(sections[1]?.entries.map((entry) => entry.to)).toEqual([
+    expect(sections[2]?.entries.map((entry) => entry.to)).toEqual([
       "/admin/servers",
       "/admin/eggs",
     ]);
@@ -53,7 +61,7 @@ describe("groupNavEntries", () => {
 
   it("drops forbidden entries and every group left without one", () => {
     const sections = groupNavEntries(candidates((to) => to === "/admin/eggs"));
-    expect(sections.map((section) => section.id)).toEqual([undefined, "servers"]);
+    expect(sections.map((section) => section.id)).toEqual([undefined, "management"]);
     expect(sections[1]?.entries.map((entry) => entry.to)).toEqual(["/admin/eggs"]);
   });
 
@@ -79,17 +87,46 @@ describe("active group", () => {
     expect(activeGroupOf(sections, "/admin/nodes/node_1")).toBe("infrastructure");
     expect(activeGroupOf(sections, "/admin/health")).toBe("system");
     expect(activeGroupOf(sections, "/admin")).toBeUndefined();
+    // The foot is no group: it never folds.
+    expect(activeGroupOf(sections, "/admin/settings/mail")).toBeUndefined();
     expect(activeGroupOf(sections, "/servers/srv_1")).toBeUndefined();
   });
 });
 
+describe("every admin page", () => {
+  const pages = Object.keys(import.meta.glob("/src/routes/_app/admin/**/*.tsx")).map((file) =>
+    file
+      .replace("/src/routes/_app", "")
+      .replace(/(\/index)?\.tsx$/, "")
+      .replace(/\$\w+/g, "id_1"),
+  );
+  const entries = NAV_PATHS.map((to) => ({ to, label: to, exact: to === "/admin" }));
+
+  it("belongs to an entry, so the sidebar marks it and the header names it", () => {
+    expect(pages.length).toBeGreaterThan(40);
+    expect(pages.filter((page) => entryLabelOf(entries, page) === undefined)).toEqual([]);
+  });
+
+  it("counts the egg index as Eggs", () => {
+    expect(entryLabelOf(entries, "/admin/egg-index")).toBe("/admin/eggs");
+    const sections = groupNavEntries(candidates(() => true));
+    expect(activeGroupOf(sections, "/admin/egg-index")).toBe("management");
+  });
+});
+
 describe("stored group state", () => {
-  it("closes every group until the browser stores a choice, then the choice wins", () => {
+  it("opens Infrastructure and Management until the browser stores a choice, then the choice wins", () => {
     const state = readGroupState(memoryStorage());
-    for (const id of ["servers", "infrastructure", "access", "system"] as const) {
-      expect(isGroupOpen(state, id)).toBe(false);
-    }
-    const stored = readGroupState(memoryStorage({ [GROUP_STATE_KEY]: '{"access":true}' }));
+    expect(NAV_GROUP_IDS.map((id) => [id, isGroupOpen(state, id)])).toEqual([
+      ["infrastructure", true],
+      ["management", true],
+      ["access", false],
+      ["system", false],
+    ]);
+    const stored = readGroupState(
+      memoryStorage({ [GROUP_STATE_KEY]: '{"access":true,"management":false}' }),
+    );
+    expect(isGroupOpen(stored, "management")).toBe(false);
     expect(isGroupOpen(stored, "access")).toBe(true);
     expect(isGroupOpen(stored, "system")).toBe(false);
   });
@@ -120,5 +157,43 @@ describe("stored group state", () => {
     expect(readGroupState(blocked)).toEqual({});
     expect(() => writeGroupState(blocked, { access: false })).not.toThrow();
     expect(readGroupState(undefined)).toEqual({});
+  });
+});
+
+describe("page context", () => {
+  const entries = [
+    { to: "/admin", label: "Dashboard", exact: true },
+    { to: "/servers", label: "Servers" },
+    { to: "/admin/servers", label: "All servers" },
+  ];
+
+  it("is the label of the entry the page belongs to, none for an unknown page", () => {
+    expect(entryLabelOf(entries, "/admin")).toBe("Dashboard");
+    expect(entryLabelOf(entries, "/servers/srv_1/files")).toBe("Servers");
+    expect(entryLabelOf(entries, "/admin/servers/new")).toBe("All servers");
+    expect(entryLabelOf(entries, "/admin/unknown")).toBeUndefined();
+  });
+});
+
+describe("hidden sidebar", () => {
+  it("is shown until this browser hides it, and survives blocked storage", () => {
+    const storage = memoryStorage();
+    expect(readSidebarHidden(storage)).toBe(false);
+    writeSidebarHidden(storage, true);
+    expect(storage.values.get(SIDEBAR_HIDDEN_KEY)).toBe("true");
+    expect(readSidebarHidden(storage)).toBe(true);
+    writeSidebarHidden(storage, false);
+    expect(readSidebarHidden(storage)).toBe(false);
+    expect(readSidebarHidden(undefined)).toBe(false);
+    const blocked = {
+      getItem: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+      setItem: () => {
+        throw new DOMException("full", "QuotaExceededError");
+      },
+    };
+    expect(readSidebarHidden(blocked)).toBe(false);
+    expect(() => writeSidebarHidden(blocked, true)).not.toThrow();
   });
 });

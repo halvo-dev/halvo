@@ -56,31 +56,35 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FilterBar, FilterField, FilterSelect } from "@/features/admin/admin-filters";
 import { adminKeys, type NodeAllocationFilter } from "@/features/admin-servers/admin-queries";
 import { ChangeAddressDialog } from "@/features/allocations/change-address-dialog";
 import { ALIAS_MAX, groupByAddress } from "@/features/allocations/ports";
-import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
+import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { formatAddress, MacvlanBadge } from "@/features/servers/server-ui";
+import { type RemovalFocus, useRemovalFocus, useRowRemovalFocus } from "@/lib/action-focus";
 import { type Allocation, ApiError, api, type Node, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText } from "@/lib/form-errors";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const stack = {
-  table: "@max-xl/ports:block",
-  head: "@max-xl/ports:hidden",
-  body: "@max-xl/ports:block",
-  group:
-    "@max-xl/ports:flex @max-xl/ports:flex-wrap @max-xl/ports:items-baseline @max-xl/ports:gap-x-3",
-  row: "@max-xl/ports:grid @max-xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-xl/ports:gap-x-3 @max-xl/ports:gap-y-2.5 @max-xl/ports:px-4 @max-xl/ports:py-3.5",
-  cell: "@max-xl/ports:block @max-xl/ports:min-w-0 @max-xl/ports:p-0 @max-xl/ports:text-left @max-xl/ports:whitespace-normal",
+  table: "@max-3xl/ports:block",
+  head: "@max-3xl/ports:hidden",
+  body: "@max-3xl/ports:block",
+  group: "@max-3xl/ports:flex @max-3xl/ports:flex-wrap @max-3xl/ports:gap-x-3",
+  row: "@max-3xl/ports:grid @max-3xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl/ports:gap-x-3 @max-3xl/ports:gap-y-2.5 @max-3xl/ports:px-4 @max-3xl/ports:py-3.5",
+  cell: "@max-3xl/ports:block @max-3xl/ports:min-w-0 @max-3xl/ports:p-0 @max-3xl/ports:pointer-coarse:py-0 @max-3xl/ports:text-left @max-3xl/ports:whitespace-normal",
   labelled:
-    "@max-xl/ports:col-span-3 @max-xl/ports:before:block @max-xl/ports:before:text-xs @max-xl/ports:before:font-normal @max-xl/ports:before:text-muted-foreground @max-xl/ports:before:content-[attr(data-label)]",
+    "@max-3xl/ports:col-span-3 @max-3xl/ports:flex @max-3xl/ports:items-baseline @max-3xl/ports:gap-3 @max-3xl/ports:before:w-20 @max-3xl/ports:before:shrink-0 @max-3xl/ports:before:text-xs @max-3xl/ports:before:font-normal @max-3xl/ports:before:text-muted-foreground @max-3xl/ports:before:content-[attr(data-label)]",
 } as const;
 
 export function PortsTable({
   node,
+  editable,
   filter,
   onFilter,
   query,
@@ -88,6 +92,8 @@ export function PortsTable({
   onAnnounce,
 }: {
   node: Node;
+  /** Without it the table is for reading: no selection, no menus, no address change. */
+  editable: boolean;
   filter: NodeAllocationFilter;
   onFilter: (filter: NodeAllocationFilter) => void;
   query: UseInfiniteQueryResult<{ pages: { data: Allocation[] }[] }>;
@@ -106,6 +112,7 @@ export function PortsTable({
   // (plus its offset), so a row reached with Tab scrolls clear of the bar
   // instead of sitting under it. Measured, because the bar wraps on phones.
   const [barSpace, setBarSpace] = useState(0);
+  const removal = useRemovalFocus(headingRef);
   const barObserver = useRef<ResizeObserver | null>(null);
   const barRef = useCallback((element: HTMLDivElement | null) => {
     barObserver.current?.disconnect();
@@ -129,6 +136,12 @@ export function PortsTable({
   const count = visibleSelected.length;
   const filtered = filter.ip !== "" || filter.port !== "" || filter.assigned !== "all";
 
+  function reset() {
+    setDraft({ ip: "", port: "", assigned: "all" });
+    setSelected(new Set());
+    onFilter({ ip: "", port: "", assigned: "all" });
+  }
+
   async function refresh() {
     setSelected(new Set());
     await queryClient.invalidateQueries({ queryKey: adminKeys.nodeAllocations(node.id) });
@@ -144,7 +157,7 @@ export function PortsTable({
           }),
         );
         onAnnounce(t`Ports deleted: ${result.deleted}.`);
-        headingRef.current?.focus();
+        removal.removed();
         await refresh();
         return undefined;
       },
@@ -173,10 +186,10 @@ export function PortsTable({
         <p role="status" className="sr-only">
           {t`Loading the ports…`}
         </p>
-        <div className="flex flex-col divide-y rounded-xl border bg-card shadow-sm">
-          <Skeleton className="m-3 h-4 w-48" />
+        <div className="flex flex-col divide-y rounded-xl border bg-card">
+          <Skeleton className="mx-4 my-3 h-4 w-48 xl:mx-[23px]" />
           {[0, 1, 2, 3].map((row) => (
-            <div key={row} className="flex items-center gap-4 px-3 py-3">
+            <div key={row} className="flex items-center gap-4 px-4 py-3 xl:px-[23px]">
               <Skeleton className="size-4" />
               <Skeleton className="h-4 w-16" />
               <Skeleton className="h-4 w-32" />
@@ -204,13 +217,7 @@ export function PortsTable({
         title={<Trans>No port matches the filter</Trans>}
         description={<Trans>Change the address, the port or what to show.</Trans>}
         action={
-          <Button
-            variant="outline"
-            onClick={() => {
-              setDraft({ ip: "", port: "", assigned: "all" });
-              onFilter({ ip: "", port: "", assigned: "all" });
-            }}
-          >
+          <Button variant="outline" onClick={reset}>
             <Trans>Reset filters</Trans>
           </Button>
         }
@@ -222,10 +229,12 @@ export function PortsTable({
         titleAs="h3"
         title={<Trans>No ports yet</Trans>}
         description={
-          <Trans>
-            Servers on this node need ports so players can connect. Create them with "Create ports"
-            above, for example 25565-25600 on the node's address.
-          </Trans>
+          editable ? (
+            <Trans>
+              Servers on this node need ports so players can connect. Create them with "Create
+              ports" above, for example 25565-25600 on the node's address.
+            </Trans>
+          ) : undefined
         }
       />
     );
@@ -252,23 +261,25 @@ export function PortsTable({
               <TableHeader sticky className={stack.head}>
                 <TableRow className="hover:bg-transparent">
                   <TableHead scope="col" className="w-0 pr-0">
-                    <input
-                      type="checkbox"
-                      className={cn(checkboxClass, "align-middle")}
-                      checked={allChecked}
-                      ref={(element) => {
-                        if (element !== null) element.indeterminate = count > 0 && !allChecked;
-                      }}
-                      disabled={selectable.length === 0}
-                      aria-label={t`Select all free ports shown`}
-                      onChange={(event) =>
-                        setSelected(
-                          event.currentTarget.checked
-                            ? new Set(selectable.map((allocation) => allocation.id))
-                            : new Set(),
-                        )
-                      }
-                    />
+                    {editable && (
+                      <input
+                        type="checkbox"
+                        className={cn(checkboxClass, "align-middle")}
+                        checked={allChecked}
+                        ref={(element) => {
+                          if (element !== null) element.indeterminate = count > 0 && !allChecked;
+                        }}
+                        disabled={selectable.length === 0}
+                        aria-label={t`Select all free ports shown`}
+                        onChange={(event) =>
+                          setSelected(
+                            event.currentTarget.checked
+                              ? new Set(selectable.map((allocation) => allocation.id))
+                              : new Set(),
+                          )
+                        }
+                      />
+                    )}
                   </TableHead>
                   <TableHead scope="col">{t`Port`}</TableHead>
                   <TableHead scope="col">{t`Alias`}</TableHead>
@@ -276,24 +287,24 @@ export function PortsTable({
                   <TableHead scope="col">{t`Container`}</TableHead>
                   <TableHead scope="col">{t`Notes`}</TableHead>
                   <TableHead scope="col" className="w-0">
-                    <span className="sr-only">{t`Actions`}</span>
+                    {editable && <span className="sr-only">{t`Actions`}</span>}
                   </TableHead>
                 </TableRow>
               </TableHeader>
               {groups.map((group) => (
                 <TableBody key={group.ip} className={stack.body} data-address={group.ip}>
-                  <TableRow className="bg-subtle hover:bg-subtle @max-xl/ports:block">
+                  <TableRow className="bg-subtle hover:bg-subtle @max-3xl/ports:block">
                     <TableHead
                       scope="rowgroup"
                       colSpan={7}
                       className={cn(
-                        "px-3 py-2 text-sm text-foreground",
+                        "py-2 text-sm text-foreground",
                         stack.cell,
-                        "@max-xl/ports:px-4 @max-xl/ports:py-2",
+                        "@max-3xl/ports:px-4 @max-3xl/ports:py-2 @max-3xl/ports:pointer-coarse:py-2",
                       )}
                     >
-                      <span className={cn("flex flex-wrap items-baseline gap-x-3", stack.group)}>
-                        <span translate="no" className="font-mono font-semibold break-all">
+                      <span className={cn("flex flex-wrap items-center gap-x-3", stack.group)}>
+                        <span translate="no" className="font-semibold tabular-nums break-all">
                           {group.ip}
                         </span>
                         <span className="font-normal text-muted-foreground">
@@ -302,13 +313,15 @@ export function PortsTable({
                           <Plural value={group.assigned} one="# assigned" other="# assigned" />
                         </span>
                         <span className="ml-auto self-center">
-                          <ChangeAddressDialog
-                            node={node}
-                            ip={group.ip}
-                            onChanged={refresh}
-                            onAnnounce={onAnnounce}
-                            doneFocus={headingRef}
-                          />
+                          {editable && (
+                            <ChangeAddressDialog
+                              node={node}
+                              ip={group.ip}
+                              onChanged={refresh}
+                              onAnnounce={onAnnounce}
+                              doneFocus={headingRef}
+                            />
+                          )}
                         </span>
                       </span>
                     </TableHead>
@@ -317,12 +330,13 @@ export function PortsTable({
                     <PortRow
                       key={allocation.id}
                       node={node}
+                      editable={editable}
                       allocation={allocation}
                       selected={selected.has(allocation.id)}
                       onSelect={(on) => toggle(allocation.id, on)}
                       onChanged={refresh}
                       onAnnounce={onAnnounce}
-                      headingRef={headingRef}
+                      removal={removal}
                     />
                   ))}
                 </TableBody>
@@ -344,7 +358,7 @@ export function PortsTable({
           <div
             ref={barRef}
             data-bulk-bar=""
-            className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[10px] border border-border-strong bg-popover px-4 py-3 shadow-lg"
+            className="sticky bottom-4 z-20 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border-strong bg-popover px-4 py-3 shadow-lg"
           >
             <p className="text-sm font-medium">
               <Plural value={count} one="# port selected" other="# ports selected" />
@@ -378,6 +392,7 @@ export function PortsTable({
                 confirmLabel={t`Delete`}
                 pendingLabel={t`Deleting…`}
                 destructive
+                finalFocus={removal.finalFocus}
                 onConfirm={bulkDelete}
               />
             </div>
@@ -388,10 +403,13 @@ export function PortsTable({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <search>
+    <div className="flex min-w-0 flex-col gap-5">
+      <FilterBar
+        label={t`Filter the ports`}
+        onReset={filtered && allocations.length > 0 ? reset : undefined}
+      >
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="contents"
           aria-label={t`Filter the ports`}
           onSubmit={(event) => {
             event.preventDefault();
@@ -399,8 +417,11 @@ export function PortsTable({
             onFilter(draft);
           }}
         >
-          <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
-            <Label htmlFor={`${formId}-ip`}>{t`Address`}</Label>
+          <FilterField
+            label={t`Address`}
+            htmlFor={`${formId}-ip`}
+            className="flex-[1_1_100%] sm:w-60"
+          >
             <Input
               id={`${formId}-ip`}
               name="ip"
@@ -408,11 +429,10 @@ export function PortsTable({
               onChange={(event) => setDraft({ ...draft, ip: event.currentTarget.value })}
               autoComplete="off"
               spellCheck={false}
-              className="h-10 font-mono"
+              className="h-10 tabular-nums"
             />
-          </div>
-          <div className="flex w-28 flex-col gap-2">
-            <Label htmlFor={`${formId}-port`}>{t`Port`}</Label>
+          </FilterField>
+          <FilterField label={t`Port`} htmlFor={`${formId}-port`} className="sm:w-28">
             <Input
               id={`${formId}-port`}
               name="port"
@@ -420,35 +440,32 @@ export function PortsTable({
               value={draft.port}
               onChange={(event) => setDraft({ ...draft, port: event.currentTarget.value })}
               autoComplete="off"
-              className="h-10 font-mono"
+              className="h-10 tabular-nums"
             />
-          </div>
-          <div className="flex w-44 flex-col gap-2">
-            <Label htmlFor={`${formId}-assigned`}>{t`Show`}</Label>
-            <select
-              id={`${formId}-assigned`}
-              name="assigned"
-              className={selectClass}
-              value={draft.assigned}
-              onChange={(event) => {
-                // Like every select filter it applies at once; the text fields wait for Search.
-                const assigned = event.currentTarget.value as NodeAllocationFilter["assigned"];
-                setDraft({ ...draft, assigned });
-                setSelected(new Set());
-                onFilter({ ...filter, assigned });
-              }}
-            >
-              <option value="all">{t`All`}</option>
-              <option value="free">{t`Free only`}</option>
-              <option value="assigned">{t`Assigned only`}</option>
-            </select>
-          </div>
-          <Button type="submit" variant="outline">
+          </FilterField>
+          <Button type="submit" variant="outline" className="mt-5">
             <SearchIcon aria-hidden="true" />
             <Trans>Search</Trans>
           </Button>
+          <FilterSelect
+            label={t`Show`}
+            name="assigned"
+            className="flex-[1_1_100%] sm:w-44"
+            value={draft.assigned}
+            onChange={(event) => {
+              // Like every select filter it applies at once; the text fields wait for Search.
+              const assigned = event.currentTarget.value as NodeAllocationFilter["assigned"];
+              setDraft({ ...draft, assigned });
+              setSelected(new Set());
+              onFilter({ ...filter, assigned });
+            }}
+          >
+            <option value="all">{t`All`}</option>
+            <option value="free">{t`Free only`}</option>
+            <option value="assigned">{t`Assigned only`}</option>
+          </FilterSelect>
         </form>
-      </search>
+      </FilterBar>
       {body}
     </div>
   );
@@ -456,22 +473,25 @@ export function PortsTable({
 
 function PortRow({
   node,
+  editable,
   allocation,
   selected,
   onSelect,
   onChanged,
   onAnnounce,
-  headingRef,
+  removal,
 }: {
   node: Node;
+  editable: boolean;
   allocation: Allocation;
   selected: boolean;
   onSelect: (on: boolean) => void;
   onChanged: () => Promise<void>;
   onAnnounce: (message: string) => void;
-  headingRef: RefObject<HTMLHeadingElement | null>;
+  removal: RemovalFocus;
 }) {
   const { t, i18n } = useLingui();
+  const mayOpenServer = canPerform(useCurrentUser(), "admin.servers.read", { nodeId: node.id });
   const address = formatAddress(allocation.ip, allocation.port);
   const assigned = allocation.server_id !== null;
   const held = allocation.held_by_server_id !== null;
@@ -487,7 +507,7 @@ function PortRow({
           }),
         );
         onAnnounce(t`${address} deleted.`);
-        headingRef.current?.focus();
+        removal.removed(allocation.id);
         await onChanged();
         return undefined;
       },
@@ -508,8 +528,14 @@ function PortRow({
       data-allocation={allocation.id}
       aria-selected={selected || undefined}
     >
-      <TableCell className={cn(stack.cell, "w-0 pr-0")}>
-        {free ? (
+      <TableCell
+        className={cn(
+          stack.cell,
+          "w-0 pr-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center",
+          !editable && "@max-3xl/ports:hidden",
+        )}
+      >
+        {free && editable ? (
           <input
             type="checkbox"
             className={cn(checkboxClass, "align-middle")}
@@ -518,12 +544,19 @@ function PortRow({
             aria-label={t`Select ${address}`}
           />
         ) : (
-          <span className="block size-4" />
+          editable && <span className="block size-4" />
         )}
       </TableCell>
-      <TableHead scope="row" className={cn(stack.cell, "font-normal text-foreground")}>
+      <TableHead
+        scope="row"
+        className={cn(
+          stack.cell,
+          "font-normal text-foreground @max-3xl/ports:self-center",
+          !editable && "@max-3xl/ports:col-span-2",
+        )}
+      >
         <span className="flex flex-wrap items-center gap-2">
-          <span translate="no" className="font-mono text-sm font-medium tabular-nums">
+          <span translate="no" className="text-sm font-medium tabular-nums">
             <span className="sr-only">{allocation.ip}</span>:{allocation.port}
           </span>
           <MacvlanBadge kind={allocation.kind} />
@@ -541,7 +574,13 @@ function PortRow({
       </TableHead>
       <TableCell
         data-label={t`Alias`}
-        className={cn(stack.cell, stack.labelled, "max-w-56 min-w-28 break-all hyphens-none")}
+        className={cn(
+          stack.cell,
+          stack.labelled,
+          "max-w-56 min-w-40 break-words hyphens-none",
+          // An empty value is a dash in the table and nothing in the stacked row.
+          (allocation.alias ?? "") === "" && "@max-3xl/ports:hidden",
+        )}
       >
         {allocation.alias !== null && allocation.alias !== "" ? (
           <span translate="no">{allocation.alias}</span>
@@ -561,13 +600,19 @@ function PortRow({
             <span className="text-muted-foreground">
               {allocation.primary ? t`Primary of` : t`Assigned to`}
             </span>
-            <Link
-              to="/admin/servers/$serverId"
-              params={{ serverId: allocation.server_id ?? "" }}
-              className="min-w-0 font-medium break-all text-foreground hover:text-primary"
-            >
-              {allocation.server_name ?? allocation.server_id}
-            </Link>
+            {mayOpenServer ? (
+              <Link
+                to="/admin/servers/$serverId"
+                params={{ serverId: allocation.server_id ?? "" }}
+                className="inline-flex min-h-6 min-w-0 items-center rounded-sm font-medium break-words hyphens-none text-foreground hover:text-primary pointer-coarse:min-h-11"
+              >
+                {allocation.server_name ?? allocation.server_id}
+              </Link>
+            ) : (
+              <span className="min-w-0 font-medium break-words hyphens-none">
+                {allocation.server_name ?? allocation.server_id}
+              </span>
+            )}
           </span>
         ) : (
           <Pill tone="good" data-badge="free">
@@ -595,6 +640,7 @@ function PortRow({
           stack.cell,
           stack.labelled,
           "max-w-72 min-w-32 break-words text-muted-foreground",
+          (allocation.notes ?? "") === "" && "@max-3xl/ports:hidden",
         )}
       >
         {allocation.notes !== null && allocation.notes !== "" ? allocation.notes : dash}
@@ -602,16 +648,19 @@ function PortRow({
       <TableCell
         className={cn(
           stack.cell,
-          "w-0 py-1.5 @max-xl/ports:col-start-3 @max-xl/ports:row-start-1 @max-xl/ports:self-center",
+          "w-0 py-1.5 @max-3xl/ports:col-start-3 @max-3xl/ports:row-start-1 @max-3xl/ports:self-center",
         )}
       >
-        <RowActions
-          node={node}
-          allocation={allocation}
-          free={free}
-          onChanged={onChanged}
-          onRemove={remove}
-        />
+        {editable && (
+          <RowActions
+            node={node}
+            allocation={allocation}
+            free={free}
+            onChanged={onChanged}
+            onRemove={remove}
+            removal={removal}
+          />
+        )}
       </TableCell>
     </TableRow>
   );
@@ -623,34 +672,39 @@ function RowActions({
   free,
   onChanged,
   onRemove,
+  removal,
 }: {
   node: Node;
   allocation: Allocation;
   free: boolean;
   onChanged: () => Promise<void>;
   onRemove: () => Promise<string | undefined>;
+  removal: RemovalFocus;
 }) {
   const { t } = useLingui();
   const address = formatAddress(allocation.ip, allocation.port);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const afterRemoval = useRowRemovalFocus(removal, menuRef);
   const [dialog, setDialog] = useState<"alias" | "delete" | undefined>(undefined);
   return (
     <span className="flex items-center justify-end">
-      <RowMenu label={t`Actions for ${address}`} triggerRef={menuRef}>
-        <DropdownMenuItem onClick={() => setDialog("alias")}>
-          <PencilIcon aria-hidden="true" />
-          <Trans>Edit port</Trans>
-        </DropdownMenuItem>
-        {free && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
-              <Trash2Icon aria-hidden="true" />
-              <Trans>Delete</Trans>
-            </DropdownMenuItem>
-          </>
-        )}
-      </RowMenu>
+      <span className="contents" {...removal.control(allocation.id)}>
+        <RowMenu label={t`Actions for ${address}`} triggerRef={menuRef}>
+          <DropdownMenuItem onClick={() => setDialog("alias")}>
+            <PencilIcon aria-hidden="true" />
+            <Trans>Edit port</Trans>
+          </DropdownMenuItem>
+          {free && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                <Trash2Icon aria-hidden="true" />
+                <Trans>Delete</Trans>
+              </DropdownMenuItem>
+            </>
+          )}
+        </RowMenu>
+      </span>
       <AliasDialog
         node={node}
         allocation={allocation}
@@ -663,7 +717,7 @@ function RowActions({
         <ConfirmDialog
           open={dialog === "delete"}
           onOpenChange={(open) => setDialog(open ? "delete" : undefined)}
-          finalFocus={menuRef}
+          finalFocus={afterRemoval}
           title={t`Delete ${address}?`}
           description={<Trans>The port is removed from the node.</Trans>}
           confirmLabel={t`Delete`}
@@ -833,7 +887,7 @@ function AliasDialog({
             <DialogClose render={<Button variant="outline" />}>
               <Trans>Cancel</Trans>
             </DialogClose>
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Saving…</Trans> : <Trans>Save port</Trans>}
             </Button>
           </DialogFooter>

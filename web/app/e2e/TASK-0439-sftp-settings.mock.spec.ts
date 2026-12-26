@@ -15,8 +15,19 @@ for (const scheme of ["dark", "light"] as const) {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(`${SERVER}?mock=servers`);
-    const connection = page.getByRole("link", { name: "Connection (SFTP)" });
-    await connection.focus();
+    // Keyboard only: the menu of the server header, then its link.
+    await page
+      .getByRole("region", { name: "State and controls" })
+      .getByRole("button", { name: /^More / })
+      .focus();
+    await page.keyboard.press("Enter");
+    const connection = page.getByRole("menuitem", { name: "Connection (SFTP)" });
+    await expect(connection).toBeVisible();
+    for (let step = 0; step < 6; step += 1) {
+      if (await connection.evaluate((item) => item === document.activeElement)) break;
+      await page.keyboard.press("ArrowDown");
+    }
+    await expect(connection).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`${SERVER}/settings$`));
     const about = page.getByRole("region", { name: "About this server" });
@@ -66,8 +77,10 @@ for (const scheme of ["dark", "light"] as const) {
     });
 
     // Long German labels and verification instructions also reflow at 320 CSS px.
+    await page.getByRole("button", { name: "Open navigation" }).click();
     await page.getByRole("button", { name: "User menu" }).click();
     await page.getByRole("menuitemradio", { name: "Deutsch" }).click();
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("region", { name: "SFTP" }).getByRole("button", {
