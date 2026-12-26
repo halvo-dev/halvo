@@ -2173,6 +2173,10 @@ msgstr "Eine Änderung gilt nur für neue Server und Erhöhungen von Ressourcen;
 msgid "A change ends every open console, file and SFTP session of this server; users reconnect with their new permissions."
 msgstr "Eine Änderung beendet jede offene Konsolen-, Datei- und SFTP-Sitzung dieses Servers; Benutzer verbinden sich mit ihren neuen Rechten neu."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "A change to a config file is not supported"
+msgstr "Eine Änderung an einer Konfigurationsdatei wird nicht unterstützt"
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "A CIDR block inside the subnet ({size} addresses). Keep it out of your DHCP range."
 msgstr "Ein CIDR-Block innerhalb des Subnetzes ({size} Adressen). Halten Sie ihn außerhalb Ihres DHCP-Bereichs."
@@ -2201,6 +2205,10 @@ msgstr "Ein eigenes Image, von einem Admin gesetzt"
 msgid "A database with this name already exists on the host."
 msgstr "Auf dem Host gibt es schon eine Datenbank mit diesem Namen."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "A default value breaks its own rules"
+msgstr "Ein Standardwert verletzt die eigenen Regeln"
+
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "A deletion is already running; force it if the node does not finish."
 msgstr "Eine Löschung läuft bereits; erzwingen Sie sie, wenn der Knoten nicht fertig wird."
@@ -2224,6 +2232,26 @@ msgstr "Fehlgeschlagene Prüfungen zählt ein Badge in der Navigation."
 #: src/features/databases/database-list.tsx
 msgid "A failed database can only be deleted."
 msgstr "Eine fehlgeschlagene Datenbank kann nur gelöscht werden."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A feature is unknown"
+msgstr "Eine Funktion ist unbekannt"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A field is missing"
+msgstr "Ein Feld fehlt"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A field is not valid"
+msgstr "Ein Feld ist ungültig"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A field was ignored"
+msgstr "Ein Feld wurde ignoriert"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A file format is not supported"
+msgstr "Ein Dateiformat wird nicht unterstützt"
 
 #: src/lib/problem-messages.ts
 msgid "A file or folder with this name already exists."
@@ -2346,9 +2374,21 @@ msgstr "Für dieses System gibt es ein Paket"
 msgid "A password is stored. It is never shown; leave the field empty to keep it."
 msgstr "Ein Passwort ist gespeichert. Es wird nie angezeigt; lassen Sie das Feld leer, um es zu behalten."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "A path is not valid"
+msgstr "Ein Pfad ist ungültig"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "A paused schedule does not run on its own; you can still run it now."
 msgstr "Ein pausierter Zeitplan läuft nicht von selbst; Sie können ihn aber jetzt ausführen."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A placeholder is unknown"
+msgstr "Ein Platzhalter ist unbekannt"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A placeholder was rewritten"
+msgstr "Ein Platzhalter wurde umgeschrieben"
 
 #: src/features/network/network-page.tsx
 msgid "A port can be added only to a server with a primary port. Ask an admin to assign one."
@@ -2440,6 +2480,10 @@ msgstr "Ein laufender Server wird zuerst gestoppt, dann läuft das Installations
 msgid "A running server is stopped, every console, file and SFTP session ends, and the owner and subusers can only look at the server until you unsuspend it."
 msgstr "Ein laufender Server wird gestoppt, jede Konsolen-, Datei- und SFTP-Sitzung endet, und Besitzer und Unterbenutzer können den Server nur noch ansehen, bis Sie die Sperre aufheben."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "A runtime is suggested"
+msgstr "Eine Laufzeitumgebung wird vorgeschlagen"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "A schedule can have at most 10 tasks."
 msgstr "Ein Zeitplan kann höchstens 10 Aufgaben haben."
@@ -2505,6 +2549,10 @@ msgstr "Ein Benutzer kann höchstens 20 Rollen haben."
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
 msgstr "Ein Benutzer, der noch Server besitzt, kann nicht gelöscht werden. Übertragen oder löschen Sie diese zuerst."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "A validation rule could not be translated"
+msgstr "Eine Prüfregel konnte nicht übersetzt werden"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "A value is required"
 msgstr "Ein Wert ist erforderlich"
@@ -2512,6 +2560,10 @@ msgstr "Ein Wert ist erforderlich"
 #: src/features/webhooks/header-editor.tsx
 msgid "A value is stored (not shown)."
 msgstr "Ein Wert ist gespeichert (wird nicht angezeigt)."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "A variable was renamed"
+msgstr "Eine Variable wurde umbenannt"
 
 #: src/features/webhooks/header-editor.tsx
 msgid "A webhook can have at most 16 headers. Remove some first."
@@ -3491,6 +3543,10 @@ msgstr "ein automatischer Neustart war vorgesehen"
 msgid "An egg describes how a game server is installed and started. Import one first."
 msgstr "Ein Egg beschreibt, wie ein Spielserver installiert und gestartet wird. Importieren Sie zuerst eines."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "An entry exists twice"
+msgstr "Ein Eintrag ist doppelt vorhanden"
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "An entry points at a protected port of the panel, its database or the node. Choose another address or port."
 msgstr "Ein Eintrag zeigt auf einen geschützten Port des Panels, seiner Datenbank oder des Knotens. Wählen Sie eine andere Adresse oder einen anderen Port."
@@ -3506,6 +3562,10 @@ msgstr "Eine https-Adresse einer Index-Datei. Nicht von Halvo signierte Indizes 
 #: src/features/webhooks/webhook-form.tsx
 msgid "An https URL on the public internet. The URL is stored encrypted; only its host is shown later. Halvo follows no redirects."
 msgstr "Eine https-URL im öffentlichen Internet. Die URL wird verschlüsselt gespeichert; später wird nur ihr Host angezeigt. Halvo folgt keinen Weiterleitungen."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "An image name is not valid"
+msgstr "Ein Image-Name ist ungültig"
 
 #: src/features/startup/startup-page.tsx
 msgid "An image of the egg"
@@ -5033,6 +5093,10 @@ msgstr "Cloudflare Turnstile (sendet Besucherdaten an Cloudflare)"
 #: src/features/auth/captcha/captcha.tsx
 msgid "Cloudflare's privacy policy"
 msgstr "Datenschutzerklärung von Cloudflare"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "Code"
+msgstr "Code"
 
 #: src/features/auth/mfa-page.tsx
 #: src/features/auth/sudo.tsx
@@ -6645,8 +6709,6 @@ msgstr "Zielknoten"
 #: src/features/admin-dashboard/dashboard-page.tsx
 #: src/features/admin-servers/details-form.tsx
 #: src/features/admin-settings/mail-status.tsx
-#: src/features/backups/admin-backups-table.tsx
-#: src/features/backups/backup-targets-page.tsx
 #: src/features/backups/server-backups-page.tsx
 #: src/features/console/console-panel.tsx
 #: src/features/databases/database-hosts-page.tsx
@@ -18837,6 +18899,10 @@ msgstr "Der Download von {name} ist bis {until} bereit."
 msgid "The editor starts with the translated definition and the import's errors. Confirming saves your edited version, which the panel validates again."
 msgstr "Der Editor beginnt mit der übersetzten Definition und den Fehlern des Imports. Beim Bestätigen wird Ihre bearbeitete Version gespeichert, die das Panel erneut prüft."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "The egg builds on another egg"
+msgstr "Das Egg baut auf einem anderen Egg auf"
+
 #: src/features/startup/startup-page.tsx
 msgid "The egg can be changed only while the server is offline. Stop it first."
 msgstr "Das Egg kann nur geändert werden, während der Server offline ist. Stoppen Sie ihn zuerst."
@@ -19309,6 +19375,10 @@ msgstr "Das Installationsskript ist fehlgeschlagen."
 msgid "The install script took too long."
 msgstr "Das Installationsskript hat zu lange gedauert."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "The install script was tidied up"
+msgstr "Das Installationsskript wurde bereinigt"
+
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The install state could not be changed. Try again."
 msgstr "Der Installationsstatus konnte nicht geändert werden. Versuchen Sie es erneut."
@@ -19457,6 +19527,10 @@ msgstr "Der Link ist unvollständig, wurde schon verwendet oder ist abgelaufen. 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "The link is incomplete, was already used, or has expired. A reset link works once and for 60 minutes, and a newer link replaces older ones."
 msgstr "Der Link ist unvollständig, wurde schon benutzt oder ist abgelaufen. Ein Link zum Zurücksetzen funktioniert einmal und 60 Minuten lang, und ein neuerer Link ersetzt ältere."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "The link to another egg was dropped"
+msgstr "Die Verbindung zu einem anderen Egg wurde entfernt"
 
 #: src/features/auth/account-setup-page.tsx
 msgid "The link was already used, has expired, or was replaced by a newer one. A setup link works once and for 7 days. Request a new one below."
@@ -20686,6 +20760,10 @@ msgstr "Der Zeitplaner ist in den letzten 2 Minuten gelaufen."
 msgid "The schedules could not be loaded"
 msgstr "Die Zeitpläne konnten nicht geladen werden"
 
+#: src/features/eggs/egg-preview.tsx
+msgid "The scripts use a renamed variable"
+msgstr "Die Skripte verwenden eine umbenannte Variable"
+
 #: src/features/files/file-remainder.tsx
 msgid "The search cannot contain control characters."
 msgstr "Die Suche darf keine Steuerzeichen enthalten."
@@ -21307,6 +21385,14 @@ msgstr "Die Stabilitätsprüfung von Version {to} ist fehlgeschlagen. Damit seit
 msgid "The start was canceled by a stop."
 msgstr "Der Start wurde durch einen Stopp abgebrochen."
 
+#: src/features/eggs/egg-preview.tsx
+msgid "The startup command starts a shell"
+msgstr "Der Startbefehl startet eine Shell"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "The startup command uses shell syntax"
+msgstr "Der Startbefehl verwendet Shell-Syntax"
+
 #: src/features/startup/startup-page.tsx
 msgid "The startup settings could not be loaded"
 msgstr "Die Starteinstellungen konnten nicht geladen werden"
@@ -21330,6 +21416,10 @@ msgstr "Der Status Ihres Servers ist unbekannt"
 #: src/features/setup/setup-steps.tsx
 msgid "The steps before this one must be done first. The setup shows the next open step."
 msgstr "Die Schritte davor müssen zuerst erledigt werden. Die Einrichtung zeigt den nächsten offenen Schritt."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "The stop command is not supported"
+msgstr "Der Stoppbefehl wird nicht unterstützt"
 
 #: src/features/resources/server-resources.tsx
 msgid "The storage is being moved to the new layout"
@@ -22505,6 +22595,10 @@ msgstr "Heute"
 msgid "Token"
 msgstr "Token"
 
+#: src/features/eggs/egg-preview.tsx
+msgid "Too large or too many entries"
+msgstr "Zu groß oder zu viele Einträge"
+
 #. placeholder {0}: formatWait(error.retryAfterSeconds, i18n.locale)
 #: src/features/account/email-confirm-page.tsx
 msgid "Too many attempts from your network. Try again in {0}."
@@ -23547,6 +23641,10 @@ msgstr "Meist ist das Zertifikat noch nicht akzeptiert, eine Firewall blockiert 
 msgid "Valid until"
 msgstr "Gültig bis"
 
+#: src/features/eggs/egg-preview.tsx
+msgid "Validation rules contradict each other"
+msgstr "Prüfregeln widersprechen sich"
+
 #: src/features/eggs/egg-editor.tsx
 #: src/features/startup/startup-page.tsx
 #: src/features/webhooks/header-editor.tsx
@@ -23874,6 +23972,10 @@ msgstr "Ob Halvo seine Mails an den Mailserver übergeben konnte."
 #: src/features/backups/server-backups-page.tsx
 msgid "While the restore runs the server cannot be started and its files cannot be changed."
 msgstr "Während der Wiederherstellung kann der Server nicht gestartet werden und seine Dateien lassen sich nicht ändern."
+
+#: src/features/eggs/egg-preview.tsx
+msgid "Who may see or change a variable was adjusted"
+msgstr "Wer eine Variable sehen oder ändern darf, wurde angepasst"
 
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
