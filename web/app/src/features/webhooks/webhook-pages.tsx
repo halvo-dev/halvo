@@ -7,7 +7,15 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CircleAlertIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { type ReactNode, type Ref, useCallback, useId, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -833,14 +841,18 @@ function SigningSecret({
 }: {
   scope: WebhookScope;
   webhook: Webhook;
-  headingRef: Ref<HTMLHeadingElement>;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   onRotated: (secret: string, webhook: Webhook) => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
   const version = new Intl.NumberFormat(i18n.locale).format(webhook.secret_version);
   // The new secret takes the focus while the dialog still fades out; the dialog
-  // must not take it back to its trigger then.
+  // must not take it back to its trigger then. Whoever closes the panel within
+  // that moment gets this section's heading, as after the fade.
+  const rotatedRef = useRef(false);
   const keepOnSecret = useFocusTarget(() => {
+    if (!rotatedRef.current) return null;
+    if (document.querySelector("[data-secret-panel]") === null) return headingRef.current;
     const active = document.activeElement;
     return active instanceof HTMLElement && active.closest("[data-secret-panel]") !== null
       ? active
@@ -869,9 +881,13 @@ function SigningSecret({
         confirmLabel={t`Rotate the secret`}
         pendingLabel={t`Rotating…`}
         finalFocus={keepOnSecret}
+        onOpenChange={(open) => {
+          if (open) rotatedRef.current = false;
+        }}
         onConfirm={async () => {
           try {
             const result = await rotateWebhookSecret(scope, webhook.id);
+            rotatedRef.current = true;
             await onRotated(result.secret, withoutSecret(result));
             return undefined;
           } catch (failure) {
