@@ -18,10 +18,6 @@ func (s *wowStubs) notImplemented(w http.ResponseWriter, r *http.Request) {
 	problem.Write(w, r, s.logger, problem.New(apierrors.NotImplemented, "This operation is not implemented."))
 }
 
-func (s *wowStubs) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request, _ openapi.ServerID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.ApiKeyID) {
 	s.notImplemented(w, r)
 }

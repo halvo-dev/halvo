@@ -832,7 +832,7 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 		return "404"
 	}
 	if removed == rule.Permission {
-		if rule.OperationID == "createConsoleToken" {
+		if rule.OperationID == "createConsoleToken" || rule.OperationID == "createConsoleLogToken" {
 			return "404" // the contract: this operation never returns 403
 		}
 		return "403"
@@ -1335,6 +1335,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 		if filepath.ToSlash(path) == "../nodesettings/upload_sftp.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 2 {
 				t.Errorf("%s has %d capability refusals, want exactly two", path, count)
+			}
+			return nil
+		}
+		// TASK-0560: createConsoleLogToken's contract answers 503
+		// feature_unavailable below NodeLink v1.11; not a stub.
+		if filepath.ToSlash(path) == "../servers/console_log_token.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
 			}
 			return nil
 		}
