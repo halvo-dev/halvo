@@ -9,6 +9,14 @@ export function isImeComposing(event: { isComposing: boolean; keyCode: number })
 }
 
 /**
+ * For a search or filter field inside a form: Enter there means "search", and
+ * the results already follow the typing, so it must not send the whole form.
+ */
+export function keepEnterFromSubmitting(event: { key: string; preventDefault: () => void }): void {
+  if (event.key === "Enter") event.preventDefault();
+}
+
+/**
  * TASK-0443: Ctrl+K or ⌘K opens the Wegweiser palette, on every platform (a
  * Mac keyboard and a PC keyboard on the same machine both work). Shift or Alt
  * make it another shortcut; an IME composition never triggers it.

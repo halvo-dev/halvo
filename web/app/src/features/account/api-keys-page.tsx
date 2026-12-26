@@ -42,12 +42,15 @@ import { AccountNav } from "@/features/account/account-nav";
 import {
   Badge,
   changeFailureText,
+  ListTime,
   QueryFrame,
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { useSudo } from "@/features/auth/sudo";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { permissionDescription, useGroupLabel } from "@/features/subusers/permission-matrix";
+import { type RemovalFocus, useRemovalFocus } from "@/lib/action-focus";
 import {
   ApiError,
   type ApiKey,
@@ -62,9 +65,10 @@ import {
   useDeferredHeadingFocus,
   useFocusReturn,
 } from "@/lib/focus";
-import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
+import { formatDateMinute, formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 type Kind = "account" | "application";
@@ -225,6 +229,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   const newKeyRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLElement>(null);
   const returnFocus = useFocusReturn();
+  const removal = useRemovalFocus(newKeyRef, titleRef);
 
   async function askRemove(key: ApiKey) {
     setFailure(undefined);
@@ -246,13 +251,17 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
     </Button>
   );
 
+  // Its place is kept while the keys load, so that the list does not move down
+  // afterwards; without any key the empty state holds the button.
+  const headerAction =
+    canCreate &&
+    (keys.isPending ? <Skeleton className="h-10 w-36" /> : all.length > 0 && newKeyButton);
+
   return (
     <>
-      {kind === "application" && (
-        <ApplicationKeysHeader action={canCreate && all.length > 0 && newKeyButton} />
-      )}
-      <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      {kind === "application" && <ApplicationKeysHeader action={headerAction} />}
+      <div className="grid min-w-0 gap-5 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           {created !== undefined && (
             <NewKeyPanel
               created={created}
@@ -265,7 +274,10 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
           {creating && created === undefined && (
             <CreateKeyForm
               kind={kind}
-              onCancel={() => setCreating(false)}
+              onCancel={() => {
+                setCreating(false);
+                returnFocus(newKeyRef, titleRef);
+              }}
               onCreated={async (key) => {
                 setCreating(false);
                 setCreated(key);
@@ -290,7 +302,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
                     </Trans>
                   </p>
                 </div>
-                {canCreate && all.length > 0 && <div className="shrink-0">{newKeyButton}</div>}
+                {headerAction && <div className="shrink-0">{headerAction}</div>}
               </div>
             )}
             {failure !== undefined && (
@@ -336,6 +348,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
                       <KeysTable
                         keys={all}
                         canManage={canManage}
+                        removal={removal}
                         onRemove={(key) => void askRemove(key)}
                       />
                       {keys.hasNextPage && (
@@ -379,9 +392,11 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
           }
           confirmLabel={t`Delete key`}
           pendingLabel={t`Deleting…`}
+          finalFocus={removal.finalFocus}
           onConfirm={async () => {
             if (removing === undefined) return;
             await deleteKey(kind, removing.id);
+            removal.removed(removing.id);
             setNotice(t`The API key “${removing.description}” was deleted.`);
             await queryClient.invalidateQueries({ queryKey: keysQueryKey(kind) });
           }}
@@ -429,25 +444,18 @@ function formatDay(iso: string, locale: string): string {
   }).format(date);
 }
 
-// The stacked layout (MWG responsive-table, as on the admin backups list):
-// below 48 rem of container width the head row is hidden and every cell names
-// its column through `data-label`.
-const stack = {
-  table: "@max-3xl/keys:block",
-  head: "@max-3xl/keys:hidden",
-  body: "@max-3xl/keys:block",
-  row: "@max-3xl/keys:grid @max-3xl/keys:grid-cols-2 @max-3xl/keys:gap-x-4 @max-3xl/keys:gap-y-3 @max-3xl/keys:px-4 @max-3xl/keys:py-3.5",
-  cell: "@max-3xl/keys:block @max-3xl/keys:min-w-0 @max-3xl/keys:p-0 @max-3xl/keys:pointer-coarse:py-0 @max-3xl/keys:text-left @max-3xl/keys:whitespace-normal @max-3xl/keys:before:block @max-3xl/keys:before:text-xs @max-3xl/keys:before:font-normal @max-3xl/keys:before:text-muted-foreground @max-3xl/keys:before:content-[attr(data-label)]",
-  wide: "@max-3xl/keys:col-span-2",
-} as const;
+// Below 48 rem of container width a key is two or three lines of text.
+const stack = stackedLines;
 
 function KeysTable({
   keys,
   canManage,
+  removal,
   onRemove,
 }: {
   keys: ApiKey[];
   canManage: boolean;
+  removal: RemovalFocus;
   onRemove: (key: ApiKey) => void;
 }) {
   const { t } = useLingui();
@@ -455,7 +463,7 @@ function KeysTable({
   // One clock for every row of a render, so neighbouring rows agree.
   const now = Date.now();
   return (
-    <div className="@container/keys min-w-0">
+    <div className="@container/rows min-w-0">
       <TableFrame role="region" aria-labelledby={captionId} tabIndex={0}>
         <Table className={stack.table}>
           <TableCaption id={captionId} className="sr-only">
@@ -482,6 +490,7 @@ function KeysTable({
                 apiKey={key}
                 now={now}
                 canManage={canManage}
+                removal={removal}
                 onRemove={() => onRemove(key)}
               />
             ))}
@@ -496,11 +505,13 @@ function KeyRow({
   apiKey,
   now,
   canManage,
+  removal,
   onRemove,
 }: {
   apiKey: ApiKey;
   now: number;
   canManage: boolean;
+  removal: RemovalFocus;
   onRemove: () => void;
 }) {
   const { t, i18n } = useLingui();
@@ -516,7 +527,8 @@ function KeyRow({
         scope="row"
         className={cn(
           stack.cell,
-          stack.wide,
+          stack.name,
+          canManage && stack.besideOne,
           "max-w-60 min-w-44 py-3 text-sm font-normal whitespace-normal hyphens-manual text-foreground",
         )}
       >
@@ -532,23 +544,21 @@ function KeyRow({
           </span>
         </span>
       </TableHead>
-      <TableCell data-label={t`Permissions`} className={cn(stack.cell, "min-w-32 hyphens-manual")}>
+      <TableCell className={cn(stack.cell, "min-w-32 hyphens-manual")}>
         <ScopeSummary apiKey={apiKey} />
       </TableCell>
-      <TableCell data-label={t`Addresses`} className={cn(stack.cell, "hyphens-manual")}>
+      <TableCell className={cn(stack.cell, "hyphens-manual")}>
         <AddressSummary ips={apiKey.allowed_ips} name={description} />
       </TableCell>
-      <TableCell data-label={t`Last used`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell
+        data-label={t`Last used`}
+        className={cn(stack.cell, stack.named, "whitespace-nowrap")}
+      >
         {apiKey.last_used_at === null ? (
           <span className={muted}>{t`Never`}</span>
         ) : (
-          <span className="flex flex-col gap-0.5">
-            <time
-              dateTime={apiKey.last_used_at}
-              title={formatDateTime(apiKey.last_used_at, i18n.locale)}
-            >
-              {relativeTo(apiKey.last_used_at, now, i18n.locale)}
-            </time>
+          <span className="flex flex-col gap-0.5 @max-3xl/rows:inline-flex @max-3xl/rows:flex-row @max-3xl/rows:flex-wrap @max-3xl/rows:items-baseline @max-3xl/rows:gap-x-2">
+            <ListTime at={apiKey.last_used_at} />
             {apiKey.last_used_ip !== null && (
               <span translate="no" className={cn("text-xs tabular-nums", muted)}>
                 {apiKey.last_used_ip}
@@ -557,16 +567,19 @@ function KeyRow({
           </span>
         )}
       </TableCell>
-      <TableCell data-label={t`Expires`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell
+        data-label={t`Expires`}
+        className={cn(stack.cell, stack.named, "whitespace-nowrap")}
+      >
         {apiKey.expires_at === null ? (
           <span className={muted}>{t`Never`}</span>
         ) : (
-          <span className="flex flex-col items-start gap-0.5">
+          <span className="flex flex-col items-start gap-0.5 @max-3xl/rows:inline-flex @max-3xl/rows:flex-row @max-3xl/rows:flex-wrap @max-3xl/rows:items-center @max-3xl/rows:gap-x-2">
             <time
               dateTime={apiKey.expires_at}
               title={formatDateTime(apiKey.expires_at, i18n.locale)}
             >
-              {formatDay(apiKey.expires_at, i18n.locale)}
+              {formatDateMinute(apiKey.expires_at, i18n.locale)}
             </time>
             {expired ? (
               <Badge tone="danger">{t`Expired`}</Badge>
@@ -578,18 +591,16 @@ function KeyRow({
         )}
       </TableCell>
       {canManage && (
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/keys:w-auto")}>
+        <TableCell className={cn(stack.cell, stack.actions)}>
           <span className="flex justify-end">
             <Button
+              {...removal.control(apiKey.id)}
               variant="ghost"
               aria-label={t`Delete API key ${description}`}
-              className="size-10 px-0 text-muted-foreground hover:text-destructive @max-3xl/keys:w-auto @max-3xl/keys:px-2.5"
+              className="size-10 px-0 text-muted-foreground hover:text-destructive"
               onClick={onRemove}
             >
               <Trash2Icon aria-hidden="true" />
-              <span aria-hidden="true" className="hidden @max-3xl/keys:inline">
-                {t`Delete`}
-              </span>
             </Button>
           </span>
         </TableCell>
@@ -800,7 +811,7 @@ function UsageRail({ kind }: { kind: Kind }) {
               href={docsHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-sm pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-sm pointer-coarse:-mb-3 pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Trans>Documentation</Trans>
               <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -829,6 +840,8 @@ interface FormErrors {
   scopes?: string;
 }
 
+const FORM_FIELDS = ["description", "allowed_ips", "scopes"] as const;
+
 function CreateKeyForm({
   kind,
   onCancel,
@@ -848,6 +861,7 @@ function CreateKeyForm({
   const [errors, setErrors] = useState<FormErrors>({});
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const groups = scopeGroups(kind);
 
   useEffect(() => {
@@ -882,9 +896,7 @@ function CreateKeyForm({
     if (limited && scopes.size === 0) found.scopes = t`Choose at least one permission.`;
     setErrors(found);
     setFailure(undefined);
-    const first = (["description", "allowed_ips", "scopes"] as const).find(
-      (name) => found[name] !== undefined,
-    );
+    const first = FORM_FIELDS.find((name) => found[name] !== undefined);
     if (first !== undefined) return focusField(first);
 
     const body: ApiKeyCreate = {
@@ -913,7 +925,9 @@ function CreateKeyForm({
           }
         }
         setErrors(pointerErrors);
-        if (Object.keys(pointerErrors).length === 0) setFailure(changeFailureText(i18n, error));
+        const field = FORM_FIELDS.find((name) => pointerErrors[name] !== undefined);
+        if (field !== undefined) focusField(field);
+        else setFailure(changeFailureText(i18n, error));
       } else {
         setFailure(changeFailureText(i18n, error));
       }
@@ -946,14 +960,9 @@ function CreateKeyForm({
       >
         {kind === "account" ? t`New API key` : t`New application API key`}
       </h2>
-      {failure !== undefined && (
-        <Alert variant="destructive">
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertDescription className="break-words">{failure}</AlertDescription>
-        </Alert>
-      )}
       <form
         noValidate
+        {...guard}
         onSubmit={(event) => void handleSubmit(event)}
         className="flex min-w-0 flex-col gap-5"
       >
@@ -1078,8 +1087,13 @@ function CreateKeyForm({
           )}
           {errorText("scopes")}
         </fieldset>
+        {failure !== undefined && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {failure}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" aria-busy={pending} disabled={pending}>
+          <Button type="submit" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Creating…` : t`Create key`}
           </Button>
           <Button

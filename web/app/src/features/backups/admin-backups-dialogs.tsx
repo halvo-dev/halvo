@@ -30,7 +30,7 @@ interface ControlledProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Where the focus goes when the dialog closes: the row's menu button. */
-  finalFocus: RefObject<HTMLButtonElement | null>;
+  finalFocus: RefObject<HTMLElement | null>;
 }
 
 /** A confirmation opened from the row menu: the shared ConfirmDialog in controlled mode. */

@@ -5,7 +5,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LinkIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   accountQueryKey,
@@ -22,6 +22,7 @@ import {
   SudoConfirmDialog,
 } from "@/features/account/account-ui";
 import { useSudo } from "@/features/auth/sudo";
+import { useRemovalFocus } from "@/lib/action-focus";
 import {
   api,
   type Identity,
@@ -61,6 +62,8 @@ export function IdentitiesSection() {
   const kindLabel = useProviderKindLabel();
   const identities = useQuery(identitiesQueryOptions);
   const providers = useQuery(oauthProvidersQueryOptions);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removal = useRemovalFocus(headingRef);
   const [unlinking, setUnlinking] = useState<Identity | undefined>(undefined);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -90,6 +93,7 @@ export function IdentitiesSection() {
   return (
     <SectionCard
       title={t`Linked accounts`}
+      headingRef={headingRef}
       description={<Trans>Sign in with an account of another service.</Trans>}
     >
       {failure !== undefined && (
@@ -117,6 +121,7 @@ export function IdentitiesSection() {
                   key={identity.id}
                   actions={
                     <Button
+                      {...removal.control(identity.id)}
                       variant="outline"
                       aria-label={t`Unlink ${identity.idp_name}`}
                       onClick={() => void askUnlink(identity)}
@@ -170,6 +175,7 @@ export function IdentitiesSection() {
         description={<Trans>You can no longer sign in with this account.</Trans>}
         confirmLabel={t`Unlink`}
         pendingLabel={t`Unlinking…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           if (unlinking === undefined) return;
           await unwrap(
@@ -177,6 +183,7 @@ export function IdentitiesSection() {
               params: { path: { identity_id: unlinking.id } },
             }),
           );
+          removal.removed(unlinking.id);
           setNotice(t`${unlinking.idp_name} was unlinked.`);
           await queryClient.invalidateQueries({ queryKey: accountQueryKey });
         }}

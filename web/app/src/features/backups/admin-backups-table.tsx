@@ -70,6 +70,12 @@ import {
 } from "@/features/backups/move-repository";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Pill } from "@/features/resources/resource-ui";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useRemovalFocus,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { type AdminBackup, api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import {
@@ -85,15 +91,23 @@ import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 // The stacked layout (MWG responsive-table): below 48 rem of container width
-// the head row is hidden and every cell names its column through `data-label`.
-// TASK-0306: the server backups table stacks the same way.
+// the head row is hidden and a row reads as two lines: the name with the
+// actions on the right, then state, server, size and time in one wrapping
+// line. Everything else, and every value a row does not have, is left to the
+// details, so a phone shows a list and not a form per entry.
+// TASK-0306: the backup targets table stacks the same way.
 export const backupTableStack = {
   table: "@max-3xl/backups:block",
   head: "@max-3xl/backups:hidden",
   body: "@max-3xl/backups:block",
-  row: "@max-3xl/backups:grid @max-3xl/backups:grid-cols-2 @max-3xl/backups:gap-x-4 @max-3xl/backups:gap-y-2.5 @max-3xl/backups:px-4 @max-3xl/backups:py-3.5",
-  cell: "@max-3xl/backups:block @max-3xl/backups:min-w-0 @max-3xl/backups:p-0 pointer-coarse:@max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:whitespace-normal @max-3xl/backups:before:block @max-3xl/backups:before:text-xs @max-3xl/backups:before:font-normal @max-3xl/backups:before:text-muted-foreground @max-3xl/backups:before:content-[attr(data-label)]",
-  wide: "@max-3xl/backups:col-span-2",
+  row: "@max-3xl/backups:relative @max-3xl/backups:flex @max-3xl/backups:flex-wrap @max-3xl/backups:items-center @max-3xl/backups:gap-x-3 @max-3xl/backups:gap-y-1 @max-3xl/backups:px-4 @max-3xl/backups:py-3",
+  cell: "@max-3xl/backups:block @max-3xl/backups:w-auto @max-3xl/backups:min-w-0 @max-3xl/backups:max-w-full @max-3xl/backups:p-0 pointer-coarse:@max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:text-[13px] @max-3xl/backups:whitespace-normal",
+  /** The first line; it leaves room for the actions beside it. */
+  name: "@max-3xl/backups:-order-1 @max-3xl/backups:min-h-7 @max-3xl/backups:w-full @max-3xl/backups:pr-24 pointer-coarse:@max-3xl/backups:min-h-8 pointer-coarse:@max-3xl/backups:pr-26",
+  actions:
+    "@max-3xl/backups:absolute @max-3xl/backups:top-1 @max-3xl/backups:right-2 @max-3xl/backups:w-auto",
+  /** Columns that only the details show in the stacked layout. */
+  away: "@max-3xl/backups:hidden",
 } as const;
 const stack = {
   ...backupTableStack,
@@ -105,14 +119,14 @@ const stack = {
 };
 // Between the stacked list and the full table (1024 and 1280 px screens) these
 // columns leave first, so the row menu stays in view; the row's details show
-// them then.
+// them then, and in the stacked list.
 const column = {
   extra: "@3xl/backups:@max-[67rem]/backups:hidden",
   target: "@3xl/backups:@max-[56rem]/backups:hidden",
 };
 const detailOnly = {
-  extra: "@max-3xl/backups:hidden @min-[67rem]/backups:hidden",
-  target: "@max-3xl/backups:hidden @min-[56rem]/backups:hidden",
+  extra: "@min-[67rem]/backups:hidden",
+  target: "@min-[56rem]/backups:hidden",
 };
 const headClass = "@3xl/backups:px-2 @3xl/backups:first:pl-4 xl:@3xl/backups:first:pl-5.75";
 
@@ -195,6 +209,7 @@ export function AdminBackupsTable({
 }) {
   const { t } = useLingui();
   const captionId = useId();
+  const removal = useRemovalFocus(pageHeading);
   const sortHeader = (key: AdminBackupsSortKey, label: string, numeric: boolean) => {
     const active = sort.key === key;
     const Icon = sort.direction === "ascending" ? ArrowUpIcon : ArrowDownIcon;
@@ -258,6 +273,7 @@ export function AdminBackupsTable({
               <AdminBackupsRow
                 key={backup.id}
                 backup={backup}
+                removal={removal}
                 onChanged={onChanged}
                 onAnnounce={onAnnounce}
               />
@@ -271,10 +287,12 @@ export function AdminBackupsTable({
 
 function AdminBackupsRow({
   backup,
+  removal,
   onChanged,
   onAnnounce,
 }: {
   backup: AdminBackup;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onAnnounce: (message: string) => void;
 }) {
@@ -305,15 +323,15 @@ function AdminBackupsRow({
   return (
     <>
       <TableRow data-backup={backup.id} className={cn(stack.row, expanded && "border-b-0")}>
-        <TableCell className={cn(stack.cell, stack.wide, "whitespace-nowrap")}>
+        <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
           <BackupStateBadge state={backup.state} />
         </TableCell>
         <TableHead
           scope="row"
           className={cn(
             stack.cell,
-            stack.wide,
-            "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
+            stack.name,
+            "min-w-44 py-2 text-sm font-normal @max-3xl/backups:text-sm whitespace-normal text-foreground",
           )}
         >
           {/* TASK-0314: one line like the server's backup table; why it
@@ -329,7 +347,10 @@ function AdminBackupsRow({
             )}
           </span>
           {movable && (
-            <div className="mt-2 flex flex-col items-start gap-1.5" data-node-lost="">
+            <div
+              className="mt-2 flex flex-col items-start gap-1.5 @max-3xl/backups:-mr-20"
+              data-node-lost=""
+            >
               <span className="block text-xs break-words text-muted-foreground">
                 <Trans>The node of this backup is lost.</Trans>
               </span>
@@ -342,7 +363,7 @@ function AdminBackupsRow({
             </div>
           )}
         </TableHead>
-        <TableCell data-label={t`Server`} className={cn(stack.cell, "max-w-56 min-w-28")}>
+        <TableCell className={cn(stack.cell, "max-w-56 min-w-28")}>
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {orphan ? (
               <span className="break-words hyphens-manual">{backup.origin_server_name}</span>
@@ -350,7 +371,7 @@ function AdminBackupsRow({
               <Link
                 to="/admin/servers/$serverId"
                 params={{ serverId: backup.server_id ?? "" }}
-                className="inline-block rounded-sm py-0.5 font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-block rounded-sm py-0.5 @max-3xl/backups:py-[3px] font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {backup.origin_server_name}
               </Link>
@@ -363,26 +384,39 @@ function AdminBackupsRow({
           </span>
         </TableCell>
         <TableCell
-          data-label={t`Target`}
-          className={cn(stack.cell, column.target, "whitespace-nowrap text-muted-foreground")}
+          className={cn(
+            stack.cell,
+            column.target,
+            stack.away,
+            "whitespace-nowrap text-muted-foreground",
+          )}
         >
           {kindLabel(backup.target_kind)}
         </TableCell>
-        <TableCell data-label={t`Size`} numeric className={stack.cell}>
+        <TableCell
+          numeric
+          className={cn(
+            stack.cell,
+            size === null && stack.away,
+            "@max-3xl/backups:text-muted-foreground",
+          )}
+        >
           {size !== null ? formatBytes(size, i18n.locale, units) : dash}
         </TableCell>
-        <TableCell data-label={t`Files`} numeric className={cn(stack.cell, column.extra)}>
+        <TableCell numeric className={cn(stack.cell, column.extra, stack.away)}>
           {files !== null ? new Intl.NumberFormat(i18n.locale).format(files) : dash}
         </TableCell>
-        <TableCell data-label={t`Created`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell
+          className={cn(stack.cell, "whitespace-nowrap @max-3xl/backups:text-muted-foreground")}
+        >
           <time dateTime={backup.created_at}>
             {formatAdminBackupTime(backup.created_at, i18n.locale, timeZone)}
           </time>
         </TableCell>
-        <TableCell data-label={t`Duration`} numeric className={cn(stack.cell, column.extra)}>
+        <TableCell numeric className={cn(stack.cell, column.extra, stack.away)}>
           {duration !== null ? formatAdminBackupDuration(duration, i18n.locale) : dash}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
+        <TableCell className={cn(stack.cell, stack.actions, "w-0 py-1.5")}>
           <span className="flex items-center justify-end gap-1">
             <button
               type="button"
@@ -390,10 +424,7 @@ function AdminBackupsRow({
               aria-controls={detailsId}
               aria-label={t`Details of ${name}`}
               onClick={() => setExpanded((open) => !open)}
-              className={cn(
-                buttonVariants({ variant: "ghost", size: "icon" }),
-                "size-10 @max-3xl/backups:w-auto @max-3xl/backups:gap-1.5 @max-3xl/backups:px-2.5",
-              )}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-10")}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -402,11 +433,13 @@ function AdminBackupsRow({
                   expanded && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className="hidden @max-3xl/backups:inline">
-                {t`Details`}
-              </span>
             </button>
-            <AdminBackupsRowMenu backup={backup} onChanged={onChanged} onAnnounce={onAnnounce} />
+            <AdminBackupsRowMenu
+              backup={backup}
+              removal={removal}
+              onChanged={onChanged}
+              onAnnounce={onAnnounce}
+            />
           </span>
         </TableCell>
       </TableRow>
@@ -562,16 +595,20 @@ type RowDialog = "restore" | "edit" | "force-fail" | "delete" | "rotate";
 /** The row menu: every admin action of one backup; the dialogs open from here. */
 function AdminBackupsRowMenu({
   backup,
+  removal,
   onChanged,
   onAnnounce,
 }: {
   backup: AdminBackup;
+  removal: RemovalFocus;
   onChanged: () => Promise<void>;
   onAnnounce: (message: string) => void;
 }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const triggerRef = useRef<HTMLButtonElement>(null);
+  // A backup that is being deleted has no menu any more.
+  const finalFocus = useRowRemovalFocus(removal, triggerRef);
   const [dialog, setDialog] = useState<RowDialog | undefined>(undefined);
   // Per the backup's node (SPEC-0010 D27, D53); creating a server from it
   // picks its node later, so any node with the key suffices there.
@@ -588,7 +625,7 @@ function AdminBackupsRowMenu({
   const dialogProps = (kind: RowDialog) => ({
     open: dialog === kind,
     onOpenChange: (open: boolean) => setDialog(open ? kind : undefined),
-    finalFocus: triggerRef,
+    finalFocus,
   });
 
   async function forceFail(): Promise<string | undefined> {
@@ -612,6 +649,7 @@ function AdminBackupsRowMenu({
           params: { path: { backup_id: backup.id } },
         }),
       );
+      removal.removed(backup.id);
       await onChanged();
       return undefined;
     } catch (error) {
@@ -642,61 +680,63 @@ function AdminBackupsRowMenu({
 
   return (
     <>
-      <RowMenu
-        label={t`Actions for ${name}`}
-        triggerRef={triggerRef}
-        contentClassName="max-w-[min(20rem,calc(100vw-2rem))] min-w-56"
-      >
-        {canRestore && succeeded && (
-          <DropdownMenuItem onClick={() => setDialog("restore")}>
-            <ArchiveRestoreIcon aria-hidden="true" />
-            <Trans>Restore into a server</Trans>
-          </DropdownMenuItem>
-        )}
-        {canCreateServer && succeeded && (
-          <DropdownMenuLinkItem
-            render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
-          >
-            <ServerIcon aria-hidden="true" />
-            <Trans>Create a server from it</Trans>
-          </DropdownMenuLinkItem>
-        )}
-        {(backup.state === "succeeded" || backup.state === "failed") && (
-          <DropdownMenuItem onClick={() => setDialog("edit")}>
-            <PencilIcon aria-hidden="true" />
-            {backup.locked ? <Trans>Rename or unlock</Trans> : <Trans>Rename or lock</Trans>}
-          </DropdownMenuItem>
-        )}
-        {canRotate && backup.target_kind !== "node_local" && (
-          <DropdownMenuItem onClick={() => setDialog("rotate")}>
-            <KeyRoundIcon aria-hidden="true" />
-            <Trans>Rotate the credential</Trans>
-          </DropdownMenuItem>
-        )}
-        {canForceFail(backup) && (
-          <DropdownMenuItem onClick={() => setDialog("force-fail")}>
-            <XCircleIcon aria-hidden="true" />
-            <Trans>Mark as failed</Trans>
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={deleteBlocked !== undefined}
-          onClick={() => setDialog("delete")}
-          className="items-start"
+      <span className="contents" {...removal.control(backup.id)}>
+        <RowMenu
+          label={t`Actions for ${name}`}
+          triggerRef={triggerRef}
+          contentClassName="max-w-[min(20rem,calc(100vw-2rem))] min-w-56"
         >
-          <Trash2Icon aria-hidden="true" className="mt-0.5" />
-          <span className="flex min-w-0 flex-col">
-            <span>
-              <Trans>Delete</Trans>
+          {canRestore && succeeded && (
+            <DropdownMenuItem onClick={() => setDialog("restore")}>
+              <ArchiveRestoreIcon aria-hidden="true" />
+              <Trans>Restore into a server</Trans>
+            </DropdownMenuItem>
+          )}
+          {canCreateServer && succeeded && (
+            <DropdownMenuLinkItem
+              render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
+            >
+              <ServerIcon aria-hidden="true" />
+              <Trans>Create a server from it</Trans>
+            </DropdownMenuLinkItem>
+          )}
+          {(backup.state === "succeeded" || backup.state === "failed") && (
+            <DropdownMenuItem onClick={() => setDialog("edit")}>
+              <PencilIcon aria-hidden="true" />
+              {backup.locked ? <Trans>Rename or unlock</Trans> : <Trans>Rename or lock</Trans>}
+            </DropdownMenuItem>
+          )}
+          {canRotate && backup.target_kind !== "node_local" && (
+            <DropdownMenuItem onClick={() => setDialog("rotate")}>
+              <KeyRoundIcon aria-hidden="true" />
+              <Trans>Rotate the credential</Trans>
+            </DropdownMenuItem>
+          )}
+          {canForceFail(backup) && (
+            <DropdownMenuItem onClick={() => setDialog("force-fail")}>
+              <XCircleIcon aria-hidden="true" />
+              <Trans>Mark as failed</Trans>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={deleteBlocked !== undefined}
+            onClick={() => setDialog("delete")}
+            className="items-start"
+          >
+            <Trash2Icon aria-hidden="true" className="mt-0.5" />
+            <span className="flex min-w-0 flex-col">
+              <span>
+                <Trans>Delete</Trans>
+              </span>
+              {deleteBlocked !== undefined && (
+                <span className="text-xs break-words text-muted-foreground">{deleteBlocked}</span>
+              )}
             </span>
-            {deleteBlocked !== undefined && (
-              <span className="text-xs break-words text-muted-foreground">{deleteBlocked}</span>
-            )}
-          </span>
-        </DropdownMenuItem>
-      </RowMenu>
+          </DropdownMenuItem>
+        </RowMenu>
+      </span>
       {canRestore && succeeded && (
         <AdminBackupsRestoreDialog
           backup={backup}

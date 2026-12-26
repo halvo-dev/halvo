@@ -96,9 +96,18 @@ export function useMainNav(): { sections: NavSection<NavEntry>[]; places: NavEnt
       entry: { to: "/admin", label: t`Dashboard`, icon: LayoutDashboardIcon, exact: true },
     },
     { allowed: true, entry: { to: "/servers", label: t`Servers`, icon: ServerIcon } },
+    // The backups and their targets have a key each: the entry opens the first
+    // page of the area the caller may read.
     {
-      allowed: can("admin.backups.read") || can("admin.backup_targets.manage"),
-      entry: { to: "/admin/backups", label: t`Backups`, icon: ArchiveIcon },
+      allowed: can("admin.backups.read") || can("admin.backup_targets.read"),
+      entry: {
+        to:
+          can("admin.backups.read") || !can("admin.backup_targets.read")
+            ? "/admin/backups"
+            : "/admin/backups/targets",
+        label: t`Backups`,
+        icon: ArchiveIcon,
+      },
     },
     {
       allowed: can("admin.audit.read"),
@@ -111,7 +120,7 @@ export function useMainNav(): { sections: NavSection<NavEntry>[]; places: NavEnt
     },
     {
       group: "infrastructure",
-      allowed: can("admin.database_hosts.manage"),
+      allowed: can("admin.database_hosts.read"),
       entry: { to: "/admin/database-hosts", label: t`Databases`, icon: DatabaseIcon },
     },
     {

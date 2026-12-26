@@ -10,7 +10,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
 type Action = "suspend" | "unsuspend" | "mfa" | "grant-root" | "revoke-root" | "delete";
 
@@ -101,6 +102,10 @@ function UserDetail({ target }: { target: AdminUser }) {
   const navigate = useNavigate();
   const [action, setAction] = useState<Action | undefined>(undefined);
   const [status, setStatus] = useState("");
+  // One question for the whole page, whichever of its forms was edited.
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [rolesDirty, setRolesDirty] = useState(false);
+  useUnsavedChangesGuard(profileDirty || rolesDirty);
   const self = current?.id === target.id;
   const actorRoot = current?.root_admin === true;
   // SPEC-0010 D53: the actions follow the caller's grants (hidden only; the
@@ -187,7 +192,7 @@ function UserDetail({ target }: { target: AdminUser }) {
         );
         queryClient.removeQueries({ queryKey: userKeys.detail(target.id) });
         await queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
-        await navigate({ to: "/admin/users" });
+        await navigate({ to: "/admin/users", ignoreBlocker: true });
       },
     },
   };
@@ -262,8 +267,14 @@ function UserDetail({ target }: { target: AdminUser }) {
         </>
       ) : (
         <>
-          <ProfileForm target={target} actorRoot={actorRoot} onSaved={saved} patch={patch} />
-          <RolesForm target={target} onSaved={saved} patch={patch} />
+          <ProfileForm
+            target={target}
+            actorRoot={actorRoot}
+            onSaved={saved}
+            onDirty={setProfileDirty}
+            patch={patch}
+          />
+          <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
           {target.setup_pending && canSetup && (
             <SetupMailSection target={target} canSetPassword onStatus={setStatus} />
           )}
@@ -388,11 +399,13 @@ function ProfileForm({
   target,
   actorRoot,
   onSaved,
+  onDirty,
   patch,
 }: {
   target: AdminUser;
   actorRoot: boolean;
   onSaved: (user: AdminUser, message: string) => void;
+  onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
   const { t, i18n } = useLingui();
@@ -406,6 +419,11 @@ function ProfileForm({
   const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const dirty = username !== target.username || email !== target.email || verify || setPassword;
+  useEffect(() => {
+    onDirty(dirty && !pending);
+  }, [dirty, pending, onDirty]);
   const formRef = useRef<HTMLFormElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
@@ -445,6 +463,7 @@ function ProfileForm({
       }
     }
     setFormError(undefined);
+    setNotice("");
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setFormError(t`Check the marked fields.`);
@@ -452,7 +471,7 @@ function ProfileForm({
       return;
     }
     if (Object.keys(body).length === 0) {
-      setFormError(t`Nothing to save: nothing was changed.`);
+      setNotice(t`Nothing to save: nothing was changed.`);
       return;
     }
     setPending(true);
@@ -486,7 +505,11 @@ function ProfileForm({
       }
       setErrors(mapped);
       focusFirst(mapped);
-      setFormError(failureText(i18n, error, t`The account could not be saved. Try again.`));
+      setFormError(
+        isApiError(error, "conflict")
+          ? t`The account was not saved.`
+          : failureText(i18n, error, t`The account could not be saved. Try again.`),
+      );
     } finally {
       setPending(false);
     }
@@ -586,6 +609,9 @@ function ProfileForm({
         >
           {pending ? t`Saving…` : t`Save account`}
         </Button>
+        <p role="status" className="text-sm empty:sr-only">
+          {notice}
+        </p>
       </form>
     </SectionCard>
   );
@@ -594,10 +620,12 @@ function ProfileForm({
 function RolesForm({
   target,
   onSaved,
+  onDirty,
   patch,
 }: {
   target: AdminUser;
   onSaved: (user: AdminUser, message: string) => void;
+  onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
   const { t, i18n } = useLingui();
@@ -613,13 +641,18 @@ function RolesForm({
     .sort()
     .join();
   const changed = [...selected].sort().join() !== before;
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    onDirty(changed && !pending);
+  }, [changed, pending, onDirty]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
     setError(undefined);
+    setNotice("");
     if (!changed) {
-      setError(t`Nothing to save: nothing was changed.`);
+      setNotice(t`Nothing to save: nothing was changed.`);
       return;
     }
     if (selected.size > 20) {
@@ -679,6 +712,9 @@ function RolesForm({
             {pending ? t`Saving…` : t`Save roles`}
           </Button>
         )}
+        <p role="status" className="text-sm empty:sr-only">
+          {notice}
+        </p>
       </form>
     </SectionCard>
   );
@@ -747,7 +783,7 @@ function SetupMailSection({
           <Button
             variant="outline"
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={() => void resend()}
           >
             {pending ? t`Sending…` : t`Resend the setup mail`}

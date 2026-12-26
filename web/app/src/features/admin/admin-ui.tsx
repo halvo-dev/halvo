@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type MapState, StateLabel } from "@/components/ui/state-mark";
 import {
+  stackedTable,
   Table,
   TableBody,
   TableCell,
@@ -94,6 +95,36 @@ export function AdminQueryFrame<T>({
   );
 }
 
+/**
+ * `stackedTable` as a list on narrow screens: below 48 rem a row is its name
+ * (with the actions in the corner beside it) and one wrapping line of values.
+ * A value that does not explain itself carries its column name in front
+ * (`named` with `data-label`); a value that is missing, or that the details
+ * repeat, is `away`.
+ */
+export const stackedLines = {
+  ...stackedTable,
+  row: "@max-3xl/rows:relative @max-3xl/rows:flex @max-3xl/rows:flex-wrap @max-3xl/rows:items-center @max-3xl/rows:gap-x-3 @max-3xl/rows:gap-y-1 @max-3xl/rows:px-4 @max-3xl/rows:py-3",
+  cell: "@max-3xl/rows:block @max-3xl/rows:w-auto @max-3xl/rows:min-w-0 @max-3xl/rows:max-w-full @max-3xl/rows:p-0 pointer-coarse:@max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:text-[13px] @max-3xl/rows:whitespace-normal",
+  named:
+    "@max-3xl/rows:before:mr-1.5 @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
+  /** The first line; add `besideOne` or `besideThree` for the actions in the corner. */
+  name: "@max-3xl/rows:-order-1 @max-3xl/rows:w-full @max-3xl/rows:text-sm",
+  // At least as high as the buttons, so that no value lies under them.
+  besideOne:
+    "@max-3xl/rows:min-h-7 pointer-coarse:@max-3xl/rows:min-h-8 @max-3xl/rows:pr-12 pointer-coarse:@max-3xl/rows:pr-13",
+  besideThree:
+    "@max-3xl/rows:min-h-7 pointer-coarse:@max-3xl/rows:min-h-8 @max-3xl/rows:pr-34 pointer-coarse:@max-3xl/rows:pr-37",
+  actions:
+    "w-0 py-1.5 @max-3xl/rows:absolute @max-3xl/rows:top-1 @max-3xl/rows:right-2 @max-3xl/rows:w-auto",
+  /** An action with a text in the table that is only its icon in the corner. */
+  cornerButton:
+    "@max-3xl/rows:size-10 @max-3xl/rows:border-transparent @max-3xl/rows:bg-transparent @max-3xl/rows:px-0 pointer-coarse:@max-3xl/rows:size-11",
+  away: "@max-3xl/rows:hidden",
+  toggle: "size-10",
+  toggleLabel: "hidden",
+} as const;
+
 /** Small "x of y" or count text with the locale's digits. */
 export function useNumber(): (value: number) => string {
   const { i18n } = useLingui();
@@ -172,9 +203,19 @@ export function TableSkeleton({
 
 export { LoadError } from "@/components/load-error";
 
+/**
+ * A touch area of at least 44 px for a line of text that is a link: it lies
+ * around the middle of the text and takes no room, so a name of several lines
+ * never moves onto its neighbours (a negative margin only fits one line).
+ */
+export const touchAreaClass =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:top-1/2 pointer-coarse:after:h-full pointer-coarse:after:min-h-11 pointer-coarse:after:-translate-y-1/2";
+
 /** The link that names a row: the row's first, strongest text; no underline at rest. */
-export const rowLinkClass =
-  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:-my-2.5 pointer-coarse:min-h-11";
+export const rowLinkClass = cn(
+  touchAreaClass,
+  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
+);
 
 /** A secondary line under a row's name (kind, version, identifiers). */
 export function RowMeta({ children, className }: { children: ReactNode; className?: string }) {

@@ -397,6 +397,9 @@ describe("/admin/transfers and batches", () => {
     );
     await user.selectOptions(screen.getByRole("combobox", { name: "Show" }), "failed");
     expect(await screen.findByText("No transfer matches this filter.")).toBeVisible();
+    // Every transfer is not a filter: there simply was none.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Show" }), "all");
+    expect(await screen.findByText("No transfers yet")).toBeVisible();
   });
 
   // AC: SPEC-0011 AC-07

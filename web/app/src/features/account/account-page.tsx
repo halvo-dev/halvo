@@ -255,7 +255,7 @@ function PasswordForm() {
         variant="outline"
         className="self-start"
         aria-busy={pending}
-        disabled={pending}
+        aria-disabled={pending}
       >
         {pending ? <Trans>Changing the password…</Trans> : <Trans>Change password</Trans>}
       </Button>

@@ -121,7 +121,7 @@ export function CodeForm({
       type="submit"
       form={`${id}-form`}
       className={cn(fullWidth && "w-full")}
-      disabled={pending}
+      aria-disabled={pending}
       aria-busy={pending}
     >
       {pending ? pendingLabel : submitLabel}
@@ -214,7 +214,7 @@ export function StepButton({
       type="button"
       variant={variant}
       className={cn("max-w-full", footer === undefined && "text-left", fullWidth && "w-full")}
-      disabled={pending}
+      aria-disabled={pending}
       aria-busy={pending}
       onClick={() => void run()}
     >

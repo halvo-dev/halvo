@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { useBlocker } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Asks before leaving a form with unsaved changes: on client-side navigation
@@ -34,6 +34,19 @@ export function useUnsavedChangesGuard(
     },
     enableBeforeUnload: () => dirtyRef.current,
   });
+}
+
+/**
+ * The same guard for a form that only creates something, or whose fields are
+ * uncontrolled: there is no stored state to compare with, so any input counts
+ * as a change. Spread the result on the `<form>`; nothing asks while `pending`.
+ * The navigation after a success passes `ignoreBlocker: true`: a fast answer
+ * can arrive before React has told the guard that the request runs.
+ */
+export function useEditedFormGuard(pending: boolean): { onChange: () => void } {
+  const [edited, setEdited] = useState(false);
+  useUnsavedChangesGuard(edited && !pending);
+  return { onChange: () => setEdited(true) };
 }
 
 /** `path` is `root` or below it, by whole segments: `/nodes/ab` is not within `/nodes/a`. */

@@ -7,11 +7,12 @@
 // among the loaded lines, a text filter over the loaded lines, and "only
 // errors", which asks the panel for the errors of the whole day. The lines
 // are a virtualized table (log-table.tsx), loaded page by page.
+
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { DownloadIcon, FileTextIcon, SearchXIcon, Trash2Icon } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useState } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -38,6 +39,7 @@ import {
 } from "@/features/admin-logs/log-model";
 import { LogTable, useLevelLabel } from "@/features/admin-logs/log-table";
 import { checkboxClass } from "@/features/eggs/form-fields";
+import { useRemovalFocus } from "@/lib/action-focus";
 import { api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes } from "@/lib/format";
@@ -184,6 +186,9 @@ function LogBrowser({ days }: { days: LogDay[] }) {
   // panel still decides the DELETE).
   const canDelete = canPerform(useCurrentUser(), "admin.settings.manage");
   const [status, setStatus] = useState("");
+  // Another day takes the place of the deleted one; today has no delete button.
+  const dayRef = useRef<HTMLSelectElement>(null);
+  const removal = useRemovalFocus(dayRef);
   const day = days.find((candidate) => candidate.date === chosen) ?? days[0];
   const date = day?.date ?? "";
   const lines = useInfiniteQuery({
@@ -270,6 +275,7 @@ function LogBrowser({ days }: { days: LogDay[] }) {
           }}
         />
         <FilterSelect
+          ref={dayRef}
           label={t`Day`}
           className="flex-[1_1_100%] sm:w-60"
           value={date}
@@ -409,8 +415,10 @@ function LogBrowser({ days }: { days: LogDay[] }) {
         description={t`Every file of this day is deleted from the panel's log directory. Download it first if you still need it.`}
         confirmLabel={t`Delete the day`}
         pendingLabel={t`Deleting…`}
+        finalFocus={removal.finalFocus}
         onConfirm={async () => {
           await unwrap(api.DELETE("/api/application/logs/{date}", { params: { path: { date } } }));
+          removal.removed();
           setChosen(undefined);
           setStatus(t`The log of ${dayLabel(date)} was deleted.`);
           queryClient.removeQueries({ queryKey: [...logKeys.all, "lines", date] });

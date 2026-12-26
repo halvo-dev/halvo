@@ -131,7 +131,7 @@ export function GlobalWebhooksPage() {
       <>
         {header()}
         <NoPermission>
-          <Trans>You do not have permission to manage global webhooks.</Trans>
+          <Trans>You do not have permission to see global webhooks.</Trans>
         </NoPermission>
       </>
     );
@@ -346,7 +346,7 @@ export function GlobalWebhookPage({ webhookId }: { webhookId: string }) {
         />
       ) : (
         <NoPermission>
-          <Trans>You do not have permission to manage global webhooks.</Trans>
+          <Trans>You do not have permission to see global webhooks.</Trans>
         </NoPermission>
       )}
     </>
@@ -606,11 +606,13 @@ function WebhookDetailBody({
               onDeleted={async () => {
                 queryClient.removeQueries({ queryKey: webhookKeys.detail(scope, webhook.id) });
                 await queryClient.invalidateQueries({ queryKey: webhookKeys.list(scope) });
-                if (scope.kind === "global") await navigate({ to: "/admin/webhooks" });
+                if (scope.kind === "global")
+                  await navigate({ to: "/admin/webhooks", ignoreBlocker: true });
                 else
                   await navigate({
                     to: "/servers/$serverId/webhooks",
                     params: { serverId: scope.serverId },
+                    ignoreBlocker: true,
                   });
               }}
             />

@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { stepFailureText } from "@/features/auth/auth-state";
 import { SudoCancelled, useSudo } from "@/features/auth/sudo";
 import { headingFocusClass } from "@/lib/focus";
-import { formatDateTime, formatListTime } from "@/lib/format";
+import { formatDateMinute, formatDateTime, formatListTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function SectionCard({
@@ -132,13 +132,21 @@ export function SectionRow({
   );
 }
 
-/** A moment in a list: short to read, the full stamp in its title. */
+const DAY_MS = 86_400_000;
+
+/**
+ * A moment on the account pages. The last day reads like every list ("5 min.
+ * ago", "today 14:05"); anything older keeps its time of day, because it tells
+ * a foreign sign-in from an own one and a tooltip reaches neither touch nor
+ * keyboard. The seconds stay in the title.
+ */
 export function ListTime({ at }: { at: string }) {
   const { i18n } = useLingui();
   const now = useMinuteNow();
+  const recent = now - Date.parse(at) < DAY_MS;
   return (
     <time dateTime={at} title={formatDateTime(at, i18n.locale)}>
-      {formatListTime(at, i18n.locale, now)}
+      {recent ? formatListTime(at, i18n.locale, now) : formatDateMinute(at, i18n.locale)}
     </time>
   );
 }
@@ -329,7 +337,8 @@ export function SudoConfirmDialog({
             size="wrap"
             variant={destructive ? "destructive-solid" : "default"}
             aria-busy={pending}
-            disabled={pending || confirmDisabled}
+            aria-disabled={pending}
+            disabled={confirmDisabled}
             onClick={() => void confirm()}
           >
             {pending ? pendingLabel : confirmLabel}

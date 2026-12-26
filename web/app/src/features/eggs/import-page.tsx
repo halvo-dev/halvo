@@ -43,6 +43,7 @@ import { formatBytes, formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
 /** The panel's limit for `content` (§ Contract delta, EggImportRequest). */
@@ -54,6 +55,7 @@ const fileInputClass =
 export function ImportPage({ previewId }: { previewId: string | undefined }) {
   const { t } = useLingui();
   const user = useCurrentUser();
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   return (
     <>
       <BackLink to="/admin/eggs">
@@ -80,7 +82,7 @@ export function ImportPage({ previewId }: { previewId: string | undefined }) {
           </AlertDescription>
         </Alert>
       ) : previewId === undefined ? (
-        <ImportSourceForm />
+        <ImportSourceForm draft={draft} onDraft={setDraft} />
       ) : (
         <ImportPreviewView key={previewId} importId={previewId} />
       )}
@@ -90,20 +92,36 @@ export function ImportPage({ previewId }: { previewId: string | undefined }) {
 
 type SourceKind = "file" | "paste" | "url";
 
-function ImportSourceForm() {
+/** What the user entered; it lives above the preview, so Back finds it again. */
+interface ImportDraft {
+  kind: SourceKind;
+  content: string;
+  url: string;
+  file: File | undefined;
+}
+
+const EMPTY_DRAFT: ImportDraft = { kind: "file", content: "", url: "", file: undefined };
+
+function ImportSourceForm({
+  draft,
+  onDraft,
+}: {
+  draft: ImportDraft;
+  onDraft: (draft: ImportDraft) => void;
+}) {
+  const { kind, content, url, file } = draft;
   const { t, i18n } = useLingui();
   const max = formatBytes(IMPORT_MAX_BYTES, i18n.locale);
   const id = useId();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const errorText = useImportErrorText();
-  const [kind, setKind] = useState<SourceKind>("file");
-  const [content, setContent] = useState("");
-  const [url, setUrl] = useState("");
-  const [file, setFile] = useState<File | undefined>(undefined);
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  useUnsavedChangesGuard((content !== "" || url !== "" || file !== undefined) && !pending);
+  // A new file input shows no name: after Back the hint names the file it keeps.
+  const [kept] = useState(file);
   const inputRef = useRef<HTMLElement | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const [focusAlert, setFocusAlert] = useState(0);
@@ -160,7 +178,11 @@ function ImportSourceForm() {
     try {
       const preview = await unwrap(api.POST("/api/application/egg-imports", { body: source.body }));
       queryClient.setQueryData(eggKeys.preview(preview.id), preview);
-      await navigate({ to: "/admin/eggs/import", search: { preview: preview.id } });
+      await navigate({
+        to: "/admin/eggs/import",
+        search: { preview: preview.id },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       setFormError(errorText(error));
       // Move focus to the explanation (after it is committed) so a keyboard user hears it.
@@ -205,7 +227,7 @@ function ImportSourceForm() {
                     value={option.value}
                     checked={kind === option.value}
                     onChange={() => {
-                      setKind(option.value);
+                      onDraft({ ...draft, kind: option.value });
                       setFieldError(undefined);
                     }}
                     className={checkboxClass}
@@ -231,13 +253,19 @@ function ImportSourceForm() {
                 id={`${id}-file`}
                 type="file"
                 accept=".json,.yaml,.yml,application/json,application/yaml"
-                onChange={(event) => setFile(event.currentTarget.files?.[0])}
+                onChange={(event) => onDraft({ ...draft, file: event.currentTarget.files?.[0] })}
                 className={fileInputClass}
                 aria-invalid={fieldError !== undefined}
                 aria-describedby={describedBy}
               />
               <p id={hintId} className="text-sm text-muted-foreground">
-                <Trans>A .json, .yaml or .yml file of at most {max}.</Trans>
+                {file !== undefined && file === kept ? (
+                  <Trans>
+                    Still chosen: <span className="break-all">{file.name}</span>
+                  </Trans>
+                ) : (
+                  <Trans>A .json, .yaml or .yml file of at most {max}.</Trans>
+                )}
               </p>
             </div>
           )}
@@ -252,7 +280,7 @@ function ImportSourceForm() {
                 }}
                 id={`${id}-paste`}
                 value={content}
-                onChange={(event) => setContent(event.currentTarget.value)}
+                onChange={(event) => onDraft({ ...draft, content: event.currentTarget.value })}
                 rows={14}
                 spellCheck={false}
                 className={cn(textareaClass, "font-mono")}
@@ -279,7 +307,7 @@ function ImportSourceForm() {
                 autoComplete="off"
                 spellCheck={false}
                 value={url}
-                onChange={(event) => setUrl(event.currentTarget.value)}
+                onChange={(event) => onDraft({ ...draft, url: event.currentTarget.value })}
                 placeholder="https://raw.githubusercontent.com/…/egg-paper.json"
                 className="h-10"
                 aria-invalid={fieldError !== undefined}
@@ -297,7 +325,7 @@ function ImportSourceForm() {
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" aria-busy={pending} disabled={pending}>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Reading the egg…</Trans> : <Trans>Show preview</Trans>}
             </Button>
             <Link to="/admin/eggs" className={buttonVariants({ variant: "outline" })}>

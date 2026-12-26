@@ -19,7 +19,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -34,6 +33,7 @@ import {
   LoadingFrame,
   Mono,
   rowLinkClass,
+  stackedLines,
   TableSkeleton,
   ToneState,
 } from "@/features/admin/admin-ui";
@@ -61,7 +61,7 @@ export interface WebhookAccess {
   canManage: boolean;
 }
 
-const stack = stackedTable;
+const stack = stackedLines;
 
 const deliveryTone: Record<WebhookDelivery["state"], Tone> = {
   pending: "busy",
@@ -294,7 +294,7 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
   const count = webhook.events.length;
   return (
     <TableRow ref={ref} data-webhook={webhook.id} className={stack.row}>
-      <TableHeadCell className={cn(stack.cell, stack.wide, "ps-4 @max-3xl/rows:ps-0")}>
+      <TableHeadCell className={cn(stack.cell, stack.name, "ps-4 @max-3xl/rows:ps-0")}>
         <span className="block min-w-0 max-w-[28rem]">
           <WebhookLink scope={scope} webhookId={webhook.id}>
             {webhook.name}
@@ -314,22 +314,22 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
           )}
         </span>
       </TableHeadCell>
-      <TableCell data-label={t`Endpoint`} className={cn(stack.cell, "max-w-56 @3xl/rows:min-w-48")}>
+      <TableCell className={cn(stack.cell, "max-w-56 @3xl/rows:min-w-48")}>
         {/* A host breaks at its dots and dashes before it breaks inside a word. */}
         <Mono className="break-normal wrap-anywhere text-foreground">
           {endpointHost(webhook.endpoint_display)}
         </Mono>
       </TableCell>
-      <TableCell data-label={t`Format`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
         <span className="block">{typeLabel(webhook.type)}</span>
         {webhook.payload_template !== null && (
           <span className="block text-xs text-muted-foreground">{t`Custom template`}</span>
         )}
       </TableCell>
-      <TableCell data-label={t`Events`} numeric className={stack.cell}>
+      <TableCell data-label={t`Events`} numeric className={cn(stack.cell, stack.named)}>
         {n(count)}
       </TableCell>
-      <TableCell data-label={t`State`} className={cn(stack.cell, "whitespace-nowrap")}>
+      <TableCell className={cn(stack.cell, "whitespace-nowrap")}>
         {webhook.active ? (
           <ToneState tone="good" data-badge="active">
             {t`Active`}
@@ -340,10 +340,7 @@ function WebhookRow({ scope, webhook }: { scope: WebhookScope; webhook: Webhook 
           </ToneState>
         )}
       </TableCell>
-      <TableCell
-        data-label={t`Last delivery`}
-        className={cn(stack.cell, stack.wide, "pe-4 @max-3xl/rows:pe-0")}
-      >
+      <TableCell className={cn(stack.cell, "pe-4 @max-3xl/rows:pe-0")}>
         <DeliveryHealthCell scope={scope} webhookId={webhook.id} enabled={near} />
       </TableCell>
     </TableRow>

@@ -12,14 +12,12 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDownIcon, RotateCwIcon, SendIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-
 import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { FilterChip, FilterChipGroup } from "@/components/ui/filter-chips";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -30,8 +28,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { activityLabel } from "@/features/activity/activity-model";
+import { stackedLines } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
-import { rowToggle } from "@/features/servers/row-toggle";
 import { listDeliveries, redeliverWebhook } from "@/features/webhooks/webhook-api";
 import {
   deliveryHealth,
@@ -82,9 +80,17 @@ function matchesFilter(delivery: WebhookDelivery, filter: DeliveryFilter): boole
 }
 
 const stack = {
-  ...stackedTable,
-  // The time of an attempt keeps one line beside the state where there is room.
-  row: cn(stackedTable.row, "@min-[19.5rem]/rows:@max-3xl/rows:grid-cols-[minmax(0,1fr)_auto]"),
+  ...stackedLines,
+  name: cn(
+    stackedLines.name,
+    "@max-3xl/rows:min-h-7 @max-3xl/rows:pr-24 pointer-coarse:@max-3xl/rows:min-h-8 pointer-coarse:@max-3xl/rows:pr-26",
+  ),
+  // The two buttons stand in the corner of a stacked row; what "Redeliver"
+  // answers follows in the row's own flow, so it never covers a value.
+  actions: "w-0 py-1.5 @max-3xl/rows:w-full",
+  actionsRow: cn(stackedLines.actionsRow, "@max-3xl/rows:contents"),
+  corner:
+    "@max-3xl/rows:absolute @max-3xl/rows:top-1 @max-3xl/rows:size-10 @max-3xl/rows:px-0 pointer-coarse:@max-3xl/rows:size-11",
 };
 const COLUMNS = 6;
 
@@ -360,22 +366,16 @@ function DeliveryRow({
           scope="row"
           className={cn(
             stack.cell,
-            stack.wide,
+            stack.name,
             "min-w-40 text-sm font-medium whitespace-normal text-foreground @5xl/rows:min-w-52",
           )}
         >
           <span className="break-words">{event}</span>
         </TableHead>
-        <TableCell
-          data-label={t`State`}
-          className={cn(stack.cell, "whitespace-nowrap @max-3xl/rows:whitespace-nowrap")}
-        >
+        <TableCell className={cn(stack.cell, "whitespace-nowrap @max-3xl/rows:whitespace-nowrap")}>
           <DeliveryStatePill state={delivery.state} />
         </TableCell>
-        <TableCell
-          data-label={t`Last attempt`}
-          className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}
-        >
+        <TableCell className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}>
           {delivery.last_attempt_at !== null ? (
             <time dateTime={delivery.last_attempt_at}>
               {formatDateTime(delivery.last_attempt_at, i18n.locale)}
@@ -385,22 +385,24 @@ function DeliveryRow({
           )}
         </TableCell>
         <TableCell
-          data-label={t`Response`}
           className={cn(
             stack.cell,
             "max-w-64",
+            delivery.attempts === 0 && stack.away,
             // "No response (…)" is a sentence, a status code is not.
-            delivery.attempts > 0 && delivery.status_code === null
-              ? cn(stack.wide, "min-w-44")
-              : "min-w-24",
+            delivery.attempts > 0 && delivery.status_code === null ? "min-w-44" : "min-w-24",
           )}
         >
           {response}
         </TableCell>
-        <TableCell data-label={t`Attempts`} numeric className={stack.cell}>
+        <TableCell
+          data-label={t`Attempts`}
+          numeric
+          className={cn(stack.cell, stack.named, delivery.attempts === 0 && stack.away)}
+        >
           {n(delivery.attempts)}
         </TableCell>
-        <TableCell className={cn(stack.cell, stack.wide, stack.actions)}>
+        <TableCell className={cn(stack.cell, stack.actions)}>
           <span className={cn(stack.actionsRow, "items-start")}>
             {redeliver}
             <button
@@ -409,7 +411,12 @@ function DeliveryRow({
               aria-controls={`${id}-details`}
               aria-label={t`Details of ${event}`}
               onClick={() => setOpen((value) => !value)}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), rowToggle.button)}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "icon" }),
+                "size-10",
+                stack.corner,
+                "@max-3xl/rows:right-2",
+              )}
             >
               <ChevronDownIcon
                 aria-hidden="true"
@@ -418,9 +425,6 @@ function DeliveryRow({
                   open && "rotate-180",
                 )}
               />
-              <span aria-hidden="true" className={rowToggle.label}>
-                {t`Details`}
-              </span>
             </button>
           </span>
         </TableCell>
@@ -526,15 +530,11 @@ function RedeliverDelivery({
 
   const text = pending ? t`Queuing…` : t`Redeliver`;
   return (
-    <span
-      className={cn(
-        "flex shrink-0 flex-col items-end gap-1 @max-3xl/rows:-ml-2.5 @max-3xl/rows:items-start",
-        rowToggle.mainAction,
-      )}
-    >
+    <span className="flex shrink-0 flex-col items-end gap-1 @max-3xl/rows:contents">
       <Button
         type="button"
         variant="ghost"
+        className={cn(stack.corner, "@max-3xl/rows:right-12 pointer-coarse:@max-3xl/rows:right-13")}
         aria-busy={pending}
         aria-disabled={pending}
         title={text}
@@ -542,7 +542,7 @@ function RedeliverDelivery({
       >
         <RotateCwIcon aria-hidden="true" />
         {/* In a narrow table the icon stands for the word; the name and the title keep it. */}
-        <span className="@3xl/rows:@max-5xl/rows:sr-only">{text}</span>
+        <span className="@max-5xl/rows:sr-only">{text}</span>
       </Button>
       <span role="status" className="max-w-48 text-xs break-words empty:sr-only">
         {status}

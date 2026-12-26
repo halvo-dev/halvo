@@ -53,11 +53,12 @@ import {
 } from "@/features/admin-users/user-queries";
 import { NewPasswordFields, useValidateNewPassword } from "@/features/auth/new-password-fields";
 import { checkboxClass } from "@/features/eggs/form-fields";
-import { ApiError, api, unwrap } from "@/lib/api";
+import { ApiError, api, isApiError, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useAdminPermission, useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 
 export function UserBadges({
   user,
@@ -414,6 +415,7 @@ function NewUserForm() {
   const [errors, setErrors] = useState<Partial<Record<CreateField, string>>>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const usernameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -473,7 +475,11 @@ function NewUserForm() {
       );
       queryClient.setQueryData(userKeys.detail(created.id), created);
       await queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
-      await navigate({ to: "/admin/users/$userId", params: { userId: created.id } });
+      await navigate({
+        to: "/admin/users/$userId",
+        params: { userId: created.id },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       const mapped: Partial<Record<CreateField, string>> = {};
       if (error instanceof ApiError) {
@@ -497,12 +503,15 @@ function NewUserForm() {
         }
       }
       if (Object.keys(mapped).length > 0) show(mapped);
+      // The field says which entry is taken; reloading would only lose the form.
       setFormError(
-        failureText(
-          i18n,
-          error,
-          t`The user could not be created. Check your connection and try again.`,
-        ),
+        isApiError(error, "conflict")
+          ? t`The user was not created.`
+          : failureText(
+              i18n,
+              error,
+              t`The user could not be created. Check your connection and try again.`,
+            ),
       );
     } finally {
       setPending(false);
@@ -524,6 +533,7 @@ function NewUserForm() {
       <PageHeader title={t`New user`} />
       <form
         noValidate
+        {...guard}
         onSubmit={(event) => void submit(event)}
         className="flex max-w-3xl min-w-0 flex-col gap-5"
       >

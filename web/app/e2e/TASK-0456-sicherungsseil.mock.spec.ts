@@ -108,7 +108,7 @@ test("keyboard: rope, what changes, restore, steps and the way back", async ({ p
   // Without the rope the action turns into the destructive plain restore, and back.
   await page.keyboard.press("Space");
   await expect(
-    dialog.getByRole("button", { name: "Ohne Sicherung alle Dateien ersetzen" }),
+    dialog.getByRole("button", { name: "Ohne Backup alle Dateien ersetzen" }),
   ).toBeVisible();
   await page.keyboard.press("Space");
   await expect(rope).toBeChecked();
@@ -200,7 +200,7 @@ test("every backup used: the rope shows the way to free a slot", async ({ page }
   await expect(rope).toBeDisabled();
   await expect(rope).not.toBeChecked();
   await expect(rope).toHaveAccessibleDescription(/Alle 6 Backups sind belegt\./);
-  await expect(dialog.getByRole("button", { name: "Ohne Sicherung zusammenführen" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ohne Backup zusammenführen" })).toBeVisible();
   // The comparison of a very large tree is bounded.
   await showChanges(page);
   await expect(dialog.getByText(/Der Vergleich wurde vorzeitig beendet/)).toBeVisible({

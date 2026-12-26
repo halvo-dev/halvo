@@ -21,7 +21,7 @@ export function AccountSecurityPage() {
   return (
     <>
       <PageHeader title={t`Account security`} meta={user?.username} tabs={<AccountNav />} />
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-5">
         {oauthError !== undefined && (
           <FailureAlert title={t`The external account could not be used`}>
             <p>
@@ -32,21 +32,22 @@ export function AccountSecurityPage() {
             </p>
           </FailureAlert>
         )}
+        {/* The two short lists stand under the two long ones, so neither column ends in empty space. */}
         <AccountColumns
           first={
             <>
               <SettingsAnchor id="security-factors">
                 <FactorsSection />
               </SettingsAnchor>
-              <SettingsAnchor id="security-passkeys">
-                <PasskeysSection />
+              <SettingsAnchor id="security-sessions">
+                <SessionsSection />
               </SettingsAnchor>
             </>
           }
           second={
             <>
-              <SettingsAnchor id="security-sessions">
-                <SessionsSection />
+              <SettingsAnchor id="security-passkeys">
+                <PasskeysSection />
               </SettingsAnchor>
               <SettingsAnchor id="security-identities">
                 <IdentitiesSection />

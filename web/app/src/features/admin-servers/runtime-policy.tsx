@@ -82,6 +82,7 @@ function CrashPolicyForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setError(undefined);
     if (!dirty) {
@@ -163,7 +164,7 @@ function CrashPolicyForm({
           type="submit"
           variant={dirty ? "default" : "outline"}
           aria-busy={pending}
-          disabled={pending}
+          aria-disabled={pending}
         >
           {pending ? <Trans>Saving…</Trans> : <Trans>Save crash policy</Trans>}
         </Button>
@@ -219,6 +220,7 @@ function IoWeightForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     setStatus("");
     setError(undefined);
     const parsed = Number(value.trim());
@@ -290,7 +292,7 @@ function IoWeightForm({
               aria-invalid={fieldError !== undefined}
               aria-describedby={fieldError !== undefined ? `${id}-io-error` : `${id}-io-hint`}
             />
-            <Button type="submit" variant="outline" aria-busy={pending} disabled={pending}>
+            <Button type="submit" variant="outline" aria-busy={pending} aria-disabled={pending}>
               {pending ? <Trans>Saving…</Trans> : <Trans>Save IO weight</Trans>}
             </Button>
           </div>

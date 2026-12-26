@@ -44,9 +44,9 @@ function captureUpdates() {
   return bodies;
 }
 
-async function openEditor() {
+async function openEditor(overrides: Parameters<typeof makeEggRecord>[0] = {}) {
   signIn();
-  const record = makeEggRecord();
+  const record = makeEggRecord(overrides);
   serveEggs([record]);
   const app = renderApp(PATH);
   await screen.findByRole("heading", { level: 1, name: "Paper" });
@@ -344,7 +344,8 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
         inUse ? problem("egg_in_use") : new Response(null, { status: 204 }),
       ),
     );
-    const { user, router } = await openEditor();
+    // No server when the page loaded: the refusal is one that came in between.
+    const { user, router } = await openEditor({ server_count: 0 });
     const trigger = screen.getByRole("button", { name: "Delete egg" });
     await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog", { name: "Delete Paper?" });
@@ -366,6 +367,14 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
     await user.click(within(again).getByRole("button", { name: "Delete egg" }));
     await screen.findByRole("heading", { level: 1, name: "Eggs" });
     expect(router.state.location.pathname).toBe("/admin/eggs");
+  });
+
+  it("does not offer to delete an egg that servers use, and says why", async () => {
+    const { user } = await openEditor({ server_count: 2 });
+    await user.click(screen.getByRole("button", { name: "Delete egg" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Delete Paper?" });
+    expect(dialog).toHaveAccessibleDescription(/2 servers still use this egg/);
+    expect(within(dialog).getByRole("button", { name: "Delete egg" })).toBeDisabled();
   });
 
   // AC: SPEC-0002 AC-35
@@ -452,6 +461,36 @@ describe("/admin/eggs/new", () => {
       started: { substrings: ["ready"], regexes: [], strip_ansi: false },
       install: null,
     });
+  });
+});
+
+describe("names the panel would refuse", () => {
+  it("are asked for before anything is sent, by the label of the field", async () => {
+    signIn();
+    let calls = 0;
+    server.use(
+      onPost("/api/application/eggs", () => {
+        calls += 1;
+        return problem("internal");
+      }),
+    );
+    const { user } = renderApp("/admin/eggs/new");
+    const name = await screen.findByLabelText("Name");
+    await user.click(screen.getByRole("tab", { name: "Variables" }));
+    await user.click(screen.getByRole("button", { name: "Add variable" }));
+    await user.type(screen.getByLabelText("Environment name"), "1_BAD");
+    await user.click(screen.getByRole("button", { name: "Create egg" }));
+
+    const summary = (await screen.findByText("3 fields need attention")).closest("[role=alert]");
+    if (summary === null) throw new Error("summary alert");
+    expect(summary).toHaveTextContent("Name Enter a name.");
+    expect(summary).toHaveTextContent("Variable 1: display name Enter a display name.");
+    expect(screen.getByLabelText("Environment name")).toHaveAccessibleDescription(
+      /Enter a name of uppercase letters, digits and underscores/,
+    );
+    expect(calls).toBe(0);
+    await user.click(within(summary as HTMLElement).getByRole("link", { name: "Name" }));
+    await waitFor(() => expect(name).toHaveFocus());
   });
 });
 

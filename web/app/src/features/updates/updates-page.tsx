@@ -25,7 +25,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, Disclosure, NoAccess, ToneState } from "@/features/admin/admin-ui";
+import {
+  AdminQueryFrame,
+  Disclosure,
+  NoAccess,
+  ToneState,
+  touchAreaClass,
+} from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { ManualUpdateLink } from "@/features/updates/node-self-update";
@@ -59,6 +65,7 @@ import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export function UpdatesPage() {
   useHideUpdateBanner();
@@ -78,7 +85,7 @@ export function UpdatesPage() {
           <Trans>You do not have permission to see updates.</Trans>
         </NoAccess>
       ) : (
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <AdminQueryFrame
             query={overview}
             loadingLabel={t`Loading updates…`}
@@ -103,12 +110,12 @@ function UpdatesBody({ overview }: { overview: UpdateOverview }) {
       {/* TASK-0304 (density rule 3): from 1280 px the new version and
           the nodes fill the main column; the installed version and the latest
           updates are the rail beside them. */}
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
+        <div className="flex min-w-0 flex-col gap-5">
           <AvailableSection overview={overview} canManage={canManage} panelRun={panelRun} />
           <NodesSection overview={overview} canManage={canManage} />
         </div>
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-5">
           <InstalledSection overview={overview} canManage={canManage} />
           <HistorySection overview={overview} />
         </div>
@@ -303,7 +310,10 @@ function InstalledSection({
             {overview.channel === "beta" ? t`Beta` : t`Stable`}
             <Link
               to="/admin/settings"
-              className="inline-flex min-h-6 items-center rounded-sm text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+              className={cn(
+                touchAreaClass,
+                "inline-flex min-h-6 items-center rounded-sm text-primary hover:underline hover:underline-offset-4",
+              )}
             >
               <Trans>Change in the settings</Trans>
             </Link>
@@ -334,14 +344,14 @@ function InstalledSection({
           variant="outline"
           className="self-start"
           aria-busy={pending}
-          disabled={pending}
+          aria-disabled={pending}
           onClick={() => void check()}
         >
           <RefreshCwIcon aria-hidden="true" />
           {pending ? t`Checking…` : t`Check for updates now`}
         </Button>
       )}
-      <div role="status" aria-live="polite" className="text-sm">
+      <div role="status" aria-live="polite" className="text-sm empty:sr-only">
         {message !== undefined && (
           <p className={message.ok ? undefined : "text-destructive"}>{message.text}</p>
         )}
@@ -547,7 +557,7 @@ function AvailableSection({
             </div>
           )
         )}
-        <div role="status" aria-live="polite" className="text-sm">
+        <div role="status" aria-live="polite" className="text-sm empty:sr-only">
           {started !== undefined && <p>{started}</p>}
         </div>
       </div>
@@ -624,7 +634,10 @@ function NodeRow({
   }
 
   return (
-    <li className="flex min-w-0 items-start gap-3 py-3" data-node-update={node.node_id}>
+    <li
+      className="flex min-w-0 items-start gap-3 py-3 first:pt-0 last:pb-0"
+      data-node-update={node.node_id}
+    >
       {labelled ? (
         <input
           ref={boxRef}
@@ -810,7 +823,7 @@ function NodesSection({ overview, canManage }: { overview: UpdateOverview; canMa
           <span className="text-sm text-muted-foreground">{t`${countText} chosen`}</span>
         </div>
       )}
-      <div role="status" aria-live="polite" className="text-sm">
+      <div role="status" aria-live="polite" className="text-sm empty:sr-only">
         {message !== undefined && <p>{message}</p>}
       </div>
       <SudoConfirmDialog
@@ -860,12 +873,19 @@ function HistorySection({ overview }: { overview: UpdateOverview }) {
             const what = run.target === "panel" ? t`Panel` : t`Node ${node}`;
             const to = run.to_version;
             return (
-              <li key={run.id} className="flex min-w-0 flex-col gap-1 py-3" data-history={run.id}>
+              <li
+                key={run.id}
+                className="flex min-w-0 flex-col gap-1 py-3 first:pt-0 last:pb-0"
+                data-history={run.id}
+              >
                 <p className="flex min-w-0 flex-wrap items-center gap-2">
                   <Link
                     to="/admin/updates/runs/$runId"
                     params={{ runId: run.id }}
-                    className="inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm text-primary break-words hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+                    className={cn(
+                      touchAreaClass,
+                      "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm text-primary break-words hover:underline hover:underline-offset-4",
+                    )}
                   >
                     {t`${what} to ${to}`}
                   </Link>

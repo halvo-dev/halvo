@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import {
-  stackedTable,
   Table,
   TableBody,
   TableCaption,
@@ -35,6 +34,7 @@ import {
   ListSkeleton,
   NoAccess,
   rowLinkClass,
+  stackedLines,
   useNumber,
 } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
@@ -72,7 +72,7 @@ import {
   transferListQueryOptions,
 } from "@/features/transfers/transfer-queries";
 import { parseTransferFilter, TRANSFER_FILTERS } from "@/features/transfers/transfer-search";
-import { TransferStateBadge, useNodeName } from "@/features/transfers/transfer-ui";
+import { NodeNamesHint, TransferStateBadge, useNodeName } from "@/features/transfers/transfer-ui";
 import { api, unwrap } from "@/lib/api";
 import { idempotencyKey, pointerErrors } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -80,9 +80,10 @@ import { isImeComposing } from "@/lib/keyboard";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
+import { useEditedFormGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
-const stack = stackedTable;
+const stack = stackedLines;
 
 const FILTERS = TRANSFER_FILTERS;
 
@@ -106,7 +107,7 @@ function ServerLink({ serverId, name }: { serverId: string; name: string }) {
     <Link
       to="/admin/servers/$serverId"
       params={{ serverId }}
-      className={cn(rowLinkClass, "inline-block min-w-0 py-0.5 pointer-coarse:py-2.5")}
+      className={cn(rowLinkClass, "inline-block py-0.5")}
     >
       {name}
     </Link>
@@ -175,6 +176,7 @@ export function TransfersPage({
             </FilterSelect>
           </FilterBar>
           <div className="flex min-w-0 flex-col gap-3">
+            <NodeNamesHint />
             <AdminQueryFrame
               query={{ ...transfers, data: list }}
               skeleton={<ListSkeleton />}
@@ -190,6 +192,8 @@ export function TransfersPage({
                     title={
                       filter === "active" ? (
                         <Trans>No server is moving right now.</Trans>
+                      ) : filter === "all" ? (
+                        <Trans>No transfers yet</Trans>
                       ) : (
                         <Trans>No transfer matches this filter.</Trans>
                       )
@@ -231,7 +235,7 @@ export function TransfersPage({
                                   scope="row"
                                   className={cn(
                                     stack.cell,
-                                    stack.wide,
+                                    stack.name,
                                     "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
                                   )}
                                 >
@@ -240,7 +244,7 @@ export function TransfersPage({
                                     name={serverName(transfer.server_id)}
                                   />
                                 </TableHead>
-                                <TableCell data-label={t`State`} className={stack.cell}>
+                                <TableCell className={stack.cell}>
                                   <TransferStateBadge state={transfer.state} />
                                   {/* P-12 (TASK-0298): a streaming transfer shows its bar. */}
                                   {percent !== undefined && transfer.state === "streaming" && (
@@ -252,15 +256,14 @@ export function TransfersPage({
                                     </div>
                                   )}
                                 </TableCell>
-                                <TableCell
-                                  data-label={t`Nodes`}
-                                  className={cn(stack.cell, "break-words")}
-                                >
+                                <TableCell className={cn(stack.cell, "break-words")}>
                                   {t`From ${source} to ${target}`}
                                 </TableCell>
                                 <TableCell
-                                  data-label={t`Started`}
-                                  className={cn(stack.cell, "whitespace-nowrap")}
+                                  className={cn(
+                                    stack.cell,
+                                    "whitespace-nowrap @max-3xl/rows:text-muted-foreground",
+                                  )}
                                 >
                                   <time dateTime={transfer.created_at}>
                                     {formatDateTime(transfer.created_at, i18n.locale)}
@@ -269,7 +272,6 @@ export function TransfersPage({
                                 <TableCell
                                   className={cn(
                                     stack.cell,
-                                    stack.wide,
                                     "whitespace-nowrap @max-3xl/rows:empty:hidden",
                                   )}
                                 >
@@ -277,7 +279,7 @@ export function TransfersPage({
                                     <Link
                                       to="/admin/transfers/batches/$batchId"
                                       params={{ batchId: transfer.batch_id }}
-                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline pointer-coarse:py-2.5"
+                                      className="inline-block rounded-sm py-0.5 text-sm font-medium text-primary underline-offset-4 hover:underline @max-3xl/rows:py-[3px] @max-3xl/rows:text-[13px] pointer-coarse:py-2.5 pointer-coarse:@max-3xl/rows:py-1"
                                     >
                                       <Trans>Open the batch</Trans>
                                     </Link>
@@ -335,6 +337,7 @@ export function NewTransferBatchPage() {
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  const guard = useEditedFormGuard(pending);
   const lastKey = useRef<{ key: string; body: string } | undefined>(undefined);
   const listed = (servers.data?.pages.flatMap((page) => page.data) ?? []).filter(
     (server) => server.deletion_state === null,
@@ -404,7 +407,11 @@ export function NewTransferBatchPage() {
       );
       queryClient.setQueryData(transferKeys.batch(batch.id), batch);
       await queryClient.invalidateQueries({ queryKey: transferKeys.all });
-      await navigate({ to: "/admin/transfers/batches/$batchId", params: { batchId: batch.id } });
+      await navigate({
+        to: "/admin/transfers/batches/$batchId",
+        params: { batchId: batch.id },
+        ignoreBlocker: true,
+      });
     } catch (error) {
       const fieldErrors = pointerErrors(error, pointerText);
       // Entry errors (`/server_ids/3`) are shown together on the server group.
@@ -442,6 +449,7 @@ export function NewTransferBatchPage() {
           <form
             // TASK-0304 (density rule 3): servers and target side by side from 1280 px.
             className="card-row grid min-w-0 gap-5 xl:grid-cols-2"
+            {...guard}
             onSubmit={(event) => void submit(event)}
             noValidate
           >
@@ -495,7 +503,11 @@ export function NewTransferBatchPage() {
                   {(rows) =>
                     rows.length === 0 ? (
                       <p className="text-sm text-muted-foreground">
-                        <Trans>No server matches.</Trans>
+                        {query === "" ? (
+                          <Trans>There is no server to move.</Trans>
+                        ) : (
+                          <Trans>No server matches.</Trans>
+                        )}
                       </p>
                     ) : (
                       <ul className="flex max-h-80 min-w-0 flex-col gap-2 overflow-y-auto">
@@ -597,7 +609,7 @@ export function NewTransferBatchPage() {
               </p>
             )}
             <div className="flex flex-wrap gap-2 xl:col-span-2">
-              <Button size="wrap" type="submit" aria-busy={pending} disabled={pending}>
+              <Button size="wrap" type="submit" aria-busy={pending} aria-disabled={pending}>
                 {pending ? <Trans>Starting…</Trans> : <Trans>Start the transfers</Trans>}
               </Button>
               <Link to="/admin/transfers" className={buttonVariants({ variant: "outline" })}>
@@ -678,6 +690,7 @@ export function TransferBatchPage({ batchId }: { batchId: string }) {
         {status}
       </p>
       <div className="flex min-w-0 flex-col gap-4">
+        <NodeNamesHint />
         <AdminQueryFrame
           query={batch}
           loadingLabel={t`Loading the batch…`}
