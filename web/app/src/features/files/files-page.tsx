@@ -17,6 +17,8 @@ import { PowerFailure } from "@/features/servers/power-failure";
 import { ServerHeader } from "@/features/servers/server-frame";
 import { isRestoring, serverQueryOptions } from "@/features/servers/server-queries";
 import { ServerTabs } from "@/features/servers/server-tabs";
+import { canPerform } from "@/lib/permissions";
+import { useCurrentUser } from "@/lib/session";
 
 /** Why the file manager cannot open at all (the read token was refused, § 2.2). */
 export function FilesUnavailable({ error, onRetry }: { error: unknown; onRetry: () => void }) {
@@ -92,8 +94,9 @@ export function ConnectionLostAlert({
           <Button
             variant="outline"
             aria-busy={pending}
-            disabled={pending}
+            aria-disabled={pending}
             onClick={() => {
+              if (pending) return;
               setPending(true);
               void onReconnect().finally(() => setPending(false));
             }}
@@ -110,6 +113,7 @@ export function ConnectionLostAlert({
 /** `/servers/$serverId/files?path=<dir>` (§ 7.1). */
 export function FilesPage({ serverId, path }: { serverId: string; path: string }) {
   const { t } = useLingui();
+  const user = useCurrentUser();
   const server = useQuery(serverQueryOptions(serverId));
   const { state, retry, reconnect } = useFilesApi(serverId);
 
@@ -137,6 +141,7 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
           path={path}
           restoring={server.data !== undefined && isRestoring(server.data)}
           remainder={hasParityRemainder(server.data)}
+          sftp={server.data !== undefined && canPerform(user, "server.files.sftp", server.data)}
         />
       </>
     );

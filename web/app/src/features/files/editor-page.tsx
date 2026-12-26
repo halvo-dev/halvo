@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { ArrowLeftIcon, CircleAlertIcon, DownloadIcon, SaveIcon } from "lucide-react";
+import { CircleAlertIcon, DownloadIcon, SaveIcon } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { NodeTrustHint } from "@/components/node-trust-hint";
@@ -13,8 +13,9 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackLink } from "@/features/admin/admin-ui";
 import { RestoreBanner } from "@/features/backups/backup-ui";
 import {
   CodeEditor,
@@ -141,17 +142,14 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
       {/* One toolbar row: the way back, then what the open file brings (state,
           options, actions). The link stays mounted while the file loads. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3 max-sm:gap-y-1.5">
-        <Link
+        <BackLink
           to="/servers/$serverId/files"
           params={{ serverId }}
           search={{ path: parentPath(path) }}
-          className={buttonVariants({ variant: "ghost", className: "-ml-2" })}
+          className="mb-0 self-center max-[22.4375rem]:[&>span]:sr-only"
         >
-          <ArrowLeftIcon aria-hidden="true" />
-          <span className="max-[22.4375rem]:sr-only">
-            <Trans>Back to the folder</Trans>
-          </span>
-        </Link>
+          <Trans>Back to the folder</Trans>
+        </BackLink>
         {body}
       </div>
     </>
@@ -411,7 +409,9 @@ function FileEditor({
               variant={dirty || saving ? "default" : "outline"}
               onClick={() => void save()}
               aria-busy={saving}
-              disabled={saving || !connected || restoring}
+              // A running save keeps the focus; save() itself sends only one at a time.
+              aria-disabled={saving}
+              disabled={!connected || restoring}
               aria-describedby={restoring ? `${id}-restoring` : undefined}
             >
               <SaveIcon aria-hidden="true" />
@@ -500,7 +500,8 @@ function FileEditor({
       {conflict && (
         <ConflictDialog
           name={name}
-          saving={saving || !connected}
+          saving={saving}
+          connected={connected}
           onReload={() => {
             setConflict(false);
             markDirty(false);
@@ -519,6 +520,7 @@ function FileEditor({
 function ConflictDialog({
   name,
   saving,
+  connected,
   onReload,
   onOverwrite,
   onDownload,
@@ -526,6 +528,7 @@ function ConflictDialog({
 }: {
   name: string;
   saving: boolean;
+  connected: boolean;
   onReload: () => void;
   onOverwrite: () => void;
   onDownload: () => void;
@@ -557,10 +560,11 @@ function ConflictDialog({
           <Button
             variant="destructive-solid"
             aria-busy={saving}
-            disabled={saving}
+            aria-disabled={saving}
+            disabled={!connected}
             onClick={onOverwrite}
           >
-            <Trans>Overwrite</Trans>
+            <Trans>Overwrite the file</Trans>
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

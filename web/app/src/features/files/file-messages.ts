@@ -25,8 +25,12 @@ export function fileProblemMessage(i18n: I18n, code: string): string {
   return descriptor === undefined ? problemMessage(i18n, plain) : i18n._(descriptor);
 }
 
+/** What the node answered for one entry of a batch, already in words. */
+export class FileItemError extends Error {}
+
 /** Text for any failure of a files call (daemon, panel or network). */
 export function fileErrorMessage(i18n: I18n, error: unknown): string {
+  if (error instanceof FileItemError) return error.message;
   if (isDaemonError(error) || error instanceof ApiError) {
     if (error.code !== undefined) return fileProblemMessage(i18n, error.code);
     return i18n._(msg`The request failed with status ${error.status}.`);

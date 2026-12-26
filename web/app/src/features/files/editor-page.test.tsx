@@ -203,7 +203,7 @@ describe("editor page (AC-42 W, § 7.6)", () => {
     // The buffer is untouched while the dialog is open.
     expect(editor).toHaveValue("a=1\nb=2");
 
-    await user.click(within(dialog).getByRole("button", { name: "Overwrite" }));
+    await user.click(within(dialog).getByRole("button", { name: "Overwrite the file" }));
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
     expect(puts).toEqual(['"v1"', null]);
     click.mockRestore();
