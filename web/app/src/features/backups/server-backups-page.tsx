@@ -601,13 +601,16 @@ function BackupRow({
             "min-w-44 py-2 text-sm font-normal whitespace-normal text-foreground",
           )}
         >
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold break-words" data-backup-name="">
-              {name}
+          <span className="flex min-w-0 items-start gap-x-2">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold break-words" data-backup-name="">
+                {name}
+              </span>
+              <BackupBadges backup={backup} withState={false} />
             </span>
-            <BackupBadges backup={backup} withState={false} />
+            {/* Outside the wrapping group, so it never stands alone on a line. */}
             {(warning || failed) && (
-              <span className="inline-flex items-center" data-row-flag="">
+              <span className="mt-0.5 inline-flex shrink-0 items-center" data-row-flag="">
                 {failed ? (
                   <CircleAlertIcon aria-hidden="true" className="size-4 text-destructive" />
                 ) : (

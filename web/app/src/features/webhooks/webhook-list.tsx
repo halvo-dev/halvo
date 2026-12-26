@@ -418,15 +418,17 @@ function DeliveryHealthCell({
   const sample = deliveries.slice(0, HEALTH_SAMPLE);
   return (
     <span className="flex min-w-0 flex-col gap-1" data-health={health.last.state}>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm @3xl/rows:@max-5xl/rows:flex-col @3xl/rows:@max-5xl/rows:items-start">
         <ToneState tone={deliveryTone[health.last.state] ?? "neutral"}>
           {labels[health.last.state] ?? health.last.state}
         </ToneState>
-        <Dot />
+        <span aria-hidden="true" className="@3xl/rows:@max-5xl/rows:hidden">
+          <Dot />
+        </span>
         <time
           dateTime={when}
           title={formatDateTime(when, i18n.locale)}
-          className="text-muted-foreground"
+          className="text-muted-foreground @3xl/rows:whitespace-nowrap"
         >
           {age}
         </time>
@@ -434,7 +436,7 @@ function DeliveryHealthCell({
       {health.finished > 0 && (
         <span className="flex items-center gap-2 text-xs text-muted-foreground">
           <HealthStrip deliveries={sample} />
-          <span className="tabular-nums" data-health-rate="">
+          <span className="whitespace-nowrap tabular-nums" data-health-rate="">
             {t`${n(health.succeeded)} of ${n(health.finished)} successful`}
           </span>
         </span>

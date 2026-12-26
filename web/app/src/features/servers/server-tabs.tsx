@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 // An underline tab bar (Linear/Vercel pattern): the active tab is marked by a
 // 2 px accent bar on the bar's own border and by weight, not by a filled pill.
 const tabClass =
-  "relative inline-flex min-h-10 min-w-6 shrink-0 snap-start items-center whitespace-nowrap rounded-t-md px-1 py-2 text-sm pointer-coarse:min-h-11 font-medium text-muted-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors hover:text-foreground hover:after:bg-border-strong focus-visible:outline-offset-[-2px] data-[status=active]:text-primary data-[status=active]:after:bg-primary";
+  "relative inline-flex min-h-10 min-w-6 shrink-0 snap-start items-center whitespace-nowrap rounded-t-md px-1 py-2 text-sm pointer-coarse:min-h-11 font-medium text-muted-foreground transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors hover:text-foreground hover:after:bg-border-strong focus-visible:outline-offset-[-2px] data-[status=active]:text-primary data-[status=active]:after:bg-primary forced-colors:data-[status=active]:after:bg-[Highlight]";
 
 type TabKey =
   | "overview"

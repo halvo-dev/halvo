@@ -120,7 +120,7 @@ function ServerNetwork({ server }: { server: Server }) {
           {[0, 1].map((row) => (
             <div
               key={row}
-              className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
+              className="grid grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto]"
             >
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-4 w-full max-w-80" />
@@ -287,7 +287,7 @@ function PortRow({
 
   return (
     <li
-      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
+      className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 px-4 py-3.5 sm:px-[1.4375rem] md:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_auto] md:items-start"
       data-allocation={allocation.id}
       data-primary={allocation.primary ? "true" : undefined}
     >
@@ -332,13 +332,13 @@ function PortRow({
       />
       {/* TASK-0312 (rule 11, as the database rows): one primary action and
           the row menu; the primary port can be neither re-made nor removed. */}
-      <div className="flex min-w-0 flex-col items-stretch gap-2 md:items-end">
+      <div className="flex min-w-0 flex-col items-stretch gap-2 md:max-lg:col-span-full lg:items-end">
         {(canUpdate || canDelete) && !allocation.primary && (
           <div className="flex items-center justify-end gap-1">
             {canUpdate && (
               <Button
                 variant="outline"
-                className="mr-auto md:mr-0"
+                className="mr-auto lg:mr-0"
                 disabled={pending}
                 aria-busy={pending}
                 onClick={() => void makePrimary()}

@@ -285,7 +285,7 @@ function AboutSftp({ sftp }: { sftp: UseQueryResult<SftpDetails> }) {
           <SftpConnectionFacts
             details={details}
             facts={["address", "host", "port", "username"]}
-            className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-[repeat(3,auto)_minmax(0,1fr)]"
+            className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 min-[85rem]:grid-cols-[repeat(3,auto)_minmax(0,1fr)]"
           />
           {details.host_key_fingerprint !== null && (
             <dl>

@@ -281,7 +281,7 @@ export function ServerMountsSection({ server }: { server: Server }) {
         }
       />
       {/* The rows load inside the same panel they will stand in. */}
-      <div className={query.isPending ? "rounded-xl border bg-card px-4 py-3.5" : undefined}>
+      <div className="has-[>[aria-busy=true]]:rounded-xl has-[>[aria-busy=true]]:border has-[>[aria-busy=true]]:bg-card has-[>[aria-busy=true]]:px-4 has-[>[aria-busy=true]]:py-3.5">
         <QueryFrame
           query={query}
           loadingLabel={t`Loading the mounts…`}
