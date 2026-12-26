@@ -6939,6 +6939,9 @@ type AdminServerListItem struct {
 	// DeletionState Null for a normal server; forced tombstones are not listed.
 	DeletionState *DeletionState `json:"deletion_state"`
 
+	// EffectiveIconUpdatedAt TASK-0571 (F2-UI-01): as Server.effective_icon_updated_at.
+	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at,omitempty"`
+
 	// ExternalId Unique across servers; null clears it (D24).
 	ExternalId        *NullableExternalID             `json:"external_id"`
 	Id                ServerID                        `json:"id"`
@@ -8347,7 +8350,7 @@ type EggExportLossyEntry struct {
 	// MessageKey A catalog key the SPA renders in the user's language; never stored text.
 	MessageKey string `json:"message_key"`
 
-	// Pointer RFC 6901 JSON Pointer into the stored definition. The update URL is not part of it and is always /source/update_url (EggRecord). An entry never holds a value of the field.
+	// Pointer RFC 6901 JSON Pointer into the stored definition. The update URL is not part of it and is always /source/update_url (EggRecord). The icon is not part of it either and is always /icon (EggExportFile). An entry never holds a value of the field.
 	Pointer string `json:"pointer"`
 }
 
@@ -10714,6 +10717,9 @@ type Server struct {
 
 	// Description Optional until a later contract task; the panel always sends it (SPEC-0005).
 	Description *ServerDescription `json:"description,omitempty"`
+
+	// EffectiveIconUpdatedAt TASK-0571 (F2-UI-01): the time the icon that getServerIcon serves was last set: the server's own, else its egg's; null when neither exists (getServerIcon answers 404). A change of the value means a new picture.
+	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at,omitempty"`
 
 	// EffectivePermissions The caller's grant set on this server, including the implicit server.details.read and the suspension rule (D15, D43). The SPA derives server rights from it, never from owner_id.
 	EffectivePermissions *[]Permission     `json:"effective_permissions,omitempty"`
