@@ -1,8 +1,8 @@
 // TASK-0279: the category of an egg (and of the servers made from it), read
 // from the egg's own tags. Halvo ships no game logos (trademarks); a category
-// is drawn as a terrain glyph (category-glyph.tsx) and named in text. The
-// first tag that names a known category wins; an egg whose tags name none
-// falls into "other" under its first tag, an egg without tags under no tag.
+// is only named in text. The first tag that names a known category wins; an egg
+// whose tags name none falls into "other" under its first tag, an egg without
+// tags under no tag.
 
 export type CategoryKind = "minecraft" | "proxy" | "steam" | "voice" | "bot" | "database" | "other";
 

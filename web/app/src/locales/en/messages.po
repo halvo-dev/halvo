@@ -10063,11 +10063,6 @@ msgstr "Language and time zone"
 msgid "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 msgstr "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 
-#: src/components/charts/live-chart.tsx
-msgid "last {now} (no new samples), min {min}, max {most}"
-msgstr "last {now} (no new samples), min {min}, max {most}"
-
-#: src/components/charts/live-chart.tsx
 #: src/features/console/server-charts.tsx
 msgid "Last {span}"
 msgstr "Last {span}"
@@ -12484,10 +12479,6 @@ msgstr "No role yet"
 msgid "no sample"
 msgstr "no sample"
 
-#: src/components/charts/live-chart.tsx
-msgid "no sample yet"
-msgstr "no sample yet"
-
 #: src/features/resources/server-resources.tsx
 msgid "No sample yet. Values appear about 30 seconds after the start."
 msgstr "No sample yet. Values appear about 30 seconds after the start."
@@ -13125,10 +13116,6 @@ msgstr "now"
 #: src/features/backups/safety-rope.tsx
 msgid "Now"
 msgstr "Now"
-
-#: src/components/charts/live-chart.tsx
-msgid "now {now}, min {min}, max {most}"
-msgstr "now {now}, min {min}, max {most}"
 
 #: src/features/nodes/node-card.tsx
 msgid "of {cores} cores"
@@ -23991,7 +23978,6 @@ msgstr "Waiting for its offset"
 msgid "Waiting for the first progress report…"
 msgstr "Waiting for the first progress report…"
 
-#: src/components/charts/live-chart.tsx
 #: src/features/console/server-charts.tsx
 msgid "Waiting for the first sample…"
 msgstr "Waiting for the first sample…"
