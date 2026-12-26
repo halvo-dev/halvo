@@ -26,7 +26,7 @@ settings, and `mainProtection` in `tools/release/protection.go` checks them.
 | Pull request before merging | required, no approving review (solo mode) | no direct push to `main`; every change runs the required checks first |
 | Review from code owners | not required (solo mode) | Jonas is the only code owner and cannot approve his own pull requests; see [Stricter mode](#stricter-mode) |
 | Dismiss stale pull request approvals when new commits are pushed | on | an approval does not cover commits pushed after it |
-| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch` | the `go`, `web`, `scope` and `in-repo` jobs of `.github/workflows/ci.yml`; see [Pull requests from forks](#pull-requests-from-forks) |
+| Required status checks | `lint and test`, `web checks`, `task scope`, `in-repo branch` | the `go`, `web-gate` and `in-repo` jobs of `.github/workflows/ci.yml` and the `scope` job of `pull-request.yml`; see [Pull requests from forks](#pull-requests-from-forks) |
 | Force pushes blocked | on (classic: "Allow force pushes" off; ruleset: "Block force pushes") | reviewed history cannot be rewritten |
 | Deletion blocked | on | `main` and its history cannot be removed |
 | Require signed commits | on | 06 § 8; merge with **squash and merge** unless every commit in the pull request is signed (GitHub signs the squash commit) |
@@ -72,9 +72,12 @@ change this table, `mainProtection` in `tools/release/protection.go` and the
 branch protection together (`TestProtectionPolicyDocumented` fails
 otherwise).
 
-The required `lint and test` check waits for Go lint, three Go test shards,
-and Go attack. Every Go job must succeed for the gate to pass. In-repository
-drafts run the same jobs with affected-package selection in each shard.
+The required `lint and test` check waits for every job of `ci.yml` that the CI
+plan can start, except the web tests; `web checks` waits for those. Both compare
+their jobs with the plan of their run: a job must have succeeded, or the plan
+must have left it out. Any other skipped, failed or cancelled job fails the
+check. The accessibility and license checks of `release gates` and the AC
+coverage are not behind a required check ([what the required checks report](../dev/ci.md#what-the-required-checks-report)).
 
 AC coverage (`tools/accheck`) and threat ownership, structural threat rows and
 D28 proof checks (`tools/attackcheck check`) also need the internal notes.
@@ -85,7 +88,13 @@ and the full CI results for that candidate commit (`accheck -results DIR` and
 `attackcheck check -release -results DIR`), and record the results as rc evidence
 before Jonas's release decision.
 
-## Draft pull requests and full runs
+## Reduced and full runs
+
+A pull request runs the jobs its change can affect (TASK-0627). Security-critical
+paths, migrations, the installer, CI files, lockfiles and unknown paths run
+everything. The full run happens on `main`: a running one always finishes, and a
+red `main` is fixed at once or the pull request is reverted. The
+[CI plan](../dev/ci-selection.md) decides per path.
 
 Draft pull requests run one installer distribution (Ubuntu 24.04), one daemon
 root leg (userns off, userland proxy on), one filesystem E2E leg (XFS project
@@ -93,17 +102,12 @@ quota, userns on) and one online-egg leg (userns off). Test steps and check name
 stay the same. The AC aggregation job skips drafts because the
 reduced artifacts cannot prove complete acceptance-criteria coverage.
 
-The shared `changes` job also filters draft installer, daemon-root and E2E jobs
-by their relevant paths; unrelated draft jobs report a skipped state, which
-GitHub counts as passed. Full runs apply no path filtering within `ci`.
-
 Before merging to `main`, mark the pull request **Ready for review** and wait
-for the full run at the reviewed commit. `ready_for_review` triggers all three
-PR workflows, subject to their existing path filters. Full matrix job names
-and the required checks above remain unchanged. GitHub prevents merging a draft
-pull request; the ready-for-review run supplies the missing matrix legs.
+for its checks at the reviewed commit. GitHub prevents merging a draft pull
+request; the ready-for-review run supplies the missing matrix legs.
 
-The full-run requirement also applies to SPEC-0015 D24/D28 evidence. A manual
+SPEC-0015 D24/D28 evidence needs a full run on exactly the evidence commit; a
+reduced run and a pull request run never count. A manual
 `ci` run at the evidence commit uses full matrices; dispatch `e2e-eggs` too when
 online-egg evidence is needed. In a blocking run `acceptance-criteria coverage`
 waits for the `e2e-eggs` run of the same head commit and reads its results
@@ -112,7 +116,7 @@ bundles, produced for rc.1 (decision of 2026-12-04), so on the private pull
 request into `main` that check is expected red for exactly those four ACs
 ([where each AC class gets its results](../dev/release-evidence.md#where-each-ac-class-gets-its-results)). Pushes to `main`, release-candidate tags and the
 online-egg schedule retain their full matrices. Full-run AC aggregation stays
-strict. See [CI modes](../dev/ci.md) for the matrix and trigger details.
+strict. See [CI in two stages](../dev/ci.md) for the matrix and trigger details.
 For `integration/m5`, use `gh workflow run ci.yml --ref integration/m5` or mark
 the PR ready. A GitHub schedule runs on the default branch, so it cannot directly
 schedule that integration ref; no scheduled dispatcher or extra write permission

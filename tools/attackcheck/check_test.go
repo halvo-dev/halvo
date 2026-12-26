@@ -362,8 +362,8 @@ func TestD28CIResults(t *testing.T) {
 			root := fixture(t)
 			commit := gitFixture(t, root)
 			dir := t.TempDir()
-			put(t, dir, "commit.txt", commit)
 			put(t, dir, tc.artifact, "example.test/fixture/internal/guard\tTestProof\tpass\n")
+			seal(t, root, dir, commit)
 			got, err := check(context.Background(), root, dir, true, fakeListing)
 			if err != nil {
 				t.Fatal(err)
@@ -379,10 +379,10 @@ func TestD28CIResults(t *testing.T) {
 	root := fixture(t)
 	commit := gitFixture(t, root)
 	dir := t.TempDir()
-	put(t, dir, "commit.txt", commit)
 	put(t, dir, "ac-results-go/pass.tsv", "example.test/fixture/internal/guard\tTestProof\tpass\n")
 	for _, status := range []string{"skip", "fail"} {
 		put(t, dir, "ac-results-go/other.tsv", "example.test/fixture/internal/guard\tTestProof\t"+status+"\n")
+		seal(t, root, dir, commit)
 		got, err := ciResults(context.Background(), root, dir)
 		if err != nil {
 			t.Fatal(err)
@@ -393,6 +393,7 @@ func TestD28CIResults(t *testing.T) {
 	}
 	put(t, dir, "ac-results-go/other.tsv", "# no override\n")
 	put(t, dir, "ac-results-go/failure.json", "{\"Action\":\"fail\",\"Package\":\"example.test/fixture/internal/guard\"}\n")
+	seal(t, root, dir, commit)
 	got, err := ciResults(context.Background(), root, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -420,9 +421,9 @@ func TestD28PlaywrightProof(t *testing.T) {
 	edit(t, root, "Taskfile.yml", "tasks:\n", "tasks:\n  e2e:\n    cmds:\n      - go run ./tools/ci/testselect playwright\n")
 	commit := gitFixture(t, root)
 	dir := t.TempDir()
-	put(t, dir, "commit.txt", commit)
 	for _, status := range []string{"expected", "skipped", "unexpected"} {
 		put(t, dir, "ac-results-e2e/report.json", fmt.Sprintf(`{"config":{"rootDir":"/runner/work/repo/test/e2e"},"suites":[{"specs":[{"file":"specs/flow.spec.ts","line":1,"title":"revocation closes the socket","tests":[{"expectedStatus":"passed","status":%q}]}]}]}`, status))
+		seal(t, root, dir, commit)
 		got, err := check(context.Background(), root, dir, true, fakeListing)
 		if err != nil {
 			t.Fatal(err)
@@ -436,13 +437,14 @@ func TestD28PlaywrightProof(t *testing.T) {
 	}
 	put(t, dir, "ac-results-e2e/report.json", `{ "suites": [] }`)
 	put(t, dir, "ac-results-e2e/results.tsv", "test/e2e/specs/flow.spec.ts\trevocation closes the socket\tpass\t1\n")
+	seal(t, root, dir, commit)
 	got, err := check(context.Background(), root, dir, true, fakeListing)
 	if err != nil || len(got) != 0 {
 		t.Fatal(got, err)
 	}
 	edit(t, root, ".github/workflows/ci.yml", "task e2e", "echo task e2e")
 	commit = gitFixture(t, root)
-	put(t, dir, "commit.txt", commit)
+	seal(t, root, dir, commit)
 	got, err = check(context.Background(), root, dir, true, fakeListing)
 	if err != nil || !strings.Contains(strings.Join(got, "\n"), "no passing CI") {
 		t.Fatal("accepted unwired job", got, err)

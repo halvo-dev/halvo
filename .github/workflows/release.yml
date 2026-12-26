@@ -42,6 +42,7 @@ jobs:
   build:
     name: build artifacts
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -86,6 +87,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Build (no images, no signatures)
         run: task release:build VERSION="$VERSION" IMAGES=false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -106,6 +108,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -165,6 +168,7 @@ jobs:
     name: SBOMs, manifest and channel index
     needs: [build, image]
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -251,6 +255,7 @@ jobs:
     name: cosign signatures and provenance (no repository code)
     needs: assemble
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write # cosign keyless signing and attestations
@@ -286,6 +291,7 @@ jobs:
     name: create the draft (no repository code)
     needs: sign
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write # creates the draft and uploads to it
     steps:
@@ -310,6 +316,7 @@ jobs:
     name: publish (after Jonas signed)
     needs: upload
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     environment: release
     # All tags and both channels share Latest and the channels release.
     concurrency:
