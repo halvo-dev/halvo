@@ -30,6 +30,18 @@ const (
 	FailedMarker    = "[halvo] install failed"
 )
 
+// PullPrefix starts every image pull line of an install log and of a console
+// (TASK-0560). It is no prefix of a finish marker, nor the other way round.
+const PullPrefix = "[halvo] image pull: "
+
+// PullProgress appends one progress line of the installer image's pull. The
+// text can come from a registry: it always follows PullPrefix on one line, so
+// it forges no header and no marker, and hidden values are redacted.
+func (l *Log) PullProgress(text string) error {
+	text = strings.NewReplacer("\n", " ", "\r", " ").Replace(text)
+	return l.line(PullPrefix + l.lines.r.Redact(text))
+}
+
 // MaxFullLogBytes bounds a full-log read (D19: ≤ 16 MiB; the log itself
 // stops at MaxLogBytes).
 const MaxFullLogBytes = 16 << 20
