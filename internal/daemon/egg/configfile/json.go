@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"iter"
 	"strings"
 	"unicode/utf8"
 
@@ -29,7 +30,15 @@ func (jsonTree) member(n *jnode, k string) (*jnode, bool) {
 	v, ok := n.vals[k]
 	return v, ok
 }
-func (jsonTree) keys(n *jnode) []string     { return n.keys }
+func (jsonTree) members(n *jnode) iter.Seq2[string, *jnode] {
+	return func(yield func(string, *jnode) bool) {
+		for _, k := range n.keys {
+			if !yield(k, n.vals[k]) {
+				return
+			}
+		}
+	}
+}
 func (jsonTree) elements(n *jnode) []*jnode { return n.elems }
 func (jsonTree) setMember(n *jnode, k string, v *jnode) {
 	if _, ok := n.vals[k]; !ok {

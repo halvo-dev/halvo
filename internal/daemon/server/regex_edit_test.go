@@ -62,3 +62,47 @@ func TestRegexEditKeepsVariablesLiteral(t *testing.T) {
 		}
 	}
 }
+
+// A substituted value never completes or extends a reference that the egg's
+// template leaves open next to a placeholder (S-05).
+// Task: TASK-0562 AC-01
+func TestRegexEditReferencesAreDecidedBeforeSubstitution(t *testing.T) {
+	regex := "regex:^(?P<name>old)(-x)$"
+	for _, c := range []struct{ template, variable, want string }{
+		{"cost ${{var.S}}", "$1", "cost $$1"},
+		{"cost ${{var.S}}", "5", "cost $5"},
+		{"cost ${{var.S}}", "1", "cost $1"},
+		{"cost ${{var.S}}", "{1}", "cost ${1}"},
+		{"cost ${{var.S}}", "name", "cost $name"},
+		{"$2{{var.S}}", "25565", "-x25565"},
+		{"$name{{var.S}}", "x", "oldx"},
+		{"${1{{var.S}}", "}", "${1}"},
+		{"$$${{var.S}}", "$1", "$$$1"},
+		{"$$1{{var.S}}", "$", "$1$"},
+		{"{{var.S}}{{var.S}}1", "$", "$$1"},
+		{"$2{{server.cpu_percent}}", "", "-x0"},
+	} {
+		t.Run(c.template+" "+c.variable, func(t *testing.T) {
+			a := &actor{manager: &Manager{}, spec: &daemonv1.ServerSpec{
+				Environment: map[string]string{"S": c.variable},
+				ConfigFiles: []*daemonv1.ConfigFile{{Path: "config", Parser: daemonv1.ConfigParser_CONFIG_PARSER_JSON, Edits: []*daemonv1.ConfigEdit{
+					{Key: "key", Value: c.template, Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING, WhenCurrentEquals: &regex},
+				}}},
+			}}
+			targets, err := a.targets("172.30.0.1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := configfile.Apply(context.Background(), targets[0].Parser, []byte(`{"key": "old-x"}`), targets[0].Edits)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Key string `json:"key"`
+			}
+			if err = json.Unmarshal(out, &got); err != nil || got.Key != c.want {
+				t.Fatalf("got %q, %v; want %q", got.Key, err, c.want)
+			}
+		})
+	}
+}

@@ -10,10 +10,18 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/halvo/halvo/internal/daemon/egg/template"
 )
 
 func regexEdits(key, pattern, value string) []Edit {
-	return []Edit{{Key: key, Value: value, Type: TypeAuto, When: when("regex:" + pattern)}}
+	return []Edit{{Key: key, Value: value, Type: TypeAuto, When: when("regex:" + pattern), Replacement: replacement(value)}}
+}
+
+// replacement is the replacement of a template without placeholders.
+func replacement(tpl string) []ReplacementPart {
+	parts, _ := RenderReplacement(tpl, func(s string) (string, error) { return s, nil })
+	return parts
 }
 
 var regexArrayCases = []struct {
@@ -80,8 +88,8 @@ var regexArrayCases = []struct {
 	{name: "group text is not expanded again", json: `{"a":"$2 b"}`, yaml: "a: $2 b\n", edits: regexEdits("a", `(\S+) (\S+)`, "$1!"), wantJ: "{\n  \"a\": \"$2!\"\n}\n", wantY: "a: $2!\n"},
 	{name: "regex on an array element", json: `{"l":["a1","b2"]}`, yaml: "l:\n  - a1\n  - b2\n", edits: regexEdits("l[]", `^a(\d)$`, "c$1"), wantJ: "{\n  \"l\": [\n    \"c1\",\n    \"b2\"\n  ]\n}\n", wantY: "l:\n  - c1\n  - b2\n"},
 	{name: "regex on a number", json: `{"a":1024}`, yaml: "a: 1024\n", edits: regexEdits("a", `^1`, "2"), wantJ: "{\n  \"a\": 2024\n}\n", wantY: "a: 2024\n"},
-	{name: "regex result of type string", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Value: "2", Type: TypeString, When: when("regex:1")}}, wantJ: "{\n  \"a\": \"2\"\n}\n", wantY: "a: \"2\"\n"},
-	{name: "regex result does not fit the type", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Value: "x", Type: TypeInteger, When: when("regex:1")}}, fails: true},
+	{name: "regex result of type string", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Replacement: replacement("2"), Type: TypeString, When: when("regex:1")}}, wantJ: "{\n  \"a\": \"2\"\n}\n", wantY: "a: \"2\"\n"},
+	{name: "regex result does not fit the type", json: `{"a":"1"}`, yaml: "a: \"1\"\n", edits: []Edit{{Key: "a", Replacement: replacement("x"), Type: TypeInteger, When: when("regex:1")}}, fails: true},
 	{name: "regex without a match", json: `{"a":"b"}`, yaml: "a: b\n", edits: regexEdits("a", `^c$`, "d"), wantJ: `{"a":"b"}`, wantY: "a: b\n"},
 	{name: "regex on a missing key", json: `{"x":1}`, yaml: "x: 1\n", edits: regexEdits("a", ``, "d"), wantJ: `{"x":1}`, wantY: "x: 1\n"},
 	{name: "regex on null", json: `{"a":null}`, yaml: "a: null\n", edits: regexEdits("a", ``, "d"), wantJ: `{"a":null}`, wantY: "a: null\n"},
@@ -110,7 +118,7 @@ func TestProxyConfigEdits(t *testing.T) {
 	edits := []Edit{
 		{Key: "listeners[0].query_port", Value: "25577", Type: TypeAuto},
 		{Key: "listeners[0].host", Value: "0.0.0.0:25577", Type: TypeAuto},
-		{Key: "servers.*.address", Value: "172.30.0.1$2", Type: TypeAuto, When: when(`regex:^(127\.0\.0\.1|localhost)(:\d{1,5})?$`)},
+		{Key: "servers.*.address", Replacement: replacement("172.30.0.1$2"), Type: TypeAuto, When: when(`regex:^(127\.0\.0\.1|localhost)(:\d{1,5})?$`)},
 	}
 	run(t, []parserCase{
 		{name: "missing", parser: YAML, in: "<missing>", edits: edits, want: "listeners:\n  - query_port: 25577\n    host: \"0.0.0.0:25577\"\n"},
@@ -169,7 +177,7 @@ func TestRegexBounds(t *testing.T) {
 		{name: "repetition over the RE2 limit", pattern: `a{1001}`, value: "b", current: "a", reason: "invalid regular expression"},
 		{name: "backtracking pattern is linear", pattern: `^(a+)+$`, value: "b", current: text(4096) + "!"},
 		{name: "expensive pattern on a long value", pattern: `(.{1,500}x)+`, value: "b", current: text(MaxRegexValue), reason: "regular expression too complex for the value"},
-		{name: "quadratic matches", pattern: `a.*?b|a`, value: "c", current: text(16 << 10), reason: "regular expression has too many matches"},
+		{name: "quadratic matches", pattern: `a.*?b|a`, value: "c", current: text(16 << 10), reason: "regular expression needs too much work for the value"},
 		{name: "value at the limit", pattern: `^a`, value: "b", current: text(MaxRegexValue)},
 		{name: "value over the limit", pattern: `^a`, value: "b", current: text(MaxRegexValue + 1), reason: "value too long for a regular expression"},
 		{name: "result over the limit by its text", pattern: `a`, value: text(1024), current: text(65), reason: "regular expression result too long"},
@@ -297,22 +305,40 @@ func FuzzConfigPath(f *testing.F) {
 	})
 }
 
-// FuzzConfigRegex compares the bounded replacement with the unbounded one of
-// the standard library.
+// FuzzConfigRegex renders a replacement template with the daemon's renderer
+// and one variable, and compares the bounded replacement with the unbounded
+// one of the standard library. There the placeholder is a character that ends
+// every reference, and the variable takes its place only in the result: its
+// text never names or completes a group (S-05).
 // Task: TASK-0562 AC-02
 func FuzzConfigRegex(f *testing.F) {
-	f.Add(`^(127\.0\.0\.1|localhost)(:\d+)?$`, "10.0.0.1$2", "localhost:25565")
-	f.Add(`(?P<n>a)|b*`, "${n}$1x$$ $", "abba")
-	f.Add(`((a{1,30}){1,30}){1,30}`, "$0$0", "aaaa")
-	f.Add(`\b`, "${01}${1", "ä b")
-	f.Add(`a.*?b|a`, "$9", "aaaaaaaa")
-	f.Fuzz(func(t *testing.T, pattern, value, current string) {
+	const placeholder, mark = "{{var.S}}", "\x00"
+	f.Add(`^(127\.0\.0\.1|localhost)(:\d+)?$`, "10.0.0.1$2", "", "localhost:25565")
+	f.Add(`(?P<n>a)|b*`, "${n}$1x$$ $", "", "abba")
+	f.Add(`((a{1,30}){1,30}){1,30}`, "$0$0", "", "aaaa")
+	f.Add(`\b`, "${01}${1", "", "ä b")
+	f.Add(`a.*?b|a`, "$9", "", "aaaaaaaa")
+	f.Add(`^(old)(-x)$`, "cost ${{var.S}}", "$1", "old-x")
+	f.Add(`^(old)(-x)$`, "$2{{var.S}}", "25565", "old-x")
+	f.Add(`^(?P<n>old)(-x)$`, "$$${{var.S}}$n{{var.S}}", "{n}", "old-x")
+	f.Add(`(o)`, "${1{{var.S}}", "}", "old")
+	f.Fuzz(func(t *testing.T, pattern, tpl, variable, current string) {
 		condition := regexPrefix + pattern
-		if !utf8.ValidString(condition) || !utf8.ValidString(value) || !utf8.ValidString(current) {
-			return // Apply refuses them
+		if !utf8.ValidString(condition+tpl+variable+current) || strings.Contains(tpl+variable+current, mark) {
+			return // Apply refuses invalid UTF-8; the mark must be unique
+		}
+		render := func(s string) (string, error) {
+			return template.Render(s, template.Context{Vars: map[string]string{"S": variable}})
+		}
+		if _, err := render(tpl); err != nil {
+			return
+		}
+		parts, err := RenderReplacement(tpl, render)
+		if err != nil {
+			t.Fatalf("a valid template is refused in parts: %v", err)
 		}
 		start := time.Now()
-		edit, err := compileRegexEdit(Edit{Value: value, When: &condition})
+		edit, err := compileRegexEdit(Edit{Replacement: parts, When: &condition})
 		got, matched := "", false
 		if err == nil {
 			got, matched, err = edit.replace(current)
@@ -333,10 +359,12 @@ func FuzzConfigRegex(f *testing.F) {
 		if matched != re.MatchString(current) {
 			t.Fatalf("matched = %v", matched)
 		}
-		if matched && len(value)*len(current) < 1<<20 {
-			if want := re.ReplaceAllString(current, value); got != want {
-				t.Fatalf("got %q, want %q", got, want)
-			}
+		marked := strings.ReplaceAll(tpl, placeholder, mark)
+		if !matched || strings.Contains(marked, "{{") || len(tpl)*len(current) >= 1<<20 {
+			return // the oracle knows no other placeholder and has no bounds
+		}
+		if want := strings.ReplaceAll(re.ReplaceAllString(current, marked), mark, variable); got != want {
+			t.Fatalf("got %q, want %q", got, want)
 		}
 	})
 }

@@ -12,8 +12,11 @@
 // `name[0]` creates a missing array with one element, and any other index
 // outside the array fails with config_patch_failed. A condition
 // "regex:<pattern>" replaces every match in the current value; the edit value
-// may name groups as $1 or ${name}. An egg writes ${1} before a placeholder
-// and $$ for a dollar sign, since text after $ extends the name.
+// may name groups as $1 or ${name} and writes a dollar sign as $$. Only the
+// text of the egg names groups, never the value of a placeholder. A result
+// equal to the current text leaves the scalar as it is. Otherwise the type of
+// the edit applies to the whole result: auto knows integers and booleans, so
+// a changed decimal number (1.5 to 2.5) is written as the string "2.5".
 package configfile
 
 import (
@@ -56,9 +59,11 @@ type Edit struct {
 	Value string
 	Type  ValueType
 	// When is when_current_equals; nil is an unconditional edit. For json and
-	// yaml "regex:<pattern>" makes Value a replacement (regex.go), into which
-	// the caller substitutes values only with EscapeReplacement.
+	// yaml "regex:<pattern>" is a regex edit, which writes Replacement.
 	When *string
+	// Replacement is the rendered replacement of a regex edit
+	// (RenderReplacement); every other edit writes Value.
+	Replacement []ReplacementPart
 }
 
 // Limits of § Behavior 8 and § Limits.
@@ -132,6 +137,11 @@ func Apply(ctx context.Context, parser Parser, content []byte, edits []Edit) ([]
 	for _, e := range edits {
 		if !utf8.ValidString(e.Key) || !utf8.ValidString(e.Value) || (e.When != nil && !utf8.ValidString(*e.When)) {
 			return nil, fail("edit is not UTF-8")
+		}
+		for _, p := range e.Replacement {
+			if !utf8.ValidString(p.Text) {
+				return nil, fail("edit is not UTF-8")
+			}
 		}
 	}
 	var (

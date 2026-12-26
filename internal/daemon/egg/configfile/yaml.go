@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"iter"
 	"strings"
 	"unicode/utf8"
 
@@ -35,12 +36,14 @@ func (yamlTree) member(n *yaml.Node, k string) (*yaml.Node, bool) {
 	}
 	return nil, false
 }
-func (yamlTree) keys(n *yaml.Node) []string {
-	var out []string
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		out = append(out, n.Content[i].Value)
+func (yamlTree) members(n *yaml.Node) iter.Seq2[string, *yaml.Node] {
+	return func(yield func(string, *yaml.Node) bool) {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			if !yield(n.Content[i].Value, n.Content[i+1]) {
+				return
+			}
+		}
 	}
-	return out
 }
 func (yamlTree) elements(n *yaml.Node) []*yaml.Node { return n.Content }
 func (yamlTree) setMember(n *yaml.Node, k string, v *yaml.Node) {

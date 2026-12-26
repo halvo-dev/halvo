@@ -9,10 +9,10 @@ import (
 
 // Regex edits of the json and yaml parsers: a condition "regex:<pattern>"
 // matches when the RE2 pattern matches the text of the current scalar, and
-// the edit value is then the replacement of every match, where $1, ${1},
-// $name and ${name} stand for a group and $$ for a dollar sign. The groups
-// come from the file and are written as they are, never expanded again
-// (S-05). The other parsers compare such a condition literally.
+// every match is replaced by Edit.Replacement. Its references are decided on
+// the template of the egg, before any value is substituted, and neither the
+// substituted values nor the groups of the file are scanned again (S-05).
+// The other parsers compare such a condition literally.
 const regexPrefix = "regex:"
 
 // IsRegexCondition reports whether an edit of parser with this condition is a
@@ -21,10 +21,49 @@ func IsRegexCondition(parser Parser, condition *string) bool {
 	return (parser == JSON || parser == YAML) && condition != nil && strings.HasPrefix(*condition, regexPrefix)
 }
 
-// EscapeReplacement returns s as literal text of a replacement. Values that
-// are substituted into one must be escaped, or a dollar sign in them would be
-// read as a group reference (S-05).
-func EscapeReplacement(s string) string { return strings.ReplaceAll(s, "$", "$$") }
+// ReplacementPart is literal text or, with a Group, a reference to a group of
+// the pattern by number or name.
+type ReplacementPart struct {
+	Text  string
+	Group string
+}
+
+var groupReference = regexp.MustCompile(`\$(?:\$|([\p{L}\p{Nd}_]+)|\{([\p{L}\p{Nd}_]+)\})`)
+
+// RenderReplacement splits the template of a replacement into its references
+// and the text between them, and renders only the text. The references are
+// $1, ${1}, $name and ${name} with the longest name ($1x is the group 1x); $$
+// is a dollar sign, and so is a $ without a name, whatever a placeholder
+// after it renders to.
+func RenderReplacement(template string, render func(string) (string, error)) ([]ReplacementPart, error) {
+	parts := []ReplacementPart{}
+	text := func(s string) error {
+		s, err := render(s)
+		if err == nil && s != "" {
+			parts = append(parts, ReplacementPart{Text: s})
+		}
+		return err
+	}
+	at := 0
+	for _, m := range groupReference.FindAllStringSubmatchIndex(template, -1) {
+		if err := text(template[at:m[0]]); err != nil {
+			return nil, err
+		}
+		at = m[1]
+		switch {
+		case m[2] >= 0:
+			parts = append(parts, ReplacementPart{Group: template[m[2]:m[3]]})
+		case m[4] >= 0:
+			parts = append(parts, ReplacementPart{Group: template[m[4]:m[5]]})
+		default:
+			parts = append(parts, ReplacementPart{Text: "$"})
+		}
+	}
+	if err := text(template[at:]); err != nil {
+		return nil, err
+	}
+	return parts, nil
+}
 
 // Limits of one regex edit (S-07). RE2 has no exponential patterns, but Go
 // cannot interrupt a running match, so the size of the compiled program and
@@ -81,7 +120,7 @@ func compileRegexEdit(e Edit) (*regexEdit, error) {
 	}
 	// Every live thread of the matcher carries its own copy of the groups.
 	cost := size * (1 + re.NumSubexp()/16)
-	return &regexEdit{re: re, replacement: parseReplacement(re, e.Value), cost: cost}, nil
+	return &regexEdit{re: re, replacement: resolveGroups(re, e.Replacement), cost: cost}, nil
 }
 
 // programSize estimates the instructions of the compiled pattern from above;
@@ -102,41 +141,23 @@ func programSize(re *syntax.Regexp) int {
 	return min(size, maxRegexProgram+1)
 }
 
-var groupReference = regexp.MustCompile(`\$(?:\$|([\p{L}\p{Nd}_]+)|\{([\p{L}\p{Nd}_]+)\})`)
-
-// parseReplacement splits a replacement once, with the rules of
-// regexp.Expand: the longest name counts ($1x is the group 1x), an unknown
-// group is empty and a dollar sign without a name is text.
-func parseReplacement(re *regexp.Regexp, value string) []replacementPart {
+// resolveGroups finds the groups of re that the references name. As in
+// regexp.Expand an unknown group is empty.
+func resolveGroups(re *regexp.Regexp, replacement []ReplacementPart) []replacementPart {
 	var parts []replacementPart
-	text := func(s string) {
-		if s != "" {
-			parts = append(parts, replacementPart{text: s, group: -1})
-		}
-	}
-	at := 0
-	for _, m := range groupReference.FindAllStringSubmatchIndex(value, -1) {
-		text(value[at:m[0]])
-		at = m[1]
-		name := ""
-		switch {
-		case m[2] >= 0:
-			name = value[m[2]:m[3]]
-		case m[4] >= 0:
-			name = value[m[4]:m[5]]
-		default:
-			text("$")
+	for _, p := range replacement {
+		if p.Group == "" {
+			parts = append(parts, replacementPart{text: p.Text, group: -1})
 			continue
 		}
-		group, err := strconv.Atoi(name)
-		if err != nil || strconv.Itoa(group) != name {
-			group = re.SubexpIndex(name)
+		group, err := strconv.Atoi(p.Group)
+		if err != nil || strconv.Itoa(group) != p.Group {
+			group = re.SubexpIndex(p.Group)
 		}
 		if group >= 0 && group <= re.NumSubexp() {
 			parts = append(parts, replacementPart{group: group})
 		}
 	}
-	text(value[at:])
 	return parts
 }
 
@@ -155,8 +176,9 @@ func (r *regexEdit) replace(current string) (string, bool, error) {
 	if len(matches) == 0 {
 		return "", false, nil
 	}
-	if len(matches) == searches {
-		return "", false, fail("regular expression has too many matches")
+	// No further search is needed after a match that ends the value.
+	if len(matches) == searches && matches[searches-1][1] < len(current) {
+		return "", false, fail("regular expression needs too much work for the value")
 	}
 	var out strings.Builder
 	write := func(s string) bool {
