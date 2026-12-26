@@ -105,14 +105,14 @@ type probeServer struct {
 }
 
 // probeFailure names a failure by its stable codes only: the text of an error
-// can hold credentials or repository locations.
-func probeFailure(operation string, err error) []slog.Attr {
-	attrs := []slog.Attr{slog.String("operation", operation), slog.String("type", fmt.Sprintf("%T", err)), slog.String("code", string(problem.CodeOf(err)))}
+// can hold credentials or repository locations. A failure of restic also has
+// its exit code; every other failure has 0 there.
+func probeFailure(err error) (code apierrors.Code, exit int) {
 	var child *restic.Error
 	if errors.As(err, &child) {
-		attrs = append(attrs, slog.String("restic_code", string(child.Code)), slog.Int("restic_exit", child.ExitCode))
+		return child.Code, child.ExitCode
 	}
-	return attrs
+	return problem.CodeOf(err), 0
 }
 
 func (s *probeServer) start(ctx context.Context) error {
@@ -156,7 +156,8 @@ func (s *probeServer) start(ctx context.Context) error {
 		proof, err := s.probe(ctx, operation, string(data))
 		if err != nil {
 			if s.logger != nil {
-				s.logger.LogAttrs(ctx, slog.LevelWarn, "backup probe failed", probeFailure(operation, err)...)
+				code, exit := probeFailure(err)
+				s.logger.WarnContext(ctx, "backup probe failed", "operation", operation, "error_type", fmt.Sprintf("%T", err), "code", string(code), "restic_exit", exit)
 			}
 			http.Error(w, "probe failed", 500)
 			return

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -296,26 +295,18 @@ func TestProofRetriesOnlyBusyAndHonorsDeadline(t *testing.T) {
 	})
 }
 
-func TestProbeFailureNamesCodesOnly(t *testing.T) {
-	const text = "private location"
+func TestProbeFailureNamesCodes(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
-		want string
+		code apierrors.Code
+		exit int
 	}{
-		{errors.New(text), `{"operation":"inspect","type":"*errors.errorString","code":"internal"}`},
-		{fmt.Errorf(text+": %w", problem.New(apierrors.BackupRepositoryBusy, text)), `{"operation":"inspect","type":"*fmt.wrapError","code":"backup_repository_busy"}`},
-		{&restic.Error{Code: apierrors.BackupRepositoryBusy, ExitCode: 11}, `{"operation":"inspect","type":"*restic.Error","code":"internal","restic_code":"backup_repository_busy","restic_exit":11}`},
+		{errors.New("ordinary failure"), apierrors.Internal, 0},
+		{fmt.Errorf("wrapped: %w", problem.New(apierrors.BackupRepositoryBusy, "busy")), apierrors.BackupRepositoryBusy, 0},
+		{fmt.Errorf("wrapped: %w", &restic.Error{Code: apierrors.BackupRepositoryBusy, ExitCode: 11}), apierrors.BackupRepositoryBusy, 11},
 	} {
-		var out strings.Builder
-		logger := slog.New(slog.NewJSONHandler(&out, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
-			if a.Key == slog.TimeKey || a.Key == slog.LevelKey || a.Key == slog.MessageKey {
-				return slog.Attr{}
-			}
-			return a
-		}}))
-		logger.LogAttrs(t.Context(), slog.LevelWarn, "", probeFailure("inspect", tc.err)...)
-		if got := strings.TrimSpace(out.String()); got != tc.want {
-			t.Errorf("got %s, want %s", got, tc.want)
+		if code, exit := probeFailure(tc.err); code != tc.code || exit != tc.exit {
+			t.Errorf("%v: got %s and %d, want %s and %d", tc.err, code, exit, tc.code, tc.exit)
 		}
 	}
 }
