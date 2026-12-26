@@ -88,7 +88,7 @@ export function HostDatabases({ host }: { host: DatabaseHost }) {
                 className="flex flex-col gap-1 px-3 py-2 text-sm sm:flex-row sm:items-center sm:gap-4"
                 data-host-database={database.id}
               >
-                <span className="flex min-w-0 flex-col sm:w-64 sm:shrink-0">
+                <span className="flex min-w-0 flex-col sm:w-1/2 sm:shrink-0 lg:w-2/5">
                   <code translate="no" className="font-mono text-xs font-medium break-all">
                     {database.schema}
                   </code>

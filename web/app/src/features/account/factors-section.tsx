@@ -58,6 +58,7 @@ export function FactorsSection() {
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [lastFactor, setLastFactor] = useState(false);
   const [totpHidden, setTotpHidden] = useState(false);
+  const [activating, setActivating] = useState(false);
   // WCAG 2.4.3: after the codes, the focus goes to "Create new codes" when that asked for
   // them; a new factor's button changed its meaning, so then the heading takes it.
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -234,7 +235,8 @@ export function FactorsSection() {
       <Dialog
         open={totp !== undefined && !totpHidden}
         onOpenChange={(open) => {
-          if (!open) setTotp(undefined);
+          // Like ConfirmDialog: open while the request runs, so its error stays visible.
+          if (!open && !activating) setTotp(undefined);
         }}
       >
         {totp !== undefined && (
@@ -256,11 +258,14 @@ export function FactorsSection() {
                 </DialogFooter>
               )}
               onConfirm={async (code) => {
-                const result = await sudo.retryInDialog(
-                  () =>
-                    unwrap(api.POST("/api/client/account/mfa/totp/confirm", { body: { code } })),
-                  { setHidden: setTotpHidden, close: () => setTotp(undefined) },
-                );
+                setActivating(true);
+                const result = await sudo
+                  .retryInDialog(
+                    () =>
+                      unwrap(api.POST("/api/client/account/mfa/totp/confirm", { body: { code } })),
+                    { setHidden: setTotpHidden, close: () => setTotp(undefined) },
+                  )
+                  .finally(() => setActivating(false));
                 if (result === undefined) return;
                 setTotp(undefined);
                 if (result.recovery_codes !== null) {

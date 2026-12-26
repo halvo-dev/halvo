@@ -71,11 +71,11 @@ function useNow(): number {
 
 /** The text link to the page where a finding is acted on (DESIGN.md: links in widgets). */
 const actionLinkClass =
-  "group/link inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4";
+  "group/link inline-flex min-h-6 items-center gap-1 rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11";
 
 /** A disclosure summary: a 40 px target with a chevron that turns when open. */
 const summaryClass =
-  "flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md text-sm [&::-webkit-details-marker]:hidden";
+  "flex min-h-10 cursor-pointer list-none items-start gap-2 rounded-md text-sm pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden";
 
 function DisclosureChevron() {
   return (
@@ -321,7 +321,7 @@ function SummaryCount({
   tone?: string | undefined;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-count={kind}>
+    <div className="flex min-w-0 flex-col justify-between gap-1" data-count={kind}>
       <dt className="text-sm break-words text-muted-foreground">{label}</dt>
       <dd className={cn("text-[1.375rem] leading-7 font-[650] tabular-nums", tone)}>{value}</dd>
     </div>
@@ -366,11 +366,14 @@ function PassedChecks({ checks }: { checks: HealthCheck[] }) {
       <summary
         className={cn(
           summaryClass,
-          "rounded-none px-4 py-2 sm:px-[23px] hover:bg-accent/50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          "rounded-none px-4 py-2.5 pointer-coarse:py-3 sm:px-[23px] hover:bg-accent/50 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         )}
       >
-        <DisclosureChevron />
-        <StateMark state="running" />
+        {/* Marks beside the first line, also when the names wrap. */}
+        <span className="flex h-5 shrink-0 items-center gap-2">
+          <DisclosureChevron />
+          <StateMark state="running" />
+        </span>
         <span className="min-w-0 break-words">
           <span className="font-medium">
             {checks.length === 1 ? t`1 check passed` : t`${count} checks passed`}

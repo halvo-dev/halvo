@@ -124,11 +124,11 @@ describe("/admin/servers filters (TASK-0321)", () => {
     await screen.findByRole("table");
     const filters = screen.getByRole("button", { name: "Filters Active filters: 1" });
     await user.click(filters);
-    await user.click(screen.getByRole("button", { name: "Reset" }));
+    await user.click(screen.getByRole("button", { name: "Reset these filters" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ state: "transitioning" }));
     expect(filters).toHaveFocus();
     expect(filters).toHaveAccessibleName("Filters");
-    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset these filters" })).toBeNull();
   });
 
   // Task: TASK-0321 AC-04

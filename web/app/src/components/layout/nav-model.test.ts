@@ -8,6 +8,7 @@ import {
   groupNavEntries,
   isGroupOpen,
   NAV_GROUP_IDS,
+  NAV_PATHS,
   type NavCandidate,
   pathMatches,
   readGroupState,
@@ -89,6 +90,27 @@ describe("active group", () => {
     // The foot is no group: it never folds.
     expect(activeGroupOf(sections, "/admin/settings/mail")).toBeUndefined();
     expect(activeGroupOf(sections, "/servers/srv_1")).toBeUndefined();
+  });
+});
+
+describe("every admin page", () => {
+  const pages = Object.keys(import.meta.glob("/src/routes/_app/admin/**/*.tsx")).map((file) =>
+    file
+      .replace("/src/routes/_app", "")
+      .replace(/(\/index)?\.tsx$/, "")
+      .replace(/\$\w+/g, "id_1"),
+  );
+  const entries = NAV_PATHS.map((to) => ({ to, label: to, exact: to === "/admin" }));
+
+  it("belongs to an entry, so the sidebar marks it and the header names it", () => {
+    expect(pages.length).toBeGreaterThan(40);
+    expect(pages.filter((page) => entryLabelOf(entries, page) === undefined)).toEqual([]);
+  });
+
+  it("counts the egg index as Eggs", () => {
+    expect(entryLabelOf(entries, "/admin/egg-index")).toBe("/admin/eggs");
+    const sections = groupNavEntries(candidates(() => true));
+    expect(activeGroupOf(sections, "/admin/egg-index")).toBe("management");
   });
 });
 

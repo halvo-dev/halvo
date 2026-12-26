@@ -38,7 +38,7 @@ export function RepointNode({ node }: { node: Node }) {
   return (
     <PreviewSection title={t`Change the panel address or certificate pin`}>
       <div className="flex min-w-0 flex-col items-start gap-3">
-        <p className="text-sm break-words">
+        <p className="text-sm break-words text-muted-foreground">
           <Trans>
             Existing nodes keep their enrolled panel address. Keep the previous endpoint reachable
             until you run the new enrollment command on this node. The command uses the current
@@ -56,10 +56,13 @@ export function RepointNode({ node }: { node: Node }) {
         >
           {pending ? t`Preparing command…` : t`Prepare re-point and re-pin command`}
         </Button>
-        <p className="text-sm break-words">
+        <p className="text-sm break-words text-muted-foreground">
           <Trans>
-            Run the command as root on the node, then restart halvod with sudo systemctl restart
-            halvod.
+            Run the command as root on the node, then restart halvod with{" "}
+            <code translate="no" className="font-mono text-xs">
+              sudo systemctl restart halvod
+            </code>
+            .
           </Trans>
         </p>
         {error !== undefined && (

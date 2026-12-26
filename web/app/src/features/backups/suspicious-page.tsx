@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FilterBar, FilterSelect } from "@/features/admin/admin-filters";
+import { FactCell, FactGrid, Mono } from "@/features/admin/admin-ui";
 import { AdminBackupsFrame } from "@/features/backups/admin-backups-nav";
 import {
   ADMIN_PAGE_SIZE,
@@ -22,11 +23,11 @@ import {
   type SuspiciousSnapshot,
   shortSnapshotId,
 } from "@/features/backups/backup-model";
-import { Fact, Facts, occurrenceKeys } from "@/features/eggs/egg-preview";
 import { Pill } from "@/features/resources/resource-ui";
 import { api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatDateTime } from "@/lib/format";
+import { occurrenceKeys } from "@/lib/occurrence-keys";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
@@ -213,12 +214,12 @@ function SuspiciousCard({
 
   return (
     <Card role="article" aria-labelledby={headingId} data-suspicious={item.id}>
-      <CardContent className="flex flex-col gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h2 id={headingId} className="font-medium break-words">
-            {label}
-          </h2>
-          <span className="flex flex-wrap gap-1.5">
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <h2 id={headingId} className="font-semibold break-words">
+              {label}
+            </h2>
             {item.reviewed ? (
               <Pill tone="neutral" data-badge="reviewed">
                 {t`Reviewed`}
@@ -228,36 +229,71 @@ function SuspiciousCard({
                 {t`Not reviewed`}
               </Pill>
             )}
-          </span>
-        </div>
-        <Facts>
-          <Fact label={t`Repository`}>
-            <code translate="no" className="font-mono text-xs break-all">
-              {item.repository_id}
-            </code>
-          </Fact>
-          {item.snapshot_id !== null && (
-            <Fact label={t`Snapshot ID`}>
-              <code translate="no" className="font-mono text-xs break-all">
-                {item.snapshot_id}
-              </code>
-            </Fact>
+          </div>
+          {canManage && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {!item.reviewed && (
+                <Button
+                  variant="outline"
+                  aria-busy={pending}
+                  aria-disabled={pending}
+                  onClick={() => {
+                    if (!pending) void markReviewed();
+                  }}
+                >
+                  <CheckIcon aria-hidden="true" />
+                  {pending ? <Trans>Marking…</Trans> : <Trans>Mark as reviewed</Trans>}
+                </Button>
+              )}
+              <ConfirmDialog
+                trigger={
+                  <>
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Delete</Trans>
+                  </>
+                }
+                triggerVariant="destructive"
+                triggerLabel={t`Delete ${label}`}
+                title={t`Delete ${label}?`}
+                description={
+                  <Trans>
+                    The data is removed from the repository by an exclusive job; other operations on
+                    this repository wait for it. Keep it instead if you still need it as evidence.
+                  </Trans>
+                }
+                confirmLabel={t`Delete data`}
+                pendingLabel={t`Deleting…`}
+                destructive
+                onConfirm={() => review("delete")}
+              />
+            </div>
           )}
-          {item.path !== null && (
-            <Fact label={t`Path`}>
-              <code translate="no" className="font-mono text-xs break-all">
-                {item.path}
-              </code>
-            </Fact>
+        </div>
+        <FactGrid className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+          <FactCell label={t`Repository`}>
+            <Mono>{item.repository_id}</Mono>
+          </FactCell>
+          {item.time !== null && (
+            <FactCell label={t`Snapshot time`}>{formatDateTime(item.time, i18n.locale)}</FactCell>
           )}
           {item.bytes !== null && (
-            <Fact label={t`Size`}>{formatBytes(item.bytes, i18n.locale)}</Fact>
+            <FactCell label={t`Size`}>{formatBytes(item.bytes, i18n.locale)}</FactCell>
           )}
-          {item.time !== null && (
-            <Fact label={t`Snapshot time`}>{formatDateTime(item.time, i18n.locale)}</Fact>
+          <FactCell label={t`First seen`}>
+            {formatDateTime(item.first_seen_at, i18n.locale)}
+          </FactCell>
+          {item.snapshot_id !== null && (
+            <FactCell label={t`Snapshot ID`} wide>
+              <Mono>{item.snapshot_id}</Mono>
+            </FactCell>
+          )}
+          {item.path !== null && (
+            <FactCell label={t`Path`} wide>
+              <Mono>{item.path}</Mono>
+            </FactCell>
           )}
           {item.tags.length > 0 && (
-            <Fact label={t`Tags`}>
+            <FactCell label={t`Tags`} wide>
               <ul className="flex flex-wrap gap-1" translate="no">
                 {occurrenceKeys(item.tags).map((key, index) => (
                   <li key={key}>
@@ -267,49 +303,10 @@ function SuspiciousCard({
                   </li>
                 ))}
               </ul>
-            </Fact>
+            </FactCell>
           )}
-          <Fact label={t`First seen`}>{formatDateTime(item.first_seen_at, i18n.locale)}</Fact>
-        </Facts>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            {!item.reviewed && (
-              <Button
-                variant="outline"
-                aria-busy={pending}
-                aria-disabled={pending}
-                onClick={() => {
-                  if (!pending) void markReviewed();
-                }}
-              >
-                <CheckIcon aria-hidden="true" />
-                {pending ? <Trans>Marking…</Trans> : <Trans>Mark as reviewed</Trans>}
-              </Button>
-            )}
-            <ConfirmDialog
-              trigger={
-                <>
-                  <Trash2Icon aria-hidden="true" />
-                  <Trans>Delete</Trans>
-                </>
-              }
-              triggerVariant="destructive"
-              triggerLabel={t`Delete ${label}`}
-              title={t`Delete ${label}?`}
-              description={
-                <Trans>
-                  The data is removed from the repository by an exclusive job; other operations on
-                  this repository wait for it. Keep it instead if you still need it as evidence.
-                </Trans>
-              }
-              confirmLabel={t`Delete data`}
-              pendingLabel={t`Deleting…`}
-              destructive
-              onConfirm={() => review("delete")}
-            />
-          </div>
-        )}
-        <p role="status" className="text-sm">
+        </FactGrid>
+        <p role="status" className="text-sm empty:sr-only">
           {status}
         </p>
       </CardContent>

@@ -93,7 +93,7 @@ export function DiskQuotaWarning({ node, className }: { node: Node; className?: 
             href={NODE_HARD_QUOTA_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex max-w-full items-center gap-1.5 rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
+            className="inline-flex min-h-6 max-w-full items-center pointer-coarse:min-h-11 gap-1.5 rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
           >
             {t`Getting hard quotas`}
             <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />

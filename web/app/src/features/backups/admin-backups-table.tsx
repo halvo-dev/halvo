@@ -8,7 +8,6 @@
 // creation time sort the loaded rows (MWG sortable-table); the row menu is
 // Base UI's menu (MWG menu).
 
-import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import {
@@ -25,7 +24,11 @@ import {
 } from "lucide-react";
 import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuLinkItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { RowMenu } from "@/components/ui/row-menu";
 import { StateMark } from "@/components/ui/state-mark";
 import {
@@ -89,24 +92,35 @@ export const backupTableStack = {
   head: "@max-3xl/backups:hidden",
   body: "@max-3xl/backups:block",
   row: "@max-3xl/backups:grid @max-3xl/backups:grid-cols-2 @max-3xl/backups:gap-x-4 @max-3xl/backups:gap-y-2.5 @max-3xl/backups:px-4 @max-3xl/backups:py-3.5",
-  cell: "@max-3xl/backups:block @max-3xl/backups:min-w-0 @max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:whitespace-normal @max-3xl/backups:before:block @max-3xl/backups:before:text-xs @max-3xl/backups:before:font-normal @max-3xl/backups:before:text-muted-foreground @max-3xl/backups:before:content-[attr(data-label)]",
+  cell: "@max-3xl/backups:block @max-3xl/backups:min-w-0 @max-3xl/backups:p-0 pointer-coarse:@max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:whitespace-normal @max-3xl/backups:before:block @max-3xl/backups:before:text-xs @max-3xl/backups:before:font-normal @max-3xl/backups:before:text-muted-foreground @max-3xl/backups:before:content-[attr(data-label)]",
   wide: "@max-3xl/backups:col-span-2",
 } as const;
 const stack = {
   ...backupTableStack,
   // Nine columns: a tighter table keeps the row menu inside the frame at 1440 px in German.
-  cell: cn(backupTableStack.cell, "@3xl/backups:px-2"),
+  cell: cn(
+    backupTableStack.cell,
+    "@3xl/backups:px-2 @3xl/backups:first:pl-4 xl:@3xl/backups:first:pl-5.75",
+  ),
 };
-const headClass = "@3xl/backups:px-2";
+// Between the stacked list and the full table (1024 and 1280 px screens) these
+// columns leave first, so the row menu stays in view; the row's details show
+// them then.
+const column = {
+  extra: "@3xl/backups:@max-[67rem]/backups:hidden",
+  target: "@3xl/backups:@max-[56rem]/backups:hidden",
+};
+const detailOnly = {
+  extra: "@max-3xl/backups:hidden @min-[67rem]/backups:hidden",
+  target: "@max-3xl/backups:hidden @min-[56rem]/backups:hidden",
+};
+const headClass = "@3xl/backups:px-2 @3xl/backups:first:pl-4 xl:@3xl/backups:first:pl-5.75";
 
-export function AdminBackupsSummaryStrip({
-  summary,
-  partial,
-}: {
-  summary: AdminBackupsSummary;
-  /** More pages exist: the numbers cover the loaded backups only. */
-  partial: boolean;
-}) {
+/**
+ * What the listed backups add up to, at the end of the result line: quiet
+ * label and value pairs; only failed backups stand out.
+ */
+export function AdminBackupsSummaryLine({ summary }: { summary: AdminBackupsSummary }) {
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
   const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
@@ -118,7 +132,6 @@ export function AdminBackupsSummaryStrip({
     zero: boolean;
     bad?: boolean;
   }[] = [
-    { key: "count", label: t`Backups`, value: number(summary.count), zero: summary.count === 0 },
     {
       key: "size",
       label: t`Total size`,
@@ -129,40 +142,30 @@ export function AdminBackupsSummaryStrip({
       key: "active",
       label: t`In progress`,
       value: number(summary.active),
-      mark: "installing",
+      mark: summary.active > 0 ? "installing" : undefined,
       zero: summary.active === 0,
     },
     {
       key: "failed",
       label: t`Failed`,
       value: number(summary.failed),
-      mark: "error",
+      mark: summary.failed > 0 ? "error" : undefined,
       zero: summary.failed === 0,
       bad: summary.failed > 0,
     },
     { key: "locked", label: t`Locked`, value: number(summary.locked), zero: summary.locked === 0 },
   ];
   return (
-    <section
-      aria-label={t`Summary`}
-      data-summary-strip=""
-      className="rounded-xl border bg-panel px-4 py-3.5 sm:px-5"
-    >
-      <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-3">
+    <section aria-label={t`Summary`} data-summary-line="" className="min-w-0">
+      <dl className="flex min-w-0 flex-wrap gap-x-5 gap-y-1 text-sm">
         {items.map((item) => (
-          <div
-            key={item.key}
-            className="flex min-w-[6.5rem] flex-col gap-1"
-            data-summary={item.key}
-          >
-            <dt className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              {item.mark !== undefined && <StateMark state={item.mark} />}
-              <span className="min-w-0 break-words">{item.label}</span>
-            </dt>
+          <div key={item.key} className="flex min-w-0 items-center gap-1.5" data-summary={item.key}>
+            {item.mark !== undefined && <StateMark state={item.mark} />}
+            <dt className="min-w-0 break-words text-muted-foreground">{item.label}</dt>
             <dd
               className={cn(
-                "text-[1.375rem] leading-7 font-[650] tabular-nums",
-                item.zero && "text-faint-foreground",
+                "font-semibold",
+                item.zero && "font-normal text-muted-foreground",
                 item.bad === true && "text-destructive",
               )}
             >
@@ -171,11 +174,6 @@ export function AdminBackupsSummaryStrip({
           </div>
         ))}
       </dl>
-      {partial && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          <Trans>The numbers cover the backups loaded so far.</Trans>
-        </p>
-      )}
     </section>
   );
 }
@@ -205,15 +203,16 @@ export function AdminBackupsTable({
         scope="col"
         numeric={numeric}
         aria-sort={active ? sort.direction : undefined}
-        className="p-0"
+        className="px-0 py-0"
       >
         <button
           type="button"
           onClick={() => onSort(key)}
           data-sort-key={key}
           className={cn(
-            "inline-flex min-h-8 w-full items-center gap-1 rounded-sm px-3 py-2 text-xs font-medium whitespace-nowrap @3xl/backups:px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-            numeric && "justify-end",
+            "inline-flex min-h-8 w-full items-center gap-1 rounded-sm px-3 py-2 text-[13px] leading-5 font-medium whitespace-nowrap @3xl/backups:px-2 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            // The arrow stands on the inner side: the label ends where the numbers end.
+            numeric && "flex-row-reverse justify-start",
             active && "text-foreground",
           )}
         >
@@ -238,13 +237,15 @@ export function AdminBackupsTable({
               <TableHead scope="col" className={headClass}>{t`State`}</TableHead>
               <TableHead scope="col" className={headClass}>{t`Name`}</TableHead>
               <TableHead scope="col" className={headClass}>{t`Server`}</TableHead>
-              <TableHead scope="col" className={headClass}>{t`Target`}</TableHead>
+              <TableHead scope="col" className={cn(headClass, column.target)}>
+                {t`Target`}
+              </TableHead>
               {sortHeader("size", t`Size`, true)}
-              <TableHead scope="col" numeric className={headClass}>
+              <TableHead scope="col" numeric className={cn(headClass, column.extra)}>
                 {t`Files`}
               </TableHead>
               {sortHeader("created", t`Created`, false)}
-              <TableHead scope="col" numeric className={headClass}>
+              <TableHead scope="col" numeric className={cn(headClass, column.extra)}>
                 {t`Duration`}
               </TableHead>
               <TableHead scope="col" className={headClass}>
@@ -349,7 +350,7 @@ function AdminBackupsRow({
               <Link
                 to="/admin/servers/$serverId"
                 params={{ serverId: backup.server_id ?? "" }}
-                className="rounded-sm font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-block rounded-sm py-0.5 font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {backup.origin_server_name}
               </Link>
@@ -363,14 +364,14 @@ function AdminBackupsRow({
         </TableCell>
         <TableCell
           data-label={t`Target`}
-          className={cn(stack.cell, "whitespace-nowrap text-muted-foreground")}
+          className={cn(stack.cell, column.target, "whitespace-nowrap text-muted-foreground")}
         >
           {kindLabel(backup.target_kind)}
         </TableCell>
         <TableCell data-label={t`Size`} numeric className={stack.cell}>
           {size !== null ? formatBytes(size, i18n.locale, units) : dash}
         </TableCell>
-        <TableCell data-label={t`Files`} numeric className={stack.cell}>
+        <TableCell data-label={t`Files`} numeric className={cn(stack.cell, column.extra)}>
           {files !== null ? new Intl.NumberFormat(i18n.locale).format(files) : dash}
         </TableCell>
         <TableCell data-label={t`Created`} className={cn(stack.cell, "whitespace-nowrap")}>
@@ -378,11 +379,11 @@ function AdminBackupsRow({
             {formatAdminBackupTime(backup.created_at, i18n.locale, timeZone)}
           </time>
         </TableCell>
-        <TableCell data-label={t`Duration`} numeric className={stack.cell}>
+        <TableCell data-label={t`Duration`} numeric className={cn(stack.cell, column.extra)}>
           {duration !== null ? formatAdminBackupDuration(duration, i18n.locale) : dash}
         </TableCell>
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/backups:w-auto")}>
-          <span className="flex items-center justify-end gap-1 @max-3xl/backups:justify-start">
+          <span className="flex items-center justify-end gap-1">
             <button
               type="button"
               aria-expanded={expanded}
@@ -428,7 +429,9 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
   const { t, i18n } = useLingui();
   const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
   const number = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
-  const facts: { key: string; label: string; value: ReactNode }[] = [
+  const targetLabel = useTargetKindLabel();
+  const duration = adminBackupDurationSeconds(backup);
+  const facts: { key: string; label: string; value: ReactNode; className?: string }[] = [
     {
       key: "created",
       label: t`Created`,
@@ -444,6 +447,28 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
       value: (
         <time dateTime={backup.finished_at}>{formatDateTime(backup.finished_at, i18n.locale)}</time>
       ),
+    });
+  }
+  facts.push({
+    key: "target",
+    label: t`Target`,
+    value: targetLabel(backup.target_kind),
+    className: detailOnly.target,
+  });
+  if (duration !== null) {
+    facts.push({
+      key: "duration",
+      label: t`Duration`,
+      value: formatAdminBackupDuration(duration, i18n.locale),
+      className: detailOnly.extra,
+    });
+  }
+  if (backup.state === "succeeded" && backup.files !== null) {
+    facts.push({
+      key: "files",
+      label: t`Files`,
+      value: number(backup.files),
+      className: detailOnly.extra,
     });
   }
   if (backup.state === "succeeded" && backup.bytes_added !== null) {
@@ -477,7 +502,7 @@ function AdminBackupsDetails({ backup }: { backup: AdminBackup }) {
       {facts.length > 0 && (
         <dl className="flex flex-wrap gap-x-8 gap-y-2 tabular-nums">
           {facts.map((fact) => (
-            <div key={fact.key} className="flex min-w-0 flex-col gap-0.5">
+            <div key={fact.key} className={cn("flex min-w-0 flex-col gap-0.5", fact.className)}>
               <dt className="text-xs text-muted-foreground">{fact.label}</dt>
               <dd className="min-w-0 break-words">{fact.value}</dd>
             </div>
@@ -629,13 +654,12 @@ function AdminBackupsRowMenu({
           </DropdownMenuItem>
         )}
         {canCreateServer && succeeded && (
-          <MenuPrimitive.LinkItem
+          <DropdownMenuLinkItem
             render={<Link to="/admin/servers/new" search={{ from_backup: backup.id }} />}
-            className="relative flex cursor-default items-center gap-1.5 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
           >
             <ServerIcon aria-hidden="true" />
             <Trans>Create a server from it</Trans>
-          </MenuPrimitive.LinkItem>
+          </DropdownMenuLinkItem>
         )}
         {(backup.state === "succeeded" || backup.state === "failed") && (
           <DropdownMenuItem onClick={() => setDialog("edit")}>

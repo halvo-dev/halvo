@@ -7,13 +7,14 @@
 // enrollment lives only in the page's state: closing the dialog drops it.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { XIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { buttonVariants } from "@/components/ui/button";
+import { useEffect, useRef, useState } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { type CreatedNode, CreateNodeForm } from "@/features/nodes/create-node-form";
@@ -46,6 +47,7 @@ export function NodeEnrollDialog({
   const { t } = useLingui();
   const panelUrls = usePanelUrls();
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const [creating, setCreating] = useState(false);
   const enrolling = content?.kind === "enroll";
   const enrollKey = content?.kind === "enroll" ? content.enrollment.expires_at : undefined;
 
@@ -58,7 +60,9 @@ export function NodeEnrollDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        // Like ConfirmDialog: open while the node is created, so neither an error nor
+        // the one-time commands get lost.
+        if (!next && !creating) onClose();
       }}
       onOpenChangeComplete={(next) => {
         if (!next) onClosed();
@@ -104,7 +108,19 @@ export function NodeEnrollDialog({
                 </Trans>
               </DialogDescription>
             </div>
-            <CreateNodeForm onCreated={onCreated} panelUrls={panelUrls} />
+            <CreateNodeForm
+              onCreated={onCreated}
+              panelUrls={panelUrls}
+              onPendingChange={setCreating}
+              footer={(submit) => (
+                <DialogFooter>
+                  <DialogClose render={<Button type="button" variant="outline" />}>
+                    <Trans>Cancel</Trans>
+                  </DialogClose>
+                  {submit}
+                </DialogFooter>
+              )}
+            />
           </>
         )}
         {/* Last in the DOM, so the first field (not this) takes the initial focus. */}

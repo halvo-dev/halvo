@@ -1,8 +1,9 @@
-# Density and layout rules (Nachtrelief)
+# Density and layout rules
 
 Status: binding for the web app from 2026-12-01 (coordinator, after Jonas's
 review on the live VPS: "Man muss immer noch viel scrollen", "Modals werden
 manchmal größer als notwendig"). Applies on top of web/app/DESIGN.md.
+Rules 2, 3, 4 and 6 follow the Alpenglow redesign since 2026-12-26 (TASK-0640).
 
 ## Research summary
 
@@ -30,24 +31,28 @@ manchmal größer als notwendig"). Applies on top of web/app/DESIGN.md.
    widget. Scrolling is fine for long lists, logs, files and long forms, not
    for chrome, explanations or whitespace.
 2. **Page header.** One row: title, short meta, primary actions on the right.
-   Description at most one line (move longer help into an info popover or a
-   docs link). No hero blocks inside the app. Pages that share a tab row put
-   the tabs right under the title row and the tab's description and action
-   below the tabs, so the row never moves (TASK-0320, patterns.md "Pages that
-   share tabs"). Cards side by side share the row height (`card-row`,
-   patterns.md "Card rows").
-3. **Use the width.** At ≥1280 px, forms and settings use two columns (label
-   column + control, or two sections side by side); facts use a 3–4 column
-   grid; secondary content goes into a right rail instead of below. No
+   Description at most one line (move longer help into an info popover or a docs
+   link). No hero blocks inside the app; the dashboard's panorama banner is the
+   one exception. Pages that share a tab row put the tabs right under the title
+   row (with the tab's action) and the tab's description below the tabs, so the
+   row never moves (TASK-0320, patterns.md "Pages that share tabs"). Cards side
+   by side share the row height (`card-row`, patterns.md "Card rows").
+3. **Use the width.** The page is 94 % of the main area wide, at most 1600 px.
+   At ≥1280 px, forms and settings use two columns (label column + control, or
+   two sections side by side); facts use a 3–4 column grid. A data table gets
+   the full width: what accompanies it (summary, activity, a tip) follows below
+   it. Elsewhere secondary content goes into a right rail instead of below. No
    `max-w` reading column for app pages (text paragraphs keep ~70ch).
 4. **Tables over card stacks.** More than three items of the same kind are a
-   table or a list with 36–40 px rows (44 px touch targets on coarse
-   pointers). Toolbars and table headers are sticky inside the content area.
+   table or a list with 40 px rows (44 px touch targets on coarse pointers;
+   server rows with two lines up to 56 px). Toolbars and table headers are
+   sticky inside the content area.
 5. **Progressive disclosure.** Raw data, advanced options, long help,
    history: behind a disclosure, a tab, a popover or a side sheet. Empty
    states are compact (illustration ≤ 160 px tall inside lists).
-6. **Spacing scale.** Section gap 24 px, card padding 16–20 px, control gap
-   8–12 px at desktop; avoid stacked paddings (card in card).
+6. **Spacing scale.** Panels 20 px apart, panel padding 20 × 23 px (16 px on
+   phones), control gap 8–12 px at desktop; avoid stacked paddings (card in
+   card).
 7. **Dialogs.** Three sizes only, chosen by content:
    - `sm` 400 px: confirmations, one or two fields.
    - `md` 560 px (default): short forms up to ~6 fields.
@@ -60,8 +65,8 @@ manchmal größer als notwendig"). Applies on top of web/app/DESIGN.md.
    sheets with the same rules.
 8. **Calm, not crowded.** Density means less wasted space, not more things
    on screen. Each page keeps one clear focal point and a visible hierarchy;
-   group related items and separate groups with whitespace (24 px between
-   sections stays), not with extra borders or boxes. At most one accent
+   group related items and separate groups with whitespace (20 px between
+   panels), not with extra borders or boxes. At most one accent
    colour per view, at most two levels of emphasis per group, no more than
    one primary action per region. Secondary metadata uses muted text, not
    more badges. When a page would need more than ~7 distinct blocks above

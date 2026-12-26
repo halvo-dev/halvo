@@ -8,8 +8,9 @@ import {
   makeNode,
   makeResourceNode,
 } from "@/mocks/fixtures";
-import { json, onGet, problem } from "@/mocks/http";
+import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 
 const TAG_FIELD = "Show only nodes with all of these tags";
@@ -80,16 +81,13 @@ describe("/admin/nodes cards (TASK-0280)", () => {
       ),
     );
     expect(card.querySelector("[data-fact=daemon]")).toHaveTextContent("1.0.0-rc.3");
-    expect(card.querySelector("[data-fact=seen]")).toHaveTextContent(/Last report.*2026/);
+    const seen = card.querySelector("[data-fact=seen] time");
+    expect(card.querySelector("[data-fact=seen]")).toHaveTextContent("Last report");
+    expect(seen).toHaveAttribute("title", expect.stringMatching(/2026/));
     const line = card.querySelector("[data-sparkline]") as HTMLElement;
     expect(line).toHaveAttribute("data-sparkline", "");
-    expect(line).toHaveTextContent("now 40% · peak 50%");
+    expect(line).toHaveTextContent("1 h: peak 50%");
     expect(line.querySelectorAll("polyline")).toHaveLength(1);
-    // One node: a detail card across the column.
-    expect(document.querySelector("[data-node-cards]")).toHaveAttribute(
-      "data-node-cards",
-      "detail",
-    );
   });
 
   // Task: TASK-0280 AC-01 (501 not_implemented is handled quietly)
@@ -132,11 +130,56 @@ describe("/admin/nodes cards (TASK-0280)", () => {
       expect.stringContaining("docs/operator/troubleshooting.md#nodes-and-servers"),
     );
     expect(link).toHaveAttribute("target", "_blank");
-    expect(card.querySelector("[data-fact=seen]")).toHaveTextContent(/Offline since.*2026/);
+    expect(card.querySelector("[data-fact=seen] time")).toHaveAttribute(
+      "datetime",
+      "2026-11-30T18:12:00Z",
+    );
     // An offline node has no samples: the CPU line is not drawn.
     expect(card.querySelector("[data-sparkline]")).toBeNull();
     const never = screen.getByRole("article", { name: "node-2" });
     expect(never).toHaveTextContent("The daemon has never connected");
+  });
+
+  it("keeps a healthy node quiet and labels the way back in on a problem", async () => {
+    signIn();
+    serveNodes([
+      makeResourceNode({ userns_remap: true }),
+      makeResourceNode({
+        id: "node_01jd0000000000000000000002",
+        name: "node-2",
+        userns_remap: false,
+      }),
+      makeNode({ id: "node_01jd0000000000000000000003", name: "node-3", status: "offline" }),
+      makeNode({
+        id: "node_01jd0000000000000000000004",
+        name: "node-4",
+        status: "pending_enrollment",
+        enrolled_at: null,
+        last_seen_at: null,
+      }),
+    ]);
+    renderApp("/admin/nodes");
+    const healthy = await screen.findByRole("article", { name: "node-1" });
+    expect(healthy).not.toHaveTextContent("User namespaces");
+    expect(healthy.querySelector("[data-attention]")).toBeNull();
+    // The action stays, as an icon with its name.
+    const quiet = within(healthy).getByRole("button", { name: "New enrollment token for node-1" });
+    expect(quiet).toHaveTextContent("");
+
+    // Missing isolation is a fact worth a look.
+    expect(
+      screen.getByRole("article", { name: "node-2" }).querySelector("[data-fact=userns]"),
+    ).toHaveTextContent("User namespacesNot remapped");
+
+    for (const [name, state] of [
+      ["node-3", "offline"],
+      ["node-4", "pending"],
+    ] as const) {
+      const attention = screen
+        .getByRole("article", { name })
+        .querySelector(`[data-attention=${state}]`) as HTMLElement;
+      expect(within(attention).getByRole("button")).toHaveTextContent("New enrollment token");
+    }
   });
 
   // Task: TASK-0280 AC-03
@@ -170,7 +213,51 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     await waitFor(() => expect(add).toHaveFocus());
   });
 
-  it("sums up the node states and switches to a grid beyond three nodes", async () => {
+  it("keeps the add dialog open against Cancel while the node is created", async () => {
+    signIn();
+    serveNodes([makeNode()]);
+    const finished = deferred();
+    server.use(
+      onPost("/api/application/nodes", async () => {
+        await finished.promise;
+        return problem("internal");
+      }),
+    );
+    try {
+      const { user } = renderApp("/admin/nodes");
+      await user.click(await screen.findByRole("button", { name: "Add a node" }));
+      const dialog = await screen.findByRole("dialog", { name: "Add a node" });
+      await user.type(within(dialog).getByLabelText("Name"), "node-9");
+      await user.type(within(dialog).getByLabelText("Public URL"), "https://node-9.example.com");
+      await user.click(within(dialog).getByRole("button", { name: "Create node" }));
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await user.keyboard("{Escape}");
+      finished.resolve();
+      expect(await within(dialog).findByRole("alert")).toBeVisible();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    } finally {
+      finished.resolve();
+    }
+  });
+
+  it("offers to reset the tag filter when no node matches", async () => {
+    signIn();
+    server.use(
+      onGet("/api/application/nodes", ({ request }) =>
+        json({
+          data: new URL(request.url).search.includes("tag") ? [] : [makeNode({ tags: ["eu"] })],
+          next_cursor: null,
+        }),
+      ),
+    );
+    const { user } = renderApp("/admin/nodes?tags=us");
+    await screen.findByText("No node carries all of these tags.");
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByRole("article", { name: "node-1" })).toBeInTheDocument();
+  });
+
+  it("sums up the node states above one list", async () => {
     signIn();
     serveNodes([
       makeNode(),
@@ -193,7 +280,7 @@ describe("/admin/nodes cards (TASK-0280)", () => {
     expect(summary.querySelector("[data-count=pending]")).toHaveTextContent(
       "waiting for enrollment1",
     );
-    expect(document.querySelector("[data-node-cards]")).toHaveAttribute("data-node-cards", "grid");
+    expect(document.querySelectorAll("[data-node-cards] article")).toHaveLength(4);
   });
 
   it("lists the recent node activity in the rail", async () => {

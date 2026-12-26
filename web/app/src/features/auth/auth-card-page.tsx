@@ -5,9 +5,9 @@ import { BRAND_NAME } from "@/lib/brand";
 import { headingFocusClass } from "@/lib/focus";
 import { cn } from "@/lib/utils";
 
-/** A standalone text link on the auth pages, with a 24 px target (WCAG 2.5.8). */
+/** A standalone text link on the auth pages, with a 24 px target (WCAG 2.5.8), 44 px on touch. */
 export const authLinkClass =
-  "inline-flex min-h-6 items-center self-start text-sm font-medium text-primary underline-offset-3 hover:underline";
+  "inline-flex min-h-6 items-center self-start text-left text-sm font-medium text-primary underline-offset-3 hover:underline pointer-coarse:min-h-11";
 
 /**
  * The frame of every public auth page: the panorama fills the page, the brand,

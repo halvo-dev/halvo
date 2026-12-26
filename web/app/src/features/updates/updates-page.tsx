@@ -25,7 +25,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, NoAccess, ToneState } from "@/features/admin/admin-ui";
+import {
+  AdminQueryFrame,
+  Disclosure,
+  NoAccess,
+  rowLinkClass,
+  ToneState,
+} from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { ManualUpdateLink } from "@/features/updates/node-self-update";
@@ -100,17 +106,17 @@ function UpdatesBody({ overview }: { overview: UpdateOverview }) {
   return (
     <>
       <UpdateNotices overview={overview} />
-      {/* TASK-0304 (density rule 3): from 1280 px the new version, the nodes
-          and the history fill the main column; the installed version is a
-          rail beside them instead of a block above. */}
+      {/* TASK-0304 (density rule 3): from 1280 px the new version and
+          the nodes fill the main column; the installed version and the latest
+          updates are the rail beside them. */}
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] xl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
           <AvailableSection overview={overview} canManage={canManage} panelRun={panelRun} />
           <NodesSection overview={overview} canManage={canManage} />
-          <HistorySection overview={overview} />
         </div>
         <div className="flex min-w-0 flex-col gap-6">
           <InstalledSection overview={overview} canManage={canManage} />
+          <HistorySection overview={overview} />
         </div>
       </div>
     </>
@@ -299,10 +305,15 @@ function InstalledSection({
         </Fact>
         <Fact label={t`Node protocol`}>{overview.current.contract_version}</Fact>
         <Fact label={t`Update channel`}>
-          {overview.channel === "beta" ? t`Beta` : t`Stable`}{" "}
-          <Link to="/admin/settings" className="underline underline-offset-3">
-            <Trans>Change in the settings</Trans>
-          </Link>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3">
+            {overview.channel === "beta" ? t`Beta` : t`Stable`}
+            <Link
+              to="/admin/settings"
+              className="inline-flex min-h-6 items-center rounded-sm text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+            >
+              <Trans>Change in the settings</Trans>
+            </Link>
+          </span>
         </Fact>
         <Fact label={t`Update information`}>
           <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -381,11 +392,8 @@ function PreflightList({ overview }: { overview: UpdateOverview }) {
   const preflight = overview.preflight;
   if (preflight === null) return null;
   const checkedAt = formatDateTime(preflight.checked_at, i18n.locale);
-  return (
-    <div className="flex min-w-0 flex-col gap-2" data-preflight={preflight.ok ? "ok" : "failed"}>
-      <h3 className="text-sm font-medium">
-        {preflight.ok ? t`Checks before the update: all passed` : t`Checks before the update`}
-      </h3>
+  const list = (
+    <>
       <ul className="flex min-w-0 flex-col gap-1.5">
         {preflight.checks.map((check) => (
           <li
@@ -414,6 +422,25 @@ function PreflightList({ overview }: { overview: UpdateOverview }) {
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">{t`Checked ${checkedAt}`}</p>
+    </>
+  );
+  // Nothing to decide while all pass: one line that opens. A failure stands open.
+  return preflight.ok ? (
+    <Disclosure
+      data-preflight="ok"
+      label={
+        <span className="flex items-center gap-1.5 text-foreground">
+          <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0 text-success" />
+          {t`Checks before the update: all passed`}
+        </span>
+      }
+    >
+      <div className="mt-1 flex min-w-0 flex-col gap-2">{list}</div>
+    </Disclosure>
+  ) : (
+    <div className="flex min-w-0 flex-col gap-2" data-preflight="failed">
+      <h3 className="text-sm font-medium">{t`Checks before the update`}</h3>
+      {list}
     </div>
   );
 }
@@ -681,7 +708,7 @@ function NodeRow({
           <Link
             to="/admin/updates/runs/$runId"
             params={{ runId: node.run.id }}
-            className="self-start text-sm underline underline-offset-3"
+            className="inline-flex min-h-6 items-center self-start rounded-sm text-sm text-primary hover:underline hover:underline-offset-4 pointer-coarse:min-h-11"
           >
             {t`Details of the last update of ${node.name}`}
           </Link>
@@ -844,7 +871,7 @@ function HistorySection({ overview }: { overview: UpdateOverview }) {
                   <Link
                     to="/admin/updates/runs/$runId"
                     params={{ runId: run.id }}
-                    className="min-w-0 font-medium break-all underline underline-offset-3"
+                    className={rowLinkClass}
                   >
                     {t`${what} to ${to}`}
                   </Link>

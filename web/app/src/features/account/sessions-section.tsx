@@ -4,12 +4,13 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOutIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import {
   Badge,
   changeFailureText,
+  FullTime,
   ListTime,
   QueryFrame,
   SectionCard,
@@ -25,6 +26,7 @@ type Revoke = { kind: "one"; session: AccountSession } | { kind: "others" } | un
 
 export function SessionsSection() {
   const { t, i18n } = useLingui();
+  const id = useId();
   const queryClient = useQueryClient();
   const sudo = useSudo();
   const sessions = useInfiniteQuery({
@@ -93,6 +95,7 @@ export function SessionsSection() {
                       <Button
                         variant="outline"
                         aria-label={t`Sign out session ${session.device_label}`}
+                        aria-describedby={`${id}-${session.id}`}
                         onClick={() => void ask({ kind: "one", session })}
                       >
                         <Trans>Sign out</Trans>
@@ -118,9 +121,12 @@ export function SessionsSection() {
                       </>
                     )}
                   </p>
-                  <p className="text-xs break-words text-muted-foreground">
+                  <p
+                    id={`${id}-${session.id}`}
+                    className="text-xs break-words text-muted-foreground tabular-nums"
+                  >
                     <Trans>
-                      Signed in <ListTime at={session.created_at} /> with{" "}
+                      Signed in <FullTime at={session.created_at} /> with{" "}
                       {methodLabel(session.auth_method)}
                     </Trans>
                   </p>
@@ -146,10 +152,31 @@ export function SessionsSection() {
             : t`Sign out all other sessions?`
         }
         description={
-          <Trans>
-            For your security every other session of your account must sign in again, and running
-            consoles, file transfers and SFTP connections end. This session stays signed in.
-          </Trans>
+          <>
+            {revoke?.kind === "one" && (
+              <p className="font-medium text-foreground tabular-nums">
+                <Trans>
+                  Signed in <FullTime at={revoke.session.created_at} /> with{" "}
+                  {methodLabel(revoke.session.auth_method)}
+                </Trans>
+                {revoke.session.ip !== null && (
+                  <>
+                    {" · "}
+                    <span translate="no" className="break-all">
+                      {revoke.session.ip}
+                    </span>
+                  </>
+                )}
+              </p>
+            )}
+            <p>
+              <Trans>
+                For your security every other session of your account must sign in again, and
+                running consoles, file transfers and SFTP connections end. This session stays signed
+                in.
+              </Trans>
+            </p>
+          </>
         }
         confirmLabel={t`Sign out`}
         pendingLabel={t`Signing out…`}

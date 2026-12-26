@@ -5,6 +5,7 @@
 // preview; nothing installs without it. Reading needs admin.eggs.read,
 // changes admin.eggs.manage (S-01). Names, descriptions and tags are plain
 // text (T-B07). Used by `/admin/egg-index` and the setup wizard.
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -124,17 +125,20 @@ function SourceRow({
 }) {
   const { t, i18n } = useLingui();
   const { state } = source;
-  const count = new Intl.NumberFormat(i18n.locale).format(state.egg_count);
+  const eggs = t`${plural(state.egg_count, { one: "# egg", other: "# eggs" })}`;
   const fetched =
     state.fetched_at === null ? undefined : formatDateTime(state.fetched_at, i18n.locale);
   return (
     <li
-      className={cn(framedItemClass, "px-0 hover:bg-transparent xl:px-0")}
+      className={cn(
+        framedItemClass,
+        "flex-row items-start justify-between gap-2 px-0 last:pb-0 hover:bg-transparent xl:px-0",
+      )}
       data-source={source.id}
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-        <p className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 font-semibold break-all">{source.name}</span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 font-semibold break-words">{source.name}</span>
           <SourceStatePill state={state.state} />
           {source.default && <Pill data-badge="default">{t`Halvo index`}</Pill>}
           {!source.enabled && (
@@ -143,36 +147,38 @@ function SourceRow({
             </Pill>
           )}
         </p>
-        {canManage && (
-          <Button
-            variant="destructive"
-            aria-label={t`Delete the source ${source.name}`}
-            onClick={() => onDelete(source)}
-          >
-            <Trash2Icon aria-hidden="true" />
-            <Trans>Delete</Trans>
-          </Button>
+        <p className="font-mono text-xs break-all text-muted-foreground">{source.url}</p>
+        <p className="text-sm break-words text-muted-foreground">
+          {fetched === undefined ? eggs : t`${eggs} · fetched ${fetched}`}
+        </p>
+        {state.state === "unsigned" && (
+          <p className="flex items-start gap-2 text-sm break-words" data-warning="unsigned">
+            <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <Trans>
+              This index is not signed by Halvo. Check each egg in the preview before you import it.
+            </Trans>
+          </p>
+        )}
+        {state.error_code !== null && (
+          <p className="text-sm break-words text-destructive">
+            {problemMessage(i18n, state.error_code)}{" "}
+            {state.state !== "never_fetched" && (
+              <Trans>The eggs of the last accepted index stay listed.</Trans>
+            )}
+          </p>
         )}
       </div>
-      <p className="font-mono text-xs break-all text-muted-foreground">{source.url}</p>
-      <p className="text-sm break-words text-muted-foreground">
-        {fetched === undefined ? t`${count} eggs` : t`${count} eggs · fetched ${fetched}`}
-      </p>
-      {state.state === "unsigned" && (
-        <p className="flex items-start gap-2 text-sm break-words" data-warning="unsigned">
-          <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <Trans>
-            This index is not signed by Halvo. Check each egg in the preview before you import it.
-          </Trans>
-        </p>
-      )}
-      {state.error_code !== null && (
-        <p className="text-sm break-words text-destructive">
-          {problemMessage(i18n, state.error_code)}{" "}
-          {state.state !== "never_fetched" && (
-            <Trans>The eggs of the last accepted index stay listed.</Trans>
-          )}
-        </p>
+      {canManage && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-my-1.5"
+          aria-label={t`Delete the source ${source.name}`}
+          title={t`Delete the source ${source.name}`}
+          onClick={() => onDelete(source)}
+        >
+          <Trash2Icon aria-hidden="true" />
+        </Button>
       )}
     </li>
   );
@@ -240,24 +246,32 @@ function AddSourceForm({ onAdded }: { onAdded: (name: string) => void }) {
       <form
         noValidate
         onSubmit={(event) => void submit(event)}
-        className="flex min-w-0 flex-col gap-4 border-t pt-4"
+        className="@container flex min-w-0 flex-col gap-4 border-t pt-4"
         aria-label={t`Add a source`}
       >
         <h3 className="text-sm font-medium">
           <Trans>Add a source</Trans>
         </h3>
-        <TextField pointer="/name" label={t`Name`} value={name} onChange={setName} maxLength={64} />
-        <TextField
-          pointer="/url"
-          label={t`Index address`}
-          hint={t`An https address of an index file. Indexes not signed by Halvo are marked as unsigned.`}
-          value={url}
-          onChange={setUrl}
-          type="url"
-          inputMode="url"
-          mono
-          maxLength={2048}
-        />
+        <div className="grid min-w-0 items-start gap-4 @2xl:grid-cols-[1fr_2fr]">
+          <TextField
+            pointer="/name"
+            label={t`Name`}
+            value={name}
+            onChange={setName}
+            maxLength={64}
+          />
+          <TextField
+            pointer="/url"
+            label={t`Index address`}
+            hint={t`An https address of an index file. Indexes not signed by Halvo are marked as unsigned.`}
+            value={url}
+            onChange={setUrl}
+            type="url"
+            inputMode="url"
+            mono
+            maxLength={2048}
+          />
+        </div>
         <CheckboxField
           pointer="/enabled"
           label={t`List the eggs of this source`}
@@ -269,7 +283,13 @@ function AddSourceForm({ onAdded }: { onAdded: (name: string) => void }) {
             {failure}
           </p>
         )}
-        <Button type="submit" className="self-start" aria-busy={pending} disabled={pending}>
+        <Button
+          type="submit"
+          variant="outline"
+          className="self-start"
+          aria-busy={pending}
+          disabled={pending}
+        >
           {pending ? t`Adding…` : t`Add source`}
         </Button>
       </form>
@@ -338,7 +358,7 @@ export function EggIndexSources({ canManage }: { canManage: boolean }) {
           )
         }
       </AdminQueryFrame>
-      <div role="status" aria-live="polite" className="text-sm">
+      <div role="status" aria-live="polite" className="text-sm empty:sr-only">
         {message !== undefined && <p>{message}</p>}
       </div>
       {canManage && (
@@ -382,12 +402,15 @@ function IndexEggRow({
   const { t } = useLingui();
   return (
     <li
-      className={cn(framedItemClass, "gap-2 px-0 hover:bg-transparent xl:px-0")}
+      className={cn(
+        framedItemClass,
+        "items-start gap-3 sm:flex-row sm:justify-between sm:gap-4 px-0 last:pb-0 hover:bg-transparent xl:px-0",
+      )}
       data-index-egg={egg.id}
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-        <p className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 font-semibold break-all">{egg.name}</span>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 font-semibold break-words">{egg.name}</span>
           {egg.signed ? (
             <Pill
               tone="good"
@@ -406,26 +429,27 @@ function IndexEggRow({
             </Pill>
           )}
         </p>
-        {canManage && (
-          <Button
-            variant="outline"
-            disabled={importing}
-            aria-label={t`Import ${egg.name}`}
-            onClick={() => onImport(egg)}
-          >
-            {importing ? t`Fetching…` : t`Import`}
-          </Button>
+        {/* D24: the description is plain text from the index, never markup. */}
+        {egg.description !== "" && (
+          <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
+            {egg.description}
+          </p>
         )}
-      </div>
-      {/* D24: the description is plain text from the index, never markup. */}
-      {egg.description !== "" && (
-        <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
-          {egg.description}
+        <p className="text-xs break-words text-muted-foreground">
+          {[sourceName, egg.format, ...egg.tags].join(" · ")}
         </p>
+      </div>
+      {canManage && (
+        <Button
+          variant="outline"
+          className="shrink-0"
+          disabled={importing}
+          aria-label={t`Import ${egg.name}`}
+          onClick={() => onImport(egg)}
+        >
+          {importing ? t`Fetching…` : t`Import`}
+        </Button>
       )}
-      <p className="text-xs break-words text-muted-foreground">
-        {[sourceName, egg.format, ...egg.tags].join(" · ")}
-      </p>
     </li>
   );
 }
@@ -526,7 +550,7 @@ export function IndexEggList({
           {failure}
         </p>
       )}
-      <div aria-live="polite">
+      <div aria-live="polite" className="empty:sr-only">
         {imported !== undefined && (
           <p className="text-sm break-words" data-imported={imported.previewId}>
             <a
@@ -553,9 +577,8 @@ export function IndexEggList({
             <EmptyState
               data-empty="index-eggs"
               titleAs="h3"
-              title={
-                <Trans>No egg is listed. Turn on a source or wait until it was fetched.</Trans>
-              }
+              title={<Trans>No egg is listed</Trans>}
+              description={<Trans>Turn on a source or wait until it was fetched.</Trans>}
             />
           ) : (
             <ul aria-label={t`Eggs in the index`} className={flushListClass}>

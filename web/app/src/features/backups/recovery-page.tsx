@@ -4,6 +4,7 @@
 // fingerprints and, per repository, which words open it right now. The words
 // themselves are never sent over HTTP; setup and rotation run on the CLI.
 
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { KeyRoundIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react";
@@ -12,10 +13,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableFrame } from "@/components/ui/table";
-import { Disclosure } from "@/features/admin/admin-ui";
+import { Disclosure, FactCell, FactGrid, Mono } from "@/features/admin/admin-ui";
 import { AdminBackupsFrame } from "@/features/backups/admin-backups-nav";
 import { backupKeys, type RecoveryStatus } from "@/features/backups/backup-model";
-import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
+import { PreviewSection } from "@/features/eggs/egg-preview";
 import { Pill } from "@/features/resources/resource-ui";
 import type { Schemas } from "@/lib/api";
 import { api, unwrap } from "@/lib/api";
@@ -113,20 +114,20 @@ function RecoveryStatusView() {
             <ShieldCheckIcon aria-hidden="true" className="size-5 shrink-0 text-success" />
             <Trans>Recovery words are set up.</Trans>
           </p>
-          <Facts>
-            <Fact label={t`Fingerprint`}>
-              <code translate="no" className="font-mono text-xs break-all">
-                {status.fingerprint ?? "–"}
-              </code>
-            </Fact>
-            <Fact label={t`Without recovery key`}>
-              <span className="tabular-nums">{n(status.repositories_without_recovery)}</span>
-            </Fact>
-          </Facts>
+          <FactGrid className="grid-cols-1 sm:grid-cols-2">
+            <FactCell label={t`Fingerprint`}>
+              <Mono>{status.fingerprint ?? "–"}</Mono>
+            </FactCell>
+            <FactCell label={t`Repositories without a recovery key`}>
+              {n(status.repositories_without_recovery)}
+            </FactCell>
+          </FactGrid>
           <p className="text-sm text-muted-foreground">
             <Trans>
               Compare the fingerprint with the one printed when the words were created. To replace
-              the words, run halvo recovery rotate on the panel host.
+              the words, run{" "}
+              <Mono className="whitespace-nowrap text-foreground">halvo recovery rotate</Mono> on
+              the panel host.
             </Trans>
           </p>
         </PreviewSection>
@@ -135,20 +136,19 @@ function RecoveryStatusView() {
         <Alert data-notice="repositories-without-recovery">
           <KeyRoundIcon aria-hidden="true" />
           <AlertTitle>
-            <Trans>
-              {n(status.repositories_without_recovery)} repositories have no recovery key yet
-            </Trans>
+            {t`${plural(status.repositories_without_recovery, {
+              one: "# repository has no recovery key yet",
+              other: "# repositories have no recovery key yet",
+            })}`}
           </AlertTitle>
           <AlertDescription>
             {status.configured ? (
               <Trans>
-                They were created before the recovery words. The panel adds the key in the
-                background; repositories on a node get it at their next backup.
+                Created before the recovery words. The panel adds the key in the background; a
+                repository on a node gets it at its next backup.
               </Trans>
             ) : (
-              <Trans>
-                Set up the recovery words so that these repositories get a recovery key.
-              </Trans>
+              <Trans>Set up the recovery words to add the missing recovery keys.</Trans>
             )}
           </AlertDescription>
         </Alert>
@@ -251,24 +251,16 @@ function RotationView({
           </AlertDescription>
         </Alert>
       )}
-      <Facts>
-        <Fact label={t`Old fingerprint`}>
-          <code translate="no" className="font-mono text-xs break-all">
-            {rotation.old_fingerprint}
-          </code>
-        </Fact>
-        <Fact label={t`New fingerprint`}>
-          <code translate="no" className="font-mono text-xs break-all">
-            {rotation.new_fingerprint}
-          </code>
-        </Fact>
-        <Fact label={t`Done`}>
-          <span className="tabular-nums">{n(rotation.done)}</span>
-        </Fact>
-        <Fact label={t`Failed`}>
-          <span className="tabular-nums">{n(rotation.failed)}</span>
-        </Fact>
-      </Facts>
+      <FactGrid className="grid-cols-1 min-[24rem]:grid-cols-2 lg:grid-cols-4">
+        <FactCell label={t`Old fingerprint`}>
+          <Mono>{rotation.old_fingerprint}</Mono>
+        </FactCell>
+        <FactCell label={t`New fingerprint`}>
+          <Mono>{rotation.new_fingerprint}</Mono>
+        </FactCell>
+        <FactCell label={t`Done`}>{n(rotation.done)}</FactCell>
+        <FactCell label={t`Failed`}>{n(rotation.failed)}</FactCell>
+      </FactGrid>
       {repositories.length > 0 && (
         <TableFrame
           aria-label={t`Repositories of the rotation`}
@@ -278,7 +270,7 @@ function RotationView({
             <caption className="sr-only">{t`Repositories of the rotation`}</caption>
             <thead>
               <tr className="border-b">
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pr-3 font-medium whitespace-nowrap">
                   {t`Repository`}
                 </th>
                 <th scope="col" className="py-2 pr-3 font-medium">
@@ -294,7 +286,10 @@ function RotationView({
                 <tr key={repository.repository_id} className="border-b last:border-0">
                   <td className="py-2 pr-3 align-top">
                     {/* AC-02 (TASK-0298): the ID only as tooltip and in the disclosure below. */}
-                    <span title={repository.repository_id} className="tabular-nums">
+                    <span
+                      title={repository.repository_id}
+                      className="whitespace-nowrap tabular-nums"
+                    >
                       {t`Repository ${n(index + 1)}`}
                     </span>
                   </td>

@@ -62,11 +62,12 @@ export function DashboardActivity({ now, className }: { now: number; className?:
       ),
     retry: false,
   });
+  const title = t`Recent activity`;
   return (
     <DashboardPanel
-      title={t`Recent activity`}
+      title={title}
       action={
-        <WidgetLink to="/admin/activity" label={t`View all activity`}>
+        <WidgetLink to="/admin/activity" label={t`View all: ${title}`}>
           <Trans>View all</Trans>
         </WidgetLink>
       }

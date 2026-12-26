@@ -8,6 +8,7 @@ import { FIXED_NOW, makeResourceServer, makeServer, makeUser } from "@/mocks/fix
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
+import { pagedNodes } from "@/test/nodes";
 
 describe("/servers (AC-46)", () => {
   // AC: SPEC-0001 AC-46
@@ -174,6 +175,25 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(row.getAllByText("/ 8 GiB").length).toBeGreaterThan(0);
     expect(row.getByText("/ 20 GiB")).toBeInTheDocument();
     expect(container.querySelector('tr [data-slot="server-thumb"]')).not.toBeNull();
+  });
+
+  it("keeps the uptime in the facts line for tables that hide its column", async () => {
+    signIn();
+    const stopped = makeServer({
+      id: "srv_01jd0000000000000000000003",
+      name: "Lab",
+      runtime_state: "offline",
+    });
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [lobby, stopped], next_cursor: null })),
+    );
+    renderApp("/servers");
+    await screen.findByRole("link", { name: "Lobby" });
+    const fact = within(rowOf("Lobby")).getByText("Running for 29 min");
+    expect(fact).toHaveAttribute("datetime", "2026-11-23T09:31:00Z");
+    // Never beside the column (@container queries: checked in the browser, e2e).
+    expect(fact.closest("[data-row-uptime]")).toHaveClass("@min-[66rem]/servers:hidden");
+    expect(rowOf("Lab").querySelector("[data-row-uptime]")).toBeNull();
   });
 
   // Task: TASK-0432 AC-01
@@ -752,5 +772,37 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     const rail = within(await screen.findByRole("complementary", { name: "About these servers" }));
     expect(await rail.findByRole("alert")).toHaveTextContent(/activity|error|went wrong/i);
     expect(rail.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+// The node list pages. Every reader that pages it on its own asks for the same
+// page again: the list keeps one reader and hands the names to its rows.
+describe("/servers reads the node list once", () => {
+  it("asks for each page of nodes exactly once, however many rows name one", async () => {
+    signIn();
+    const cursors: (string | null)[] = [];
+    const nodes = pagedNodes(cursors);
+    server.use(
+      nodes.handler,
+      onGet("/api/client/servers", () =>
+        json({
+          data: ["1", "2", "3", "4"].map((id) =>
+            makeServer({
+              id: `srv_01jd000000000000000000000${id}`,
+              name: `Server ${id}`,
+              node_id: "node_01jd0000000000000000000003",
+            }),
+          ),
+          next_cursor: null,
+        }),
+      ),
+    );
+    renderApp("/servers");
+    expect(await screen.findAllByRole("link", { name: /^Server \d$/ })).toHaveLength(4);
+    // Every row is mounted before the first page of nodes arrives.
+    nodes.release();
+    const rows = await screen.findAllByRole("row", { name: /node-3/ });
+    expect(rows).toHaveLength(4);
+    expect(cursors).toEqual([null, "page-2", "page-3"]);
   });
 });

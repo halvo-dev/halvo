@@ -35,7 +35,10 @@ export function isValidCode(kind: CodeKind, raw: string): boolean {
   return CODE_PATTERN[kind].test(normalizeCode(kind, raw));
 }
 
-/** Draws a dialog's action row around a form's own submit button. */
+/**
+ * Draws a dialog's action row around a form's own submit button. The button
+ * names its form (`form`), so the row may also lie outside of it (a portal).
+ */
 export type FormFooter = (submit: ReactNode) => ReactNode;
 
 /**
@@ -111,12 +114,13 @@ export function CodeForm({
     .filter(Boolean)
     .join(" ");
   const submit = (
-    <Button type="submit" disabled={pending} aria-busy={pending}>
+    <Button type="submit" form={`${id}-form`} disabled={pending} aria-busy={pending}>
       {pending ? pendingLabel : submitLabel}
     </Button>
   );
   return (
     <form
+      id={`${id}-form`}
       noValidate
       onSubmit={(event) => void handleSubmit(event)}
       className="flex min-w-0 flex-col gap-3"

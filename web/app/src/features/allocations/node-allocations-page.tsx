@@ -61,7 +61,7 @@ export function NodeAllocationsPage({
     );
   } else if (node.isPending) {
     body = (
-      <div aria-busy="true" className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div aria-busy="true" className="grid gap-6 min-[90rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <p role="status" className="sr-only">
           {t`Loading the node…`}
         </p>
@@ -136,7 +136,7 @@ function NodePorts({
   const all = useInfiniteQuery(nodeAllocationsQueryOptions(node.id, NO_FILTER));
   const allLoaded = all.data?.pages.flatMap((page) => page.data) ?? [];
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid items-start gap-6 min-[90rem]:grid-cols-[minmax(0,1fr)_20rem]">
       <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
         <h2
           id={headingId}

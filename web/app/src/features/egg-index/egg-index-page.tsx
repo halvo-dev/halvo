@@ -13,7 +13,7 @@ export function EggIndexPage() {
   return (
     <>
       <BackLink to="/admin/eggs">
-        <Trans>Back to the eggs</Trans>
+        <Trans>All eggs</Trans>
       </BackLink>
       <PageHeader
         title={t`Egg index`}

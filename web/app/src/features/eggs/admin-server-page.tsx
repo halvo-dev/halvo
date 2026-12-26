@@ -404,7 +404,7 @@ export function AdminInstallSection({
   return (
     <AdminServerSection id="server-install" report={report}>
       <PreviewSection title={t`Install`}>
-        <FactGrid>
+        <FactGrid className="max-sm:grid-cols-2">
           <FactCell label={t`State`}>{stateLabel(install.state)}</FactCell>
           <FactCell label={t`Exit code`}>{install.exit_code ?? "–"}</FactCell>
           <FactCell label={t`Started`}>{at(install.started_at)}</FactCell>
@@ -481,7 +481,8 @@ function InstallLogTail({ value }: { value: string }) {
         id={id}
         readOnly
         value={value}
-        rows={8}
+        // As tall as the log, between three and eight lines.
+        rows={Math.min(8, Math.max(3, value.split("\n").length))}
         spellCheck={false}
         wrap="off"
         translate="no"

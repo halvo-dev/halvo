@@ -56,7 +56,12 @@ import {
   api,
   unwrap,
 } from "@/lib/api";
-import { headingFocusClass, useDeferredHeadingFocus, useFocusReturn } from "@/lib/focus";
+import {
+  headingFocusClass,
+  regionFocusClass,
+  useDeferredHeadingFocus,
+  useFocusReturn,
+} from "@/lib/focus";
 import { formatDateTime, getDisplayTimeZone } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -156,32 +161,47 @@ export function AccountApiKeysPage() {
 }
 
 export function ApplicationApiKeysPage() {
-  const { t } = useLingui();
   const user = useCurrentUser();
   const canRead = canPerform(user, "admin.api_keys.read");
   return (
     <>
-      <PageHeader
-        title={t`Application API keys`}
-        description={<Trans>Keys for scripts and integrations that use the admin API.</Trans>}
-      />
       {canRead ? (
         <ApiKeysManager kind="application" canManage={canPerform(user, "admin.api_keys.manage")} />
       ) : (
-        <Alert>
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertDescription>
-            <Trans>You do not have permission to see application API keys.</Trans>
-          </AlertDescription>
-        </Alert>
+        <>
+          <ApplicationKeysHeader />
+          <Alert>
+            <CircleAlertIcon aria-hidden="true" />
+            <AlertDescription>
+              <Trans>You do not have permission to see application API keys.</Trans>
+            </AlertDescription>
+          </Alert>
+        </>
       )}
     </>
   );
 }
 
+/** The admin page's one title; its list needs no second heading that repeats it. */
+function ApplicationKeysHeader({ action }: { action?: ReactNode }) {
+  const { t } = useLingui();
+  return (
+    <PageHeader
+      title={t`Application API keys`}
+      description={<Trans>Keys for scripts and integrations that use the admin API.</Trans>}
+      info={
+        <Trans>
+          A key holds the admin permissions chosen at creation, as long as its creator still has
+          them.
+        </Trans>
+      }
+      action={action}
+    />
+  );
+}
+
 function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean }) {
   const { t, i18n } = useLingui();
-  const id = useId();
   const queryClient = useQueryClient();
   const sudo = useSudo();
   const keys = useInfiniteQuery({
@@ -194,15 +214,16 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   // The new key: only here, gone with "Done" or when the page is left.
   const [created, setCreated] = useState<ApiKeyCreated | undefined>(undefined);
   const [removing, setRemoving] = useState<ApiKey | undefined>(undefined);
-  // Kept after closing so the title does not flash empty during the exit animation.
-  const [removingName, setRemovingName] = useState("");
+  // Kept after closing so the dialog does not flash empty during the exit animation.
+  const [asked, setAsked] = useState<ApiKey | undefined>(undefined);
+  const removingName = asked?.description ?? "";
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const all = keys.data?.pages.flatMap((page) => page.data) ?? [];
   const canCreate = canManage && !creating && created === undefined;
   // WCAG 2.4.3: after "I have stored the key" the focus goes to "New API key", else the heading.
   const newKeyRef = useRef<HTMLButtonElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const titleRef = useRef<HTMLElement>(null);
   const returnFocus = useFocusReturn();
 
   async function askRemove(key: ApiKey) {
@@ -210,7 +231,7 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
     setNotice(undefined);
     try {
       if (await sudo.ensure()) {
-        setRemovingName(key.description);
+        setAsked(key);
         setRemoving(key);
       }
     } catch (error) {
@@ -226,136 +247,147 @@ function ApiKeysManager({ kind, canManage }: { kind: Kind; canManage: boolean })
   );
 
   return (
-    <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
-      <div className="flex min-w-0 flex-col gap-6">
-        {created !== undefined && (
-          <NewKeyPanel
-            created={created}
-            onDone={() => {
-              setCreated(undefined);
-              returnFocus(newKeyRef, titleRef);
-            }}
-          />
-        )}
-        {creating && created === undefined && (
-          <CreateKeyForm
-            kind={kind}
-            onCancel={() => setCreating(false)}
-            onCreated={async (key) => {
-              setCreating(false);
-              setCreated(key);
-              await queryClient.invalidateQueries({ queryKey: keysQueryKey(kind) });
-            }}
-          />
-        )}
-        <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
-              <h2
-                id={`${id}-title`}
-                ref={titleRef}
-                tabIndex={-1}
-                className={cn("text-section break-words", headingFocusClass)}
-              >
-                {kind === "account" ? t`Your API keys` : t`Application API keys`}
-              </h2>
-              <p className="max-w-prose text-sm break-words text-muted-foreground">
-                {kind === "account" ? (
-                  <Trans>
-                    A key acts as you in the client API, with your server permissions or fewer. It
-                    never reaches the admin API.
-                  </Trans>
-                ) : (
-                  <Trans>
-                    A key holds the admin permissions chosen at creation, as long as its creator
-                    still has them.
-                  </Trans>
-                )}
+    <>
+      {kind === "application" && (
+        <ApplicationKeysHeader action={canCreate && all.length > 0 && newKeyButton} />
+      )}
+      <div className="grid min-w-0 gap-6 min-[100rem]:grid-cols-[minmax(0,1fr)_18rem] min-[100rem]:items-start">
+        <div className="flex min-w-0 flex-col gap-6">
+          {created !== undefined && (
+            <NewKeyPanel
+              created={created}
+              onDone={() => {
+                setCreated(undefined);
+                returnFocus(newKeyRef, titleRef);
+              }}
+            />
+          )}
+          {creating && created === undefined && (
+            <CreateKeyForm
+              kind={kind}
+              onCancel={() => setCreating(false)}
+              onCreated={async (key) => {
+                setCreating(false);
+                setCreated(key);
+                await queryClient.invalidateQueries({ queryKey: keysQueryKey(kind) });
+              }}
+            />
+          )}
+          <section
+            ref={titleRef}
+            tabIndex={-1}
+            aria-label={kind === "account" ? t`Your API keys` : t`Application API keys`}
+            className={cn("flex min-w-0 flex-col gap-4", regionFocusClass)}
+          >
+            {kind === "account" && (
+              <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+                <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
+                  <h2 className="text-section break-words">{t`Your API keys`}</h2>
+                  <p className="max-w-prose text-sm break-words text-muted-foreground">
+                    <Trans>
+                      A key acts as you in the client API, with your server permissions or fewer. It
+                      never reaches the admin API.
+                    </Trans>
+                  </p>
+                </div>
+                {canCreate && all.length > 0 && <div className="shrink-0">{newKeyButton}</div>}
+              </div>
+            )}
+            {failure !== undefined && (
+              <p role="alert" className="text-sm break-words text-destructive">
+                {failure}
               </p>
-            </div>
-            {canCreate && all.length > 0 && <div className="shrink-0">{newKeyButton}</div>}
-          </div>
-          {failure !== undefined && (
-            <p role="alert" className="text-sm break-words text-destructive">
-              {failure}
+            )}
+            <p role="status" className="text-sm break-words empty:sr-only">
+              {notice ?? ""}
             </p>
-          )}
-          <p role="status" className="text-sm break-words empty:sr-only">
-            {notice ?? ""}
-          </p>
-          {keys.isPending ? (
-            <KeysTableSkeleton label={t`Loading API keys…`} />
-          ) : (
-            <QueryFrame
-              query={keys}
-              loadingLabel={t`Loading API keys…`}
-              errorTitle={t`The API keys could not be loaded`}
-            >
-              {() =>
-                all.length === 0 ? (
-                  <EmptyState
-                    icon={<KeyRoundIcon />}
-                    titleAs="h3"
-                    title={t`There are no API keys yet.`}
-                    description={
-                      kind === "account" ? (
-                        <Trans>
-                          Create a key for a script or tool that works with your servers, for
-                          example a deploy pipeline or a Discord bot. You see the key once, right
-                          after creating it.
-                        </Trans>
-                      ) : (
-                        <Trans>
-                          Create a key for an integration that manages the panel, for example
-                          billing or monitoring. You see the key once, right after creating it.
-                        </Trans>
-                      )
-                    }
-                    action={canCreate ? newKeyButton : undefined}
-                  />
-                ) : (
-                  <div className="flex min-w-0 flex-col gap-3">
-                    <KeysTable
-                      keys={all}
-                      canManage={canManage}
-                      onRemove={(key) => void askRemove(key)}
+            {keys.isPending ? (
+              <KeysTableSkeleton label={t`Loading API keys…`} />
+            ) : (
+              <QueryFrame
+                query={keys}
+                loadingLabel={t`Loading API keys…`}
+                errorTitle={t`The API keys could not be loaded`}
+              >
+                {() =>
+                  all.length === 0 ? (
+                    <EmptyState
+                      icon={<KeyRoundIcon />}
+                      titleAs={kind === "account" ? "h3" : "h2"}
+                      title={t`There are no API keys yet.`}
+                      description={
+                        kind === "account" ? (
+                          <Trans>
+                            Create a key for a script or tool that works with your servers, for
+                            example a deploy pipeline or a Discord bot. You see the key once, right
+                            after creating it.
+                          </Trans>
+                        ) : (
+                          <Trans>
+                            Create a key for an integration that manages the panel, for example
+                            billing or monitoring. You see the key once, right after creating it.
+                          </Trans>
+                        )
+                      }
+                      action={canCreate ? newKeyButton : undefined}
                     />
-                    {keys.hasNextPage && (
-                      <LoadMoreButton pending={keys.isFetchingNextPage} onLoad={keys.fetchNextPage}>
-                        <Trans>Load more keys</Trans>
-                      </LoadMoreButton>
-                    )}
-                  </div>
-                )
-              }
-            </QueryFrame>
-          )}
-        </section>
+                  ) : (
+                    <div className="flex min-w-0 flex-col gap-3">
+                      <KeysTable
+                        keys={all}
+                        canManage={canManage}
+                        onRemove={(key) => void askRemove(key)}
+                      />
+                      {keys.hasNextPage && (
+                        <LoadMoreButton
+                          pending={keys.isFetchingNextPage}
+                          onLoad={keys.fetchNextPage}
+                        >
+                          <Trans>Load more keys</Trans>
+                        </LoadMoreButton>
+                      )}
+                    </div>
+                  )
+                }
+              </QueryFrame>
+            )}
+          </section>
+        </div>
+        <UsageRail kind={kind} />
+        <SudoConfirmDialog
+          open={removing !== undefined}
+          onOpenChange={(open) => {
+            if (!open) setRemoving(undefined);
+          }}
+          title={t`Delete the API key “${removingName}”?`}
+          description={
+            <>
+              {asked !== undefined && (
+                // Two keys may carry the same description; the prefix tells them apart.
+                <p translate="no" className="font-mono break-all text-foreground">
+                  {keyPrefix(asked)}
+                </p>
+              )}
+              <p>
+                <Trans>
+                  Scripts that use the key stop working at once. For your security every other
+                  session of your account must sign in again, and running consoles, file transfers
+                  and SFTP connections end.
+                </Trans>
+              </p>
+            </>
+          }
+          confirmLabel={t`Delete key`}
+          pendingLabel={t`Deleting…`}
+          onConfirm={async () => {
+            if (removing === undefined) return;
+            await deleteKey(kind, removing.id);
+            setNotice(t`The API key “${removing.description}” was deleted.`);
+            await queryClient.invalidateQueries({ queryKey: keysQueryKey(kind) });
+          }}
+        />
       </div>
-      <UsageRail kind={kind} />
-      <SudoConfirmDialog
-        open={removing !== undefined}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(undefined);
-        }}
-        title={t`Delete the API key “${removingName}”?`}
-        description={
-          <Trans>
-            Scripts that use the key stop working at once. For your security every other session of
-            your account must sign in again, and running consoles, file transfers and SFTP
-            connections end.
-          </Trans>
-        }
-        confirmLabel={t`Delete key`}
-        pendingLabel={t`Deleting…`}
-        onConfirm={async () => {
-          if (removing === undefined) return;
-          await deleteKey(kind, removing.id);
-          setNotice(t`The API key “${removing.description}” was deleted.`);
-          await queryClient.invalidateQueries({ queryKey: keysQueryKey(kind) });
-        }}
-      />
-    </div>
+    </>
   );
 }
 
@@ -405,7 +437,7 @@ const stack = {
   head: "@max-3xl/keys:hidden",
   body: "@max-3xl/keys:block",
   row: "@max-3xl/keys:grid @max-3xl/keys:grid-cols-2 @max-3xl/keys:gap-x-4 @max-3xl/keys:gap-y-3 @max-3xl/keys:px-4 @max-3xl/keys:py-3.5",
-  cell: "@max-3xl/keys:block @max-3xl/keys:min-w-0 @max-3xl/keys:p-0 @max-3xl/keys:text-left @max-3xl/keys:whitespace-normal @max-3xl/keys:before:block @max-3xl/keys:before:text-xs @max-3xl/keys:before:font-normal @max-3xl/keys:before:text-muted-foreground @max-3xl/keys:before:content-[attr(data-label)]",
+  cell: "@max-3xl/keys:block @max-3xl/keys:min-w-0 @max-3xl/keys:p-0 @max-3xl/keys:pointer-coarse:py-0 @max-3xl/keys:text-left @max-3xl/keys:whitespace-normal @max-3xl/keys:before:block @max-3xl/keys:before:text-xs @max-3xl/keys:before:font-normal @max-3xl/keys:before:text-muted-foreground @max-3xl/keys:before:content-[attr(data-label)]",
   wide: "@max-3xl/keys:col-span-2",
 } as const;
 
@@ -490,7 +522,7 @@ function KeyRow({
       >
         {/* The name, then the prefix and the creation day as quieter facts. */}
         <span className="block font-medium break-words">{description}</span>
-        <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+        <span className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
           <span translate="no" className="font-mono">
             {keyPrefix(apiKey)}
           </span>
@@ -547,7 +579,7 @@ function KeyRow({
       </TableCell>
       {canManage && (
         <TableCell className={cn(stack.cell, stack.wide, "w-0 py-1.5 @max-3xl/keys:w-auto")}>
-          <span className="flex justify-end @max-3xl/keys:justify-start">
+          <span className="flex justify-end">
             <Button
               variant="ghost"
               aria-label={t`Delete API key ${description}`}
@@ -569,7 +601,7 @@ function KeyRow({
 const popupClass =
   "flex max-h-(--available-height) w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none";
 const summaryTriggerClass =
-  "inline-flex max-w-full items-center gap-1 rounded-sm text-left font-medium whitespace-nowrap text-foreground underline decoration-dotted decoration-1 underline-offset-4 outline-none hover:decoration-solid focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left pointer-coarse:min-h-11 font-medium whitespace-nowrap text-foreground underline decoration-dotted decoration-1 underline-offset-4 outline-none hover:decoration-solid focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** A short summary that opens the full list in a popover (keyboard: Enter/Space, Escape). */
 function ListPopover({
@@ -768,7 +800,7 @@ function UsageRail({ kind }: { kind: Kind }) {
               href={docsHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex max-w-full items-center gap-1.5 self-start rounded-sm text-sm font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm text-sm pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Trans>Documentation</Trans>
               <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -979,7 +1011,7 @@ function CreateKeyForm({
             <div className="flex flex-col gap-1">
               <Label
                 htmlFor={`${id}-all`}
-                className="w-fit cursor-pointer leading-snug font-normal"
+                className="min-h-6 w-fit cursor-pointer leading-snug font-normal"
               >
                 <input
                   id={`${id}-all`}
@@ -993,7 +1025,7 @@ function CreateKeyForm({
               </Label>
               <Label
                 htmlFor={`${id}-limited`}
-                className="w-fit cursor-pointer leading-snug font-normal"
+                className="min-h-6 w-fit cursor-pointer leading-snug font-normal"
               >
                 <input
                   id={`${id}-limited`}
@@ -1023,7 +1055,7 @@ function CreateKeyForm({
                     <Label
                       key={key}
                       htmlFor={`${id}-scope-${key}`}
-                      className="w-fit cursor-pointer leading-snug font-normal break-words"
+                      className="min-h-6 w-fit cursor-pointer leading-snug font-normal break-words"
                     >
                       <input
                         id={`${id}-scope-${key}`}
@@ -1050,7 +1082,14 @@ function CreateKeyForm({
           <Button type="submit" aria-busy={pending} disabled={pending}>
             {pending ? t`Creating…` : t`Create key`}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              // Like ConfirmDialog: the form stays while the request runs, and so does its error.
+              if (!pending) onCancel();
+            }}
+          >
             <Trans>Cancel</Trans>
           </Button>
         </div>

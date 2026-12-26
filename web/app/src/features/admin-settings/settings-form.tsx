@@ -332,6 +332,9 @@ export function SettingsForm({
         noValidate
         aria-label={title}
       >
+        {/* Enter in a text field submits; the visible action is the save bar.
+            First, so that the last row is the last child and draws no hairline. */}
+        <button type="submit" hidden />
         {keys.map((key) => (
           <SettingField
             key={key}
@@ -344,13 +347,14 @@ export function SettingsForm({
             readOnly={!scope.canManage}
           />
         ))}
-        {/* Enter in a text field submits; the visible action is the save bar. */}
-        <button type="submit" hidden />
       </form>
       {footer}
     </SettingsSection>
   );
 }
+
+const lockedFieldClass =
+  "bg-muted text-muted-foreground hover:border-input dark:bg-muted cursor-default";
 
 function describedBy(...ids: (string | false | undefined)[]): string | undefined {
   const list = ids.filter((value): value is string => typeof value === "string");
@@ -497,7 +501,7 @@ function SettingField({
     input = (
       <select
         {...common}
-        className={selectClass}
+        className={cn(selectClass, locked && lockedFieldClass)}
         value={String(shown)}
         aria-disabled={locked || undefined}
         onChange={(event) => {
@@ -520,7 +524,7 @@ function SettingField({
         // the stored value; the browser must not offer to save or fill it.
         autoComplete="new-password"
         spellCheck={false}
-        className="h-10 font-mono"
+        className={cn("h-10 font-mono", locked && lockedFieldClass)}
         value={typeof draft === "string" ? draft : ""}
         readOnly={locked || resetting}
         onChange={(event) => {
@@ -536,7 +540,12 @@ function SettingField({
         type="text"
         autoComplete="off"
         spellCheck={false}
-        className={cn("h-10", entry.type === "int" && "max-w-48 tabular-nums")}
+        className={cn(
+          "h-10",
+          entry.type === "int" && "max-w-48 tabular-nums",
+          // A locked field looks like one: muted, without the hover of a field to fill in.
+          locked && lockedFieldClass,
+        )}
         value={String(shown)}
         readOnly={locked}
         inputMode={
@@ -547,7 +556,8 @@ function SettingField({
     );
   }
 
-  const describe = (
+  // No description, no gap: a row with only a label keeps its control close.
+  const describe = (fullHint !== "" || rootOnly || displayOnly || envLocked) && (
     <>
       {fullHint !== "" && <p id={hintId}>{fullHint}</p>}
       {rootOnly && (

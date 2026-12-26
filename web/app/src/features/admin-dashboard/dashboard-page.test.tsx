@@ -1,5 +1,6 @@
 // The dashboard's real resource readings, scoped widgets and incident order.
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Node } from "@/lib/api";
 import { mockAuditLog } from "@/mocks/activity-webhooks";
@@ -7,6 +8,7 @@ import { makeNode, makeResourceNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
+import { pagedNodes } from "@/test/nodes";
 
 const ONLINE = makeResourceNode({ name: "fra-01" });
 const OFFLINE = makeNode({
@@ -167,7 +169,7 @@ describe("/admin incident and order (TASK-0434)", () => {
       expect(found).toHaveTextContent(/Node hel-01 has not responded for 14 minutes/);
       return found as HTMLElement;
     });
-    expect(within(incident).getByRole("link", { name: "Open node hel-01" })).toHaveAttribute(
+    expect(within(incident).getByRole("link", { name: "Open node: hel-01" })).toHaveAttribute(
       "href",
       `/admin/nodes/${SILENT.id}`,
     );
@@ -387,5 +389,24 @@ describe("/admin Nachtwache confirmation (TASK-0455 review B1)", () => {
     expect(calm).toHaveTextContent("Node hel-01 is not reporting right now");
     expect(document.querySelector("[data-incident=node]")).toBeNull();
     expect(document.querySelector("[data-incident=recovered]")).toBeNull();
+  });
+});
+
+describe("/admin reads the node list once", () => {
+  it("asks for each page of nodes exactly once for the notice, the chart and the table", async () => {
+    signIn();
+    const cursors: (string | null)[] = [];
+    const nodes = pagedNodes(cursors);
+    serve();
+    network.use(nodes.handler);
+    renderApp("/admin");
+    // The widgets that read the nodes are mounted before the first page arrives.
+    expect(await screen.findByText("1 of 2 nodes online")).toBeVisible();
+    expect((await screen.findAllByText("Loading the nodes…")).length).toBeGreaterThan(0);
+    nodes.release();
+    await waitFor(() => expect(cursors).toContain("page-3"));
+    await userEvent.click(await screen.findByText("Show the nodes as a table"));
+    expect(await screen.findByRole("row", { name: /node-3/ })).toBeInTheDocument();
+    expect(cursors).toEqual([null, "page-2", "page-3"]);
   });
 });

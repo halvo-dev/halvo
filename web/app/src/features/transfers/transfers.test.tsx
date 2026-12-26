@@ -280,6 +280,21 @@ describe("admin server transfer section", () => {
     expect(within(section).queryByRole("button", { name: "Revert to the source node" })).toBeNull();
   });
 
+  it("says that the permission is missing, without a retry (403)", async () => {
+    signIn();
+    serveServer(null);
+    network.use(onGet("/api/application/servers/{server_id}/transfer", () => problem("forbidden")));
+    renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Transfer" });
+    expect(
+      await within(section).findByText(
+        "You do not have permission to see the transfers of this server.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(within(section).queryByRole("alert")).toBeNull();
+  });
+
   // AC: SPEC-0011 AC-07
   it("explains a cancel that lost the race against the commit (409 transfer_committing)", async () => {
     signIn();

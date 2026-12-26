@@ -290,7 +290,7 @@ describe("Nachtwache (TASK-0455)", () => {
     expect(mark).toHaveAttribute("aria-hidden", "true");
     // No live region: the minutes count on without being announced.
     expect(callout.closest("[role=status],[role=alert],[aria-live]")).toBeNull();
-    expect(callout).toHaveTextContent(/Last contact at \d\d:\d\d( [AP]M)?\./);
+    expect(callout).toHaveTextContent(/Last contact at \d{1,2}:\d\d( [AP]M)?\./);
     expect(callout).toHaveTextContent(
       "The servers on it are probably still running; the panel cannot reach them.",
     );

@@ -51,7 +51,8 @@ describe("settings sections", () => {
   });
 
   it("keep the reading order of the mail server form", () => {
-    expect(sectionKeys("mail-server").slice(0, 3)).toEqual([
+    expect(sectionKeys("mail-server").slice(0, 4)).toEqual([
+      "mail.transport",
       "mail.host",
       "mail.port",
       "mail.encryption",

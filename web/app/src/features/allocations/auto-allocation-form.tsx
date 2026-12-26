@@ -223,17 +223,17 @@ export function RangeSummary({
           <span aria-hidden="true" className="size-2.5 rounded-full bg-primary" />
           {t`Assigned`}
         </dt>
-        <dd className="text-right">{number(usage.assigned)}</dd>
+        <dd className="text-right tabular-nums">{number(usage.assigned)}</dd>
         <dt className="flex items-center gap-2 text-muted-foreground">
           <span aria-hidden="true" className="size-2.5 rounded-full bg-primary/35" />
           {t`Created, free`}
         </dt>
-        <dd className="text-right">{number(usage.free)}</dd>
+        <dd className="text-right tabular-nums">{number(usage.free)}</dd>
         <dt className="flex items-center gap-2 text-muted-foreground">
           <span aria-hidden="true" className="size-2.5 rounded-full border border-input" />
           {t`Not created yet`}
         </dt>
-        <dd className="text-right">{number(unused)}</dd>
+        <dd className="text-right tabular-nums">{number(unused)}</dd>
       </dl>
       <p className="text-sm text-muted-foreground">
         {t`${number(usage.assigned)} of ${number(usage.span)} port numbers in the range are taken.`}{" "}

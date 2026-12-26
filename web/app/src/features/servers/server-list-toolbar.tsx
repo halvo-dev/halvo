@@ -35,61 +35,61 @@ export function ServerListToolbar({
   return (
     <search
       aria-label={t`Filter servers`}
-      className="flex min-w-0 flex-col gap-5 max-sm:gap-3"
+      className="flex min-w-0 flex-col gap-3"
       data-server-toolbar=""
     >
-      {/* The layout stands inside the search landmark so that the reading and
-          tab order follow the two rows on screen. At 320 px the
-          two groups are centred, so an open theme menu covers "All" fully
-          instead of leaving a 13 px sliver of it to tap (WCAG 2.5.8). */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 max-[22rem]:justify-center">
-        <SegmentedControl<ServerOwnershipFilter | "all">
-          label={t`Show`}
-          value={search.ownership ?? "all"}
-          onValueChange={(value) =>
-            onSearch({ ...search, ownership: value === "all" ? undefined : value })
+      {/* One row where it fits; on a phone the search, then the two groups
+          (both at the left edge at 320 px, where they need a line each). */}
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        {/* The label and the hint are for assistive technology; the placeholder,
+            the icon and "Search" name the field on screen, and the empty result
+            explains the owned-only ID and address match. */}
+        <SearchField
+          className="min-w-0 flex-1 basis-80 max-sm:basis-full [&>label]:sr-only [&>p]:sr-only"
+          label={t`Search servers`}
+          placeholder={t`Name, server ID or address…`}
+          value={search.q ?? ""}
+          maxLength={SERVER_SEARCH_MAX_LENGTH}
+          onSearch={(text) => {
+            onSearch({ ...search, q: text === "" ? undefined : text });
+            return true;
+          }}
+          hint={
+            <Trans>
+              Server names; for your own servers also the server ID or an address such as
+              203.0.113.7:25570.
+            </Trans>
           }
-          items={[
-            { value: "all", label: t`All` },
-            { value: "owner", label: t`Mine` },
-            { value: "others", label: t`Shared with me` },
-          ]}
         />
-        <SegmentedControl<ServerListLayout>
-          label={t`Layout`}
-          value={layout}
-          onValueChange={onLayout}
-          items={[
-            { value: "table", label: t`Table`, icon: <ListIcon />, iconOnly: true },
-            { value: "grid", label: t`Cards`, icon: <LayoutGridIcon />, iconOnly: true },
-          ]}
-        />
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 max-sm:w-full">
+          <SegmentedControl<ServerOwnershipFilter | "all">
+            label={t`Show`}
+            value={search.ownership ?? "all"}
+            onValueChange={(value) =>
+              onSearch({ ...search, ownership: value === "all" ? undefined : value })
+            }
+            items={[
+              { value: "all", label: t`All` },
+              { value: "owner", label: t`Mine` },
+              { value: "others", label: t`Shared with me` },
+            ]}
+          />
+          <SegmentedControl<ServerListLayout>
+            label={t`Layout`}
+            value={layout}
+            onValueChange={onLayout}
+            items={[
+              { value: "table", label: t`Table`, icon: <ListIcon />, iconOnly: true },
+              { value: "grid", label: t`Cards`, icon: <LayoutGridIcon />, iconOnly: true },
+            ]}
+          />
+        </div>
       </div>
       {layoutError !== undefined && (
         <p role="alert" className="text-sm break-words text-destructive">
           {layoutError}
         </p>
       )}
-      {/* The label and the hint are for assistive technology; the placeholder,
-          the icon and "Search" name the field on screen, and the empty result
-          explains the owned-only ID and address match. */}
-      <SearchField
-        className="[&>label]:sr-only [&>p]:sr-only"
-        label={t`Search servers`}
-        placeholder={t`Name, server ID or address…`}
-        value={search.q ?? ""}
-        maxLength={SERVER_SEARCH_MAX_LENGTH}
-        onSearch={(text) => {
-          onSearch({ ...search, q: text === "" ? undefined : text });
-          return true;
-        }}
-        hint={
-          <Trans>
-            Server names; for your own servers also the server ID or an address such as
-            203.0.113.7:25570.
-          </Trans>
-        }
-      />
     </search>
   );
 }
