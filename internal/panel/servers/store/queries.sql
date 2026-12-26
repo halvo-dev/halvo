@@ -674,10 +674,19 @@ DELETE FROM servers.server_icons WHERE server_id = $1;
 -- TASK-0534
 -- name: BumpGenerationOfInheritedPids :exec
 -- The daemon keeps the PID limit of the spec it has (512 from an older
--- panel) until a start asks for a newer generation. A server with an open
--- resource update gets one when the update succeeds.
+-- panel) until a start asks for a newer generation. The rows are locked in ID
+-- order like those of an egg update, which does not take the node lock. A
+-- server with an open resource update is left out, because its success would
+-- be outdated; it gets a new generation from that success, and after a
+-- failure from the next restart.
+WITH inheriting AS (
+    SELECT l.id FROM servers.servers l
+    WHERE l.node_id = sqlc.arg(node_id) AND l.pids IS NULL
+    ORDER BY l.id FOR UPDATE
+)
 UPDATE servers.servers s SET generation = s.generation + 1
-WHERE s.node_id = sqlc.arg(node_id) AND s.pids IS NULL
+FROM inheriting i
+WHERE s.id = i.id
   AND NOT EXISTS (SELECT 1 FROM servers.resource_updates u WHERE u.server_id = s.id AND u.state IN ('pending', 'uncertain'));
 
 -- name: FilterVisibleServerIDs :many

@@ -420,6 +420,49 @@ func TestNodePidsReachInheritingServers(t *testing.T) {
 	}
 }
 
+// TASK-0534: a changed PID default locks the servers in ID order like an egg
+// update, which does not take the node lock, so the two cannot deadlock.
+func TestNodePidsLockServersInIDOrder(t *testing.T) {
+	t.Parallel()
+	w := newRW(t, nil, paneltest.Options{})
+	ids := []string{w.mustCreate(map[string]any{"limits": limits(512, 50, 256)}), w.mustCreate(map[string]any{"limits": limits(512, 50, 256)})}
+	slices.Sort(ids)
+	// A changed indexed column moves the first server's row behind the second.
+	w.exec(`UPDATE servers.servers SET owner_id = $2 WHERE id = $1`, ids[0], w.p.CreateUser("next", false).ID)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	tx, err := w.p.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	var pid int32
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid() FROM servers.servers WHERE id = $1 FOR UPDATE`, ids[0]).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan paneltest.Response, 1)
+	go func() {
+		done <- w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/nodes/" + w.d.NodeID, Cookie: w.admin, Body: tagBody(map[string]any{"pids": 4096})})
+	}()
+	for blocked := false; !blocked; {
+		if err := w.p.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY (pg_blocking_pids(pid)))`, pid).Scan(&blocked); err != nil {
+			t.Fatalf("the settings change never waited for the first server: %v", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM servers.servers WHERE id = $1 FOR UPDATE NOWAIT`, ids[1]); err != nil {
+		t.Errorf("the second server is locked before the first: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, "node settings", <-done, http.StatusOK, "")
+	for _, id := range ids {
+		if g := w.gen(id); g != 2 {
+			t.Errorf("generation %d of %s, want 2", g, id)
+		}
+	}
+}
+
 // TASK-0534: automatic placement passes over a node that cannot run the
 // container settings, and names the reason when there is no other node.
 func TestDeploySkipsOutdatedNodesForContainerSettings(t *testing.T) {

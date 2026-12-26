@@ -217,15 +217,24 @@ func (q *Queries) BumpGenerationOfEgg(ctx context.Context, eggID *string) error 
 }
 
 const bumpGenerationOfInheritedPids = `-- name: BumpGenerationOfInheritedPids :exec
+WITH inheriting AS (
+    SELECT l.id FROM servers.servers l
+    WHERE l.node_id = $1 AND l.pids IS NULL
+    ORDER BY l.id FOR UPDATE
+)
 UPDATE servers.servers s SET generation = s.generation + 1
-WHERE s.node_id = $1 AND s.pids IS NULL
+FROM inheriting i
+WHERE s.id = i.id
   AND NOT EXISTS (SELECT 1 FROM servers.resource_updates u WHERE u.server_id = s.id AND u.state IN ('pending', 'uncertain'))
 `
 
 // TASK-0534
 // The daemon keeps the PID limit of the spec it has (512 from an older
-// panel) until a start asks for a newer generation. A server with an open
-// resource update gets one when the update succeeds.
+// panel) until a start asks for a newer generation. The rows are locked in ID
+// order like those of an egg update, which does not take the node lock. A
+// server with an open resource update is left out, because its success would
+// be outdated; it gets a new generation from that success, and after a
+// failure from the next restart.
 func (q *Queries) BumpGenerationOfInheritedPids(ctx context.Context, nodeID string) error {
 	_, err := q.db.Exec(ctx, bumpGenerationOfInheritedPids, nodeID)
 	return err
