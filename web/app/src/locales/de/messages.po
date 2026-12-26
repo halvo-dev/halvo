@@ -12855,11 +12855,10 @@ msgstr "von 1 Kern"
 msgid "off"
 msgstr "aus"
 
+#: src/components/layout/settings-layout.tsx
 #: src/features/account/factors-section.tsx
-#: src/features/account/preferences-page.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/admin-settings/settings-form.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/allocations/auto-allocation-form.tsx
 #: src/features/identity-providers/idp-pages.tsx
@@ -12964,10 +12963,9 @@ msgstr "Ältere Einträge im Zustellprotokoll werden gelöscht."
 msgid "on"
 msgstr "an"
 
+#: src/components/layout/settings-layout.tsx
 #: src/features/account/factors-section.tsx
-#: src/features/account/preferences-page.tsx
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/admin-settings/settings-form.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/identity-providers/idp-pages.tsx
 msgid "On"
@@ -13467,6 +13465,10 @@ msgstr "Weitere Prüfungen"
 #: src/features/admin-logs/log-table.tsx
 msgid "Other fields"
 msgstr "Weitere Felder"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Other mail services"
+msgstr "Andere Maildienste"
 
 #: src/features/auth/login-page.tsx
 msgid "Other ways to sign in"

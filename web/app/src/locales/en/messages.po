@@ -12855,11 +12855,10 @@ msgstr "of 1 core"
 msgid "off"
 msgstr "off"
 
+#: src/components/layout/settings-layout.tsx
 #: src/features/account/factors-section.tsx
-#: src/features/account/preferences-page.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/admin-settings/settings-form.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/allocations/auto-allocation-form.tsx
 #: src/features/identity-providers/idp-pages.tsx
@@ -12964,10 +12963,9 @@ msgstr "Older delivery log entries are deleted."
 msgid "on"
 msgstr "on"
 
+#: src/components/layout/settings-layout.tsx
 #: src/features/account/factors-section.tsx
-#: src/features/account/preferences-page.tsx
 #: src/features/admin-servers/runtime-policy.tsx
-#: src/features/admin-settings/settings-form.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/identity-providers/idp-pages.tsx
 msgid "On"
@@ -13467,6 +13465,10 @@ msgstr "Other checks"
 #: src/features/admin-logs/log-table.tsx
 msgid "Other fields"
 msgstr "Other fields"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Other mail services"
+msgstr "Other mail services"
 
 #: src/features/auth/login-page.tsx
 msgid "Other ways to sign in"

@@ -25,13 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import {
-  AdminQueryFrame,
-  Disclosure,
-  NoAccess,
-  rowLinkClass,
-  ToneState,
-} from "@/features/admin/admin-ui";
+import { AdminQueryFrame, Disclosure, NoAccess, ToneState } from "@/features/admin/admin-ui";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill } from "@/features/resources/resource-ui";
 import { ManualUpdateLink } from "@/features/updates/node-self-update";
@@ -871,7 +865,7 @@ function HistorySection({ overview }: { overview: UpdateOverview }) {
                   <Link
                     to="/admin/updates/runs/$runId"
                     params={{ runId: run.id }}
-                    className={rowLinkClass}
+                    className="inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm text-primary break-words hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
                   >
                     {t`${what} to ${to}`}
                   </Link>
