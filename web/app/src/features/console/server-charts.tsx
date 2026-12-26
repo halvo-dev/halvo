@@ -240,7 +240,7 @@ export function ServerMeters({
               {t`Network`}
             </span>
           </dt>
-          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-sm">
+          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-sm tabular-nums">
             <Rate
               id="rx"
               label={t`Received`}

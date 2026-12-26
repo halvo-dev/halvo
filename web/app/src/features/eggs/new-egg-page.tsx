@@ -5,6 +5,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
+import { BackLink } from "@/features/admin/admin-ui";
 import { EggEditor, type EggEditorTab, useEditorErrors } from "@/features/eggs/egg-editor";
 import { emptyDefinition } from "@/features/eggs/egg-model";
 import { eggKeys } from "@/features/eggs/egg-queries";
@@ -29,6 +30,9 @@ export function NewEggPage({
 
   return (
     <>
+      <BackLink to="/admin/eggs">
+        <Trans>All eggs</Trans>
+      </BackLink>
       <PageHeader
         title={t`New egg`}
         description={<Trans>Write an egg in the Halvo format.</Trans>}

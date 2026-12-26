@@ -115,7 +115,7 @@ export function ServersRail({ servers }: { servers: readonly Server[] }) {
           <Link
             to="/servers/$serverId/settings"
             params={{ serverId: filesServer.id }}
-            className="self-start rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
+            className="inline-flex min-h-6 items-center self-start rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
             data-tip-link="sftp"
           >
             <Trans>Open the SFTP connection</Trans>
@@ -196,7 +196,7 @@ export function AdminServersRail({ servers }: { servers: readonly Pick<Server, "
             href={docsHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex max-w-full items-center gap-1.5 self-start rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4"
+            className="inline-flex min-h-6 max-w-full items-center gap-1.5 self-start rounded-sm font-medium break-words text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
           >
             <Trans>Documentation</Trans>
             <ExternalLinkIcon aria-hidden="true" className="size-3.5 shrink-0" />
@@ -331,7 +331,7 @@ function ActivityPanel({
         {scope === "admin" && (
           <Link
             to="/admin/activity"
-            className="rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4"
+            className="inline-flex min-h-6 items-center rounded-sm text-sm font-medium text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
           >
             <Trans>Audit log</Trans>
           </Link>

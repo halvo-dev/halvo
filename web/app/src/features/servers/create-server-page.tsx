@@ -10,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
+import { BackLink } from "@/features/admin/admin-ui";
 import {
   adminServerListQueryOptions,
   nodeAllocationsQueryOptions,
@@ -181,6 +182,19 @@ export function CreateServerPage({ fromBackupId }: { fromBackupId?: string | und
   }
   return (
     <>
+      {fromBackup ? (
+        <BackLink to="/admin/backups">
+          <Trans>All backups</Trans>
+        </BackLink>
+      ) : canPerform(user, "admin.servers.read") ? (
+        <BackLink to="/admin/servers">
+          <Trans>All servers</Trans>
+        </BackLink>
+      ) : (
+        <BackLink to="/servers">
+          <Trans>Servers</Trans>
+        </BackLink>
+      )}
       <PageHeader
         title={fromBackup ? t`Create a server from a backup` : t`Create server`}
         description={
@@ -746,7 +760,7 @@ function CreateServerForm({
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => void handleSubmit(event)}
       onChange={(event) => setDraft(readDraft(event.currentTarget))}
-      className="flex min-w-0 flex-col gap-5 max-xl:[&_:is(a,button,input,select,summary,textarea)]:scroll-mb-24 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
+      className="flex min-w-0 flex-col gap-5 max-xl:[&_:is(a,button,input,select,summary,textarea)]:scroll-mb-36 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
     >
       <h2 id={`${id}-title`} className="sr-only">
         {fromBackup !== undefined ? t`Create a server from a backup` : t`Create server`}
@@ -808,7 +822,7 @@ function CreateServerForm({
           {/* D21: automatic placement needs tagged nodes; without any, only the node choice. */}
           {fromBackup === undefined && tagged && (
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-sm font-medium">{t`Placement`}</legend>
+              <legend className="mb-2 text-sm leading-none font-medium">{t`Placement`}</legend>
               <label className="flex min-h-10 items-start gap-2 text-sm">
                 <input
                   type="radio"
@@ -1436,7 +1450,7 @@ function EggFields({
               <Trans>Skip the install script</Trans>
             </Label>
           </div>
-          <p id={`${formId}-skip_install-hint`} className="text-sm text-muted-foreground">
+          <p id={`${formId}-skip_install-hint`} className="ps-6 text-sm text-muted-foreground">
             <Trans>The server starts without the files the script would download.</Trans>
           </p>
           {errors.skip_install !== undefined && (
@@ -1456,7 +1470,7 @@ function EggFields({
           className="flex flex-col gap-4"
           aria-describedby={errors.variables !== undefined ? `${variablesId}-error` : undefined}
         >
-          <legend className="mb-3 text-sm font-medium">
+          <legend className="mb-3 text-sm font-semibold">
             <Trans>Variables</Trans>
           </legend>
           {errors.variables !== undefined && (
@@ -1464,41 +1478,43 @@ function EggFields({
               {errors.variables}
             </p>
           )}
-          {definition.variables.map((variable, index) => (
-            <VariableField
-              key={variable.env_name}
-              formId={formId}
-              index={index}
-              variable={initial(variable)}
-              override={overrides[variable.env_name]}
-              error={errors[`var:${index}`]}
-              generate={SECRET_ENVS.includes(variable.env_name)}
-              extra={
-                variable.rules.type !== "string" ? undefined : variable.env_name ===
-                  BACKEND_ADDRESS_ENV ? (
-                  <BackendPicker
-                    formId={`${formId}-var-${index}`}
-                    backends={backends}
-                    copySecret={hasForwardingSecret}
-                    onPick={(address) => setValues({ [BACKEND_ADDRESS_ENV]: address })}
-                    onSecret={(secret) => setValues({ [FORWARDING_SECRET_ENV]: secret })}
-                  />
-                ) : variable.env_name === BACKEND_SECRET_ENV ? (
-                  <ProxyPicker
-                    formId={`${formId}-var-${index}`}
-                    servers={backends}
-                    onPick={(secret) =>
-                      setValues({
-                        [BACKEND_SECRET_ENV]: secret,
-                        ...literal(BACKEND_ENABLED_ENV, true),
-                        ...literal(ONLINE_MODE_ENV, false),
-                      })
-                    }
-                  />
-                ) : undefined
-              }
-            />
-          ))}
+          <div className="grid min-w-0 gap-5 md:grid-cols-2 md:items-start">
+            {definition.variables.map((variable, index) => (
+              <VariableField
+                key={variable.env_name}
+                formId={formId}
+                index={index}
+                variable={initial(variable)}
+                override={overrides[variable.env_name]}
+                error={errors[`var:${index}`]}
+                generate={SECRET_ENVS.includes(variable.env_name)}
+                extra={
+                  variable.rules.type !== "string" ? undefined : variable.env_name ===
+                    BACKEND_ADDRESS_ENV ? (
+                    <BackendPicker
+                      formId={`${formId}-var-${index}`}
+                      backends={backends}
+                      copySecret={hasForwardingSecret}
+                      onPick={(address) => setValues({ [BACKEND_ADDRESS_ENV]: address })}
+                      onSecret={(secret) => setValues({ [FORWARDING_SECRET_ENV]: secret })}
+                    />
+                  ) : variable.env_name === BACKEND_SECRET_ENV ? (
+                    <ProxyPicker
+                      formId={`${formId}-var-${index}`}
+                      servers={backends}
+                      onPick={(secret) =>
+                        setValues({
+                          [BACKEND_SECRET_ENV]: secret,
+                          ...literal(BACKEND_ENABLED_ENV, true),
+                          ...literal(ONLINE_MODE_ENV, false),
+                        })
+                      }
+                    />
+                  ) : undefined
+                }
+              />
+            ))}
+          </div>
         </fieldset>
       )}
     </>

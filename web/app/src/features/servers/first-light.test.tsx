@@ -118,11 +118,13 @@ describe("Erstes Licht in the server list (TASK-0442)", () => {
     const meta = rowOf("Lobby").querySelector("[data-row-meta]");
     // Plain text: the font's symbols face draws the dot with its advance
     // (styles.css, U+00B7), so no separator element is needed. The only
-    // child is the access word's own hook (TASK-0484, data-row-access).
+    // children are the hooks of the access word (TASK-0484, data-row-access)
+    // and of the uptime, which stands here where its column is hidden.
     expect(meta?.textContent).toMatch(/^\S.* · \S/);
-    expect(Array.from(meta?.children ?? []).map((c) => c.getAttribute("data-row-access"))).toEqual([
-      "subuser",
-    ]);
+    const hooks = Array.from(meta?.children ?? []);
+    expect(hooks).toHaveLength(2);
+    expect(hooks[0]).toHaveAttribute("data-row-access", "subuser");
+    expect(hooks[1]).toHaveAttribute("data-row-uptime");
   });
 });
 

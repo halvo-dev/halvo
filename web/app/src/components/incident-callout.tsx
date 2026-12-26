@@ -320,7 +320,7 @@ function Since({ since, now }: { since: string; now: number }) {
 /** A node's name as an identifier (never translated, mono like everywhere else). */
 function NodeName({ children }: { children: string }) {
   return (
-    <span translate="no" className="font-mono break-all">
+    <span translate="no" className="font-mono wrap-anywhere hyphens-manual">
       {children}
     </span>
   );

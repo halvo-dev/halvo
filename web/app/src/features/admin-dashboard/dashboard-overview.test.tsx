@@ -341,7 +341,7 @@ describe("the five servers", () => {
     expect(asked.filter((entry) => entry.startsWith("detail"))).toEqual([]);
     const panel = screen.getByRole("region", { name: "Servers" });
     expect(within(panel).getByText("7")).toBeVisible();
-    expect(within(panel).getByRole("link", { name: "View all servers" })).toHaveAttribute(
+    expect(within(panel).getByRole("link", { name: "View all: Servers" })).toHaveAttribute(
       "href",
       "/admin/servers",
     );

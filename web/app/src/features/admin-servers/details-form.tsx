@@ -263,7 +263,7 @@ export function DetailsForm({
     </Button>
   );
   const statusLine = (
-    <p role="status" className="text-sm">
+    <p role="status" className="text-sm empty:sr-only">
       {status}
     </p>
   );

@@ -54,7 +54,7 @@ export function AdminServerOverview({ admin }: { admin: AdminServer }) {
   return (
     <div data-admin-server-overview="" className="flex min-w-0 flex-col">
       <PreviewSection title={t`Placement and ownership`}>
-        <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 min-[360px]:grid-cols-2 xl:grid-cols-3">
+        <dl className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-4 xl:grid-cols-3">
           <Fact term={t`Node`}>
             {canNodes ? (
               <Link

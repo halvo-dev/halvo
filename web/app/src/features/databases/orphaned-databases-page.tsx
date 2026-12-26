@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { LoadMoreButton } from "@/components/ui/load-more";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FactCell, FactGrid, Mono } from "@/features/admin/admin-ui";
 import { DatabaseAdminFrame } from "@/features/databases/database-admin-nav";
 import {
   ADMIN_PAGE_SIZE,
@@ -20,7 +21,6 @@ import {
   databaseKeys,
   type OrphanedDatabase,
 } from "@/features/databases/database-model";
-import { Fact, Facts } from "@/features/eggs/egg-preview";
 import { api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
@@ -180,43 +180,12 @@ function OrphanCard({
   const cleanupText = pending ? t`Starting…` : t`Retry cleanup`;
   return (
     <Card role="article" aria-labelledby={headingId} data-orphan={orphan.id}>
-      <CardContent className="flex min-w-0 flex-col gap-3">
-        <h2 id={headingId} className="font-mono text-sm font-medium break-all" translate="no">
-          {orphan.schema}
-        </h2>
-        <Facts>
-          <Fact label={t`Former server`}>
-            <span className="break-words">{orphan.former_server_name}</span>{" "}
-            <code translate="no" className="font-mono text-xs break-all text-muted-foreground">
-              {orphan.former_server_id}
-            </code>
-          </Fact>
-          <Fact label={t`Database host`}>
-            <span className="break-words">{orphan.host_name}</span>
-          </Fact>
-          <Fact label={t`Username`}>
-            <code translate="no" className="font-mono text-xs break-all">
-              {orphan.username}
-            </code>
-          </Fact>
-          <Fact label={t`Orphaned since`}>{formatDateTime(orphan.orphaned_at, i18n.locale)}</Fact>
-          <Fact label={t`Cleanup attempts`}>
-            <span className="tabular-nums">{n(orphan.cleanup_attempts)}</span>
-            {orphan.last_cleanup_at !== null && (
-              <span className="text-muted-foreground">
-                {" "}
-                {t`(last ${formatDateTime(orphan.last_cleanup_at, i18n.locale)})`}
-              </span>
-            )}
-          </Fact>
-          {code !== undefined && (
-            <Fact label={t`Last error`}>
-              <span className="break-words">{problemMessage(i18n, code)}</span>
-            </Fact>
-          )}
-        </Facts>
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <h2 id={headingId} className="font-mono text-sm font-medium break-all" translate="no">
+            {orphan.schema}
+          </h2>
+          <div className="flex min-w-0 flex-wrap gap-2">
             <Button
               variant="outline"
               aria-busy={busy}
@@ -253,17 +222,46 @@ function OrphanCard({
               onConfirm={forget}
             />
           </div>
-          {busy && (
-            <p id={busyId} className="text-sm text-muted-foreground">
-              <Trans>A cleanup is running right now.</Trans>
-            </p>
-          )}
-          {error !== undefined && (
-            <p role="alert" className="text-sm break-words text-destructive">
-              {error}
-            </p>
-          )}
         </div>
+        {busy && (
+          <p id={busyId} className="text-sm text-muted-foreground">
+            <Trans>A cleanup is running right now.</Trans>
+          </p>
+        )}
+        {error !== undefined && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {error}
+          </p>
+        )}
+        <FactGrid className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+          <FactCell label={t`Former server`}>
+            <span className="break-words hyphens-manual">{orphan.former_server_name}</span>
+            <Mono className="block font-normal text-muted-foreground">
+              {orphan.former_server_id}
+            </Mono>
+          </FactCell>
+          <FactCell label={t`Database host`}>{orphan.host_name}</FactCell>
+          <FactCell label={t`Username`}>
+            <Mono>{orphan.username}</Mono>
+          </FactCell>
+          <FactCell label={t`Orphaned since`}>
+            {formatDateTime(orphan.orphaned_at, i18n.locale)}
+          </FactCell>
+          <FactCell label={t`Cleanup attempts`}>
+            {n(orphan.cleanup_attempts)}
+            {orphan.last_cleanup_at !== null && (
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                {t`(last ${formatDateTime(orphan.last_cleanup_at, i18n.locale)})`}
+              </span>
+            )}
+          </FactCell>
+          {code !== undefined && (
+            <FactCell label={t`Last error`} wide>
+              {problemMessage(i18n, code)}
+            </FactCell>
+          )}
+        </FactGrid>
       </CardContent>
     </Card>
   );

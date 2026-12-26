@@ -5,26 +5,34 @@
 // persistence are unit tested without rendering the shell.
 
 /** Every route the main navigation links to. */
-export type NavPath =
-  | "/admin"
-  | "/servers"
-  | "/admin/servers"
-  | "/admin/transfers"
-  | "/admin/nodes"
-  | "/admin/mounts"
-  | "/admin/eggs"
-  | "/admin/backups"
-  | "/admin/database-hosts"
-  | "/admin/users"
-  | "/admin/roles"
-  | "/admin/webhooks"
-  | "/admin/activity"
-  | "/admin/api-keys"
-  | "/admin/identity-providers"
-  | "/admin/health"
-  | "/admin/logs"
-  | "/admin/settings"
-  | "/admin/updates";
+export const NAV_PATHS = [
+  "/admin",
+  "/servers",
+  "/admin/servers",
+  "/admin/transfers",
+  "/admin/nodes",
+  "/admin/mounts",
+  "/admin/eggs",
+  "/admin/backups",
+  "/admin/database-hosts",
+  "/admin/users",
+  "/admin/roles",
+  "/admin/webhooks",
+  "/admin/activity",
+  "/admin/api-keys",
+  "/admin/identity-providers",
+  "/admin/health",
+  "/admin/logs",
+  "/admin/settings",
+  "/admin/updates",
+] as const;
+
+export type NavPath = (typeof NAV_PATHS)[number];
+
+/** Pages that belong to an entry without lying below its path. */
+const PAGES_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
+  "/admin/eggs": ["/admin/egg-index"],
+};
 
 export type NavGroupId = "infrastructure" | "management" | "access" | "system";
 
@@ -90,6 +98,18 @@ export function pathMatches(pathname: string, to: string, exact = false): boolea
   return !exact && path.startsWith(`${to}/`);
 }
 
+/** Whether `pathname` is a page of the entry that lies outside its path (the egg index). */
+export function isPageElsewhere(pathname: string, to: string): boolean {
+  return (PAGES_ELSEWHERE[to] ?? []).some((path) => pathMatches(pathname, path));
+}
+
+/** Whether `pathname` belongs to the entry: its own pages and the ones that lie elsewhere. */
+export function belongsTo(pathname: string, entry: { to: string; exact?: boolean }): boolean {
+  return (
+    pathMatches(pathname, entry.to, entry.exact === true) || isPageElsewhere(pathname, entry.to)
+  );
+}
+
 /** The group holding the entry of `pathname`, if any. */
 export function activeGroupOf(
   sections: readonly NavSection<{ to: string; exact?: boolean }>[],
@@ -97,7 +117,7 @@ export function activeGroupOf(
 ): NavGroupId | undefined {
   for (const section of sections) {
     if (section.id === undefined || section.id === "foot") continue;
-    if (section.entries.some((entry) => pathMatches(pathname, entry.to, entry.exact === true))) {
+    if (section.entries.some((entry) => belongsTo(pathname, entry))) {
       return section.id;
     }
   }
@@ -205,7 +225,7 @@ export function entryLabelOf(
 ): string | undefined {
   let best: { to: string; label: string } | undefined;
   for (const entry of entries) {
-    if (!pathMatches(pathname, entry.to, entry.exact === true)) continue;
+    if (!belongsTo(pathname, entry)) continue;
     if (best === undefined || entry.to.length > best.to.length) best = entry;
   }
   return best?.label;

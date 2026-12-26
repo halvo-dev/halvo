@@ -10,6 +10,7 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
+  DatabaseIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
@@ -19,9 +20,10 @@ import {
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -174,18 +176,17 @@ function HostList({ onStatus }: { onStatus: (status: string) => void }) {
   const hosts = query.data.pages.flatMap((page) => page.data);
   if (hosts.length === 0) {
     return (
-      <Alert data-empty="database-hosts">
-        <CircleAlertIcon aria-hidden="true" />
-        <AlertTitle>
-          <Trans>No database host yet</Trans>
-        </AlertTitle>
-        <AlertDescription>
+      <EmptyState
+        data-empty="database-hosts"
+        icon={<DatabaseIcon />}
+        title={<Trans>No database host yet</Trans>}
+        description={
           <Trans>
             Servers cannot get databases until a host exists. Add a MySQL 8.0 or MariaDB 10.6 (or
             newer) server with an admin user that may create users and databases.
           </Trans>
-        </AlertDescription>
-      </Alert>
+        }
+      />
     );
   }
   const nodeList: readonly NodeOption[] = nodes.nodes;
@@ -352,11 +353,11 @@ function HostRow({
           )}
         </TableHead>
         <TableCell data-label={t`Address for game servers`} className={cn(stack.cell, "min-w-36")}>
-          <code translate="no" className="font-mono text-xs break-all">
+          <code translate="no" className="font-mono text-xs wrap-anywhere">
             {hostPort(host.display_address, host.port)}
           </code>
         </TableCell>
-        <TableCell data-label={t`TLS`} className={cn(stack.cell, "whitespace-nowrap")}>
+        <TableCell data-label={t`TLS`} className={cn(stack.cell, "min-w-32")}>
           <span className={cn(weakTls && "text-warning")} data-tls={host.tls_mode}>
             {tlsLabel(host.tls_mode)}
           </span>
@@ -1067,7 +1068,10 @@ function HostDialog({
                 />
                 <Trans>Allow private and loopback addresses</Trans>
               </Label>
-              <p id={`${id}-private-hint`} className="text-sm break-words text-muted-foreground">
+              <p
+                id={`${id}-private-hint`}
+                className="ps-6 text-sm break-words text-muted-foreground"
+              >
                 <Trans>
                   Needed when the host is in your own network or on this machine. Link-local and
                   metadata addresses are always refused.
@@ -1080,7 +1084,7 @@ function HostDialog({
               tabIndex={-1}
               aria-describedby={described("node_ids", true)}
             >
-              <legend className="mb-1 text-sm font-medium">
+              <legend className="mb-2 text-sm leading-none font-medium">
                 <Trans>Nodes</Trans>
               </legend>
               <p id={`${id}-node_ids-hint`} className="text-sm text-muted-foreground">
@@ -1137,7 +1141,7 @@ function HostDialog({
               tabIndex={-1}
               aria-describedby={described("container_access", true)}
             >
-              <legend className="mb-1 text-sm font-medium">
+              <legend className="mb-2 text-sm leading-none font-medium">
                 <Trans>Container access</Trans>
               </legend>
               <p

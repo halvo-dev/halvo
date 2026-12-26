@@ -156,7 +156,7 @@ function Command({ children }: { children: string }) {
   return (
     <pre
       translate="no"
-      className="max-w-full overflow-x-auto rounded-md border bg-muted px-3 py-2 font-mono text-sm break-all whitespace-pre-wrap"
+      className="max-w-full overflow-x-auto rounded-md border bg-muted px-3 py-2 font-mono text-sm wrap-anywhere whitespace-pre-wrap"
     >
       {children}
     </pre>
@@ -193,12 +193,16 @@ export function LanguageStep(props: StepProps) {
         void action.run({ action: "complete", language });
       }}
     >
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">
+      <fieldset className="flex flex-col">
+        <legend className="mb-1 text-sm font-medium">
           <Trans>Default language for every user</Trans>
         </legend>
         {(Object.keys(LOCALES) as Locale[]).map((locale) => (
-          <label key={locale} className="flex min-h-10 items-center gap-2 text-sm" lang={locale}>
+          <label
+            key={locale}
+            className="flex min-h-8 items-center gap-2 text-sm pointer-coarse:min-h-11"
+            lang={locale}
+          >
             <input
               type="radio"
               name="language"
@@ -892,7 +896,7 @@ function LocalNode({ props }: { props: StepProps }) {
       (typeof urlValue === "string" ? suggestedNodeUrl(urlValue) : "") ||
       suggestedNodeUrl(window.location.origin);
     body = (
-      <div className="flex min-w-0 flex-col gap-2" data-node-state="create">
+      <div className="flex min-w-0 flex-col gap-4" data-node-state="create">
         <p className="text-sm break-words text-muted-foreground">
           <Trans>
             The name and the public URL are suggested from this panel's settings. Change them if

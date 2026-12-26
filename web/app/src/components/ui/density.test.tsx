@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -198,8 +200,13 @@ describe("Table density (density rule 4)", () => {
       </Table>,
     );
     const cell = screen.getByRole("cell", { name: "Lobby" });
-    expect(cell.className).toContain("py-2");
-    expect(cell.className).toContain("pointer-coarse:py-3");
+    // The padding is in styles.css, where a page's own padding wins over it.
+    expect(cell).toHaveAttribute("data-slot", "table-cell");
+    expect(cell.className).not.toMatch(/\bpy-/);
+    const css = readFileSync(join(import.meta.dirname, "../../styles.css"), "utf8");
+    expect(css.replaceAll(/\s+/g, " ")).toContain(
+      '@layer components { [data-slot="table-cell"] { padding-block: 0.625rem; @media (pointer: coarse) { padding-block: 0.75rem; } } }',
+    );
     const head = screen.getByRole("columnheader", { name: "Name" });
     expect(head.closest("thead")).toHaveAttribute("data-sticky");
   });

@@ -752,6 +752,17 @@
   }
 }
 
+/* The height of a table row, 44 px on touch screens. In the components layer, so
+   the padding a page sets on a cell (a stacked row, a dense list) always wins. */
+@layer components {
+  [data-slot="table-cell"] {
+    padding-block: 0.625rem;
+    @media (pointer: coarse) {
+      padding-block: 0.75rem;
+    }
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;
@@ -804,9 +815,9 @@
     text-wrap: pretty;
   }
 
-  /* Numbers in tables, fact lists and metrics line up (tabular figures). */
-  table,
-  dd,
+  /* Live values, times and shortcuts keep their width (tabular figures);
+     numeric table cells ask for it themselves (`TableCell numeric`). Not whole
+     tables: Inter's tabular hyphen is as wide as a digit ("node - 1"). */
   output,
   time,
   kbd {
@@ -820,6 +831,60 @@
   pre,
   .font-mono {
     hyphens: manual;
+  }
+
+  /* Checkboxes and radios are controls like any other: the surface and the 3:1
+     edge of an input, the accent when chosen. `accent-color` alone leaves an
+     empty one to the browser, which paints it grey in the dark themes. In
+     forced colours the browser's own controls stay. */
+  @media (forced-colors: none) {
+    input:where([type="checkbox"], [type="radio"]):where(:not([role="switch"])) {
+      appearance: none;
+      display: inline-grid;
+      place-content: center;
+      width: 1rem;
+      height: 1rem;
+      flex-shrink: 0;
+      border: 1px solid var(--input);
+      border-radius: 4px;
+      background-color: var(--card);
+      color: var(--primary-foreground);
+      &:is(.dark *) {
+        background-color: var(--subtle);
+      }
+      &::before {
+        content: "";
+        width: 0.625rem;
+        height: 0.625rem;
+        background-color: currentcolor;
+        clip-path: polygon(14% 47%, 3% 59%, 38% 92%, 97% 21%, 85% 10%, 37% 68%);
+        visibility: hidden;
+      }
+      /* Not `:indeterminate` alone: a radio group without a choice matches it. */
+      &:is(:checked, [type="checkbox"]:indeterminate) {
+        border-color: var(--primary);
+        background-color: var(--primary);
+        &::before {
+          visibility: visible;
+        }
+      }
+      &:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+    }
+    input[type="checkbox"]:indeterminate::before {
+      clip-path: inset(40% 5%);
+    }
+    input[type="radio"] {
+      border-radius: 50%;
+      &::before {
+        width: 0.375rem;
+        height: 0.375rem;
+        border-radius: 50%;
+        clip-path: none;
+      }
+    }
   }
 
   /* Visible focus for every interactive element: one solid ring in the

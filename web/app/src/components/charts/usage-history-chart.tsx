@@ -213,6 +213,7 @@ export function UsageHistoryChart({
   format,
   label,
   large: largeProp,
+  fill,
   className,
 }: {
   series: readonly HistoryChartSeries[];
@@ -228,6 +229,8 @@ export function UsageHistoryChart({
   label: string;
   /** The main plot of a page: taller, with axis labels. */
   large?: boolean;
+  /** The plot takes the height its (flex column) place has, between a floor and a ceiling. */
+  fill?: boolean;
   className?: string;
 }) {
   const { t, i18n } = useLingui();
@@ -297,7 +300,10 @@ export function UsageHistoryChart({
   };
 
   return (
-    <figure className={cn("flex min-w-0 flex-col gap-1.5", className)} data-usage-history="">
+    <figure
+      className={cn("flex min-w-0 flex-col gap-1.5", fill === true && "flex-1", className)}
+      data-usage-history=""
+    >
       <p
         id={readoutId}
         className={cn(
@@ -333,7 +339,14 @@ export function UsageHistoryChart({
           <span>{t`No samples in this range yet.`}</span>
         )}
       </p>
-      <div className={cn("relative", large && "flex gap-2.5")}>
+      <div
+        className={cn(
+          "relative",
+          large && "flex gap-2.5",
+          fill === true &&
+            "max-h-72 min-h-[118px] flex-1 min-[581px]:min-h-[138px] min-[1650px]:min-h-[173px]",
+        )}
+      >
         {large && (
           // Decorative: the readout says the values. The half line above and
           // below puts the middle of each label on its grid line.
@@ -347,168 +360,174 @@ export function UsageHistoryChart({
             ))}
           </div>
         )}
-        <svg
-          viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={label}
-          aria-describedby={readoutId}
-          // A keyboard stop only when there is something to move through.
-          tabIndex={empty ? undefined : 0}
-          onPointerMove={onPointer}
-          onPointerLeave={() => setCursor(undefined)}
-          onKeyDown={onKey}
-          onBlur={() => setCursor(undefined)}
-          className={cn(
-            "block w-full min-w-0 touch-pan-y overflow-visible rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
-            large ? "h-[155px] flex-1 md:h-[175px] min-[1650px]:h-[210px]" : "h-20",
-          )}
-        >
-          <defs>
-            {series.map((item, index) => (
-              <SeriesGradient
-                key={item.key}
-                id={`${readoutId}-fill-${index}`}
-                index={index}
-                metric={item.metric}
+        <div className={fill === true ? "relative min-w-0 flex-1" : "contents"}>
+          <svg
+            viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+            preserveAspectRatio="none"
+            role="img"
+            aria-label={label}
+            aria-describedby={readoutId}
+            // A keyboard stop only when there is something to move through.
+            tabIndex={empty ? undefined : 0}
+            onPointerMove={onPointer}
+            onPointerLeave={() => setCursor(undefined)}
+            onKeyDown={onKey}
+            onBlur={() => setCursor(undefined)}
+            className={cn(
+              "block w-full min-w-0 touch-pan-y overflow-visible rounded-sm focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring",
+              fill === true
+                ? "absolute inset-0 h-full"
+                : large
+                  ? "h-[155px] flex-1 md:h-[175px] min-[1650px]:h-[210px]"
+                  : "h-20",
+            )}
+          >
+            <defs>
+              {series.map((item, index) => (
+                <SeriesGradient
+                  key={item.key}
+                  id={`${readoutId}-fill-${index}`}
+                  index={index}
+                  metric={item.metric}
+                />
+              ))}
+            </defs>
+            {gaps.map((gap) => (
+              <rect
+                key={`${gap.from}:${gap.to}`}
+                x={x(Math.max(from, gap.from))}
+                y={0}
+                width={Math.max(0.5, x(gap.to) - x(Math.max(from, gap.from)))}
+                height={HEIGHT}
+                className="fill-muted"
+                data-history-gap=""
               />
             ))}
-          </defs>
-          {gaps.map((gap) => (
-            <rect
-              key={`${gap.from}:${gap.to}`}
-              x={x(Math.max(from, gap.from))}
-              y={0}
-              width={Math.max(0.5, x(gap.to) - x(Math.max(from, gap.from)))}
-              height={HEIGHT}
-              className="fill-muted"
-              data-history-gap=""
-            />
-          ))}
-          {[0.25, 0.5, 0.75].map((fraction) => (
+            {[0.25, 0.5, 0.75].map((fraction) => (
+              <line
+                key={fraction}
+                x1={0}
+                x2={WIDTH}
+                y1={HEIGHT * fraction}
+                y2={HEIGHT * fraction}
+                className="stroke-border"
+                strokeWidth={1}
+                strokeDasharray={GRID_DASH}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
             <line
-              key={fraction}
               x1={0}
               x2={WIDTH}
-              y1={HEIGHT * fraction}
-              y2={HEIGHT * fraction}
+              y1={0}
+              y2={0}
+              className={hasLimit && !overLimit ? "stroke-border-strong" : "stroke-border"}
+              strokeWidth={1}
+              strokeDasharray={hasLimit && !overLimit ? "4 3" : GRID_DASH}
+              vectorEffect="non-scaling-stroke"
+            />
+            {overLimit && (
+              // The limit inside the raised axis: values above it are over the limit.
+              <line
+                x1={0}
+                x2={WIDTH}
+                y1={y(limit)}
+                y2={y(limit)}
+                className="stroke-danger-solid"
+                strokeWidth={1}
+                strokeDasharray="4 3"
+                vectorEffect="non-scaling-stroke"
+                data-history-limit=""
+              />
+            )}
+            <line
+              x1={0}
+              x2={WIDTH}
+              y1={HEIGHT}
+              y2={HEIGHT}
               className="stroke-border"
               strokeWidth={1}
               strokeDasharray={GRID_DASH}
               vectorEffect="non-scaling-stroke"
             />
-          ))}
-          <line
-            x1={0}
-            x2={WIDTH}
-            y1={0}
-            y2={0}
-            className={hasLimit && !overLimit ? "stroke-border-strong" : "stroke-border"}
-            strokeWidth={1}
-            strokeDasharray={hasLimit && !overLimit ? "4 3" : GRID_DASH}
-            vectorEffect="non-scaling-stroke"
-          />
-          {overLimit && (
-            // The limit inside the raised axis: values above it are over the limit.
-            <line
-              x1={0}
-              x2={WIDTH}
-              y1={y(limit)}
-              y2={y(limit)}
-              className="stroke-danger-solid"
-              strokeWidth={1}
-              strokeDasharray="4 3"
-              vectorEffect="non-scaling-stroke"
-              data-history-limit=""
-            />
-          )}
-          <line
-            x1={0}
-            x2={WIDTH}
-            y1={HEIGHT}
-            y2={HEIGHT}
-            className="stroke-border"
-            strokeWidth={1}
-            strokeDasharray={GRID_DASH}
-            vectorEffect="non-scaling-stroke"
-          />
-          {series.flatMap((item, index) =>
-            runsOf(
-              item.points.filter((point) => Number.isFinite(point.value)),
-              intervalMs,
-            )
-              .filter((run) => run.length > 1)
-              .map((run) => (
-                <polygon
-                  key={`${item.key}:${run[0]?.at}`}
-                  points={[
-                    `${x(run[0]?.at ?? 0)},${HEIGHT}`,
-                    ...run.map((point) => `${x(point.at)},${y(point.value)}`),
-                    `${x(run.at(-1)?.at ?? 0)},${HEIGHT}`,
-                  ].join(" ")}
-                  fill={`url(#${readoutId}-fill-${index})`}
-                  data-area={item.key}
-                />
-              )),
-          )}
-          {series.flatMap((item, index) =>
-            runsOf(
-              item.points.filter((point) => Number.isFinite(point.value)),
-              intervalMs,
-            ).map((run) =>
-              run.length === 1 ? (
-                // A lone sample between gaps is a short mark, not an invisible line.
-                <line
-                  key={`${item.key}:${run[0]?.at}`}
-                  x1={x(run[0]?.at ?? 0) - 0.6}
-                  x2={x(run[0]?.at ?? 0) + 0.6}
-                  y1={y(run[0]?.value ?? 0)}
-                  y2={y(run[0]?.value ?? 0)}
-                  className={seriesLook(index, item.metric).stroke}
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ) : (
-                <polyline
-                  key={`${item.key}:${run[0]?.at}`}
-                  data-series={item.key}
-                  points={run.map((point) => `${x(point.at)},${y(point.value)}`).join(" ")}
-                  fill="none"
-                  className={seriesLook(index, item.metric).stroke}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  strokeDasharray={seriesDash(index)}
-                  vectorEffect="non-scaling-stroke"
+            {series.flatMap((item, index) =>
+              runsOf(
+                item.points.filter((point) => Number.isFinite(point.value)),
+                intervalMs,
+              )
+                .filter((run) => run.length > 1)
+                .map((run) => (
+                  <polygon
+                    key={`${item.key}:${run[0]?.at}`}
+                    points={[
+                      `${x(run[0]?.at ?? 0)},${HEIGHT}`,
+                      ...run.map((point) => `${x(point.at)},${y(point.value)}`),
+                      `${x(run.at(-1)?.at ?? 0)},${HEIGHT}`,
+                    ].join(" ")}
+                    fill={`url(#${readoutId}-fill-${index})`}
+                    data-area={item.key}
+                  />
+                )),
+            )}
+            {series.flatMap((item, index) =>
+              runsOf(
+                item.points.filter((point) => Number.isFinite(point.value)),
+                intervalMs,
+              ).map((run) =>
+                run.length === 1 ? (
+                  // A lone sample between gaps is a short mark, not an invisible line.
+                  <line
+                    key={`${item.key}:${run[0]?.at}`}
+                    x1={x(run[0]?.at ?? 0) - 0.6}
+                    x2={x(run[0]?.at ?? 0) + 0.6}
+                    y1={y(run[0]?.value ?? 0)}
+                    y2={y(run[0]?.value ?? 0)}
+                    className={seriesLook(index, item.metric).stroke}
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ) : (
+                  <polyline
+                    key={`${item.key}:${run[0]?.at}`}
+                    data-series={item.key}
+                    points={run.map((point) => `${x(point.at)},${y(point.value)}`).join(" ")}
+                    fill="none"
+                    className={seriesLook(index, item.metric).stroke}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    strokeDasharray={seriesDash(index)}
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ),
+              ),
+            )}
+            {cursor !== undefined && (
+              <line
+                x1={x(cursor)}
+                x2={x(cursor)}
+                y1={0}
+                y2={HEIGHT}
+                className="stroke-muted-foreground"
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
+                data-history-cursor=""
+              />
+            )}
+            {readout?.map((item, index) =>
+              item.point === undefined || !Number.isFinite(item.point.value) ? null : (
+                <SeriesDot
+                  key={item.key}
+                  x={x(item.point.at)}
+                  y={y(item.point.value)}
+                  index={index}
+                  metric={series[index]?.metric}
                 />
               ),
-            ),
-          )}
-          {cursor !== undefined && (
-            <line
-              x1={x(cursor)}
-              x2={x(cursor)}
-              y1={0}
-              y2={HEIGHT}
-              className="stroke-muted-foreground"
-              strokeWidth={1}
-              vectorEffect="non-scaling-stroke"
-              data-history-cursor=""
-            />
-          )}
-          {readout?.map((item, index) =>
-            item.point === undefined || !Number.isFinite(item.point.value) ? null : (
-              <SeriesDot
-                key={item.key}
-                x={x(item.point.at)}
-                y={y(item.point.value)}
-                index={index}
-                metric={series[index]?.metric}
-              />
-            ),
-          )}
-        </svg>
+            )}
+          </svg>
+        </div>
       </div>
       {large ? (
         <figcaption className="flex gap-2.5 text-xs text-muted-foreground tabular-nums">
