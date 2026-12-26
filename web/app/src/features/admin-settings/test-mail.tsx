@@ -85,7 +85,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
         </Trans>
       }
     >
-      <div className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-[1.4375rem]">
         {unsaved && (
           <p className="flex items-start gap-2 text-sm" data-warning="unsaved-mail">
             <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
@@ -136,7 +136,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
             </Button>
           </div>
         </form>
-        <div role="status" className="text-sm">
+        <div role="status" className="text-sm empty:sr-only">
           {sending && (
             <p className="break-words text-muted-foreground" data-test-result="sending">
               <Trans>Sending the test mail… This can take up to 15 seconds.</Trans>

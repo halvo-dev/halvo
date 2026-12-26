@@ -731,15 +731,15 @@ describe("sudo dialog while the methods load", () => {
     }
   });
 
-  it("focuses the first field when nothing in the dialog has the focus yet", async () => {
-    const { dialog, loaded } = await openLoading();
+  it("focuses the first field, unless the user already moved in the dialog", async () => {
+    const { user, dialog, loaded } = await openLoading();
     try {
-      await waitFor(() => expect(dialog).toHaveFocus());
+      const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+      await waitFor(() => expect(cancel).toHaveFocus());
+      await user.keyboard("{Shift}");
       loaded.resolve();
-      const password = await within(dialog).findByLabelText("Password", {
-        selector: "input[type=password]",
-      });
-      await waitFor(() => expect(password).toHaveFocus());
+      await within(dialog).findByLabelText("Password", { selector: "input[type=password]" });
+      expect(cancel).toHaveFocus();
     } finally {
       loaded.resolve();
     }

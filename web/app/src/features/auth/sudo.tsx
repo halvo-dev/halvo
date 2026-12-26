@@ -226,11 +226,14 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   for (const identity of identities.data?.data ?? []) methods.push({ kind: "idp", identity });
   const method = methods.find((candidate) => methodKey(candidate) === chosen) ?? methods[0];
 
-  // While the methods load, the dialog itself holds the focus. The first field
-  // takes it over from there, and only from there: never from Cancel.
+  // While the methods load, the dialog's initial focus is on Cancel. The first
+  // field takes it over, but only while the user has not touched the dialog: a
+  // key press that began on Cancel has to end there.
+  const touched = useRef(false);
   const ready = !loading && !failed && method !== undefined;
   useEffect(() => {
-    if (!ready || !openedLoading || document.activeElement !== popupRef.current) return;
+    if (!ready || !openedLoading || touched.current) return;
+    if (popupRef.current?.contains(document.activeElement) !== true) return;
     formRef.current?.querySelector<HTMLElement>("input:not([type=radio])")?.focus();
   }, [ready, openedLoading]);
 
@@ -257,7 +260,16 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   }
 
   return (
-    <DialogContent size="sm" ref={popupRef} {...(openedLoading ? { initialFocus: popupRef } : {})}>
+    <DialogContent
+      size="sm"
+      ref={popupRef}
+      onKeyDownCapture={() => {
+        touched.current = true;
+      }}
+      onPointerDownCapture={() => {
+        touched.current = true;
+      }}
+    >
       <DialogTitle>
         <Trans>Confirm it is you</Trans>
       </DialogTitle>

@@ -466,7 +466,7 @@ function BannersForm({ banners }: { banners: readonly AdminBanner[] }) {
                           );
                         })}
                       </div>
-                      <div className="grid min-w-0 content-start gap-4 sm:grid-cols-2">
+                      <div className="grid min-w-0 content-start gap-4 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
                         <div className="flex min-w-0 flex-col gap-2">
                           <Label htmlFor={`${id}-severity`}>{t`Severity`}</Label>
                           <select

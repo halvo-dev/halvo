@@ -108,7 +108,7 @@ export function IdentityProvidersPage() {
                         key={provider.id}
                         className={cn(
                           framedItemClass,
-                          "flex-row flex-wrap items-start justify-between gap-3",
+                          "flex-row items-start justify-between gap-3",
                         )}
                       >
                         <div className="flex min-w-0 flex-col gap-1">
@@ -138,7 +138,9 @@ export function IdentityProvidersPage() {
                         </div>
                         {canManage && (
                           <Button
-                            variant="destructive"
+                            variant="ghost"
+                            size="icon"
+                            className="-my-1 text-muted-foreground"
                             aria-label={t`Delete provider ${provider.name}`}
                             onClick={() => {
                               setNotice(undefined);
@@ -146,7 +148,6 @@ export function IdentityProvidersPage() {
                             }}
                           >
                             <Trash2Icon aria-hidden="true" />
-                            <Trans>Delete</Trans>
                           </Button>
                         )}
                       </li>

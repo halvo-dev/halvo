@@ -449,7 +449,7 @@ export function IdentityProviderForm({
                     <Label
                       key={alg}
                       htmlFor={`${id}-alg-${alg}`}
-                      className="w-fit cursor-pointer leading-snug font-normal"
+                      className="min-h-6 w-fit cursor-pointer leading-snug font-normal pointer-coarse:min-h-11"
                     >
                       <input
                         id={`${id}-alg-${alg}`}

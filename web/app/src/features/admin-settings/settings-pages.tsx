@@ -172,9 +172,6 @@ function CaptchaChoices() {
           </span>
         </span>
       </Disclosure>
-      <span>
-        <Trans>Only root admins can change these settings, after confirming their identity.</Trans>
-      </span>
     </span>
   );
 }

@@ -329,7 +329,7 @@ export function UsersPage({
                       <TableHeader sticky>
                         <TableRow className="hover:bg-transparent">
                           <TableHead>{t`User`}</TableHead>
-                          <TableHead className="w-0">{t`State`}</TableHead>
+                          {wide && <TableHead className="w-0">{t`State`}</TableHead>}
                           <TableHead className="hidden md:table-cell">{t`Roles`}</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -346,6 +346,12 @@ export function UsersPage({
                                   {user.username}
                                 </Link>
                                 {user.root_admin && <Badge>{t`Root admin`}</Badge>}
+                                {/* Phones: the state beside the name leaves the row to the address. */}
+                                {!wide && (
+                                  <span className="ml-auto whitespace-nowrap">
+                                    <UserState user={user} />
+                                  </span>
+                                )}
                               </span>
                               <RowMeta className="break-all">{user.email}</RowMeta>
                               {user.roles !== undefined && user.roles.length > 0 && (
@@ -354,9 +360,11 @@ export function UsersPage({
                                 </RowMeta>
                               )}
                             </TableCell>
-                            <TableCell className="py-3 align-top whitespace-nowrap sm:align-middle">
-                              <UserState user={user} />
-                            </TableCell>
+                            {wide && (
+                              <TableCell className="py-3 whitespace-nowrap">
+                                <UserState user={user} />
+                              </TableCell>
+                            )}
                             <TableCell className="hidden py-3 break-words text-muted-foreground md:table-cell">
                               {user.roles !== undefined && user.roles.length > 0 ? (
                                 user.roles.map((role) => role.name).join(", ")

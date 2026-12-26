@@ -305,10 +305,15 @@ function InstalledSection({
         </Fact>
         <Fact label={t`Node protocol`}>{overview.current.contract_version}</Fact>
         <Fact label={t`Update channel`}>
-          {overview.channel === "beta" ? t`Beta` : t`Stable`}{" "}
-          <Link to="/admin/settings" className="underline underline-offset-3">
-            <Trans>Change in the settings</Trans>
-          </Link>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3">
+            {overview.channel === "beta" ? t`Beta` : t`Stable`}
+            <Link
+              to="/admin/settings"
+              className="inline-flex min-h-6 items-center rounded-sm text-primary hover:underline hover:underline-offset-4 pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+            >
+              <Trans>Change in the settings</Trans>
+            </Link>
+          </span>
         </Fact>
         <Fact label={t`Update information`}>
           <span className="flex min-w-0 flex-wrap items-center gap-2">

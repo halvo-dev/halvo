@@ -72,12 +72,11 @@ const stack = {
   table: "@max-xl/ports:block",
   head: "@max-xl/ports:hidden",
   body: "@max-xl/ports:block",
-  group:
-    "@max-xl/ports:flex @max-xl/ports:flex-wrap @max-xl/ports:items-baseline @max-xl/ports:gap-x-3",
+  group: "@max-xl/ports:flex @max-xl/ports:flex-wrap @max-xl/ports:gap-x-3",
   row: "@max-xl/ports:grid @max-xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-xl/ports:gap-x-3 @max-xl/ports:gap-y-2.5 @max-xl/ports:px-4 @max-xl/ports:py-3.5",
   cell: "@max-xl/ports:block @max-xl/ports:min-w-0 @max-xl/ports:p-0 @max-xl/ports:pointer-coarse:py-0 @max-xl/ports:text-left @max-xl/ports:whitespace-normal",
   labelled:
-    "@max-xl/ports:col-span-3 @max-xl/ports:before:block @max-xl/ports:before:text-xs @max-xl/ports:before:font-normal @max-xl/ports:before:text-muted-foreground @max-xl/ports:before:content-[attr(data-label)]",
+    "@max-xl/ports:col-span-3 @max-xl/ports:flex @max-xl/ports:items-baseline @max-xl/ports:gap-3 @max-xl/ports:before:w-20 @max-xl/ports:before:shrink-0 @max-xl/ports:before:text-xs @max-xl/ports:before:font-normal @max-xl/ports:before:text-muted-foreground @max-xl/ports:before:content-[attr(data-label)]",
 } as const;
 
 export function PortsTable({
@@ -290,10 +289,10 @@ export function PortsTable({
                       className={cn(
                         "px-3 py-2 text-sm text-foreground",
                         stack.cell,
-                        "@max-xl/ports:px-4 @max-xl/ports:py-2",
+                        "@max-xl/ports:px-4 @max-xl/ports:py-2 @max-xl/ports:pointer-coarse:py-2",
                       )}
                     >
-                      <span className={cn("flex flex-wrap items-baseline gap-x-3", stack.group)}>
+                      <span className={cn("flex flex-wrap items-center gap-x-3", stack.group)}>
                         <span translate="no" className="font-mono font-semibold break-all">
                           {group.ip}
                         </span>
@@ -547,7 +546,7 @@ function PortRow({
         className={cn(
           stack.cell,
           stack.labelled,
-          "max-w-56 min-w-28 break-all hyphens-none",
+          "max-w-56 min-w-40 break-words hyphens-none",
           // An empty value is a dash in the table and nothing in the stacked row.
           (allocation.alias ?? "") === "" && "@max-xl/ports:hidden",
         )}

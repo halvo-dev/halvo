@@ -174,7 +174,7 @@ export { LoadError } from "@/components/load-error";
 
 /** The link that names a row: the row's first, strongest text; no underline at rest. */
 export const rowLinkClass =
-  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+  "inline-flex min-h-6 max-w-full min-w-0 items-center rounded-sm font-semibold break-words hyphens-manual text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:-my-2.5 pointer-coarse:min-h-11";
 
 /** A secondary line under a row's name (kind, version, identifiers). */
 export function RowMeta({ children, className }: { children: ReactNode; className?: string }) {
