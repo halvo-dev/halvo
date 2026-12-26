@@ -361,7 +361,7 @@ function DeliveryRow({
           className={cn(
             stack.cell,
             stack.wide,
-            "min-w-40 text-sm font-medium whitespace-normal text-foreground",
+            "min-w-40 text-sm font-medium whitespace-normal text-foreground @5xl/rows:min-w-52",
           )}
         >
           <span className="break-words">{event}</span>

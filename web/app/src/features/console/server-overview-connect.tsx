@@ -60,7 +60,7 @@ export function OverviewDisclosure({
       }
       {...rest}
     >
-      <summary className="flex min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-sm pointer-coarse:-my-1.5 pointer-coarse:min-h-11 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex -my-0.5 min-h-6 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-sm pointer-coarse:-my-1.5 pointer-coarse:min-h-11 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <ChevronRightIcon
           aria-hidden="true"
           className="size-4 transition-transform group-open:rotate-90 motion-reduce:transition-none"

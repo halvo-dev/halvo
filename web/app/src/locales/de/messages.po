@@ -13311,7 +13311,7 @@ msgstr "Knoten öffnen"
 
 #: src/features/servers/server-frame.tsx
 msgid "Open node {name}"
-msgstr "Knoten {name} öffnen"
+msgstr "Knoten öffnen: {name}"
 
 #: src/features/admin-dashboard/dashboard-incidents.tsx
 msgid "Open node: {name}"
