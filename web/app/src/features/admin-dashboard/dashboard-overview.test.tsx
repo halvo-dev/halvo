@@ -244,6 +244,28 @@ describe("resource usage", () => {
     );
   });
 
+  it("names a node without samples only once its answer is there", async () => {
+    signIn();
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    serve({ ...CALM, nodes: { online: 2, total: 2 } }, { nodes: [node(1), node(2)] });
+    network.use(
+      onGet("/api/application/nodes/{node_id}/stats", async ({ params }) => {
+        const empty = params.node_id === nodeId(2);
+        if (empty) await late;
+        return json({ node_id: params.node_id, samples: empty ? [] : [sample(1000)] });
+      }),
+    );
+    renderApp("/admin");
+    const usage = await screen.findByRole("region", { name: "Resource usage" });
+    expect(await within(usage).findByRole("img")).toBeVisible();
+    expect(usage).not.toHaveTextContent("No usable samples");
+    answer();
+    expect(await within(usage).findByText("No usable samples: node-2")).toBeVisible();
+  });
+
   it("leaves the usage out without the permission and asks for nothing", async () => {
     signIn(makeUser({ root_admin: false }), [
       { permission: "admin.users.read", scope: { all: true, node_ids: [] } },
@@ -340,7 +362,10 @@ describe("the five servers", () => {
     expect(asked.filter((entry) => entry.startsWith("history"))).toHaveLength(5);
     expect(asked.filter((entry) => entry.startsWith("detail"))).toEqual([]);
     const panel = screen.getByRole("region", { name: "Servers" });
-    expect(within(panel).getByText("7")).toBeVisible();
+    expect(panel.querySelector("[data-slot=count-badge]")).toHaveTextContent("7");
+    expect(within(panel).getByRole("list", { name: "Server states" })).toHaveTextContent(
+      /^Running7$/,
+    );
     expect(within(panel).getByRole("link", { name: "View all: Servers" })).toHaveAttribute(
       "href",
       "/admin/servers",
@@ -354,16 +379,87 @@ describe("the five servers", () => {
       onGet("/api/application/dashboard", () => problem("forbidden")),
       onGet("/api/client/dashboard", () => json({ servers: counts(1, 1) })),
       onGet("/api/client/servers", () =>
-        json({ data: [makeServer({ name: "Mine" })], next_cursor: null }),
+        json({
+          data: [makeServer({ name: "Mine", runtime_state: "running" })],
+          next_cursor: null,
+        }),
       ),
     );
     renderApp("/admin");
     const panel = await screen.findByRole("region", { name: "Your servers" });
     expect(await within(panel).findByRole("link", { name: "Mine" })).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Server states" })).toBeVisible();
+    expect(within(panel).getByRole("list", { name: "Server states" })).toHaveTextContent(
+      /^Running1$/,
+    );
     // Nothing about nodes for somebody who administers nothing.
     expect(screen.queryByRole("region", { name: "Resource usage" })).toBeNull();
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the states in the head of the servers", () => {
+  const item = (
+    index: number,
+    state: AdminServerListItem["runtime_state"],
+  ): AdminServerListItem => ({
+    id: `srv_01jd00000000000000000000${10 + index}`,
+    name: `Server ${index}`,
+    node_id: nodeId(1),
+    owner_id: "usr_01jd0000000000000000000001",
+    external_id: null,
+    primary_allocation: null,
+    runtime_state: state,
+    suspended: false,
+    deletion_state: null,
+  });
+
+  it("counts the rows when every server is in the table, so the panel never contradicts itself", async () => {
+    signIn();
+    // The panel knows an install that the admin list does not: its row says "Offline".
+    serve(
+      { ...CALM, servers: { ...counts(2, 1), offline: 0, installing: 1 } },
+      { servers: [item(0, "running"), item(1, "offline")] },
+    );
+    renderApp("/admin");
+    const panel = await screen.findByRole("region", { name: "Servers" });
+    const states = await within(panel).findByRole("list", { name: "Server states" });
+    expect(states).toHaveTextContent(/^Running1Offline1$/);
+    expect(panel).not.toHaveTextContent("Installing");
+  });
+
+  it("shows no state without a server", async () => {
+    signIn();
+    serve({ ...CALM, servers: counts(0, 0) });
+    renderApp("/admin");
+    const panel = await screen.findByRole("region", { name: "Servers" });
+    expect(await within(panel).findByText("No servers yet")).toBeVisible();
+    expect(within(panel).queryByRole("list", { name: "Server states" })).toBeNull();
+  });
+});
+
+describe("the last line of the page", () => {
+  it("names failed checks and suspended users, and opens the nodes under it", async () => {
+    signIn();
+    serve({
+      ...CALM,
+      health: { status: "failed", failed_count: 2, stale: true },
+      users: { total: 12, suspended: 3 },
+    });
+    const { user } = renderApp("/admin");
+    const health = await screen.findByRole("region", { name: "Health" });
+    expect(health).toHaveTextContent("2 checks failed");
+    expect(health).toHaveTextContent("The results are older than 15 minutes.");
+    expect(within(health).getByRole("link", { name: "Details: Health" })).toHaveAttribute(
+      "href",
+      "/admin/health",
+    );
+    expect(screen.getByRole("region", { name: "Users" })).toHaveTextContent("Users123 suspended");
+    const toggle = await screen.findByRole("button", { name: "Show the nodes as a table" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("table", { name: "Nodes" })).toBeNull();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("table", { name: "Nodes" })).toBeVisible();
   });
 });
 

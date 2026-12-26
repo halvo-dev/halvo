@@ -91,10 +91,18 @@ function eventContext(
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
+/** `formatListTime`, with the time of day for older entries too ("24 Nov, 09:12"): touch has no tooltip. */
+function eventTime(iso: string, locale: string, now: number): string {
+  const label = formatListTime(iso, locale, now);
+  if (now - Date.parse(iso) < 60 * 60_000) return label;
+  const clock = formatListTime(iso, locale, now, { withinDay: true });
+  return label.includes(clock) ? label : `${label}, ${clock}`;
+}
+
 export function RecentEvents({
   events,
   label,
-  openServers = false,
+  openServers,
   now: nowProp,
 }: {
   events: readonly RecentEvent[];
@@ -122,7 +130,7 @@ export function RecentEvents({
             tone={tone}
             title={
               // A deleted server has no name any more and no page to open.
-              openServers && subject?.id != null && subject.name !== null ? (
+              openServers === true && subject?.id != null && subject.name !== null ? (
                 <Link
                   to="/servers/$serverId"
                   params={{ serverId: subject.id }}
@@ -143,7 +151,7 @@ export function RecentEvents({
                 dateTime={event.occurred_at}
                 title={formatDateTime(event.occurred_at, i18n.locale)}
               >
-                {formatListTime(event.occurred_at, i18n.locale, now)}
+                {eventTime(event.occurred_at, i18n.locale, now)}
               </time>
             }
           />
