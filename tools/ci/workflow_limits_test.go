@@ -107,7 +107,7 @@ func TestJobsAndNetworkStepsHaveTimeLimits(t *testing.T) {
 				steps++
 				where := fmt.Sprintf("%s: job %s step %d (%s%s)", name, jobName, i+1, step.Uses, strings.SplitN(run, "\n", 2)[0])
 				most := 20
-				if run == "bash tools/ci/install-chromium.sh" {
+				if strings.HasPrefix(run, "bash tools/ci/install-chromium.sh") {
 					most = 35 // a throttled mirror needed 19 minutes for its packages
 				}
 				if step.Timeout < 1 || step.Timeout > most || step.Timeout >= job.Timeout && job.Timeout > 5 {
@@ -336,6 +336,7 @@ func TestChecksThatRunOnceAlwaysCount(t *testing.T) {
 		{"ci.yml", "go-lint", "task vuln"},
 		{"ci.yml", "go-attack", "task attack"},
 		{"ci.yml", "web", "task web:check"},
+		{"ci.yml", "a11y", "task a11y SHARD=${{ matrix.shard }}"},
 		{"release-gates.yml", "release-gates", "task license:audit"},
 	} {
 		found := 0

@@ -512,6 +512,9 @@ func TestTimesCommand(t *testing.T) {
 		fmt.Fprintf(&log, "go tests (shard 1/3)\tstep\t2026-12-25T00:00:00Z ok  \tgithub.com/halvo/halvo/internal/p%d\t%d.4s\n", i, i)
 	}
 	log.WriteString("go tests (shard 1/3)\tstep\t2026-12-25T00:00:00Z ok  \tgithub.com/halvo/halvo/internal/p9\t11.4s\n")
+	// The median: p9 has two times, p50 a third one of a slow runner.
+	log.WriteString("go tests (shard 1/3)\tstep\t2026-12-25T00:00:00Z ok  \tgithub.com/halvo/halvo/internal/p50\t52.4s\n")
+	log.WriteString("go tests (shard 1/3)\tstep\t2026-12-25T00:00:00Z ok  \tgithub.com/halvo/halvo/internal/p50\t200s\n")
 	log.WriteString("restic panel tests\tstep\t2026-12-25T00:00:00Z ok  \tgithub.com/halvo/halvo/internal/p9\t900s\n")
 	file := filepath.Join(t.TempDir(), "log")
 	if err := os.WriteFile(file, []byte(log.String()), 0o600); err != nil {
@@ -525,7 +528,7 @@ func TestTimesCommand(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Source != "run 1" || got.Packages["internal/p9"] != 10 || got.Packages["internal/p40"] != 40 || len(got.Packages) != 99 || len(got.Jobs) == 0 {
+	if got.Source != "run 1" || got.Packages["internal/p9"] != 10 || got.Packages["internal/p40"] != 40 || got.Packages["internal/p50"] != 52 || len(got.Packages) != 99 || len(got.Jobs) == 0 {
 		t.Errorf("got %+v", got)
 	}
 	if err := timesCommand([]string{"-source", "run 1", os.DevNull}, &out); err == nil {
