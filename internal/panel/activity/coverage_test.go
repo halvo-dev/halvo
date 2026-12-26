@@ -23,8 +23,6 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminAllocationIpChange:    "TASK-0509 contract stub",
-	genactivity.AdminNodePower:             "TASK-0509 contract stub",
 	genactivity.AdminUserApiKeyDelete:      "TASK-0509 contract stub",
 	genactivity.AdminUserApiKeysRead:       "TASK-0509 contract stub",
 	genactivity.AdminUserIdentityUnlink:    "TASK-0509 contract stub",
