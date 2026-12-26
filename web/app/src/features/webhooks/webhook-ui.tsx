@@ -4,8 +4,9 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleCheckIcon, CircleOffIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Facts } from "@/components/facts";
+import { Badge } from "@/components/ui/badge";
 import { Disclosure } from "@/features/admin/admin-ui";
-import { Pill, type Tone } from "@/features/resources/resource-ui";
+import { Pill, type Tone, toneToBadge } from "@/features/resources/resource-ui";
 import type {
   EndpointProblem,
   HeaderProblem,
@@ -84,9 +85,10 @@ export function DeliveryStatePill({ state }: { state: WebhookDelivery["state"] }
     canceled: t`Canceled`,
   };
   return (
-    <Pill tone={deliveryTone[state] ?? "neutral"} data-delivery-state={state}>
+    // A state leads with its map symbol, as in the list of webhooks (DESIGN.md).
+    <Badge dot tone={toneToBadge[deliveryTone[state] ?? "neutral"]} data-delivery-state={state}>
       {labels[state] ?? state}
-    </Pill>
+    </Badge>
   );
 }
 

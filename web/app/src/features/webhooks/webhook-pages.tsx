@@ -481,8 +481,9 @@ function WebhookDetailBody({
   const moreEvents = eventLabels.length - firstEvents.length;
 
   // TASK-0312 (density rules 1, 3, 5, 7): the configuration as a summary
-  // with one Edit action (the form opens in a side sheet), the secret, test
-  // and delete in a quiet rail beside it, the deliveries as a table below.
+  // with one Edit action (the form opens in a side sheet), test, secret and
+  // delete in one quiet row of equal parts below it (a rail beside the short
+  // summary left half the page empty), then the deliveries as a table.
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {scope.kind === "server" && <BackToList scope={scope} />}
@@ -500,10 +501,7 @@ function WebhookDetailBody({
           </AlertDescription>
         </Alert>
       )}
-      <div
-        className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
-        data-slot="webhook-detail"
-      >
+      <div className="flex min-w-0 flex-col gap-5" data-slot="webhook-detail">
         <section
           aria-labelledby={configHeadingId}
           className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card px-4 py-4 sm:px-[23px] sm:py-5"
@@ -596,7 +594,7 @@ function WebhookDetailBody({
         {access.canManage && (
           <aside
             aria-label={t`Webhook actions`}
-            className="flex min-w-0 flex-col divide-y rounded-xl border bg-card"
+            className="grid min-w-0 divide-y rounded-xl border bg-card lg:grid-cols-3 lg:divide-x lg:divide-y-0"
             data-column="actions"
           >
             <TestSend scope={scope} webhook={webhook} />
