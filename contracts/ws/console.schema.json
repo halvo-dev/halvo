@@ -137,7 +137,7 @@
     },
     {
       "title": "ServerStats",
-      "description": "SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history.",
+      "description": "SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent while a client is attached to every console client: every 10 s, the same sample as the NodeLink ResourceReport, and from TASK-0561 on every 1 s. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "sampled_at", "cpu_usage_permille", "memory_current_bytes", "memory_max_bytes", "network_rx_bytes", "network_tx_bytes", "disk_used_bytes", "disk_state"],
@@ -156,7 +156,17 @@
         "network_rx_bytes": { "description": "Cumulative received bytes of the container's network namespace since its start.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "network_tx_bytes": { "description": "Cumulative sent bytes of the container's network namespace since its start.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "disk_used_bytes": { "description": "The last disk measurement; 0 while disk_state is unknown.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "disk_state": { "type": "string", "enum": ["ok", "warning", "exceeded", "unknown"] }
+        "disk_state": { "type": "string", "enum": ["ok", "warning", "exceeded", "unknown"] },
+        "block_io": {
+          "description": "TASK-0512 (implemented by TASK-0561): what the container read from and wrote to block devices since its start, the sums of rbytes and wbytes in the io.stat of its cgroup. Absent without a running container, without the io controller and from an older daemon.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["read_bytes", "write_bytes"],
+          "properties": {
+            "read_bytes": { "description": "Cumulative bytes read.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "write_bytes": { "description": "Cumulative bytes written.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          }
+        }
       }
     },
     {

@@ -256,6 +256,10 @@ const (
 	UrnHalvoProblemCrashLocked                 ProblemType = "urn:halvo:problem:crash_locked"
 	UrnHalvoProblemCronInvalid                 ProblemType = "urn:halvo:problem:cron_invalid"
 	UrnHalvoProblemCrossOriginRejected         ProblemType = "urn:halvo:problem:cross_origin_rejected"
+	UrnHalvoProblemDaemonAddressUnavailable    ProblemType = "urn:halvo:problem:daemon_address_unavailable"
+	UrnHalvoProblemDaemonPortInUse             ProblemType = "urn:halvo:problem:daemon_port_in_use"
+	UrnHalvoProblemDaemonSettingOutOfRange     ProblemType = "urn:halvo:problem:daemon_setting_out_of_range"
+	UrnHalvoProblemDaemonTimezoneUnknown       ProblemType = "urn:halvo:problem:daemon_timezone_unknown"
 	UrnHalvoProblemDatabaseBusy                ProblemType = "urn:halvo:problem:database_busy"
 	UrnHalvoProblemDatabaseCleanupFailed       ProblemType = "urn:halvo:problem:database_cleanup_failed"
 	UrnHalvoProblemDatabaseHostChanged         ProblemType = "urn:halvo:problem:database_host_changed"
@@ -303,6 +307,9 @@ const (
 	UrnHalvoProblemInstallLogMissing           ProblemType = "urn:halvo:problem:install_log_missing"
 	UrnHalvoProblemInstallStateOverridden      ProblemType = "urn:halvo:problem:install_state_overridden"
 	UrnHalvoProblemInstallTimeout              ProblemType = "urn:halvo:problem:install_timeout"
+	UrnHalvoProblemIntegrationDisabled         ProblemType = "urn:halvo:problem:integration_disabled"
+	UrnHalvoProblemIntegrationFailed           ProblemType = "urn:halvo:problem:integration_failed"
+	UrnHalvoProblemIntegrationNotConfigured    ProblemType = "urn:halvo:problem:integration_not_configured"
 	UrnHalvoProblemInternal                    ProblemType = "urn:halvo:problem:internal"
 	UrnHalvoProblemInvalidCredentials          ProblemType = "urn:halvo:problem:invalid_credentials"
 	UrnHalvoProblemLastRootAdmin               ProblemType = "urn:halvo:problem:last_root_admin"
@@ -337,6 +344,7 @@ const (
 	UrnHalvoProblemPasskeyLimitReached         ProblemType = "urn:halvo:problem:passkey_limit_reached"
 	UrnHalvoProblemPasskeySuspect              ProblemType = "urn:halvo:problem:passkey_suspect"
 	UrnHalvoProblemPasskeyUnavailable          ProblemType = "urn:halvo:problem:passkey_unavailable"
+	UrnHalvoProblemPreviewStale                ProblemType = "urn:halvo:problem:preview_stale"
 	UrnHalvoProblemProcessExited               ProblemType = "urn:halvo:problem:process_exited"
 	UrnHalvoProblemProvisionTimeout            ProblemType = "urn:halvo:problem:provision_timeout"
 	UrnHalvoProblemPublicUrlRootLoginRequired  ProblemType = "urn:halvo:problem:public_url_root_login_required"
@@ -520,6 +528,14 @@ func (e ProblemType) Valid() bool {
 		return true
 	case UrnHalvoProblemCrossOriginRejected:
 		return true
+	case UrnHalvoProblemDaemonAddressUnavailable:
+		return true
+	case UrnHalvoProblemDaemonPortInUse:
+		return true
+	case UrnHalvoProblemDaemonSettingOutOfRange:
+		return true
+	case UrnHalvoProblemDaemonTimezoneUnknown:
+		return true
 	case UrnHalvoProblemDatabaseBusy:
 		return true
 	case UrnHalvoProblemDatabaseCleanupFailed:
@@ -614,6 +630,12 @@ func (e ProblemType) Valid() bool {
 		return true
 	case UrnHalvoProblemInstallTimeout:
 		return true
+	case UrnHalvoProblemIntegrationDisabled:
+		return true
+	case UrnHalvoProblemIntegrationFailed:
+		return true
+	case UrnHalvoProblemIntegrationNotConfigured:
+		return true
 	case UrnHalvoProblemInternal:
 		return true
 	case UrnHalvoProblemInvalidCredentials:
@@ -681,6 +703,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemPasskeySuspect:
 		return true
 	case UrnHalvoProblemPasskeyUnavailable:
+		return true
+	case UrnHalvoProblemPreviewStale:
 		return true
 	case UrnHalvoProblemProcessExited:
 		return true

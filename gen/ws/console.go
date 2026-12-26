@@ -393,6 +393,18 @@ func (v ServerStatsDiskState) Valid() bool {
 	return false
 }
 
+// Bounds of ServerStatsBlockIo.read_bytes.
+const (
+	ServerStatsBlockIoReadBytesMinimum = 0
+	ServerStatsBlockIoReadBytesMaximum = 9007199254740991
+)
+
+// Bounds of ServerStatsBlockIo.write_bytes.
+const (
+	ServerStatsBlockIoWriteBytesMinimum = 0
+	ServerStatsBlockIoWriteBytesMaximum = 9007199254740991
+)
+
 // ServerConsoleStateState is a value of ServerConsoleState.state.
 type ServerConsoleStateState string
 
@@ -1057,7 +1069,15 @@ func decodeServerFeatureDetected(fields map[string]json.RawMessage) (ServerFeatu
 	return m, m.Validate()
 }
 
-// ServerStats is the "stats" message. SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history.
+// ServerStatsBlockIo is the optional block_io object of ServerStats. TASK-0512 (implemented by TASK-0561): what the container read from and wrote to block devices since its start, the sums of rbytes and wbytes in the io.stat of its cgroup. Absent without a running container, without the io controller and from an older daemon.
+type ServerStatsBlockIo struct {
+	// ReadBytes Cumulative bytes read. 0–9007199254740991
+	ReadBytes int64 `json:"read_bytes"`
+	// WriteBytes Cumulative bytes written. 0–9007199254740991
+	WriteBytes int64 `json:"write_bytes"`
+}
+
+// ServerStats is the "stats" message. SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent while a client is attached to every console client: every 10 s, the same sample as the NodeLink ResourceReport, and from TASK-0561 on every 1 s. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history.
 type ServerStats struct {
 	// SampledAt Sample time, RFC 3339 in UTC. 20–30 bytes
 	SampledAt string `json:"sampled_at"`
@@ -1074,6 +1094,8 @@ type ServerStats struct {
 	// DiskUsedBytes The last disk measurement; 0 while disk_state is unknown. 0–9007199254740991
 	DiskUsedBytes int64                `json:"disk_used_bytes"`
 	DiskState     ServerStatsDiskState `json:"disk_state"`
+	// BlockIo Optional; absent when not set.
+	BlockIo *ServerStatsBlockIo `json:"block_io,omitempty"`
 }
 
 // MessageType returns the type discriminator "stats".
@@ -1107,6 +1129,14 @@ func (m ServerStats) Validate() error {
 	if !m.DiskState.Valid() {
 		return &ValidationError{Message: "stats", Field: "disk_state", Reason: "not an allowed value"}
 	}
+	if m.BlockIo != nil {
+		if err := checkInteger("stats", "block_io.read_bytes", m.BlockIo.ReadBytes, ServerStatsBlockIoReadBytesMinimum, ServerStatsBlockIoReadBytesMaximum); err != nil {
+			return err
+		}
+		if err := checkInteger("stats", "block_io.write_bytes", m.BlockIo.WriteBytes, ServerStatsBlockIoWriteBytesMinimum, ServerStatsBlockIoWriteBytesMaximum); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -1139,6 +1169,24 @@ func (m *ServerStats) UnmarshalJSON(data []byte) error {
 
 func decodeServerStats(fields map[string]json.RawMessage) (ServerStats, error) {
 	var m ServerStats
+	if raw, ok := fields["block_io"]; ok {
+		delete(fields, "block_io")
+		objectFields, err := decodeObject(raw)
+		if err != nil {
+			return m, err
+		}
+		var objectValue ServerStatsBlockIo
+		if err := exactFields(objectFields, "read_bytes", "write_bytes"); err != nil {
+			return m, err
+		}
+		if err := decodeInteger(objectFields["read_bytes"], &objectValue.ReadBytes); err != nil {
+			return m, err
+		}
+		if err := decodeInteger(objectFields["write_bytes"], &objectValue.WriteBytes); err != nil {
+			return m, err
+		}
+		m.BlockIo = &objectValue
+	}
 	if err := exactFields(fields, "sampled_at", "cpu_usage_permille", "memory_current_bytes", "memory_max_bytes", "network_rx_bytes", "network_tx_bytes", "disk_used_bytes", "disk_state"); err != nil {
 		return m, err
 	}

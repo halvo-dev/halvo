@@ -69,6 +69,15 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_DATABASES_PREFER_LOCAL_HOSTS` | `databases.prefer_local_hosts` | bool | `false` |  |
 | `HALVO_FILES_EDITOR_MAX_BYTES` | `files.editor_max_bytes` | int | `4194304` | range 1–16777216 |
 | `HALVO_FILES_PULL_ENABLED` | `files.pull_enabled` | bool | `true` |  |
+| `HALVO_INTEGRATIONS_PASTE_ALLOW_PRIVATE_NETWORK` | `integrations.paste.allow_private_network` | bool | `false` | root-only in the UI |
+| `HALVO_INTEGRATIONS_PASTE_ENABLED` | `integrations.paste.enabled` | bool | `false` | root-only in the UI |
+| `HALVO_INTEGRATIONS_PASTE_PRESET` | `integrations.paste.preset` | enum | `custom` | one of `custom`; root-only in the UI |
+| `HALVO_INTEGRATIONS_PASTE_TOKEN` | `integrations.paste.token` | string | – | at most 512 characters; secret: set `HALVO_INTEGRATIONS_PASTE_TOKEN_FILE` instead; root-only in the UI |
+| `HALVO_INTEGRATIONS_PASTE_URL` | `integrations.paste.url` | string | – | at most 512 characters; root-only in the UI |
+| `HALVO_INTEGRATIONS_TELEMETRY_ALLOW_PRIVATE_NETWORK` | `integrations.telemetry.allow_private_network` | bool | `false` | root-only in the UI |
+| `HALVO_INTEGRATIONS_TELEMETRY_ENABLED` | `integrations.telemetry.enabled` | bool | `false` | root-only in the UI |
+| `HALVO_INTEGRATIONS_TELEMETRY_PRESET` | `integrations.telemetry.preset` | enum | `custom` | one of `custom`; root-only in the UI |
+| `HALVO_INTEGRATIONS_TELEMETRY_URL` | `integrations.telemetry.url` | string | – | at most 512 characters; root-only in the UI |
 | `HALVO_LOGS_RETENTION_DAYS` | `logs.retention_days` | int | `14` | range 1–90 |
 | `HALVO_MAIL_ALLOW_PRIVATE_NETWORK` | `mail.allow_private_network` | bool | `false` | root-only in the UI |
 | `HALVO_MAIL_ENCRYPTION` | `mail.encryption` | enum | `starttls` | one of `none`, `starttls`, `tls`; root-only in the UI |

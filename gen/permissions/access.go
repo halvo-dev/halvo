@@ -461,6 +461,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "createNodeAllocations":
 		return ClassApplication, true
+	case "createNodeDiagnostics":
+		return ClassAccountMutation, true
 	case "createRole":
 		return ClassApplication, true
 	case "createSchedule":
@@ -555,16 +557,22 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "disableEmailMfa":
 		return ClassAccountMutation, true
+	case "disableTelemetry":
+		return ClassAuthTrust, true
 	case "disableTotp":
 		return ClassAccountMutation, true
 	case "dismissBanner":
 		return ClassAccountSettings, true
+	case "downloadNodeDiagnostics":
+		return ClassAccountRead, true
 	case "downloadPanelLog":
 		return ClassApplication, true
 	case "duplicateEgg":
 		return ClassApplication, true
 	case "enableEmailMfa":
 		return ClassAccountMutation, true
+	case "enableTelemetry":
+		return ClassAuthTrust, true
 	case "enterSudo":
 		return ClassSudo, true
 	case "executeSchedule":
@@ -669,11 +677,23 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "getNode":
 		return ClassApplication, true
+	case "getNodeDaemonSettings":
+		return ClassApplication, true
+	case "getNodeDiagnostics":
+		return ClassAccountRead, true
+	case "getNodeDiagnosticsUploadPreview":
+		return ClassAccountRead, true
+	case "getNodeDockerDiskUsage":
+		return ClassApplication, true
+	case "getNodeImagePrune":
+		return ClassApplication, true
 	case "getNodeStats":
 		return ClassApplication, true
 	case "getNotificationSettings":
 		return ClassClient, true
 	case "getPanelLogPage":
+		return ClassApplication, true
+	case "getPanelLogUploadPreview":
 		return ClassApplication, true
 	case "getRecoveryStatus":
 		return ClassApplication, true
@@ -705,6 +725,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassClient, true
 	case "getSubuser":
 		return ClassClient, true
+	case "getTelemetryPreview":
+		return ClassApplication, true
 	case "getTransferBatch":
 		return ClassApplication, true
 	case "getUpdateRun":
@@ -921,6 +943,10 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassPrimaryLogin, true
 	case "startIdentityLink":
 		return ClassIdentityLink, true
+	case "startNodeDockerDiskUsage":
+		return ClassApplication, true
+	case "startNodeImagePrune":
+		return ClassApplication, true
 	case "startNodeUpdates":
 		return ClassApplication, true
 	case "startOAuthLogin":
@@ -975,6 +1001,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "updateNodeAllocation":
 		return ClassApplication, true
+	case "updateNodeDaemonSettings":
+		return ClassApplication, true
 	case "updateNodeSettings":
 		return ClassApplication, true
 	case "updateNotificationSettings":
@@ -1015,6 +1043,10 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "uploadEggIcon":
 		return ClassApplication, true
+	case "uploadNodeDiagnostics":
+		return ClassAccountMutation, true
+	case "uploadPanelLog":
+		return ClassAccountMutation, true
 	case "uploadServerIcon":
 		return ClassClient, true
 	case "verifyMfaEmailCode":

@@ -2675,6 +2675,252 @@ func (e NodeCheckStatus) Valid() bool {
 	}
 }
 
+// Defines values for NodeDaemonEdge.
+const (
+	NodeDaemonEdgeCloudflare NodeDaemonEdge = "cloudflare"
+	NodeDaemonEdgeNone       NodeDaemonEdge = "none"
+)
+
+// Valid indicates whether the value is a known member of the NodeDaemonEdge enum.
+func (e NodeDaemonEdge) Valid() bool {
+	switch e {
+	case NodeDaemonEdgeCloudflare:
+		return true
+	case NodeDaemonEdgeNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDaemonLogLevel.
+const (
+	NodeDaemonLogDebug NodeDaemonLogLevel = "debug"
+	NodeDaemonLogError NodeDaemonLogLevel = "error"
+	NodeDaemonLogInfo  NodeDaemonLogLevel = "info"
+	NodeDaemonLogWarn  NodeDaemonLogLevel = "warn"
+)
+
+// Valid indicates whether the value is a known member of the NodeDaemonLogLevel enum.
+func (e NodeDaemonLogLevel) Valid() bool {
+	switch e {
+	case NodeDaemonLogDebug:
+		return true
+	case NodeDaemonLogError:
+		return true
+	case NodeDaemonLogInfo:
+		return true
+	case NodeDaemonLogWarn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDaemonOpenListenerField.
+const (
+	NodeDaemonOpenListenerData NodeDaemonOpenListenerField = "listen"
+	NodeDaemonOpenListenerSftp NodeDaemonOpenListenerField = "sftp_listen"
+)
+
+// Valid indicates whether the value is a known member of the NodeDaemonOpenListenerField enum.
+func (e NodeDaemonOpenListenerField) Valid() bool {
+	switch e {
+	case NodeDaemonOpenListenerData:
+		return true
+	case NodeDaemonOpenListenerSftp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDaemonSettingRowScope.
+const (
+	NodeDaemonScopeLocal NodeDaemonSettingRowScope = "local"
+	NodeDaemonScopePanel NodeDaemonSettingRowScope = "panel"
+	NodeDaemonScopeRoot  NodeDaemonSettingRowScope = "root"
+)
+
+// Valid indicates whether the value is a known member of the NodeDaemonSettingRowScope enum.
+func (e NodeDaemonSettingRowScope) Valid() bool {
+	switch e {
+	case NodeDaemonScopeLocal:
+		return true
+	case NodeDaemonScopePanel:
+		return true
+	case NodeDaemonScopeRoot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDaemonSettingRowSource.
+const (
+	NodeDaemonSourceDefault NodeDaemonSettingRowSource = "default"
+	NodeDaemonSourceEnv     NodeDaemonSettingRowSource = "env"
+	NodeDaemonSourceFlag    NodeDaemonSettingRowSource = "flag"
+	NodeDaemonSourceRemote  NodeDaemonSettingRowSource = "remote"
+)
+
+// Valid indicates whether the value is a known member of the NodeDaemonSettingRowSource enum.
+func (e NodeDaemonSettingRowSource) Valid() bool {
+	switch e {
+	case NodeDaemonSourceDefault:
+		return true
+	case NodeDaemonSourceEnv:
+		return true
+	case NodeDaemonSourceFlag:
+		return true
+	case NodeDaemonSourceRemote:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDaemonSettingsStatus.
+const (
+	NodeDaemonSettingsApplied    NodeDaemonSettingsStatus = "applied"
+	NodeDaemonSettingsPending    NodeDaemonSettingsStatus = "pending"
+	NodeDaemonSettingsRejected   NodeDaemonSettingsStatus = "rejected"
+	NodeDaemonSettingsRolledBack NodeDaemonSettingsStatus = "rolled_back"
+)
+
+// Valid indicates whether the value is a known member of the NodeDaemonSettingsStatus enum.
+func (e NodeDaemonSettingsStatus) Valid() bool {
+	switch e {
+	case NodeDaemonSettingsApplied:
+		return true
+	case NodeDaemonSettingsPending:
+		return true
+	case NodeDaemonSettingsRejected:
+		return true
+	case NodeDaemonSettingsRolledBack:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDataDirectoryKind.
+const (
+	NodeDirectoryBackups     NodeDataDirectoryKind = "backups"
+	NodeDirectoryInstallLogs NodeDataDirectoryKind = "install_logs"
+	NodeDirectoryServers     NodeDataDirectoryKind = "servers"
+	NodeDirectoryState       NodeDataDirectoryKind = "state"
+	NodeDirectoryUpdates     NodeDataDirectoryKind = "updates"
+)
+
+// Valid indicates whether the value is a known member of the NodeDataDirectoryKind enum.
+func (e NodeDataDirectoryKind) Valid() bool {
+	switch e {
+	case NodeDirectoryBackups:
+		return true
+	case NodeDirectoryInstallLogs:
+		return true
+	case NodeDirectoryServers:
+		return true
+	case NodeDirectoryState:
+		return true
+	case NodeDirectoryUpdates:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDeployment.
+const (
+	NodeDeploymentImage  NodeDeployment = "image"
+	NodeDeploymentNative NodeDeployment = "native"
+)
+
+// Valid indicates whether the value is a known member of the NodeDeployment enum.
+func (e NodeDeployment) Valid() bool {
+	switch e {
+	case NodeDeploymentImage:
+		return true
+	case NodeDeploymentNative:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDiskPurposes.
+const (
+	NodeDiskArchives NodeDiskPurposes = "archives"
+	NodeDiskBackups  NodeDiskPurposes = "backups"
+	NodeDiskData     NodeDiskPurposes = "data"
+	NodeDiskDocker   NodeDiskPurposes = "docker"
+	NodeDiskLogs     NodeDiskPurposes = "logs"
+	NodeDiskRoot     NodeDiskPurposes = "root"
+	NodeDiskTemp     NodeDiskPurposes = "temp"
+)
+
+// Valid indicates whether the value is a known member of the NodeDiskPurposes enum.
+func (e NodeDiskPurposes) Valid() bool {
+	switch e {
+	case NodeDiskArchives:
+		return true
+	case NodeDiskBackups:
+		return true
+	case NodeDiskData:
+		return true
+	case NodeDiskDocker:
+		return true
+	case NodeDiskLogs:
+		return true
+	case NodeDiskRoot:
+		return true
+	case NodeDiskTemp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeDockerMode.
+const (
+	NodeDockerModeRoot     NodeDockerMode = "root"
+	NodeDockerModeRootless NodeDockerMode = "rootless"
+)
+
+// Valid indicates whether the value is a known member of the NodeDockerMode enum.
+func (e NodeDockerMode) Valid() bool {
+	switch e {
+	case NodeDockerModeRoot:
+		return true
+	case NodeDockerModeRootless:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeRunState.
+const (
+	NodeRunFailed    NodeRunState = "failed"
+	NodeRunPending   NodeRunState = "pending"
+	NodeRunSucceeded NodeRunState = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the NodeRunState enum.
+func (e NodeRunState) Valid() bool {
+	switch e {
+	case NodeRunFailed:
+		return true
+	case NodeRunPending:
+		return true
+	case NodeRunSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NodeSettingsBackupLocalMaxBytes0.
 const (
 	NodeSettingsBackupLocalMaxBytes0N0 NodeSettingsBackupLocalMaxBytes0 = 0
@@ -2984,6 +3230,10 @@ const (
 	UrnHalvoProblemCrashLocked                 ProblemType = "urn:halvo:problem:crash_locked"
 	UrnHalvoProblemCronInvalid                 ProblemType = "urn:halvo:problem:cron_invalid"
 	UrnHalvoProblemCrossOriginRejected         ProblemType = "urn:halvo:problem:cross_origin_rejected"
+	UrnHalvoProblemDaemonAddressUnavailable    ProblemType = "urn:halvo:problem:daemon_address_unavailable"
+	UrnHalvoProblemDaemonPortInUse             ProblemType = "urn:halvo:problem:daemon_port_in_use"
+	UrnHalvoProblemDaemonSettingOutOfRange     ProblemType = "urn:halvo:problem:daemon_setting_out_of_range"
+	UrnHalvoProblemDaemonTimezoneUnknown       ProblemType = "urn:halvo:problem:daemon_timezone_unknown"
 	UrnHalvoProblemDatabaseBusy                ProblemType = "urn:halvo:problem:database_busy"
 	UrnHalvoProblemDatabaseCleanupFailed       ProblemType = "urn:halvo:problem:database_cleanup_failed"
 	UrnHalvoProblemDatabaseHostChanged         ProblemType = "urn:halvo:problem:database_host_changed"
@@ -3031,6 +3281,9 @@ const (
 	UrnHalvoProblemInstallLogMissing           ProblemType = "urn:halvo:problem:install_log_missing"
 	UrnHalvoProblemInstallStateOverridden      ProblemType = "urn:halvo:problem:install_state_overridden"
 	UrnHalvoProblemInstallTimeout              ProblemType = "urn:halvo:problem:install_timeout"
+	UrnHalvoProblemIntegrationDisabled         ProblemType = "urn:halvo:problem:integration_disabled"
+	UrnHalvoProblemIntegrationFailed           ProblemType = "urn:halvo:problem:integration_failed"
+	UrnHalvoProblemIntegrationNotConfigured    ProblemType = "urn:halvo:problem:integration_not_configured"
 	UrnHalvoProblemInternal                    ProblemType = "urn:halvo:problem:internal"
 	UrnHalvoProblemInvalidCredentials          ProblemType = "urn:halvo:problem:invalid_credentials"
 	UrnHalvoProblemLastRootAdmin               ProblemType = "urn:halvo:problem:last_root_admin"
@@ -3065,6 +3318,7 @@ const (
 	UrnHalvoProblemPasskeyLimitReached         ProblemType = "urn:halvo:problem:passkey_limit_reached"
 	UrnHalvoProblemPasskeySuspect              ProblemType = "urn:halvo:problem:passkey_suspect"
 	UrnHalvoProblemPasskeyUnavailable          ProblemType = "urn:halvo:problem:passkey_unavailable"
+	UrnHalvoProblemPreviewStale                ProblemType = "urn:halvo:problem:preview_stale"
 	UrnHalvoProblemProcessExited               ProblemType = "urn:halvo:problem:process_exited"
 	UrnHalvoProblemProvisionTimeout            ProblemType = "urn:halvo:problem:provision_timeout"
 	UrnHalvoProblemPublicUrlRootLoginRequired  ProblemType = "urn:halvo:problem:public_url_root_login_required"
@@ -3248,6 +3502,14 @@ func (e ProblemType) Valid() bool {
 		return true
 	case UrnHalvoProblemCrossOriginRejected:
 		return true
+	case UrnHalvoProblemDaemonAddressUnavailable:
+		return true
+	case UrnHalvoProblemDaemonPortInUse:
+		return true
+	case UrnHalvoProblemDaemonSettingOutOfRange:
+		return true
+	case UrnHalvoProblemDaemonTimezoneUnknown:
+		return true
 	case UrnHalvoProblemDatabaseBusy:
 		return true
 	case UrnHalvoProblemDatabaseCleanupFailed:
@@ -3342,6 +3604,12 @@ func (e ProblemType) Valid() bool {
 		return true
 	case UrnHalvoProblemInstallTimeout:
 		return true
+	case UrnHalvoProblemIntegrationDisabled:
+		return true
+	case UrnHalvoProblemIntegrationFailed:
+		return true
+	case UrnHalvoProblemIntegrationNotConfigured:
+		return true
 	case UrnHalvoProblemInternal:
 		return true
 	case UrnHalvoProblemInvalidCredentials:
@@ -3409,6 +3677,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemPasskeySuspect:
 		return true
 	case UrnHalvoProblemPasskeyUnavailable:
+		return true
+	case UrnHalvoProblemPreviewStale:
 		return true
 	case UrnHalvoProblemProcessExited:
 		return true
@@ -3601,59 +3871,67 @@ func (e ProblemType) Valid() bool {
 
 // Defines values for PublicSettingKey.
 const (
-	ActivityRetentionDays          PublicSettingKey = "activity.retention_days"
-	ActivityShowAdminOnServers     PublicSettingKey = "activity.show_admin_on_servers"
-	ApiRateLimitApplication        PublicSettingKey = "api.rate_limit.application"
-	ApiRateLimitClient             PublicSettingKey = "api.rate_limit.client"
-	ApiRateLimitSession            PublicSettingKey = "api.rate_limit.session"
-	AppDebug                       PublicSettingKey = "app.debug"
-	AppDefaultConsoleFont          PublicSettingKey = "app.default_console_font"
-	AppDefaultLocale               PublicSettingKey = "app.default_locale"
-	AppDefaultNavigation           PublicSettingKey = "app.default_navigation"
-	AppName                        PublicSettingKey = "app.name"
-	AppPublicUrl                   PublicSettingKey = "app.public_url"
-	AppUnits                       PublicSettingKey = "app.units"
-	AuthCaptcha                    PublicSettingKey = "auth.captcha"
-	AuthCaptchaPowDifficulty       PublicSettingKey = "auth.captcha.pow_difficulty"
-	AuthMfaRequired                PublicSettingKey = "auth.mfa_required"
-	AuthPasswordLogin              PublicSettingKey = "auth.password_login"
-	AuthTurnstileSiteKey           PublicSettingKey = "auth.turnstile.site_key"
-	BackupsThrottleLimit           PublicSettingKey = "backups.throttle_limit"
-	BackupsThrottlePeriod          PublicSettingKey = "backups.throttle_period"
-	DaemonConnectTimeout           PublicSettingKey = "daemon.connect_timeout"
-	DaemonRequestTimeout           PublicSettingKey = "daemon.request_timeout"
-	DatabasesClientCreationEnabled PublicSettingKey = "databases.client_creation_enabled"
-	DatabasesPreferLocalHosts      PublicSettingKey = "databases.prefer_local_hosts"
-	FilesEditorMaxBytes            PublicSettingKey = "files.editor_max_bytes"
-	FilesPullEnabled               PublicSettingKey = "files.pull_enabled"
-	LogsRetentionDays              PublicSettingKey = "logs.retention_days"
-	MailAllowPrivateNetwork        PublicSettingKey = "mail.allow_private_network"
-	MailEncryption                 PublicSettingKey = "mail.encryption"
-	MailFromAddress                PublicSettingKey = "mail.from_address"
-	MailFromName                   PublicSettingKey = "mail.from_name"
-	MailHost                       PublicSettingKey = "mail.host"
-	MailMailgunDomain              PublicSettingKey = "mail.mailgun_domain"
-	MailMailgunRegion              PublicSettingKey = "mail.mailgun_region"
-	MailNotifyBackupFinished       PublicSettingKey = "mail.notify.backup_finished"
-	MailNotifyInstallFinished      PublicSettingKey = "mail.notify.install_finished"
-	MailNotifyPasswordChanged      PublicSettingKey = "mail.notify.password_changed"
-	MailNotifyReinstallFinished    PublicSettingKey = "mail.notify.reinstall_finished"
-	MailNotifyRestoreFinished      PublicSettingKey = "mail.notify.restore_finished"
-	MailNotifySubuserAdded         PublicSettingKey = "mail.notify.subuser_added"
-	MailNotifySubuserRemoved       PublicSettingKey = "mail.notify.subuser_removed"
-	MailNotifyTransferFinished     PublicSettingKey = "mail.notify.transfer_finished"
-	MailPort                       PublicSettingKey = "mail.port"
-	MailTransport                  PublicSettingKey = "mail.transport"
-	MailUsername                   PublicSettingKey = "mail.username"
-	SchedulesTaskLimit             PublicSettingKey = "schedules.task_limit"
-	SecurityEdge                   PublicSettingKey = "security.edge"
-	SecurityTrustedProxies         PublicSettingKey = "security.trusted_proxies"
-	ServersDescriptionEditable     PublicSettingKey = "servers.description_editable"
-	TransfersConcurrency           PublicSettingKey = "transfers.concurrency"
-	UpdateBaseUrl                  PublicSettingKey = "update.base_url"
-	UpdateChannel                  PublicSettingKey = "update.channel"
-	WebhooksAllowPrivateNetwork    PublicSettingKey = "webhooks.allow_private_network"
-	WebhooksRetentionDays          PublicSettingKey = "webhooks.retention_days"
+	ActivityRetentionDays                    PublicSettingKey = "activity.retention_days"
+	ActivityShowAdminOnServers               PublicSettingKey = "activity.show_admin_on_servers"
+	ApiRateLimitApplication                  PublicSettingKey = "api.rate_limit.application"
+	ApiRateLimitClient                       PublicSettingKey = "api.rate_limit.client"
+	ApiRateLimitSession                      PublicSettingKey = "api.rate_limit.session"
+	AppDebug                                 PublicSettingKey = "app.debug"
+	AppDefaultConsoleFont                    PublicSettingKey = "app.default_console_font"
+	AppDefaultLocale                         PublicSettingKey = "app.default_locale"
+	AppDefaultNavigation                     PublicSettingKey = "app.default_navigation"
+	AppName                                  PublicSettingKey = "app.name"
+	AppPublicUrl                             PublicSettingKey = "app.public_url"
+	AppUnits                                 PublicSettingKey = "app.units"
+	AuthCaptcha                              PublicSettingKey = "auth.captcha"
+	AuthCaptchaPowDifficulty                 PublicSettingKey = "auth.captcha.pow_difficulty"
+	AuthMfaRequired                          PublicSettingKey = "auth.mfa_required"
+	AuthPasswordLogin                        PublicSettingKey = "auth.password_login"
+	AuthTurnstileSiteKey                     PublicSettingKey = "auth.turnstile.site_key"
+	BackupsThrottleLimit                     PublicSettingKey = "backups.throttle_limit"
+	BackupsThrottlePeriod                    PublicSettingKey = "backups.throttle_period"
+	DaemonConnectTimeout                     PublicSettingKey = "daemon.connect_timeout"
+	DaemonRequestTimeout                     PublicSettingKey = "daemon.request_timeout"
+	DatabasesClientCreationEnabled           PublicSettingKey = "databases.client_creation_enabled"
+	DatabasesPreferLocalHosts                PublicSettingKey = "databases.prefer_local_hosts"
+	FilesEditorMaxBytes                      PublicSettingKey = "files.editor_max_bytes"
+	FilesPullEnabled                         PublicSettingKey = "files.pull_enabled"
+	IntegrationsPasteAllowPrivateNetwork     PublicSettingKey = "integrations.paste.allow_private_network"
+	IntegrationsPasteEnabled                 PublicSettingKey = "integrations.paste.enabled"
+	IntegrationsPastePreset                  PublicSettingKey = "integrations.paste.preset"
+	IntegrationsPasteUrl                     PublicSettingKey = "integrations.paste.url"
+	IntegrationsTelemetryAllowPrivateNetwork PublicSettingKey = "integrations.telemetry.allow_private_network"
+	IntegrationsTelemetryEnabled             PublicSettingKey = "integrations.telemetry.enabled"
+	IntegrationsTelemetryPreset              PublicSettingKey = "integrations.telemetry.preset"
+	IntegrationsTelemetryUrl                 PublicSettingKey = "integrations.telemetry.url"
+	LogsRetentionDays                        PublicSettingKey = "logs.retention_days"
+	MailAllowPrivateNetwork                  PublicSettingKey = "mail.allow_private_network"
+	MailEncryption                           PublicSettingKey = "mail.encryption"
+	MailFromAddress                          PublicSettingKey = "mail.from_address"
+	MailFromName                             PublicSettingKey = "mail.from_name"
+	MailHost                                 PublicSettingKey = "mail.host"
+	MailMailgunDomain                        PublicSettingKey = "mail.mailgun_domain"
+	MailMailgunRegion                        PublicSettingKey = "mail.mailgun_region"
+	MailNotifyBackupFinished                 PublicSettingKey = "mail.notify.backup_finished"
+	MailNotifyInstallFinished                PublicSettingKey = "mail.notify.install_finished"
+	MailNotifyPasswordChanged                PublicSettingKey = "mail.notify.password_changed"
+	MailNotifyReinstallFinished              PublicSettingKey = "mail.notify.reinstall_finished"
+	MailNotifyRestoreFinished                PublicSettingKey = "mail.notify.restore_finished"
+	MailNotifySubuserAdded                   PublicSettingKey = "mail.notify.subuser_added"
+	MailNotifySubuserRemoved                 PublicSettingKey = "mail.notify.subuser_removed"
+	MailNotifyTransferFinished               PublicSettingKey = "mail.notify.transfer_finished"
+	MailPort                                 PublicSettingKey = "mail.port"
+	MailTransport                            PublicSettingKey = "mail.transport"
+	MailUsername                             PublicSettingKey = "mail.username"
+	SchedulesTaskLimit                       PublicSettingKey = "schedules.task_limit"
+	SecurityEdge                             PublicSettingKey = "security.edge"
+	SecurityTrustedProxies                   PublicSettingKey = "security.trusted_proxies"
+	ServersDescriptionEditable               PublicSettingKey = "servers.description_editable"
+	TransfersConcurrency                     PublicSettingKey = "transfers.concurrency"
+	UpdateBaseUrl                            PublicSettingKey = "update.base_url"
+	UpdateChannel                            PublicSettingKey = "update.channel"
+	WebhooksAllowPrivateNetwork              PublicSettingKey = "webhooks.allow_private_network"
+	WebhooksRetentionDays                    PublicSettingKey = "webhooks.retention_days"
 )
 
 // Valid indicates whether the value is a known member of the PublicSettingKey enum.
@@ -3708,6 +3986,22 @@ func (e PublicSettingKey) Valid() bool {
 	case FilesEditorMaxBytes:
 		return true
 	case FilesPullEnabled:
+		return true
+	case IntegrationsPasteAllowPrivateNetwork:
+		return true
+	case IntegrationsPasteEnabled:
+		return true
+	case IntegrationsPastePreset:
+		return true
+	case IntegrationsPasteUrl:
+		return true
+	case IntegrationsTelemetryAllowPrivateNetwork:
+		return true
+	case IntegrationsTelemetryEnabled:
+		return true
+	case IntegrationsTelemetryPreset:
+		return true
+	case IntegrationsTelemetryUrl:
 		return true
 	case LogsRetentionDays:
 		return true
@@ -3934,14 +4228,23 @@ const (
 	BackupDownloadLimitKib      RemoteSettingsLockedField = "backup_download_limit_kib"
 	BackupLocalMaxBytes         RemoteSettingsLockedField = "backup_local_max_bytes"
 	BackupUploadLimitKib        RemoteSettingsLockedField = "backup_upload_limit_kib"
+	BridgeMtu                   RemoteSettingsLockedField = "bridge_mtu"
+	ChownOnStart                RemoteSettingsLockedField = "chown_on_start"
+	ConsoleBacklogLines         RemoteSettingsLockedField = "console_backlog_lines"
+	ConsoleLinesPerSecond       RemoteSettingsLockedField = "console_lines_per_second"
 	DiskOverallocationPercent   RemoteSettingsLockedField = "disk_overallocation_percent"
+	DnsServers                  RemoteSettingsLockedField = "dns_servers"
 	Macvlan                     RemoteSettingsLockedField = "macvlan"
 	MemoryOverallocationPercent RemoteSettingsLockedField = "memory_overallocation_percent"
 	MemoryReserveMib            RemoteSettingsLockedField = "memory_reserve_mib"
+	Pids                        RemoteSettingsLockedField = "pids"
 	PullMaxRedirects            RemoteSettingsLockedField = "pull_max_redirects"
 	PullPlainHttp               RemoteSettingsLockedField = "pull_plain_http"
 	PullPrivateAllowlist        RemoteSettingsLockedField = "pull_private_allowlist"
 	ReservedSharedCores         RemoteSettingsLockedField = "reserved_shared_cores"
+	TmpfsExec                   RemoteSettingsLockedField = "tmpfs_exec"
+	TmpfsSizeMib                RemoteSettingsLockedField = "tmpfs_size_mib"
+	UploadLimitMib              RemoteSettingsLockedField = "upload_limit_mib"
 )
 
 // Valid indicates whether the value is a known member of the RemoteSettingsLockedField enum.
@@ -3953,13 +4256,25 @@ func (e RemoteSettingsLockedField) Valid() bool {
 		return true
 	case BackupUploadLimitKib:
 		return true
+	case BridgeMtu:
+		return true
+	case ChownOnStart:
+		return true
+	case ConsoleBacklogLines:
+		return true
+	case ConsoleLinesPerSecond:
+		return true
 	case DiskOverallocationPercent:
+		return true
+	case DnsServers:
 		return true
 	case Macvlan:
 		return true
 	case MemoryOverallocationPercent:
 		return true
 	case MemoryReserveMib:
+		return true
+	case Pids:
 		return true
 	case PullMaxRedirects:
 		return true
@@ -3968,6 +4283,12 @@ func (e RemoteSettingsLockedField) Valid() bool {
 	case PullPrivateAllowlist:
 		return true
 	case ReservedSharedCores:
+		return true
+	case TmpfsExec:
+		return true
+	case TmpfsSizeMib:
+		return true
+	case UploadLimitMib:
 		return true
 	default:
 		return false
@@ -4187,6 +4508,7 @@ func (e ScheduleRunStepState) Valid() bool {
 // Defines values for SecretSettingKey.
 const (
 	AuthTurnstileSecretKey SecretSettingKey = "auth.turnstile.secret_key"
+	IntegrationsPasteToken SecretSettingKey = "integrations.paste.token"
 	MailMailgunApiKey      SecretSettingKey = "mail.mailgun_api_key"
 	MailMandrillApiKey     SecretSettingKey = "mail.mandrill_api_key"
 	MailPassword           SecretSettingKey = "mail.password"
@@ -4197,6 +4519,8 @@ const (
 func (e SecretSettingKey) Valid() bool {
 	switch e {
 	case AuthTurnstileSecretKey:
+		return true
+	case IntegrationsPasteToken:
 		return true
 	case MailMailgunApiKey:
 		return true
@@ -4685,6 +5009,36 @@ func (e SettingsUpdateValuesAuthPasswordLogin) Valid() bool {
 	}
 }
 
+// Defines values for SettingsUpdateValuesIntegrationsPastePreset.
+const (
+	SettingsUpdateValuesIntegrationsPastePresetCustom SettingsUpdateValuesIntegrationsPastePreset = "custom"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateValuesIntegrationsPastePreset enum.
+func (e SettingsUpdateValuesIntegrationsPastePreset) Valid() bool {
+	switch e {
+	case SettingsUpdateValuesIntegrationsPastePresetCustom:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateValuesIntegrationsTelemetryPreset.
+const (
+	SettingsUpdateValuesIntegrationsTelemetryPresetCustom SettingsUpdateValuesIntegrationsTelemetryPreset = "custom"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateValuesIntegrationsTelemetryPreset enum.
+func (e SettingsUpdateValuesIntegrationsTelemetryPreset) Valid() bool {
+	switch e {
+	case SettingsUpdateValuesIntegrationsTelemetryPresetCustom:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingsUpdateValuesMailEncryption.
 const (
 	SettingsUpdateValuesMailEncryptionNone     SettingsUpdateValuesMailEncryption = "none"
@@ -5012,6 +5366,27 @@ func (e SuspiciousReviewAction) Valid() bool {
 	}
 }
 
+// Defines values for SwapAccounting.
+const (
+	SwapAccountingSupported   SwapAccounting = "supported"
+	SwapAccountingUnknown     SwapAccounting = "unknown"
+	SwapAccountingUnsupported SwapAccounting = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the SwapAccounting enum.
+func (e SwapAccounting) Valid() bool {
+	switch e {
+	case SwapAccountingSupported:
+		return true
+	case SwapAccountingUnknown:
+		return true
+	case SwapAccountingUnsupported:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SystemBannerKind.
 const (
 	SystemBannerMailDeliveryPaused    SystemBannerKind = "mail_delivery_paused"
@@ -5255,6 +5630,105 @@ func (e TaskUpdateAction) Valid() bool {
 	case TaskUpdateActionDeleteFiles:
 		return true
 	case TaskUpdateActionPower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryFeaturesAvatarProvider.
+const (
+	TelemetryAvatarGravatar  TelemetryFeaturesAvatarProvider = "gravatar"
+	TelemetryAvatarInitials  TelemetryFeaturesAvatarProvider = "initials"
+	TelemetryAvatarUiavatars TelemetryFeaturesAvatarProvider = "uiavatars"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryFeaturesAvatarProvider enum.
+func (e TelemetryFeaturesAvatarProvider) Valid() bool {
+	switch e {
+	case TelemetryAvatarGravatar:
+		return true
+	case TelemetryAvatarInitials:
+		return true
+	case TelemetryAvatarUiavatars:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryFeaturesCaptcha.
+const (
+	TelemetryCaptchaOff       TelemetryFeaturesCaptcha = "off"
+	TelemetryCaptchaPow       TelemetryFeaturesCaptcha = "pow"
+	TelemetryCaptchaRecaptcha TelemetryFeaturesCaptcha = "recaptcha"
+	TelemetryCaptchaTurnstile TelemetryFeaturesCaptcha = "turnstile"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryFeaturesCaptcha enum.
+func (e TelemetryFeaturesCaptcha) Valid() bool {
+	switch e {
+	case TelemetryCaptchaOff:
+		return true
+	case TelemetryCaptchaPow:
+		return true
+	case TelemetryCaptchaRecaptcha:
+		return true
+	case TelemetryCaptchaTurnstile:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryFeaturesMfaRequired.
+const (
+	TelemetryMfaAdmins TelemetryFeaturesMfaRequired = "admins"
+	TelemetryMfaAll    TelemetryFeaturesMfaRequired = "all"
+	TelemetryMfaNone   TelemetryFeaturesMfaRequired = "none"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryFeaturesMfaRequired enum.
+func (e TelemetryFeaturesMfaRequired) Valid() bool {
+	switch e {
+	case TelemetryMfaAdmins:
+		return true
+	case TelemetryMfaAll:
+		return true
+	case TelemetryMfaNone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryPayloadV1Schema.
+const (
+	TelemetrySchemaV1 TelemetryPayloadV1Schema = "halvo-telemetry-v1"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryPayloadV1Schema enum.
+func (e TelemetryPayloadV1Schema) Valid() bool {
+	switch e {
+	case TelemetrySchemaV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetrySendStatus.
+const (
+	TelemetrySendFailed    TelemetrySendStatus = "failed"
+	TelemetrySendSucceeded TelemetrySendStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the TelemetrySendStatus enum.
+func (e TelemetrySendStatus) Valid() bool {
+	switch e {
+	case TelemetrySendFailed:
+		return true
+	case TelemetrySendSucceeded:
 		return true
 	default:
 		return false
@@ -5690,6 +6164,27 @@ func (e UpdateStep) Valid() bool {
 	case UpdateStepStage:
 		return true
 	case UpdateStepVerify:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UploadRequestExpires.
+const (
+	UploadExpiresDay      UploadRequestExpires = "1d"
+	UploadExpiresHour     UploadRequestExpires = "1h"
+	UploadExpiresTwoWeeks UploadRequestExpires = "14d"
+)
+
+// Valid indicates whether the value is a known member of the UploadRequestExpires enum.
+func (e UploadRequestExpires) Valid() bool {
+	switch e {
+	case UploadExpiresDay:
+		return true
+	case UploadExpiresHour:
+		return true
+	case UploadExpiresTwoWeeks:
 		return true
 	default:
 		return false
@@ -6640,6 +7135,7 @@ type ActivityProperties struct {
 	ErrorType                 *string   `json:"error_type,omitempty"`
 	ExitCode                  *int64    `json:"exit_code,omitempty"`
 	ExitReason                *string   `json:"exit_reason,omitempty"`
+	Expires                   *string   `json:"expires,omitempty"`
 	FailedSteps               *int64    `json:"failed_steps,omitempty"`
 	FileCount                 *int64    `json:"file_count,omitempty"`
 	Fingerprint               *string   `json:"fingerprint,omitempty"`
@@ -6649,13 +7145,17 @@ type ActivityProperties struct {
 	Host                      *string   `json:"host,omitempty"`
 	Image                     *string   `json:"image,omitempty"`
 	ImagesRemoved             *int64    `json:"images_removed,omitempty"`
+	IncludeEndpoints          *bool     `json:"include_endpoints,omitempty"`
+	IncludeLogs               *bool     `json:"include_logs,omitempty"`
 	Incomplete                *bool     `json:"incomplete,omitempty"`
 	InstallContainers         *int64    `json:"install_containers,omitempty"`
+	Integration               *string   `json:"integration,omitempty"`
 	Ip                        *string   `json:"ip,omitempty"`
 	Jobs                      *[]string `json:"jobs,omitempty"`
 	Journals                  *int64    `json:"journals,omitempty"`
 	Kind                      *string   `json:"kind,omitempty"`
 	Length                    *int64    `json:"length,omitempty"`
+	Lines                     *int64    `json:"lines,omitempty"`
 	Method                    *string   `json:"method,omitempty"`
 	Name                      *string   `json:"name,omitempty"`
 	NewName                   *string   `json:"new_name,omitempty"`
@@ -6691,10 +7191,12 @@ type ActivityProperties struct {
 	SourceNodeId              *string   `json:"source_node_id,omitempty"`
 	StartOnCompletion         *bool     `json:"start_on_completion,omitempty"`
 	State                     *string   `json:"state,omitempty"`
+	Status                    *string   `json:"status,omitempty"`
 	Succeeded                 *bool     `json:"succeeded,omitempty"`
 	Suspended                 *bool     `json:"suspended,omitempty"`
 	TakeNodeLocalRepository   *bool     `json:"take_node_local_repository,omitempty"`
 	Target                    *string   `json:"target,omitempty"`
+	TargetHost                *string   `json:"target_host,omitempty"`
 	TargetNodeId              *string   `json:"target_node_id,omitempty"`
 	TargetState               *string   `json:"target_state,omitempty"`
 	TempFiles                 *int64    `json:"temp_files,omitempty"`
@@ -9467,6 +9969,9 @@ type NetworkMode string
 
 // Node A daemon node. Never contains a token or key.
 type Node struct {
+	// AdvertisedIps TASK-0512 (implemented by TASK-0580): addresses an admin added because the node does not report them, for example the public address behind NAT; set with updateNodeSettings. Suggestions for the allocation form, like interface_addresses.
+	AdvertisedIps *[]IPAddress `json:"advertised_ips,omitempty"`
+
 	// AdvisoriesIssuedAt SPEC-0012 D54; issued_at of the list the node matched against; null without a verified list.
 	AdvisoriesIssuedAt *time.Time `json:"advisories_issued_at,omitempty"`
 
@@ -9488,15 +9993,27 @@ type Node struct {
 	CpuOverallocationPercent *int            `json:"cpu_overallocation_percent,omitempty"`
 	DaemonVersion            *NullableString `json:"daemon_version"`
 
+	// DataDirectories SPEC-0017 D13 (TASK-0512, implemented by TASK-0583): the daemon's data directories as configured and as resolved at its last start. The panel cannot change them. Null until a node with NodeLink v1.13 or newer reported them.
+	DataDirectories *[]NodeDataDirectory `json:"data_directories,omitempty"`
+
 	// DecommissionedAt SPEC-0006 D114 (TASK-0218): when the node was decommissioned (fenced, its servers purged); null otherwise and after a re-enrollment.
 	DecommissionedAt *time.Time `json:"decommissioned_at,omitempty"`
 
+	// Deployment SPEC-0017 D14 (TASK-0512, implemented by TASK-0584): how the daemon is installed. image: the daemon runs from the container image and is updated with Compose, never by the panel. Null until a node with NodeLink v1.13 or newer reported it.
+	Deployment *NodeDeployment `json:"deployment,omitempty"`
+
 	// Description Operator description. Null clears it.
-	Description            *string           `json:"description,omitempty"`
-	DiskQuotaMode          *DiskQuotaMode    `json:"disk_quota_mode,omitempty"`
-	DockerDataRootSeparate *bool             `json:"docker_data_root_separate,omitempty"`
-	EnrolledAt             *NullableDateTime `json:"enrolled_at"`
-	Id                     NodeID            `json:"id"`
+	Description            *string        `json:"description,omitempty"`
+	DiskQuotaMode          *DiskQuotaMode `json:"disk_quota_mode,omitempty"`
+	DockerDataRootSeparate *bool          `json:"docker_data_root_separate,omitempty"`
+
+	// DockerMode SPEC-0017 D15 (TASK-0512, implemented by TASK-0585): whether the node's Docker daemon runs as root or rootless. A rootless node offers no macvlan, no egress IP and no host network mode. Null until a node with NodeLink v1.13 or newer reported it.
+	DockerMode *NodeDockerMode   `json:"docker_mode,omitempty"`
+	EnrolledAt *NullableDateTime `json:"enrolled_at"`
+	Id         NodeID            `json:"id"`
+
+	// InterfaceAddresses TASK-0512 (implemented by TASK-0580): the addresses of the node's own interfaces, without loopback, link-local addresses and the bridges of Docker and Halvo. Suggestions for the allocation form; they never change what the daemon binds. Null until a node with NodeLink v1.13 or newer reported them.
+	InterfaceAddresses *[]NodeInterfaceAddress `json:"interface_addresses,omitempty"`
 
 	// IoWeightSupported SPEC-0014 D23, D49; null until the node reported it.
 	IoWeightSupported *bool `json:"io_weight_supported,omitempty"`
@@ -9524,7 +10041,7 @@ type Node struct {
 	// RemoteSettingsDisabled SPEC-0014 D7, D37, D59; null until the node reported it.
 	RemoteSettingsDisabled *bool `json:"remote_settings_disabled,omitempty"`
 
-	// RemoteSettingsLockedFields SPEC-0014 D59; the NodeSettings fields the node keeps at its local values (empty unless remote_settings_disabled).
+	// RemoteSettingsLockedFields SPEC-0014 D59; the NodeSettings fields the node keeps at its local values: all of them with remote_settings_disabled, and since NodeLink v1.13 (SPEC-0017 D9) also a single field that the operator set on the node. The locks of the daemon settings are in getNodeDaemonSettings.
 	RemoteSettingsLockedFields *[]RemoteSettingsLockedField `json:"remote_settings_locked_fields,omitempty"`
 
 	// RuntimeAdvisories SPEC-0012 D54 (S-14, ADR-0030): the advisories of the signed runtime advisory list that the node's Docker, containerd, runc or kernel versions match, in list order; empty when none matches; null until a v1.10 node reported it. Warn only: nothing is refused for a match.
@@ -9550,6 +10067,9 @@ type Node struct {
 
 	// StoragePool SPEC-0011 D52 (TASK-0511, implemented by TASK-0553); the shared storage pool the node reported. Absent when the node is in no pool or did not report one.
 	StoragePool *NodeStoragePool `json:"storage_pool,omitempty"`
+
+	// SwapAccounting TASK-0512 (implemented by TASK-0580): whether the kernel of the node accounts swap per container, so that a server's swap limit is enforced. unknown until a node with NodeLink v1.13 or newer reported it; only unsupported is a reason for a warning.
+	SwapAccounting *SwapAccounting `json:"swap_accounting,omitempty"`
 
 	// Tags SPEC-0014 D20 (TASK-0136); sorted, at most 16.
 	Tags                 *[]NodeTag     `json:"tags,omitempty"`
@@ -9654,6 +10174,183 @@ type NodeCreated struct {
 	Node Node `json:"node"`
 }
 
+// NodeDaemonEdge defines model for NodeDaemonEdge.
+type NodeDaemonEdge string
+
+// NodeDaemonLogLevel defines model for NodeDaemonLogLevel.
+type NodeDaemonLogLevel string
+
+// NodeDaemonOpenListener SPEC-0017 D9 (TASK-0512).
+type NodeDaemonOpenListener struct {
+	Address string `json:"address"`
+
+	// ClosesAt At most 10 minutes after the change.
+	ClosesAt time.Time                   `json:"closes_at"`
+	Field    NodeDaemonOpenListenerField `json:"field"`
+}
+
+// NodeDaemonOpenListenerField defines model for NodeDaemonOpenListener.Field.
+type NodeDaemonOpenListenerField string
+
+// NodeDaemonSettingRow SPEC-0017 D9 (TASK-0512); one value in force on the node.
+type NodeDaemonSettingRow struct {
+	// EnvKey The key in the daemon's env file that sets or unlocks it; null for a setting without one.
+	EnvKey *string `json:"env_key"`
+
+	// Locked The node keeps its local value; a change is 409 remote_settings_disabled. Always true for scope local.
+	Locked bool `json:"locked"`
+
+	// Name The name of the field in NodeSettings or NodeDaemonSettingsUpdate, or for a local setting the name of its flag with underscores.
+	Name string `json:"name"`
+
+	// Scope Who can change it. panel: admin.nodes.manage; root: a root admin session in sudo mode; local: only the operator on the node, followed by a restart of the daemon.
+	Scope NodeDaemonSettingRowScope `json:"scope"`
+
+	// Source remote: set in the panel; env and flag: set on the node.
+	Source NodeDaemonSettingRowSource `json:"source"`
+
+	// Value The value as its flag is written, list entries separated by commas. Null for a secret (S-13).
+	Value *string `json:"value"`
+}
+
+// NodeDaemonSettingRowScope Who can change it. panel: admin.nodes.manage; root: a root admin session in sudo mode; local: only the operator on the node, followed by a restart of the daemon.
+type NodeDaemonSettingRowScope string
+
+// NodeDaemonSettingRowSource remote: set in the panel; env and flag: set on the node.
+type NodeDaemonSettingRowSource string
+
+// NodeDaemonSettings SPEC-0017 D9 (TASK-0512).
+type NodeDaemonSettings struct {
+	// Configured SPEC-0017 D9 (TASK-0512); the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default.
+	Configured NodeDaemonSettingsValues `json:"configured"`
+
+	// Effective The values in force on the node: the operator-tunable fields of NodeSettings, every daemon setting and the local flags. Null until a node with NodeLink v1.13 or newer reported them.
+	Effective *[]NodeDaemonSettingRow `json:"effective"`
+
+	// OpenListeners Previous listener addresses that still accept connections after a change of listen or sftp_listen.
+	OpenListeners []NodeDaemonOpenListener `json:"open_listeners"`
+
+	// RejectedFields Empty unless status is rejected.
+	RejectedFields []RejectedNodeDaemonSetting `json:"rejected_fields"`
+
+	// Status What the node did with the last change. pending: it did not answer yet. applied: configured is in force, except locked fields. rejected: it refused the change and kept its previous values, see rejected_fields. rolled_back: it applied the change, could not reach the panel for 5 minutes and went back to its previous values. A node that never got a change is applied.
+	Status NodeDaemonSettingsStatus `json:"status"`
+}
+
+// NodeDaemonSettingsStatus What the node did with the last change. pending: it did not answer yet. applied: configured is in force, except locked fields. rejected: it refused the change and kept its previous values, see rejected_fields. rolled_back: it applied the change, could not reach the panel for 5 minutes and went back to its previous values. A node that never got a change is applied.
+type NodeDaemonSettingsStatus string
+
+// NodeDaemonSettingsUpdate SPEC-0017 D9 (TASK-0512). Submit at least one field. An absent field stays unchanged; null goes back to the default of the node.
+type NodeDaemonSettingsUpdate struct {
+	// CpuBurst Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true. Null goes back to the default.
+	CpuBurst *bool `json:"cpu_burst,omitempty"`
+
+	// DiskCheckIntervalSeconds Interval of the disk measurement in seconds (--disk-check-interval). Default 60. Null goes back to the default.
+	DiskCheckIntervalSeconds *int `json:"disk_check_interval_seconds,omitempty"`
+
+	// Edge SPEC-0017 D10: cloudflare reads CF-Connecting-IP, only from a trusted proxy. Default none. Only a root admin session in sudo mode changes it. Null goes back to the default.
+	Edge *NodeDaemonEdge `json:"edge,omitempty"`
+
+	// ExtraOrigins SPEC-0017 D11: exact https origins besides the panel's that may use the console and the file API of the node from a browser; no wildcard and no path. They never get credentials and never reach a download session. Default empty. Only a root admin session in sudo mode changes it. Null goes back to the default.
+	ExtraOrigins *[]string `json:"extra_origins,omitempty"`
+
+	// InstallerMemoryMib Smallest memory limit of an installer container in MiB (--installer-memory); at most the node's RAM. Default 1024. Null goes back to the default.
+	InstallerMemoryMib *int `json:"installer_memory_mib,omitempty"`
+
+	// Listen The data-path listener (--listen) as [address]:port, for example :8443, 203.0.113.5:8443 or [2001:db8::5]:8443. The address is a literal IP address of the node, or none for all. Default :8443. The old listener stays open for 10 minutes. The port of an allocation, of the SFTP listener, of the ACME HTTP-01 listener or of a panel on the same host is refused. Null goes back to the default.
+	Listen *string `json:"listen,omitempty"`
+
+	// LogLevel The daemon's log level (--log-level). Default info. Null goes back to the default.
+	LogLevel *NodeDaemonLogLevel `json:"log_level,omitempty"`
+
+	// LogMaxFile Container log segments per server (--log-max-file). Default 3. Null goes back to the default.
+	LogMaxFile *int `json:"log_max_file,omitempty"`
+
+	// LogMaxSizeMib Size of one container log segment in MiB (--log-max-size). Default 10. Counted in the node's disk reserve (S-06). Null goes back to the default.
+	LogMaxSizeMib *int `json:"log_max_size_mib,omitempty"`
+
+	// PullMaxBytes Largest file one pull from a URL may write in bytes (--pull-max-bytes); the free quota of the server bounds it too. Default 10 GiB. Null goes back to the default.
+	PullMaxBytes *int64 `json:"pull_max_bytes,omitempty"`
+
+	// PullTimeoutSeconds Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. Null goes back to the default.
+	PullTimeoutSeconds *int `json:"pull_timeout_seconds,omitempty"`
+
+	// SearchSkip Directory names the file search never enters (--search-skip); names without a slash, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default.
+	SearchSkip *[]string `json:"search_skip,omitempty"`
+
+	// SftpListen The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022. Null goes back to the default.
+	SftpListen *string `json:"sftp_listen,omitempty"`
+
+	// Timezone IANA time zone of the server and installer containers (--timezone), a name and never a path (S-12); it must exist on the node. Default: the zone of the host. Null goes back to the default.
+	Timezone *string `json:"timezone,omitempty"`
+
+	// TrustedProxies SPEC-0017 D10: CIDRs of the reverse proxies in front of the node whose forwarded client address counts; never a /0. Default empty: the address of the connection counts. SFTP always uses the address of the connection. Only a root admin session in sudo mode changes it. Null goes back to the default.
+	TrustedProxies *[]string `json:"trusted_proxies,omitempty"`
+}
+
+// NodeDaemonSettingsValues SPEC-0017 D9 (TASK-0512); the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default.
+type NodeDaemonSettingsValues struct {
+	// CpuBurst Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true.
+	CpuBurst *bool `json:"cpu_burst"`
+
+	// DiskCheckIntervalSeconds Interval of the disk measurement in seconds (--disk-check-interval). Default 60.
+	DiskCheckIntervalSeconds *int `json:"disk_check_interval_seconds"`
+
+	// Edge SPEC-0017 D10: cloudflare reads CF-Connecting-IP, only from a trusted proxy. Default none. Only a root admin session in sudo mode changes it.
+	Edge *NodeDaemonEdge `json:"edge"`
+
+	// ExtraOrigins SPEC-0017 D11: exact https origins besides the panel's that may use the console and the file API of the node from a browser; no wildcard and no path. They never get credentials and never reach a download session. Default empty. Only a root admin session in sudo mode changes it.
+	ExtraOrigins *[]string `json:"extra_origins"`
+
+	// InstallerMemoryMib Smallest memory limit of an installer container in MiB (--installer-memory); at most the node's RAM. Default 1024.
+	InstallerMemoryMib *int `json:"installer_memory_mib"`
+
+	// Listen The data-path listener (--listen) as [address]:port, for example :8443, 203.0.113.5:8443 or [2001:db8::5]:8443. The address is a literal IP address of the node, or none for all. Default :8443. The old listener stays open for 10 minutes. The port of an allocation, of the SFTP listener, of the ACME HTTP-01 listener or of a panel on the same host is refused.
+	Listen *string `json:"listen"`
+
+	// LogLevel The daemon's log level (--log-level). Default info.
+	LogLevel *NodeDaemonLogLevel `json:"log_level"`
+
+	// LogMaxFile Container log segments per server (--log-max-file). Default 3.
+	LogMaxFile *int `json:"log_max_file"`
+
+	// LogMaxSizeMib Size of one container log segment in MiB (--log-max-size). Default 10. Counted in the node's disk reserve (S-06).
+	LogMaxSizeMib *int `json:"log_max_size_mib"`
+
+	// PullMaxBytes Largest file one pull from a URL may write in bytes (--pull-max-bytes); the free quota of the server bounds it too. Default 10 GiB.
+	PullMaxBytes *int64 `json:"pull_max_bytes"`
+
+	// PullTimeoutSeconds Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600.
+	PullTimeoutSeconds *int `json:"pull_timeout_seconds"`
+
+	// SearchSkip Directory names the file search never enters (--search-skip); names without a slash, never . or .. An empty list skips none. Default node_modules, .git, cache and logs.
+	SearchSkip *[]string `json:"search_skip"`
+
+	// SftpListen The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022.
+	SftpListen *string `json:"sftp_listen"`
+
+	// Timezone IANA time zone of the server and installer containers (--timezone), a name and never a path (S-12); it must exist on the node. Default: the zone of the host.
+	Timezone *string `json:"timezone"`
+
+	// TrustedProxies SPEC-0017 D10: CIDRs of the reverse proxies in front of the node whose forwarded client address counts; never a /0. Default empty: the address of the connection counts. SFTP always uses the address of the connection. Only a root admin session in sudo mode changes it.
+	TrustedProxies *[]string `json:"trusted_proxies"`
+}
+
+// NodeDataDirectory SPEC-0017 D13 (TASK-0512); one data directory of the daemon. path and resolved_path are equal unless path contains a symlink.
+type NodeDataDirectory struct {
+	// Kind The flag it comes from: --state-dir, --servers-dir, --backups-dir, --install-log-dir or --update-dir.
+	Kind NodeDataDirectoryKind `json:"kind"`
+
+	// Path As configured.
+	Path string `json:"path"`
+
+	// ResolvedPath The directory in use since the daemon's start.
+	ResolvedPath string `json:"resolved_path"`
+}
+
+// NodeDataDirectoryKind The flag it comes from: --state-dir, --servers-dir, --backups-dir, --install-log-dir or --update-dir.
+type NodeDataDirectoryKind string
+
 // NodeDecommissionRequest SPEC-0006 D114 (TASK-0218).
 type NodeDecommissionRequest struct {
 	// ConfirmName The node's name, typed by the admin; anything else is 422 validation_failed.
@@ -9679,8 +10376,134 @@ type NodeDecommissionResult struct {
 	TransfersFinished int `json:"transfers_finished"`
 }
 
+// NodeDeployment SPEC-0017 D14 (TASK-0512); see Node.deployment.
+type NodeDeployment string
+
+// NodeDiagnostics TASK-0512 (SPEC-0010 D58).
+type NodeDiagnostics struct {
+	// Bytes The size of content in UTF-8.
+	Bytes int `json:"bytes"`
+
+	// Content At most 1 MiB of UTF-8, redacted (S-13).
+	Content string `json:"content"`
+
+	// Redacted What was redacted, for example trusted_proxies or log_tokens; never a value.
+	Redacted []string `json:"redacted"`
+
+	// Sha256 SHA-256 of content.
+	Sha256 string `json:"sha256"`
+}
+
+// NodeDiagnosticsRequest TASK-0512 (SPEC-0010 D58).
+type NodeDiagnosticsRequest struct {
+	// IncludeEndpoints Also name the panel URL and the node's addresses; otherwise they are redacted. Absent means false.
+	IncludeEndpoints *bool `json:"include_endpoints,omitempty"`
+
+	// IncludeLogs Add the last lines of the daemon log. Absent means true.
+	IncludeLogs *bool `json:"include_logs,omitempty"`
+
+	// LogLines How many log lines, ignored without include_logs. Absent means 200.
+	LogLines *int `json:"log_lines,omitempty"`
+}
+
+// NodeDiagnosticsRun TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded.
+type NodeDiagnosticsRun struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+	ErrorType  *string          `json:"error_type"`
+	FinishedAt *time.Time       `json:"finished_at"`
+	Result     *NodeDiagnostics `json:"result"`
+
+	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+	State NodeRunState `json:"state"`
+}
+
+// NodeDisk TASK-0512; one mount of the node that holds a directory Halvo uses. Never a device name.
+type NodeDisk struct {
+	MountPoint string `json:"mount_point"`
+
+	// Purposes What Halvo keeps on it. root is the file system of the host itself.
+	Purposes   []NodeDiskPurposes `json:"purposes"`
+	TotalBytes int64              `json:"total_bytes"`
+
+	// UsedBytes As df shows it; the reserve for root does not count as used.
+	UsedBytes int64 `json:"used_bytes"`
+}
+
+// NodeDiskPurposes defines model for NodeDisk.Purposes.
+type NodeDiskPurposes string
+
+// NodeDockerDiskUsage TASK-0512; what Docker uses on the node, counted like docker system df.
+type NodeDockerDiskUsage struct {
+	BuildCacheBytes int64 `json:"build_cache_bytes"`
+
+	// ContainersBytes The writable layers of all containers. Server files are not part of it.
+	ContainersBytes int64 `json:"containers_bytes"`
+
+	// ImagesActive Images at least one container uses.
+	ImagesActive int `json:"images_active"`
+
+	// ImagesBytes Layers that several images share count once.
+	ImagesBytes int64     `json:"images_bytes"`
+	ImagesTotal int       `json:"images_total"`
+	MeasuredAt  time.Time `json:"measured_at"`
+}
+
+// NodeDockerDiskUsageRun TASK-0512; one measurement of the Docker disk usage of a node. result is null until state is succeeded.
+type NodeDockerDiskUsageRun struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+	ErrorType  *string              `json:"error_type"`
+	FinishedAt *time.Time           `json:"finished_at"`
+	Result     *NodeDockerDiskUsage `json:"result"`
+
+	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+	State NodeRunState `json:"state"`
+}
+
+// NodeDockerMode SPEC-0017 D15 (TASK-0512); see Node.docker_mode.
+type NodeDockerMode string
+
 // NodeID defines model for NodeID.
 type NodeID = string
+
+// NodeImagePrune TASK-0512; with dry_run the counts and names are what a prune would remove.
+type NodeImagePrune struct {
+	DryRun bool `json:"dry_run"`
+
+	// Images The first 100 of them, sorted: the tag, or the image ID without one.
+	Images         []string `json:"images"`
+	ImagesRemoved  int      `json:"images_removed"`
+	ReclaimedBytes int64    `json:"reclaimed_bytes"`
+}
+
+// NodeImagePruneRequest TASK-0512.
+type NodeImagePruneRequest struct {
+	// DryRun Only report what would be removed. Absent means false.
+	DryRun *bool `json:"dry_run,omitempty"`
+}
+
+// NodeImagePruneRun TASK-0512; one image prune on a node. result is null until state is succeeded.
+type NodeImagePruneRun struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// ErrorType RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+	ErrorType  *string         `json:"error_type"`
+	FinishedAt *time.Time      `json:"finished_at"`
+	Result     *NodeImagePrune `json:"result"`
+
+	// State TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+	State NodeRunState `json:"state"`
+}
+
+// NodeInterfaceAddress TASK-0512; see Node.interface_addresses.
+type NodeInterfaceAddress struct {
+	// Address A literal IPv4 or IPv6 address in canonical netip text form (no zone, no brackets); 0.0.0.0 and :: are the wildcards (D2).
+	Address   IPAddress `json:"address"`
+	Interface string    `json:"interface"`
+}
 
 // NodeList defines model for NodeList.
 type NodeList struct {
@@ -9693,6 +10516,9 @@ type NodePowerAccepted struct {
 	Queued int `json:"queued"`
 }
 
+// NodeRunState TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+type NodeRunState string
+
 // NodeSettings defines model for NodeSettings.
 type NodeSettings struct {
 	// BackupArchiveDigest SPEC-0006 D125; when the SHA-256 of the downloadable archive is computed. Defaults to on_download.
@@ -9704,7 +10530,7 @@ type NodeSettings struct {
 	BackupLocalMaxBytes  *NodeSettings_BackupLocalMaxBytes `json:"backup_local_max_bytes,omitempty"`
 	BackupUploadLimitKib *int64                            `json:"backup_upload_limit_kib,omitempty"`
 
-	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only.
+	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). Zero and an absent value both mean Docker’s bridge default (TASK-0512); any other value is 1280 to 65535. Applies to the Halvo bridge only.
 	BridgeMtu *int `json:"bridge_mtu,omitempty"`
 
 	// ChownOnStart TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root.
@@ -9787,6 +10613,9 @@ type NodeSettings_BackupLocalMaxBytes struct {
 
 // NodeSettingsUpdate Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42).
 type NodeSettingsUpdate struct {
+	// AdvertisedIps TASK-0512 (implemented by TASK-0580); see Node.advertised_ips. Literal addresses, compared canonically; the wildcards, loopback, link-local and multicast addresses are 422. Absent or null preserves the list. An empty list removes every address.
+	AdvertisedIps *[]IPAddress `json:"advertised_ips,omitempty"`
+
 	// AutoAllocation SPEC-0005 D8: the client auto-allocation range; absent or null preserves it.
 	AutoAllocation *AutoAllocationSettings `json:"auto_allocation,omitempty"`
 
@@ -9799,7 +10628,7 @@ type NodeSettingsUpdate struct {
 	BackupLocalMaxBytes  *NodeSettingsUpdate_BackupLocalMaxBytes `json:"backup_local_max_bytes,omitempty"`
 	BackupUploadLimitKib *int64                                  `json:"backup_upload_limit_kib,omitempty"`
 
-	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. Absent or null preserves the configured value.
+	// BridgeMtu TASK-0508 F2-ER-10 (Wings Docker network configuration). 1280 to 65535 sets a fixed MTU; zero goes back to Docker’s bridge default (TASK-0512); 1 to 1279 is 422 validation_failed. Applies to the Halvo bridge only; an existing bridge keeps its MTU until its network is recreated during maintenance. Absent or null preserves the configured value.
 	BridgeMtu *int `json:"bridge_mtu,omitempty"`
 
 	// ChownOnStart TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value.
@@ -9897,7 +10726,9 @@ type NodeSettingsUpdate_BackupLocalMaxBytes struct {
 
 // NodeStats defines model for NodeStats.
 type NodeStats struct {
-	NodeId NodeID `json:"node_id"`
+	// Disks TASK-0512 (implemented by TASK-0580): the disks of the latest report, sorted by mount_point. Absent for a node below NodeLink v1.13.
+	Disks  *[]NodeDisk `json:"disks,omitempty"`
+	NodeId NodeID      `json:"node_id"`
 
 	// Samples Oldest first, at most one hour (360 samples of 10 s).
 	Samples []NodeStatsSample `json:"samples"`
@@ -9906,12 +10737,25 @@ type NodeStats struct {
 // NodeStatsSample SPEC-0014 D57; one NodeLink ResourceReport node sample.
 type NodeStatsSample struct {
 	// CpuUsagePermille 1000 = one core.
-	CpuUsagePermille     int       `json:"cpu_usage_permille"`
-	DataCapacityBytes    int64     `json:"data_capacity_bytes"`
-	DataFreeBytes        int64     `json:"data_free_bytes"`
+	CpuUsagePermille  int   `json:"cpu_usage_permille"`
+	DataCapacityBytes int64 `json:"data_capacity_bytes"`
+	DataFreeBytes     int64 `json:"data_free_bytes"`
+
+	// LoadAvg15Permille The load average of the last 15 minutes.
+	LoadAvg15Permille *int `json:"load_avg15_permille,omitempty"`
+
+	// LoadAvg1Permille TASK-0512 (implemented by TASK-0580): the load average of the last minute, 1000 = load 1.0. This field and the next four are absent for a node below NodeLink v1.13.
+	LoadAvg1Permille *int `json:"load_avg1_permille,omitempty"`
+
+	// LoadAvg5Permille The load average of the last 5 minutes.
+	LoadAvg5Permille     *int      `json:"load_avg5_permille,omitempty"`
 	MemoryAvailableBytes int64     `json:"memory_available_bytes"`
 	MemoryTotalBytes     int64     `json:"memory_total_bytes"`
 	SampledAt            time.Time `json:"sampled_at"`
+
+	// SwapTotalBytes Zero on a node without swap.
+	SwapTotalBytes *int64 `json:"swap_total_bytes,omitempty"`
+	SwapUsedBytes  *int64 `json:"swap_used_bytes,omitempty"`
 }
 
 // NodeStoragePool SPEC-0011 D52 (TASK-0511); declared by the operator with --storage-pool, never a remote setting. Every member can read and change every server's data on the pool.
@@ -10241,7 +11085,7 @@ type Problem struct {
 	// Detail A safe explanation specific to this occurrence.
 	Detail *string `json:"detail,omitempty"`
 
-	// Errors Field errors; present only with validation_failed (422).
+	// Errors Field errors; present only with validation_failed (422), and with remote_settings_disabled (409) of updateNodeDaemonSettings, one entry per locked field.
 	Errors   *[]FieldError `json:"errors,omitempty"`
 	Instance *string       `json:"instance,omitempty"`
 	Status   ProblemStatus `json:"status"`
@@ -10355,6 +11199,15 @@ type RecoveryTicketRedeem struct {
 	Ticket *string `json:"ticket,omitempty"`
 }
 
+// RejectedNodeDaemonSetting SPEC-0017 D9 (TASK-0512); one field the node refused, and why.
+type RejectedNodeDaemonSetting struct {
+	// Code A code from contracts/errors.yaml; internal for any other reason.
+	Code apierrors.Code `json:"code"`
+
+	// Field The name of the field in NodeDaemonSettingsUpdate or NodeSettings.
+	Field string `json:"field"`
+}
+
 // ReleaseChannel defines model for ReleaseChannel.
 type ReleaseChannel string
 
@@ -10368,7 +11221,7 @@ type ReleaseKeys struct {
 // ReleaseVersion A SemVer 2.0 version without build metadata and without a leading v, at most 64 bytes, exactly what release.ParseVersion accepts after trimming the v (SPEC-0012 D1); every version the panel reports is in this form.
 type ReleaseVersion = string
 
-// RemoteSettingsLockedField SPEC-0014 D59; an operator-tunable node setting the node keeps at its local value under --no-remote-settings.
+// RemoteSettingsLockedField SPEC-0014 D59, SPEC-0017 D9; an operator-tunable node setting the node keeps at its local value, under --no-remote-settings or because the operator set it on the node.
 type RemoteSettingsLockedField string
 
 // ResourceHistory Window [from, to), aligned to UTC minutes; to is the start of the next minute, so the current partial minute is included. No backfill or interpolation. Empty points means no observations in this window.
@@ -11390,54 +12243,63 @@ type SettingsUpdate struct {
 		AppName                    *string                                    `json:"app.name,omitempty"`
 
 		// AppPublicUrl SPEC-0012 D56: HTTPS origin used by node commands, mail links, WebAuthn and setup handover. No credentials, path, query or fragment; cannot be cleared. HALVO_PUBLIC_URL overrides and locks it. Root-only in sudo mode; committed changes apply without a panel restart.
-		AppPublicUrl                   *string                                `json:"app.public_url,omitempty"`
-		AppUnits                       *SettingsUpdateValuesAppUnits          `json:"app.units,omitempty"`
-		AuthCaptcha                    *SettingsUpdateValuesAuthCaptcha       `json:"auth.captcha,omitempty"`
-		AuthCaptchaPowDifficulty       *int                                   `json:"auth.captcha.pow_difficulty,omitempty"`
-		AuthMfaRequired                *SettingsUpdateValuesAuthMfaRequired   `json:"auth.mfa_required,omitempty"`
-		AuthPasswordLogin              *SettingsUpdateValuesAuthPasswordLogin `json:"auth.password_login,omitempty"`
-		AuthTurnstileSecretKey         *string                                `json:"auth.turnstile.secret_key,omitempty"`
-		AuthTurnstileSiteKey           *string                                `json:"auth.turnstile.site_key,omitempty"`
-		BackupsThrottleLimit           *int                                   `json:"backups.throttle_limit,omitempty"`
-		BackupsThrottlePeriod          *int                                   `json:"backups.throttle_period,omitempty"`
-		DaemonConnectTimeout           *int                                   `json:"daemon.connect_timeout,omitempty"`
-		DaemonRequestTimeout           *int                                   `json:"daemon.request_timeout,omitempty"`
-		DatabasesClientCreationEnabled *bool                                  `json:"databases.client_creation_enabled,omitempty"`
-		DatabasesPreferLocalHosts      *bool                                  `json:"databases.prefer_local_hosts,omitempty"`
-		FilesEditorMaxBytes            *int                                   `json:"files.editor_max_bytes,omitempty"`
-		FilesPullEnabled               *bool                                  `json:"files.pull_enabled,omitempty"`
-		LogsRetentionDays              *int                                   `json:"logs.retention_days,omitempty"`
-		MailAllowPrivateNetwork        *bool                                  `json:"mail.allow_private_network,omitempty"`
-		MailEncryption                 *SettingsUpdateValuesMailEncryption    `json:"mail.encryption,omitempty"`
-		MailFromAddress                *string                                `json:"mail.from_address,omitempty"`
-		MailFromName                   *string                                `json:"mail.from_name,omitempty"`
-		MailHost                       *string                                `json:"mail.host,omitempty"`
-		MailMailgunApiKey              *string                                `json:"mail.mailgun_api_key,omitempty"`
-		MailMailgunDomain              *string                                `json:"mail.mailgun_domain,omitempty"`
-		MailMailgunRegion              *SettingsUpdateValuesMailMailgunRegion `json:"mail.mailgun_region,omitempty"`
-		MailMandrillApiKey             *string                                `json:"mail.mandrill_api_key,omitempty"`
-		MailNotifyBackupFinished       *bool                                  `json:"mail.notify.backup_finished,omitempty"`
-		MailNotifyInstallFinished      *bool                                  `json:"mail.notify.install_finished,omitempty"`
-		MailNotifyPasswordChanged      *bool                                  `json:"mail.notify.password_changed,omitempty"`
-		MailNotifyReinstallFinished    *bool                                  `json:"mail.notify.reinstall_finished,omitempty"`
-		MailNotifyRestoreFinished      *bool                                  `json:"mail.notify.restore_finished,omitempty"`
-		MailNotifySubuserAdded         *bool                                  `json:"mail.notify.subuser_added,omitempty"`
-		MailNotifySubuserRemoved       *bool                                  `json:"mail.notify.subuser_removed,omitempty"`
-		MailNotifyTransferFinished     *bool                                  `json:"mail.notify.transfer_finished,omitempty"`
-		MailPassword                   *string                                `json:"mail.password,omitempty"`
-		MailPort                       *int                                   `json:"mail.port,omitempty"`
-		MailPostmarkToken              *string                                `json:"mail.postmark_token,omitempty"`
-		MailTransport                  *SettingsUpdateValuesMailTransport     `json:"mail.transport,omitempty"`
-		MailUsername                   *string                                `json:"mail.username,omitempty"`
-		SchedulesTaskLimit             *int                                   `json:"schedules.task_limit,omitempty"`
-		SecurityEdge                   *SettingsUpdateValuesSecurityEdge      `json:"security.edge,omitempty"`
-		SecurityTrustedProxies         *string                                `json:"security.trusted_proxies,omitempty"`
-		ServersDescriptionEditable     *bool                                  `json:"servers.description_editable,omitempty"`
-		TransfersConcurrency           *int                                   `json:"transfers.concurrency,omitempty"`
-		UpdateBaseUrl                  *string                                `json:"update.base_url,omitempty"`
-		UpdateChannel                  *SettingsUpdateValuesUpdateChannel     `json:"update.channel,omitempty"`
-		WebhooksAllowPrivateNetwork    *bool                                  `json:"webhooks.allow_private_network,omitempty"`
-		WebhooksRetentionDays          *int                                   `json:"webhooks.retention_days,omitempty"`
+		AppPublicUrl                             *string                                          `json:"app.public_url,omitempty"`
+		AppUnits                                 *SettingsUpdateValuesAppUnits                    `json:"app.units,omitempty"`
+		AuthCaptcha                              *SettingsUpdateValuesAuthCaptcha                 `json:"auth.captcha,omitempty"`
+		AuthCaptchaPowDifficulty                 *int                                             `json:"auth.captcha.pow_difficulty,omitempty"`
+		AuthMfaRequired                          *SettingsUpdateValuesAuthMfaRequired             `json:"auth.mfa_required,omitempty"`
+		AuthPasswordLogin                        *SettingsUpdateValuesAuthPasswordLogin           `json:"auth.password_login,omitempty"`
+		AuthTurnstileSecretKey                   *string                                          `json:"auth.turnstile.secret_key,omitempty"`
+		AuthTurnstileSiteKey                     *string                                          `json:"auth.turnstile.site_key,omitempty"`
+		BackupsThrottleLimit                     *int                                             `json:"backups.throttle_limit,omitempty"`
+		BackupsThrottlePeriod                    *int                                             `json:"backups.throttle_period,omitempty"`
+		DaemonConnectTimeout                     *int                                             `json:"daemon.connect_timeout,omitempty"`
+		DaemonRequestTimeout                     *int                                             `json:"daemon.request_timeout,omitempty"`
+		DatabasesClientCreationEnabled           *bool                                            `json:"databases.client_creation_enabled,omitempty"`
+		DatabasesPreferLocalHosts                *bool                                            `json:"databases.prefer_local_hosts,omitempty"`
+		FilesEditorMaxBytes                      *int                                             `json:"files.editor_max_bytes,omitempty"`
+		FilesPullEnabled                         *bool                                            `json:"files.pull_enabled,omitempty"`
+		IntegrationsPasteAllowPrivateNetwork     *bool                                            `json:"integrations.paste.allow_private_network,omitempty"`
+		IntegrationsPasteEnabled                 *bool                                            `json:"integrations.paste.enabled,omitempty"`
+		IntegrationsPastePreset                  *SettingsUpdateValuesIntegrationsPastePreset     `json:"integrations.paste.preset,omitempty"`
+		IntegrationsPasteToken                   *string                                          `json:"integrations.paste.token,omitempty"`
+		IntegrationsPasteUrl                     *string                                          `json:"integrations.paste.url,omitempty"`
+		IntegrationsTelemetryAllowPrivateNetwork *bool                                            `json:"integrations.telemetry.allow_private_network,omitempty"`
+		IntegrationsTelemetryEnabled             *bool                                            `json:"integrations.telemetry.enabled,omitempty"`
+		IntegrationsTelemetryPreset              *SettingsUpdateValuesIntegrationsTelemetryPreset `json:"integrations.telemetry.preset,omitempty"`
+		IntegrationsTelemetryUrl                 *string                                          `json:"integrations.telemetry.url,omitempty"`
+		LogsRetentionDays                        *int                                             `json:"logs.retention_days,omitempty"`
+		MailAllowPrivateNetwork                  *bool                                            `json:"mail.allow_private_network,omitempty"`
+		MailEncryption                           *SettingsUpdateValuesMailEncryption              `json:"mail.encryption,omitempty"`
+		MailFromAddress                          *string                                          `json:"mail.from_address,omitempty"`
+		MailFromName                             *string                                          `json:"mail.from_name,omitempty"`
+		MailHost                                 *string                                          `json:"mail.host,omitempty"`
+		MailMailgunApiKey                        *string                                          `json:"mail.mailgun_api_key,omitempty"`
+		MailMailgunDomain                        *string                                          `json:"mail.mailgun_domain,omitempty"`
+		MailMailgunRegion                        *SettingsUpdateValuesMailMailgunRegion           `json:"mail.mailgun_region,omitempty"`
+		MailMandrillApiKey                       *string                                          `json:"mail.mandrill_api_key,omitempty"`
+		MailNotifyBackupFinished                 *bool                                            `json:"mail.notify.backup_finished,omitempty"`
+		MailNotifyInstallFinished                *bool                                            `json:"mail.notify.install_finished,omitempty"`
+		MailNotifyPasswordChanged                *bool                                            `json:"mail.notify.password_changed,omitempty"`
+		MailNotifyReinstallFinished              *bool                                            `json:"mail.notify.reinstall_finished,omitempty"`
+		MailNotifyRestoreFinished                *bool                                            `json:"mail.notify.restore_finished,omitempty"`
+		MailNotifySubuserAdded                   *bool                                            `json:"mail.notify.subuser_added,omitempty"`
+		MailNotifySubuserRemoved                 *bool                                            `json:"mail.notify.subuser_removed,omitempty"`
+		MailNotifyTransferFinished               *bool                                            `json:"mail.notify.transfer_finished,omitempty"`
+		MailPassword                             *string                                          `json:"mail.password,omitempty"`
+		MailPort                                 *int                                             `json:"mail.port,omitempty"`
+		MailPostmarkToken                        *string                                          `json:"mail.postmark_token,omitempty"`
+		MailTransport                            *SettingsUpdateValuesMailTransport               `json:"mail.transport,omitempty"`
+		MailUsername                             *string                                          `json:"mail.username,omitempty"`
+		SchedulesTaskLimit                       *int                                             `json:"schedules.task_limit,omitempty"`
+		SecurityEdge                             *SettingsUpdateValuesSecurityEdge                `json:"security.edge,omitempty"`
+		SecurityTrustedProxies                   *string                                          `json:"security.trusted_proxies,omitempty"`
+		ServersDescriptionEditable               *bool                                            `json:"servers.description_editable,omitempty"`
+		TransfersConcurrency                     *int                                             `json:"transfers.concurrency,omitempty"`
+		UpdateBaseUrl                            *string                                          `json:"update.base_url,omitempty"`
+		UpdateChannel                            *SettingsUpdateValuesUpdateChannel               `json:"update.channel,omitempty"`
+		WebhooksAllowPrivateNetwork              *bool                                            `json:"webhooks.allow_private_network,omitempty"`
+		WebhooksRetentionDays                    *int                                             `json:"webhooks.retention_days,omitempty"`
 	} `json:"values"`
 }
 
@@ -11461,6 +12323,12 @@ type SettingsUpdateValuesAuthMfaRequired string
 
 // SettingsUpdateValuesAuthPasswordLogin defines model for SettingsUpdate.Values.AuthPasswordLogin.
 type SettingsUpdateValuesAuthPasswordLogin string
+
+// SettingsUpdateValuesIntegrationsPastePreset defines model for SettingsUpdate.Values.IntegrationsPastePreset.
+type SettingsUpdateValuesIntegrationsPastePreset string
+
+// SettingsUpdateValuesIntegrationsTelemetryPreset defines model for SettingsUpdate.Values.IntegrationsTelemetryPreset.
+type SettingsUpdateValuesIntegrationsTelemetryPreset string
 
 // SettingsUpdateValuesMailEncryption defines model for SettingsUpdate.Values.MailEncryption.
 type SettingsUpdateValuesMailEncryption string
@@ -11749,6 +12617,9 @@ type SuspiciousSnapshotList struct {
 	NextCursor *string              `json:"next_cursor"`
 }
 
+// SwapAccounting TASK-0512; see Node.swap_accounting.
+type SwapAccounting string
+
 // SystemBannerKind SPEC-0013 D14, D30(4): system banners the panel derives from its state; each has an EN and a DE catalog text. Fixed severity per kind: node_guard_failed and release_keys_missing are critical (not dismissible); maintenance, update_index_expired and mail_delivery_paused are warning; update_in_progress is info. maintenance and update_in_progress (SPEC-0012 D13), release_keys_missing and update_index_expired (SPEC-0012 D48), node_guard_failed (D6, D8, D23), mail_delivery_paused (admins, from the SPEC-0008 D63 status, SPEC-0012 D45(10)), node_runtime_vulnerable (critical, not dismissible: one banner while any node the caller holds admin.nodes.read on matches a runtime advisory, with node_name for one node and node_count for several, until fixed; SPEC-0012 D54, ADR-0030).
 type SystemBannerKind string
 
@@ -11906,6 +12777,121 @@ type TaskUpdate struct {
 
 // TaskUpdateAction defines model for TaskUpdate.Action.
 type TaskUpdateAction string
+
+// TelemetryCounts defines model for TelemetryCounts.
+type TelemetryCounts struct {
+	Allocations     int `json:"allocations"`
+	AllocationsUsed int `json:"allocations_used"`
+
+	// BackupBytesBucket The size of all backups in GiB, rounded up to a power of 2; 0 without backups.
+	BackupBytesBucket int `json:"backup_bytes_bucket"`
+	Backups           int `json:"backups"`
+	DatabaseHosts     int `json:"database_hosts"`
+	Eggs              int `json:"eggs"`
+	Mounts            int `json:"mounts"`
+	Nodes             int `json:"nodes"`
+	RootAdmins        int `json:"root_admins"`
+	Servers           int `json:"servers"`
+	ServersSuspended  int `json:"servers_suspended"`
+	Users             int `json:"users"`
+}
+
+// TelemetryEnableRequest SPEC-0010 D59 (TASK-0512).
+type TelemetryEnableRequest struct {
+	// PreviewSha256 The sha256 of the preview the admin saw.
+	PreviewSha256 string `json:"preview_sha256"`
+}
+
+// TelemetryFeatures defines model for TelemetryFeatures.
+type TelemetryFeatures struct {
+	AvatarProvider TelemetryFeaturesAvatarProvider `json:"avatar_provider"`
+	Captcha        TelemetryFeaturesCaptcha        `json:"captcha"`
+
+	// IdpKinds The kinds of the enabled identity providers, each once.
+	IdpKinds []IdentityProviderKind `json:"idp_kinds"`
+
+	// MacvlanNodes Nodes with a macvlan pool.
+	MacvlanNodes int `json:"macvlan_nodes"`
+
+	// MfaRequired The setting auth.mfa_required.
+	MfaRequired TelemetryFeaturesMfaRequired `json:"mfa_required"`
+}
+
+// TelemetryFeaturesAvatarProvider defines model for TelemetryFeatures.AvatarProvider.
+type TelemetryFeaturesAvatarProvider string
+
+// TelemetryFeaturesCaptcha defines model for TelemetryFeatures.Captcha.
+type TelemetryFeaturesCaptcha string
+
+// TelemetryFeaturesMfaRequired The setting auth.mfa_required.
+type TelemetryFeaturesMfaRequired string
+
+// TelemetryNode One node. An unknown text is empty, an unknown number 0.
+type TelemetryNode struct {
+	Arch            string `json:"arch"`
+	CgroupVersion   int    `json:"cgroup_version"`
+	ContractVersion string `json:"contract_version"`
+	CpuCount        int    `json:"cpu_count"`
+	DaemonVersion   string `json:"daemon_version"`
+	DockerVersion   string `json:"docker_version"`
+
+	// KernelMajorMinor For example 6.8, never the full release.
+	KernelMajorMinor string `json:"kernel_major_minor"`
+
+	// MemoryGibBucket Memory in GiB, rounded up to a power of 2.
+	MemoryGibBucket int    `json:"memory_gib_bucket"`
+	OsFamily        string `json:"os_family"`
+	RuncVersion     string `json:"runc_version"`
+	StorageDriver   string `json:"storage_driver"`
+}
+
+// TelemetryPanel defines model for TelemetryPanel.
+type TelemetryPanel struct {
+	Arch string `json:"arch"`
+
+	// OsFamily For example debian; empty when unknown.
+	OsFamily      string `json:"os_family"`
+	PostgresMajor int    `json:"postgres_major"`
+	Version       string `json:"version"`
+}
+
+// TelemetryPayloadV1 SPEC-0010 D59 (TASK-0512); everything telemetry sends, as JSON of at most 64 KiB. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
+type TelemetryPayloadV1 struct {
+	Counts   TelemetryCounts   `json:"counts"`
+	Features TelemetryFeatures `json:"features"`
+
+	// InstanceId A random UUID, drawn again at every enable; empty in a preview.
+	InstanceId string `json:"instance_id"`
+
+	// Nodes The enrolled nodes in random order, without an ID; at most 200, so that the payload keeps its size limit. counts.nodes is the full number.
+	Nodes  []TelemetryNode          `json:"nodes"`
+	Panel  TelemetryPanel           `json:"panel"`
+	Schema TelemetryPayloadV1Schema `json:"schema"`
+
+	// SentAt Date and hour in UTC; empty in a preview.
+	SentAt string `json:"sent_at"`
+}
+
+// TelemetryPayloadV1Schema defines model for TelemetryPayloadV1.Schema.
+type TelemetryPayloadV1Schema string
+
+// TelemetryPreview SPEC-0010 D59 (TASK-0512).
+type TelemetryPreview struct {
+	// LastSentAt The time of the last send, also of a failed one; null before the first.
+	LastSentAt *time.Time `json:"last_sent_at"`
+
+	// LastStatus Null before the first send.
+	LastStatus *TelemetrySendStatus `json:"last_status"`
+
+	// Payload SPEC-0010 D59 (TASK-0512); everything telemetry sends, as JSON of at most 64 KiB. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error.
+	Payload TelemetryPayloadV1 `json:"payload"`
+
+	// Sha256 SHA-256 of the payload's canonical JSON with instance_id and sent_at empty.
+	Sha256 string `json:"sha256"`
+}
+
+// TelemetrySendStatus SPEC-0010 D59 (TASK-0512); failed is retried on the next day.
+type TelemetrySendStatus string
 
 // Template A startup argv element or config edit value with {{key}} placeholders, rendered once by the daemon (contracts/egg/template.yaml). At most 4096 bytes of UTF-8; maxLength bounds characters, the panel checks bytes.
 type Template = string
@@ -12225,6 +13211,37 @@ type UpdateRunState string
 
 // UpdateStep The step of a run: panel runs D11 (preflight, maintenance_on, dump, cache, install, migrate, restart, health, maintenance_off), node runs D16 (fetch, verify, stage, install, restart, check), both rollback.
 type UpdateStep string
+
+// UploadPreview SPEC-0010 D57, D58 (TASK-0512); the text an upload would send.
+type UploadPreview struct {
+	// Bytes The size of content in UTF-8.
+	Bytes int `json:"bytes"`
+
+	// Content At most 1 MiB of UTF-8.
+	Content string `json:"content"`
+	Lines   int    `json:"lines"`
+
+	// Sha256 SHA-256 of content; send it back as content_sha256.
+	Sha256 string `json:"sha256"`
+}
+
+// UploadRequest SPEC-0010 D57, D58 (TASK-0512).
+type UploadRequest struct {
+	// ContentSha256 The sha256 of the preview the admin saw.
+	ContentSha256 string `json:"content_sha256"`
+
+	// Expires How long the paste target keeps the text. Default 14d.
+	Expires *UploadRequestExpires `json:"expires,omitempty"`
+}
+
+// UploadRequestExpires How long the paste target keeps the text. Default 14d.
+type UploadRequestExpires string
+
+// UploadResult SPEC-0010 D57, D60 (TASK-0512).
+type UploadResult struct {
+	// Url The share URL the paste target returned. Shown once and not stored.
+	Url string `json:"url"`
+}
 
 // User defines model for User.
 type User struct {
@@ -12827,6 +13844,18 @@ type GetPanelLogPageParams struct {
 	Limit  *LogLimit  `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// UploadPanelLogParams defines parameters for UploadPanelLog.
+type UploadPanelLogParams struct {
+	// Level Keep lines of this level and above (D12).
+	Level *LogLevel `form:"level,omitempty" json:"level,omitempty"`
+}
+
+// GetPanelLogUploadPreviewParams defines parameters for GetPanelLogUploadPreview.
+type GetPanelLogUploadPreviewParams struct {
+	// Level Keep lines of this level and above (D12).
+	Level *LogLevel `form:"level,omitempty" json:"level,omitempty"`
+}
+
 // ListMountsParams defines parameters for ListMounts.
 type ListMountsParams struct {
 	// Cursor Opaque cursor from next_cursor of the previous page.
@@ -13218,6 +14247,9 @@ type CreateIdentityProviderJSONRequestBody = IdentityProviderCreate
 // UpdateIdentityProviderJSONRequestBody defines body for UpdateIdentityProvider for application/json ContentType.
 type UpdateIdentityProviderJSONRequestBody = IdentityProviderUpdate
 
+// UploadPanelLogJSONRequestBody defines body for UploadPanelLog for application/json ContentType.
+type UploadPanelLogJSONRequestBody = UploadRequest
+
 // CreateMountJSONRequestBody defines body for CreateMount for application/json ContentType.
 type CreateMountJSONRequestBody = MountCreate
 
@@ -13245,8 +14277,20 @@ type UpdateNodeAllocationJSONRequestBody = AllocationUpdateRequest
 // SetNodeBackupTargetJSONRequestBody defines body for SetNodeBackupTarget for application/json ContentType.
 type SetNodeBackupTargetJSONRequestBody = NodeBackupTargetRequest
 
+// UpdateNodeDaemonSettingsJSONRequestBody defines body for UpdateNodeDaemonSettings for application/json ContentType.
+type UpdateNodeDaemonSettingsJSONRequestBody = NodeDaemonSettingsUpdate
+
 // DecommissionNodeJSONRequestBody defines body for DecommissionNode for application/json ContentType.
 type DecommissionNodeJSONRequestBody = NodeDecommissionRequest
+
+// CreateNodeDiagnosticsJSONRequestBody defines body for CreateNodeDiagnostics for application/json ContentType.
+type CreateNodeDiagnosticsJSONRequestBody = NodeDiagnosticsRequest
+
+// UploadNodeDiagnosticsJSONRequestBody defines body for UploadNodeDiagnostics for application/json ContentType.
+type UploadNodeDiagnosticsJSONRequestBody = UploadRequest
+
+// StartNodeImagePruneJSONRequestBody defines body for StartNodeImagePrune for application/json ContentType.
+type StartNodeImagePruneJSONRequestBody = NodeImagePruneRequest
 
 // SendNodePowerActionJSONRequestBody defines body for SendNodePowerAction for application/json ContentType.
 type SendNodePowerActionJSONRequestBody = PowerRequest
@@ -13298,6 +14342,9 @@ type UpdateAdminBannersJSONRequestBody = AdminBannersUpdate
 
 // TestMailJSONRequestBody defines body for TestMail for application/json ContentType.
 type TestMailJSONRequestBody = MailTestRequest
+
+// EnableTelemetryJSONRequestBody defines body for EnableTelemetry for application/json ContentType.
+type EnableTelemetryJSONRequestBody = TelemetryEnableRequest
 
 // CreateTransferBatchJSONRequestBody defines body for CreateTransferBatch for application/json ContentType.
 type CreateTransferBatchJSONRequestBody = TransferBatchCreate
@@ -14612,6 +15659,12 @@ type ServerInterface interface {
 	// DownloadPanelLog Download a panel log day
 	// (GET /api/application/logs/{date}/download)
 	DownloadPanelLog(w http.ResponseWriter, r *http.Request, date LogDate)
+	// UploadPanelLog Upload a panel log to the paste target
+	// (POST /api/application/logs/{date}/upload)
+	UploadPanelLog(w http.ResponseWriter, r *http.Request, date LogDate, params UploadPanelLogParams)
+	// GetPanelLogUploadPreview Preview a panel log upload
+	// (GET /api/application/logs/{date}/upload-preview)
+	GetPanelLogUploadPreview(w http.ResponseWriter, r *http.Request, date LogDate, params GetPanelLogUploadPreviewParams)
 	// ListMounts List mounts
 	// (GET /api/application/mounts)
 	ListMounts(w http.ResponseWriter, r *http.Request, params ListMountsParams)
@@ -14666,9 +15719,42 @@ type ServerInterface interface {
 	// SetNodeBackupTarget Set node backup target
 	// (PUT /api/application/nodes/{node_id}/backup-target)
 	SetNodeBackupTarget(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// GetNodeDaemonSettings Read the node's daemon settings
+	// (GET /api/application/nodes/{node_id}/daemon-settings)
+	GetNodeDaemonSettings(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// UpdateNodeDaemonSettings Change the node's daemon settings
+	// (PATCH /api/application/nodes/{node_id}/daemon-settings)
+	UpdateNodeDaemonSettings(w http.ResponseWriter, r *http.Request, nodeId NodeID)
 	// DecommissionNode Decommission a lost node
 	// (POST /api/application/nodes/{node_id}/decommission)
 	DecommissionNode(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// GetNodeDiagnostics Read the node's latest diagnostics bundle
+	// (GET /api/application/nodes/{node_id}/diagnostics)
+	GetNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// CreateNodeDiagnostics Collect a diagnostics bundle of the node
+	// (POST /api/application/nodes/{node_id}/diagnostics)
+	CreateNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// DownloadNodeDiagnostics Download the node's latest diagnostics bundle
+	// (GET /api/application/nodes/{node_id}/diagnostics/download)
+	DownloadNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// UploadNodeDiagnostics Upload node diagnostics to the paste target
+	// (POST /api/application/nodes/{node_id}/diagnostics/upload)
+	UploadNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// GetNodeDiagnosticsUploadPreview Preview a node diagnostics upload
+	// (GET /api/application/nodes/{node_id}/diagnostics/upload-preview)
+	GetNodeDiagnosticsUploadPreview(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// GetNodeDockerDiskUsage Read the node's Docker disk usage
+	// (GET /api/application/nodes/{node_id}/docker/disk-usage)
+	GetNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// StartNodeDockerDiskUsage Measure the node's Docker disk usage
+	// (POST /api/application/nodes/{node_id}/docker/disk-usage)
+	StartNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// GetNodeImagePrune Read the node's latest image prune
+	// (GET /api/application/nodes/{node_id}/docker/image-prune)
+	GetNodeImagePrune(w http.ResponseWriter, r *http.Request, nodeId NodeID)
+	// StartNodeImagePrune Remove the node's unused Docker images
+	// (POST /api/application/nodes/{node_id}/docker/image-prune)
+	StartNodeImagePrune(w http.ResponseWriter, r *http.Request, nodeId NodeID)
 	// CreateEnrollmentToken Invalidate unused enrollment tokens and issue a new one
 	// (POST /api/application/nodes/{node_id}/enrollment-token)
 	CreateEnrollmentToken(w http.ResponseWriter, r *http.Request, nodeId NodeID)
@@ -14798,6 +15884,15 @@ type ServerInterface interface {
 	// TestMail Test mail
 	// (POST /api/application/settings/mail/test)
 	TestMail(w http.ResponseWriter, r *http.Request)
+	// DisableTelemetry Turn telemetry off
+	// (POST /api/application/telemetry/disable)
+	DisableTelemetry(w http.ResponseWriter, r *http.Request)
+	// EnableTelemetry Turn telemetry on
+	// (POST /api/application/telemetry/enable)
+	EnableTelemetry(w http.ResponseWriter, r *http.Request)
+	// GetTelemetryPreview Preview the telemetry payload
+	// (GET /api/application/telemetry/preview)
+	GetTelemetryPreview(w http.ResponseWriter, r *http.Request)
 	// ListTransfers List transfers
 	// (GET /api/application/transfers)
 	ListTransfers(w http.ResponseWriter, r *http.Request, params ListTransfersParams)
@@ -17484,6 +18579,90 @@ func (siw *ServerInterfaceWrapper) DownloadPanelLog(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// UploadPanelLog operation middleware
+func (siw *ServerInterfaceWrapper) UploadPanelLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "date" -------------
+	var date LogDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", r.PathValue("date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UploadPanelLogParams
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadPanelLog(w, r, date, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPanelLogUploadPreview operation middleware
+func (siw *ServerInterfaceWrapper) GetPanelLogUploadPreview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "date" -------------
+	var date LogDate
+
+	err = runtime.BindStyledParameterWithOptions("simple", "date", r.PathValue("date"), &date, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "date", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "date", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPanelLogUploadPreviewParams
+
+	// ------------- Optional query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPanelLogUploadPreview(w, r, date, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMounts operation middleware
 func (siw *ServerInterfaceWrapper) ListMounts(w http.ResponseWriter, r *http.Request) {
 
@@ -18163,6 +19342,58 @@ func (siw *ServerInterfaceWrapper) SetNodeBackupTarget(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// GetNodeDaemonSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetNodeDaemonSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNodeDaemonSettings(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateNodeDaemonSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateNodeDaemonSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateNodeDaemonSettings(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DecommissionNode operation middleware
 func (siw *ServerInterfaceWrapper) DecommissionNode(w http.ResponseWriter, r *http.Request) {
 
@@ -18180,6 +19411,240 @@ func (siw *ServerInterfaceWrapper) DecommissionNode(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecommissionNode(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNodeDiagnostics operation middleware
+func (siw *ServerInterfaceWrapper) GetNodeDiagnostics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNodeDiagnostics(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateNodeDiagnostics operation middleware
+func (siw *ServerInterfaceWrapper) CreateNodeDiagnostics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateNodeDiagnostics(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DownloadNodeDiagnostics operation middleware
+func (siw *ServerInterfaceWrapper) DownloadNodeDiagnostics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DownloadNodeDiagnostics(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadNodeDiagnostics operation middleware
+func (siw *ServerInterfaceWrapper) UploadNodeDiagnostics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadNodeDiagnostics(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNodeDiagnosticsUploadPreview operation middleware
+func (siw *ServerInterfaceWrapper) GetNodeDiagnosticsUploadPreview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNodeDiagnosticsUploadPreview(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNodeDockerDiskUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNodeDockerDiskUsage(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartNodeDockerDiskUsage operation middleware
+func (siw *ServerInterfaceWrapper) StartNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartNodeDockerDiskUsage(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNodeImagePrune operation middleware
+func (siw *ServerInterfaceWrapper) GetNodeImagePrune(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNodeImagePrune(w, r, nodeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartNodeImagePrune operation middleware
+func (siw *ServerInterfaceWrapper) StartNodeImagePrune(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node_id" -------------
+	var nodeId NodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node_id", r.PathValue("node_id"), &nodeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartNodeImagePrune(w, r, nodeId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19509,6 +20974,48 @@ func (siw *ServerInterfaceWrapper) TestMail(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TestMail(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisableTelemetry operation middleware
+func (siw *ServerInterfaceWrapper) DisableTelemetry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisableTelemetry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EnableTelemetry operation middleware
+func (siw *ServerInterfaceWrapper) EnableTelemetry(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EnableTelemetry(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTelemetryPreview operation middleware
+func (siw *ServerInterfaceWrapper) GetTelemetryPreview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTelemetryPreview(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25301,6 +26808,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/nodes/{node_id}", wrapper.UpdateNodeSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/decommission", wrapper.DecommissionNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/stats", wrapper.GetNodeStats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/daemon-settings", wrapper.GetNodeDaemonSettings)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/nodes/{node_id}/daemon-settings", wrapper.UpdateNodeDaemonSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/disk-usage", wrapper.GetNodeDockerDiskUsage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/disk-usage", wrapper.StartNodeDockerDiskUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/image-prune", wrapper.GetNodeImagePrune)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/docker/image-prune", wrapper.StartNodeImagePrune)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/diagnostics", wrapper.GetNodeDiagnostics)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/diagnostics", wrapper.CreateNodeDiagnostics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/diagnostics/download", wrapper.DownloadNodeDiagnostics)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/nodes/{node_id}/diagnostics/upload-preview", wrapper.GetNodeDiagnosticsUploadPreview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/diagnostics/upload", wrapper.UploadNodeDiagnostics)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/enrollment-token", wrapper.CreateEnrollmentToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/servers", wrapper.ListAdminServers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/servers", wrapper.CreateServer)
@@ -25555,6 +27073,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/logs/{date}", wrapper.DeletePanelLog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/logs/{date}", wrapper.GetPanelLogPage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/logs/{date}/download", wrapper.DownloadPanelLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/logs/{date}/upload-preview", wrapper.GetPanelLogUploadPreview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/logs/{date}/upload", wrapper.UploadPanelLog)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/telemetry/preview", wrapper.GetTelemetryPreview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/telemetry/enable", wrapper.EnableTelemetry)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/telemetry/disable", wrapper.DisableTelemetry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/dashboard", wrapper.GetAdminDashboard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/dashboard", wrapper.GetClientDashboard)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/settings/branding/{asset}", wrapper.DeleteBrandingAsset)
@@ -28464,6 +29987,95 @@ func (response DownloadPanelLogdefaultApplicationProblemPlusJSONResponse) VisitD
 	return err
 }
 
+type UploadPanelLogRequestObject struct {
+	Date   LogDate `json:"date"`
+	Params UploadPanelLogParams
+	Body   *UploadPanelLogJSONRequestBody
+}
+
+type UploadPanelLogResponseObject interface {
+	VisitUploadPanelLogResponse(w http.ResponseWriter) error
+}
+
+type UploadPanelLog200JSONResponse UploadResult
+
+func (response UploadPanelLog200JSONResponse) VisitUploadPanelLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadPanelLogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UploadPanelLogdefaultApplicationProblemPlusJSONResponse) VisitUploadPanelLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPanelLogUploadPreviewRequestObject struct {
+	Date   LogDate `json:"date"`
+	Params GetPanelLogUploadPreviewParams
+}
+
+type GetPanelLogUploadPreviewResponseObject interface {
+	VisitGetPanelLogUploadPreviewResponse(w http.ResponseWriter) error
+}
+
+type GetPanelLogUploadPreview200JSONResponse UploadPreview
+
+func (response GetPanelLogUploadPreview200JSONResponse) VisitGetPanelLogUploadPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPanelLogUploadPreviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetPanelLogUploadPreviewdefaultApplicationProblemPlusJSONResponse) VisitGetPanelLogUploadPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMountsRequestObject struct {
 	Params ListMountsParams
 }
@@ -29231,6 +30843,93 @@ func (response SetNodeBackupTargetdefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type GetNodeDaemonSettingsRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type GetNodeDaemonSettingsResponseObject interface {
+	VisitGetNodeDaemonSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetNodeDaemonSettings200JSONResponse NodeDaemonSettings
+
+func (response GetNodeDaemonSettings200JSONResponse) VisitGetNodeDaemonSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDaemonSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetNodeDaemonSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetNodeDaemonSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateNodeDaemonSettingsRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *UpdateNodeDaemonSettingsJSONRequestBody
+}
+
+type UpdateNodeDaemonSettingsResponseObject interface {
+	VisitUpdateNodeDaemonSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateNodeDaemonSettings200JSONResponse NodeDaemonSettings
+
+func (response UpdateNodeDaemonSettings200JSONResponse) VisitUpdateNodeDaemonSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateNodeDaemonSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UpdateNodeDaemonSettingsdefaultApplicationProblemPlusJSONResponse) VisitUpdateNodeDaemonSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DecommissionNodeRequestObject struct {
 	NodeId NodeID `json:"node_id"`
 	Body   *DecommissionNodeJSONRequestBody
@@ -29261,6 +30960,403 @@ type DecommissionNodedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DecommissionNodedefaultApplicationProblemPlusJSONResponse) VisitDecommissionNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDiagnosticsRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type GetNodeDiagnosticsResponseObject interface {
+	VisitGetNodeDiagnosticsResponse(w http.ResponseWriter) error
+}
+
+type GetNodeDiagnostics200JSONResponse NodeDiagnosticsRun
+
+func (response GetNodeDiagnostics200JSONResponse) VisitGetNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse) VisitGetNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNodeDiagnosticsRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *CreateNodeDiagnosticsJSONRequestBody
+}
+
+type CreateNodeDiagnosticsResponseObject interface {
+	VisitCreateNodeDiagnosticsResponse(w http.ResponseWriter) error
+}
+
+type CreateNodeDiagnostics202JSONResponse NodeDiagnosticsRun
+
+func (response CreateNodeDiagnostics202JSONResponse) VisitCreateNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response CreateNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse) VisitCreateNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DownloadNodeDiagnosticsRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type DownloadNodeDiagnosticsResponseObject interface {
+	VisitDownloadNodeDiagnosticsResponse(w http.ResponseWriter) error
+}
+
+type DownloadNodeDiagnostics200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type DownloadNodeDiagnostics200TextResponse struct {
+	Body    openapi_types.File
+	Headers DownloadNodeDiagnostics200ResponseHeaders
+}
+
+func (response DownloadNodeDiagnostics200TextResponse) VisitDownloadNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/plain")
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	_, err := w.Write([]byte(fmt.Sprint(response.Body)))
+	return err
+}
+
+type DownloadNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DownloadNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse) VisitDownloadNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadNodeDiagnosticsRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *UploadNodeDiagnosticsJSONRequestBody
+}
+
+type UploadNodeDiagnosticsResponseObject interface {
+	VisitUploadNodeDiagnosticsResponse(w http.ResponseWriter) error
+}
+
+type UploadNodeDiagnostics200JSONResponse UploadResult
+
+func (response UploadNodeDiagnostics200JSONResponse) VisitUploadNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UploadNodeDiagnosticsdefaultApplicationProblemPlusJSONResponse) VisitUploadNodeDiagnosticsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDiagnosticsUploadPreviewRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type GetNodeDiagnosticsUploadPreviewResponseObject interface {
+	VisitGetNodeDiagnosticsUploadPreviewResponse(w http.ResponseWriter) error
+}
+
+type GetNodeDiagnosticsUploadPreview200JSONResponse UploadPreview
+
+func (response GetNodeDiagnosticsUploadPreview200JSONResponse) VisitGetNodeDiagnosticsUploadPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDiagnosticsUploadPreviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetNodeDiagnosticsUploadPreviewdefaultApplicationProblemPlusJSONResponse) VisitGetNodeDiagnosticsUploadPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDockerDiskUsageRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type GetNodeDockerDiskUsageResponseObject interface {
+	VisitGetNodeDockerDiskUsageResponse(w http.ResponseWriter) error
+}
+
+type GetNodeDockerDiskUsage200JSONResponse NodeDockerDiskUsageRun
+
+func (response GetNodeDockerDiskUsage200JSONResponse) VisitGetNodeDockerDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeDockerDiskUsagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetNodeDockerDiskUsagedefaultApplicationProblemPlusJSONResponse) VisitGetNodeDockerDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartNodeDockerDiskUsageRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type StartNodeDockerDiskUsageResponseObject interface {
+	VisitStartNodeDockerDiskUsageResponse(w http.ResponseWriter) error
+}
+
+type StartNodeDockerDiskUsage202JSONResponse NodeDockerDiskUsageRun
+
+func (response StartNodeDockerDiskUsage202JSONResponse) VisitStartNodeDockerDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartNodeDockerDiskUsagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response StartNodeDockerDiskUsagedefaultApplicationProblemPlusJSONResponse) VisitStartNodeDockerDiskUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeImagePruneRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+}
+
+type GetNodeImagePruneResponseObject interface {
+	VisitGetNodeImagePruneResponse(w http.ResponseWriter) error
+}
+
+type GetNodeImagePrune200JSONResponse NodeImagePruneRun
+
+func (response GetNodeImagePrune200JSONResponse) VisitGetNodeImagePruneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNodeImagePrunedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetNodeImagePrunedefaultApplicationProblemPlusJSONResponse) VisitGetNodeImagePruneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartNodeImagePruneRequestObject struct {
+	NodeId NodeID `json:"node_id"`
+	Body   *StartNodeImagePruneJSONRequestBody
+}
+
+type StartNodeImagePruneResponseObject interface {
+	VisitStartNodeImagePruneResponse(w http.ResponseWriter) error
+}
+
+type StartNodeImagePrune202JSONResponse NodeImagePruneRun
+
+func (response StartNodeImagePrune202JSONResponse) VisitStartNodeImagePruneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartNodeImagePrunedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response StartNodeImagePrunedefaultApplicationProblemPlusJSONResponse) VisitStartNodeImagePruneResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -31117,6 +33213,121 @@ type TestMaildefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response TestMaildefaultApplicationProblemPlusJSONResponse) VisitTestMailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableTelemetryRequestObject struct {
+}
+
+type DisableTelemetryResponseObject interface {
+	VisitDisableTelemetryResponse(w http.ResponseWriter) error
+}
+
+type DisableTelemetry204Response struct {
+}
+
+func (response DisableTelemetry204Response) VisitDisableTelemetryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DisableTelemetrydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DisableTelemetrydefaultApplicationProblemPlusJSONResponse) VisitDisableTelemetryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EnableTelemetryRequestObject struct {
+	Body *EnableTelemetryJSONRequestBody
+}
+
+type EnableTelemetryResponseObject interface {
+	VisitEnableTelemetryResponse(w http.ResponseWriter) error
+}
+
+type EnableTelemetry204Response struct {
+}
+
+func (response EnableTelemetry204Response) VisitEnableTelemetryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type EnableTelemetrydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response EnableTelemetrydefaultApplicationProblemPlusJSONResponse) VisitEnableTelemetryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTelemetryPreviewRequestObject struct {
+}
+
+type GetTelemetryPreviewResponseObject interface {
+	VisitGetTelemetryPreviewResponse(w http.ResponseWriter) error
+}
+
+type GetTelemetryPreview200JSONResponse TelemetryPreview
+
+func (response GetTelemetryPreview200JSONResponse) VisitGetTelemetryPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTelemetryPreviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetTelemetryPreviewdefaultApplicationProblemPlusJSONResponse) VisitGetTelemetryPreviewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -39984,6 +42195,12 @@ type StrictServerInterface interface {
 	// DownloadPanelLog Download a panel log day
 	// (GET /api/application/logs/{date}/download)
 	DownloadPanelLog(ctx context.Context, request DownloadPanelLogRequestObject) (DownloadPanelLogResponseObject, error)
+	// UploadPanelLog Upload a panel log to the paste target
+	// (POST /api/application/logs/{date}/upload)
+	UploadPanelLog(ctx context.Context, request UploadPanelLogRequestObject) (UploadPanelLogResponseObject, error)
+	// GetPanelLogUploadPreview Preview a panel log upload
+	// (GET /api/application/logs/{date}/upload-preview)
+	GetPanelLogUploadPreview(ctx context.Context, request GetPanelLogUploadPreviewRequestObject) (GetPanelLogUploadPreviewResponseObject, error)
 	// ListMounts List mounts
 	// (GET /api/application/mounts)
 	ListMounts(ctx context.Context, request ListMountsRequestObject) (ListMountsResponseObject, error)
@@ -40038,9 +42255,42 @@ type StrictServerInterface interface {
 	// SetNodeBackupTarget Set node backup target
 	// (PUT /api/application/nodes/{node_id}/backup-target)
 	SetNodeBackupTarget(ctx context.Context, request SetNodeBackupTargetRequestObject) (SetNodeBackupTargetResponseObject, error)
+	// GetNodeDaemonSettings Read the node's daemon settings
+	// (GET /api/application/nodes/{node_id}/daemon-settings)
+	GetNodeDaemonSettings(ctx context.Context, request GetNodeDaemonSettingsRequestObject) (GetNodeDaemonSettingsResponseObject, error)
+	// UpdateNodeDaemonSettings Change the node's daemon settings
+	// (PATCH /api/application/nodes/{node_id}/daemon-settings)
+	UpdateNodeDaemonSettings(ctx context.Context, request UpdateNodeDaemonSettingsRequestObject) (UpdateNodeDaemonSettingsResponseObject, error)
 	// DecommissionNode Decommission a lost node
 	// (POST /api/application/nodes/{node_id}/decommission)
 	DecommissionNode(ctx context.Context, request DecommissionNodeRequestObject) (DecommissionNodeResponseObject, error)
+	// GetNodeDiagnostics Read the node's latest diagnostics bundle
+	// (GET /api/application/nodes/{node_id}/diagnostics)
+	GetNodeDiagnostics(ctx context.Context, request GetNodeDiagnosticsRequestObject) (GetNodeDiagnosticsResponseObject, error)
+	// CreateNodeDiagnostics Collect a diagnostics bundle of the node
+	// (POST /api/application/nodes/{node_id}/diagnostics)
+	CreateNodeDiagnostics(ctx context.Context, request CreateNodeDiagnosticsRequestObject) (CreateNodeDiagnosticsResponseObject, error)
+	// DownloadNodeDiagnostics Download the node's latest diagnostics bundle
+	// (GET /api/application/nodes/{node_id}/diagnostics/download)
+	DownloadNodeDiagnostics(ctx context.Context, request DownloadNodeDiagnosticsRequestObject) (DownloadNodeDiagnosticsResponseObject, error)
+	// UploadNodeDiagnostics Upload node diagnostics to the paste target
+	// (POST /api/application/nodes/{node_id}/diagnostics/upload)
+	UploadNodeDiagnostics(ctx context.Context, request UploadNodeDiagnosticsRequestObject) (UploadNodeDiagnosticsResponseObject, error)
+	// GetNodeDiagnosticsUploadPreview Preview a node diagnostics upload
+	// (GET /api/application/nodes/{node_id}/diagnostics/upload-preview)
+	GetNodeDiagnosticsUploadPreview(ctx context.Context, request GetNodeDiagnosticsUploadPreviewRequestObject) (GetNodeDiagnosticsUploadPreviewResponseObject, error)
+	// GetNodeDockerDiskUsage Read the node's Docker disk usage
+	// (GET /api/application/nodes/{node_id}/docker/disk-usage)
+	GetNodeDockerDiskUsage(ctx context.Context, request GetNodeDockerDiskUsageRequestObject) (GetNodeDockerDiskUsageResponseObject, error)
+	// StartNodeDockerDiskUsage Measure the node's Docker disk usage
+	// (POST /api/application/nodes/{node_id}/docker/disk-usage)
+	StartNodeDockerDiskUsage(ctx context.Context, request StartNodeDockerDiskUsageRequestObject) (StartNodeDockerDiskUsageResponseObject, error)
+	// GetNodeImagePrune Read the node's latest image prune
+	// (GET /api/application/nodes/{node_id}/docker/image-prune)
+	GetNodeImagePrune(ctx context.Context, request GetNodeImagePruneRequestObject) (GetNodeImagePruneResponseObject, error)
+	// StartNodeImagePrune Remove the node's unused Docker images
+	// (POST /api/application/nodes/{node_id}/docker/image-prune)
+	StartNodeImagePrune(ctx context.Context, request StartNodeImagePruneRequestObject) (StartNodeImagePruneResponseObject, error)
 	// CreateEnrollmentToken Invalidate unused enrollment tokens and issue a new one
 	// (POST /api/application/nodes/{node_id}/enrollment-token)
 	CreateEnrollmentToken(ctx context.Context, request CreateEnrollmentTokenRequestObject) (CreateEnrollmentTokenResponseObject, error)
@@ -40170,6 +42420,15 @@ type StrictServerInterface interface {
 	// TestMail Test mail
 	// (POST /api/application/settings/mail/test)
 	TestMail(ctx context.Context, request TestMailRequestObject) (TestMailResponseObject, error)
+	// DisableTelemetry Turn telemetry off
+	// (POST /api/application/telemetry/disable)
+	DisableTelemetry(ctx context.Context, request DisableTelemetryRequestObject) (DisableTelemetryResponseObject, error)
+	// EnableTelemetry Turn telemetry on
+	// (POST /api/application/telemetry/enable)
+	EnableTelemetry(ctx context.Context, request EnableTelemetryRequestObject) (EnableTelemetryResponseObject, error)
+	// GetTelemetryPreview Preview the telemetry payload
+	// (GET /api/application/telemetry/preview)
+	GetTelemetryPreview(ctx context.Context, request GetTelemetryPreviewRequestObject) (GetTelemetryPreviewResponseObject, error)
 	// ListTransfers List transfers
 	// (GET /api/application/transfers)
 	ListTransfers(ctx context.Context, request ListTransfersRequestObject) (ListTransfersResponseObject, error)
@@ -42626,6 +44885,67 @@ func (sh *strictHandler) DownloadPanelLog(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// UploadPanelLog operation middleware
+func (sh *strictHandler) UploadPanelLog(w http.ResponseWriter, r *http.Request, date LogDate, params UploadPanelLogParams) {
+	var request UploadPanelLogRequestObject
+
+	request.Date = date
+	request.Params = params
+
+	var body UploadPanelLogJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadPanelLog(ctx, request.(UploadPanelLogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadPanelLog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadPanelLogResponseObject); ok {
+		if err := validResponse.VisitUploadPanelLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPanelLogUploadPreview operation middleware
+func (sh *strictHandler) GetPanelLogUploadPreview(w http.ResponseWriter, r *http.Request, date LogDate, params GetPanelLogUploadPreviewParams) {
+	var request GetPanelLogUploadPreviewRequestObject
+
+	request.Date = date
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPanelLogUploadPreview(ctx, request.(GetPanelLogUploadPreviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPanelLogUploadPreview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPanelLogUploadPreviewResponseObject); ok {
+		if err := validResponse.VisitGetPanelLogUploadPreviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMounts operation middleware
 func (sh *strictHandler) ListMounts(w http.ResponseWriter, r *http.Request, params ListMountsParams) {
 	var request ListMountsRequestObject
@@ -43157,6 +45477,65 @@ func (sh *strictHandler) SetNodeBackupTarget(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// GetNodeDaemonSettings operation middleware
+func (sh *strictHandler) GetNodeDaemonSettings(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request GetNodeDaemonSettingsRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNodeDaemonSettings(ctx, request.(GetNodeDaemonSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNodeDaemonSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNodeDaemonSettingsResponseObject); ok {
+		if err := validResponse.VisitGetNodeDaemonSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateNodeDaemonSettings operation middleware
+func (sh *strictHandler) UpdateNodeDaemonSettings(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request UpdateNodeDaemonSettingsRequestObject
+
+	request.NodeId = nodeId
+
+	var body UpdateNodeDaemonSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateNodeDaemonSettings(ctx, request.(UpdateNodeDaemonSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateNodeDaemonSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateNodeDaemonSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateNodeDaemonSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DecommissionNode operation middleware
 func (sh *strictHandler) DecommissionNode(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
 	var request DecommissionNodeRequestObject
@@ -43183,6 +45562,261 @@ func (sh *strictHandler) DecommissionNode(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecommissionNodeResponseObject); ok {
 		if err := validResponse.VisitDecommissionNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNodeDiagnostics operation middleware
+func (sh *strictHandler) GetNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request GetNodeDiagnosticsRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNodeDiagnostics(ctx, request.(GetNodeDiagnosticsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNodeDiagnostics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNodeDiagnosticsResponseObject); ok {
+		if err := validResponse.VisitGetNodeDiagnosticsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateNodeDiagnostics operation middleware
+func (sh *strictHandler) CreateNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request CreateNodeDiagnosticsRequestObject
+
+	request.NodeId = nodeId
+
+	var body CreateNodeDiagnosticsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateNodeDiagnostics(ctx, request.(CreateNodeDiagnosticsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateNodeDiagnostics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateNodeDiagnosticsResponseObject); ok {
+		if err := validResponse.VisitCreateNodeDiagnosticsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DownloadNodeDiagnostics operation middleware
+func (sh *strictHandler) DownloadNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request DownloadNodeDiagnosticsRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DownloadNodeDiagnostics(ctx, request.(DownloadNodeDiagnosticsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DownloadNodeDiagnostics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DownloadNodeDiagnosticsResponseObject); ok {
+		if err := validResponse.VisitDownloadNodeDiagnosticsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadNodeDiagnostics operation middleware
+func (sh *strictHandler) UploadNodeDiagnostics(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request UploadNodeDiagnosticsRequestObject
+
+	request.NodeId = nodeId
+
+	var body UploadNodeDiagnosticsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadNodeDiagnostics(ctx, request.(UploadNodeDiagnosticsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadNodeDiagnostics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadNodeDiagnosticsResponseObject); ok {
+		if err := validResponse.VisitUploadNodeDiagnosticsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNodeDiagnosticsUploadPreview operation middleware
+func (sh *strictHandler) GetNodeDiagnosticsUploadPreview(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request GetNodeDiagnosticsUploadPreviewRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNodeDiagnosticsUploadPreview(ctx, request.(GetNodeDiagnosticsUploadPreviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNodeDiagnosticsUploadPreview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNodeDiagnosticsUploadPreviewResponseObject); ok {
+		if err := validResponse.VisitGetNodeDiagnosticsUploadPreviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNodeDockerDiskUsage operation middleware
+func (sh *strictHandler) GetNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request GetNodeDockerDiskUsageRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNodeDockerDiskUsage(ctx, request.(GetNodeDockerDiskUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNodeDockerDiskUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNodeDockerDiskUsageResponseObject); ok {
+		if err := validResponse.VisitGetNodeDockerDiskUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartNodeDockerDiskUsage operation middleware
+func (sh *strictHandler) StartNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request StartNodeDockerDiskUsageRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartNodeDockerDiskUsage(ctx, request.(StartNodeDockerDiskUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartNodeDockerDiskUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartNodeDockerDiskUsageResponseObject); ok {
+		if err := validResponse.VisitStartNodeDockerDiskUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNodeImagePrune operation middleware
+func (sh *strictHandler) GetNodeImagePrune(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request GetNodeImagePruneRequestObject
+
+	request.NodeId = nodeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetNodeImagePrune(ctx, request.(GetNodeImagePruneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNodeImagePrune")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNodeImagePruneResponseObject); ok {
+		if err := validResponse.VisitGetNodeImagePruneResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartNodeImagePrune operation middleware
+func (sh *strictHandler) StartNodeImagePrune(w http.ResponseWriter, r *http.Request, nodeId NodeID) {
+	var request StartNodeImagePruneRequestObject
+
+	request.NodeId = nodeId
+
+	var body StartNodeImagePruneJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartNodeImagePrune(ctx, request.(StartNodeImagePruneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartNodeImagePrune")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartNodeImagePruneResponseObject); ok {
+		if err := validResponse.VisitStartNodeImagePruneResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -44416,6 +47050,85 @@ func (sh *strictHandler) TestMail(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TestMailResponseObject); ok {
 		if err := validResponse.VisitTestMailResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisableTelemetry operation middleware
+func (sh *strictHandler) DisableTelemetry(w http.ResponseWriter, r *http.Request) {
+	var request DisableTelemetryRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DisableTelemetry(ctx, request.(DisableTelemetryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisableTelemetry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisableTelemetryResponseObject); ok {
+		if err := validResponse.VisitDisableTelemetryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EnableTelemetry operation middleware
+func (sh *strictHandler) EnableTelemetry(w http.ResponseWriter, r *http.Request) {
+	var request EnableTelemetryRequestObject
+
+	var body EnableTelemetryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EnableTelemetry(ctx, request.(EnableTelemetryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EnableTelemetry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EnableTelemetryResponseObject); ok {
+		if err := validResponse.VisitEnableTelemetryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTelemetryPreview operation middleware
+func (sh *strictHandler) GetTelemetryPreview(w http.ResponseWriter, r *http.Request) {
+	var request GetTelemetryPreviewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTelemetryPreview(ctx, request.(GetTelemetryPreviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTelemetryPreview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTelemetryPreviewResponseObject); ok {
+		if err := validResponse.VisitGetTelemetryPreviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

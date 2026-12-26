@@ -49,6 +49,10 @@ const (
 	CrashLocked                 Code = "crash_locked"
 	CronInvalid                 Code = "cron_invalid"
 	CrossOriginRejected         Code = "cross_origin_rejected"
+	DaemonAddressUnavailable    Code = "daemon_address_unavailable"
+	DaemonPortInUse             Code = "daemon_port_in_use"
+	DaemonSettingOutOfRange     Code = "daemon_setting_out_of_range"
+	DaemonTimezoneUnknown       Code = "daemon_timezone_unknown"
 	DatabaseBusy                Code = "database_busy"
 	DatabaseCleanupFailed       Code = "database_cleanup_failed"
 	DatabaseHostChanged         Code = "database_host_changed"
@@ -96,6 +100,9 @@ const (
 	InstallLogMissing           Code = "install_log_missing"
 	InstallStateOverridden      Code = "install_state_overridden"
 	InstallTimeout              Code = "install_timeout"
+	IntegrationDisabled         Code = "integration_disabled"
+	IntegrationFailed           Code = "integration_failed"
+	IntegrationNotConfigured    Code = "integration_not_configured"
 	Internal                    Code = "internal"
 	InvalidCredentials          Code = "invalid_credentials"
 	LastRootAdmin               Code = "last_root_admin"
@@ -130,6 +137,7 @@ const (
 	PasskeyLimitReached         Code = "passkey_limit_reached"
 	PasskeySuspect              Code = "passkey_suspect"
 	PasskeyUnavailable          Code = "passkey_unavailable"
+	PreviewStale                Code = "preview_stale"
 	ProcessExited               Code = "process_exited"
 	ProvisionTimeout            Code = "provision_timeout"
 	PublicUrlRootLoginRequired  Code = "public_url_root_login_required"
@@ -320,6 +328,14 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:cron_invalid", Title: "Cron invalid", Status: 422}, true
 	case CrossOriginRejected:
 		return Definition{Type: "urn:halvo:problem:cross_origin_rejected", Title: "Cross-origin request rejected", Status: 403}, true
+	case DaemonAddressUnavailable:
+		return Definition{Type: "urn:halvo:problem:daemon_address_unavailable", Title: "Address not available on the node", Status: 422}, true
+	case DaemonPortInUse:
+		return Definition{Type: "urn:halvo:problem:daemon_port_in_use", Title: "Port already in use on the node", Status: 409}, true
+	case DaemonSettingOutOfRange:
+		return Definition{Type: "urn:halvo:problem:daemon_setting_out_of_range", Title: "Value out of range on the node", Status: 422}, true
+	case DaemonTimezoneUnknown:
+		return Definition{Type: "urn:halvo:problem:daemon_timezone_unknown", Title: "Time zone unknown on the node", Status: 422}, true
 	case DatabaseBusy:
 		return Definition{Type: "urn:halvo:problem:database_busy", Title: "Database busy", Status: 409}, true
 	case DatabaseCleanupFailed:
@@ -414,6 +430,12 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:install_state_overridden", Title: "Install state overridden", Status: 409}, true
 	case InstallTimeout:
 		return Definition{Type: "urn:halvo:problem:install_timeout", Title: "Server installation timed out", Status: 504}, true
+	case IntegrationDisabled:
+		return Definition{Type: "urn:halvo:problem:integration_disabled", Title: "Integration disabled", Status: 403}, true
+	case IntegrationFailed:
+		return Definition{Type: "urn:halvo:problem:integration_failed", Title: "Integration request failed", Status: 502}, true
+	case IntegrationNotConfigured:
+		return Definition{Type: "urn:halvo:problem:integration_not_configured", Title: "Integration not configured", Status: 422}, true
 	case Internal:
 		return Definition{Type: "urn:halvo:problem:internal", Title: "Internal server error", Status: 500}, true
 	case InvalidCredentials:
@@ -482,6 +504,8 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:passkey_suspect", Title: "Passkey suspect", Status: 403}, true
 	case PasskeyUnavailable:
 		return Definition{Type: "urn:halvo:problem:passkey_unavailable", Title: "Passkeys unavailable", Status: 409}, true
+	case PreviewStale:
+		return Definition{Type: "urn:halvo:problem:preview_stale", Title: "Preview is out of date", Status: 409}, true
 	case ProcessExited:
 		return Definition{Type: "urn:halvo:problem:process_exited", Title: "Server process exited", Status: 409}, true
 	case ProvisionTimeout:
@@ -720,6 +744,10 @@ func All() []Code {
 		CrashLocked,
 		CronInvalid,
 		CrossOriginRejected,
+		DaemonAddressUnavailable,
+		DaemonPortInUse,
+		DaemonSettingOutOfRange,
+		DaemonTimezoneUnknown,
 		DatabaseBusy,
 		DatabaseCleanupFailed,
 		DatabaseHostChanged,
@@ -767,6 +795,9 @@ func All() []Code {
 		InstallLogMissing,
 		InstallStateOverridden,
 		InstallTimeout,
+		IntegrationDisabled,
+		IntegrationFailed,
+		IntegrationNotConfigured,
 		Internal,
 		InvalidCredentials,
 		LastRootAdmin,
@@ -801,6 +832,7 @@ func All() []Code {
 		PasskeyLimitReached,
 		PasskeySuspect,
 		PasskeyUnavailable,
+		PreviewStale,
 		ProcessExited,
 		ProvisionTimeout,
 		PublicUrlRootLoginRequired,

@@ -195,7 +195,7 @@ func TestSPEC0004NodeLink(t *testing.T) {
 		// SPEC-0010 D46 adds field 11 (sftp_read_only, TestSPEC0010NodeLinkAmendment),
 		// SPEC-0013 D28 field 14 (macvlan, TestSPEC0013NodeLinkNumbers).
 		// SPEC-0014 D13 field 15 (pull_disabled, TestSPEC0014NodeLinkNumbers).
-		"NodeSettings": "disk_overallocation_percent memory_overallocation_percent reserved_shared_cores memory_reserve_mib backup_upload_limit_kib backup_download_limit_kib backup_local_max_bytes container_access sftp_read_only protected_tuples settings_revision macvlan pull_disabled" + spec0012D58SettingsFieldNames + task0508NodeSettingsFieldNames + task0509NodeSettingsFieldNames + task0511NodeSettingsFieldNames,
+		"NodeSettings": "disk_overallocation_percent memory_overallocation_percent reserved_shared_cores memory_reserve_mib backup_upload_limit_kib backup_download_limit_kib backup_local_max_bytes container_access sftp_read_only protected_tuples settings_revision macvlan pull_disabled" + spec0012D58SettingsFieldNames + task0508NodeSettingsFieldNames + task0509NodeSettingsFieldNames + task0511NodeSettingsFieldNames + task0512NodeSettingsFieldNames,
 		"CpuPlacement": "mode dedicated_cpus", "JvmSettings": "mode profile extra_flags java_major",
 		"UpdateResources":       "server_id base_generation new_generation limits cpu jvm node_settings",
 		"ResourceUpdateOutcome": "applied_live on_restart applied",
@@ -205,8 +205,8 @@ func TestSPEC0004NodeLink(t *testing.T) {
 		"MigrationStatus": "server_id phase progress_permille bytes_done bytes_total error_code updated_at",
 		"ResourceReport":  "sampled_at epoch node servers migrations",
 		// SPEC-0014 D57 fields 17–18 and 8–9 (TestSPEC0014NodeLinkNumbers).
-		"ServerResources": "server_id window_seconds cpu_usage_permille cpu_throttled_permille cpu_throttled_us cpu_bursts memory_current_bytes memory_max_bytes oom_kills disk_used_bytes disk_quota_bytes disk_state disk_source disk_measured_at cpu_burst quota_repair_pending network_rx_bytes network_tx_bytes",
-		"NodeResources":   "cpu_pressure_avg10_permille cpu_pressure_avg60_permille memory_available_bytes data_capacity_bytes data_free_bytes data_committed_bytes reserve_monitor_tripped cpu_usage_permille memory_total_bytes",
+		"ServerResources": "server_id window_seconds cpu_usage_permille cpu_throttled_permille cpu_throttled_us cpu_bursts memory_current_bytes memory_max_bytes oom_kills disk_used_bytes disk_quota_bytes disk_state disk_source disk_measured_at cpu_burst quota_repair_pending network_rx_bytes network_tx_bytes" + task0512ServerResourcesFieldNames,
+		"NodeResources":   "cpu_pressure_avg10_permille cpu_pressure_avg60_permille memory_available_bytes data_capacity_bytes data_free_bytes data_committed_bytes reserve_monitor_tripped cpu_usage_permille memory_total_bytes" + task0512NodeResourcesFieldNames,
 	} {
 		m := file.Messages().ByName(protoreflect.Name(message))
 		if m == nil {

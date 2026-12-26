@@ -47,7 +47,7 @@ func TestGeneratedErrorCatalogM1(t *testing.T) {
 		"server_not_running": 409, "message_too_large": 413,
 	}
 	all := catalogerrors.All()
-	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses) || !slices.IsSorted(all) {
+	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses)+len(task0512ErrorStatuses) || !slices.IsSorted(all) {
 		t.Fatalf("catalog = %v", all)
 	}
 	for code, want := range task0003 {
@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.
@@ -510,6 +510,11 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"OperationEvent.export_ready":            "a report on a backup export (SPEC-0006 D124), no port",
 		"BackupExportReady.export_id":            "a generated ID of a backup export (SPEC-0006 D124), no port",
 		"SharedDirectoryIdentity.device":         "st_dev of a pool directory, compared for equality and never opened (SPEC-0011 D52)",
+		// TASK-0512 (v1.13): reports only; the panel shows them and has no
+		// message that sends one back.
+		"DataDirectory.path":          "a report of a data directory the operator configured on the node (SPEC-0017 D13), never an instruction",
+		"DataDirectory.resolved_path": "a report of the directory in use after symlinks (SPEC-0017 D13), never an instruction",
+		"NodeDisk.mount_point":        "a report of the mount of a disk the daemon measured (TASK-0512), never a mount to make",
 		// TASK-0511 (v1.13): file paths inside the server root.
 		"DeleteServerFiles.paths": "1–20 literal paths relative to the server root, opened only through internal/daemon/fs (S-06, S-12)",
 	}
