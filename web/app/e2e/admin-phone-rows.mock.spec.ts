@@ -12,6 +12,11 @@ const LISTS = [
   ["database hosts", "/admin/database-hosts?mock=servers", "[data-host]"],
   ["transfers", "/admin/transfers?mock=transfers&state=all", "[data-transfer]"],
   ["webhooks", "/admin/webhooks?mock=servers", "[data-webhook]"],
+  [
+    "webhook deliveries",
+    "/servers/srv_01jd0000000000000000000001/webhooks/whk_01jd0000000000000000000001?mock=servers",
+    "[data-delivery]",
+  ],
   ["API keys", "/account/api-keys?mock=servers", "[data-api-key]"],
   ["SSH keys", "/account/ssh-keys?mock=servers", "[data-ssh-key]"],
 ] as const;
@@ -101,6 +106,24 @@ test.describe("backups on a phone", () => {
     await plain.getByRole("button", { name: /^Actions for/ }).tap();
     await expect(page.getByRole("menuitem", { name: "Restore into a server" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: /^Delete/ })).toBeVisible();
+  });
+
+  test("the answer of a redelivery stands in the row, not on a value", async ({ page }) => {
+    await page.goto(
+      "/servers/srv_01jd0000000000000000000001/webhooks/whk_01jd0000000000000000000001?mock=servers",
+    );
+    const row = page.locator("[data-delivery]", { hasText: "Failed" }).first();
+    await row.getByRole("button", { name: "Redeliver" }).tap();
+    const answer = page.getByText("A new delivery was queued.");
+    await expect(answer).toBeVisible();
+    const covered = await answer.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const values = [...(element.closest("tr")?.children ?? [])]
+        .filter((cell) => !cell.contains(element) && cell.getClientRects().length > 0)
+        .map((cell) => cell.getBoundingClientRect());
+      return values.some((value) => value.top < box.bottom - 1 && box.top < value.bottom - 1);
+    });
+    expect(covered).toBe(false);
   });
 
   test("the details of a target hold its repositories and nodes", async ({ page }) => {

@@ -6829,7 +6829,6 @@ msgstr "Zielknoten"
 #: src/features/schedules/schedules-page.tsx
 #: src/features/servers/runtime-notices.tsx
 #: src/features/updates/update-run.tsx
-#: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-form.tsx
 msgid "Details"
 msgstr "Details"

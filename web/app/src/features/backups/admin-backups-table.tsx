@@ -371,7 +371,7 @@ function AdminBackupsRow({
               <Link
                 to="/admin/servers/$serverId"
                 params={{ serverId: backup.server_id ?? "" }}
-                className="inline-block rounded-sm py-0.5 font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-block rounded-sm py-0.5 @max-3xl/backups:py-[3px] font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {backup.origin_server_name}
               </Link>
