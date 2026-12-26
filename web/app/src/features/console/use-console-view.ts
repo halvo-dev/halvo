@@ -82,6 +82,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const matchesRef = useRef<FindMatch[]>([]);
   const findRef = useRef<FindState>(NO_FIND);
   const refindQueued = useRef(false);
+  // Drops a restore of the reading position that waits for its frame.
+  const cancelRestoreRef = useRef<() => void>(() => undefined);
 
   const atBottom = useCallback((): boolean => {
     const terminal = terminalRef.current;
@@ -103,6 +105,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     const terminal = terminalRef.current;
     setMatch(match);
     if (terminal === undefined || match === undefined) return;
+    cancelRestoreRef.current();
     terminal.scrollToLine(Math.max(0, match.row - Math.floor(terminal.rows / 2)));
     setViewportY(terminal.buffer.active.viewportY);
   }, []);
@@ -166,6 +169,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const redraw = useCallback(() => {
     const sink = viewSinkRef.current;
     if (sink === undefined) return;
+    cancelRestoreRef.current();
     heldRef.current = [];
     heldOverflowRef.current = false;
     sink.reset();
@@ -287,6 +291,10 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         cancelAnimationFrame(frame);
         restoring = true;
         let tries = 0;
+        cancelRestoreRef.current = () => {
+          cancelAnimationFrame(frame);
+          restoring = false;
+        };
         const restore = () => {
           terminal.scrollToLine(top);
           tries += 1;
@@ -344,6 +352,9 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         return;
       }
       pausedRef.current = false;
+      // Following again wins over a place a height change was about to restore.
+      cancelRestoreRef.current();
+      topRef.current = undefined;
       setPaused(false);
       if (heldOverflowRef.current) {
         redraw();
