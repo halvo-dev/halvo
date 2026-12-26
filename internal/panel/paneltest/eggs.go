@@ -88,7 +88,7 @@ func (r *fakeResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.A
 	defer r.mu.Unlock()
 	a, ok := r.answers[host]
 	if !ok {
-		return nil, fmt.Errorf("fake resolver: no such host %q", host)
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 	}
 	return a, nil
 }

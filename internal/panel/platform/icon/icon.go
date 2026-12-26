@@ -1,0 +1,207 @@
+// Package icon turns an uploaded or fetched picture into the PNG the panel
+// stores and serves as a server or egg icon (F2-UI-01, TASK-0571; S-07).
+//
+// The bytes come from a user. Their format is detected from the bytes, never
+// from a header: PNG, JPEG, GIF (first frame) and WebP; SVG and everything
+// else are refused (script risk). The declared width and height are checked
+// before any pixel buffer exists, so a decompression bomb (a small file with
+// a huge declared size) is refused. Then the same bytes are decoded, scaled
+// down to fit MaxSide and encoded again as an 8-bit PNG without metadata: the
+// stored bytes are always the panel's own encoding.
+package icon
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"image"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+	"time"
+
+	"golang.org/x/image/draw"
+	"golang.org/x/image/webp"
+
+	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+)
+
+// Bounds of the contract (uploadServerIcon, IconInfo).
+const (
+	// MaxSourceBytes bounds an upload and a fetched body.
+	MaxSourceBytes = 1 << 20
+	// MaxStoredBytes bounds the stored PNG.
+	MaxStoredBytes  = 1 << 20
+	MinSourceSide   = 16
+	MaxSourceSide   = 4096
+	MaxSourcePixels = 4194304
+	// MaxSide is the largest width and height of a stored icon.
+	MaxSide              = 512
+	DecodeDeadline       = 2 * time.Second
+	MaxConcurrentDecodes = 2
+)
+
+// ErrInvalid refuses a picture that is not a bounded PNG, JPEG, GIF or WebP,
+// or whose decoding did not finish within the deadline.
+var ErrInvalid = problem.New(apierrors.IconInvalid, "The image must be a PNG, JPEG, GIF or WebP within the size and dimension limits.")
+
+// Icon is a stored icon.
+type Icon struct {
+	PNG           []byte
+	SHA256        [sha256.Size]byte
+	Width, Height int
+	UpdatedAt     time.Time
+}
+
+// codec decodes one format.
+type codec struct {
+	config func([]byte) (image.Config, error)
+	decode func([]byte) (image.Image, error)
+}
+
+func sniff(b []byte) (codec, bool) {
+	switch {
+	case bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
+		return codec{
+			func(b []byte) (image.Config, error) { return png.DecodeConfig(bytes.NewReader(b)) },
+			func(b []byte) (image.Image, error) { return png.Decode(bytes.NewReader(b)) },
+		}, true
+	case bytes.HasPrefix(b, []byte("\xff\xd8\xff")):
+		return codec{
+			func(b []byte) (image.Config, error) { return jpeg.DecodeConfig(bytes.NewReader(b)) },
+			func(b []byte) (image.Image, error) { return jpeg.Decode(bytes.NewReader(b)) },
+		}, true
+	case bytes.HasPrefix(b, []byte("GIF87a")), bytes.HasPrefix(b, []byte("GIF89a")):
+		return codec{
+			func(b []byte) (image.Config, error) { return gif.DecodeConfig(bytes.NewReader(b)) },
+			firstFrame,
+		}, true
+	case len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP":
+		return codec{
+			func(b []byte) (image.Config, error) { return webp.DecodeConfig(bytes.NewReader(b)) },
+			func(b []byte) (image.Image, error) { return webp.Decode(bytes.NewReader(b)) },
+		}, true
+	}
+	return codec{}, false
+}
+
+// firstFrame decodes the first frame of a GIF. A frame can cover a part of
+// the picture only; the rest is transparent.
+func firstFrame(b []byte) (image.Image, error) {
+	cfg, err := gif.DecodeConfig(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	frame, err := gif.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	screen := image.Rect(0, 0, cfg.Width, cfg.Height)
+	if frame.Bounds() == screen {
+		return frame, nil
+	}
+	out := image.NewNRGBA(screen)
+	draw.Draw(out, frame.Bounds(), frame, frame.Bounds().Min, draw.Src)
+	return out, nil
+}
+
+// Processor checks and re-encodes pictures. One Processor serves the whole
+// panel, so that MaxConcurrentDecodes holds panel-wide. The zero value is
+// not usable; NewProcessor builds one.
+type Processor struct {
+	sem      chan struct{}
+	deadline time.Duration
+	// decode decodes the checked bytes (tests replace it to hold a slot).
+	decode func(c codec, b []byte) (image.Image, error)
+}
+
+// NewProcessor returns a processor with MaxConcurrentDecodes slots and the
+// DecodeDeadline.
+func NewProcessor() *Processor {
+	return &Processor{sem: make(chan struct{}, MaxConcurrentDecodes), deadline: DecodeDeadline,
+		decode: func(c codec, b []byte) (image.Image, error) { return c.decode(b) }}
+}
+
+type result struct {
+	icon Icon
+	err  error
+}
+
+// Process returns the icon made from the picture b, without UpdatedAt. Every
+// refusal of the picture is ErrInvalid; a canceled ctx returns its error.
+func (p *Processor) Process(ctx context.Context, b []byte) (Icon, error) {
+	c, ok := sniff(b)
+	if !ok || len(b) > MaxSourceBytes {
+		return Icon{}, ErrInvalid
+	}
+	cfg, err := c.config(b)
+	if err != nil || cfg.Width < MinSourceSide || cfg.Height < MinSourceSide || cfg.Width > MaxSourceSide || cfg.Height > MaxSourceSide ||
+		cfg.Width*cfg.Height > MaxSourcePixels {
+		return Icon{}, ErrInvalid
+	}
+	select {
+	case p.sem <- struct{}{}:
+	case <-ctx.Done():
+		return Icon{}, ctx.Err()
+	}
+	done := make(chan result, 1)
+	go func() {
+		// The slot is free when the work ends, not when the caller gives up:
+		// slow pictures never run more than MaxConcurrentDecodes at a time.
+		defer func() { <-p.sem }()
+		img, err := p.decode(c, b)
+		if err != nil || img.Bounds().Dx() != cfg.Width || img.Bounds().Dy() != cfg.Height {
+			done <- result{err: ErrInvalid}
+			return
+		}
+		icon, err := encode(img)
+		done <- result{icon, err}
+	}()
+	timer := time.NewTimer(p.deadline)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.icon, r.err
+	case <-timer.C:
+		return Icon{}, ErrInvalid
+	case <-ctx.Done():
+		return Icon{}, ctx.Err()
+	}
+}
+
+// fit returns the size of a w × h picture that fits MaxSide with its aspect
+// ratio. It never enlarges.
+func fit(w, h int) (int, int) {
+	long := max(w, h)
+	if long <= MaxSide {
+		return w, h
+	}
+	return max(1, (w*MaxSide+long/2)/long), max(1, (h*MaxSide+long/2)/long)
+}
+
+func encode(img image.Image) (Icon, error) {
+	src := img.Bounds()
+	w, h := fit(src.Dx(), src.Dy())
+	var dst draw.Image
+	if w == src.Dx() && h == src.Dy() {
+		dst = image.NewNRGBA(image.Rect(0, 0, w, h))
+		draw.Draw(dst, dst.Bounds(), img, src.Min, draw.Src)
+	} else {
+		dst = image.NewRGBA(image.Rect(0, 0, w, h)) // the only type draw scales fast
+		draw.CatmullRom.Scale(dst, dst.Bounds(), img, src, draw.Src, nil)
+	}
+	var out bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&out, dst); err != nil {
+		return Icon{}, fmt.Errorf("icon: encode: %w", err)
+	}
+	if out.Len() > MaxStoredBytes {
+		return Icon{}, ErrInvalid
+	}
+	return Icon{PNG: out.Bytes(), SHA256: sha256.Sum256(out.Bytes()), Width: w, Height: h}, nil
+}
+
+// errNotWired is the internal error of a panel part without its icons.
+var errNotWired = errors.New("icon: not wired")
