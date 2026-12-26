@@ -175,6 +175,10 @@ export function useServerMissing(query: { data: unknown; error: unknown }): bool
  * (404); the page then reads it through the admin API they already use. Only
  * the server itself is kept (never the variables, S-13), with no server.*
  * permissions, so the page offers just the admin sections; nothing is widened.
+ *
+ * The same holds for every admin, root included, on a server in a deletion
+ * state: the client API hides it at once (SPEC-0005 D32), while the admin
+ * sections show how the deletion goes and offer to retry or force it.
  */
 function useFrameServer(serverId: string) {
   const user = useCurrentUser();
@@ -182,8 +186,6 @@ function useFrameServer(serverId: string) {
   const missing =
     client.isError &&
     isApiError(client.error, "not_found") &&
-    // A root admin reads every server through the client API: a 404 is final.
-    user?.root_admin !== true &&
     canPerform(user, "admin.servers.read");
   // Once the client API said "not found", stay on the admin read for this
   // server: a refetch of the client query (another observer mounting) must
