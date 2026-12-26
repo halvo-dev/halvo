@@ -4,7 +4,9 @@ package backup
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +19,29 @@ import (
 	"github.com/halvo/halvo/internal/shared/secret"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+// resticTrees reads snapshot ID to tree with the pinned restic itself.
+func resticTrees(t *testing.T, repository, password string) map[string]string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), pinnedRestic(t), "--no-cache", "--no-lock", "-r", repository, "snapshots", "--json")
+	cmd.Env = append(os.Environ(), "RESTIC_PASSWORD="+password)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshots []struct {
+		ID   string `json:"id"`
+		Tree string `json:"tree"`
+	}
+	if err = json.Unmarshal(out, &snapshots); err != nil {
+		t.Fatal(err)
+	}
+	trees := map[string]string{}
+	for _, s := range snapshots {
+		trees[s.ID] = s.Tree
+	}
+	return trees
+}
 
 // AC: SPEC-0006 AC-14
 // AC: SPEC-0006 AC-48
@@ -106,12 +131,27 @@ func TestRootNativeManagementLifecycleAndCrashResume(t *testing.T) {
 	if err = root.WriteFile(t.Context(), "world.dat", strings.NewReader("native management"), 17, 0600); err != nil {
 		t.Fatal(err)
 	}
+	reported := map[string]string{}
 	for range 2 {
 		c, b := f.attempt(t)
 		out, e := s.Execute(t.Context(), c, b, root)
 		if e != nil || out.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
 			t.Fatal(out, e)
 		}
+		reported[out.GetBackup().GetSnapshotId()] = out.GetBackup().GetTreeId()
+	}
+	// Task: TASK-0550 AC-01 (SPEC-0006 AC-72): the trees the backups and the
+	// listing report are those of restic snapshots --json.
+	want := resticTrees(t, filepath.Join(dir, f.repo.RepositoryId), f.repo.GetPassword())
+	if len(want) != 2 || !maps.Equal(reported, want) {
+		t.Fatalf("the backups reported %v, restic has %v", reported, want)
+	}
+	listed := map[string]string{}
+	for _, info := range success(&daemonv1.ListSnapshots{Repository: f.repo, Limit: 1000}).GetSnapshots().GetSnapshots() {
+		listed[info.GetId()] = info.GetTreeId()
+	}
+	if !maps.Equal(listed, want) {
+		t.Fatalf("the listing reported %v, restic has %v", listed, want)
 	}
 	first := success(&daemonv1.ListSnapshots{Repository: f.repo, Limit: 1}).GetSnapshots()
 	if len(first.GetSnapshots()) != 1 || !first.GetTruncated() || first.GetNextCursor() == "" {
