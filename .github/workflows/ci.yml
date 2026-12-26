@@ -754,7 +754,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/2, 2/2]
+        shard: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -774,11 +774,11 @@ jobs:
       # HALVO_A11Y_ENGINES puts the WebKit and Firefox tests first in the list,
       # so they are in part 1. Without its browser a test fails.
       - name: Install Chromium
-        if: matrix.shard != '1/2'
+        if: matrix.shard != '1/3'
         timeout-minutes: 35
         run: bash tools/ci/install-chromium.sh
       - name: Install Chromium, WebKit and Firefox
-        if: matrix.shard == '1/2'
+        if: matrix.shard == '1/3'
         timeout-minutes: 35
         run: bash tools/ci/install-chromium.sh webkit firefox
       - run: task a11y SHARD=${{ matrix.shard }}
