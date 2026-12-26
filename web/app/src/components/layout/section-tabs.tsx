@@ -10,7 +10,7 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
 export const sectionTabClass =
-  "relative inline-flex min-h-10 flex-none touch-manipulation items-center whitespace-nowrap rounded-md px-1 pt-2 pb-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-offset-[-2px] motion-reduce:transition-none pointer-coarse:min-h-11 aria-[current=page]:text-primary aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-0.5 aria-[current=page]:after:bg-primary";
+  "relative inline-flex min-h-10 flex-none touch-manipulation items-center whitespace-nowrap rounded-md px-1 pt-2 pb-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-offset-[-2px] motion-reduce:transition-none pointer-coarse:min-h-11 aria-[current=page]:text-primary aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-0.5 aria-[current=page]:after:bg-primary forced-colors:aria-[current=page]:after:bg-[Highlight]";
 
 /** Scrolls the tab row (not the page) so the current tab is in view. */
 function keepTabInView(list: HTMLUListElement | null) {

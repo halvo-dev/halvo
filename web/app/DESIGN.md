@@ -117,7 +117,7 @@ the tinted surface of tags and alerts, `-foreground` the text on it.
   (`TableCell numeric`), usage values and other live numbers (`tabular-nums`).
   Names, addresses and free text use normal figures: Inter's tabular set also
   widens the hyphen, so a name would read "node - 1". Identifiers never
-  hyphenate; body text does.
+  hyphenate; body text does, in words of ten letters and more.
 
 ### Space, radius, elevation, motion
 

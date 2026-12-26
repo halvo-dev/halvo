@@ -15,7 +15,7 @@ const buttonVariants = cva(
         // The primary action of a view: apricot with dark text in both themes
         // (--cta). The accent for text, links and selection is --primary.
         default:
-          "action-button border-cta-border bg-cta font-[620] text-cta-foreground hover:not-disabled:not-aria-disabled:bg-cta-hover aria-expanded:not-disabled:not-aria-disabled:bg-cta-hover",
+          "action-button border-cta-border bg-cta font-[620] text-cta-foreground forced-colors:text-[ButtonText] hover:not-disabled:not-aria-disabled:bg-cta-hover aria-expanded:not-disabled:not-aria-disabled:bg-cta-hover",
         // Every other action: the soft surface with an edge, one step up on
         // hover. `secondary` is the same button under its shadcn name.
         outline: softButton,

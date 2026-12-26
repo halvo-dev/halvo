@@ -12,8 +12,9 @@ const titleClass = cn(
 
 /**
  * The page header (density rule 2, TASK-0302): title and short meta on the
- * left, the page's actions on the right in the same row; they wrap below only
- * when they do not fit. The description is one short sentence under the row;
+ * left, the page's actions on the right in the same row. Actions that do not
+ * fit beside the title come last, after the facts and the description. The
+ * description is one short sentence under the row, as wide as the page;
  * longer help goes into `info`, an info popover behind a small button next to
  * it (or next to the title without a description).
  *
@@ -47,7 +48,7 @@ export function PageHeader({
   const infoButton =
     info !== undefined ? <InfoPopover label={infoLabel}>{info}</InfoPopover> : undefined;
   const heading = (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex min-h-12 min-w-0 flex-wrap content-center items-center gap-x-3 gap-y-1">
       <title>{`${title} · ${BRAND_NAME}`}</title>
       <h1 tabIndex={-1} className={titleClass}>
         {title}
@@ -66,18 +67,16 @@ export function PageHeader({
       {infoButton}
     </div>
   );
-  const titleRow = (
-    <div className="flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      {heading}
-      {action !== undefined && (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>
-      )}
-    </div>
+  const actions = action !== undefined && (
+    <div className="flex min-h-12 max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>
   );
   if (tabs !== undefined) {
     return (
       <div data-slot="page-header" data-tabbed="" className="mb-5 flex min-w-0 flex-col">
-        {titleRow}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4">
+          {heading}
+          {actions}
+        </div>
         <div className="mt-2 min-w-0">{tabs}</div>
         {description !== undefined && (
           <div data-slot="page-header-intro" className="mt-4">
@@ -88,9 +87,20 @@ export function PageHeader({
     );
   }
   return (
-    <div data-slot="page-header" className="mb-5 flex min-w-0 flex-col gap-1">
-      {titleRow}
-      {intro}
+    <div data-slot="page-header" className="@container/page-header mb-5 min-w-0">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
+        <div className="flex min-w-0 grow flex-col gap-1">
+          {heading}
+          {/* No width of its own, so only the title decides whether the actions
+              fit beside it; the text then runs below them over the whole page. */}
+          {intro !== false && (
+            <div className="w-0">
+              <div className="w-[100cqi]">{intro}</div>
+            </div>
+          )}
+        </div>
+        {actions}
+      </div>
     </div>
   );
 }

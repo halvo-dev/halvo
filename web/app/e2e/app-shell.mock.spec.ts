@@ -671,3 +671,58 @@ test.describe("phone: navigation drawer", () => {
     });
   }
 });
+
+for (const colorScheme of ["dark", "light"] as const) {
+  test(`axe: the shell in forced colours (${colorScheme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ forcedColors: "active", colorScheme });
+    await page.goto("/servers?mock=servers");
+    await expect(page.locator("[data-server-row]").first()).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+}
+
+test("forced colours mark the current page and the current tab", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/admin/backups?mock=servers");
+  const background = (locator: Locator, pseudo?: string) =>
+    locator.evaluate((element, part) => getComputedStyle(element, part).backgroundColor, pseudo);
+  const entry = page.locator('nav a[data-status="active"]').first();
+  const other = page.locator("nav a:not([data-status])").first();
+  await expect(entry).toBeVisible();
+  expect(await background(entry)).not.toBe(await background(other));
+  const tab = page.locator("[data-section-tabs] [aria-current=page]");
+  expect(await background(tab, "::after")).toBe(await background(entry));
+});
+
+test.describe("German on a narrow phone", () => {
+  test.use({ locale: "de-DE", viewport: { width: 320, height: 800 } });
+
+  test("the bar's title stays on one line and short words are not split", async ({ page }) => {
+    await page.goto("/admin/transfers?mock=servers");
+    const title = page.locator("[data-shell=context]");
+    await expect(title).toHaveAttribute("title", "Übertragungen");
+    const box = await title.evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      line: Number.parseFloat(getComputedStyle(element).lineHeight),
+    }));
+    expect(box.height).toBeLessThan(box.line * 1.5);
+    // The height of a word in a box too narrow for it: one line if it may not split.
+    const lines = await page.evaluate(() =>
+      ["Panel", "Serverliste", "Wiederherstellung"].map((word) => {
+        const probe = document.createElement("p");
+        probe.style.cssText = "width:3.6em;overflow-wrap:normal;line-height:20px";
+        probe.textContent = word;
+        document.querySelector("main")?.append(probe);
+        const count = Math.round(probe.getBoundingClientRect().height / 20);
+        probe.style.width = "2em";
+        const narrow = Math.round(probe.getBoundingClientRect().height / 20);
+        probe.remove();
+        return [count, narrow];
+      }),
+    );
+    expect(lines[0]).toEqual([1, 1]);
+    expect(lines[2]?.[0]).toBeGreaterThan(1);
+  });
+});
