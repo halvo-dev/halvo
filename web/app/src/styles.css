@@ -838,7 +838,7 @@
      empty one to the browser, which paints it grey in the dark themes. In
      forced colours the browser's own controls stay. */
   @media (forced-colors: none) {
-    input:is([type="checkbox"], [type="radio"]):not([role="switch"]) {
+    input:where([type="checkbox"], [type="radio"]):where(:not([role="switch"])) {
       appearance: none;
       display: inline-grid;
       place-content: center;
