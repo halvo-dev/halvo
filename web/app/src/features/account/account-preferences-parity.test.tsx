@@ -84,7 +84,11 @@ function serve(account: Account, refuse?: (body: AccountUpdate) => Response | un
       return new Response(null, { status: 204 });
     }),
   );
-  return { bodies, fontCalls };
+  /** What another tab saved. */
+  const change = (preferences: Partial<Preferences>) => {
+    stored = { ...stored, preferences: { ...stored.preferences, ...preferences } };
+  };
+  return { bodies, fontCalls, change, stored: () => stored };
 }
 
 function open(locale?: "de") {
@@ -270,6 +274,12 @@ describe("what is offered", () => {
     await waitFor(() =>
       expect(calls.bodies).toEqual([{ preferences: { redirect_to_admin: false } }]),
     );
+    // The switch stays until the page is left, so the focus has a place after the save.
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(toggle).toHaveFocus());
+    expect(toggle).not.toBeChecked();
   });
 
   it("offers nothing that the panel does not return", async () => {
@@ -385,15 +395,18 @@ describe("own console font", () => {
   });
 
   it("keeps the uploaded font when an older read of the account answers late", async () => {
-    serve(currentAccount());
+    const { stored } = serve(currentAccount());
     const { queryClient } = open();
     const section = await region("Server console");
     await within(section).findByRole("button", { name: "Upload a font" });
-    // The window got the focus back: a read starts before the upload and ends after it.
+    // Another tab saved something: a read starts before the upload and ends after it.
     const late = deferred();
     const reading = deferred();
+    let answeredLate = false;
     server.use(
       onGet("/api/client/account", async () => {
+        if (answeredLate) return json(stored());
+        answeredLate = true;
         reading.resolve();
         await late.promise;
         return json(currentAccount());
@@ -446,20 +459,129 @@ describe("own console font", () => {
     expect(section.querySelector("[data-console-font=uploaded]")).not.toBeNull();
   });
 
-  it("says that the font is gone when the panel refuses its use", async () => {
-    serve(currentAccount({ has_custom_console_font: true }), () =>
+  it("reads another tab's change again when the upload cancelled that read", async () => {
+    const { change, stored } = serve(currentAccount());
+    const { queryClient } = open();
+    const section = await region("Server console");
+    await within(section).findByRole("button", { name: "Upload a font" });
+    const late = deferred();
+    const reading = deferred();
+    let answeredLate = false;
+    server.use(
+      onGet("/api/client/account", async () => {
+        if (answeredLate) return json(stored());
+        answeredLate = true;
+        reading.resolve();
+        await late.promise;
+        return json(currentAccount());
+      }),
+    );
+    change({ console_font_size: 20 });
+    const read = queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
+    await reading.promise;
+    pickFont(TTF);
+    await within(section).findByText("Your font was uploaded.");
+    late.resolve();
+    await read;
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Account>(accountQueryKey)?.preferences.console_font_size,
+      ).toBe(20),
+    );
+  });
+
+  it("keeps a font uploaded while a save runs whose answer is older", async () => {
+    serve(currentAccount());
+    const { user, queryClient } = open();
+    const section = await region("Server console");
+    const size = await within(section).findByLabelText("Font size in pixels");
+    await user.clear(size);
+    await user.type(size, "16");
+    const late = deferred();
+    server.use(
+      onPatch("/api/client/account", async () => {
+        await late.promise;
+        return json(currentAccount({ console_font_size: 16 }));
+      }),
+    );
+    await save(user);
+    pickFont(TTF);
+    await within(section).findByText("Your font was uploaded.");
+    late.resolve();
+    await screen.findByText("Your preferences were saved.");
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Account>(accountQueryKey)?.preferences.has_custom_console_font,
+      ).toBe(true),
+    );
+    expect(await within(section).findByText("A font is uploaded.")).toBeInTheDocument();
+  });
+
+  it("starts with the use off when a font follows a removed one", async () => {
+    const { bodies } = serve(
+      currentAccount({ has_custom_console_font: true, use_custom_console_font: true }),
+    );
+    const { user } = open();
+    const section = await region("Server console");
+    await user.click(await within(section).findByRole("button", { name: "Remove the font" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove your font?" });
+    await user.click(within(dialog).getByRole("button", { name: "Remove the font" }));
+    await within(section).findByText("Your font was removed.");
+    pickFont(TTF);
+    await within(section).findByText("Your font was uploaded.");
+    const use = await within(section).findByRole("switch");
+    expect(use).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    // Turning it on is a change that is saved.
+    await user.click(use);
+    await save(user);
+    await waitFor(() =>
+      expect(bodies).toEqual([{ preferences: { use_custom_console_font: true } }]),
+    );
+  });
+
+  it("starts with the use off when another tab removed the font before", async () => {
+    const { change } = serve(
+      currentAccount({ has_custom_console_font: true, use_custom_console_font: true }),
+    );
+    const { queryClient } = open();
+    const section = await region("Server console");
+    expect(await within(section).findByRole("switch")).toBeChecked();
+    change({ has_custom_console_font: false, use_custom_console_font: false });
+    await queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
+    await within(section).findByText("No font is uploaded.");
+    pickFont(TTF);
+    await within(section).findByText("Your font was uploaded.");
+    expect(await within(section).findByRole("switch")).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+  });
+
+  it("says that the font is gone when the panel refuses its use, until a new upload", async () => {
+    const { change } = serve(currentAccount({ has_custom_console_font: true }), () =>
       problem("validation_failed", {
         errors: [{ pointer: "/preferences/use_custom_console_font", code: "validation_failed" }],
       }),
     );
     const { user } = open();
-    const use = await within(await region("Server console")).findByRole("switch");
-    await user.click(use);
+    const section = await region("Server console");
+    await user.click(await within(section).findByRole("switch"));
+    // Another tab removed it.
+    change({ has_custom_console_font: false });
     await save(user);
-    await waitFor(() => expect(use).toHaveFocus());
-    expect(use).toHaveAccessibleDescription(
+    expect(await within(section).findByText("No font is uploaded.")).toBeInTheDocument();
+    expect(within(section).queryByRole("switch")).not.toBeInTheDocument();
+    const upload = within(section).getByRole("button", { name: "Upload a font" });
+    await waitFor(() => expect(upload).toHaveFocus());
+    expect(upload).toHaveAccessibleDescription(
       expect.stringContaining("Your uploaded font is no longer there."),
     );
+    expect(screen.getByText("The panel did not accept the marked fields.")).toBeInTheDocument();
+    pickFont(TTF);
+    expect(await within(section).findByText("Your font was uploaded.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/no longer there/)).not.toBeInTheDocument());
+    expect(
+      screen.queryByText("The panel did not accept the marked fields."),
+    ).not.toBeInTheDocument();
   });
 
   it("knows the first bytes of TTF and WOFF2 and sends the bytes unchanged", async () => {

@@ -190,6 +190,8 @@ function pointerOf(key: keyof Draft): string {
   return `/preferences/${key}`;
 }
 
+const FONT_POINTER = pointerOf("use_custom_console_font");
+
 /** The order on the page: the first wrong field takes the focus. */
 const FIELD_ORDER: readonly (keyof Draft)[] = [
   "navigation",
@@ -215,22 +217,38 @@ function PreferencesForm({ account }: { account: Account }) {
   const queryClient = useQueryClient();
   const user = useCurrentUser();
   const [saved, setSaved] = useState<Draft>(() => draftOf(account));
-  const [edited, setDraft] = useState<Draft>(saved);
-  // Another tab removed the font: its switch is gone, so an unsaved change of it is too.
-  const draft: Draft =
-    account.preferences.has_custom_console_font === true
-      ? edited
-      : { ...edited, use_custom_console_font: saved.use_custom_console_font };
+  const [draft, setDraft] = useState<Draft>(saved);
   const [errors, setErrors] = useState<Map<string, FieldError>>(new Map());
   const [status, setStatus] = useState<SaveBarStatus>({ kind: "idle" });
+  const hasFont = account.preferences.has_custom_console_font === true;
+  const [hadFont, setHadFont] = useState(hasFont);
+  // Without a font the panel turns its use off, whoever removed it (this page,
+  // another tab, or the panel's answer to a save): a later upload starts there.
+  if (!hasFont && (saved.use_custom_console_font || draft.use_custom_console_font)) {
+    setSaved({ ...saved, use_custom_console_font: false });
+    setDraft({ ...draft, use_custom_console_font: false });
+  }
+  if (hasFont !== hadFont) {
+    setHadFont(hasFont);
+    // A font is there again: what the panel refused for the missing one is answered.
+    if (hasFont && errors.has(FONT_POINTER)) {
+      const others = new Map(errors);
+      others.delete(FONT_POINTER);
+      setErrors(others);
+      if (others.size === 0) setStatus({ kind: "idle" });
+    }
+  }
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const focusAfter = useRef<keyof Draft | undefined>(undefined);
+  /** Counts the changes of the font, so that a save knows one happened meanwhile. */
+  const fontChanges = useRef(0);
   const device = browserTimeZone();
   const changed = changedFields(draft, saved);
   useUnsavedChangesGuard(changed.length > 0);
 
   const controlId = (key: keyof Draft) => `${id}-${key}`;
+  const fontUploadId = `${controlId("use_custom_console_font")}-upload`;
   const focusField = (key: keyof Draft) => {
     if (key === "language" || key === "navigation" || key === "dashboard_layout") {
       document.querySelector<HTMLInputElement>(`[name="${controlId(key)}"]:checked`)?.focus();
@@ -307,7 +325,10 @@ function PreferencesForm({ account }: { account: Account }) {
   function fail(found: Map<string, FieldError>) {
     setErrors(found);
     const first = FIELD_ORDER.find((key) => found.has(pointerOf(key)));
-    if (first !== undefined) focusField(first);
+    if (first === undefined) return;
+    // The switch goes with the font; the way out is a new upload.
+    if (found.get(pointerOf(first)) === "font") document.getElementById(fontUploadId)?.focus();
+    else focusField(first);
   }
 
   function discard() {
@@ -316,6 +337,31 @@ function PreferencesForm({ account }: { account: Account }) {
     setDraft(saved);
     setErrors(new Map());
     setStatus({ kind: "saved", text: t`Changes discarded.` });
+  }
+
+  function readAccountAgain() {
+    void queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
+  }
+
+  /** Notes in the account of this tab whether the panel has a font. */
+  async function storeFont(uploaded: boolean) {
+    // A change in another tab may have started a read of the account: an
+    // answer from before the font changed must not undo it here.
+    await queryClient.cancelQueries({ queryKey: accountQueryKey, exact: true });
+    queryClient.setQueryData<Account>(accountQueryKey, (current) =>
+      current === undefined
+        ? current
+        : {
+            ...current,
+            preferences: {
+              ...current.preferences,
+              has_custom_console_font: uploaded,
+              ...(uploaded ? {} : { use_custom_console_font: false }),
+            },
+          },
+    );
+    // The cancelled read may have carried that other change: ask again.
+    readAccountAgain();
   }
 
   async function save() {
@@ -379,11 +425,14 @@ function PreferencesForm({ account }: { account: Account }) {
 
     pendingRef.current = true;
     setPending(true);
+    const fontBefore = fontChanges.current;
     await attempt(
       async () => {
         const updated = await unwrap(api.PATCH("/api/client/account", { body }));
         // The shell and an open console of this tab read this query; other tabs hear about it.
         queryClient.setQueryData(accountQueryKey, updated);
+        // The answer may be older than a font change that ended before it.
+        if (fontChanges.current !== fontBefore) readAccountAgain();
         announceAccountChange();
         // Only a language change switches the UI (at once) and is kept in this
         // browser; a save without it leaves the user-menu choice alone (F1).
@@ -408,7 +457,7 @@ function PreferencesForm({ account }: { account: Account }) {
         });
       },
       {
-        onError: (error) => {
+        onError: async (error) => {
           const { errors: mapped, unmapped } = pointerErrors(
             error,
             (pointer): FieldError | undefined => {
@@ -432,6 +481,8 @@ function PreferencesForm({ account }: { account: Account }) {
                     t`The preferences could not be saved. Check your connection and try again.`,
                   ),
           });
+          // Another tab removed the font: this page says so, and keeps the error.
+          if (mapped.has(FONT_POINTER)) await storeFont(false);
         },
         onSettled: () => {
           pendingRef.current = false;
@@ -448,25 +499,9 @@ function PreferencesForm({ account }: { account: Account }) {
 
   /** The font acts at once, outside the save bar; a removal also turns its use off. */
   async function fontChanged(uploaded: boolean) {
-    // The closing file dialog focuses the window, which may read the account
-    // again: an answer from before the change must not undo it here.
-    await queryClient.cancelQueries({ queryKey: accountQueryKey, exact: true });
-    queryClient.setQueryData<Account>(accountQueryKey, (current) =>
-      current === undefined
-        ? current
-        : {
-            ...current,
-            preferences: {
-              ...current.preferences,
-              has_custom_console_font: uploaded,
-              ...(uploaded ? {} : { use_custom_console_font: false }),
-            },
-          },
-    );
+    fontChanges.current += 1;
+    await storeFont(uploaded);
     announceAccountChange();
-    if (uploaded) return;
-    setSaved((current) => ({ ...current, use_custom_console_font: false }));
-    change("use_custom_console_font", false);
   }
 
   const stored = account.preferences;
@@ -477,8 +512,12 @@ function PreferencesForm({ account }: { account: Account }) {
     user?.adminGrants?.root === true ||
     (user?.adminGrants?.grants.length ?? 0) > 0;
   // Without admin rights the choice has no effect; one that is on stays visible, so it can go off.
+  // The row then stays until the page is left: it holds the focus after the save.
+  const [adminStartShown, setAdminStartShown] = useState(false);
   const offersAdminStart =
-    stored.redirect_to_admin !== undefined && (isAdmin || saved.redirect_to_admin);
+    stored.redirect_to_admin !== undefined &&
+    (isAdmin || saved.redirect_to_admin || adminStartShown);
+  if (offersAdminStart && !adminStartShown) setAdminStartShown(true);
 
   const navigationOptions: { value: Navigation; label: string }[] = [
     { value: "sidebar", label: t`Sidebar on the left` },
@@ -859,6 +898,8 @@ function PreferencesForm({ account }: { account: Account }) {
                 {stored.has_custom_console_font !== undefined && (
                   <ConsoleFontRow
                     uploaded={stored.has_custom_console_font}
+                    uploadId={fontUploadId}
+                    problem={hasFont ? undefined : errorText("use_custom_console_font")}
                     onChanged={fontChanged}
                     {...(NOT_APPLIED_YET.has("use_custom_console_font") && {
                       note: (
@@ -869,7 +910,7 @@ function PreferencesForm({ account }: { account: Account }) {
                     })}
                   />
                 )}
-                {stored.has_custom_console_font === true &&
+                {hasFont &&
                   toggleRow(
                     "use_custom_console_font",
                     t`Use your own font`,

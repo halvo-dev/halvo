@@ -23,11 +23,17 @@ import { formatBytes } from "@/lib/format";
 
 export function ConsoleFontRow({
   uploaded,
+  uploadId,
+  problem,
   note,
   onChanged,
 }: {
   /** The account has a font of its own (`has_custom_console_font`). */
   uploaded: boolean;
+  /** The id of the upload button, so that the page can move the focus there. */
+  uploadId: string;
+  /** Why a saved choice needs an upload, e.g. that the font is gone. */
+  problem?: string | undefined;
   /** Shown with the description, e.g. that the console does not use the font yet. */
   note?: ReactNode;
   /** The panel stored (true) or removed (false) the font. */
@@ -92,6 +98,7 @@ export function ConsoleFontRow({
   const describedBy = [
     `${id}-hint`,
     note !== undefined && `${id}-note`,
+    problem !== undefined && `${id}-problem`,
     error !== undefined && `${id}-error`,
   ]
     .filter(Boolean)
@@ -126,6 +133,7 @@ export function ConsoleFontRow({
         />
         <Button
           ref={uploadRef}
+          id={uploadId}
           type="button"
           variant="outline"
           aria-busy={busy}
@@ -152,6 +160,11 @@ export function ConsoleFontRow({
           </Button>
         )}
       </div>
+      {problem !== undefined && (
+        <p id={`${id}-problem`} className="text-sm break-words text-destructive">
+          {problem}
+        </p>
+      )}
       {error !== undefined && (
         <p id={`${id}-error`} role="alert" className="text-sm break-words text-destructive">
           {error}
