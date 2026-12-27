@@ -42,10 +42,22 @@ func (w *Worker) Timeout(job *river.Job[JobArgs]) time.Duration {
 	}
 }
 
+// busyRetry is the wait before a job tries again to get a repository that
+// something else holds.
+const busyRetry = 15 * time.Second
+
 // Work implements river.Worker; a repository conflict is retried, never treated
-// as a completed operation. Errors never include external command output.
+// as a completed operation. A job that did not get its repository has not
+// failed: it runs again after busyRetry, because the pauses of River between
+// failed attempts grow to minutes and hours. Errors never include external
+// command output.
 func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
-	return w.Service.Work(ctx, job.Args)
+	err := w.Service.Work(ctx, job.Args)
+	var held *heldError
+	if errors.As(err, &held) {
+		return river.JobSnooze(busyRetry)
+	}
+	return err
 }
 
 // Work performs an infrastructure job after transactional outbox commit.
@@ -207,7 +219,16 @@ func (s *Service) Work(ctx context.Context, args JobArgs) error {
 		}
 	}
 	if args.Operation == "prune" || args.Operation == "check" || args.Operation == "sample" {
-		if err := s.ScanSnapshots(ctx, r.ID); err != nil {
+		err := s.ScanSnapshots(ctx, r.ID)
+		var held *heldError
+		if errors.As(err, &held) {
+			// The next operation has the repository already. The scan follows
+			// on its own, so that the finished operation does not run again.
+			err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+				return s.enqueue(ctx, tx, JobArgs{Operation: "scan", RepositoryID: r.ID})
+			})
+		}
+		if err != nil {
 			return err
 		}
 		return s.measureRepository(ctx, target, r)
@@ -230,7 +251,7 @@ func (s *Service) beginExclusive(ctx context.Context, r Repository, operation st
 }
 
 func (s *Service) endExclusive(ctx context.Context, repo, lease, op string, ok bool) error {
-	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		var id string
 		if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&id); err != nil {
 			return err
@@ -238,11 +259,17 @@ func (s *Service) endExclusive(ctx context.Context, repo, lease, op string, ok b
 		if _, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, lease, s.Clock.Now()); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE backups.repositories SET exclusive_op=NULL WHERE id=$1 AND exclusive_op=$2`, repo, lease); err != nil {
-			return err
-		}
-		return s.recordMaintenanceTx(ctx, tx, repo, op, ok)
+		return s.recordMaintenanceTx(ctx, tx, repo, op, ok, lease)
 	})
+	if err == nil {
+		return nil
+	}
+	// The process has ended, so its lease must not hold the repository for the
+	// hours it could have run. The next admission clears exclusive_op.
+	last, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	_, leaseErr := s.Pool.Exec(last, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, lease, s.Clock.Now())
+	return errors.Join(err, leaseErr)
 }
 
 // SyncGateway serializes a target's complete rewrite without a database

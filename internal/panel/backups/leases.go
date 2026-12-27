@@ -33,6 +33,16 @@ type Lease struct {
 	YieldToAdmitted bool
 }
 
+// heldError is the busy answer of a repository that a lease, an exclusive
+// operation, an admitted operation or a restore holds. It ends by itself, unlike
+// the other reasons for backup_repository_busy, so a job tries again soon
+// (Worker.Work).
+type heldError struct{ error }
+
+func (e *heldError) Unwrap() error { return e.error }
+
+func held() error { return &heldError{busy()} }
+
 // lockIdle follows the repository lock order. Expiry alone is not proof until
 // the confirmed deadline (or delivery expiry plus maximum duration) + allowance.
 func (s *Service) lockIdle(ctx context.Context, tx pgx.Tx, repo string) error {
@@ -46,7 +56,7 @@ func (s *Service) lockIdle(ctx context.Context, tx pgx.Tx, repo string) error {
 		return err
 	}
 	if active {
-		return busy()
+		return held()
 	}
 	return nil
 }
@@ -72,7 +82,7 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 				return "", err
 			}
 			if admitted {
-				return "", busy()
+				return "", held()
 			}
 		}
 		if len(l.SnapshotIDs) != 0 {
@@ -83,7 +93,7 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 				return "", err
 			}
 			if referenced {
-				return "", busy()
+				return "", held()
 			}
 		}
 	} else {
@@ -171,7 +181,7 @@ func (s *Service) checkSharedAdmissionTx(ctx context.Context, tx pgx.Tx, repo st
 		}
 	}
 	if op != nil || active {
-		return busy()
+		return held()
 	}
 	return nil
 }

@@ -345,6 +345,15 @@
 // UPDATE and then the repositories. A decommission locks them together with the
 // servers of its node, since they may be on another node by now.
 //
+// A repository job (a check, a prune, a forget, a measurement, a rotation of a
+// credential) locks the repository, after the node if it sends a command, and
+// holds no server. It must not reach the server through a foreign key either,
+// because a step of a transfer holds the server and then takes its
+// repositories. It therefore writes a repository row, and every other row that
+// names a server, only once per transaction: with the second update of a row
+// PostgreSQL checks its foreign keys again (recordMaintenanceTx ends an
+// exclusive operation with the UPDATE that stores its result).
+//
 // A finished safety backup settles its waiting restore: the restore row, then
 // its server. Every transaction that finishes a backup does so itself, while it
 // holds the node and the server (settleSafetyBackupTx). AfterBackupTx holds
@@ -355,7 +364,8 @@
 // TestRecoverySettingsVersusSafetyBackupResultLockOrder,
 // TestRecoverySettingsVersusRepositoryWritesLockOrder,
 // TestHelloVersusRecoverySettingsLockOrder,
-// TestRepositoryDeletionVersusEggUpdateLockOrder.
+// TestRepositoryDeletionVersusEggUpdateLockOrder,
+// TestRepositoryJobVersusTransferStepLockOrder.
 //
 // # Known limit: command sweep size
 //
