@@ -1,0 +1,23 @@
+{
+  "case": "copy",
+  "dialect": "pelican-1.0.0",
+  "id": "C32",
+  "request": {
+    "body": {
+      "location": "/notes.txt"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/copy"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

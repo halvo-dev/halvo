@@ -1,0 +1,103 @@
+{
+  "case": "list",
+  "dialect": "pelican-1.0.0",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "2fa": false,
+            "2fa_enabled": false,
+            "created_at": "2026-12-27T17:35:28+00:00",
+            "email": "admin@example.com",
+            "external_id": null,
+            "id": 1,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": true,
+            "updated_at": "2026-12-27T17:35:28+00:00",
+            "username": "admin",
+            "uuid": "acb54d9f-8cde-4bf9-a81d-a9bdacfb106d"
+          },
+          "object": "user"
+        },
+        {
+          "attributes": {
+            "2fa": false,
+            "2fa_enabled": false,
+            "created_at": "2026-12-27T17:35:30+00:00",
+            "email": "owner@example.com",
+            "external_id": "crm-1001",
+            "id": 2,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:30+00:00",
+            "username": "owner",
+            "uuid": "3f537f9f-6d60-4988-a28e-fdebc909fddb"
+          },
+          "object": "user"
+        },
+        {
+          "attributes": {
+            "2fa": false,
+            "2fa_enabled": false,
+            "created_at": "2026-12-27T17:35:31+00:00",
+            "email": "member@example.com",
+            "external_id": null,
+            "id": 3,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:31+00:00",
+            "username": "member",
+            "uuid": "0b1ed90f-af9a-4224-9bc3-794c3d868390"
+          },
+          "object": "user"
+        },
+        {
+          "attributes": {
+            "2fa": true,
+            "2fa_enabled": true,
+            "created_at": "2026-12-27T17:35:32+00:00",
+            "email": "totp@example.com",
+            "external_id": null,
+            "id": 4,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:32+00:00",
+            "username": "totp",
+            "uuid": "22df44f8-6cf0-48ef-a31e-8ee1463ea22f"
+          },
+          "object": "user"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 4,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 4,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "case": "create",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A17",
+  "request": {
+    "body": {
+      "alias": "play.example.com",
+      "ip": "192.0.2.10",
+      "ports": [
+        "25565-25574",
+        "25580"
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/nodes/1/allocations"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

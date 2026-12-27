@@ -1,0 +1,39 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C24",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/databases"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "connections_from": "%",
+            "host": {
+              "address": "db.example.com",
+              "port": 3306
+            },
+            "id": "1ENxPNJn",
+            "max_connections": 0,
+            "name": "s1_world",
+            "username": "u1_JPe5yTURND"
+          },
+          "object": "server_database"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

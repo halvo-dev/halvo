@@ -1,0 +1,461 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C21",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/activity"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:power.start",
+            "has_additional_metadata": false,
+            "id": "ac3478d69a3c81fa62e60f5c3696165a4e5e6ac4",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {},
+            "timestamp": "2026-12-27T17:37:18+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:console.command",
+            "has_additional_metadata": false,
+            "id": "c1dfd96eea8cc2b62785275bca38ac261256e278",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "command": "hello"
+            },
+            "timestamp": "2026-12-27T17:37:19+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:power.restart",
+            "has_additional_metadata": false,
+            "id": "902ba3cda1883801594b6e1b452790cc53948fda",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {},
+            "timestamp": "2026-12-27T17:37:20+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.read",
+            "has_additional_metadata": false,
+            "id": "fe5dbbcea5ce7e2988b8c69bcfdfde8904aabc1f",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "file": "/serve.sh"
+            },
+            "timestamp": "2026-12-27T17:37:21+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.download",
+            "has_additional_metadata": false,
+            "id": "0ade7c2cf97f75d009975f4d720d1fa6c19f4897",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "file": "/serve.sh"
+            },
+            "timestamp": "2026-12-27T17:37:22+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.write",
+            "has_additional_metadata": false,
+            "id": "b1d5781111d84f7b3fe45a0852e59758cd7a87e5",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "file": "/notes.txt"
+            },
+            "timestamp": "2026-12-27T17:37:23+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.write",
+            "has_additional_metadata": false,
+            "id": "17ba0791499db908433b80f37c5fbc89b870084b",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "file": "/notes.txt"
+            },
+            "timestamp": "2026-12-27T17:37:24+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.copy",
+            "has_additional_metadata": false,
+            "id": "7b52009b64fd0a2a49e6d8a939753077792b0554",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "file": "/notes.txt"
+            },
+            "timestamp": "2026-12-27T17:37:25+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.rename",
+            "has_additional_metadata": true,
+            "id": "bd307a3ec329e10a2cff8fb87480823da114f8f4",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "count": 1,
+              "directory": "/",
+              "files": [
+                {
+                  "from": "notes copy.txt",
+                  "to": "renamed.txt"
+                }
+              ]
+            },
+            "timestamp": "2026-12-27T17:37:26+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.create-directory",
+            "has_additional_metadata": false,
+            "id": "fa35e192121eabf3dabf9f5ea6abdbcbc107ac3b",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "directory": "/",
+              "name": "maps"
+            },
+            "timestamp": "2026-12-27T17:37:27+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.compress",
+            "has_additional_metadata": true,
+            "id": "f1abd670358e036c31296e66b3b66c382ac00812",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "count": 2,
+              "directory": "/",
+              "files": [
+                "notes.txt",
+                "renamed.txt"
+              ]
+            },
+            "timestamp": "2026-12-27T17:37:28+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.decompress",
+            "has_additional_metadata": false,
+            "id": "1574bddb75c78a6fd2251d61e2993b5146201319",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "directory": "/",
+              "files": "archive-2026-12-27T173656Z.tar.gz"
+            },
+            "timestamp": "2026-12-27T17:37:29+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.pull",
+            "has_additional_metadata": false,
+            "id": "0716d9708d321ffb6a00818614779e779925365c",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "directory": "/",
+              "url": "https://raw.githubusercontent.com/pterodactyl/panel/v1.15.3/LICENSE.md"
+            },
+            "timestamp": "2026-12-27T17:37:30+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:file.delete",
+            "has_additional_metadata": true,
+            "id": "9e6a55b6b4563e652a23be9d623ca5055c356940",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "count": 3,
+              "directory": "/",
+              "files": [
+                "renamed.txt",
+                "pulled.txt",
+                "archive-2026-12-27T173656Z.tar.gz"
+              ]
+            },
+            "timestamp": "2026-12-27T17:37:31+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:database.create",
+            "has_additional_metadata": false,
+            "id": "b3f0c7f6bb763af1be91d9e74eabfeb199dc1f1f",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "s1_world"
+            },
+            "timestamp": "2026-12-27T17:37:32+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:database.rotate-password",
+            "has_additional_metadata": false,
+            "id": "91032ad7bbcb6cf72875e8e8207dcfba80173f7c",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "s1_world"
+            },
+            "timestamp": "2026-12-27T17:37:33+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:schedule.create",
+            "has_additional_metadata": false,
+            "id": "472b07b9fcf2c2451e8781e944bf5f77cd8457c8",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "Nightly"
+            },
+            "timestamp": "2026-12-27T17:37:34+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:task.create",
+            "has_additional_metadata": true,
+            "id": "12c6fc06c99a462375eeb3f43dfd832b08ca9e17",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "action": "command",
+              "name": "Nightly",
+              "payload": "hello"
+            },
+            "timestamp": "2026-12-27T17:37:35+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:task.create",
+            "has_additional_metadata": true,
+            "id": "d435a6cdd786300dff204ee7c2ef942d3e9034e2",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "action": "backup",
+              "name": "Nightly",
+              "payload": "*.log"
+            },
+            "timestamp": "2026-12-27T17:37:36+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:task.update",
+            "has_additional_metadata": true,
+            "id": "4d134bc072212ace2df385dae143139da74ec0ef",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "action": "command",
+              "name": "Nightly",
+              "payload": "hello"
+            },
+            "timestamp": "2026-12-27T17:37:37+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:schedule.update",
+            "has_additional_metadata": true,
+            "id": "f6e1126cedebf23e1463aee73f9df08783640400",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "active": true,
+              "name": "Nightly"
+            },
+            "timestamp": "2026-12-27T17:37:38+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:task.delete",
+            "has_additional_metadata": false,
+            "id": "887309d048beef83ad3eabf2a79a64a389ab1c9f",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "Nightly restart"
+            },
+            "timestamp": "2026-12-27T17:37:39+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:schedule.execute",
+            "has_additional_metadata": false,
+            "id": "bc33ea4e26e5e1af1408321416956113a4658763",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "Nightly restart"
+            },
+            "timestamp": "2026-12-27T17:37:40+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:schedule.delete",
+            "has_additional_metadata": false,
+            "id": "0a57cb53ba59c46fc4b692527a38a87c78d84028",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "Nightly restart"
+            },
+            "timestamp": "2026-12-27T17:37:41+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:allocation.create",
+            "has_additional_metadata": false,
+            "id": "7719a1c782a1ba91c031a682a0a2f8658209adbf",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "allocation": "192.0.2.10:25600"
+            },
+            "timestamp": "2026-12-27T17:37:42+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 25,
+          "current_page": 1,
+          "links": {
+            "next": "http://pterodactyl.example.com/api/client/servers/91086551/activity?page=2"
+          },
+          "per_page": 25,
+          "total": 48,
+          "total_pages": 2
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

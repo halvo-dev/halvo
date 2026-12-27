@@ -1,0 +1,35 @@
+{
+  "case": "empty",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C60",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/backups"
+  },
+  "response": {
+    "body": {
+      "data": [],
+      "meta": {
+        "backup_count": 0,
+        "pagination": {
+          "count": 0,
+          "current_page": 1,
+          "links": {},
+          "per_page": 20,
+          "total": 0,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

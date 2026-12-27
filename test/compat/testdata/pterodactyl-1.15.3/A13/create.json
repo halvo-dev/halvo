@@ -1,0 +1,68 @@
+{
+  "case": "create",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A13",
+  "request": {
+    "body": {
+      "behind_proxy": false,
+      "daemon_listen": 8080,
+      "daemon_sftp": 2022,
+      "disk": 20480,
+      "disk_overallocate": 0,
+      "fqdn": "node1.pterodactyl.example.com",
+      "location_id": 1,
+      "memory": 4096,
+      "memory_overallocate": 0,
+      "name": "node1",
+      "public": true,
+      "scheme": "http",
+      "upload_size": 100
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/nodes"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocated_resources": {
+          "disk": 0,
+          "memory": 0
+        },
+        "behind_proxy": false,
+        "created_at": "2026-12-27T17:35:29+00:00",
+        "daemon_base": "/var/lib/pterodactyl/volumes",
+        "daemon_listen": 8080,
+        "daemon_sftp": 2022,
+        "description": null,
+        "disk": 20480,
+        "disk_overallocate": 0,
+        "fqdn": "node1.pterodactyl.example.com",
+        "id": 1,
+        "location_id": 1,
+        "maintenance_mode": false,
+        "memory": 4096,
+        "memory_overallocate": 0,
+        "name": "node1",
+        "public": true,
+        "scheme": "http",
+        "updated_at": "2026-12-27T17:35:29+00:00",
+        "upload_size": 100,
+        "uuid": "fb4bcc8d-ad38-4388-b350-44709d60f588"
+      },
+      "meta": {
+        "resource": "http://pterodactyl.example.com/api/application/nodes/1"
+      },
+      "object": "node"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

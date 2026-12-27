@@ -1,0 +1,29 @@
+{
+  "case": "two-factor-required",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-two-factor-required",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "TwoFactorAuthRequiredException",
+          "detail": "Two-factor authentication is required on this account in order to access this endpoint.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400
+  }
+}

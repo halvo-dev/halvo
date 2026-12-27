@@ -1,0 +1,175 @@
+{
+  "case": "filter-event",
+  "dialect": "pelican-1.0.0",
+  "id": "C21",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/activity",
+    "query": "filter[event]=server:backup"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.start",
+            "has_additional_metadata": true,
+            "id": "827bfc458708f0b442009c9c9836f7e4b65557fb",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "locked": "",
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:38:12+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.complete",
+            "has_additional_metadata": false,
+            "id": "64e095fe763fc62418378753f9402623bea9e227",
+            "ip": null,
+            "is_api": false,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:38:13+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.download",
+            "has_additional_metadata": false,
+            "id": "2e01e17467891f7c933dbaa00e1459d23db3fe4f",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:38:14+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.rename",
+            "has_additional_metadata": false,
+            "id": "e1822db470e60d090affd0956d743cb0e7cdf113",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "new_name": "First renamed",
+              "old_name": "First"
+            },
+            "timestamp": "2026-12-27T17:38:15+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.lock",
+            "has_additional_metadata": false,
+            "id": "b7eb6c689c037217079766fdb77c3bac3e51cb4c",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "name": "First renamed"
+            },
+            "timestamp": "2026-12-27T17:38:16+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.unlock",
+            "has_additional_metadata": false,
+            "id": "a9334987ece78b6fe8bf130ef00b74847c1d3da6",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "name": "First renamed"
+            },
+            "timestamp": "2026-12-27T17:38:17+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.restore",
+            "has_additional_metadata": false,
+            "id": "80e28a51cbc26fa4bd34938c5e593b36146f5e0c",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "name": "First renamed",
+              "truncate": ""
+            },
+            "timestamp": "2026-12-27T17:38:19+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.restore-complete",
+            "has_additional_metadata": false,
+            "id": "8effee409c625e1a2d8f5033631840e6ce1dcb64",
+            "ip": null,
+            "is_api": false,
+            "properties": {
+              "name": "First renamed"
+            },
+            "timestamp": "2026-12-27T17:38:20+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:backup.delete",
+            "has_additional_metadata": true,
+            "id": "54ceb91256e8190e474aa752a6e0650a2df5ba37",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "failed": "",
+              "name": "First renamed"
+            },
+            "timestamp": "2026-12-27T17:38:21+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 9,
+          "current_page": 1,
+          "links": {},
+          "per_page": 25,
+          "total": 9,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

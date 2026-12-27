@@ -1,0 +1,76 @@
+{
+  "case": "startup",
+  "dialect": "pelican-1.0.0",
+  "id": "A29",
+  "request": {
+    "body": {
+      "egg": 1,
+      "environment": {
+        "BUILD_NUMBER": "9",
+        "GREETING": "hi"
+      },
+      "image": "ghcr.io/pterodactyl/yolks:alpine",
+      "skip_scripts": false,
+      "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/servers/2/startup"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 3,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "9",
+            "GREETING": "hi",
+            "P_SERVER_UUID": "731e6753-a355-4bfe-9945-9eedf342243e",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 1,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:41+00:00",
+        "description": "Changed",
+        "egg": 1,
+        "external_id": "srv-1002",
+        "feature_limits": {
+          "allocations": 1,
+          "backups": 1,
+          "databases": 1
+        },
+        "id": 2,
+        "identifier": "731e6753",
+        "limits": {
+          "cpu": 40,
+          "disk": 1200,
+          "io": 500,
+          "memory": 160,
+          "oom_disabled": true,
+          "oom_killer": false,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Beta renamed",
+        "node": 1,
+        "status": null,
+        "suspended": false,
+        "updated_at": "2026-12-27T17:38:38+00:00",
+        "user": 2,
+        "uuid": "731e6753-a355-4bfe-9945-9eedf342243e"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

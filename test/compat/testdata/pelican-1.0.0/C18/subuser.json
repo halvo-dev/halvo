@@ -1,0 +1,93 @@
+{
+  "case": "subuser",
+  "dialect": "pelican-1.0.0",
+  "id": "C18",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "description": "Recorded server Alpha",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "egg_features": [
+          "eula"
+        ],
+        "feature_limits": {
+          "allocations": 3,
+          "backups": 3,
+          "databases": 2
+        },
+        "identifier": "d6c1afa9",
+        "internal_id": 1,
+        "invocation": "sh ./serve.sh 25565 [hidden]",
+        "is_installing": false,
+        "is_node_under_maintenance": false,
+        "is_suspended": false,
+        "is_transferring": false,
+        "limits": {
+          "cpu": 50,
+          "disk": 1024,
+          "io": 500,
+          "memory": 128,
+          "oom_disabled": false,
+          "oom_killer": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Alpha",
+        "node": "node1",
+        "relationships": {
+          "allocations": {
+            "data": [
+              {
+                "attributes": {
+                  "id": 1,
+                  "ip": "192.0.2.20",
+                  "ip_alias": "play.example.com",
+                  "is_default": true,
+                  "notes": null,
+                  "port": 25565
+                },
+                "object": "allocation"
+              }
+            ],
+            "object": "list"
+          },
+          "variables": {
+            "attributes": null,
+            "object": "null_resource"
+          }
+        },
+        "server_owner": false,
+        "sftp_details": {
+          "alias": null,
+          "ip": "node1.pelican.example.com",
+          "port": 2022
+        },
+        "status": null,
+        "uuid": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7"
+      },
+      "meta": {
+        "is_server_owner": false,
+        "user_permissions": [
+          "control.console",
+          "control.start",
+          "file.read",
+          "websocket.connect"
+        ]
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

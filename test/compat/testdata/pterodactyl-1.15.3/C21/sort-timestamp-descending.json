@@ -1,0 +1,69 @@
+{
+  "case": "sort-timestamp-descending",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C21",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/activity",
+    "query": "sort=-timestamp&per_page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:reinstall",
+            "has_additional_metadata": false,
+            "id": "a9334987ece78b6fe8bf130ef00b74847c1d3da6",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {},
+            "timestamp": "2026-12-27T17:38:05+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:settings.description",
+            "has_additional_metadata": false,
+            "id": "b7eb6c689c037217079766fdb77c3bac3e51cb4c",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "new": "A new description",
+              "old": "Recorded server Alpha"
+            },
+            "timestamp": "2026-12-27T17:38:04+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {
+            "next": "http://pterodactyl.example.com/api/client/servers/91086551/activity?sort=-timestamp&per_page=2&page=2"
+          },
+          "per_page": 2,
+          "total": 48,
+          "total_pages": 24
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "case": "limit",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-database-limit",
+  "id": "C25",
+  "request": {
+    "body": {
+      "database": "extra",
+      "remote": "%"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/databases"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "DisplayException",
+          "detail": "Cannot create additional databases on this server: limit has been reached.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 400
+  }
+}

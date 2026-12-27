@@ -1,0 +1,30 @@
+{
+  "case": "limit",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-allocation-limit",
+  "id": "C51",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/network/allocations"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "DisplayException",
+          "detail": "Cannot assign additional allocations to this server: limit has been reached.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 400
+  }
+}

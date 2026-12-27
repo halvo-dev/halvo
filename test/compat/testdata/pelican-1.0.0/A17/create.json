@@ -1,0 +1,28 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "A17",
+  "request": {
+    "body": {
+      "alias": "play.example.com",
+      "ip": "192.0.2.20",
+      "ports": [
+        "25565-25574",
+        "25580"
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/nodes/1/allocations"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

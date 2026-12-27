@@ -1,0 +1,101 @@
+{
+  "case": "deploy",
+  "dialect": "pelican-1.0.0",
+  "id": "A30",
+  "request": {
+    "body": {
+      "deploy": {
+        "dedicated_ip": false,
+        "port_range": [
+          "25570"
+        ],
+        "tags": [
+          "fra"
+        ]
+      },
+      "description": "Recorded server Epsilon",
+      "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+      "egg": 1,
+      "environment": {
+        "BUILD_NUMBER": "7",
+        "GREETING": "hello"
+      },
+      "feature_limits": {
+        "allocations": 3,
+        "backups": 3,
+        "databases": 2
+      },
+      "limits": {
+        "cpu": 50,
+        "disk": 1024,
+        "io": 500,
+        "memory": 128,
+        "swap": 0,
+        "threads": null
+      },
+      "name": "Epsilon",
+      "oom_killer": true,
+      "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+      "user": 3
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/servers"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 6,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "7",
+            "GREETING": "hello",
+            "P_SERVER_UUID": "d40551c9-2028-48d8-80c1-727b6b55d67c",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 0,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:44+00:00",
+        "description": "Recorded server Epsilon",
+        "egg": 1,
+        "external_id": null,
+        "feature_limits": {
+          "allocations": 3,
+          "backups": 3,
+          "databases": 2
+        },
+        "id": 5,
+        "identifier": "d40551c9",
+        "limits": {
+          "cpu": 50,
+          "disk": 1024,
+          "io": 500,
+          "memory": 128,
+          "oom_disabled": false,
+          "oom_killer": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Epsilon",
+        "node": 1,
+        "status": "installing",
+        "suspended": false,
+        "updated_at": "2026-12-27T17:35:44+00:00",
+        "user": 3,
+        "uuid": "d40551c9-2028-48d8-80c1-727b6b55d67c"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

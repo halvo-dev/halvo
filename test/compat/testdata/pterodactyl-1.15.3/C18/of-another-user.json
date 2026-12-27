@@ -1,0 +1,30 @@
+{
+  "case": "of-another-user",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-not-found-object",
+  "id": "C18",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/0ecdf277"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NotFoundHttpException",
+          "detail": "The requested resource does not exist on this server.",
+          "status": "404"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 404
+  }
+}
