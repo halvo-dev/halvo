@@ -20,6 +20,8 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/httpapi"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -1214,6 +1216,16 @@ func modeOf(t *testing.T, raw json.RawMessage) (mode, rootfs, line string) {
 	return d.StartupMode, rootfs, strings.Join(d.Startup[0].Argv, "\x00")
 }
 
+// negotiateV113 adds v1.13 for one test, as the release that builds all of
+// its features will. The tests that use it do not run in parallel.
+func negotiateV113(t *testing.T) {
+	t.Helper()
+	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
+	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
+	nodelink.SupportedContractVersions = infra.SupportedContractVersions
+	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
+}
+
 // AC-02: an egg reaches shell mode only by an admin with admin.eggs.manage
 // who confirms a preview that shows it, or sets it through the egg API. An
 // import and an update from the source change no egg by themselves, and the
@@ -1268,7 +1280,9 @@ func TestEggShellMode(t *testing.T) {
 	if mode, rootfs, _ := modeOf(t, egg.Definition); mode != "" || rootfs != "" || listed()[egg.ID] != "absent" {
 		t.Fatalf("argv egg shows mode %q, rootfs %q, list %v", mode, rootfs, listed())
 	}
+	negotiateV113(t)
 	d := e.p.EnrollNode("shell")
+	d.Contract = "v1.12"
 	d.MustHello(t)
 	res = e.do(http.MethodPost, "/api/application/servers", map[string]any{"name": "s", "node_id": d.NodeID, "egg": "egg_id", "egg_id": egg.ID,
 		"limits": map[string]int{"memory_mib": 1024, "cpu_percent": 100, "disk_mib": 2048}})
@@ -1355,6 +1369,27 @@ func TestEggShellMode(t *testing.T) {
 	if now := get(egg.ID); string(now.Definition) != string(egg.Definition) || generation() != srv.Generation {
 		t.Fatalf("a refused request changed the egg: %s", now.Definition)
 	}
+
+	// The server's node cannot run the egg yet, so neither way in is open; the
+	// answer names the server (D72).
+	for _, r := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPut, "/api/application/eggs/" + egg.ID, map[string]any{"expected_version": 1, "definition": shell}},
+		{http.MethodPost, "/api/application/egg-imports/" + p.ID + "/confirm", map[string]any{"target_egg_id": nil, "expected_version": 1, "definition": nil}},
+	} {
+		res := as(manager, r.method, r.path, r.body)
+		if body := string(res.Body); res.Status != http.StatusServiceUnavailable || res.Code() != "feature_unavailable" ||
+			!strings.Contains(body, `"node_outdated"`) || !strings.Contains(body, srv.ID) {
+			t.Errorf("%s %s on an older node: %d %s", r.method, r.path, res.Status, body)
+		}
+	}
+	if now := get(egg.ID); string(now.Definition) != string(egg.Definition) || now.Version != 1 || generation() != srv.Generation {
+		t.Fatalf("a refused update changed the egg: %s", now.Definition)
+	}
+	d.Contract = "v1.13"
+	d.MustHello(t)
 
 	// The admin action: confirming the preview. It is an egg update (D17).
 	res = as(manager, http.MethodPost, "/api/application/egg-imports/"+p.ID+"/confirm", map[string]any{"target_egg_id": nil, "expected_version": 1, "definition": nil})

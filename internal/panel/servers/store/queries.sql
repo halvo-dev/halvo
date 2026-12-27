@@ -187,7 +187,7 @@ SELECT env_name, value FROM servers.server_variables WHERE server_id = $1;
 -- name: ServersOfEggForUpdate :many
 -- An egg update locks every server of the egg (after the egg row) and
 -- applies D17 in the same transaction.
-SELECT id, image_label, startup_label FROM servers.servers WHERE egg_id = $1 ORDER BY id FOR UPDATE;
+SELECT id, node_id, image_label, startup_label FROM servers.servers WHERE egg_id = $1 ORDER BY id FOR UPDATE;
 
 -- name: VariablesOfEgg :many
 SELECT server_id, env_name, value FROM servers.server_variables WHERE egg_id = $1 ORDER BY server_id, env_name;

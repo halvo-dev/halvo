@@ -242,8 +242,9 @@ func (s *Service) CountServers(ctx context.Context, dbtx db.DBTX, eggIDs []strin
 
 // ApplyEggUpdate implements eggs.ServerHooks (D17): every server of the egg
 // is locked; a stored value that no longer validates refuses the update
-// with egg_update_incompatible; removed labels fall back to the first
-// entry; new variables get their default; every generation increments.
+// with egg_update_incompatible, a server on a node that cannot run the new
+// definition with feature_unavailable (D72); removed labels fall back to the
+// first entry; new variables get their default; every generation increments.
 func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error {
 	q := store.New(tx)
 	rows, err := q.ServersOfEggForUpdate(ctx, &eggID)
@@ -252,6 +253,9 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 	}
 	if len(rows) == 0 {
 		return nil
+	}
+	if err := s.requireEggOnServers(ctx, tx, rows, def); err != nil {
+		return err
 	}
 	// Review M2 (D41): an egg update bumps the generation of every server of
 	// the egg, which would turn an open resource update's success into an

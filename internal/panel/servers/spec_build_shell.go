@@ -9,6 +9,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/servers/store"
 )
 
 // Shell mode and writable installers in the spec (SPEC-0002 D63, D68, D72).
@@ -33,6 +34,35 @@ func addEggMode(spec *daemonv1.ServerSpec, def format.Definition) {
 // belong to v1.13, the minor SupportsDeleteFiles stands for.
 func eggSupported(node infra.Node, def format.Definition) bool {
 	return !def.Shell() && !def.WritableInstaller() || node.SupportsDeleteFiles()
+}
+
+// requireEggOnServers refuses a definition that the node of one of these
+// servers cannot run, and names the server. The new generation of such a
+// server would never reach its node, and backups, restores, downloads and
+// resource updates need the spec of the current one. The nodes are read
+// without a lock, because a node row comes before the egg and the servers that
+// the caller holds (doc.go); if one goes back to an older daemon afterwards,
+// nodelink.ForContract still refuses the spec.
+func (s *Service) requireEggOnServers(ctx context.Context, dbtx db.DBTX, rows []store.ServersOfEggForUpdateRow, def format.Definition) error {
+	if eggSupported(infra.Node{}, def) {
+		return nil // every node runs it
+	}
+	checked := map[string]error{}
+	for _, r := range rows {
+		err, ok := checked[r.NodeID]
+		if !ok {
+			node, nodeErr := s.Infra.GetNode(ctx, dbtx, r.NodeID)
+			if nodeErr != nil {
+				return nodeErr
+			}
+			err = requireEggSupport(node, def)
+			checked[r.NodeID] = err
+		}
+		if err != nil {
+			return refusedTarget(r.ID, true, err)
+		}
+	}
+	return nil
 }
 
 func requireEggSupport(node infra.Node, def format.Definition) error {

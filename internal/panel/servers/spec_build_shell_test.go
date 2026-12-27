@@ -116,15 +116,19 @@ func outdatedReason(t *testing.T, what string, res paneltest.Response) {
 // A node before v1.13 never runs an egg that needs a shell or a writable
 // installer: create, start, restart and every reinstall are 503, nothing is
 // queued, the server shows node_outdated, and the spec does not reach the
-// node. Stopping stays possible, and so does the way out: another egg.
+// node. Stopping stays possible, and so does the way out: another egg. Such a
+// server exists only after its node went back to an older daemon.
 //
 // Task: TASK-0564 AC-02, AC-03
 func TestShellEggNeedsACurrentNode(t *testing.T) {
-	t.Parallel()
+	negotiateV113(t)
 	w := newLW(t)
-	w.d.Contract = "v1.12"
-	w.d.MustHello(t)
+	hello := func(contract string) {
+		w.d.Contract = contract
+		w.d.MustHello(t)
+	}
 	for name, def := range map[string]format.Definition{"shell": shellEgg(), "writable installer": writableEgg()} {
+		hello("v1.13")
 		plain := paneltest.EggDefinition()
 		plain.Name = name + " before the update"
 		egg := w.p.CreateEgg(w.root, plain).ID
@@ -137,12 +141,18 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 			w.do(w.ownerSession, http.MethodGet, w.clientPath(srv, ""), nil).JSON(t, &s)
 			return s.NodeOutdated
 		}
+		hello("v1.12")
 		if outdated() {
 			t.Fatalf("%s: the node is outdated for an argv egg", name)
 		}
+		hello("v1.13")
 		if _, err := w.p.App.Eggs.Update(t.Context(), paneltest.Subject(w.root), egg, 1, def); err != nil {
 			t.Fatal(err)
 		}
+		if outdated() {
+			t.Errorf("%s: a v1.13 node is outdated", name)
+		}
+		hello("v1.12")
 		if !outdated() {
 			t.Errorf("%s: node_outdated is not set", name)
 		}
@@ -151,7 +161,10 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 			return w.do(w.ownerSession, http.MethodPost, w.clientPath(srv, "/power"), map[string]any{"action": action})
 		}
 		startup := func(body map[string]any) paneltest.Response {
-			body["expected_generation"], body["reinstall"] = w.gen(srv), true
+			body["expected_generation"] = w.gen(srv)
+			if _, ok := body["reinstall"]; !ok {
+				body["reinstall"] = true
+			}
 			return w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"), body)
 		}
 		outdatedReason(t, name+": create", w.createWith(nil, body))
@@ -164,6 +177,7 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 		outdatedReason(t, name+": admin reinstall", w.do(w.admin, http.MethodPost, w.adminPath(srv, "/reinstall"), nil))
 		outdatedReason(t, name+": client reinstall", w.do(w.ownerSession, http.MethodPost, w.clientPath(srv, "/reinstall"), nil))
 		outdatedReason(t, name+": startup change with reinstall", startup(map[string]any{}))
+		outdatedReason(t, name+": startup change", startup(map[string]any{"reinstall": false}))
 		w.exec(`UPDATE servers.servers SET provisioning = 'failed', provisioning_error_code = 'internal' WHERE id = $1`, srv)
 		outdatedReason(t, name+": provisioning retry", w.do(w.admin, http.MethodPost, w.adminPath(srv, "/reinstall"), nil))
 		w.exec(`UPDATE servers.servers SET provisioning = 'ready', provisioning_error_code = NULL WHERE id = $1`, srv)
@@ -176,7 +190,8 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 		if got := w.count(`SELECT count(*) FROM servers.servers`); got != all {
 			t.Errorf("%s: a refused create stored a server", name)
 		}
-		if _, err := w.d.Client().GetServer(t.Context(), &daemonv1.GetServerRequest{ServerId: srv}); paneltest.ErrorCode(err) != "feature_unavailable" {
+		if _, err := w.d.Client().GetServer(t.Context(), &daemonv1.GetServerRequest{ServerId: srv}); paneltest.ErrorCode(err) != "feature_unavailable" ||
+			!strings.Contains(err.Error(), "v1.13") || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: GetServer: %v", name, err)
 		}
 		wantStatus(t, name+": stop", power("stop"), http.StatusAccepted, "")
@@ -195,9 +210,9 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 //
 // Task: TASK-0564 AC-03
 func TestNodePowerRefusesAShellEggOnAnOlderNode(t *testing.T) {
-	t.Parallel()
+	negotiateV113(t)
 	w, owner, srv := powerWorld(t)
-	w.d.Contract = "v1.12"
+	w.d.Contract = "v1.13"
 	w.d.MustHello(t)
 	plain := paneltest.EggDefinition()
 	plain.Name = "Before the update"
@@ -207,6 +222,8 @@ func TestNodePowerRefusesAShellEggOnAnOlderNode(t *testing.T) {
 	if _, err := w.p.App.Eggs.Update(t.Context(), paneltest.Subject(w.root), egg, 1, shellEgg()); err != nil {
 		t.Fatal(err)
 	}
+	w.d.Contract = "v1.12"
+	w.d.MustHello(t)
 	for _, action := range []string{"start", "restart"} {
 		res := w.nodePower(w.admin, w.d.NodeID, map[string]any{"action": action})
 		outdatedReason(t, action, res)
@@ -315,6 +332,8 @@ func TestDeploySkipsOutdatedNodesForShellEggs(t *testing.T) {
 func TestShellEggKeepsOffAnOlderTransferTarget(t *testing.T) {
 	negotiateV113(t)
 	w := newTW(t)
+	w.src.Contract = "v1.13"
+	w.src.MustHello(t)
 	e, err := w.p.App.Eggs.Load(t.Context(), w.p.Pool, w.str(`SELECT egg_id FROM servers.servers WHERE id = $1`, w.srv))
 	if err != nil {
 		t.Fatal(err)
@@ -333,14 +352,16 @@ func TestShellEggKeepsOffAnOlderTransferTarget(t *testing.T) {
 	w.mustStart()
 }
 
-// The initial start of a server whose egg moved to shell mode meanwhile is
-// dropped on an older node. The job does not retry what only a node update
+// The initial start of a server whose egg moved to shell mode is dropped when
+// its node went back to an older daemon meanwhile. The job does not retry what only a node update
 // can change.
 //
 // Task: TASK-0564 AC-03
 func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
-	t.Parallel()
+	negotiateV113(t)
 	f := newEggFixture(t)
+	f.d.Contract = "v1.13"
+	f.d.MustHello(t)
 	res := f.newServer(map[string]any{"start_on_completion": true, "skip_install": true})
 	wantStatus(t, "create with initial start", res, http.StatusCreated, "")
 	var srv apiServer
@@ -351,6 +372,8 @@ func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
 	if _, err := f.p.App.Eggs.Update(t.Context(), paneltest.Subject(f.adminUser), f.eggID, 1, shellEgg()); err != nil {
 		t.Fatal(err)
 	}
+	f.d.Contract = "v1.12"
+	f.d.MustHello(t)
 	// The update raised the generation, which alone closes the job; keep the
 	// state the job was made for, so the egg is what decides.
 	if _, err := f.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET generation = $2 WHERE id = $1`, srv.ID, job.Generation); err != nil {
@@ -363,4 +386,58 @@ func TestStartOnCompletionDropsAShellEgg(t *testing.T) {
 	if err := f.p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM servers.commands WHERE id = $1`, job.StartID).Scan(&n); err != nil || n != 0 || !ids.Valid(ids.Command, job.StartID) {
 		t.Fatalf("%d starts queued (%v)", n, err)
 	}
+}
+
+// Two ways lead a server to another definition without an install: an update
+// of its egg and a switch of its egg. Both are refused while the server's node
+// is too old for the result, because the node could not read the new spec,
+// which its backups, restores and resource updates need too. The answer names
+// the server, and nothing changes.
+//
+// Task: TASK-0564 AC-03
+func TestServersKeepOffShellEggsOnAnOlderNode(t *testing.T) {
+	negotiateV113(t)
+	w := newTW(t)
+	egg := w.str(`SELECT egg_id FROM servers.servers WHERE id = $1`, w.srv)
+	w.allocs(w.dst.NodeID, "25590")
+	other := w.server(w.dst.NodeID, w.allocID(w.dst.NodeID, 25590))
+	w.src.Contract = "v1.13"
+	w.src.MustHello(t)
+	state := func() string {
+		return w.str(`SELECT string_agg(id || ' ' || egg_id || ' ' || generation, ',' ORDER BY id) || (SELECT version FROM eggs.eggs WHERE id = $1) FROM servers.servers`, egg)
+	}
+	refused := func(what string, res paneltest.Response, server string) {
+		t.Helper()
+		outdatedReason(t, what, res)
+		if body := string(res.Body); !strings.Contains(body, server) || server == other && strings.Contains(body, w.srv) {
+			t.Errorf("%s: the answer does not name just %s: %s", what, server, body)
+		}
+	}
+	admin := func(method, path string, body map[string]any) paneltest.Response {
+		return w.p.Do(paneltest.Request{Method: method, Path: "/api/application" + path, Cookie: w.admin, Body: body})
+	}
+	for name, def := range map[string]format.Definition{"shell": shellEgg(), "writable installer": writableEgg()} {
+		target := w.p.CreateEgg(w.root, def).ID
+		before := state()
+		refused(name+": egg update", admin(http.MethodPut, "/eggs/"+egg, map[string]any{"expected_version": 1, "definition": def}), other)
+		for _, reinstall := range []bool{false, true} {
+			refused(name+": egg switch", admin(http.MethodPatch, "/servers/"+other+"/startup",
+				map[string]any{"egg_id": target, "expected_generation": 1, "reinstall": reinstall}), other)
+		}
+		if after := state(); after != before {
+			t.Fatalf("%s: a refused change left %s, want %s", name, after, before)
+		}
+	}
+	// The server on the v1.13 node can switch, and an argv definition is
+	// saved for every node.
+	target := w.p.CreateEgg(w.root, shellEgg()).ID
+	wantStatus(t, "switch on a v1.13 node", admin(http.MethodPatch, "/servers/"+w.srv+"/startup",
+		map[string]any{"egg_id": target, "expected_generation": 1}), http.StatusOK, "")
+	plain := paneltest.EggDefinition()
+	plain.Name = "Still argv"
+	wantStatus(t, "argv update", admin(http.MethodPut, "/eggs/"+egg, map[string]any{"expected_version": 1, "definition": plain}), http.StatusOK, "")
+	// Once the other node speaks v1.13 the update goes through.
+	w.dst.Contract = "v1.13"
+	w.dst.MustHello(t)
+	wantStatus(t, "shell update", admin(http.MethodPut, "/eggs/"+egg, map[string]any{"expected_version": 2, "definition": shellEgg()}), http.StatusOK, "")
 }
