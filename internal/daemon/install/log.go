@@ -23,6 +23,7 @@ const (
 const (
 	TruncatedMarker = "[halvo] install log truncated at 8 MiB"
 	GapMarker       = "[halvo] output lost while the daemon was down"
+	ScratchMarker   = "[halvo] installer scratch limit exceeded"
 )
 
 // Header names the attempt and the variables, never their values (D13).
@@ -129,6 +130,20 @@ func (l *Log) Gap() error {
 		return err
 	}
 	return l.line(GapMarker)
+}
+
+// ScratchExceeded records that the installer was killed because of what it
+// wrote outside the volume (SPEC-0002 D69). The line is written to a log that
+// is full, too: it is the only one that says why the install failed.
+func (l *Log) ScratchExceeded() error {
+	if err := l.lines.Close(); err != nil {
+		return err
+	}
+	err := l.raw(ScratchMarker + "\n")
+	if err == nil && l.OnLine != nil {
+		l.OnLine(ScratchMarker, l.size)
+	}
+	return err
 }
 
 // Close flushes the last partial line, syncs and closes the file.

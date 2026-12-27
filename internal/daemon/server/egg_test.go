@@ -120,6 +120,8 @@ type fakeTasks struct {
 	starts  []string
 	kills   int
 	removed []string
+	// refuseRemove fails every removal of an installer, as a hanging Docker.
+	refuseRemove bool
 	// onStart sets the outcome of a started task: exit code, output, and
 	// whether it exits at once; a task that does not exit runs until killed.
 	onStart func(t *fakeTask) (code int32, output string, exits bool)
@@ -154,7 +156,7 @@ func (f *fakeTasks) InspectTask(_ context.Context, name string) (*runtime.TaskSt
 	if t == nil {
 		return nil, nil
 	}
-	return &runtime.TaskState{ID: t.id, Name: name, Status: t.status, ExitCode: t.code, Labels: t.req.Labels}, nil
+	return &runtime.TaskState{ID: t.id, Name: name, Status: t.status, ExitCode: t.code, Labels: t.req.Labels, Writable: !t.req.ReadonlyRootfs, ScratchBytes: t.req.ScratchBytes}, nil
 }
 func (f *fakeTasks) StartTask(_ context.Context, id string) error {
 	f.mu.Lock()
@@ -202,7 +204,10 @@ func (f *fakeTasks) RemoveTask(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for name, t := range f.tasks {
-		if t.id == id {
+		if t.id == id || name == id {
+			if f.refuseRemove && t.req.Labels["halvo.role"] == "installer" {
+				return errors.New("docker does not answer")
+			}
 			delete(f.tasks, name)
 			f.removed = append(f.removed, name)
 		}

@@ -1,0 +1,426 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/install"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"google.golang.org/protobuf/proto"
+)
+
+const (
+	testScratch = 4 << 30
+	testReserve = 1 << 30
+)
+
+// scratchNode is a harness whose egg has a writable installer, with a budget
+// on a filesystem that the test controls.
+type scratchNode struct {
+	*eggHarness
+	admission *runtime.Admission
+
+	mu       sync.Mutex
+	free     uint64
+	size     uint64
+	sizeErr  error
+	measured []string
+}
+
+func newScratchNode(t *testing.T) *scratchNode {
+	t.Helper()
+	n := &scratchNode{eggHarness: newEggHarness(t, true), free: 100 << 30}
+	n.spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
+	n.boot(t, false)
+	n.installed(t)
+	n.tasks.onStart = func(task *fakeTask) (int32, string, bool) {
+		return 0, "", task.req.Labels["halvo.role"] == "fixup" // installers run until a test ends them
+	}
+	return n
+}
+
+func (n *scratchNode) freeSpace(context.Context) (uint64, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.free, nil
+}
+
+func (n *scratchNode) set(free, size uint64, err error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.free, n.size, n.sizeErr = free, size, err
+}
+
+func (n *scratchNode) measurements() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.measured)
+}
+
+// boot starts the manager as the daemon does: with a new account of the disk,
+// on which the reservations of the last one are restored first.
+func (n *scratchNode) boot(t *testing.T, kernel bool) {
+	t.Helper()
+	n.m.Close()
+	n.admission = runtime.NewAdmission(n.freeSpace, testReserve, 0)
+	s := &Scratch{Limit: testScratch, Kernel: kernel, Reserve: testReserve, Disks: []ScratchDisk{{Admission: n.admission, Free: n.freeSpace}}, LayerBytes: func(_ context.Context, id string) (uint64, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.measured = append(n.measured, id)
+		return n.size, n.sizeErr
+	}}
+	if err := s.Restore(t.Context(), n.tasks); err != nil {
+		t.Fatal(err)
+	}
+	n.o.Egg.Scratch = s
+	m, err := New(context.Background(), n.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.m = m
+}
+
+// room reports whether another reservation of bytes fits.
+func (n *scratchNode) room(t *testing.T, bytes uint64) bool {
+	t.Helper()
+	err := n.admission.Hold(t.Context(), "probe", bytes)
+	n.admission.Unhold("probe")
+	return err == nil
+}
+
+func (n *scratchNode) install(t *testing.T, reinstall bool) *daemonv1.Command {
+	t.Helper()
+	c := installCommand(n.spec.GetServerId(), reinstall)
+	n.submit(t, c)
+	synctest.Wait()
+	return c
+}
+
+func (n *scratchNode) log(t *testing.T, c *daemonv1.Command) string {
+	t.Helper()
+	path, err := install.LogPath(n.logs, n.spec.GetServerId(), c.GetCommandId())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// D68: a writable installer differs from a read-only one in exactly two
+// points. The whole request is compared, so a third one cannot slip in.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-60
+func TestAttackWritableInstallerRequest(t *testing.T) {
+	s := eggSpec()
+	build := func(rootfs daemonv1.InstallRootfs) runtime.TaskRequest {
+		s := proto.CloneOf(s)
+		s.Install.Rootfs = rootfs
+		return InstallerRequest(s, "cmd_x", "halvo/test-installer:m2", "/srv/vol", "/state/install.sh", 1<<30, "")
+	}
+	readOnly, writable := build(daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY), build(daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE)
+	if !reflect.DeepEqual(build(daemonv1.InstallRootfs_INSTALL_ROOTFS_UNSPECIFIED), readOnly) {
+		t.Error("an unspecified rootfs is not read-only")
+	}
+	if writable.ReadonlyRootfs || !readOnly.ReadonlyRootfs {
+		t.Errorf("read-only rootfs: %v and %v", writable.ReadonlyRootfs, readOnly.ReadonlyRootfs)
+	}
+	if want := []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID"}; !slices.Equal(writable.CapAdd, want) || !slices.Equal(readOnly.CapAdd, want[:3]) {
+		t.Errorf("capabilities %q and %q", writable.CapAdd, readOnly.CapAdd)
+	}
+	writable.ReadonlyRootfs, writable.CapAdd = readOnly.ReadonlyRootfs, readOnly.CapAdd
+	if !reflect.DeepEqual(writable, readOnly) {
+		t.Errorf("requests differ:\nwritable  %+v\nread-only %+v", writable, readOnly)
+	}
+	s.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
+	if f := FixupRequest(s, "cmd_x", 1, "halvo/test-installer:m2", "/srv/vol", 988, 988); !f.ReadonlyRootfs || !slices.Equal(f.CapAdd, []string{"CHOWN", "DAC_READ_SEARCH"}) {
+		t.Errorf("the fixup is not the read-only one: %+v", f)
+	}
+}
+
+// D69, S-06: the budget is reserved at the admission of an install, counts
+// against the disk reserve, and stays reserved until the installer is gone.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackScratchReservation(t *testing.T) {
+	t.Run("no room, no install", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			n.send(t, "start")
+			synctest.Wait()
+			pulls := n.images.pulls
+			n.set(testReserve+testScratch-1, 0, nil)
+			c := n.install(t, true)
+			if got := n.result(t, c); got.ErrorCode != "disk_reserve_exceeded" {
+				t.Fatalf("%+v", got)
+			}
+			if n.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING || len(n.tasks.creates) != 0 || n.images.pulls != pulls {
+				t.Fatalf("the refused install had effects: state %v, containers %v", n.state(t), n.tasks.creates)
+			}
+		})
+	})
+	t.Run("until the installer is removed", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			free := uint64(testReserve + 2*testScratch)
+			n.set(free, 0, nil)
+			c := n.install(t, false)
+			if n.room(t, testScratch+1) || !n.room(t, testScratch-1<<30) {
+				t.Fatal("the budget is not reserved")
+			}
+			n.tasks.mu.Lock()
+			n.tasks.refuseRemove = true
+			n.tasks.mu.Unlock()
+			n.tasks.finish(InstallerName(n.spec.GetServerId(), c.GetCommandId()), 0)
+			synctest.Wait()
+			if got := n.result(t, c); got.Phase != "done" || got.ErrorCode != "" {
+				t.Fatalf("%+v", got)
+			}
+			if n.room(t, testScratch+1) {
+				t.Fatal("released although the container still exists")
+			}
+			n.tasks.mu.Lock()
+			n.tasks.refuseRemove = false
+			n.tasks.mu.Unlock()
+			synctest.Sleep(ScratchInterval)
+			if len(n.tasks.tasks) != 0 || !n.room(t, testScratch+1) {
+				t.Fatalf("not released after the removal: %d containers", len(n.tasks.tasks))
+			}
+		})
+	})
+	t.Run("not for a read-only installer", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			n.spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY
+			n.spec.Generation = 2
+			n.set(testReserve+testScratch-1, testScratch+1, nil)
+			c := installCommand(n.spec.GetServerId(), false)
+			c.GetInstallServer().Generation = 2
+			n.submit(t, c)
+			synctest.Wait()
+			synctest.Sleep(3 * ScratchInterval)
+			if got := n.result(t, c); got.Phase != "installing" || n.measurements() != 0 {
+				t.Fatalf("%+v, %d measurements", got, n.measurements())
+			}
+		})
+	})
+}
+
+// D69: an installer that Docker does not bound is measured from its start and
+// killed within one interval of crossing its budget or the host reserve. An
+// answer that Docker does not give counts as over the budget after a while.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackInstallerFillsTheDataRoot(t *testing.T) {
+	const free = 100 << 30
+	for name, c := range map[string]struct {
+		free, size uint64
+		err        error
+		within     time.Duration
+	}{
+		"over the budget":    {free, testScratch + 1, nil, ScratchInterval},
+		"below the reserve":  {testReserve - 1, 0, nil, ScratchInterval},
+		"size stays unknown": {free, 0, errors.New("docker does not answer"), scratchUnknown + ScratchInterval},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := newScratchNode(t)
+				defer n.close()
+				cmd := n.install(t, false)
+				synctest.Sleep(ScratchInterval*3 + time.Second)
+				if got := n.result(t, cmd); got.Phase != "installing" || n.measurements() < 4 {
+					t.Fatalf("within the budget: %+v after %d measurements", got, n.measurements())
+				}
+				n.set(c.free, c.size, c.err)
+				synctest.Sleep(c.within)
+				got := n.result(t, cmd)
+				if got.Phase != "done" || got.ErrorCode != "install_failed" || n.tasks.kills != 1 {
+					t.Fatalf("%+v, %d kills", got, n.tasks.kills)
+				}
+				if !slices.Contains(got.Install.LogTail, install.ScratchMarker) || !strings.Contains(n.log(t, cmd), install.ScratchMarker+"\n") {
+					t.Fatalf("no marker: %q", got.Install.LogTail)
+				}
+				if len(n.tasks.tasks) != 0 || len(n.tasks.creates) != 1 || n.free > testReserve && !n.room(t, free-2*testReserve) {
+					t.Fatalf("left behind: %v, created %v", n.tasks.tasks, n.tasks.creates)
+				}
+			})
+		})
+	}
+	t.Run("already over it at the first look", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			n.set(free, testScratch+1, nil)
+			if got := n.result(t, n.install(t, false)); got.ErrorCode != "install_failed" || n.measurements() != 1 {
+				t.Fatalf("%+v after %d measurements", got, n.measurements())
+			}
+		})
+	})
+	t.Run("a short silence of Docker is no reason", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			cmd := n.install(t, false)
+			n.set(free, 0, errors.New("docker restarts"))
+			synctest.Sleep(scratchUnknown - ScratchInterval)
+			n.set(free, 1, nil)
+			synctest.Sleep(10 * scratchUnknown / ScratchInterval)
+			synctest.Sleep(ScratchInterval)
+			if got := n.result(t, cmd); got.Phase != "installing" {
+				t.Fatalf("%+v", got)
+			}
+			n.tasks.finish(InstallerName(n.spec.GetServerId(), cmd.GetCommandId()), 0)
+			synctest.Wait()
+			if got := n.result(t, cmd); got.Phase != "done" || got.ErrorCode != "" || strings.Contains(n.log(t, cmd), install.ScratchMarker) {
+				t.Fatalf("%+v", got)
+			}
+		})
+	})
+}
+
+// D69: Docker bounds the layer itself in kernel mode, so nothing is measured.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestScratchKernelMode(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := newScratchNode(t)
+		defer n.close()
+		n.boot(t, true)
+		n.set(100<<30, testScratch+1, nil)
+		c := n.install(t, false)
+		synctest.Sleep(3 * ScratchInterval)
+		task := n.tasks.tasks[InstallerName(n.spec.GetServerId(), c.GetCommandId())]
+		if got := n.result(t, c); got.Phase != "installing" || n.measurements() != 0 || task == nil || task.req.ScratchBytes != testScratch {
+			t.Fatalf("%+v, %d measurements, %+v", got, n.measurements(), task)
+		}
+	})
+}
+
+// D69, D38: neither the reservation nor the measurement ends with the daemon.
+// The container decides about the measurement: one that Docker does not bound
+// is measured even if the daemon came back in kernel mode, and one with a
+// limit keeps the reservation it was created with.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackScratchAcrossADaemonRestart(t *testing.T) {
+	for _, kernel := range []bool{false, true} {
+		t.Run(map[bool]string{false: "back in measured mode", true: "back in kernel mode"}[kernel], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := newScratchNode(t)
+				defer n.close()
+				c := n.install(t, false)
+				n.m.Close()
+				before := n.measurements()
+				// While the daemon was away the disk filled up: there is no room
+				// for a new reservation, and the old one still counts.
+				n.set(testReserve+1, 1, nil)
+				n.boot(t, kernel)
+				synctest.Wait()
+				if got := n.result(t, c); got.Phase != "installing" || n.measurements() != before+1 {
+					t.Fatalf("%+v, %d measurements at once", got, n.measurements()-before)
+				}
+				n.set(testReserve+testScratch, 1, nil)
+				if n.room(t, 1) {
+					t.Fatal("the reservation did not survive the restart")
+				}
+				n.set(testReserve+testScratch, testScratch+1, nil)
+				synctest.Sleep(ScratchInterval)
+				if got := n.result(t, c); got.ErrorCode != "install_failed" || !slices.Contains(got.Install.LogTail, install.ScratchMarker) {
+					t.Fatalf("%+v", got)
+				}
+				if !n.room(t, testScratch) {
+					t.Fatal("the reservation outlived the installer")
+				}
+			})
+		})
+	}
+	t.Run("over the budget while the daemon was away", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			c := n.install(t, false)
+			n.m.Close()
+			n.set(100<<30, testScratch+1, nil)
+			n.boot(t, false)
+			synctest.Wait()
+			if got := n.result(t, c); got.ErrorCode != "install_failed" || !slices.Contains(got.Install.LogTail, install.ScratchMarker) {
+				t.Fatalf("%+v", got)
+			}
+		})
+	})
+	t.Run("a limit of the kernel", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			n.boot(t, true)
+			c := n.install(t, false)
+			n.m.Close()
+			n.tasks.tasks[InstallerName(n.spec.GetServerId(), c.GetCommandId())].req.ScratchBytes = 2 * testScratch // --installer-scratch was larger
+			n.boot(t, false)
+			synctest.Wait()
+			n.set(testReserve+2*testScratch, testScratch+1, nil)
+			synctest.Sleep(3 * ScratchInterval)
+			if got := n.result(t, c); got.Phase != "installing" || n.measurements() != 0 || n.room(t, 1) {
+				t.Fatalf("%+v, %d measurements", got, n.measurements())
+			}
+		})
+	})
+	t.Run("an installer whose command is done", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			n := newScratchNode(t)
+			defer n.close()
+			c := n.install(t, false)
+			n.tasks.mu.Lock()
+			n.tasks.refuseRemove = true
+			n.tasks.mu.Unlock()
+			n.tasks.finish(InstallerName(n.spec.GetServerId(), c.GetCommandId()), 1)
+			synctest.Wait()
+			n.m.Close()
+			n.tasks.mu.Lock()
+			n.tasks.refuseRemove = false
+			n.tasks.mu.Unlock()
+			n.boot(t, false)
+			n.set(testReserve+testScratch, 0, nil)
+			if len(n.tasks.tasks) != 0 || !n.room(t, testScratch) {
+				t.Fatalf("%d containers left, or their reservation", len(n.tasks.tasks))
+			}
+		})
+	})
+}
+
+// D69: a daemon without a budget creates no writable installer, and it does
+// not turn one into a read-only installer either.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackNoScratchNoWritableInstaller(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := newScratchNode(t)
+		defer n.close()
+		for name, s := range map[string]*Scratch{"none": nil, "no limit": {Disks: n.o.Egg.Scratch.Disks, LayerBytes: n.o.Egg.Scratch.LayerBytes}, "no disk": {Limit: 1, LayerBytes: n.o.Egg.Scratch.LayerBytes}, "no measurement": {Limit: 1, Disks: n.o.Egg.Scratch.Disks}} {
+			n.m.options.Egg.Scratch = s
+			if got := n.result(t, n.install(t, false)); got.ErrorCode != "runtime_failed" || len(n.tasks.creates) != 0 {
+				t.Errorf("%s: %+v, created %v", name, got, n.tasks.creates)
+			}
+		}
+	})
+}

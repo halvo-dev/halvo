@@ -97,6 +97,9 @@ type EggOptions struct {
 	ContainerIDs idmap.IDs
 	// InstallerMemory is --installer-memory.
 	InstallerMemory uint64
+	// Scratch bounds the writable layer of package-mode installers (SPEC-0002
+	// D69); nil runs none.
+	Scratch *Scratch
 	// Timezone is the installer's TZ, the validated --timezone or host
 	// zone (SPEC-0014 D8); "" is UTC.
 	Timezone string
