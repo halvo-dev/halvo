@@ -541,6 +541,9 @@ func quotaDocker(t *testing.T, host *Runtime) *Runtime {
 	daemon := exec.Command(dockerd, "--config-file", config, "--host", socket, "--data-root", data, "--exec-root", filepath.Join(run, "exec"), "--pidfile", filepath.Join(run, "pid"), //nolint:gosec // test: fixed arguments
 		"--storage-driver", "overlay2", "--feature", "containerd-snapshotter=false", "--containerd-namespace", "halvo-quota-test", "--containerd-plugins-namespace", "halvo-quota-test-plugins",
 		"--bridge", "none", "--iptables=false", "--ip6tables=false", "--ip-forward=false", "--ip-masq=false")
+	// Its own network namespace: without a bridge dockerd deletes docker0, which
+	// belongs to the daemon of the host.
+	daemon.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNET}
 	daemon.Stdout, daemon.Stderr = log, log
 	if err := daemon.Start(); err != nil {
 		t.Fatal(err)
