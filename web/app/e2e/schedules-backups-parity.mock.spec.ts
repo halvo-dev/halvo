@@ -195,13 +195,16 @@ test("a file with problems names each place and saves nothing", async ({ page })
   // The panel's verdict on the expression counts before anything is saved.
   await expect(sheet.getByText(/This expression is not valid or never matches/)).toBeVisible();
   // Every pattern of the ignore list is there, also what would be invisible.
-  await expect(
-    sheet.getByRole("list", { name: "Ignore list of this task" }).getByRole("listitem"),
-  ).toHaveText(["*", "cache/⟨U+202E⟩gnp.exe", "logs/⟨U+0020⟩"]);
+  const ignored = sheet.getByRole("list", { name: "Ignore list of this task" });
+  await expect(ignored.getByRole("listitem")).toHaveText([
+    "*",
+    "cache/⟨U+202E⟩gnp.exe",
+    "logs/⟨U+0020⟩",
+  ]);
   // Markup of the file is text.
   await expect(sheet.getByText("say <img src=x onerror=alert(1)>")).toBeVisible();
   await expect(sheet.locator("img")).toHaveCount(0);
-  await check(page, "schedule-import-problems");
+  await check(page, "schedule-import-problems", ignored);
   await sheet.getByRole("button", { name: "Import schedule" }).press("Enter");
   await expect(sheet).toBeVisible();
   await expect(page.locator("[data-schedule]")).toHaveCount(4);
