@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -100,6 +101,16 @@ func (f *fixture) joinDownloads(t *testing.T) {
 	f.s.mu.Unlock()
 	for _, d := range done {
 		<-d
+	}
+}
+
+// joinDownload waits until b does not wait for its export any more.
+func (f *fixture) joinDownload(b *daemonv1.PrepareBackupDownload) {
+	f.s.mu.Lock()
+	g := f.s.downloads[b.TokenJti]
+	f.s.mu.Unlock()
+	if g != nil {
+		<-g.done
 	}
 }
 
@@ -506,6 +517,276 @@ func TestExportBuildLimits(t *testing.T) {
 	})
 }
 
+// Two servers whose builds take hours do not hold up a third: it waits only
+// exportSlotWait for a slot and then streams, and so does another backup of a
+// server that builds already. A build that ends in time is waited for.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportSlotIsNotWaitedForLong(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		build := 5 * time.Hour
+		r.dump = func(ctx context.Context, w io.Writer) error {
+			select {
+			case <-time.After(build):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			_, err := w.Write(r.tar)
+			return err
+		}
+		ended := func(b *daemonv1.PrepareBackupDownload) (string, time.Duration) {
+			start := time.Now()
+			f.joinDownload(b)
+			_, _, code := f.downloadEvents(t, b)
+			return code, time.Since(start)
+		}
+		var slots []*daemonv1.PrepareBackupDownload
+		for range exportBuildsPerNode {
+			slots = append(slots, prepareDownload(t, f, ids.New(ids.Server), 6*3600, resumable).GetPrepareBackupDownload())
+			synctest.Wait()
+		}
+		for _, server := range []string{ids.New(ids.Server), slots[0].ServerId} {
+			b := prepareDownload(t, f, server, 6*3600, resumable).GetPrepareBackupDownload()
+			if code, took := ended(b); code != "backup_storage_limit" || took != exportSlotWait {
+				t.Fatal(code, took)
+			}
+			// The panel prepares the same download as a stream.
+			dump := r.dump
+			r.dump = nil
+			b = f.prepareNext(t, b, false)
+			var out bytes.Buffer
+			if err := f.s.Download(t.Context(), b.ServerId, b.BackupId, b.TokenJti, &out, func(string) {}, func() {}); err != nil || out.Len() == 0 {
+				t.Fatal(out.Len(), err)
+			}
+			r.dump = dump
+		}
+		f.joinDownloads(t)
+		if left := f.exportNames(t); len(left) != len(slots) {
+			t.Fatal("the builds with a slot", left)
+		}
+		build = exportSlotWait - time.Second
+		server := ids.New(ids.Server)
+		prepareDownload(t, f, server, 3600, resumable)
+		synctest.Wait()
+		b := prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload()
+		if code, _ := ended(b); code != "" {
+			t.Fatal("did not wait for a short build", code)
+		}
+	})
+}
+
+// An export that fails after it got its name leaves no file, journal entry or
+// budget behind; one that cannot be removed yet stays counted until it can.
+//
+// Task: TASK-0551 AC-01 (S-06)
+func TestExportThatFailsAfterItsLinkIsRemoved(t *testing.T) {
+	for name, stuck := range map[string]bool{"removed at once": false, "removed later": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f, r := newExportFixture(t)
+				var blocker string
+				f.s.o.Hook = func(point string) error {
+					if point != "export:published" {
+						return nil
+					}
+					if name := f.exportNames(t)[0]; stuck {
+						// A directory with an entry cannot be removed like a file.
+						blocker = filepath.Join(f.dir, "backups", exportsDir, name, "entry")
+						if err := errors.Join(os.Remove(filepath.Dir(blocker)), os.Mkdir(filepath.Dir(blocker), 0700), os.WriteFile(blocker, nil, 0600)); err != nil {
+							t.Error(err)
+						}
+					}
+					return errors.New("disk trouble")
+				}
+				b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+				f.joinDownloads(t)
+				if _, ready, code := f.downloadEvents(t, b); ready != nil || code != "backup_failed" {
+					t.Fatal(ready, code)
+				}
+				f.s.o.Hook = nil
+				if stuck {
+					if room, err := f.s.exportRoom(t.Context()); err != nil || len(f.exportNames(t)) != 1 {
+						t.Fatal(room, err, f.exportNames(t))
+					}
+					f.setExportBudget(t, exportWindow) // all of it, once the leftover is evicted
+					r.size = 1
+					again := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+					f.joinDownloads(t)
+					if _, _, code := f.downloadEvents(t, again); code != "backup_storage_limit" {
+						t.Fatal("the leftover does not count", code)
+					}
+					if err := os.Remove(blocker); err != nil {
+						t.Fatal(err)
+					}
+					synctest.Sleep(time.Minute + time.Second)
+				}
+				listed, err := f.db.BackupExports(t.Context())
+				if left := f.exportNames(t); len(left) != 0 || len(listed) != 0 || err != nil || f.reservedBytes() != 0 {
+					t.Fatal(left, listed, err, f.reservedBytes())
+				}
+			})
+		})
+	}
+}
+
+// An export area that cannot be recovered does not stop the daemon: downloads
+// stream until the next start, and the log names the directory.
+//
+// Task: TASK-0551 AC-01
+func TestExportAreaFailureKeepsTheDaemonRunning(t *testing.T) {
+	f, r := newExportFixture(t)
+	done := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	_, ready, _ := f.downloadEvents(t, done)
+	f.s.Close()
+	area := filepath.Join(f.dir, "backups", exportsDir)
+	if err := errors.Join(os.Rename(area, area+".aside"), os.WriteFile(area, nil, 0600)); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	options := f.s.o
+	var err error
+	if f.s, err = New(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	if text := logs.String(); !strings.Contains(text, "level=ERROR") || !strings.Contains(text, area) || !strings.Contains(text, "no budget counts") {
+		t.Fatal(text)
+	}
+	before := r.dumps.Load()
+	b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	if err = f.s.Download(t.Context(), b.ServerId, b.BackupId, b.TokenJti, io.Discard, func(string) {}, func() {}); err != nil || r.dumps.Load() != before+1 {
+		t.Fatal(err)
+	}
+	// The next start has them again.
+	f.s.Close()
+	if err = errors.Join(os.Remove(area), os.Rename(area+".aside", area)); err != nil {
+		t.Fatal(err)
+	}
+	if f.s, err = New(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	if len(readExport(t, f.s, ready.GetExportId())) == 0 {
+		t.Fatal("the export did not survive")
+	}
+}
+
+// While the file of an export is deleted, or a drop waits for a canceled
+// build, other servers prepare downloads and read their exports. The export
+// itself is found by nobody any more, but counts until it is gone.
+//
+// Task: TASK-0551 AC-02 (S-08)
+func TestExportDeletionHoldsUpNobody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		build := func(server string) *daemonv1.BackupExportReady {
+			b := prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownload(b)
+			_, ready, code := f.downloadEvents(t, b)
+			if ready == nil {
+				t.Fatal(code)
+			}
+			return ready
+		}
+		server := ids.New(ids.Server)
+		b := prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		_, dropped, _ := f.downloadEvents(t, b)
+		f.ownServer(t, server)
+		slow := make(chan struct{})
+		var removals atomic.Int32
+		f.s.o.Hook = func(point string) error {
+			if point == "export:remove" {
+				removals.Add(1)
+				<-slow
+			}
+			return nil
+		}
+		drops := make(chan error, 2)
+		for range cap(drops) {
+			go func() {
+				c := &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)), Action: &daemonv1.Command_DropBackupExport{DropBackupExport: &daemonv1.DropBackupExport{ServerId: server, BackupId: b.BackupId}}}
+				_, err := f.s.Submit(t.Context(), c)
+				drops <- err
+			}()
+		}
+		synctest.Wait()
+		if _, err := f.s.OpenExport(dropped.GetExportId()); runtime.Code(err) != "not_found" {
+			t.Fatal("an export is opened while it is deleted", err)
+		}
+		if f.s.findExport(server, b.BackupId, b.SnapshotId) != nil {
+			t.Fatal("an export is reused while it is deleted")
+		}
+		other := build(ids.New(ids.Server))
+		readExport(t, f.s, other.GetExportId())
+		if len(drops) != 0 || len(f.exportNames(t)) != 2 {
+			t.Fatal("the deletion did not wait", len(drops), f.exportNames(t))
+		}
+		close(slow)
+		for range cap(drops) {
+			if err := <-drops; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if left := f.exportNames(t); removals.Load() != 1 || !slices.Equal(left, []string{other.GetExportId() + ".tar.gz"}) {
+			t.Fatal(removals.Load(), left)
+		}
+
+		// A canceled build that ends slowly.
+		end := make(chan struct{})
+		r.dump = func(ctx context.Context, _ io.Writer) error {
+			<-ctx.Done()
+			<-end
+			return ctx.Err()
+		}
+		b = prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload()
+		synctest.Wait()
+		go func() { f.dropExport(t, server, b.BackupId); drops <- nil }()
+		synctest.Wait()
+		r.dump = nil
+		build(ids.New(ids.Server))
+		if len(drops) != 0 {
+			t.Fatal("the drop did not wait for the build")
+		}
+		close(end)
+		<-drops
+	})
+}
+
+// A build whose room is being freed by the deletion of another export waits
+// for it instead of falling back.
+//
+// Task: TASK-0551 AC-01
+func TestExportBudgetWaitsForADeletion(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _ := newExportFixture(t)
+		f.setExportBudget(t, exportWindow)
+		b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		_, ready, _ := f.downloadEvents(t, b)
+		slow := make(chan struct{})
+		f.s.o.Hook = func(point string) error {
+			if point == "export:remove" {
+				<-slow
+			}
+			return nil
+		}
+		deleted := make(chan error, 1)
+		go func() { deleted <- f.s.CancelDownloads(t.Context(), b.ServerId) }()
+		synctest.Wait()
+		next := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		synctest.Wait()
+		close(slow)
+		f.joinDownloads(t)
+		if _, second, code := f.downloadEvents(t, next); second == nil || <-deleted != nil || slices.Contains(f.exportNames(t), ready.GetExportId()+".tar.gz") {
+			t.Fatal(code, f.exportNames(t))
+		}
+	})
+}
+
 // The tokens of one server cannot fill the node's table of prepared downloads:
 // each counts until it expires, also after its exchange.
 //
@@ -587,12 +868,20 @@ func TestDownloadsOfAServerShareOnePace(t *testing.T) {
 			}
 			return export, release
 		}
+		open := func(e *Export) ExportReader {
+			r, err := f.s.OpenExport(e.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
 		server := ids.New(ids.Server)
 		a, releaseA := exchange(server)
 		b, releaseB := exchange(server)
 		other, releaseOther := exchange(ids.New(ids.Server))
-		if a.Pace == nil || a.Pace != b.Pace || a.Pace == other.Pace {
-			t.Fatal("paces", a.Pace, b.Pace, other.Pace)
+		ra, rb, ro := open(a), open(b), open(other)
+		if ra.Pace() == nil || ra.Pace() != rb.Pace() || ra.Pace() == ro.Pace() {
+			t.Fatal("paces", ra.Pace(), rb.Pace(), ro.Pace())
 		}
 		// 170 KiB of a session, then streams of 170 KiB, all at 17 KiB/s.
 		r.tar = make([]byte, 170<<10)
@@ -605,21 +894,45 @@ func TestDownloadsOfAServerShareOnePace(t *testing.T) {
 			}
 			return time.Since(start).Round(time.Second)
 		}
-		if err := a.Pace.Wait(t.Context(), 170<<10, 17); err != nil {
+		if err := ra.Pace().Wait(t.Context(), 170<<10, 17); err != nil {
 			t.Fatal(err)
 		}
 		if took := stream(other.Name[:len(server)]); took != 10*time.Second {
 			t.Fatal("the stream of another server took", took)
 		}
-		if err := a.Pace.Wait(t.Context(), 170<<10, 17); err != nil {
+		if err := ra.Pace().Wait(t.Context(), 170<<10, 17); err != nil {
 			t.Fatal(err)
 		}
 		if took := stream(server); took != 20*time.Second {
 			t.Fatal("a stream next to a session took", took)
 		}
-		for _, release := range []func(){releaseA, releaseB, releaseOther} {
-			release()
+		// A response outlives the 10 minutes of its session, and the next
+		// session shares the limit with it.
+		_ = rb.Close()
+		synctest.Sleep(10*time.Minute + 6*time.Second)
+		releaseA()
+		releaseB()
+		c, releaseC := exchange(server)
+		rc := open(c)
+		start := time.Now()
+		for _, r := range []ExportReader{ra, rc, ra} {
+			if err := r.Pace().Wait(t.Context(), 170<<10, 17); err != nil {
+				t.Fatal(err)
+			}
 		}
+		if took := time.Since(start).Round(time.Second); took != 20*time.Second {
+			t.Fatal("a session next to an older response took", took)
+		}
+		// Between two responses the session keeps the debt of the first.
+		_, _ = ra.Close(), rc.Close()
+		rc = open(c)
+		start = time.Now()
+		if err := rc.Pace().Wait(t.Context(), 1, 17); err != nil || time.Since(start).Round(time.Second) != 10*time.Second {
+			t.Fatal("the next response of a session waited", time.Since(start), err)
+		}
+		_, _ = rc.Close(), ro.Close()
+		releaseC()
+		releaseOther()
 		f.s.mu.Lock()
 		defer f.s.mu.Unlock()
 		if len(f.s.paces) != 0 {

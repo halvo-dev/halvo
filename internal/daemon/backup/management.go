@@ -24,6 +24,9 @@ import (
 )
 
 func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
+	if command.GetDropBackupExport() != nil {
+		return s.submitExportDrop(ctx, command)
+	}
 	s.workersMu.Lock()
 	defer s.workersMu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
@@ -35,9 +38,6 @@ func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemo
 	}
 	if action != "backup-management" {
 		return nil, invalid()
-	}
-	if command.GetDropBackupExport() != nil {
-		return s.dropExport(ctx, command)
 	}
 	if isProfileCommand(command) {
 		return s.submitProfile(ctx, command)
@@ -98,6 +98,26 @@ func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemo
 	}
 	return accepted, nil
 }
+
+// submitExportDrop holds workersMu only to register with Close: the drop may
+// wait for a canceled build, and the downloads of other servers go on.
+func (s *Service) submitExportDrop(ctx context.Context, command *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
+	s.workersMu.Lock()
+	if s.closed || s.ctx.Err() != nil {
+		s.workersMu.Unlock()
+		return nil, runtime.Failure("operation_canceled")
+	}
+	s.wg.Add(1)
+	s.workersMu.Unlock()
+	defer s.wg.Done()
+	if _, action, _, err := Validate(command); err != nil {
+		return nil, err
+	} else if action != "backup-management" {
+		return nil, invalid()
+	}
+	return s.dropExport(ctx, command)
+}
+
 func commandReport(c *store.Command) *daemonv1.ConnectRequest {
 	if c.Phase == "done" {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: c.Result()}}

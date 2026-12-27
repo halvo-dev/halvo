@@ -38,7 +38,12 @@ const (
 	exportWindow = 64 << 20
 	// exportBuildsPerNode builds run at once, one per server.
 	exportBuildsPerNode = 2
-	exportDefaultMax    = 100 << 30
+	// exportSlotWait is how long a download waits for a build slot before it
+	// streams. A small backup is built within it. A big one takes hours at the
+	// download limit, and its server must not hold up the others: whoever
+	// clicked "download" rather gets a stream now than an export later.
+	exportSlotWait   = 15 * time.Second
+	exportDefaultMax = 100 << 30
 	// exportTokensPerServer bounds the prepared export tokens of one server
 	// (S-08). They stay until they expire, also after their exchange, so one
 	// server could fill the node's table of prepared downloads without it.
@@ -75,13 +80,15 @@ type Export struct {
 	ID, Name, SHA256 string
 	Size             int64
 	LimitKiB         uint64 // the node's download limit, 0 is unlimited
-	Pace             *Pace  // shared by all downloads of the server
 }
 
 // ExportReader reads one export; reads fail once the export was removed.
 type ExportReader interface {
 	io.ReaderAt
 	io.Closer
+	// Pace is shared by all running downloads of the server until Close: a
+	// response may outlive the session that started it.
+	Pace() *Pace
 }
 
 type exportFile struct {
@@ -89,7 +96,11 @@ type exportFile struct {
 	uses   int       // guarded by exportArea.mu
 	pinned time.Time // no eviction before; guarded by exportArea.mu
 	stored time.Time // the journaled LastUsedAt; guarded by exportArea.mu
-	gone   atomic.Bool
+	// removing is set while the file is deleted, without a lock, and closed
+	// afterwards; guarded by exportArea.mu. Until then the export counts
+	// against the budget, but nothing finds it any more.
+	removing chan struct{}
+	gone     atomic.Bool // reads fail
 }
 
 // expires is the end of the retention of an unused export.
@@ -109,15 +120,31 @@ type exportArea struct {
 	timer    *time.Timer
 	closed   bool
 	// link gives a finished file its name; it never replaces another file.
-	// noLinks: the filesystem has no hard links, so every download streams.
-	link    func(from, to string) error
-	noLinks bool
+	link func(from, to string) error
+	// off: every download streams until the next start, because the
+	// filesystem has no hard links or the area could not be recovered.
+	off bool
 }
 
 func exportPath(id string) string { return path.Join(exportsDir, id+".tar.gz") }
 
+// startExports recovers the export area. Exports are a convenience on top of
+// the streamed download, so a failure turns them off instead of stopping the
+// daemon.
+func (s *Service) startExports(ctx context.Context) {
+	if err := s.recoverExports(ctx); err != nil {
+		s.exports.off = true
+		slog.Error("backup downloads are not resumable until the next start: files in the exports directory may take space that no budget counts",
+			"directory", path.Join(s.o.BackupsDir, exportsDir), "error", err.Error())
+	} else {
+		s.probeExportLinks()
+	}
+	s.sweepExports()
+}
+
 // recoverExports reads the journal and removes every file it does not list,
-// so an interrupted build leaves nothing behind.
+// so an interrupted build leaves nothing behind. What it cannot handle it
+// reports, after everything else.
 func (s *Service) recoverExports(ctx context.Context) error {
 	a := &s.exports
 	a.link = s.root.Link
@@ -137,18 +164,17 @@ func (s *Service) recoverExports(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var failed error
 	for _, e := range listed {
 		st, err := dir.Lstat(e.ID + ".tar.gz")
 		if err == nil && st.Mode().IsRegular() && st.Size() == e.Size {
 			a.files[e.ID] = &exportFile{BackupExport: e, stored: e.LastUsedAt}
 			continue
 		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			err = s.o.Store.RemoveBackupExport(ctx, e.ID)
 		}
-		if err = s.o.Store.RemoveBackupExport(ctx, e.ID); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, err)
 	}
 	f, err := dir.Open(".")
 	if err != nil {
@@ -167,13 +193,9 @@ func (s *Service) recoverExports(ctx context.Context) error {
 		if known[entry.Name()] {
 			continue
 		}
-		if err = dir.RemoveAll(entry.Name()); err != nil {
-			return err
-		}
+		failed = errors.Join(failed, dir.RemoveAll(entry.Name()))
 	}
-	s.probeExportLinks()
-	s.sweepExports()
-	return nil
+	return failed
 }
 
 // probeExportLinks finds out at start whether a finished build could get its
@@ -184,7 +206,7 @@ func (s *Service) probeExportLinks() {
 	if err == nil {
 		err = s.exports.link(from, to)
 	}
-	s.exports.noLinks = err != nil
+	s.exports.off = err != nil
 	if err != nil {
 		slog.Warn("backup downloads are not resumable: no hard links in the backups directory", "error", err.Error())
 	}
@@ -195,13 +217,23 @@ func (s *Service) probeExportLinks() {
 	}
 }
 
+// closeExports ends the sweeps and joins the deletions that still run.
 func (s *Service) closeExports() {
 	a := &s.exports
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.closed = true
 	if a.timer != nil {
 		a.timer.Stop()
+	}
+	var running []chan struct{}
+	for _, e := range a.files {
+		if e.removing != nil {
+			running = append(running, e.removing)
+		}
+	}
+	a.mu.Unlock()
+	for _, done := range running {
+		<-done
 	}
 }
 
@@ -209,17 +241,23 @@ func (s *Service) closeExports() {
 func (s *Service) sweepExports() {
 	a := &s.exports
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if a.closed {
+		a.mu.Unlock()
 		return
 	}
 	now := time.Now()
+	var expired []*exportFile
 	for _, e := range a.files {
-		if e.uses == 0 && !now.Before(e.expires()) {
-			_ = s.removeExportLocked(e)
+		if e.uses == 0 && e.removing == nil && !now.Before(e.expires()) {
+			e.markRemovingLocked()
+			expired = append(expired, e)
 		}
 	}
 	s.armExportsLocked()
+	a.mu.Unlock()
+	for _, e := range expired {
+		_ = s.deleteMarkedExport(e)
+	}
 }
 
 func (s *Service) armExportsLocked() {
@@ -230,7 +268,7 @@ func (s *Service) armExportsLocked() {
 	}
 	var next time.Time
 	for _, e := range a.files {
-		if at := e.expires(); e.uses == 0 && (next.IsZero() || at.Before(next)) {
+		if at := e.expires(); e.uses == 0 && e.removing == nil && (next.IsZero() || at.Before(next)) {
 			next = at
 		}
 	}
@@ -245,44 +283,88 @@ func (s *Service) armExportsLocked() {
 	a.timer = time.AfterFunc(wait, s.sweepExports)
 }
 
-// removeExportLocked deletes the file before the journal entry: an entry
-// without a file is dropped at start, a file without an entry too.
-func (s *Service) removeExportLocked(e *exportFile) error {
-	if err := s.root.Remove(exportPath(e.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Error("backup export not removed", "export_id", e.ID, "error_code", "backup_failed")
-		return err
-	}
+// markRemovingLocked takes the export for deletion. Whoever marked it calls
+// deleteMarkedExport without the lock.
+func (e *exportFile) markRemovingLocked() {
+	e.removing = make(chan struct{})
 	e.gone.Store(true)
-	delete(s.exports.files, e.ID)
-	return s.o.Store.RemoveBackupExport(context.WithoutCancel(s.ctx), e.ID)
 }
 
-// removeExports deletes the matching exports, also those in use: whoever
-// reads one gets an error at the next read.
-func (s *Service) removeExports(match func(store.BackupExport) bool) error {
+// deleteMarkedExport deletes the file before the journal entry: an entry
+// without a file is dropped at start, a file without an entry too. It holds no
+// lock meanwhile: freeing a big file takes a while on some disks. An export
+// whose file stays is an ordinary one again, for the next sweep.
+func (s *Service) deleteMarkedExport(e *exportFile) error {
+	err := s.hook("export:remove")
+	if err == nil {
+		err = s.root.Remove(exportPath(e.ID))
+	}
+	removed := err == nil || errors.Is(err, os.ErrNotExist)
+	if removed {
+		err = s.o.Store.RemoveBackupExport(context.WithoutCancel(s.ctx), e.ID)
+	} else {
+		slog.Error("backup export not removed", "export_id", e.ID, "error_code", "backup_failed")
+	}
 	a := &s.exports
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if removed {
+		delete(a.files, e.ID)
+	} else {
+		e.gone.Store(false)
+	}
+	close(e.removing)
+	e.removing = nil
+	s.armExportsLocked()
+	return err
+}
+
+// removeExports deletes the matching exports, also those in use: whoever
+// reads one gets an error at the next read. It waits for a deletion that runs
+// already and repeats it when it failed.
+func (s *Service) removeExports(match func(store.BackupExport) bool) error {
+	a := &s.exports
 	var failed error
-	for _, e := range a.files {
-		if match(e.BackupExport) {
-			failed = errors.Join(failed, s.removeExportLocked(e))
+	tried := map[string]bool{}
+	for {
+		var next *exportFile
+		var running chan struct{}
+		a.mu.Lock()
+		for _, e := range a.files {
+			if !tried[e.ID] && match(e.BackupExport) {
+				next, running = e, e.removing
+				break
+			}
+		}
+		if next != nil && running == nil {
+			next.markRemovingLocked()
+		}
+		a.mu.Unlock()
+		switch {
+		case next == nil:
+			return failed
+		case running != nil:
+			<-running
+		default:
+			tried[next.ID] = true
+			failed = errors.Join(failed, s.deleteMarkedExport(next))
 		}
 	}
-	s.armExportsLocked()
-	return failed
 }
 
 // dropExport deletes the export of a deleted backup (DropBackupExport): a
 // session that reads it ends at the next read, and downloads of the backup
 // that are still prepared are canceled first, so none publishes a new export.
 // It has no journal because it is idempotent, works in every lifecycle state
-// of the server, and refuses a server that is not on this node (S-04).
+// of the server, and refuses a server that is not on this node (S-04). It may
+// wait for a canceled build, so Submit calls it without workersMu.
 func (s *Service) dropExport(ctx context.Context, c *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
 	d, now, deadline := c.GetDropBackupExport(), time.Now(), c.GetExpiresAt().AsTime()
 	if !deadline.After(now) || deadline.After(now.Add(exportDropWindow)) {
 		return nil, invalid()
 	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	server := d.GetServerId()
 	record, err := s.o.Store.Server(ctx, server)
 	if err != nil {
@@ -341,7 +423,7 @@ func (s *Service) exportRoom(ctx context.Context) (uint64, error) {
 	defer a.mu.Unlock()
 	held := a.reserved
 	for _, e := range a.files {
-		if !e.evictable() {
+		if !e.evictable() && e.removing == nil {
 			held += uint64(max(e.Size, 0))
 		}
 	}
@@ -351,17 +433,34 @@ func (s *Service) exportRoom(ctx context.Context) (uint64, error) {
 	return budget - held, nil
 }
 
-func (e *exportFile) evictable() bool { return e.uses == 0 && !time.Now().Before(e.pinned) }
+func (e *exportFile) evictable() bool {
+	return e.uses == 0 && e.removing == nil && !time.Now().Before(e.pinned)
+}
 
-// evictExportLocked removes the export that was unused for the longest time.
-func (s *Service) evictExportLocked() bool {
+// evictExport removes the export that was unused for the longest time, or
+// waits for one that is being removed. It reports whether trying again makes
+// sense.
+func (s *Service) evictExport() bool {
 	var oldest *exportFile
+	var running chan struct{}
+	s.exports.mu.Lock()
 	for _, e := range s.exports.files {
-		if e.evictable() && (oldest == nil || lastUse(e).Before(lastUse(oldest))) {
+		switch {
+		case e.removing != nil:
+			running = e.removing
+		case e.evictable() && (oldest == nil || lastUse(e).Before(lastUse(oldest))):
 			oldest = e
 		}
 	}
-	return oldest != nil && s.removeExportLocked(oldest) == nil
+	if oldest != nil && running == nil {
+		oldest.markRemovingLocked()
+	}
+	s.exports.mu.Unlock()
+	if running != nil {
+		<-running
+		return true
+	}
+	return oldest != nil && s.deleteMarkedExport(oldest) == nil
 }
 
 func lastUse(e *exportFile) time.Time {
@@ -371,13 +470,8 @@ func lastUse(e *exportFile) time.Time {
 	return e.LastUsedAt
 }
 
-func (s *Service) evictExport() bool {
-	s.exports.mu.Lock()
-	defer s.exports.mu.Unlock()
-	return s.evictExportLocked()
-}
-
-// evictableExports is what evicting every unused export would free.
+// evictableExports is what evicting every unused export would free, with the
+// ones that are being removed.
 func (s *Service) evictableExports() uint64 {
 	s.exports.mu.Lock()
 	defer s.exports.mu.Unlock()
@@ -387,7 +481,7 @@ func (s *Service) evictableExports() uint64 {
 func (s *Service) evictableLocked() uint64 {
 	var free uint64
 	for _, e := range s.exports.files {
-		if e.evictable() {
+		if e.evictable() || e.removing != nil {
 			free += uint64(max(e.Size, 0))
 		}
 	}
@@ -401,22 +495,33 @@ func (s *Service) takeBudget(ctx context.Context, n uint64) error {
 	if err != nil {
 		return err
 	}
-	a := &s.exports
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	for {
-		used := a.reserved
-		for _, e := range a.files {
-			used += uint64(max(e.Size, 0))
-		}
-		if used <= budget && n <= budget-used {
-			a.reserved += n
+		taken, possible := s.tryBudget(budget, n)
+		if taken {
 			return nil
 		}
-		if kept := used - s.evictableLocked(); kept > budget || n > budget-kept || !s.evictExportLocked() {
+		if !possible || !s.evictExport() {
 			return runtime.Failure("backup_storage_limit")
 		}
 	}
+}
+
+// tryBudget reserves n bytes when they fit into budget now; possible reports
+// whether they would without the unused exports.
+func (s *Service) tryBudget(budget, n uint64) (taken, possible bool) {
+	a := &s.exports
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	used := a.reserved
+	for _, e := range a.files {
+		used += uint64(max(e.Size, 0))
+	}
+	if used <= budget && n <= budget-used {
+		a.reserved += n
+		return true, true
+	}
+	kept := used - s.evictableLocked()
+	return false, kept <= budget && n <= budget-kept
 }
 
 // findExport returns the complete export of exactly this backup and snapshot
@@ -424,33 +529,45 @@ func (s *Service) takeBudget(ctx context.Context, n uint64) error {
 // expire before the token arrives does not count.
 func (s *Service) findExport(server, backup, snapshot string) *exportFile {
 	a := &s.exports
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	now := time.Now()
+	a.mu.Lock()
+	var found *exportFile
 	for _, e := range a.files {
-		if e.ServerID == server && e.BackupID == backup && e.SnapshotID == snapshot && now.Add(exportHandover).Before(e.CreatedAt.Add(exportMaxAge)) {
-			e.pinned = now.Add(exportHandover)
-			s.touchExportLocked(e, now, false)
-			return e
+		if e.removing == nil && e.ServerID == server && e.BackupID == backup && e.SnapshotID == snapshot && now.Add(exportHandover).Before(e.CreatedAt.Add(exportMaxAge)) {
+			found = e
+			break
 		}
 	}
-	return nil
+	journal := false
+	if found != nil {
+		found.pinned = now.Add(exportHandover)
+		journal = s.touchExportLocked(found, now, false)
+	}
+	a.mu.Unlock()
+	if journal {
+		s.journalExportUse(found.ID, now)
+	}
+	return found
 }
 
-// touchExportLocked moves the retention of an export. The journal follows at
-// most once per exportUseEvery, and with record at the end of a session: only
-// the retention after a restart depends on it.
-func (s *Service) touchExportLocked(e *exportFile, now time.Time, record bool) {
+// touchExportLocked moves the retention of an export and reports whether the
+// caller has to journal it after unlocking: at most once per exportUseEvery,
+// and with record at the end of a session. Only the retention after a restart
+// depends on it.
+func (s *Service) touchExportLocked(e *exportFile, now time.Time, record bool) (journal bool) {
 	e.LastUsedAt = now
-	if record || now.Sub(e.stored) >= exportUseEvery {
-		if err := s.o.Store.UseBackupExport(context.WithoutCancel(s.ctx), e.ID, now); err != nil {
-			slog.Warn("backup export use not recorded", "export_id", e.ID)
-		} else {
-			e.stored = now
-		}
+	if journal = record || now.Sub(e.stored) >= exportUseEvery; journal {
+		e.stored = now
 	}
 	if e.uses == 0 {
 		s.armExportsLocked() // an export in use has no end to wait for
+	}
+	return journal
+}
+
+func (s *Service) journalExportUse(id string, at time.Time) {
+	if err := s.o.Store.UseBackupExport(context.WithoutCancel(s.ctx), id, at); err != nil {
+		slog.Warn("backup export use not recorded", "export_id", id)
 	}
 }
 
@@ -458,20 +575,29 @@ func (s *Service) touchExportLocked(e *exportFile, now time.Time, record bool) {
 // journals that end: it is the one of a download session, not of a response.
 func (s *Service) useExport(id string, record bool) (*exportFile, func()) {
 	a := &s.exports
+	now := time.Now()
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	e := a.files[id]
-	if e == nil || a.closed {
+	if e == nil || e.removing != nil || a.closed {
+		a.mu.Unlock()
 		return nil, nil
 	}
 	e.uses++
-	s.touchExportLocked(e, time.Now(), false)
+	journal := s.touchExportLocked(e, now, false)
+	a.mu.Unlock()
+	if journal {
+		s.journalExportUse(id, now)
+	}
 	return e, sync.OnceFunc(func() {
+		now, journal := time.Now(), false
 		a.mu.Lock()
-		defer a.mu.Unlock()
 		e.uses--
 		if !e.gone.Load() && !a.closed {
-			s.touchExportLocked(e, time.Now(), record)
+			journal = s.touchExportLocked(e, now, record)
+		}
+		a.mu.Unlock()
+		if journal {
+			s.journalExportUse(id, now)
 		}
 	})
 }
@@ -479,8 +605,11 @@ func (s *Service) useExport(id string, record bool) (*exportFile, func()) {
 type exportReader struct {
 	file    *os.File
 	export  *exportFile
+	pace    *Pace
 	release func()
 }
+
+func (r *exportReader) Pace() *Pace { return r.pace }
 
 func (r *exportReader) ReadAt(p []byte, off int64) (int, error) {
 	if r.export.gone.Load() {
@@ -505,7 +634,8 @@ func (s *Service) OpenExport(id string) (ExportReader, error) {
 		release()
 		return nil, runtime.Failure("storage_failed")
 	}
-	return &exportReader{file: f, export: e, release: release}, nil
+	pace, donePace := s.usePace(e.ServerID)
+	return &exportReader{file: f, export: e, pace: pace, release: func() { donePace(); release() }}, nil
 }
 
 // ExchangeExport consumes the download token jti: it returns the export the
@@ -552,8 +682,10 @@ func (s *Service) prepareExportToken(ctx context.Context, command *daemonv1.Comm
 		return nil, err
 	}
 	g := s.newGrant(c, b)
-	pace, donePace := s.usePace(e.ServerID)
-	g.export = &Export{Pace: pace, ID: e.ID, Name: downloadName(e.ServerID, e.BackupID), SHA256: e.SHA256, Size: e.Size, LimitKiB: s.downloadLimit(ctx, b.GetDownloadLimitKib())}
+	// The session keeps the pace too: without it every small response would
+	// start a new one, and its first bytes are free.
+	_, donePace := s.usePace(e.ServerID)
+	g.export = &Export{ID: e.ID, Name: downloadName(e.ServerID, e.BackupID), SHA256: e.SHA256, Size: e.Size, LimitKiB: s.downloadLimit(ctx, b.GetDownloadLimitKib())}
 	g.release = func() { donePace(); release() }
 	s.addGrant(g)
 	s.wg.Go(func() { s.waitExportToken(g) })
@@ -582,7 +714,7 @@ func (s *Service) waitExportToken(g *downloadGrant) {
 // exportsPossible decides at Prepare whether a download gets an export or
 // streams as before.
 func (s *Service) exportsPossible(ctx context.Context, b *daemonv1.PrepareBackupDownload) bool {
-	if s.exports.noLinks {
+	if s.exports.off {
 		return false
 	}
 	budget, err := s.exportBudget(ctx)
@@ -705,8 +837,12 @@ func (s *Service) readForExport(ctx context.Context, g *downloadGrant, step func
 	return nil
 }
 
+// exportSlot takes a build slot. Without a free one in time the download
+// streams, by the same code as without room for its export.
 func (s *Service) exportSlot(ctx context.Context, server string) (func(), error) {
 	a := &s.exports
+	timer := time.NewTimer(exportSlotWait)
+	defer timer.Stop()
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -727,6 +863,8 @@ func (s *Service) exportSlot(ctx context.Context, server string) (func(), error)
 		a.mu.Unlock()
 		select {
 		case <-freed:
+		case <-timer.C:
+			return nil, runtime.Failure("backup_storage_limit")
 		case <-ctx.Done():
 		}
 	}
@@ -777,6 +915,12 @@ func (s *Service) publishExport(ctx context.Context, w *exportWriter, b *daemonv
 		slog.Error("backup export not published, the download streams", "export_id", w.id, "error", err.Error())
 		return nil, runtime.Failure("backup_storage_limit")
 	}
+	published := false
+	defer func() {
+		if !published {
+			s.unpublishExport(w)
+		}
+	}()
 	if err := s.root.Remove(w.name); err != nil {
 		return nil, err
 	}
@@ -793,18 +937,37 @@ func (s *Service) publishExport(ctx context.Context, w *exportWriter, b *daemonv
 	}
 	now := time.Now()
 	e := &exportFile{pinned: now.Add(exportHandover), BackupExport: store.BackupExport{ID: w.id, ServerID: b.GetServerId(), BackupID: b.GetBackupId(), RepositoryID: b.GetRepository().GetRepositoryId(), SnapshotID: b.GetSnapshotId(), Size: w.written, SHA256: hex.EncodeToString(w.sum.Sum(nil)), CreatedAt: now}}
+	if err = s.o.Store.AddBackupExport(ctx, e.BackupExport); err != nil {
+		return nil, err
+	}
+	published = true
 	a := &s.exports
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err = s.o.Store.AddBackupExport(ctx, e.BackupExport); err != nil {
-		_ = s.root.Remove(exportPath(w.id))
-		return nil, err
-	}
 	a.files[e.ID] = e
 	a.reserved -= w.budget
 	w.budget = 0
 	s.armExportsLocked()
 	return e, nil
+}
+
+// unpublishExport takes back the name of an export that got no journal entry.
+// A file that cannot be removed stays in the budget, and the sweeps try again.
+func (s *Service) unpublishExport(w *exportWriter) {
+	// The entry may exist although adding it reported an error.
+	if err := s.o.Store.RemoveBackupExport(context.WithoutCancel(s.ctx), w.id); err != nil {
+		slog.Warn("backup export not forgotten", "export_id", w.id)
+	}
+	err := s.root.Remove(exportPath(w.id))
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	slog.Error("backup export not removed", "export_id", w.id, "error_code", "backup_failed")
+	a := &s.exports
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.files[w.id] = &exportFile{BackupExport: store.BackupExport{ID: w.id, Size: w.written}} // of no server: nothing finds it
+	s.armExportsLocked()
 }
 
 // exportWriter writes a partial export and reserves every byte before it is

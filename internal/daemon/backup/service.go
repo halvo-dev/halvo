@@ -171,14 +171,12 @@ func New(ctx context.Context, o Options) (*Service, error) {
 			return &sandboxedRunner{r, b}, b.Close, e
 		}
 	}
-	if err = s.recover(ctx); err == nil {
-		err = s.recoverExports(ctx)
-	}
-	if err != nil {
+	if err = s.recover(ctx); err != nil {
 		cancel()
 		_ = r.Close()
 		return nil, err
 	}
+	s.startExports(ctx)
 	return s, nil
 }
 func (s *Service) Close() {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
-	"io"
 	"mime"
 	"net/http"
 	"sync"
@@ -206,7 +205,7 @@ func (f *Files) serveBackupSession(w http.ResponseWriter, r *http.Request) {
 		invalid()
 	})
 	// The panel recorded the download when it issued the grant.
-	writeRanged(ctx, w, r, pacedReader{ctx: ctx, src: file, export: e}, e.Size, tag, admit, refuse, func() {})
+	writeRanged(ctx, w, r, pacedReader{ctx: ctx, src: file, limitKiB: e.LimitKiB}, e.Size, tag, admit, refuse, func() {})
 }
 
 // start takes one of the limit running GETs of the session.
@@ -248,13 +247,13 @@ func (f *Files) ipSlot(remote string) (func(), bool) {
 // pacedReader reads an export at the pace of its server, which all backup
 // downloads of the server share.
 type pacedReader struct {
-	ctx    context.Context
-	src    io.ReaderAt
-	export *backup.Export
+	ctx      context.Context
+	src      backup.ExportReader
+	limitKiB uint64
 }
 
 func (r pacedReader) ReadAt(p []byte, off int64) (int, error) {
-	if err := r.export.Pace.Wait(r.ctx, len(p), r.export.LimitKiB); err != nil {
+	if err := r.src.Pace().Wait(r.ctx, len(p), r.limitKiB); err != nil {
 		return 0, err
 	}
 	return r.src.ReadAt(p, off)

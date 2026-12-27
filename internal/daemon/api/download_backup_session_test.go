@@ -31,6 +31,7 @@ type exportBackend struct {
 	server, backup, jti string
 	export              backup.Export
 	content             []byte
+	pace                *backup.Pace // of the server
 
 	mu       sync.Mutex
 	consumed bool
@@ -68,6 +69,8 @@ func (r backendReader) ReadAt(p []byte, off int64) (int, error) {
 	return r.ReaderAt.ReadAt(p, off)
 }
 
+func (r backendReader) Pace() *backup.Pace { return r.b.pace }
+
 func (r backendReader) Close() error { r.b.mu.Lock(); r.b.readers--; r.b.mu.Unlock(); return nil }
 
 func (b *exportBackend) OpenExport(id string) (backup.ExportReader, error) {
@@ -93,10 +96,10 @@ func withExport(t *testing.T, h *filesHarness, size int) (*exportBackend, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &exportBackend{server: h.serverID, backup: ids.New(ids.Backup), jti: claims.ID, content: make([]byte, size)}
+	b := &exportBackend{server: h.serverID, backup: ids.New(ids.Backup), jti: claims.ID, content: make([]byte, size), pace: &backup.Pace{}}
 	_, _ = rand.Read(b.content)
 	sum := sha256.Sum256(b.content)
-	b.export = backup.Export{ID: "e1", Pace: &backup.Pace{}, Name: h.serverID + "-" + b.backup + ".tar.gz", Size: int64(size), SHA256: hex.EncodeToString(sum[:])}
+	b.export = backup.Export{ID: "e1", Name: h.serverID + "-" + b.backup + ".tar.gz", Size: int64(size), SHA256: hex.EncodeToString(sum[:])}
 	h.files.Backups, h.files.Exports = b, b
 	return b, tok.Reveal()
 }
@@ -552,7 +555,7 @@ func TestBackupSessionsOfAServerShareTheDownloadLimit(t *testing.T) {
 		h := newFilesHarness(t)
 		first, firstToken := withExport(t, h, 512<<10)
 		second, secondToken := withExport(t, h, 512<<10)
-		second.export.ID, second.export.Pace = "e2", first.export.Pace
+		second.export.ID, second.pace = "e2", first.pace
 		first.export.LimitKiB, second.export.LimitKiB = 128, 128
 		h.files.Exports = exportBackends{first, second}
 		p := h.pipe()
