@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -146,6 +147,35 @@ func TestUnusableIgnoreFile(t *testing.T) {
 			}
 			if !ok {
 				t.Errorf("%s, %s: %d bytes, %v; want %q", name, kind, len(got), err, tc.want)
+			}
+		}
+	}
+}
+
+// A directory, a link or a file that is too large under the name of an ignore
+// file fails the backup before restic runs, as docs/operator/backups.md says.
+//
+// Task: TASK-0556 AC-03
+func TestIgnoreFileOfAnotherKind(t *testing.T) {
+	f := newFixture(t)
+	for _, name := range ignoreFiles {
+		for kind, create := range map[string]func(path, other string) error{
+			"directory":     func(path, _ string) error { return os.Mkdir(path, 0700) },
+			"symbolic link": func(path, other string) error { return os.Symlink(other, path) },
+			"dangling link": func(path, _ string) error { return os.Symlink("nowhere", path) },
+			"hard link":     func(path, other string) error { return os.Link(other, path) },
+			"over 64 KiB":   func(path, _ string) error { return os.WriteFile(path, make([]byte, 64<<10+1), 0600) },
+		} {
+			dir := t.TempDir()
+			root := backupRootAt(t, dir)
+			other := filepath.Join(dir, "patterns")
+			if err := errors.Join(os.WriteFile(other, []byte("*.log"), 0600), create(filepath.Join(dir, name), other)); err != nil {
+				t.Fatal(err)
+			}
+			c, b := f.attempt(t)
+			out, err := f.s.Execute(t.Context(), c, b, root)
+			if err != nil || out.GetErrorCode() != "backup_failed" || f.r.backups != 0 {
+				t.Errorf("%s, %s: %v, %v, %d backups", name, kind, out, err, f.r.backups)
 			}
 		}
 	}

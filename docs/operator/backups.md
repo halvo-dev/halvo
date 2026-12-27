@@ -62,6 +62,8 @@ Only the first one that exists counts, even if it is empty. The others have no e
 
 The file has one pattern per line, as in `.gitignore`: `#` starts a comment, `!` includes a file again, and a pattern with a `/` in it counts from the server's root. It has at most 1000 lines and 64 KiB, and a pattern at most 512 bytes. If a line is not valid, the backup fails with `backup_ignore_invalid`.
 
+The first name that exists must be a regular file. If it is a directory, a symbolic link, a file with a second hard link or a file larger than 64 KiB, the backup fails with `backup_failed` and saves nothing. Halvo does not go on to the next name, because the backup would then contain other files than you expect. Rename or delete the entry, or put a regular file in its place, and start the backup again.
+
 ## Recovery words
 
 Create them once, on the panel host, during the wizard or later:
