@@ -1,0 +1,188 @@
+package nodelink
+
+import (
+	"slices"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
+)
+
+// task0513Versions are the negotiated versions and v1.13, whose nodes do not
+// get these fields either until their owner tasks add them to v113Built.
+func task0513Versions(t *testing.T) []string {
+	t.Helper()
+	negotiateV113(t)
+	return slices.Clone(SupportedContractVersions)
+}
+
+// A start never fails over the crash window, the excerpt, the time zone or the
+// autostart: the older daemon gets the rest of the spec and keeps its own
+// behavior.
+//
+// Task: TASK-0513 AC-01 AC-03
+func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
+	want := &daemonv1.ServerSpec{ServerId: "srv_x", Generation: 3, Image: "img", CrashPolicy: &daemonv1.CrashPolicy{Enabled: true},
+		Limits: &daemonv1.ServerLimits{Pids: 512}}
+	for _, version := range task0513Versions(t) {
+		for name, change := range map[string]func(*daemonv1.ServerSpec){
+			"always restart": func(s *daemonv1.ServerSpec) { s.CrashPolicy.LockSeconds = proto.Uint32(0) },
+			"lock seconds":   func(s *daemonv1.ServerSpec) { s.CrashPolicy.LockSeconds = proto.Uint32(3600) },
+			"no excerpt":     func(s *daemonv1.ServerSpec) { s.CrashPolicy.ExcerptLines = proto.Uint32(0) },
+			"timezone":       func(s *daemonv1.ServerSpec) { s.Timezone = proto.String("Europe/Berlin") },
+			"no autostart":   func(s *daemonv1.ServerSpec) { s.Autostart = proto.Bool(false) },
+			"autostart":      func(s *daemonv1.ServerSpec) { s.Autostart = proto.Bool(true) },
+		} {
+			sent := proto.CloneOf(want)
+			change(sent)
+			original := proto.CloneOf(sent)
+			if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {
+				t.Errorf("%s: a %s node receives %v, %v; want %v", name, version, got, ok, want)
+			}
+			if !proto.Equal(sent, original) {
+				t.Errorf("%s: ForContract changed the spec of the panel", name)
+			}
+		}
+	}
+}
+
+// S-15: a server in host or custom mode never reaches a node that would start
+// it on another network or without its isolation. Bridge and macvlan pass as
+// before.
+//
+// Task: TASK-0513 AC-01 AC-03
+func TestTASK0513NetworkModesAreRefused(t *testing.T) {
+	for _, version := range task0513Versions(t) {
+		for name, c := range map[string]struct {
+			network *daemonv1.ServerNetwork
+			ok      bool
+		}{
+			"bridge":           {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_BRIDGE}, true},
+			"macvlan":          {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_MACVLAN, AddressV4: "10.0.0.5", Gateway: "10.0.0.1"}, true},
+			"host":             {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_HOST}, false},
+			"custom":           {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_CUSTOM, NetworkName: "games"}, false},
+			"custom, unnamed":  {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_CUSTOM}, false},
+			"bridge with name": {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_BRIDGE, NetworkName: "games"}, false},
+		} {
+			spec := &daemonv1.ServerSpec{ServerId: "srv_x", Network: c.network, Limits: &daemonv1.ServerLimits{Pids: 512}}
+			for shape, msg := range map[string]proto.Message{
+				"ServerSpec":        spec,
+				"GetServerResponse": &daemonv1.GetServerResponse{Server: spec},
+			} {
+				got, ok := ForContract(msg, version)
+				if ok != c.ok || ok && !proto.Equal(got, msg) {
+					t.Errorf("%s in %s: a %s node receives %v, %v; want sent %v", name, shape, version, got, ok, c.ok)
+				}
+			}
+		}
+	}
+}
+
+// What an older daemon must not be believed: that it allows host networking, a
+// custom network or data mount targets, or that a port conflict stopped a
+// server. The state change itself still counts: the reason is cleared.
+//
+// Task: TASK-0513 AC-01 AC-03
+func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
+	report := func(r *daemonv1.NodeRuntimeReport) *daemonv1.ConnectRequest {
+		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: r}}
+	}
+	exit := func(reason *daemonv1.ExitReason) *daemonv1.ConnectRequest {
+		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_StateChanged{StateChanged: &daemonv1.ServerStateChanged{
+			Seq: 1, Epoch: 1, ServerId: "srv_x", State: daemonv1.ServerState_SERVER_STATE_OFFLINE, ExitCode: proto.Int32(1), ExitReason: reason}}}
+	}
+	sent := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true, HostNetworkAllowed: true, DataMountTargetsAllowed: true,
+		CustomNetworks: []*daemonv1.CustomNetwork{{Name: "games", Driver: daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_BRIDGE}}})
+	want := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true})
+	conflict := exit(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum())
+	guard := exit(daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED.Enum())
+	for _, version := range task0513Versions(t) {
+		if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {
+			t.Errorf("runtime report of a %s node = %v, %v; want %v", version, got, ok, want)
+		}
+		if got, ok := ForContract(conflict, version); !ok || !proto.Equal(got, exit(nil)) {
+			t.Errorf("a port conflict of a %s node = %v, %v; want the state change without the reason", version, got, ok)
+		}
+		if got, ok := ForContract(guard, version); !ok || !proto.Equal(got, guard) {
+			t.Errorf("a guard failure of a %s node = %v, %v; want it unchanged", version, got, ok)
+		}
+	}
+	if conflict.GetStateChanged().GetExitReason() != daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT {
+		t.Error("ForContract changed its input")
+	}
+}
+
+// The daemon repeats a sequenced event until the panel acknowledges it, so an
+// event that ForContract refuses blocks every later one for good. Exhaustive:
+// whatever new shape such an event carries, it passes without the shape.
+//
+// Task: TASK-0513 AC-03
+func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
+	versions, shapes, probes := task0513Versions(t), v113Shapes(), map[string]int{}
+	state, operation, activity := &daemonv1.ServerStateChanged{}, &daemonv1.OperationEvent{}, &daemonv1.ActivityBatch{}
+	for _, c := range []struct {
+		root proto.Message
+		msg  *daemonv1.ConnectRequest
+	}{
+		{state, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_StateChanged{StateChanged: state}}},
+		{operation, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_OperationEvent{OperationEvent: operation}}},
+		{activity, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ActivityBatch{ActivityBatch: activity}}},
+	} {
+		eachNewShape(c.root, shapes, func(path string) {
+			probes[path]++
+			for _, version := range versions {
+				if got, ok := ForContract(c.msg, version); !ok || newShape(got.ProtoReflect(), shapes) != "" {
+					t.Errorf("%s of a %s node = %v, %v; want the event without it", path, version, got, ok)
+				}
+			}
+		})
+	}
+	for _, path := range []string{"ServerStateChanged.exit_reason", "OperationEvent.export_progress", "OperationEvent.export_ready"} {
+		if probes[path] == 0 {
+			t.Errorf("%s was not checked", path)
+		}
+	}
+}
+
+// A task that builds a v1.13 enum value opens it in v113BuiltValues, as it
+// opens a field in v113Built: a v1.13 node then gets and sends it, no other.
+//
+// Task: TASK-0513 AC-03
+func TestTASK0513EnumValuesOpenOnlyForV113(t *testing.T) {
+	versions := task0513Versions(t)
+	if len(v113BuiltValues) != 0 {
+		t.Fatalf("v113BuiltValues = %v, but no such feature is built", v113BuiltValues)
+	}
+	before := v113BuiltValues
+	t.Cleanup(func() { v113BuiltValues = before })
+	conflict := &daemonv1.ServerStateChanged{Seq: 1, ExitReason: daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum()}
+	for name, c := range map[string]struct {
+		enum  protoreflect.FullName
+		value protoreflect.EnumNumber
+		msg   proto.Message
+		older proto.Message // nil: refused
+	}{
+		"host":        {"halvo.daemon.v1.NetworkMode", 3, &daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_HOST}, nil},
+		"feature":     {"halvo.daemon.v1.EggFeature", 6, &daemonv1.ServerSpec{Limits: &daemonv1.ServerLimits{Pids: 512}, Features: []daemonv1.EggFeature{1, 6}}, nil},
+		"exit reason": {"halvo.daemon.v1.ExitReason", 8, conflict, &daemonv1.ServerStateChanged{Seq: 1}},
+	} {
+		for _, open := range []bool{false, true} {
+			v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{"halvo.daemon.v1.StopSignal": {3}}
+			if open {
+				v113BuiltValues[c.enum] = []protoreflect.EnumNumber{c.value}
+			}
+			for _, version := range versions {
+				want := c.older
+				if open && version == infra.DeleteFilesContractVersion {
+					want = c.msg
+				}
+				if got, ok := ForContract(c.msg, version); ok != (want != nil) || ok && !proto.Equal(got, want) {
+					t.Errorf("%s, open %v: %s = %v, %v; want %v", name, open, version, got, ok, want)
+				}
+			}
+		}
+	}
+}

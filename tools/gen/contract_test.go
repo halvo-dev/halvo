@@ -47,7 +47,7 @@ func TestGeneratedErrorCatalogM1(t *testing.T) {
 		"server_not_running": 409, "message_too_large": 413,
 	}
 	all := catalogerrors.All()
-	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses)+len(task0512ErrorStatuses) || !slices.IsSorted(all) {
+	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses)+len(task0512ErrorStatuses)+len(task0513ErrorStatuses) || !slices.IsSorted(all) {
 		t.Fatalf("catalog = %v", all)
 	}
 	for code, want := range task0003 {
@@ -418,7 +418,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 	for message, want := range map[string][]string{
 		"ServerSpec": {"server_id", "generation", "image", "startup_argv", "environment", "limits", "stop", "stop_timeout_seconds", "started_pattern", "startup_timeout_seconds",
 			"started", "config_files", "install", "container_port", "redacted_variables", "runtime", "cpu", "jvm",
-			"ports", "suspended", "egress_ip", "mounts", "network", "features", "crash_policy", "io_weight", "file_denylist", "docker_labels", "tmpfs_size_mib", "tmpfs_exec", "startup_mode", "pool_project_id"},
+			"ports", "suspended", "egress_ip", "mounts", "network", "features", "crash_policy", "io_weight", "file_denylist", "docker_labels", "tmpfs_size_mib", "tmpfs_exec", "startup_mode", "pool_project_id", "timezone", "autostart"},
 		"PortBinding":      {"host_ip", "host_port", "container_port", "primary"},
 		"ServerPorts":      {"server_id", "container_id", "ports"},
 		"ServerLimits":     {"memory_bytes", "cpu_percent", "disk_bytes", "pids", "unlimited_disk", "unlimited_cpu", "swap_mib"},
@@ -515,6 +515,14 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"DataDirectory.path":          "a report of a data directory the operator configured on the node (SPEC-0017 D13), never an instruction",
 		"DataDirectory.resolved_path": "a report of the directory in use after symlinks (SPEC-0017 D13), never an instruction",
 		"NodeDisk.mount_point":        "a report of the mount of a disk the daemon measured (TASK-0512), never a mount to make",
+		// TASK-0513 (v1.13, S-15): what the operator of the node allowed with a
+		// local flag, as reports; the panel has no message that sets one of
+		// them. The network name is the one new value the panel sends: it
+		// selects from the daemon's own list and never adds to it.
+		"NodeRuntimeReport.host_network_allowed":       "a report of the local flag --allow-host-network (SPEC-0017 D3), never an instruction",
+		"NodeRuntimeReport.custom_networks":            "a report of the local flag --custom-network (SPEC-0017 D4), never an instruction",
+		"NodeRuntimeReport.data_mount_targets_allowed": "a report of the local flag --allow-data-mount-targets (SPEC-0017 D6), never an instruction",
+		"ServerNetwork.network_name":                   "a name the daemon accepts only from its own --custom-network list, whatever the panel sends (SPEC-0017 D4, T-P04)",
 		// TASK-0511 (v1.13): file paths inside the server root.
 		"DeleteServerFiles.paths": "1–20 literal paths relative to the server root, opened only through internal/daemon/fs (S-06, S-12)",
 	}

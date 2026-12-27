@@ -120,6 +120,7 @@ const messages: Record<string, MessageDescriptor> = {
   mount_shares_filesystem: msg`The node skipped this writable mount because it lies on the same filesystem as the server data or backups.`,
   name_exhausted: msg`No free name for the copy was found. Rename or delete older copies first.`,
   network_guard_failed: msg`The network protection of the server could not be verified, so the server was stopped. An admin finds the details in the daemon log.`,
+  network_mode_unavailable: msg`This node does not allow this network mode. Its operator has to enable host networking or the custom network on the node first.`,
   network_unavailable: msg`The server network on the node is not available.`,
   no_deployable_node: msg`No node can take the server: none matches the tags or has enough free resources.`,
   node_auth_failed: msg`The node could not be authenticated. Enroll it again.`,

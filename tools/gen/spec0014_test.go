@@ -300,10 +300,10 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 		}
 	}
 	for name, want := range map[string][]string{
-		"CrashPolicy":         {"enabled", "clean_exit_is_crash"},
+		"CrashPolicy":         {"enabled", "clean_exit_is_crash", "lock_seconds", "excerpt_lines"}, // TASK-0513 adds the last two
 		"ServerRuntimeReport": {"server_id", "crash_locked", "last_crash_at", "last_exit_code", "last_oom", "restart_decision", "console_detached", "io_weight_state"},
 		"OrphanContainer":     {"container_id", "name", "server_id"},
-		"NodeRuntimeReport":   append(append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...), append([]string{"unsupported_node_settings"}, task0512RuntimeReportFields...)...),
+		"NodeRuntimeReport":   append(append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...), slices.Concat([]string{"unsupported_node_settings"}, task0512RuntimeReportFields, task0513RuntimeReportFields)...),
 	} {
 		if got := fieldNames(message(name)); !slices.Equal(got, want) {
 			t.Errorf("%s fields %v, want %v", name, got, want)

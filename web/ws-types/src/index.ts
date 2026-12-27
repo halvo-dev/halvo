@@ -68,6 +68,22 @@ export const ServerStatsBlockIoWriteBytesMaximum = 9007199254740991;
 
 export type ServerConsoleStateState = "attached" | "detached";
 
+export const ServerCrashReportCrashedAtMinBytes = 20;
+export const ServerCrashReportCrashedAtMaxBytes = 30;
+export const ServerCrashReportCrashedAtPattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$";
+
+export const ServerCrashReportExitCodeMinimum = -2147483648;
+export const ServerCrashReportExitCodeMaximum = 2147483647;
+
+export type ServerCrashReportReason = "exited" | "out_of_memory";
+
+export type ServerCrashReportRestartDecision = "restarted" | "crash_locked" | "policy_disabled";
+
+export const ServerCrashReportLinesMinItems = 0;
+export const ServerCrashReportLinesMaxItems = 50;
+export const ServerCrashReportLinesMinBytes = 0;
+export const ServerCrashReportLinesMaxBytes = 1024;
+
 export const ServerPullProgressOperationIdMinBytes = 30;
 export const ServerPullProgressOperationIdMaxBytes = 30;
 export const ServerPullProgressOperationIdPattern = "^fop_[0-9a-z]{26}$";
@@ -191,6 +207,21 @@ export interface ServerConsoleState {
   state: ServerConsoleStateState;
 }
 
+/** SPEC-0017 D2 (TASK-0513, implemented by TASK-0557): the server's last crash with the console lines before it. Sent only on this console stream (scope console, which the panel issues after checking server.console.read) and never on the install stream: once after the first successful auth while the crash is the server's latest exit, and live at a crash. The lines are the last CrashPolicy.excerpt_lines lines of the console backlog, so the same text the same audience already saw. They stay on the node, never reach the panel, activity, webhooks or mail (SPEC-0008 D39), and a client must show them as text. The next crash replaces them; reinstall and deletion remove them. An older daemon never sends this message. */
+export interface ServerCrashReport {
+  type: "crash_report";
+  /** Time of the crash, RFC 3339 in UTC. 20–30 bytes */
+  crashed_at: string;
+  /** 0 for a clean exit that counts as a crash. -2147483648–2147483647 */
+  exit_code: number;
+  /** out_of_memory: the kernel killed the server at its memory limit (the WebSocket subset has no boolean; ServerCrash.oom is the same information). */
+  reason: ServerCrashReportReason;
+  /** As ServerCrash.decision. */
+  restart_decision: ServerCrashReportRestartDecision;
+  /** Oldest first, each cut at 1 KiB, at most 8 KiB in total; empty with excerpt_lines 0. 0–50 items, 0–1024 bytes */
+  lines: string[];
+}
+
 /** SPEC-0014 D13 (TASK-0133): progress of a pull from a URL (createPull), at most 1 per second per pull and once at its end, to every console client. It carries no URL. */
 export interface ServerPullProgress {
   type: "pull_progress";
@@ -228,4 +259,4 @@ export interface ServerError {
 }
 
 export type ClientMessage = ClientAuth | ClientCommand;
-export type ServerMessage = ServerAuthOK | ServerStatus | ServerOutput | ServerNotice | ServerFeatureDetected | ServerStats | ServerConsoleState | ServerPullProgress | ServerInstallState | ServerInstallOutput | ServerError;
+export type ServerMessage = ServerAuthOK | ServerStatus | ServerOutput | ServerNotice | ServerFeatureDetected | ServerStats | ServerConsoleState | ServerCrashReport | ServerPullProgress | ServerInstallState | ServerInstallOutput | ServerError;
