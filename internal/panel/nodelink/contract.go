@@ -83,11 +83,15 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // a v1.13 node sends and receives them, no other node does. The task that
 // builds another feature adds its fields here. TASK-0622: DeleteServerFiles and
 // its outcome. TASK-0550: the tree_id of a backup and of a listed snapshot.
+// TASK-0557: the crash lock window and excerpt, and the autostart after a host
+// restart.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":       {48},
 	"halvo.daemon.v1.CommandResult": {20},
 	"halvo.daemon.v1.BackupOutcome": {11},
 	"halvo.daemon.v1.SnapshotInfo":  {5},
+	"halvo.daemon.v1.CrashPolicy":   {3, 4},
+	"halvo.daemon.v1.ServerSpec":    {36},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract
