@@ -23,11 +23,11 @@ var task0513ErrorStatuses = map[apierrors.Code]int{"network_mode_unavailable": 4
 // task0513AddedErrors are the codes the new fields add to existing operations.
 var task0513AddedErrors = map[string][]apierrors.Code{
 	"createServer":             {"force_outgoing_ip_macvlan", "macvlan_unavailable", "network_mode_unavailable"},
-	"createTransferBatch":      {"network_mode_unavailable"},
+	"createTransferBatch":      {"mount_not_allowed", "network_mode_unavailable"},
 	"powerServer":              {"feature_unavailable"},
 	"reinstallClientServer":    {"feature_unavailable"},
 	"sendNodePowerAction":      {"feature_unavailable"},
-	"startServerTransfer":      {"network_mode_unavailable"},
+	"startServerTransfer":      {"mount_not_allowed", "network_mode_unavailable"},
 	"updateAdminServerStartup": {"feature_unavailable", "network_mode_unavailable"},
 	"updateNodeSettings":       {"macvlan_unavailable", "network_mode_unavailable"},
 	"updateServerDetails":      {"feature_unavailable"},
@@ -143,7 +143,9 @@ func TestTASK0513NodeLinkRules(t *testing.T) {
 		"≤ 32, sorted by name, each name once.",
 		"1–64 bytes, [a-zA-Z0-9][a-zA-Z0-9_.-]*.",
 		// SPEC-0017 D6.
-		"A daemon below v1.13 accepts only targets below /mnt/ and skips any other with mount_invalid.",
+		"A daemon below v1.13 accepts only targets below /mnt/: at a start it skips any other with mount_invalid, but it refuses a PrepareTransferIn with such a mount as a whole (validation_failed) before any data moves.",
+		"a target below /home/container while the target node does not report data_mount_targets_allowed (mount_not_allowed), and any other target outside /mnt/ while that node is below v1.13 (transfer_target_unavailable).",
+		"From v1.13 on a daemon refuses the command for a target on the denylist and accepts one below /home/container; a start skips it with mount_not_allowed while the node does not allow it.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("node_link.proto lacks %q", want)
@@ -197,7 +199,7 @@ func TestTASK0513PanelShapes(t *testing.T) {
 		{"ServerDeploy", "port_ranges", "minItems", "1"},
 		{"ServerDeploy", "port_ranges", "maxItems", "16"},
 		// A request writes these two only through crash_overrides.
-		{"CrashPolicy", "lock_seconds", "readOnly", "true"},
+		{"CrashPolicy", "lock_seconds", "readOnly", "true"}, // PanelRules: the value in force may be written back
 		{"CrashPolicy", "excerpt_lines", "readOnly", "true"},
 	})
 	requireTask0509Value(t, lookup(property("ServerDeploy", "port_ranges"), "items"), "$ref", componentPrefix+"DeployPortRange")
@@ -208,6 +210,7 @@ func TestTASK0513PanelShapes(t *testing.T) {
 			requireTask0509Value(t, property(schema, field), "maximum", limit)
 		}
 	}
+	requireTask0509Value(t, lookup(schemas, "CrashPolicyOverrides"), "minProperties", "1")
 	for _, field := range strings.Fields(task0513CrashFields) {
 		if types := names(lookup(property("CrashPolicyOverrides", field), "type")); len(types) != 2 || types[1] != "null" {
 			t.Errorf("CrashPolicyOverrides.%s = %v, want nullable (null = inherit)", field, types)
@@ -313,6 +316,13 @@ func TestTASK0513PanelRules(t *testing.T) {
 		return lookup(lookup(lookup(schemas, schema), "properties"), field)
 	}
 	const outdated = "feature_unavailable with reason node_outdated"
+	transfer := []string{
+		"a server with network_mode host or custom needs a target node whose operator allows the same mode",
+		"only the enabled mounts that apply on the target node move with the server, and the panel checks their targets before anything moves.",
+		"A target below /home/container needs Node.data_mount_targets_allowed on the target node (409 mount_not_allowed).",
+		"Any other target outside /mnt/ needs a target node with NodeLink v1.13 (503 transfer_target_unavailable), because an older daemon refuses the whole transfer for it",
+		"A server whose egg needs NodeLink v1.13 (see Server.node_outdated) needs such a target node as well (503 transfer_target_unavailable",
+	}
 	for _, c := range []struct {
 		name  string
 		node  *yaml.Node
@@ -320,7 +330,7 @@ func TestTASK0513PanelRules(t *testing.T) {
 	}{
 		{"NetworkMode", lookup(schemas, "NetworkMode"), []string{
 			"which need two independent consents.",
-			"only an admin sets them, with admin.servers.allocations in addition to the permission of the operation; no client operation and no subuser permission can.",
+			"only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node; no client operation and no subuser permission can.",
 			"the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks).",
 			"The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable).",
 			"a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s",
@@ -337,7 +347,8 @@ func TestTASK0513PanelRules(t *testing.T) {
 			"The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it.",
 		}},
 		{"createServer", operationNode(t, paths, "createServer"), []string{
-			"Two of them need a permission in addition to admin.servers.create, checked on the same node before anything else is read or created (S-01, 403 forbidden): startup_command needs admin.servers.startup, and network_mode host or custom needs admin.servers.allocations.",
+			"Two permissions apply in addition to admin.servers.create, on the node that gets the server and before anything is created (S-01, 403 forbidden): startup_command needs admin.servers.startup, and a server that gets network_mode host or custom needs admin.servers.allocations, whether the request names the mode or the default_network of the node supplies it. The panel never falls back to another mode.",
+			"With deploy, only a node on which the caller holds every permission that the request and the mode resolved for that node need is a candidate; any other node counts as outside the caller's scope and is not named in deploy_rejections, and without any such node the answer is 403 forbidden.",
 			"Independent of any permission, host and custom also need the consent of the node's operator",
 			"a panel without the implementation refuses each with 422 validation_failed and creates nothing.", outdated,
 		}},
@@ -366,9 +377,24 @@ func TestTASK0513PanelRules(t *testing.T) {
 		}},
 		{"updateNodeSettings", operationNode(t, paths, "updateNodeSettings"), []string{
 			"crash_defaults and default_network are panel data", outdated,
-			"default_network host or custom needs the consent of the node's operator",
+			"Changing default_network to host or custom, or its network_name, needs admin.servers.allocations on this node in addition to admin.nodes.manage, checked before anything is saved (S-01, 403 forbidden), and the consent of the node's operator",
 			"A panel without the implementation refuses both with 422 validation_failed.",
 		}},
+		{"startServerTransfer", operationNode(t, paths, "startServerTransfer"), transfer},
+		{"createTransferBatch", operationNode(t, paths, "createTransferBatch"), transfer},
+		{"setServerMounts", operationNode(t, paths, "setServerMounts"), []string{
+			"a target below /home/container needs a node that allows it, Node.data_mount_targets_allowed (409 mount_not_allowed)"}},
+		{"setServerMount", operationNode(t, paths, "setServerMount"), []string{
+			"a target below /home/container needs a node that allows it, Node.data_mount_targets_allowed (409 mount_not_allowed)"}},
+		{"ServerCreateRequest.network_mode", property("ServerCreateRequest", "network_mode"), []string{
+			"The mode that the server gets counts, named here or taken from the node: host and custom need admin.servers.allocations in addition (S-01)"}},
+		{"ServerDeploy", lookup(schemas, "ServerDeploy"), []string{
+			"a node whose default_network would give the server network_mode host or custom is a candidate only when the caller holds admin.servers.allocations there (S-01)."}},
+		{"NodeSettingsUpdate.default_network", property("NodeSettingsUpdate", "default_network"), []string{
+			"host, custom and a changed network_name need admin.servers.allocations on the node in addition (S-01, 403 forbidden)"}},
+		{"CrashPolicy.lock_seconds", property("CrashPolicy", "lock_seconds"), []string{
+			"A request may carry the value in force, so that a crash_policy that was read can be written back; any other value is 422 validation_failed."}},
+		{"CrashPolicy.excerpt_lines", property("CrashPolicy", "excerpt_lines"), []string{"Read only, with the same rule for a request as lock_seconds."}},
 		{"Server.oom_killer", property("Server", "oom_killer"), []string{"without any effect", "never sent to the node"}},
 		{"ServerDeploy.port_ranges", property("ServerDeploy", "port_ranges"), []string{
 			"overlapping ranges count once and their order has no meaning", "Never together with port_range (422 /deploy/port_ranges)."}},

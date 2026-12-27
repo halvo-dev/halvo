@@ -196,7 +196,7 @@ func ParseAdminStartup(obj jsonbody.Object) (servers.AdminStartupInput, error) {
 	}
 	// SPEC-0013 D1, D3 (TASK-0123): absent keeps the mode. The contract also
 	// names host and custom (SPEC-0017 D3, D4, TASK-0513). They stay refused
-	// until TASK-0557 and TASK-0558 check the operator's consent and isolate
+	// until TASK-0535 and TASK-0559 check the operator's consent and isolate
 	// such a server (S-15).
 	if mode := optionalString(&f, "", obj, "network_mode"); mode != nil {
 		if m := openapi.NetworkMode(*mode); m != openapi.NetworkModeBridge && m != openapi.NetworkModeMacvlan {

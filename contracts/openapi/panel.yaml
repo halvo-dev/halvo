@@ -238,7 +238,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update node settings
-      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed. TASK-0513 (SPEC-0017 D2, D5; implemented by TASK-0535): crash_defaults and default_network are panel data that every server without a value of its own follows; neither is ever sent as a node setting. crash_defaults with lock_seconds other than 60 or excerpt_lines other than 2 needs a node with a negotiated v1.13 or newer contract (503 feature_unavailable with reason node_outdated). default_network host or custom needs the consent of the node's operator, see NetworkMode (422 network_mode_unavailable); macvlan needs the node's macvlan pool (409 macvlan_unavailable). A panel without the implementation refuses both with 422 validation_failed."
+      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed. TASK-0513 (SPEC-0017 D2, D5; implemented by TASK-0535): crash_defaults and default_network are panel data that every server without a value of its own follows; neither is ever sent as a node setting. crash_defaults with lock_seconds other than 60 or excerpt_lines other than 2 needs a node with a negotiated v1.13 or newer contract (503 feature_unavailable with reason node_outdated). Changing default_network to host or custom, or its network_name, needs admin.servers.allocations on this node in addition to admin.nodes.manage, checked before anything is saved (S-01, 403 forbidden), and the consent of the node's operator, see NetworkMode (422 network_mode_unavailable); macvlan needs the node's macvlan pool (409 macvlan_unavailable). A panel without the implementation refuses both with 422 validation_failed."
       x-halvo-permission: admin.nodes.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -674,13 +674,19 @@ paths:
         Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
         TASK-0513 (SPEC-0017 D1, D2, D5, D8): oom_killer, crash_overrides,
         network_mode, network_name, startup_command, timezone, autostart and
-        deploy.port_ranges are implemented by TASK-0535 and TASK-0557; a panel
-        without the implementation refuses each with 422 validation_failed and
-        creates nothing. Two of them need a permission in addition to
-        admin.servers.create, checked on the same node before anything else is
-        read or created (S-01, 403 forbidden): startup_command needs
-        admin.servers.startup, and network_mode host or custom needs
-        admin.servers.allocations. Independent of any permission, host and
+        deploy.port_ranges are implemented by TASK-0535 (panel) and TASK-0557 to
+        TASK-0559 (daemon); a panel without the implementation refuses each with
+        422 validation_failed and creates nothing. Two permissions apply in
+        addition to admin.servers.create, on the node that gets the server and
+        before anything is created (S-01, 403 forbidden): startup_command needs
+        admin.servers.startup, and a server that gets network_mode host or
+        custom needs admin.servers.allocations, whether the request names the
+        mode or the default_network of the node supplies it. The panel never
+        falls back to another mode. With deploy, only a node on which the caller
+        holds every permission that the request and the mode resolved for that
+        node need is a candidate; any other node counts as outside the caller's
+        scope and is not named in deploy_rejections, and without any such node
+        the answer is 403 forbidden. Independent of any permission, host and
         custom also need the consent of the node's operator, see NetworkMode
         (422 network_mode_unavailable). timezone, autostart false and a
         crash_overrides value for lock_seconds other than 60 or excerpt_lines
@@ -1924,7 +1930,7 @@ paths:
         ServerSpec.crash_policy with the next SyncServer; recorded by
         admin:server.details with changed [crash_policy].
         TASK-0513 (SPEC-0017 D1, D2, F2-ER-05, F2-ER-07; implemented by
-        TASK-0535 and TASK-0557): crash_overrides, oom_killer, timezone and
+        TASK-0535, TASK-0557 and TASK-0558): crash_overrides, oom_killer, timezone and
         autostart are recorded in the same way, by their field names. A
         crash_overrides value for lock_seconds other than 60 or excerpt_lines
         other than 2, a timezone other than null and autostart false need a
@@ -2021,8 +2027,8 @@ paths:
         transaction the server's port allocations are released and a macvlan
         allocation from the pool becomes its only, primary allocation; bridge releases the address and takes one allocation as AutoAllocationRequest with ip null, never on a pool address (SPEC-0005 D5, D46; 409 auto_allocation_unavailable) (D32(3)). Recorded by admin:server.startup with
         network_mode in changed.
-        SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and
-        TASK-0558): network_mode host and custom need two independent consents.
+        SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0535 and
+        TASK-0559): network_mode host and custom need two independent consents.
         The caller needs admin.servers.allocations on the server's node in
         addition to admin.servers.startup, checked before anything is changed
         (S-01, 403 forbidden), also for a new network_name of a server that
@@ -8405,11 +8411,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Move the server to another node
-      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, D1, D2, D26, D29). Needs admin.servers.transfer on the source and on the target node (D2; 403 forbidden otherwise). In one transaction under the target node row FOR UPDATE: the target is another, online node whose Hello reported the current contract version and a data_tls_spki_sha256 (else 503 transfer_target_unavailable); admission of memory, disk and dedicated cores on the target counts the transfer as pending (409 node_capacity_exceeded, cpu_cores_unavailable, disk_allocation_exceeded); the target allocations (explicit free allocations of the target node, or automatic selection of as many allocations as the server has, primary first) get pending holds tied to the transfer (409 allocation_in_use, allocation_unavailable, auto_allocation_unavailable, node_full); the transfer row and a PrepareTransferIn command. A transfer of the server in the conflict state (see TransferState, D49) answers 409 server_transferring (one per server, a partial unique index over the conflict states); a committed or source_cleaned transfer whose source cleanup is still pending does not block a new one; a running backup, restore, prune or download lease of the server 409 server_busy and a running exclusive repository operation 409 backup_repository_busy (D26, D41(4)). take_node_local_repository moves the server's node-local repository along; without it the repository is deleted with the source cleanup (D7, D26; the dialog warns). start_on_completion starts the server on the target after done, only on success (D9). Records admin:server.transfer-start. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. SPEC-0017 D3, D4 (TASK-0513): a server with network_mode host or custom needs a target node whose operator allows the same mode, and for custom a network of the same name and driver (422 network_mode_unavailable), or a switch to bridge first. TASK-0511 (SPEC-0011 D51, D52): take_backup_ids is implemented by TASK-0552 and mode by TASK-0553. A panel without the implementation refuses them with 422 validation_failed. A target storage pool without room answers 409 storage_pool_capacity_exceeded."
+      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, D1, D2, D26, D29). Needs admin.servers.transfer on the source and on the target node (D2; 403 forbidden otherwise). In one transaction under the target node row FOR UPDATE: the target is another, online node whose Hello reported the current contract version and a data_tls_spki_sha256 (else 503 transfer_target_unavailable); admission of memory, disk and dedicated cores on the target counts the transfer as pending (409 node_capacity_exceeded, cpu_cores_unavailable, disk_allocation_exceeded); the target allocations (explicit free allocations of the target node, or automatic selection of as many allocations as the server has, primary first) get pending holds tied to the transfer (409 allocation_in_use, allocation_unavailable, auto_allocation_unavailable, node_full); the transfer row and a PrepareTransferIn command. A transfer of the server in the conflict state (see TransferState, D49) answers 409 server_transferring (one per server, a partial unique index over the conflict states); a committed or source_cleaned transfer whose source cleanup is still pending does not block a new one; a running backup, restore, prune or download lease of the server 409 server_busy and a running exclusive repository operation 409 backup_repository_busy (D26, D41(4)). take_node_local_repository moves the server's node-local repository along; without it the repository is deleted with the source cleanup (D7, D26; the dialog warns). start_on_completion starts the server on the target after done, only on success (D9). Records admin:server.transfer-start. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. SPEC-0017 D3, D4 (TASK-0513): a server with network_mode host or custom needs a target node whose operator allows the same mode, and for custom a network of the same name and driver (422 network_mode_unavailable), or a switch to bridge first. SPEC-0017 D6 (TASK-0513, implemented by TASK-0535): only the enabled mounts that apply on the target node move with the server, and the panel checks their targets before anything moves. A target below /home/container needs Node.data_mount_targets_allowed on the target node (409 mount_not_allowed). Any other target outside /mnt/ needs a target node with NodeLink v1.13 (503 transfer_target_unavailable), because an older daemon refuses the whole transfer for it instead of skipping the mount. A server whose egg needs NodeLink v1.13 (see Server.node_outdated) needs such a target node as well (503 transfer_target_unavailable; SPEC-0002 D72, implemented by TASK-0564). TASK-0511 (SPEC-0011 D51, D52): take_backup_ids is implemented by TASK-0552 and mode by TASK-0553. A panel without the implementation refuses them with 422 validation_failed. A target storage pool without room answers 409 storage_pool_capacity_exceeded."
       x-halvo-permission: admin.servers.transfer
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_locked, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, server_transferring, storage_pool_capacity_exceeded, token_invalid, transfer_shared_unavailable, transfer_target_unavailable, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_locked, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, mount_not_allowed, network_mode_unavailable, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, server_transferring, storage_pool_capacity_exceeded, token_invalid, transfer_shared_unavailable, transfer_target_unavailable, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -8513,11 +8519,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Move up to 100 servers to one node
-      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, P-BASE-09, D12). Needs admin.servers.transfer on the target node and on every server's node. Atomic: one transfer per server with the batch's ID, each validated and admitted as startServerTransfer under the target node lock; any refusal refuses the whole batch with that server's problem, and a listed server with a transfer in the conflict state (D49) answers 409 transfer_exists. At most transfers.concurrency (1–10, default 2) streams run per source and per target node; the rest wait pending. Records admin:server.transfer-start once per server. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. SPEC-0017 D3, D4 (TASK-0513): a server with network_mode host or custom needs a target node whose operator allows the same mode, and for custom a network of the same name and driver (422 network_mode_unavailable), or a switch to bridge first."
+      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, P-BASE-09, D12). Needs admin.servers.transfer on the target node and on every server's node. Atomic: one transfer per server with the batch's ID, each validated and admitted as startServerTransfer under the target node lock; any refusal refuses the whole batch with that server's problem, and a listed server with a transfer in the conflict state (D49) answers 409 transfer_exists. At most transfers.concurrency (1–10, default 2) streams run per source and per target node; the rest wait pending. Records admin:server.transfer-start once per server. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. SPEC-0017 D3, D4 (TASK-0513): a server with network_mode host or custom needs a target node whose operator allows the same mode, and for custom a network of the same name and driver (422 network_mode_unavailable), or a switch to bridge first. SPEC-0017 D6 (TASK-0513, implemented by TASK-0535): only the enabled mounts that apply on the target node move with the server, and the panel checks their targets before anything moves. A target below /home/container needs Node.data_mount_targets_allowed on the target node (409 mount_not_allowed). Any other target outside /mnt/ needs a target node with NodeLink v1.13 (503 transfer_target_unavailable), because an older daemon refuses the whole transfer for it instead of skipping the mount. A server whose egg needs NodeLink v1.13 (see Server.node_outdated) needs such a target node as well (503 transfer_target_unavailable; SPEC-0002 D72, implemented by TASK-0564)."
       x-halvo-permission: admin.servers.transfer
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, token_invalid, transfer_exists, transfer_target_unavailable, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, mount_not_allowed, network_mode_unavailable, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, token_invalid, transfer_exists, transfer_target_unavailable, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -8615,7 +8621,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Create a mount
-      description: "TASK-0106 implements this SPEC-0011 operation (D15–D17, D32). source_path is an absolute, normalized host path; target_path is absolute, normalized and follows the rule of MountTargetPath (SPEC-0017 D6, implemented by TASK-0559; a panel without the implementation refuses every target that is not below /mnt/ with 422 mount_invalid); both are UTF-8 with every segment at most 255 bytes and at most 4096 bytes in total (the panel counts bytes, not characters), without an empty, . or .. segment, a trailing slash or a control character (C0, DEL, C1); spaces, non-ASCII and dot-prefixed names are allowed (D47(5); 422 mount_invalid). The panel never resolves the host path: every daemon re-validates it against its own --mount-root allowlist at each start and skips a failing mount (D16, D33, D34). node_ids and egg_ids restrict the mount (empty = all). Names are unique (409 conflict); at most 256 mounts (409 conflict). Records admin:mount.create."
+      description: "TASK-0106 implements this SPEC-0011 operation (D15–D17, D32). source_path is an absolute, normalized host path; target_path is absolute, normalized and follows the rule of MountTargetPath (SPEC-0017 D6, implemented by TASK-0535 and TASK-0558; a panel without the implementation refuses every target that is not below /mnt/ with 422 mount_invalid); both are UTF-8 with every segment at most 255 bytes and at most 4096 bytes in total (the panel counts bytes, not characters), without an empty, . or .. segment, a trailing slash or a control character (C0, DEL, C1); spaces, non-ASCII and dot-prefixed names are allowed (D47(5); 422 mount_invalid). The panel never resolves the host path: every daemon re-validates it against its own --mount-root allowlist at each start and skips a failing mount (D16, D33, D34). node_ids and egg_ids restrict the mount (empty = all). Names are unique (409 conflict); at most 256 mounts (409 conflict). Records admin:mount.create."
       x-halvo-permission: admin.mounts.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -8792,7 +8798,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Enable or disable a mount on the server
-      description: "TASK-0106 implements this SPEC-0011 operation (P-UI-12, D15). Only a user_mountable mount that fits the server's node and egg (409 mount_not_allowed; a mount the caller cannot list is 404 not_found); at most 32 enabled mounts and no overlapping target_path (422 mount_invalid). Applies at the next start (config_pending_restart). While the server transfers 409 server_transferring (D29). Records server:mount.toggle."
+      description: "TASK-0106 implements this SPEC-0011 operation (P-UI-12, D15). Only a user_mountable mount that fits the server's node and egg (409 mount_not_allowed; a mount the caller cannot list is 404 not_found); a target below /home/container needs a node that allows it, Node.data_mount_targets_allowed (409 mount_not_allowed); at most 32 enabled mounts and no overlapping target_path (422 mount_invalid). Applies at the next start (config_pending_restart). While the server transfers 409 server_transferring (D29). Records server:mount.toggle."
       x-halvo-permission: server.mounts.update
       x-halvo-access: client
       x-halvo-transfer: conflict
@@ -10969,22 +10975,22 @@ components:
           description: SPEC-0014 D23, D49; null until the node reported it.
           type: ["boolean", "null"]
         host_network_allowed:
-          description: "SPEC-0017 D3 (S-15; TASK-0513, implemented by TASK-0558): the node's operator allows servers with network_mode host: the daemon runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The panel cannot change it. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed."
+          description: "SPEC-0017 D3 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559): the node's operator allows servers with network_mode host: the daemon runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The panel cannot change it. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed."
           readOnly: true
           type: ["boolean", "null"]
         custom_networks:
-          description: "SPEC-0017 D4 (S-15; TASK-0513, implemented by TASK-0558): the Docker networks the node's operator allows for network_mode custom with the local flag --custom-network. The panel cannot change the list. Servers on such a network reach every other container on it. Null until a node with NodeLink v1.13 or newer reported it, which counts as none."
+          description: "SPEC-0017 D4 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559): the Docker networks the node's operator allows for network_mode custom with the local flag --custom-network. The panel cannot change the list. Servers on such a network reach every other container on it. Null until a node with NodeLink v1.13 or newer reported it, which counts as none."
           readOnly: true
           type: ["array", "null"]
           maxItems: 32
           items:
             $ref: '#/components/schemas/NodeCustomNetwork'
         data_mount_targets_allowed:
-          description: "SPEC-0017 D6 (TASK-0513, implemented by TASK-0559): the node's operator allows mount targets below /home/container with the local flag --allow-data-mount-targets. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed."
+          description: "SPEC-0017 D6 (TASK-0513, implemented by TASK-0535 and TASK-0558): the node's operator allows mount targets below /home/container with the local flag --allow-data-mount-targets. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed."
           readOnly: true
           type: ["boolean", "null"]
         reduced_isolation:
-          description: "SPEC-0017 D3 (TASK-0513, implemented by TASK-0557): true while at least one server of this node has network_mode host. The panel marks the node with it."
+          description: "SPEC-0017 D3 (TASK-0513, implemented by TASK-0535): true while at least one server of this node has network_mode host. The panel marks the node with it."
           readOnly: true
           type: boolean
         swap_accounting:
@@ -12235,7 +12241,7 @@ components:
           description: "SPEC-0017 D2; absent: the server follows the crash_defaults of its node."
           $ref: '#/components/schemas/CrashPolicyOverrides'
         network_mode:
-          description: "SPEC-0017 D3–D5; absent: the default_network of the node. host and custom need admin.servers.allocations in addition and the consent of the node's operator, see createServer. allocations and force_outgoing_ip follow the rules of the mode in updateAdminServerStartup."
+          description: "SPEC-0017 D3–D5; absent: the default_network of the node. The mode that the server gets counts, named here or taken from the node: host and custom need admin.servers.allocations in addition (S-01) and the consent of the node's operator, see createServer. allocations and force_outgoing_ip follow the rules of the mode in updateAdminServerStartup."
           $ref: '#/components/schemas/NetworkMode'
         network_name:
           description: Required with network_mode custom, refused otherwise (422 /network_name).
@@ -13806,7 +13812,7 @@ components:
           description: "TASK-0513 (F2-ER-05): the server's own time zone, or null for the time zone of its node."
           $ref: '#/components/schemas/ServerTimezone'
         autostart:
-          description: "TASK-0513 (F2-ER-07, implemented by TASK-0557): what happens after the node itself restarted. True (default): the server is started again when it was starting or running before, never when it was stopped, suspended or crash-locked. False: it stays offline. Neither is recorded as a crash, and the crash policy does not apply."
+          description: "TASK-0513 (F2-ER-07, implemented by TASK-0535 and TASK-0557): what happens after the node itself restarted. True (default): the server is started again when it was starting or running before, never when it was stopped, suspended or crash-locked. False: it stays offline. Neither is recorded as a crash, and the crash policy does not apply."
           type: boolean
         crash_policy_sources:
           description: "SPEC-0017 D2 (TASK-0513): where each value of crash_policy comes from."
@@ -13938,7 +13944,7 @@ components:
           description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart."
           $ref: '#/components/schemas/NodeCrashDefaults'
         default_network:
-          description: "SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable)."
+          description: "SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). A createServer request that gets host or custom from here needs admin.servers.allocations as if it had named the mode (S-01)."
           $ref: '#/components/schemas/NodeDefaultNetwork'
         pull_private_allowlist:
           description: "SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15)."
@@ -14123,7 +14129,7 @@ components:
             - $ref: '#/components/schemas/NodeCrashDefaults'
             - type: 'null'
         default_network:
-          description: "SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). Absent or null preserves the configured value."
+          description: "SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable); host, custom and a changed network_name need admin.servers.allocations on the node in addition (S-01, 403 forbidden). Absent or null preserves the configured value."
           oneOf:
             - $ref: '#/components/schemas/NodeDefaultNetwork'
             - type: 'null'
@@ -21932,7 +21938,7 @@ components:
         An absolute, normalized container path with the segment and byte rules
         of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096
         bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by
-        TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422
+        TASK-0535 and TASK-0558) replaces "below /mnt/" (D32) by a denylist. Refused with 422
         mount_invalid are /; /proc, /sys, /dev and /tmp with everything below
         them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts,
         /etc/hostname and /etc/resolv.conf; /home and /home/container
@@ -21941,8 +21947,10 @@ components:
         server, works only on a node whose operator allows it
         (Node.data_mount_targets_allowed). The daemon checks the rule again at
         every start and skips a failing mount; a node below NodeLink v1.13 skips
-        every target that is not below /mnt/. A panel without the
-        implementation refuses those targets with 422 mount_invalid.
+        every target that is not below /mnt/. A server does not move to a node
+        that does not accept its targets, see startServerTransfer. A panel
+        without the implementation refuses those targets with 422
+        mount_invalid.
       type: string
       minLength: 2
       maxLength: 4096
@@ -22685,7 +22693,7 @@ components:
     # SPEC-0013 (M6 network modes, egg features, notifications and banners;
     # TASK-0120, § Contract delta).
     NetworkMode:
-      description: "SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and TASK-0558) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it."
+      description: "SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0535 and TASK-0559) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it."
       type: string
       enum: [bridge, macvlan, host, custom]
       x-enum-varnames: [NetworkModeBridge, NetworkModeMacvlan, NetworkModeHost, NetworkModeCustom]
@@ -23142,7 +23150,7 @@ components:
           items:
             $ref: '#/components/schemas/NodeDisk'
     ServerDeploy:
-      description: SPEC-0014 D21, D65 (TASK-0136); see createServer.
+      description: "SPEC-0014 D21, D65 (TASK-0136); see createServer. SPEC-0017 D5 (TASK-0513, implemented by TASK-0535): a node whose default_network would give the server network_mode host or custom is a candidate only when the caller holds admin.servers.allocations there (S-01)."
       type: object
       additionalProperties: false
       required: [tags]
@@ -23206,13 +23214,13 @@ components:
           description: Default true.
           type: boolean
         lock_seconds:
-          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); the lock window. Read only: set it with crash_overrides; a request with it is 422 validation_failed. 0: the server is always restarted and never locked, with a pause between the restarts that grows from 1 s to 60 s. Absent before the implementation, which means 60."
+          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); the lock window. Read only: set it with crash_overrides. A request may carry the value in force, so that a crash_policy that was read can be written back; any other value is 422 validation_failed. A panel without the implementation refuses every value. 0: the server is always restarted and never locked, with a pause between the restarts that grows from 1 s to 60 s. Absent before the implementation, which means 60."
           readOnly: true
           type: integer
           minimum: 0
           maximum: 3600
         excerpt_lines:
-          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); how many last console lines the node keeps with a crash. Read only like lock_seconds. The lines reach only the console of the server (message crash_report), never the panel, activity, webhooks or mail. Absent before the implementation."
+          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); how many last console lines the node keeps with a crash. Read only, with the same rule for a request as lock_seconds. The lines reach only the console of the server (message crash_report), never the panel, activity, webhooks or mail. Absent before the implementation."
           readOnly: true
           type: integer
           minimum: 0
@@ -23239,6 +23247,7 @@ components:
       description: "SPEC-0017 D2 (TASK-0513): the server's own values of its crash policy. An absent property keeps the value, null gives it back to the crash_defaults of the node. At least one property (422 validation_failed)."
       type: object
       additionalProperties: false
+      minProperties: 1
       properties:
         enabled:
           type: [boolean, 'null']
@@ -23291,7 +23300,7 @@ components:
       maxLength: 4096
       pattern: '^[^\x00-\x08\x0a-\x1f\x7f-\x9f]*$'
     ServerTimezone:
-      description: "TASK-0513 (F2-ER-05, implemented by TASK-0557): an IANA time zone name, or null for the time zone of the node. It becomes the value of the container's environment variable TZ and nothing else: the node looks it up in its own zone list and never builds a path from it (S-12). A name the node does not know fails the start with daemon_timezone_unknown. Applies at the next start."
+      description: "TASK-0513 (F2-ER-05, implemented by TASK-0535 and TASK-0558): an IANA time zone name, or null for the time zone of the node. It becomes the value of the container's environment variable TZ and nothing else: the node looks it up in its own zone list and never builds a path from it (S-12). A name the node does not know fails the start with daemon_timezone_unknown. Applies at the next start."
       type: [string, 'null']
       minLength: 1
       maxLength: 64

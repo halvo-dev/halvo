@@ -1190,7 +1190,7 @@ const (
 	NetworkMode_NETWORK_MODE_UNSPECIFIED NetworkMode = 0
 	NetworkMode_NETWORK_MODE_BRIDGE      NetworkMode = 1
 	NetworkMode_NETWORK_MODE_MACVLAN     NetworkMode = 2
-	// SPEC-0017 D3 (S-15; TASK-0513, v1.13; the daemon part is TASK-0558): the
+	// SPEC-0017 D3 (S-15; TASK-0513, v1.13; the daemon part is TASK-0559): the
 	// container shares the host's network namespace. The daemon starts it only
 	// while NodeRuntimeReport.host_network_allowed holds, otherwise StartServer
 	// fails with network_mode_unavailable. In place of the bridge, these isolate
@@ -1213,7 +1213,7 @@ const (
 	// bridge values. egress_ip is empty (validation_failed otherwise). An
 	// installer never runs in this mode, it stays on the Halvo bridge.
 	NetworkMode_NETWORK_MODE_HOST NetworkMode = 3
-	// SPEC-0017 D4 (S-15; TASK-0513, v1.13; the daemon part is TASK-0558): the
+	// SPEC-0017 D4 (S-15; TASK-0513, v1.13; the daemon part is TASK-0559): the
 	// server joins the operator's Docker network network_name behind the sandbox
 	// of SPEC-0013: the guard table is in the sandbox's network namespace before
 	// the server starts and drops every address of the host, the network's
@@ -10173,13 +10173,22 @@ func (x *MacvlanPool) GetIpRange() string {
 // openat2(RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS) and no container-writable
 // parent; target_path is absolute, normalized and below /mnt/ (D32), never a
 // prefix or child of another mount of the same server. SPEC-0017 D6 (v1.13,
-// TASK-0559) replaces "below /mnt/" by a denylist, re-checked by the daemon:
+// TASK-0558) replaces "below /mnt/" by a denylist, re-checked by the daemon:
 // refused are /; /proc, /sys, /dev and /tmp with everything below them; /etc,
 // /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and
 // /etc/resolv.conf; /home and /home/container themselves; and every ancestor
 // of a target the daemon manages. A target below /home/container needs
 // NodeRuntimeReport.data_mount_targets_allowed. A daemon below v1.13 accepts
-// only targets below /mnt/ and skips any other with mount_invalid. Every mount is
+// only targets below /mnt/: at a start it skips any other with mount_invalid,
+// but it refuses a PrepareTransferIn with such a mount as a whole
+// (validation_failed) before any data moves. The panel therefore refuses the
+// transfer before it sends one: for a target below /home/container while the
+// target node does not report data_mount_targets_allowed (mount_not_allowed),
+// and any other target outside /mnt/ while that node is below v1.13
+// (transfer_target_unavailable). From v1.13 on a daemon refuses the command for
+// a target on the denylist and accepts one below /home/container; a start skips
+// it with mount_not_allowed while the node does not allow it.
+// Every mount is
 // nosuid,nodev, writable ones also noexec; a writable mount on the
 // filesystem of --servers-dir, --backups-dir or --state-dir is skipped
 // (mount_shares_filesystem, D34).
