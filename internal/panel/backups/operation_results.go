@@ -18,10 +18,13 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
-func (s *Service) lockOperationTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
+// lockCommandTx locks a command of the node and the epoch and reads it again.
+// Anything else is not found and not locked (S-04).
+func lockCommandTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
 	c, err := readCommand(ctx, tx, id)
 	if db.IsNoRows(err) {
 		return c, false, nil
@@ -36,18 +39,55 @@ func (s *Service) lockOperationTx(ctx context.Context, tx pgx.Tx, node string, e
 		return c, true, err
 	}
 	c, err = readCommand(ctx, tx, id)
-	if err != nil {
-		return c, true, err
-	}
+	return c, true, err
+}
+
+// lockSubjectTx locks what a locked command writes: its server, if there is
+// one, and then its repository.
+func lockSubjectTx(ctx context.Context, tx pgx.Tx, c operationCommand) error {
 	if c.server != "" {
 		var server string
 		if err := tx.QueryRow(ctx, `SELECT id FROM servers.servers WHERE id=$1 FOR UPDATE`, c.server).Scan(&server); err != nil {
-			return c, true, err
+			return err
 		}
 	}
 	var repo string
-	err = tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, c.repo).Scan(&repo)
-	return c, true, err
+	return tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, c.repo).Scan(&repo)
+}
+
+func (s *Service) lockOperationTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
+	c, found, err := lockCommandTx(ctx, tx, node, epoch, id)
+	if err != nil || !found {
+		return c, found, err
+	}
+	return c, true, lockSubjectTx(ctx, tx, c)
+}
+
+// lockReportedTx is lockOperationTx for a report of the daemon. A final command
+// changes nothing any more, so only its own row is locked: the daemon lists a
+// finished operation for days, and its server may be on another node by then
+// (S-04; servers LockNodeServers leaves it out, too).
+func (s *Service) lockReportedTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
+	c, found, err := lockCommandTx(ctx, tx, node, epoch, id)
+	if err != nil || !found || c.final() {
+		return c, found, err
+	}
+	return c, true, lockSubjectTx(ctx, tx, c)
+}
+
+func (c operationCommand) final() bool {
+	return c.state == "succeeded" || c.state == "failed" || c.state == "fenced"
+}
+
+// AttemptCommandsTx returns the operation commands of the node with the given
+// attempts. A fenced entry of a Hello settles its attempt's operation
+// (ReconcileFencedTx), whatever command the entry names.
+func (s *Service) AttemptCommandsTx(ctx context.Context, tx pgx.Tx, node string, attempts []string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT id FROM backups.operation_commands WHERE node_id=$1 AND attempt_id=ANY($2)`, node, attempts)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // OwnOperation lets the transport route malformed reports to this consumer's
@@ -64,7 +104,7 @@ func (s *Service) OwnOperation(ctx context.Context, node string, epoch int64, id
 
 // ApplyOperationAcceptedTx is used for live acknowledgments and Hello replay.
 func (s *Service) ApplyOperationAcceptedTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string, deadline time.Time) (bool, error) {
-	c, found, err := s.lockOperationTx(ctx, tx, node, epoch, id)
+	c, found, err := s.lockReportedTx(ctx, tx, node, epoch, id)
 	if err != nil || !found {
 		return found, err
 	}
@@ -130,11 +170,11 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 	if res == nil {
 		return false, nil
 	}
-	c, found, err := s.lockOperationTx(ctx, tx, node, epoch, res.CommandId)
+	c, found, err := s.lockReportedTx(ctx, tx, node, epoch, res.CommandId)
 	if err != nil || !found {
 		return found, err
 	}
-	if c.state == "succeeded" || c.state == "failed" || c.state == "fenced" {
+	if c.final() {
 		return true, nil
 	}
 	success := res.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED
@@ -368,7 +408,7 @@ func (s *Service) ApplyProgressTx(ctx context.Context, tx pgx.Tx, node string, e
 }
 
 func (s *Service) proofTx(ctx context.Context, tx pgx.Tx, c operationCommand) (bool, error) {
-	if c.state == "succeeded" || c.state == "failed" || c.state == "fenced" {
+	if c.final() {
 		return true, nil
 	}
 	var proven bool
@@ -390,11 +430,11 @@ func (s *Service) ReconcileFencedTx(ctx context.Context, tx pgx.Tx, node string,
 	if err != nil {
 		return err
 	}
-	c, _, err = s.lockOperationTx(ctx, tx, node, c.epoch, id)
+	c, _, err = s.lockReportedTx(ctx, tx, node, c.epoch, id)
 	if err != nil {
 		return err
 	}
-	if c.state == "succeeded" || c.state == "failed" || c.state == "fenced" {
+	if c.final() {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET state='fenced',payload=NULL,completed_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
@@ -422,7 +462,13 @@ func (s *Service) retryBackupTx(ctx context.Context, tx pgx.Tx, c operationComma
 	if err != nil && problem.CodeOf(err) != apierrors.NotFound {
 		return err
 	}
-	if attempts >= 2 || !s.Clock.Now().Before(deadline) || err != nil || v.deleting || v.suspended || operationGate(v) != nil {
+	// The second attempt would go to the source of a running transfer. The
+	// server is locked, as in the start of a transfer (TASK-0652).
+	moving, activeErr := transferstate.Active(ctx, tx, c.server)
+	if activeErr != nil {
+		return activeErr
+	}
+	if attempts >= 2 || !s.Clock.Now().Before(deadline) || err != nil || moving || v.deleting || v.suspended || operationGate(v) != nil {
 		_, err := tx.Exec(ctx, `UPDATE backups.backups SET state='failed',error_code='backup_interrupted',finished_at=$2,progress=NULL WHERE id=$1`, c.op, s.Clock.Now())
 		if err != nil {
 			return err

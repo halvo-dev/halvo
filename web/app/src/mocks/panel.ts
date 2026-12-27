@@ -77,6 +77,7 @@ import {
   ROPE_SCENARIOS,
   type RopeScenario,
 } from "@/mocks/safety-rope-scenarios";
+import { createLifecycleParityHandlers } from "@/mocks/schedules-backups-parity";
 import {
   createScheduleDbHandlers,
   initialScheduleDb,
@@ -154,6 +155,7 @@ export type MockScenario =
   | "hytale-viewer"
   | typeof CONSOLE_SAMPLE_SCENARIO
   | "parity"
+  | "crash-restart"
   | "parity-remote"
   | "servers-one"
   | "servers-many"
@@ -261,6 +263,7 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   // containers, remote settings off and no IO weight support; an egg to
   // re-import; app.units decimal for an account that follows the instance.
   "parity",
+  "crash-restart",
   // The same, with the File API on another origin (127.0.0.1 instead of the
   // localhost preview), as on a real node: downloads must work under the
   // panel-like CSP, which lists node origins only in connect-src and
@@ -761,6 +764,22 @@ function initialState(scenario: MockScenario): MockState {
     case "nodes-3":
     case "nodes-12":
       return { ...initialState("servers"), scenario, nodes: scenarioNodes(scenario) };
+    case "crash-restart": {
+      // TASK-0643: the first server crashed and the node decided to restart it.
+      const seeded = initialState("servers");
+      const at = new Date(Date.now() - 20_000).toISOString();
+      const [crashed] = seeded.servers;
+      if (crashed !== undefined) {
+        Object.assign(crashed, {
+          runtime_state: "offline",
+          resources: null,
+          crash_locked: false,
+          last_crash: { at, exit_code: 1, oom: false, decision: "restarted" },
+          last_exit: { reason: "exited", exit_code: 1, occurred_at: at },
+        } satisfies Partial<Server>);
+      }
+      return { ...seeded, scenario };
+    }
     case "parity": {
       const seeded = initialState("servers");
       const [lobby, survival, creative] = seeded.servers;
@@ -1053,7 +1072,11 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
         break;
       case "stop":
         state.power[server.id] = [
-          { status: "accepted", runtime_state: "stopping" },
+          // An offline server stays offline: the stop only cancels a waiting start.
+          {
+            status: "accepted",
+            runtime_state: server.runtime_state === "offline" ? "offline" : "stopping",
+          },
           { status: "succeeded", runtime_state: "offline" },
         ];
         break;
@@ -1929,6 +1952,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ...createIconHandlers(core),
     ...createCoreOpsHandlers(core),
     ...createResourceHistoryHandlers(core, () => state.scenario),
+    ...createLifecycleParityHandlers(core, () => state),
     ...createBackupHandlers(core, () => state.backups),
     ...createScheduleDbHandlers(core, () => state.scheduleDb),
     ...createTransferMountHandlers(core, () => state.transfers),

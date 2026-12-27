@@ -329,6 +329,12 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 	return dbErr2("bump generation", q.BumpGenerations(ctx, same))
 }
 
+// LockServersOfEgg implements eggs.ServerHooks.
+func (s *Service) LockServersOfEgg(ctx context.Context, tx pgx.Tx, eggID string) error {
+	_, err := store.New(tx).ServersOfEggForUpdate(ctx, &eggID)
+	return dbErr2("lock servers of egg", err)
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""

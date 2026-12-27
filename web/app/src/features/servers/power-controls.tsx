@@ -35,7 +35,12 @@ import {
   sendPower,
   usePowerRequest,
 } from "@/features/servers/power-request";
-import { type PowerBlock, powerBlocks, serverKeys } from "@/features/servers/server-queries";
+import {
+  mayRestartByItself,
+  type PowerBlock,
+  powerBlocks,
+  serverKeys,
+} from "@/features/servers/server-queries";
 import { pageHeading, useFocusKeeper } from "@/lib/action-focus";
 import { ApiError, type LastCommand, problemCodeFromType, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
@@ -313,6 +318,7 @@ export function PowerControls({
     canKill && blocks.kill !== undefined && blocks.kill !== reason ? blocks.kill : undefined;
   const restartReasonId = `${reasonId}-restart`;
   const killReasonId = `${reasonId}-kill`;
+  const restartNoteId = `${reasonId}-auto`;
 
   const hasPower = canStart || canStop || canRestart;
   const hasSftp = canPerform(user, "server.files.sftp", server);
@@ -330,7 +336,13 @@ export function PowerControls({
     server.runtime_state !== "running" &&
     server.runtime_state !== "starting" &&
     server.runtime_state !== "stopping";
-  const showStop = canStop && server.runtime_state !== "offline";
+  // TASK-0643: after a crash the node may be about to start it again, so Stop
+  // stands beside Start. Start stays the toggle: it is there before the crash
+  // is reported and after the stop, and must not turn into Stop under the
+  // pointer or the focus.
+  const mayRestart = canStop && mayRestartByItself(server);
+  const showStop = canStop && (server.runtime_state !== "offline" || mayRestart);
+  const startIsToggle = !showStop || mayRestart;
 
   const restartInMenu = showStart && server.runtime_state === "offline";
   // Below lg the menu stands beside the server's name when it would otherwise
@@ -396,8 +408,8 @@ export function PowerControls({
           <Button
             // Start and Stop are one toggle: the same element, so the focus
             // stays on it when the server changes over.
-            key={showStop ? "start" : "toggle"}
-            ref={showStop ? undefined : toggleRef}
+            key={startIsToggle ? "toggle" : "start"}
+            ref={startIsToggle ? toggleRef : undefined}
             // An unavailable start is neutral, so the accent never looks pressable (TASK-0433).
             variant={blocks.start !== undefined ? "outline" : "default"}
             {...buttonState("start")}
@@ -420,12 +432,14 @@ export function PowerControls({
         )}
         {showStop && (
           <Button
-            key="toggle"
-            ref={toggleRef}
+            key={showStart && startIsToggle ? "stop" : "toggle"}
+            ref={showStart && startIsToggle ? undefined : toggleRef}
             variant="outline"
             className="text-destructive"
             {...buttonState("stop")}
-            aria-describedby={blocks.stop !== undefined ? reasonId : undefined}
+            aria-describedby={
+              blocks.stop !== undefined ? reasonId : mayRestart ? restartNoteId : undefined
+            }
           >
             <SquareIcon aria-hidden="true" />
             {pending === "stop" ? <Trans>Stopping…</Trans> : <Trans>Stop</Trans>}
@@ -474,6 +488,18 @@ export function PowerControls({
             {blockText(block)}
           </p>
         ))}
+        {mayRestart && (
+          <p
+            id={restartNoteId}
+            role="status"
+            data-power-note="automatic-restart"
+            className={
+              commandLine === undefined && shownReason === undefined ? lineClass : "sr-only"
+            }
+          >
+            <Trans>Stop cancels an automatic restart that is still waiting.</Trans>
+          </p>
+        )}
         {/* Kill lives in the menu; its own reason is the menu item's description only. */}
         {killReason !== undefined && (
           <p id={killReasonId} className="sr-only">

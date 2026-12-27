@@ -84,28 +84,29 @@ func (s *Service) DeleteServer(ctx context.Context, subj authz.Subject, serverID
 	reqHash := sha256.Sum256([]byte("deleteServer\x00" + serverID + "\x00" + map[bool]string{false: "0", true: "1"}[force] + "\x00" + map[bool]string{false: "0", true: "1"}[keep]))
 	var res CreateResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
-			if replay != nil {
-				res = *replay
-				return errReplay
-			}
-			return err
-		}
 		// D37: node, (force) the server's allocations in ID order, server.
 		var allocs []infra.Allocation
-		if force {
-			if err := s.Infra.LockNode(ctx, tx, ref.NodeID); err != nil {
+		var cur Server
+		replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() (err error) {
+			if force {
+				if err = s.Infra.LockNode(ctx, tx, ref.NodeID); err != nil {
+					return err
+				}
+				if allocs, err = s.lockServerAllocations(ctx, tx, ref.ID); err != nil {
+					return err
+				}
+			} else if err = s.Infra.LockNodeShare(ctx, tx, ref.NodeID); err != nil {
 				return err
 			}
-			if allocs, err = s.lockServerAllocations(ctx, tx, ref.ID); err != nil {
-				return err
-			}
-		} else if err := s.Infra.LockNodeShare(ctx, tx, ref.NodeID); err != nil {
+			cur, err = s.lockAndLoad(ctx, tx, serverID)
 			return err
-		}
-		cur, err := s.lockAndLoad(ctx, tx, serverID)
+		})
 		if err != nil {
 			return err
+		}
+		if replay != nil {
+			res = *replay
+			return errReplay
 		}
 		if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersDelete); err != nil {
 			return err
@@ -358,8 +359,8 @@ func (s *Service) purgeServer(ctx context.Context, tx pgx.Tx, nodeID, serverID s
 // a deletion state without an open one (at most 100; a failed or forced
 // one only after its backoff), from the panel's records alone (D49): it
 // runs inside Hello after the command entries and in the sweep, with the
-// node row held (LockNode), so two runs never queue twice. Only the node's
-// own servers are considered (S-04).
+// node row held (LockNode), so two runs never queue twice, and the servers
+// locked (LockNodeServers). Only the node's own servers are considered (S-04).
 func (s *Service) ReconcileDeletions(ctx context.Context, tx pgx.Tx, nodeID string) (int, error) {
 	// SPEC-0006 D114: a decommissioned node gets no DeleteServer; its
 	// servers were purged panel-side and its cleanup records are done.
@@ -398,6 +399,9 @@ func (s *Service) SweepDeletions(ctx context.Context) error {
 		for _, nodeID := range nodes {
 			if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 				if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
+					return err
+				}
+				if err := s.LockNodeServers(ctx, tx, nodeID, nil); err != nil {
 					return err
 				}
 				_, err := s.ReconcileDeletions(ctx, tx, nodeID)

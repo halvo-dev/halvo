@@ -56,6 +56,11 @@ type Command struct {
 	ConfigDeadline    time.Time `json:",omitzero"`
 	InstallDeadline   time.Time `json:",omitzero"`
 	FixupDeadline     time.Time `json:",omitzero"`
+	// Image is the reference whose image the command makes available and then
+	// runs. It is written before the image is looked up, and while the command
+	// is open the image prune keeps that image, also when the spec has changed
+	// since (TASK-0581).
+	Image string `json:",omitempty"`
 	// ImageDigest is the digest checked before a pull (D33).
 	ImageDigest          string             `json:",omitempty"`
 	ConfigPlan           []configfile.Entry `json:",omitempty"`
@@ -283,6 +288,11 @@ type Server struct {
 	// StartAfterBoot marks a server that was up when the host restarted and
 	// that is not up again yet (TASK-0557). Accept clears it (EndsBootStart).
 	StartAfterBoot bool `json:",omitempty"`
+	// PulledDigests are the images pulled for references that name the digest
+	// of a multi-arch index: that digest → the digest of the image for this
+	// platform. Docker records only the latter, so nothing else connects the
+	// image with the server (TASK-0581). A record of an older daemon has none.
+	PulledDigests map[string]string `json:",omitempty"`
 }
 
 // Crash is a server's last crash (SPEC-0014 D37): its time, exit code, OOM

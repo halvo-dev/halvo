@@ -688,6 +688,9 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0514StubRequests() {
 		requests[key] = fn
 	}
+	for key, fn := range w.nodeOperationRequests() {
+		requests[key] = fn
+	}
 	// ADR-0048 §1 (TASK-0569): egg export and duplicate.
 	for key, fn := range w.eggExportRequests() {
 		requests[key] = fn
@@ -820,7 +823,7 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	d, _ := permissions.Describe(rule.Permission)
 	if d.Scope == permissions.AdminScope {
 		if who == "root" && removed != rule.Permission {
-			return "allow"
+			return admitted(rule)
 		}
 		return "403"
 	}
@@ -1364,6 +1367,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 		if p := filepath.ToSlash(path); p == "../servers/spec_build_shell.go" || p == "../servers/completion_start.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
 				t.Errorf("%s has %d uses of feature_unavailable, want exactly one", path, count)
+			}
+			return nil
+		}
+		// TASK-0581: the node operations on a node below NodeLink v1.13 answer
+		// 503 feature_unavailable, as their contract says; not a stub.
+		if filepath.ToSlash(path) == "../infra/diagnostics.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
 			}
 			return nil
 		}
@@ -2907,7 +2918,7 @@ func expectDelegate(rule permissions.Rule, held []permissions.Permission) string
 	if rule.OperationID == "startNodeUpdates" && !slices.Contains(held, permissions.AdminNodesRead) {
 		return "404"
 	}
-	return "allow"
+	return admitted(rule)
 }
 
 // SPEC-0010 AC-02 (D1, D3, D30, S-01, P-PERM-02; TASK-0091): every admin

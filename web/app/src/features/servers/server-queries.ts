@@ -293,6 +293,32 @@ export function powerBlocks(server: Server): {
 }
 
 /**
+ * TASK-0643: whether Stop is offered although the server is offline. The API
+ * has no field for a start that still waits, so this never means that one does:
+ * the server's last exit was a crash after which the node decided to restart it
+ * by itself. The restart may wait for up to a minute, and a stop cancels it.
+ *
+ * What rules a waiting restart out is read from states, never from times (the
+ * crash has the node's clock, a command the panel's): an exit somebody asked
+ * for, or a stop or kill that has succeeded since. Every later start is a
+ * command of its own, so a crash after it is not hidden by an old stop.
+ *
+ * A start that waits after a host restart leaves no trace in the API at all.
+ */
+export function mayRestartByItself(server: Server): boolean {
+  if (server.runtime_state !== "offline" || server.suspended === true) return false;
+  if (server.last_crash?.decision !== "restarted") return false;
+  const exit = server.last_exit?.reason;
+  if (exit !== undefined && exit !== "exited" && exit !== "out_of_memory") return false;
+  const command = server.last_command;
+  const kept =
+    command !== null &&
+    (command.action === "stop" || command.action === "kill") &&
+    command.status === "succeeded";
+  return !kept && powerBlocks(server).stop === undefined;
+}
+
+/**
  * Loads every page of an infinite list (the backend picker and the node's
  * server list need the whole list, not only the first page). Each loaded page
  * changes `dataUpdatedAt`, so the next one is requested even when React

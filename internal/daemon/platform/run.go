@@ -21,6 +21,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/daemon/console"
+	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/fs"
@@ -53,6 +54,9 @@ func Run(ctx context.Context, c config.Config) error {
 	if err := requireDirs(c); err != nil {
 		return err
 	}
+	// TASK-0581: the log tail of the diagnostics bundle.
+	tail := &logTail{}
+	defer tail.followLog()()
 	state, key, err := enroll.Load(c.StateDir)
 	if err != nil {
 		return err
@@ -538,6 +542,16 @@ func Run(ctx context.Context, c config.Config) error {
 	// it a connection waits up to 1 s, then gets 503.
 	apiListener := connlimit.HTTP(rawAPI, rp.limits.HTTP, tlsConfig)
 	go func() { defer close(done); errs <- httpServer.Serve(apiListener) }()
+	// TASK-0581: disk usage, image prune and diagnostics for the panel. Closed
+	// before the store, and after the link that submits to it.
+	client.Operations = link.NewNodeOperations(ctx, nodeOperator{
+		usage: rt.DiskUsage, pruner: imagePruner{rt: rt, set: policy.Images, db: db}, logger: logger,
+		bundle: newDiagnostics(c, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
+			checks := append(runChecks(ctx, facts, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, c, hostFirewall), quotaDirectoryCheck(c))
+			return append(append(checks, runtimeChecks(c)...), lifecycleChecks(c)...)
+		}, tail),
+	}, db, logger)
+	defer client.Operations.Close()
 	linkDone := make(chan struct{})
 	var restoreResume sync.Once
 	client.Connected = func(ctx context.Context) {

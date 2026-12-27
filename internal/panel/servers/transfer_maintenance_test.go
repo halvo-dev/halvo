@@ -30,6 +30,7 @@ import (
 type repoWorld struct {
 	*tw
 	repo, backup string
+	other        string // a second server on the source (admittedWorld)
 	jobs         map[string]backups.JobArgs
 }
 
@@ -294,11 +295,11 @@ func TestRestoreFromARepositoryInTransfer(t *testing.T) {
 	t.Parallel()
 	w := newRepoWorld(t)
 	other := w.server(w.src.NodeID, w.allocID(w.src.NodeID, 25566))
+	w.begin()
 	r, err := w.p.App.Backups.Restore(t.Context(), w.subject(), other, w.backup, "replace", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.begin()
 	// Put off, not refused as busy because of the admitted restore.
 	w.wantPutOff("with an admitted restore", "measure")
 	if err := w.p.App.Backups.DeliverOperation(t.Context(), w.str(`SELECT id FROM backups.operation_commands WHERE operation_id=$1`, r.Id)); err != nil {

@@ -40,7 +40,7 @@ var (
 func ParseAccountUpdate(obj jsonbody.Object) (auth.AccountUpdate, error) {
 	var f jsonbody.Fields
 	var in auth.AccountUpdate
-	f.Only("", obj, "username", "timezone", "language", "preferences", "security_notices")
+	f.Only("", obj, "username", "first_name", "last_name", "timezone", "language", "preferences", "security_notices")
 	if len(obj) == 0 {
 		f.Add("", apierrors.ValidationFailed)
 	}
@@ -49,6 +49,15 @@ func ParseAccountUpdate(obj jsonbody.Object) (auth.AccountUpdate, error) {
 			f.Add("/username", apierrors.ValidationFailed)
 		}
 		in.Username = &v
+	}
+	if v, ok := f.String("", obj, "first_name", false); ok {
+		in.FirstName = &v
+	}
+	if v, ok := f.String("", obj, "last_name", false); ok {
+		in.LastName = &v
+	}
+	for _, e := range (auth.AdminIdentityUpdate{FirstName: in.FirstName, LastName: in.LastName}).Validate() {
+		f.Add(e.Pointer, e.Code)
 	}
 	if v, ok := f.String("", obj, "timezone", false); ok {
 		if !auth.ValidTimezone(v) {

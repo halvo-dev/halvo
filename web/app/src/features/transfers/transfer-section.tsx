@@ -14,6 +14,7 @@ import { SudoConfirmDialog } from "@/features/account/account-ui";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { serverKeys } from "@/features/servers/server-queries";
 import { StartTransferDialog } from "@/features/transfers/transfer-dialog";
+import { TransferLog } from "@/features/transfers/transfer-log-view";
 import {
   cancelAvailability,
   canRevert,
@@ -44,6 +45,9 @@ export function TransferSection({
   const [status, setStatus] = useState("");
   const transfer = query.data ?? null;
   const active = transfer !== null && !isTerminal(transfer.state);
+  // The log stays after the end of a transfer that this page has seen running.
+  const [watched, setWatched] = useState<string | undefined>(undefined);
+  if (active && watched !== transfer.id) setWatched(transfer.id);
   // admin.servers.transfer is node-scoped (SPEC-0010 D4): a start needs it on
   // the server's node (the dialog offers only permitted targets), cancel and
   // revert on the source and the target node of the transfer (D2, D9, D24).
@@ -75,6 +79,7 @@ export function TransferSection({
     ]);
   }
 
+  const forbidden = isApiError(query.error, "forbidden");
   let body: ReactNode;
   if (query.isPending) {
     body = (
@@ -85,14 +90,14 @@ export function TransferSection({
         <Skeleton className="h-16 w-full" />
       </div>
     );
-  } else if (isApiError(query.error, "forbidden")) {
+  } else if (forbidden) {
     // Not a failure to retry: this admin may open the server, not its transfers.
     body = (
       <p className="text-sm break-words text-muted-foreground" data-reason="transfer-forbidden">
         <Trans>You do not have permission to see the transfers of this server.</Trans>
       </p>
     );
-  } else if (query.isError) {
+  } else if (query.data === undefined) {
     body = (
       <LoadError
         compact
@@ -118,6 +123,7 @@ export function TransferSection({
         )}
         {active && <TransferProgress transfer={transfer} />}
         <TransferFacts transfer={transfer} />
+        {watched === transfer.id && <TransferLog key={transfer.id} transfer={transfer} />}
         {active && !canAct && canPerform(user, "admin.servers.transfer") && (
           <p className="text-sm break-words text-muted-foreground" data-reason="transfer-scope">
             <Trans>
@@ -142,10 +148,28 @@ export function TransferSection({
     );
   }
 
+  // One failed poll takes nothing away: the log would lose the lines before it.
+  const outdated = query.isError && query.data !== undefined && !forbidden;
   return (
     <PreviewSection title={t`Transfer`} headingRef={headingRef}>
+      {outdated && (
+        <p
+          role="status"
+          className="text-sm break-words text-muted-foreground"
+          data-transfer-outdated=""
+        >
+          {active ? (
+            <Trans>
+              The transfer could not be refreshed. This is the last known state; the page keeps
+              trying.
+            </Trans>
+          ) : (
+            <Trans>The transfer could not be refreshed. This is the last known state.</Trans>
+          )}
+        </p>
+      )}
       {body}
-      {!deleting && canStart && query.isSuccess && !active && (
+      {!deleting && canStart && query.data !== undefined && !forbidden && !active && (
         <StartTransferDialog
           admin={admin}
           disabled={false}

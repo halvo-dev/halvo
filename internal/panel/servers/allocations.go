@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -632,19 +633,25 @@ func (s *Service) AddAllocation(ctx context.Context, subj authz.Subject, serverI
 	reqHash := sha256.Sum256([]byte("createServerAllocation\x00" + srv.ID))
 	var res CreateResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
-			if replay != nil {
-				res = *replay
-				return errReplay
+		// The server is locked before its allocations: only transactions that
+		// hold the node row lock those (doc.go).
+		var cur Server
+		replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() (err error) {
+			if err = s.Infra.LockNode(ctx, tx, srv.NodeID); err != nil {
+				return err
 			}
+			cur, err = s.lockAndLoad(ctx, tx, srv.ID)
 			return err
-		}
-		if err := s.Infra.LockNode(ctx, tx, srv.NodeID); err != nil {
-			return err
-		}
-		cur, err := s.load(ctx, tx, srv.ID)
+		})
 		if err != nil {
 			return err
+		}
+		if replay != nil {
+			res = *replay
+			return errReplay
+		}
+		if cur.NodeID != srv.NodeID {
+			return transferstate.ErrTransferring // it moved; the locked node is the old one
 		}
 		r, err := s.Infra.NodeResources(ctx, tx, cur.NodeID)
 		if err != nil {
@@ -710,16 +717,12 @@ func (s *Service) AddAllocation(ctx context.Context, subj authz.Subject, serverI
 		if err := s.Infra.CheckCapacity(ctx, tx, cur.NodeID, 1); err != nil {
 			return err
 		}
-		lockedSrv, err := s.lockAndLoad(ctx, tx, cur.ID)
-		if err != nil {
-			return err
-		}
 		// SPEC-0011 D29: 409 server_transferring before any change.
-		if err := transferstate.Conflict(ctx, tx, lockedSrv.ID); err != nil {
+		if err := transferstate.Conflict(ctx, tx, cur.ID); err != nil {
 			return err
 		}
 		// S-01, D15, D30: decide again on the locked row with fresh grants.
-		if err := s.recheckClient(ctx, tx, subj, lockedSrv, permissions.ServerAllocationsCreate); err != nil {
+		if err := s.recheckClient(ctx, tx, subj, cur, permissions.ServerAllocationsCreate); err != nil {
 			return err
 		}
 		if err := s.Infra.Assign(ctx, tx, pick.ID, cur.ID); err != nil {
@@ -732,7 +735,7 @@ func (s *Service) AddAllocation(ctx context.Context, subj authz.Subject, serverI
 		if err != nil {
 			return err
 		}
-		if err := s.recordAllocation(ctx, tx, subj, lockedSrv, genactivity.ServerAllocationCreate, a, nil); err != nil {
+		if err := s.recordAllocation(ctx, tx, subj, cur, genactivity.ServerAllocationCreate, a, nil); err != nil {
 			return err
 		}
 		body, err := encode(viewOf(cur, a))
@@ -956,24 +959,66 @@ func (s *Service) RemoveAllocation(ctx context.Context, subj authz.Subject, serv
 	})
 }
 
-// claimIdempotency inserts the Idempotency-Key row of a create (SPEC-0001);
+// withIdempotencyKey takes the locks of a request and then claims its
+// Idempotency-Key. The new key refers to the caller, so it locks the caller's
+// user row, which comes after the nodes, the eggs and the servers (doc.go).
+// lock takes every such row the request needs, and may refuse the request; the
+// caller decides on the locked state after the claim.
+//
+// The answer of the key comes first. A stored key answers without a lock and
+// whatever became of the server since. A parallel request that got the locks
+// first may have changed the state that lock refuses, or have deleted the
+// server, so the key is claimed, i.e. looked at again, after a refusal, too.
+// Without a key it only takes the locks.
+func (s *Service) withIdempotencyKey(ctx context.Context, tx pgx.Tx, subj authz.Subject, key *string, reqHash [32]byte, lock func() error) (*CreateResult, error) {
+	if key == nil {
+		return nil, lock()
+	}
+	replay, err := storedAnswer(ctx, tx, subj, *key, reqHash)
+	if replay != nil || (err != nil && !db.IsNoRows(err)) {
+		return replay, err
+	}
+	refused := lock()
+	if p := (*problem.Error)(nil); refused != nil && !errors.As(refused, &p) {
+		return nil, refused // the transaction may be aborted
+	}
+	if replay, err = s.claimIdempotency(ctx, tx, subj, key, reqHash); err != nil || replay != nil {
+		return replay, err
+	}
+	return nil, refused
+}
+
+// claimIdempotency inserts the Idempotency-Key row of a request (SPEC-0001);
 // a repeated key with the same request returns the stored response, a
-// different request idempotency_key_reused.
+// different request idempotency_key_reused. It waits for a parallel request
+// with the same key and locks the caller's user row, so the transaction holds
+// its nodes, eggs and servers already (withIdempotencyKey).
 func (s *Service) claimIdempotency(ctx context.Context, tx pgx.Tx, subj authz.Subject, key *string, reqHash [32]byte) (*CreateResult, error) {
 	if key == nil {
 		return nil, nil //nolint:nilnil // no key: nothing to claim
 	}
-	q := store.New(tx)
-	n, err := q.InsertIdempotencyKey(ctx, store.InsertIdempotencyKeyParams{
+	n, err := store.New(tx).InsertIdempotencyKey(ctx, store.InsertIdempotencyKeyParams{
 		CallerID: subj.UserID, Key: *key, RequestSha256: reqHash[:], CreatedAt: s.Clock.Now(),
 	})
+	if pg := (*pgconn.PgError)(nil); errors.As(err, &pg) && pg.Code == "23503" {
+		return nil, errCallerGone
+	}
 	if err != nil {
 		return nil, err
 	}
 	if n == 1 {
 		return nil, nil //nolint:nilnil // claimed
 	}
-	row, err := q.GetIdempotencyKey(ctx, store.GetIdempotencyKeyParams{CallerID: subj.UserID, Key: *key})
+	return storedAnswer(ctx, tx, subj, *key, reqHash)
+}
+
+// errCallerGone: the account of the caller was deleted while its request
+// waited for the locks.
+var errCallerGone = problem.New(apierrors.Unauthorized, "The account no longer exists.")
+
+// storedAnswer is the stored response of a committed key.
+func storedAnswer(ctx context.Context, tx pgx.Tx, subj authz.Subject, key string, reqHash [32]byte) (*CreateResult, error) {
+	row, err := store.New(tx).GetIdempotencyKey(ctx, store.GetIdempotencyKeyParams{CallerID: subj.UserID, Key: key})
 	if err != nil {
 		return nil, err
 	}
@@ -1045,7 +1090,9 @@ func (s *Service) CreateNodeAllocations(ctx context.Context, subj authz.Subject,
 	reqHash := sha256.Sum256(append([]byte("createNodeAllocations\x00"+nodeID+"\x00"), b...))
 	var res CreateResult
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
+		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
+			return s.Infra.LockNode(ctx, tx, nodeID)
+		}); err != nil || replay != nil {
 			if replay != nil {
 				res = *replay
 				return errReplay
@@ -1054,9 +1101,6 @@ func (s *Service) CreateNodeAllocations(ctx context.Context, subj authz.Subject,
 		}
 		// SPEC-0013 D32(3): no port allocation inside the node's macvlan
 		// ip_range (cross-kind collision), checked under the node row.
-		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
-			return err
-		}
 		if err := s.RefusePoolAddresses(ctx, tx, nodeID, addrs); err != nil {
 			return err
 		}

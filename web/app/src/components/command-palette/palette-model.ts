@@ -5,7 +5,7 @@
 // which recent targets come first. The panel still decides every request (S-01).
 import type { Permission } from "@halvo/permissions";
 import type { NavPath } from "@/components/layout/nav-model";
-import { powerBlocks } from "@/features/servers/server-queries";
+import { mayRestartByItself, powerBlocks } from "@/features/servers/server-queries";
 import type { Server } from "@/lib/api";
 import { type CurrentUser, canPerform } from "@/lib/permissions";
 
@@ -163,7 +163,8 @@ export function sectionsFor(user: CurrentUser | undefined, server: Server): Serv
  * The power actions the viewer can take now, by the same rules as the server
  * page's `PowerControls` (`features/servers/power-controls.tsx`): Start shows
  * unless the server is running, starting or stopping; Stop unless it is
- * offline; Restart always (it joins an open stop, SPEC-0005 D31/D50). Each
+ * offline, and also then while it may restart by itself after a crash
+ * (TASK-0643); Restart always (it joins an open stop, SPEC-0005 D31/D50). Each
  * needs its `server.power.*` key, and the shared `powerBlocks` (the panel's
  * rules) decides whether it is available; the palette lists only available
  * ones. `power-actions.test.tsx` renders `PowerControls` for every state and
@@ -179,7 +180,9 @@ export function powerActionsFor(user: CurrentUser | undefined, server: Server): 
       state !== "starting" &&
       state !== "stopping",
     restart: canPerform(user, "server.power.restart", server),
-    stop: canPerform(user, "server.power.stop", server) && state !== "offline",
+    stop:
+      canPerform(user, "server.power.stop", server) &&
+      (state !== "offline" || mayRestartByItself(server)),
   };
   return (["start", "restart", "stop"] as const).filter(
     (action) => shown[action] && blocks[action] === undefined,

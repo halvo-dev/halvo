@@ -30,6 +30,16 @@ func validUserName(name string) bool {
 		strings.IndexFunc(name, unicode.IsControl) == -1
 }
 
+// newUnsafeName reports a name that replaces another one and contains a
+// character that controls the writing direction (U+202E and the like) or
+// breaks the line (U+2028, U+2029): shown to other people, it could disguise
+// the text around it. Other invisible characters stay allowed, because some
+// scripts need joiners inside a name.
+func newUnsafeName(name *string, stored string) bool {
+	return name != nil && *name != stored &&
+		strings.ContainsFunc(*name, func(r rune) bool { return unicode.In(r, unicode.Bidi_Control, unicode.Zl, unicode.Zp) })
+}
+
 var (
 	ErrUserExternalIDTaken = &problem.Error{
 		Code: apierrors.Conflict, Detail: "The external ID is used by another user.",
@@ -44,7 +54,8 @@ func userExternalIDTaken(err error) bool {
 }
 
 // AdminIdentityUpdate contains the identity fields writable by administrators.
-// ExternalIDSet with a nil ExternalID clears the ID.
+// ExternalIDSet with a nil ExternalID clears the ID. An update of the own
+// account (AccountUpdate) sets its two names through it as well.
 type AdminIdentityUpdate struct {
 	ExternalIDSet       bool
 	ExternalID          *string
@@ -57,6 +68,8 @@ func (in AdminIdentityUpdate) Present() bool {
 	return in.ExternalIDSet || in.IsManagedExternally != nil || in.FirstName != nil || in.LastName != nil
 }
 
+// Validate checks the rules that every stored value meets. ValidateNames
+// checks the rest.
 func (in AdminIdentityUpdate) Validate() []problem.FieldError {
 	var fields []problem.FieldError
 	if in.ExternalIDSet && in.ExternalID != nil && !ValidUserExternalID(*in.ExternalID) {
@@ -69,6 +82,29 @@ func (in AdminIdentityUpdate) Validate() []problem.FieldError {
 		fields = append(fields, problem.Field("/last_name", apierrors.ValidationFailed))
 	}
 	return fields
+}
+
+// ValidateNames refuses direction characters and line separators in a name
+// that differs from the stored one (firstName, lastName; empty for a new
+// account). A name stored before this rule stays valid, so it does not block a
+// change of other fields.
+func (in AdminIdentityUpdate) ValidateNames(firstName, lastName string) []problem.FieldError {
+	var fields []problem.FieldError
+	if newUnsafeName(in.FirstName, firstName) {
+		fields = append(fields, problem.Field("/first_name", apierrors.ValidationFailed))
+	}
+	if newUnsafeName(in.LastName, lastName) {
+		fields = append(fields, problem.Field("/last_name", apierrors.ValidationFailed))
+	}
+	return fields
+}
+
+// changedNames returns the keys of the names that differ from the stored ones.
+func (in AdminIdentityUpdate) changedNames(firstName, lastName string) []string {
+	return activity.Changed(
+		activity.Field("first_name", in.FirstName != nil && *in.FirstName != firstName),
+		activity.Field("last_name", in.LastName != nil && *in.LastName != lastName),
+	)
 }
 
 func (in AdminIdentityUpdate) params(userID string) store.SetUserIdentityParams {
@@ -86,13 +122,14 @@ func (a Admin) SetIdentity(ctx context.Context, actor AdminActor, targetID strin
 	}
 	rule := adminRule{op: permissions.AdminUsersManage, class: ClassCredentials}
 	return a.run(ctx, actor, targetID, rule, false, func(c *adminTx) error {
+		if fields := in.ValidateNames(c.target.FirstName, c.target.LastName); len(fields) != 0 {
+			return problem.Validation(fields...)
+		}
 		managedChanged := in.IsManagedExternally != nil && *in.IsManagedExternally != c.target.IsManagedExternally
-		changed := activity.Changed(
+		changed := append(activity.Changed(
 			activity.Field("external_id", in.ExternalIDSet && deref(in.ExternalID) != deref(c.target.ExternalID)),
 			activity.Field("is_managed_externally", managedChanged),
-			activity.Field("first_name", in.FirstName != nil && *in.FirstName != c.target.FirstName),
-			activity.Field("last_name", in.LastName != nil && *in.LastName != c.target.LastName),
-		)
+		), in.changedNames(c.target.FirstName, c.target.LastName)...)
 		if len(changed) == 0 {
 			return nil
 		}
