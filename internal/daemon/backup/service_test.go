@@ -165,6 +165,8 @@ func (f *fixture) command(t *testing.T, action any) *daemonv1.Command {
 		c.Action = &daemonv1.Command_RepositoryStats{RepositoryStats: x}
 	case *daemonv1.RemoveKey:
 		c.Action = &daemonv1.Command_RemoveKey{RemoveKey: x}
+	case *daemonv1.ForgetSnapshots:
+		c.Action = &daemonv1.Command_ForgetSnapshots{ForgetSnapshots: x}
 	case *daemonv1.ListSnapshots:
 		c.Action = &daemonv1.Command_ListSnapshots{ListSnapshots: x}
 	case *daemonv1.RemoveRecoveryFile:

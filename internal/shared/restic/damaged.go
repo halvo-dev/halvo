@@ -1,0 +1,82 @@
+package restic
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"maps"
+	"slices"
+)
+
+// ErrNotForgotten reports a snapshot that restic forget left in the repository
+// although its file is not proven to be damaged. It is not deleted.
+var ErrNotForgotten = errors.New("restic forget left an intact snapshot")
+
+// SnapshotDigest is the name that restic gives a snapshot file with this
+// content: the SHA-256 of the stored bytes.
+func SnapshotDigest(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// RemoveDamaged removes the file of a snapshot that restic forget left behind.
+// forget skips a snapshot that it cannot read and succeeds, and prune fails as
+// long as the file is there. The file is only removed when two reads agree on a
+// content that is not the one its name stands for: one bad read may be a fault
+// of the backend. Otherwise it stays, and the snapshot counts as not deleted.
+// The caller was asked to delete this snapshot and holds the repository.
+func RemoveDamaged(id string, digest func() (string, error), remove func() error) error {
+	first, err := digest()
+	if err != nil {
+		return err
+	}
+	second, err := digest()
+	if err != nil {
+		return err
+	}
+	if first == id || second != first {
+		return ErrNotForgotten
+	}
+	return remove()
+}
+
+// maxDamaged bounds the snapshots that DamagedSnapshots reads one by one.
+const maxDamaged = 10
+
+// DamagedSnapshots names snapshots that restic lists but cannot describe, at
+// most maxDamaged of them. The caller holds the repository exclusively.
+func (r *Runner) DamagedSnapshots(ctx context.Context, repo Repo) ([]string, error) {
+	return damagedSnapshots(func(fn func(string) error) error { return r.ListSnapshotIDs(ctx, repo, fn) },
+		func() ([]Snapshot, error) { return r.Snapshots(ctx, repo, "") },
+		func(id string) (Snapshot, error) { return r.CatSnapshot(ctx, repo, id) })
+}
+
+func damagedSnapshots(list func(func(string) error) error, readable func() ([]Snapshot, error), cat func(string) (Snapshot, error)) (damaged []string, err error) {
+	unread := map[string]bool{}
+	if err := list(func(id string) error { unread[id] = true; return nil }); err != nil {
+		return nil, err
+	}
+	snapshots, err := readable()
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range snapshots {
+		delete(unread, s.ID)
+	}
+	for _, id := range slices.Sorted(maps.Keys(unread)) {
+		if len(damaged) == maxDamaged {
+			break
+		}
+		if _, err := cat(id); errors.Is(err, ErrSnapshot) {
+			damaged = append(damaged, id)
+		} else if err != nil {
+			return nil, err
+		}
+	}
+	return damaged, nil
+}

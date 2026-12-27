@@ -69,6 +69,7 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 	if list == nil {
 		return unavailable()
 	}
+	var damaged []string
 	next := ""
 	if list.Truncated {
 		next = list.NextCursor
@@ -81,6 +82,10 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 			return err
 		}
 		for _, info := range list.Snapshots {
+			// The node names a damaged snapshot by its ID alone.
+			if info.Time.AsTime().IsZero() && info.TreeId == "" && len(info.Tags) == 0 && len(damaged) < 10 {
+				damaged = append(damaged, info.Id)
+			}
 			if err := s.storeSuspicious(ctx, tx, r.ID, info.Id, info.Time.AsTime(), info.Tags); err != nil {
 				return err
 			}
@@ -91,6 +96,7 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 	if err != nil {
 		return err
 	}
+	s.logDamaged(ctx, r.ID, damaged)
 	if next != "" {
 		return errNodePending
 	}

@@ -352,6 +352,7 @@ type runner struct {
 	// failures, the calls observed in order and the prunes that ran.
 	duplicate bool
 	checkErr  map[string]error
+	damaged   []string
 	calls     []string
 	prunes    int
 }
@@ -422,6 +423,9 @@ func (r *runner) ListSnapshotIDs(_ context.Context, _ backups.Repo, fn func(stri
 }
 func (r *runner) CatSnapshot(_ context.Context, _ backups.Repo, id string) (backups.Snapshot, error) {
 	return r.snapshots[id], nil
+}
+func (r *runner) DamagedSnapshots(context.Context, backups.Repo) ([]string, error) {
+	return r.damaged, nil
 }
 func (*runner) VerifySample(context.Context, backups.Repo, string) error { return nil }
 

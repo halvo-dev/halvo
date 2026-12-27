@@ -231,7 +231,7 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 		run, cancel := context.WithTimeout(ctx, ExclusiveDuration("forget"))
 		err = s.Runner.Unlock(run, repo)
 		if err == nil {
-			err = s.Runner.Forget(run, repo, []string{snapshot})
+			err = s.forgetSnapshot(run, t, r, repo, snapshot)
 		}
 		cancel()
 		finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

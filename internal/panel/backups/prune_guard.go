@@ -105,7 +105,14 @@ func (s *Service) verifyBeforePrune(ctx context.Context, r Repository, repo Repo
 		return s.refusePrune(ctx, r, IntegritySnapshotMissing)
 	}
 	if err := s.Runner.Check(ctx, repo, restic.CheckStructure); err != nil {
-		return s.checkRefusal(ctx, r, IntegrityCheckFailed, err)
+		refusal := s.checkRefusal(ctx, r, IntegrityCheckFailed, err)
+		if errors.Is(refusal, errPruneRefused) {
+			// Only for the log: the refusal stands without it.
+			if damaged, err := s.Runner.DamagedSnapshots(ctx, repo); err == nil {
+				s.logDamaged(ctx, r.ID, damaged)
+			}
+		}
+		return refusal
 	}
 	duplicate, err := s.Runner.DuplicateBlobs(ctx, repo)
 	if err != nil {

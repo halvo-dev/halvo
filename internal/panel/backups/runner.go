@@ -54,6 +54,8 @@ type Runner interface {
 	DuplicateBlobs(context.Context, Repo) (bool, error)
 	ListSnapshotIDs(context.Context, Repo, func(string) error) error
 	CatSnapshot(context.Context, Repo, string) (Snapshot, error)
+	// DamagedSnapshots names listed snapshots that restic cannot read.
+	DamagedSnapshots(context.Context, Repo) ([]string, error)
 	VerifySample(context.Context, Repo, string) error
 }
 

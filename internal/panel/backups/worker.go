@@ -375,15 +375,15 @@ func (s *Service) deleteSuspicious(ctx context.Context, r Repository, repo Repo,
 	if err != nil {
 		return domainError(err)
 	}
-	if kind == "snapshot" {
-		return s.Runner.Forget(ctx, repo, []string{object})
-	}
-	if s.Backend == nil {
-		return unavailable()
-	}
 	t, err := s.Target(ctx, nil, r.TargetID)
 	if err != nil {
 		return err
+	}
+	if kind == "snapshot" {
+		return s.forgetSnapshot(ctx, t, r, repo, object)
+	}
+	if s.Backend == nil {
+		return unavailable()
 	}
 	return s.Backend.DeletePath(ctx, t, r, object)
 }

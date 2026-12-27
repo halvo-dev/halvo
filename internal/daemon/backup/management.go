@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path"
 	"slices"
@@ -175,6 +176,9 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 		})
 		if err == nil {
 			err = r.Forget(ctx, repo, x.GetSnapshotIds())
+		}
+		if err == nil {
+			err = s.removeForgotten(x.GetRepository().GetRepositoryId(), x.GetSnapshotIds())
 		}
 	case *daemonv1.Command_RepositoryStats:
 		x := v.RepositoryStats
@@ -445,6 +449,32 @@ func (s *Service) removeSidecars(ctx context.Context, id string) error {
 	}
 }
 
+// removeForgotten completes a forget: restic skips a snapshot that it cannot
+// read and succeeds (TASK-0663). The panel asked to delete exactly these
+// snapshots, whose IDs are validated hashes, and execute holds the repository.
+func (s *Service) removeForgotten(repository string, snapshots []string) error {
+	for _, id := range snapshots {
+		name := path.Join(repository, "snapshots", id)
+		if _, err := s.root.Lstat(name); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if err := restic.RemoveDamaged(id, func() (string, error) {
+			f, err := s.root.Open(name)
+			if err != nil {
+				return "", err
+			}
+			defer func() { _ = f.Close() }()
+			return restic.SnapshotDigest(f)
+		}, func() error { return s.root.Remove(name) }); err != nil {
+			return err
+		}
+		slog.Warn("Removed a damaged backup snapshot", "repository_id", repository, "snapshot_id", id)
+	}
+	return nil
+}
+
 // Bound the terminal result as well as each parsed object. Wide suspicious
 // tags can require a smaller page; repeat from the original opaque cursor so
 // no snapshot is silently skipped and the runner owns cursor construction.
@@ -464,16 +494,16 @@ func listSnapshots(ctx context.Context, r Runner, repo restic.Repo, x *daemonv1.
 		}
 		list := &daemonv1.SnapshotList{NextCursor: page.NextCursor, Truncated: page.Truncated, CursorReset: page.CursorReset}
 		for _, snap := range page.Snapshots {
-			if !hexID.MatchString(snap.ID) || len(snap.Tags) > 32 {
+			if !hexID.MatchString(snap.ID) {
 				return nil, invalid()
 			}
 			if x.GetTag() != "" && !slices.Contains(snap.Tags, x.GetTag()) {
 				continue
 			}
-			for _, tag := range snap.Tags {
-				if len(tag) > 512 {
-					return nil, invalid()
-				}
+			if snap.Tree == "" || len(snap.Tags) > 32 || slices.ContainsFunc(snap.Tags, func(tag string) bool { return len(tag) > 512 }) {
+				// Damaged, or not usable as evidence: the ID alone, without a time.
+				list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID})
+				continue
 			}
 			list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID, Time: timestamppb.New(snap.Time), Tags: snap.Tags, TreeId: treeID(snap.Tree)})
 		}

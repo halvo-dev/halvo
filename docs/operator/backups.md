@@ -50,6 +50,20 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+### A damaged snapshot
+
+A snapshot file in the repository can get damaged, for example by a disk fault. The other backups stay restorable, but the repository frees no space until the damaged snapshot is gone: every cleanup (prune) fails. The panel log then has a line with `"code":"snapshot_damaged"`, the IDs of the snapshots and, where the panel knows them, of their backups:
+
+```sh
+sudo journalctl -u halvo | grep snapshot_damaged
+```
+
+1. Check the storage first. If the target was only unreachable or the disk returns errors, repair that; the snapshot may be readable again.
+2. Delete the backup named in `backup_ids` as usual. If the line names no backup, open **Backups → Suspicious data** and delete the entry with this snapshot ID.
+3. The next cleanup frees the space. Nothing else in the repository changes.
+
+Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too), and only if two reads show that its content does not match its name. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again; the backup stays in the list.
+
 ## Recovery words
 
 Create them once, on the panel host, during the wizard or later:
