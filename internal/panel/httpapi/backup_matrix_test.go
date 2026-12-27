@@ -75,12 +75,13 @@ func (w *world) backupRepository() string {
 	return id
 }
 
-// backupDownloadPath is a preparing download grant of the user u.
+// backupDownloadPath is a preparing download grant of the user u, on a node
+// that builds no exports, like every grant of this suite.
 func (w *world) backupDownloadPath(u paneltest.User) string {
 	path := w.operationBackupPath()
 	id := ids.New(ids.BackupDownload)
 	backup := path[len("/api/client/servers/"+w.serverID+"/backups/"):]
-	if _, err := w.p.Pool.Exec(context.Background(), `INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at) VALUES($1,$2,$3,$1,$4,'preparing',$5)`, id, backup, u.ID, w.p.Clock.Now().Add(time.Minute), w.p.Clock.Now()); err != nil {
+	if _, err := w.p.Pool.Exec(context.Background(), `INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at,resumable) VALUES($1,$2,$3,$1,$4,'preparing',$5,false)`, id, backup, u.ID, w.p.Clock.Now().Add(time.Minute), w.p.Clock.Now()); err != nil {
 		w.p.T.Fatal(err)
 	}
 	return path + "/downloads/" + id
