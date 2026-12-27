@@ -241,6 +241,7 @@ var outsideReads = []outsideRead{
 	{Package: "tools/docsref", Reads: globs{"docs/**", "internal/daemon/platform/config/config.go"}, Why: "checks the operator guide against the code"},
 	{Package: "tools/eggcatalog", Reads: globs{"tools/release/**", "docs/release/**", "internal/panel/eggs/importer/testdata/corpus/**"}, Why: "checks the catalog's release steps"},
 	{Package: "tools/gen", Reads: globs{"docs/architecture/threat-model.md", "docs/security/walkthrough/**", "deploy/dev/backups.compose.yaml"}, Why: "checks threats against the generated tables"},
+	{Package: "tools/gen", Reads: globs{"test/compat/testdata/**", "test/compat/vectors/**"}, Why: "compares the contract of the compatible API with the recorded answers and the vectors", NoFuzz: true},
 	{Package: "tools/i18ncheck", Reads: globs{"web/app/src/**", "internal/**", "cmd/**"}, Why: "checks the texts of the repository"},
 	{Package: "tools/licaudit", Reads: globs{"docs/licenses.md", "docs/release/**", "tools/release/**"}, Why: "checks the license policy"},
 	{Package: "tools/releasecheck", Reads: globs{"docs/**", "tools/release/**", "tools/repocheck/**", "test/upgrade/**"}, Why: "checks the release checklist"},
