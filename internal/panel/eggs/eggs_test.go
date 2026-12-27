@@ -738,7 +738,7 @@ func TestEggRaces(t *testing.T) {
 	if orphans != 0 {
 		t.Fatalf("%d servers without an egg", orphans)
 	}
-	// 3. The update holds FOR UPDATE with a tightened rule; a create with a
+	// 3. The update holds FOR NO KEY UPDATE with a tightened rule; a create with a
 	// value valid only under the old rules waits and is then rejected.
 	egg3 := e.p.CreateEgg(e.root, paneltest.EggDefinition())
 	tight := paneltest.EggDefinition()
@@ -841,7 +841,7 @@ func TestConfirmDeleteLockOrder(t *testing.T) {
 	}
 }
 
-// Preview creation locks the matched egg (FOR KEY SHARE) before the quota
+// Preview creation locks the matched egg (FOR SHARE) before the quota
 // row: a preview racing the egg's delete waits and ends without a match.
 func TestPreviewDeleteLockOrder(t *testing.T) {
 	e := newEnv(t)

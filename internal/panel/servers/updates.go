@@ -83,7 +83,7 @@ func unlimitedChanged(srv Server, l *Limits) bool {
 }
 
 // UpdateResources validates and queues a resource update (§ Behavior 17): in
-// one transaction under the lock order of D49 (node, server, core rows) it
+// one transaction under the lock order of D49 (node, egg, server, core rows) it
 // checks the generation, the open-update fence and the node, re-runs every
 // admission with this server's new values against max(desired, running,
 // pending) of the others, adds the new desired core rows and inserts the
@@ -106,6 +106,12 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 	cmdID := ids.New(ids.Command)
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.Infra.LockNode(ctx, tx, ref.NodeID); err != nil {
+			return err
+		}
+		// The egg before the server row, as an egg update (lock order,
+		// internal/panel/doc.go).
+		def, err := s.currentDefinition(ctx, tx, ref)
+		if err != nil {
 			return err
 		}
 		srv, err := s.lockAndLoad(ctx, tx, serverID)
@@ -141,7 +147,7 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 			return err
 		}
 		switch {
-		case srv.Generation != in.ExpectedGeneration:
+		case srv.Generation != in.ExpectedGeneration, srv.EggID != ref.EggID:
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
 		case open:
 			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open.")
@@ -175,10 +181,6 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 		}
 		res := resourceInput{Limits: next.Limits, CPU: next.CPU, JVM: next.JVM, Confirm: in.Confirm}
 		if err := validateCPU(res); err != nil {
-			return err
-		}
-		def, err := s.lockedDefinition(ctx, tx, srv)
-		if err != nil {
 			return err
 		}
 		vals, err := s.variableValues(ctx, tx, srv, def)

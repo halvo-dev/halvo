@@ -159,7 +159,7 @@ func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, err
 //
 // It locks every server of the node and of these transfers first
 // (lockForPurge): a cleanup command reaches the transferring server through a
-// foreign key, out of ID order and before its egg.
+// foreign key, out of ID order.
 func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID string, res *DecommissionResult) error {
 	rows, err := tx.Query(ctx, `SELECT `+transferColumns+` FROM servers.transfers
  WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted') ORDER BY id FOR UPDATE`, nodeID)
@@ -270,21 +270,18 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 }
 
 // lockForPurge locks everything a decommission waits for on the given servers
-// (in ID order), each kind in ID order (D37): their eggs, their allocations
-// (desired and held), the server rows, then their owners. All of it comes
-// before the first write that reaches a server through a foreign key, and
-// before the first purge, because that one takes the global revocation head,
-// for which other holders of these rows wait: a suspension with its server
-// row, a password change with its user row. The purge needs the eggs and
-// owners FOR KEY SHARE (it updates a server row twice, doc.go). The eggs come
-// first, because an egg update locks its servers after the egg; the owners
-// come last, because an account deletion locks the servers of its memberships
-// before the user.
+// (in ID order), each kind in ID order (D37): their allocations (desired and
+// held), the server rows, then their owners. All of it comes before the first
+// write that reaches a server through a foreign key, and before the first
+// purge, because that one takes the global revocation head, for which other
+// holders of these rows wait: a suspension with its server row, a password
+// change with its user row. The purge needs the owners FOR KEY SHARE (it
+// updates a server row twice, doc.go). They come last, because an account
+// deletion locks the servers of its memberships before the user. The purge
+// reaches the eggs the same way, but nobody holds an egg against a foreign key
+// and waits for a server; an egg locked here, before the servers, would close
+// a cycle with an import that changes the egg's source UUID.
 func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []string) error {
-	if _, err := tx.Exec(ctx, `SELECT id FROM eggs.eggs WHERE id IN (SELECT egg_id FROM servers.servers WHERE id = ANY($1))
- ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
-		return dbErr("lock eggs", err)
-	}
 	var allocs []string
 	for _, id := range serverIDs {
 		desired, err := s.Infra.ServerAllocations(ctx, tx, id)

@@ -28,7 +28,7 @@ import (
 // Data-path credentials of SPEC-0003 (§ Behavior 2, 5.3, 5.8, D18, D25,
 // D28, D43, D47, D49): files and console tokens and SFTP grants. Every
 // credential is signed or granted inside one transaction that holds the
-// user row and then the server row FOR SHARE (lock order, doc.go), re-reads
+// server row and then the user row FOR SHARE (lock order, doc.go), re-reads
 // the versions and re-evaluates the permissions there.
 
 // Limits (SPEC-0003 § Limits, D49).
@@ -120,7 +120,9 @@ type lockedServer struct {
 	// console without commands).
 	Transferring bool
 	// Maintenance: the server's node is in maintenance mode (SPEC-0014
-	// D70): no client credential is issued or renewed.
+	// D70): no client credential is issued or renewed. Only the node row
+	// holds it back, so it is stale after a later lock wait unless the
+	// transaction holds that row (an SFTP grant does, Fence).
 	Maintenance bool
 }
 
@@ -150,10 +152,9 @@ func lockServerShare(ctx context.Context, tx pgx.Tx, serverID string) (lockedSer
 }
 
 // signLocked signs a data-path token in one transaction (D28, D43): the
-// user row FOR SHARE with the session or API key re-validated (LockIssuer),
-// then
-// the server row FOR SHARE; build re-evaluates the request on the locked row
-// with c, the transaction's fresh grants without the request cache (a
+// server row FOR SHARE, then the user row FOR SHARE with the session or API
+// key re-validated (LockIssuer); build re-evaluates the request on the locked
+// rows with c, the transaction's fresh grants without the request cache (a
 // reduction that committed while the request waited for the lock is seen,
 // S-01, S-03); av and gg come from the locked rows, so only what was checked
 // under the lock is stamped. A stale or deleted session is ErrUnauthorized
@@ -170,12 +171,20 @@ func (s *Service) signLocked(ctx context.Context, subj authz.Subject, serverID s
 	var tok secret.Secret
 	var claims tokens.DataPathClaims
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		// The server before the user, as an SFTP grant and an account
+		// deletion (lock order, internal/panel/doc.go).
+		srv, err := lockServerShare(ctx, tx, serverID)
+		if err != nil {
+			return err
+		}
 		av, err := LockIssuer(ctx, tx, s.Auth, subj.UserID)
 		if err != nil {
 			return err
 		}
-		srv, err := lockServerShare(ctx, tx, serverID)
-		if err != nil {
+		// The server row does not hold back the maintenance mode, a column
+		// of the node: it may have been switched on during the wait for the
+		// user row (SPEC-0014 D70).
+		if srv.Maintenance, err = nodemaint.ServerOn(ctx, tx, srv.ID); err != nil {
 			return err
 		}
 		req, err := build(srv, s.lockedCheck(ctx, tx))

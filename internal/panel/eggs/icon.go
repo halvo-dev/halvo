@@ -93,7 +93,7 @@ func (s *Service) setIcon(ctx context.Context, subj authz.Subject, eggID string,
 		return icon.Icon{}, err
 	}
 	return out, db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		e, err := s.lockForUpdate(ctx, tx, eggID)
+		e, err := s.lock(ctx, tx, eggID)
 		if err != nil {
 			return err
 		}
@@ -119,7 +119,7 @@ func (s *Service) DeleteIcon(ctx context.Context, subj authz.Subject, eggID stri
 		return err
 	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		e, err := s.lockForUpdate(ctx, tx, eggID)
+		e, err := s.lock(ctx, tx, eggID)
 		if err != nil {
 			return err
 		}

@@ -10,16 +10,20 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/eggs"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // Task: TASK-0632. A stop, a kill, a reinstall and a suspension lock their
@@ -571,5 +575,350 @@ func TestEggUpdateTakesNoNodeRow(t *testing.T) {
 	}
 	if n := w.count("SELECT generation FROM servers.servers WHERE id = $1", same); n != generationSame+1 {
 		t.Errorf("generation of the unchanged server %d, want %d", n, generationSame+1)
+	}
+}
+
+// Every transaction that updates a server row a second time locks the
+// server's egg FOR KEY SHARE through the unchanged foreign key, and an egg
+// update waits for that server row while it holds the egg. Its egg lock must
+// let the foreign key through. A resource update reads the definition of the
+// egg, so it takes the egg FOR SHARE before the server row.
+// Task: TASK-0635 AC-01
+func TestServerChangeVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	const setLastCommand, lockEggForShare = "-- name: SetLastCommand ", "-- name: LockEggForShare "
+	const bumpGeneration = "-- name: BumpGeneration "
+	crashLock := func(w *mw, _ []string) { w.exec("UPDATE servers.servers SET crash_locked = true") }
+	twoAllocations := func(w *mw, srvs []string) {
+		w.mustAllocs("10.0.0.1", "25565", "25566")
+		w.exec("UPDATE infra.allocations SET server_id = $1", srvs[0])
+		w.exec("UPDATE servers.servers SET primary_allocation_id = $2 WHERE id = $1", srvs[0], w.alloc("10.0.0.1", 25565))
+	}
+	for _, tc := range []struct {
+		name, pause string
+		prepare     func(w *mw, srvs []string)
+		run         func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error
+		want        apierrors.Code // "" for success
+	}{
+		{"suspension", bumpGrantGeneration, nil, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.SetSuspension(context.Background(), subj, srvs[0], true)
+			return err
+		}, ""},
+		{"deletion", bumpGrantGeneration, nil, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.DeleteServer(context.Background(), subj, srvs[0], false, nil, func(string) ([]byte, error) { return []byte("{}"), nil })
+			return err
+		}, ""},
+		{"forced deletion", bumpGrantGeneration, nil, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			return forceDelete(s, subj, srvs[0])
+		}, ""},
+		{"owner change", bumpGrantGeneration, nil, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.UpdateDetails(context.Background(), subj, srvs[0], servers.DetailsInput{OwnerID: &w.root.ID})
+			return err
+		}, ""},
+		{"start of a crash-locked server", setLastCommand, crashLock, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.Power(context.Background(), subj, srvs[0], servers.ActionStart)
+			return err
+		}, ""},
+		{"node start with crash-locked servers", setLastCommand, crashLock, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			n, err := s.NodePower(context.Background(), subj, w.d.NodeID, servers.ActionStart)
+			if err == nil && n != len(srvs) {
+				err = fmt.Errorf("%d servers started, want %d", n, len(srvs))
+			}
+			return err
+		}, ""},
+		{"new primary allocation", bumpGeneration, twoAllocations, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.SetPrimary(context.Background(), subj, srvs[0], w.alloc("10.0.0.1", 25566))
+			return err
+		}, ""},
+		{"allocation build with a new primary", "-- name: SetServerNetwork ", twoAllocations, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			primary := w.alloc("10.0.0.1", 25566)
+			_, err := s.UpdateAllocations(context.Background(), subj, srvs[0], servers.BuildInput{ExpectedGeneration: 1, PrimarySet: true, PrimaryID: &primary})
+			return err
+		}, ""},
+		// The result queues the first install.
+		{"result of a server creation", "-- name: SetInstallAttempt ", func(w *mw, srvs []string) {
+			w.exec("UPDATE servers.servers SET provisioning = 'pending', install_state = 'pending' WHERE id = $1", srvs[0])
+		}, func(w *mw, s *servers.Service, _ authz.Subject, srvs []string) error {
+			return db.InTx(context.Background(), s.Pool, func(tx pgx.Tx) error {
+				var cmd string
+				if err := tx.QueryRow(context.Background(), "SELECT id FROM servers.commands WHERE server_id = $1 AND action = $2", srvs[0], servers.ActionCreate).Scan(&cmd); err != nil {
+					return err
+				}
+				applied, err := s.ApplyResult(context.Background(), tx, w.d.NodeID, paneltest.ResultMsg(cmd, ""))
+				if err == nil && !applied {
+					err = errors.New("the result was not applied")
+				}
+				return err
+			})
+		}, ""},
+		// The egg update gets the egg first and changes the server.
+		{"resource update", lockEggForShare, nil, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.UpdateResources(context.Background(), subj, srvs[0], servers.UpdateInput{ExpectedGeneration: 1})
+			return err
+		}, apierrors.Conflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newMW(t)
+			srvs := []string{w.newServer(), w.newServer()}
+			slices.Sort(srvs)
+			if tc.prepare != nil {
+				tc.prepare(w, srvs)
+			}
+			subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			s, ready, release := pausedService(t, w.p, tc.pause)
+			errServer, errEgg := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.run(w, s, subj, srvs) },
+				func() error { return updateEgg(w.p, w.root, w.eggA) })
+			if errEgg != nil {
+				t.Errorf("egg update: %v", errEgg)
+			}
+			if tc.want == "" && errServer != nil || tc.want != "" && problem.CodeOf(errServer) != tc.want {
+				t.Errorf("%s: %v, want %q", tc.name, errServer, tc.want)
+			}
+		})
+	}
+}
+
+// The commit and the revert of a transfer write the server row twice, too: its
+// primary allocation and then its node.
+// Task: TASK-0635 AC-01
+func TestTransferVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	const moveServer = "UPDATE servers.servers SET node_id=$2, runtime_state='unknown'"
+	for _, name := range []string{"commit", "revert"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newTW(t)
+			id := w.mustStart()
+			w.exec("UPDATE servers.transfers SET state = 'verified' WHERE id = $1", id)
+			state, node := servers.TransferCommitting, w.dst.NodeID
+			if name == "revert" {
+				w.advance(id)
+				w.wantState("commit", id, servers.TransferCommitting)
+				w.exec("UPDATE servers.transfers SET state = 'reverting' WHERE id = $1", id)
+				lose(w.p) // the revert does not wait for the target
+				state, node = servers.TransferReverting, w.src.NodeID
+			}
+			s, ready, release := pausedService(t, w.p, moveServer)
+			errTransfer, errEgg := raceNodeLock(t, w.p, ready, release,
+				func() error { return s.Advance(context.Background(), id) },
+				func() error { return updateServersEgg(w.p, w.root) })
+			if errTransfer != nil || errEgg != nil {
+				t.Fatalf("%s: %v, egg update: %v", name, errTransfer, errEgg)
+			}
+			w.wantState(name, id, state)
+			if n := w.nodeOf(w.srv); n != node {
+				t.Errorf("the server is on %s, want %s", n, node)
+			}
+		})
+	}
+}
+
+// The confirmation of an import can give the egg another source UUID. That is
+// a unique key, so PostgreSQL takes the egg FOR UPDATE for the statement, when
+// the transaction holds every server of the egg: nobody may hold the egg and
+// wait for one of these servers.
+// Task: TASK-0635 AC-01
+func TestServerChangeVersusEggImportLockOrder(t *testing.T) {
+	t.Parallel()
+	const source = `{"meta":{"version":"PLCN_v3"},"uuid":"0f3c1b8e-6f0b-4c43-9d5c-2f1f5a7e9b10","name":"Imported egg","author":"a@example.test",
+ "docker_images":{"Java 21":"ghcr.io/pterodactyl/yolks:java_21"},"startup_commands":{"Default":"java -jar server.jar"},
+ "config":{"files":{},"startup":{"done":"Done"},"stop":"stop"},
+ "scripts":{"installation":{"script":"echo hi","container":"ghcr.io/pterodactyl/installers:alpine","entrypoint":"ash"}},"variables":[]}`
+	for _, tc := range []struct {
+		name, pause string
+		run         func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error
+	}{
+		{"suspension", bumpGrantGeneration, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.SetSuspension(context.Background(), subj, srvs[0], true)
+			return err
+		}},
+		{"decommission", lockServer, func(w *mw, s *servers.Service, subj authz.Subject, _ []string) error {
+			_, err := s.DecommissionNode(context.Background(), subj, w.d.NodeID, "res", true)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newMW(t)
+			srvs := []string{w.newServer(), w.newServer()}
+			slices.Sort(srvs)
+			subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			p, err := w.p.App.Eggs.ImportContent(t.Context(), subj, []byte(source))
+			if err != nil || p.Definition == nil || p.SourceUUID == nil || p.Match != nil {
+				t.Fatalf("preview: %+v, %v", p, err)
+			}
+			if tc.name == "decommission" {
+				lose(w.p)
+			}
+			s, ready, release := pausedService(t, w.p, tc.pause)
+			version := int64(1)
+			errServer, errImport := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.run(w, s, subj, srvs) },
+				func() error {
+					_, _, err := w.p.App.Eggs.Confirm(context.Background(), subj, p.ID, eggs.ConfirmInput{TargetEggID: &w.eggA, ExpectedVersion: &version})
+					return err
+				})
+			if errServer != nil || errImport != nil {
+				t.Fatalf("%s: %v, import: %v", tc.name, errServer, errImport)
+			}
+			if n := w.count("SELECT count(*) FROM eggs.eggs WHERE id = $1 AND source_uuid = $2", w.eggA, *p.SourceUUID); n != 1 {
+				t.Error("the egg has not got the source UUID of the import")
+			}
+		})
+	}
+}
+
+// A change of a server locks the egg it read before its transaction, so a
+// server that got another egg meanwhile is a conflict, even for a request that
+// names the new generation: the definition would be the one of the old egg. The
+// old egg can be deleted by then; the answer stays the conflict.
+// Task: TASK-0635 AC-01
+func TestServerChangeRefusesAnotherEgg(t *testing.T) {
+	t.Parallel()
+	const lockNode, lockNodeShare = "FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE", "-- name: NodeEpochForShare "
+	for _, tc := range []struct {
+		name, pause string // the pause is before the first lock of the change
+		run         func(s *servers.Service, subj authz.Subject, srv string, generation int64) error
+	}{
+		{"resource update", lockNode, func(s *servers.Service, subj authz.Subject, srv string, generation int64) error {
+			_, err := s.UpdateResources(context.Background(), subj, srv, servers.UpdateInput{ExpectedGeneration: generation})
+			return err
+		}},
+		{"admin startup", lockNodeShare, func(s *servers.Service, subj authz.Subject, srv string, generation int64) error {
+			_, err := s.UpdateAdminStartup(context.Background(), subj, srv, servers.AdminStartupInput{ExpectedGeneration: generation})
+			return err
+		}},
+		{"client startup", "-- name: LockEggForShare ", func(s *servers.Service, subj authz.Subject, srv string, _ int64) error {
+			_, err := s.UpdateClientStartup(context.Background(), subj, srv, servers.ClientStartupInput{Variables: map[string]secret.Secret{}})
+			return err
+		}},
+	} {
+		for _, deleted := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, old egg deleted: %t", tc.name, deleted), func(t *testing.T) {
+				t.Parallel()
+				w := newMW(t)
+				srv := w.newServer()
+				subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+				generation := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv))
+				s, ready, release := pausedService(t, w.p, tc.pause)
+				errChange, errEgg := raceNodeLock(t, w.p, ready, release,
+					func() error { return tc.run(s, subj, srv, generation+1) },
+					func() error {
+						if _, err := w.p.App.Servers.UpdateAdminStartup(context.Background(), subj, srv, servers.AdminStartupInput{ExpectedGeneration: generation, EggID: &w.eggB}); err != nil || !deleted {
+							return err
+						}
+						return w.p.App.Eggs.Delete(context.Background(), subj, w.eggA)
+					})
+				if errEgg != nil {
+					t.Fatalf("egg change: %v", errEgg)
+				}
+				if n := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv)); n != generation+1 {
+					t.Fatalf("generation %d after the egg change, want %d", n, generation+1)
+				}
+				if problem.CodeOf(errChange) != apierrors.Conflict {
+					t.Errorf("%s: %v, want %s", tc.name, errChange, apierrors.Conflict)
+				}
+			})
+		}
+	}
+}
+
+// The deletion of an account locks the servers of its memberships and then
+// the user row, so the issue of a data-path token takes them in that order.
+// Task: TASK-0635 AC-01
+func TestTokenIssuanceVersusAccountDeletionLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newLW(t)
+	srv := w.ownedServer(nil)
+	user, cookie := w.user("member")
+	w.member(srv, user, "server.files.read")
+	sess, _, err := w.p.App.Auth.Authenticate(t.Context(), secret.New(cookie))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := auth.WithSession(context.Background(), sess)
+	// The second of the two rows is about to be locked.
+	at, open := make(chan struct{}), make(chan struct{})
+	var seen atomic.Int64
+	deps := w.p.App.Servers.Deps
+	deps.Pool = w.p.TracedPool(func(sql string) {
+		if (strings.Contains(sql, "-- name: LockServerForShare ") || strings.Contains(sql, "-- name: LockUserForShare ")) && seen.Add(1) == 2 {
+			close(at)
+			<-open
+		}
+	})
+	s, err := servers.NewService(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errToken, errDelete := raceNodeLock(t, w.p, at, open,
+		func() error {
+			_, err := s.IssueFilesToken(ctx, authz.Subject{UserID: user.ID}, srv, servers.AccessRead)
+			return err
+		},
+		func() error {
+			return w.p.App.Auth.Admin().Delete(context.Background(), auth.SystemAdmin(), user.ID)
+		})
+	if errToken != nil || errDelete != nil {
+		t.Fatalf("token: %v, account deletion: %v", errToken, errDelete)
+	}
+}
+
+// The maintenance mode is a column of the node, which the issue of a token does
+// not lock. It can be switched on while the transaction holds the server and
+// waits for the user row, so it is decided after that wait.
+// Task: TASK-0635 AC-01
+func TestTokenIssuanceVersusMaintenanceMode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		issue func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error
+	}{
+		{"files", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueFilesToken(ctx, subj, srv, servers.AccessRead)
+			return err
+		}},
+		{"console", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueConsoleToken(ctx, subj, srv)
+			return err
+		}},
+		{"install log", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueInstallLogToken(ctx, subj, srv)
+			return err
+		}},
+		{"console log", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueConsoleLogToken(ctx, subj, srv)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newLW(t)
+			srv := w.ownedServer(nil)
+			sess, _, err := w.p.App.Auth.Authenticate(t.Context(), secret.New(w.admin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, subj := auth.WithSession(context.Background(), sess), authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			// The server row is locked, the user row is next.
+			s, ready, release := pausedService(t, w.p, "-- name: LockUserForShare ")
+			errToken, errMode := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.issue(ctx, s, subj, srv) },
+				func() error {
+					changed, err := w.p.App.Infra.SetNodeMaintenance(context.Background(), w.d.NodeID, true)
+					if err == nil && !changed {
+						err = errors.New("the maintenance mode did not change")
+					}
+					return err
+				})
+			if errMode != nil {
+				t.Fatalf("maintenance mode: %v", errMode)
+			}
+			if problem.CodeOf(errToken) != apierrors.NodeMaintenance {
+				t.Errorf("token: %v, want %s", errToken, apierrors.NodeMaintenance)
+			}
+		})
 	}
 }
