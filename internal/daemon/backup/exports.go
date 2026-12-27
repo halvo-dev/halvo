@@ -72,6 +72,7 @@ type Export struct {
 	ID, Name, SHA256 string
 	Size             int64
 	LimitKiB         uint64 // the node's download limit, 0 is unlimited
+	Pace             *Pace  // shared by all downloads of the server
 }
 
 // ExportReader reads one export; reads fail once the export was removed.
@@ -518,8 +519,9 @@ func (s *Service) prepareExportToken(ctx context.Context, command *daemonv1.Comm
 		return nil, err
 	}
 	g := s.newGrant(c, b)
-	g.export = &Export{ID: e.ID, Name: downloadName(e.ServerID, e.BackupID), SHA256: e.SHA256, Size: e.Size, LimitKiB: s.downloadLimit(ctx, b.GetDownloadLimitKib())}
-	g.release = release
+	pace, donePace := s.usePace(e.ServerID)
+	g.export = &Export{Pace: pace, ID: e.ID, Name: downloadName(e.ServerID, e.BackupID), SHA256: e.SHA256, Size: e.Size, LimitKiB: s.downloadLimit(ctx, b.GetDownloadLimitKib())}
+	g.release = func() { donePace(); release() }
 	s.addGrant(g)
 	s.wg.Go(func() { s.waitExportToken(g) })
 	return commandReport(c), nil

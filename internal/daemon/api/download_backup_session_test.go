@@ -96,7 +96,7 @@ func withExport(t *testing.T, h *filesHarness, size int) (*exportBackend, string
 	b := &exportBackend{server: h.serverID, backup: ids.New(ids.Backup), jti: claims.ID, content: make([]byte, size)}
 	_, _ = rand.Read(b.content)
 	sum := sha256.Sum256(b.content)
-	b.export = backup.Export{ID: "e1", Name: h.serverID + "-" + b.backup + ".tar.gz", Size: int64(size), SHA256: hex.EncodeToString(sum[:])}
+	b.export = backup.Export{ID: "e1", Pace: &backup.Pace{}, Name: h.serverID + "-" + b.backup + ".tar.gz", Size: int64(size), SHA256: hex.EncodeToString(sum[:])}
 	h.files.Backups, h.files.Exports = b, b
 	return b, tok.Reveal()
 }
@@ -521,6 +521,58 @@ func TestBackupSessionRequestRate(t *testing.T) {
 	if res, _ := h.session(t, http.MethodHead, location, cookie); res.StatusCode != http.StatusTooManyRequests {
 		t.Fatal("over the rate", res.StatusCode)
 	}
+}
+
+// exportBackends serves the exports of several backups.
+type exportBackends []*exportBackend
+
+func (l exportBackends) ExchangeExport(ctx context.Context, server, backupID, jti string) (*backup.Export, func(), error) {
+	for _, b := range l {
+		if b.backup == backupID {
+			return b.ExchangeExport(ctx, server, backupID, jti)
+		}
+	}
+	return nil, nil, runtime.Failure("not_found")
+}
+
+func (l exportBackends) OpenExport(id string) (backup.ExportReader, error) {
+	for _, b := range l {
+		if b.export.ID == id {
+			return b.OpenExport(id)
+		}
+	}
+	return nil, runtime.Failure("not_found")
+}
+
+// Two sessions of one server share the node's download limit.
+//
+// Task: TASK-0551 AC-02
+func TestBackupSessionsOfAServerShareTheDownloadLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newFilesHarness(t)
+		first, firstToken := withExport(t, h, 512<<10)
+		second, secondToken := withExport(t, h, 512<<10)
+		second.export.ID, second.export.Pace = "e2", first.export.Pace
+		first.export.LimitKiB, second.export.LimitKiB = 128, 128
+		h.files.Exports = exportBackends{first, second}
+		p := h.pipe()
+		defer drainBubble()
+		start := time.Now()
+		var wg sync.WaitGroup
+		for b, token := range map[*exportBackend]string{first: firstToken, second: secondToken} {
+			location, cookie := exchangeBackup(t, p.client(), "http://daemon", b, token)
+			_, body := openDownload(t, p.client(), http.MethodGet, location, cookie)
+			wg.Go(func() {
+				if got, err := io.ReadAll(body); err != nil || !bytes.Equal(got, b.content) {
+					t.Error(len(got), err)
+				}
+			})
+		}
+		wg.Wait()
+		if took := time.Since(start); took < 7*time.Second || took > 9*time.Second {
+			t.Fatal("twice 512 KiB at 128 KiB/s took", took)
+		}
+	})
 }
 
 // The node's download limit holds for the whole session, however many

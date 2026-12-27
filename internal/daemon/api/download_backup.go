@@ -74,7 +74,6 @@ func (f *Files) downloadBackup(req *request) {
 // its export; every end of the session ends its use of the export.
 func (f *Files) startBackupSession(req *request, backupID string, export *backup.Export, release func()) {
 	s := &backupSession{id: backupID, export: *export, release: sync.OnceFunc(release)}
-	s.pace.bytesPerSecond = export.LimitKiB << 10
 	f.startSession(req, &downloadSession{backup: s}, func(id string) string {
 		return "/api/servers/" + req.serverID + "/backups/" + backupID + "/download-sessions/" + id
 	})
@@ -107,7 +106,6 @@ type backupSession struct {
 	id      string // the backup
 	export  backup.Export
 	release func() // ends the session's use of the export
-	pace    pace
 	rate    requestRate
 }
 
@@ -208,7 +206,7 @@ func (f *Files) serveBackupSession(w http.ResponseWriter, r *http.Request) {
 		invalid()
 	})
 	// The panel recorded the download when it issued the grant.
-	writeRanged(ctx, w, r, pacedReader{ctx: ctx, src: file, pace: &s.backup.pace}, e.Size, tag, admit, refuse, func() {})
+	writeRanged(ctx, w, r, pacedReader{ctx: ctx, src: file, export: e}, e.Size, tag, admit, refuse, func() {})
 }
 
 // start takes one of the limit running GETs of the session.
@@ -247,48 +245,16 @@ func (f *Files) ipSlot(remote string) (func(), bool) {
 	}, true
 }
 
-// pace spreads the bytes of all responses of a session over time, as the
-// node's download limit does for a stream. Zero is unlimited.
-type pace struct {
-	bytesPerSecond uint64
-	mu             sync.Mutex
-	next           time.Time
-}
-
-// wait returns when n more bytes may be sent, or when ctx ends.
-func (p *pace) wait(ctx context.Context, n int) error {
-	if p.bytesPerSecond == 0 {
-		return ctx.Err()
-	}
-	p.mu.Lock()
-	now := time.Now()
-	if p.next.Before(now) {
-		p.next = now
-	}
-	delay := p.next.Sub(now)
-	p.next = p.next.Add(time.Duration(float64(n) / float64(p.bytesPerSecond) * float64(time.Second)))
-	p.mu.Unlock()
-	if delay <= 0 {
-		return ctx.Err()
-	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
+// pacedReader reads an export at the pace of its server, which all backup
+// downloads of the server share.
 type pacedReader struct {
-	ctx  context.Context
-	src  io.ReaderAt
-	pace *pace
+	ctx    context.Context
+	src    io.ReaderAt
+	export *backup.Export
 }
 
 func (r pacedReader) ReadAt(p []byte, off int64) (int, error) {
-	if err := r.pace.wait(r.ctx, len(p)); err != nil {
+	if err := r.export.Pace.Wait(r.ctx, len(p), r.export.LimitKiB); err != nil {
 		return 0, err
 	}
 	return r.src.ReadAt(p, off)

@@ -259,8 +259,11 @@ func (s *Service) Download(ctx context.Context, server, backup, jti string, out 
 	defer func() { stopAbort(); stop(); cancel() }()
 	// IDs are already validated and contain only ASCII letters/digits. The
 	// frozen Prepare contract carries no display names (D37 fallback).
+	pace, donePace := s.usePace(server)
+	defer donePace()
+	limit := s.downloadLimit(stream, g.prepare.GetDownloadLimitKib())
 	counter := &downloadWriter{Writer: out, ctx: stream, header: func() { writeHeader(downloadName(server, backup)) }}
-	result, err := s.execute(stream, g.command, g.prepare.GetRepository(), Mounts{DownloadLimitKiB: s.downloadLimit(stream, g.prepare.GetDownloadLimitKib())}, func(work context.Context, r Runner, repo restic.Repo) (*daemonv1.CommandResult, error) {
+	result, err := s.execute(stream, g.command, g.prepare.GetRepository(), Mounts{DownloadLimitKiB: limit}, func(work context.Context, r Runner, repo restic.Repo) (*daemonv1.CommandResult, error) {
 		stopWrite := context.AfterFunc(work, abort)
 		defer stopWrite()
 		dump, ok := r.(interface {
@@ -269,7 +272,7 @@ func (s *Service) Download(ctx context.Context, server, backup, jti string, out 
 		if !ok {
 			return nil, runtime.Failure("host_requirement_failed")
 		}
-		gz := gzip.NewWriter(counter)
+		gz := gzip.NewWriter(pacedWriter{Writer: counter, ctx: work, pace: pace, limitKiB: limit})
 		if e := dump.Dump(work, repo, g.prepare.GetSnapshotId(), "/data", gz); e != nil {
 			return nil, e
 		}

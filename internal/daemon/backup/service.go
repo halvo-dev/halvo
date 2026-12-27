@@ -100,6 +100,7 @@ type Service struct {
 	slotFreed      chan struct{}
 	downloads      map[string]*downloadGrant
 	downloadFenced map[string]bool
+	paces          map[string]*Pace // per server with a running or prepared download
 	wg             sync.WaitGroup
 	progress       map[string]*daemonv1.BackupProgress
 	usage          *daemonv1.BackupsDirUsage
@@ -157,7 +158,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s.restoreLocks = map[string]*sync.Mutex{}
 	s.readers, s.exclusive = map[string]int{}, map[string]bool{}
 	s.transferHolds, s.slotFreed = map[string]bool{}, make(chan struct{})
-	s.downloads, s.downloadFenced = map[string]*downloadGrant{}, map[string]bool{}
+	s.downloads, s.downloadFenced, s.paces = map[string]*downloadGrant{}, map[string]bool{}, map[string]*Pace{}
 	if o.Factory == nil {
 		if err := binaries.Verify("restic", o.ResticPath); err != nil {
 			cancel()

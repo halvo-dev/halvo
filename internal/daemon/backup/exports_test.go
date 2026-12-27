@@ -318,30 +318,32 @@ func TestExportFallsBackToTheStream(t *testing.T) {
 		}, "backup_storage_limit"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f, r := newExportFixture(t)
-			c.setup(t, f, r)
-			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
-			f.joinDownloads(t)
-			names, _, code := f.downloadEvents(t, b)
-			if c.code == "" {
-				if !slices.Equal(names, []string{"started"}) {
-					t.Fatal(names)
+			synctest.Test(t, func(t *testing.T) {
+				f, r := newExportFixture(t)
+				c.setup(t, f, r)
+				b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+				f.joinDownloads(t)
+				names, _, code := f.downloadEvents(t, b)
+				if c.code == "" {
+					if !slices.Equal(names, []string{"started"}) {
+						t.Fatal(names)
+					}
+				} else {
+					if code != c.code || !slices.Equal(names, []string{"progress", "started", "outcome", "ended"}) {
+						t.Fatal(names, code)
+					}
+					b.Lease.LeaseId = ids.New(ids.RepositoryLease)
+					b = f.prepareNext(t, b, false)
 				}
-			} else {
-				if code != c.code || !slices.Equal(names, []string{"progress", "started", "outcome", "ended"}) {
-					t.Fatal(names, code)
+				if left := f.exportNames(t); len(left) != 0 || f.reservedBytes() != 0 {
+					t.Fatal("the build left", left, f.reservedBytes())
 				}
-				b.Lease.LeaseId = ids.New(ids.RepositoryLease)
-				b = f.prepareNext(t, b, false)
-			}
-			if left := f.exportNames(t); len(left) != 0 || f.reservedBytes() != 0 {
-				t.Fatal("the build left", left, f.reservedBytes())
-			}
-			r.dump = nil
-			var out bytes.Buffer
-			if err := f.s.Download(t.Context(), b.ServerId, b.BackupId, b.TokenJti, &out, func(string) {}, func() {}); err != nil || out.Len() == 0 {
-				t.Fatal("no stream", out.Len(), err)
-			}
+				r.dump = nil
+				var out bytes.Buffer
+				if err := f.s.Download(t.Context(), b.ServerId, b.BackupId, b.TokenJti, &out, func(string) {}, func() {}); err != nil || out.Len() == 0 {
+					t.Fatal("no stream", out.Len(), err)
+				}
+			})
 		})
 	}
 }
@@ -565,6 +567,64 @@ func TestExportThatNeverFitsDoesNotQueue(t *testing.T) {
 		}
 		close(finish)
 		f.joinDownloads(t)
+	})
+}
+
+// All downloads of one server, exports and streams, share one pace; another
+// server has its own.
+//
+// Task: TASK-0551 AC-02
+func TestDownloadsOfAServerShareOnePace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		exchange := func(server string) (*Export, func()) {
+			b := prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			b = f.prepareNext(t, b, true)
+			export, release, err := f.s.ExchangeExport(b.ServerId, b.BackupId, b.TokenJti)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return export, release
+		}
+		server := ids.New(ids.Server)
+		a, releaseA := exchange(server)
+		b, releaseB := exchange(server)
+		other, releaseOther := exchange(ids.New(ids.Server))
+		if a.Pace == nil || a.Pace != b.Pace || a.Pace == other.Pace {
+			t.Fatal("paces", a.Pace, b.Pace, other.Pace)
+		}
+		// 170 KiB of a session, then streams of 170 KiB, all at 17 KiB/s.
+		r.tar = make([]byte, 170<<10)
+		_, _ = rand.Read(r.tar)
+		stream := func(server string) time.Duration {
+			c := prepareDownload(t, f, server, 3600).GetPrepareBackupDownload()
+			start := time.Now()
+			if err := f.s.Download(t.Context(), c.ServerId, c.BackupId, c.TokenJti, io.Discard, func(string) {}, func() {}); err != nil {
+				t.Fatal(err)
+			}
+			return time.Since(start).Round(time.Second)
+		}
+		if err := a.Pace.Wait(t.Context(), 170<<10, 17); err != nil {
+			t.Fatal(err)
+		}
+		if took := stream(other.Name[:len(server)]); took != 10*time.Second {
+			t.Fatal("the stream of another server took", took)
+		}
+		if err := a.Pace.Wait(t.Context(), 170<<10, 17); err != nil {
+			t.Fatal(err)
+		}
+		if took := stream(server); took != 20*time.Second {
+			t.Fatal("a stream next to a session took", took)
+		}
+		for _, release := range []func(){releaseA, releaseB, releaseOther} {
+			release()
+		}
+		f.s.mu.Lock()
+		defer f.s.mu.Unlock()
+		if len(f.s.paces) != 0 {
+			t.Fatal("paces left", len(f.s.paces))
+		}
 	})
 }
 
