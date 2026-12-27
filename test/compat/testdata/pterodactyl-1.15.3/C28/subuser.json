@@ -1,0 +1,40 @@
+{
+  "case": "subuser",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C28",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/files/list",
+    "query": "directory=/logs"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:37:03+00:00",
+            "is_file": true,
+            "is_symlink": false,
+            "mimetype": "text/plain; charset=utf-8",
+            "mode": "-rw-r--r--",
+            "mode_bits": "644",
+            "modified_at": "2026-12-27T17:36:12+00:00",
+            "name": "latest.log",
+            "size": 11
+          },
+          "object": "file_object"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

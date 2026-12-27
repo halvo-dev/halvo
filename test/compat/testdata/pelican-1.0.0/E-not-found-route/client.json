@@ -1,0 +1,29 @@
+{
+  "case": "client",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-not-found-route",
+  "id": "E-not-found-route",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/does-not-exist"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NotFoundHttpException",
+          "detail": "The route api/client/does-not-exist could not be found.",
+          "status": "404"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

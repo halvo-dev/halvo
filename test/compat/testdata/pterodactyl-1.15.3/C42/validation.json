@@ -1,0 +1,65 @@
+{
+  "case": "validation",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-validation",
+  "id": "C42",
+  "request": {
+    "body": {
+      "name": "x"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/schedules"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ValidationException",
+          "detail": "The minute field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "minute"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The hour field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "hour"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The day of month field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "day_of_month"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The day of week field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "day_of_week"
+          },
+          "status": "422"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 422
+  }
+}

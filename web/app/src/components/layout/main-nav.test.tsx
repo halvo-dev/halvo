@@ -2,6 +2,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { GROUP_STATE_KEY } from "@/components/layout/nav-model";
+import { activateLocale } from "@/lib/i18n";
 import { makeUser } from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -190,4 +191,17 @@ describe("grouped main navigation", () => {
       "page",
     );
   });
+});
+
+// Task: TASK-0602 AC-02
+it("the drawer is swiped away to the side it came from", async () => {
+  signIn(makeUser());
+  serveServers();
+  const { user } = renderApp("/servers");
+  await user.click(await screen.findByRole("button", { name: "Open navigation" }));
+  const drawer = await screen.findByRole("dialog", { name: "Navigation" });
+  expect(drawer).toHaveAttribute("data-swipe-direction", "left");
+  await act(() => activateLocale("ar"));
+  expect(drawer).toHaveAttribute("data-swipe-direction", "right");
+  await act(() => activateLocale("en"));
 });

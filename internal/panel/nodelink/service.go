@@ -31,6 +31,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink/store"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
@@ -87,6 +88,8 @@ type Deps struct {
 		WireSnapshotForEpoch(context.Context, string, int64) (*daemonv1.NodeSettings, error)
 		ApplyResultTx(context.Context, pgx.Tx, string, int64, *daemonv1.CommandResult) (bool, error)
 		ApplyStatusTx(context.Context, pgx.Tx, string, int64, *daemonv1.CommandStatus) (bool, error)
+		ApplyOutcomeTx(context.Context, pgx.Tx, string, int64, *daemonv1.NodeSettingsOutcome) (bool, error)
+		HelloTx(ctx context.Context, tx pgx.Tx, nodeID string, apiPort int32, sftpPort *int32) (moved bool, err error)
 	}
 	Backups               *backups.Service
 	BackupDownloadOutcome func(context.Context, pgx.Tx, string, int64, *daemonv1.BackupDownloadOutcome) error
@@ -385,6 +388,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		dropped.add(commandID, false)
 	}
 	var nodeResults []*daemonv1.CommandResult
+	moved := false // the public URL of the node
 	err = db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		// The body must name the epoch of the key that authenticated this
 		// request; the UPDATE then locks the node row and matches only if
@@ -434,9 +438,9 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		// The entries reach backup repositories in that order, too: with the
 		// result of a backup operation, of a resource update, of a deletion or
 		// of a create from a backup, or with the restore that a finished safety
-		// backup starts. This lock is the transaction's, not an entry's.
+		// backup starts. These locks are the transaction's, not an entry's.
 		if h.Backups != nil && len(commands) > 0 {
-			if err := h.Backups.ShareRepositoriesTx(ctx, tx); err != nil {
+			if err := h.Backups.LockReportedRepositoriesTx(ctx, tx, nodeID, reached); err != nil {
 				return err
 			}
 		}
@@ -478,6 +482,18 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 				return err
 			}
 		}
+		// SPEC-0017 D9: after the entries, whose answers may move the address
+		// too; the ports of this Hello are the newest.
+		if h.NodeSettings != nil {
+			var sftpPort *int32
+			if sftp != nil {
+				sftpPort = &sftp.Port
+			}
+			moved, err = h.NodeSettings.HelloTx(ctx, tx, nodeID, int32(req.GetSystem().GetApiPort()), sftpPort) //nolint:gosec // checked above
+			if err != nil {
+				return err
+			}
+		}
 		// D74: an uncertain update the Hello knows nothing about failed —
 		// unless the command entries were cut (an unlisted entry may exist).
 		if !cut.GetCommandEntries() {
@@ -493,6 +509,13 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		}
 		if err := h.Servers.ApplySnapshot(ctx, tx, nodeID, req.GetServers()); err != nil {
 			return err
+		}
+		if node, err := h.Infra.GetNode(ctx, tx, nodeID); err != nil {
+			return err
+		} else if !servers.ReportsPendingStarts(node) {
+			if err := h.Servers.ForgetPendingStarts(ctx, tx, nodeID); err != nil {
+				return err
+			}
 		}
 		migs, err := h.Servers.ApplyApplied(ctx, tx, nodeID, req.GetAppliedResources(), req.GetMigrations())
 		if err != nil {
@@ -521,6 +544,9 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	}
 	for _, res := range nodeResults {
 		h.Infra.ApplyNodeResult(nodeID, epoch, res)
+	}
+	if moved || slices.ContainsFunc(commands, func(st *daemonv1.CommandStatus) bool { return answersSettings(st.GetResult()) }) {
+		h.Infra.NodeAddressChanged()
 	}
 	// The revocations the node missed, from one snapshot (D42); after the
 	// Hello transaction, so no row lock is held while it reads.
@@ -623,6 +649,12 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 	}
 	_, err := h.Servers.ApplyCommandStatus(ctx, tx, nodeID, session, st, keepArgv, onUnrecognizedID)
 	return err
+}
+
+// answersSettings reports whether res says what the node did with its settings.
+// Storing that may change the public URL of the node (SPEC-0017 D9).
+func answersSettings(res *daemonv1.CommandResult) bool {
+	return res.GetNodeSettings().GetStatus() != daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED
 }
 
 // logNewerHello reports what helloForContract dropped, at most once per node
@@ -959,7 +991,7 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 			}
 			continue
 		}
-		ack, err := h.process(ctx, conn.NodeID, conn.Epoch, msg, func(fields []string) {
+		ack, err := h.process(ctx, conn.NodeID, conn.Epoch, session, msg, func(fields []string) {
 			h.Registry.SetUnsupportedNodeSettings(conn, session, fields)
 		})
 		if err != nil {
@@ -1083,10 +1115,12 @@ func (h *Handler) logUnknownStreamCommand(ctx context.Context, nodeID, kind, unk
 // Process handles one ConnectRequest of the stream of nodeID in epoch and
 // returns the cumulative ack to send, if any. An error closes the stream.
 func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest) (*daemonv1.EventAck, error) {
-	return h.process(ctx, nodeID, epoch, msg, nil)
+	return h.process(ctx, nodeID, epoch, 0, msg, nil)
 }
 
-func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest, onRuntime func([]string)) (*daemonv1.EventAck, error) {
+// process is Process for a stream that was opened in a Hello session; 0 is no
+// stream.
+func (h *Handler) process(ctx context.Context, nodeID string, epoch, session int64, msg *daemonv1.ConnectRequest, onRuntime func([]string)) (*daemonv1.EventAck, error) {
 	if err := ValidateConnectRequest(msg); err != nil {
 		if msg.GetResourceReport() != nil || msg.GetServerRuntime() != nil || msg.GetNodeRuntime() != nil {
 			// A report is a droppable sample (SPEC-0004 D15): an invalid one
@@ -1176,9 +1210,10 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		// the node row lock (a late resource-update success runs
 		// admission; a delete result releases allocations) takes it first,
 		// before any command, server or core row; never an upgrade from
-		// FOR SHARE after the command row is locked.
+		// FOR SHARE after the command row is locked. So does an answer to the
+		// node settings, which may restore the node's address (TASK-0539).
 		in := h.inEpoch
-		if h.Servers.ResultNeedsExclusiveNode(ctx, nodeID, m.CommandResult.GetCommandId()) {
+		if m.CommandResult.GetNodeSettings() != nil || h.Servers.ResultNeedsExclusiveNode(ctx, nodeID, m.CommandResult.GetCommandId()) {
 			in = h.inEpochNodeWrite
 		}
 		var unknownID string
@@ -1214,6 +1249,9 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 		if err == nil && nodeResult {
 			h.Infra.ApplyNodeResult(nodeID, epoch, m.CommandResult)
+		}
+		if err == nil && answersSettings(m.CommandResult) {
+			h.Infra.NodeAddressChanged()
 		}
 		h.logUnknownStreamCommand(ctx, nodeID, "CommandResult", unknownID)
 		return nil, err
@@ -1268,17 +1306,30 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 	case *daemonv1.ConnectRequest_ServerRuntime:
 		// SPEC-0014 D37: the latest sample wins, only for a server of this
-		// node (S-04).
-		return nil, h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		// node (S-04). A replaced stream can still hold one while the node has
+		// said Hello again; the stream after that Hello reports every server.
+		return nil, h.inNode(ctx, nodeID, epoch, nil, func(tx pgx.Tx, live infra.Liveness) error {
+			if session != 0 && live.HelloSession != session {
+				return nil
+			}
 			return h.Servers.ApplyServerRuntime(ctx, tx, nodeID, m.ServerRuntime)
 		})
 	case *daemonv1.ConnectRequest_NodeRuntime:
-		// SPEC-0014 D2, D37, D59: the asserted node's own state.
+		// SPEC-0014 D2, D37, D59, SPEC-0017 D9: the asserted node's own state.
+		moved := false
 		err := h.inEpochNodeWrite(ctx, nodeID, epoch, func(tx pgx.Tx) error {
-			return h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
+			err := h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
+			if err != nil || h.NodeSettings == nil {
+				return err
+			}
+			moved, err = h.NodeSettings.ApplyOutcomeTx(ctx, tx, nodeID, epoch, m.NodeRuntime.GetNodeSettingsOutcome())
+			return err
 		})
 		if err == nil {
-			h.logHostFacts(ctx, nodeID, infra.CheckHostFacts(m.NodeRuntime))
+			h.logHostFacts(ctx, nodeID, errors.Join(infra.CheckHostFacts(m.NodeRuntime), nodesettings.CheckDaemonRows(m.NodeRuntime)))
+		}
+		if moved && err == nil {
+			h.Infra.NodeAddressChanged()
 		}
 		if err == nil && onRuntime != nil {
 			onRuntime(m.NodeRuntime.GetUnsupportedNodeSettings())
@@ -1342,6 +1393,11 @@ func (h *Handler) inEpochNodeWrite(ctx context.Context, nodeID string, epoch int
 // inEpochAfter is inEpoch after lock, which takes the node row in a stronger
 // mode than FOR SHARE; nil takes none.
 func (h *Handler) inEpochAfter(ctx context.Context, nodeID string, epoch int64, lock, fn func(tx pgx.Tx) error) error {
+	return h.inNode(ctx, nodeID, epoch, lock, func(tx pgx.Tx, _ infra.Liveness) error { return fn(tx) })
+}
+
+// inNode is inEpochAfter with the liveness of the locked node row.
+func (h *Handler) inNode(ctx context.Context, nodeID string, epoch int64, lock func(tx pgx.Tx) error, fn func(tx pgx.Tx, live infra.Liveness) error) error {
 	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		if lock != nil {
 			if err := lock(tx); err != nil {
@@ -1355,7 +1411,7 @@ func (h *Handler) inEpochAfter(ctx context.Context, nodeID string, epoch int64, 
 		if live.Epoch != epoch {
 			return errEpoch
 		}
-		return fn(tx)
+		return fn(tx, live)
 	})
 	return h.streamErr(ctx, nodeID, err)
 }

@@ -2299,9 +2299,24 @@ export const activityCatalog = [
     "scope": "admin",
     "subjects": [
       "user",
+      "identity",
       "identity_provider"
     ],
-    "properties": {},
+    "properties": {
+      "kind": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "oidc",
+          "discord",
+          "github",
+          "steam",
+          "facebook",
+          "x",
+          "bitbucket"
+        ]
+      }
+    },
     "webhook": true,
     "mail": null,
     "node_allowed": false,
@@ -2350,6 +2365,20 @@ export const activityCatalog = [
     "emitted_by": "panel/auth",
     "description_en": "User password reset email queued.",
     "description_de": "E-Mail zum Zurücksetzen des Benutzerpassworts eingereiht."
+  },
+  {
+    "name": "admin:user.password-set",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": "password_changed",
+    "node_allowed": false,
+    "emitted_by": "panel/auth",
+    "description_en": "Password of a user set.",
+    "description_de": "Passwort eines Benutzers gesetzt."
   },
   {
     "name": "admin:user.preferences-update",
@@ -5508,7 +5537,8 @@ export const activityTemplatePlaceholders = {
     "actor.kind",
     "actor.id",
     "server.id",
-    "server.name"
+    "server.name",
+    "properties.kind"
   ],
   "admin:user.mfa-disabled": [
     "event",
@@ -5527,6 +5557,14 @@ export const activityTemplatePlaceholders = {
     "server.name"
   ],
   "admin:user.password-reset-send": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:user.password-set": [
     "event",
     "occurred_at",
     "actor.kind",

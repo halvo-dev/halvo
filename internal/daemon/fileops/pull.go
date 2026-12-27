@@ -58,6 +58,9 @@ type PullConfig struct {
 	// without a byte; zero selects PullTimeout, PullMaxBytes and PullIdle.
 	Timeout, Idle time.Duration
 	MaxBytes      int64
+	// Limits replaces Timeout and MaxBytes for every new pull (SPEC-0017 D9:
+	// the panel may change them); nil keeps them.
+	Limits func() (timeout time.Duration, maxBytes int64)
 	// Progress receives a pull's state at most once per ProgressEvery while
 	// it runs and once at its end (the console's pull_progress). It must
 	// not block. Nil drops it.
@@ -65,6 +68,9 @@ type PullConfig struct {
 }
 
 func (c PullConfig) timeout() time.Duration {
+	if c.Limits != nil {
+		c.Timeout, _ = c.Limits()
+	}
 	if c.Timeout > 0 {
 		return c.Timeout
 	}
@@ -79,6 +85,9 @@ func (c PullConfig) idle() time.Duration {
 }
 
 func (c PullConfig) maxBytes() int64 {
+	if c.Limits != nil {
+		_, c.MaxBytes = c.Limits()
+	}
 	if c.MaxBytes > 0 {
 		return c.MaxBytes
 	}

@@ -123,9 +123,10 @@ func (s *Service) nodeEffect(ctx context.Context, r Repository, effect, operatio
 // failed: errNodeRefused after nodeEffectAttempts failures in the window, a
 // snooze until the exponential backoff since the latest failure elapsed.
 // routineNodeEffect reports background maintenance that no user waits for: the
-// sweep's measurement and sample, and the snapshot scan after a backup.
+// sweep's measurement and sample, the prune, and the snapshot scan after a
+// backup.
 func routineNodeEffect(effect, operation string) bool {
-	return operation == "measure" || operation == "sample" || strings.HasPrefix(effect, "scan/")
+	return operation == "prune" || operation == "measure" || operation == "sample" || strings.HasPrefix(effect, "scan/")
 }
 
 func (s *Service) nodeEffectRetry(ctx context.Context, repo, effect string) error {

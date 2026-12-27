@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
-	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 )
 
@@ -16,36 +15,4 @@ type wowStubs struct {
 
 func (s *wowStubs) notImplemented(w http.ResponseWriter, r *http.Request) {
 	problem.Write(w, r, s.logger, problem.New(apierrors.NotImplemented, "This operation is not implemented."))
-}
-
-func (s *wowStubs) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.ApiKeyID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) DeleteAdminUserSshKey(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.SshKeyID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ListAdminUserApiKeys(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.ListAdminUserApiKeysParams) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) ListAdminUserSshKeys(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) SendAdminUserPasswordReset(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) SetAdminUserServersSuspension(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) UnlinkAdminUserIdentity(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.IdentityProviderID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) UpdateAdminUserPreferences(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID) {
-	s.notImplemented(w, r)
 }

@@ -1,0 +1,35 @@
+{
+  "case": "limit",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-database-limit",
+  "id": "C25",
+  "request": {
+    "body": {
+      "database": "extra",
+      "remote": "%"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/databases"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "TooManyDatabasesException",
+          "detail": "Operation aborted: creating a new database would put this server over the defined limit.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 400
+  }
+}

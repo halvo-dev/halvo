@@ -1,0 +1,45 @@
+{
+  "case": "list",
+  "dialect": "pelican-1.0.0",
+  "id": "C55",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/users"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:35:31+00:00",
+            "email": "member@example.com",
+            "image": "https://gravatar.com/avatar/a4fae232e2bfebd9f4dc8d7cb6caecb2",
+            "language": "en",
+            "permissions": [
+              "control.console",
+              "control.start",
+              "database.read",
+              "file.read",
+              "file.read-content",
+              "websocket.connect"
+            ],
+            "updated_at": "2026-12-27T17:35:31+00:00",
+            "username": "member",
+            "uuid": "0b1ed90f-af9a-4224-9bc3-794c3d868390"
+          },
+          "object": "server_subuser"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "case": "too-large",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-too-large",
+  "id": "C33",
+  "request": {
+    "body_bytes": 105906176,
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "text/plain"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/files/write",
+    "query": "file=/big.bin"
+  },
+  "response": {
+    "body_text": "<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "status": 413
+  }
+}

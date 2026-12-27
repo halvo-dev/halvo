@@ -1,0 +1,37 @@
+{
+  "case": "two-factor",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A02",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users/4"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": true,
+        "created_at": "2026-12-27T17:35:27+00:00",
+        "email": "totp@example.com",
+        "external_id": null,
+        "first_name": "totp",
+        "id": 4,
+        "language": "en",
+        "last_name": "Example",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:35:27+00:00",
+        "username": "totp",
+        "uuid": "416cc296-b9e1-47b5-9aa2-e1cba838bc78"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

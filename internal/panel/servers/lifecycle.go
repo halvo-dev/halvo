@@ -343,6 +343,11 @@ func (s *Service) applyResult(ctx context.Context, tx pgx.Tx, nodeID string, res
 		if err := s.startTerminated(ctx, tx, cmd); err != nil {
 			return false, err
 		}
+	case (cmd.Action == ActionStop || cmd.Action == ActionKill) && code == nil:
+		// TASK-0653: an offline server has no state change that would say so.
+		if err := q.ClearPendingStart(ctx, store.ClearPendingStartParams{ID: cmd.ServerID, NodeID: nodeID}); err != nil {
+			return false, dbErr("clear pending start", err)
+		}
 	case cmd.Action == ActionUpdateResources:
 		if err := s.applyUpdateResult(ctx, tx, nodeID, cmd, code, res.GetResourceUpdate()); err != nil {
 			return false, err

@@ -1,0 +1,108 @@
+{
+  "case": "with-subusers",
+  "dialect": "pelican-1.0.0",
+  "id": "A25",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/1",
+    "query": "include=subusers,databases"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 1,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "7",
+            "GREETING": "welcome",
+            "P_SERVER_UUID": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 1,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:40+00:00",
+        "description": "Another description",
+        "egg": 1,
+        "external_id": "srv-1001",
+        "feature_limits": {
+          "allocations": 3,
+          "backups": 3,
+          "databases": 2
+        },
+        "id": 1,
+        "identifier": "d6c1afa9",
+        "limits": {
+          "cpu": 50,
+          "disk": 1024,
+          "io": 500,
+          "memory": 128,
+          "oom_disabled": false,
+          "oom_killer": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Alpha renamed",
+        "node": 1,
+        "relationships": {
+          "databases": {
+            "data": [
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T17:37:23+00:00",
+                  "database": "s1_world",
+                  "host": 1,
+                  "id": 1,
+                  "max_connections": 0,
+                  "remote": "%",
+                  "server": 1,
+                  "updated_at": "2026-12-27T17:37:28+00:00",
+                  "username": "u1_mhVmATEJ3O"
+                },
+                "object": "databases"
+              }
+            ],
+            "object": "list"
+          },
+          "subusers": {
+            "data": [
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T17:37:42+00:00",
+                  "id": 1,
+                  "permissions": [
+                    "control.console",
+                    "control.start",
+                    "file.read",
+                    "websocket.connect"
+                  ],
+                  "server_id": 1,
+                  "updated_at": "2026-12-27T17:37:44+00:00",
+                  "user_id": 3
+                },
+                "object": "subuser"
+              }
+            ],
+            "object": "list"
+          }
+        },
+        "status": null,
+        "suspended": false,
+        "updated_at": "2026-12-27T17:38:28+00:00",
+        "user": 2,
+        "uuid": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

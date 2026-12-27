@@ -12,6 +12,8 @@ import {
   AdminServerSaveRow,
   useSectionDirty,
 } from "@/features/admin-servers/admin-server-sections";
+import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
+import { RuntimeSettingsForm } from "@/features/admin-servers/runtime-settings";
 import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { CrashFacts } from "@/features/servers/runtime-notices";
 import { type AdminServer, api, unwrap } from "@/lib/api";
@@ -36,8 +38,12 @@ export function RuntimePolicySection({
   const server = admin.server;
   const canDetails = !deleting && canPerform(user, "admin.servers.details", server);
   const canResources = !deleting && canPerform(user, "admin.servers.resources", server);
+  const lifecycle = lifecycleSupported();
   return (
-    <PreviewSection title={t`Crash handling and IO weight`} className="overflow-visible">
+    <PreviewSection
+      title={lifecycle ? t`Runtime` : t`Crash handling and IO weight`}
+      className="overflow-visible"
+    >
       {server.node_outdated === true && (
         <Alert>
           <TriangleAlertIcon aria-hidden="true" />
@@ -54,7 +60,11 @@ export function RuntimePolicySection({
       )}
       {/* The two independent forms side by side from 1280 px (density rule 3). */}
       <div className="grid min-w-0 gap-6 xl:grid-cols-2 xl:gap-x-8">
-        <CrashPolicyForm admin={admin} editable={canDetails} onChanged={onChanged} />
+        {lifecycle ? (
+          <RuntimeSettingsForm admin={admin} editable={canDetails} onChanged={onChanged} />
+        ) : (
+          <CrashPolicyForm admin={admin} editable={canDetails} onChanged={onChanged} />
+        )}
         <IoWeightForm admin={admin} editable={canResources} onChanged={onChanged} />
       </div>
     </PreviewSection>

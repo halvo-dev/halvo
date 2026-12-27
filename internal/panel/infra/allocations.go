@@ -359,7 +359,8 @@ func ExpandPorts(entries []string) ([]int32, error) {
 }
 
 // DaemonPorts are the node's own ports allocations must avoid (T-C10): the
-// data-path API port and the SFTP port from the last Hello.
+// data-path API port and the SFTP port from the last Hello or the last change
+// of its listeners, and those it may still use after that change.
 func (r Resources) DaemonPorts() []int32 {
 	var out []int32
 	if r.APIPort != nil {
@@ -368,7 +369,7 @@ func (r Resources) DaemonPorts() []int32 {
 	if r.SftpPort != nil {
 		out = append(out, *r.SftpPort)
 	}
-	return out
+	return append(out, r.ListenerPorts...)
 }
 
 // ValidText checks alias or notes: at most n characters of valid UTF-8

@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
+
+	"github.com/halvo/halvo/internal/panel/i18n"
 )
 
 // SPEC-0013 D16 (TASK-0124): the served pages carry the language the
@@ -27,7 +29,7 @@ func TestLocalizedHandler(t *testing.T) {
 		h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 		return rec
 	}
-	for lang, want := range map[string]string{"de": `<html lang="de">`, "": `<html lang="en">`, "de-DE": `<html lang="en">`, `x" onload="`: `<html lang="en">`} {
+	for lang, want := range map[string]string{"de": `<html lang="de">`, "pt-BR": `<html lang="pt-BR">`, "zh-Hant-TW": `<html lang="zh-Hant-TW">`, "": `<html lang="en">`, "de-": `<html lang="en">`, "de-DE\n": `<html lang="en">`, `x" onload="`: `<html lang="en">`} {
 		h := LocalizedHandler(build, func(*http.Request) string { return lang })
 		for _, path := range []string{"/", "/servers/srv_1"} {
 			rec := get(h, path)
@@ -241,7 +243,7 @@ func TestPageLanguagesBounded(t *testing.T) {
 	}
 	f := files["index.html"]
 	for i := range 4 * maxPageLanguages {
-		lang := strings.Repeat("a", 1+i%8) + strings.Repeat("b", i/8%2)
+		lang := "x" + string(rune('a'+i%26)) + "-" + strconv.Itoa(100+i)
 		_ = f.forLang(lang)
 		_ = f.forLang(`"` + strconv.Itoa(i))
 	}
@@ -250,6 +252,26 @@ func TestPageLanguagesBounded(t *testing.T) {
 	}
 	if v := f.forLang("en"); v != f.base {
 		t.Error("the built language does not use the build's variants")
+	}
+}
+
+// Every language of Halvo reaches <html lang> and has a cached, compressed page.
+//
+// Task: TASK-0602 AC-03
+func TestPageInEveryLanguage(t *testing.T) {
+	files, err := load(fstest.MapFS{"index.html": {Data: []byte(`<html lang="en">` + strings.Repeat("x", 512) + `</html>`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := files["index.html"]
+	for _, lang := range i18n.Locales {
+		v := f.forLang(lang)
+		if !strings.HasPrefix(string(v.identity.data), `<html lang="`+lang+`">`) {
+			t.Errorf("%s: %.24s", lang, v.identity.data)
+		}
+		if lang != "en" && (v.gz == nil || f.forLang(lang) != v) {
+			t.Errorf("%s: not compressed or not cached", lang)
+		}
 	}
 }
 

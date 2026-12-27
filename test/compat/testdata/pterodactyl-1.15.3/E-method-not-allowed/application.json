@@ -1,0 +1,30 @@
+{
+  "case": "application",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-method-not-allowed",
+  "id": "E-method-not-allowed",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/users"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "MethodNotAllowedHttpException",
+          "detail": "The DELETE method is not supported for route api/application/users. Supported methods: GET, HEAD, POST.",
+          "status": "405"
+        }
+      ]
+    },
+    "headers": {
+      "allow": "GET, HEAD, POST",
+      "content-type": "application/json"
+    },
+    "status": 405
+  }
+}

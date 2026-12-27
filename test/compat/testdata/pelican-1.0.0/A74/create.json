@@ -1,0 +1,40 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "A74",
+  "request": {
+    "body": {
+      "name": "Support",
+      "permissions": [
+        "view server",
+        "view user"
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/roles"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:51+00:00",
+        "id": 3,
+        "name": "Support",
+        "updated_at": "2026-12-27T17:38:51+00:00"
+      },
+      "meta": {
+        "resource": "http://pelican.example.com/api/application/roles/3"
+      },
+      "object": "role"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

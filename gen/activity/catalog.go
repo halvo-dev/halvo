@@ -133,6 +133,7 @@ const (
 	AdminUserMfaDisabled              Name = "admin:user.mfa-disabled"
 	AdminUserMfaReset                 Name = "admin:user.mfa-reset"
 	AdminUserPasswordResetSend        Name = "admin:user.password-reset-send"
+	AdminUserPasswordSet              Name = "admin:user.password-set"
 	AdminUserPreferencesUpdate        Name = "admin:user.preferences-update"
 	AdminUserRecovered                Name = "admin:user.recovered"
 	AdminUserRoleAssign               Name = "admin:user.role-assign"
@@ -383,6 +384,7 @@ func All() []Name {
 		AdminUserMfaDisabled,
 		AdminUserMfaReset,
 		AdminUserPasswordResetSend,
+		AdminUserPasswordSet,
 		AdminUserPreferencesUpdate,
 		AdminUserRecovered,
 		AdminUserRoleAssign,
@@ -925,13 +927,17 @@ func Describe(name Name) (Definition, bool) {
 			"username": {Type: "string", MaxLen: 32, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User delete.", DescriptionDE: "Benutzer: Löschen."}, true
 	case AdminUserIdentityUnlink:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "identity_provider"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User identity unlinked.", DescriptionDE: "Externe Identität eines Benutzers getrennt."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "identity", "identity_provider"}, Properties: map[string]Property{
+			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User identity unlinked.", DescriptionDE: "Externe Identität eines Benutzers getrennt."}, true
 	case AdminUserMfaDisabled:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Second factors removed by the CLI.", DescriptionDE: "Zweite Faktoren: Über die Kommandozeile entfernt."}, true
 	case AdminUserMfaReset:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Second factors of a user reset.", DescriptionDE: "Benutzer: Zweite Faktoren zurückgesetzt."}, true
 	case AdminUserPasswordResetSend:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User password reset email queued.", DescriptionDE: "E-Mail zum Zurücksetzen des Benutzerpassworts eingereiht."}, true
+	case AdminUserPasswordSet:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "password_changed", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Password of a user set.", DescriptionDE: "Passwort eines Benutzers gesetzt."}, true
 	case AdminUserPreferencesUpdate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 8, MaxItems: 2, Prefix: "", Values: []string{}, Optional: false},
@@ -1644,12 +1650,14 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 	case AdminUserDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.username"}, true
 	case AdminUserIdentityUnlink:
-		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.kind"}, true
 	case AdminUserMfaDisabled:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserMfaReset:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserPasswordResetSend:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserPasswordSet:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserPreferencesUpdate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
@@ -4064,6 +4072,7 @@ func (p AdminUserDeleteProperties) Build() (map[string]any, error) {
 }
 
 type AdminUserIdentityUnlinkProperties struct {
+	Kind string `json:"kind"`
 }
 
 func (p AdminUserIdentityUnlinkProperties) Build() (map[string]any, error) {
@@ -4129,6 +4138,23 @@ func (p AdminUserPasswordResetSendProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminUserPasswordResetSend, values)
+}
+
+type AdminUserPasswordSetProperties struct {
+}
+
+func (p AdminUserPasswordSetProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserPasswordSet, values)
 }
 
 type AdminUserPreferencesUpdateProperties struct {

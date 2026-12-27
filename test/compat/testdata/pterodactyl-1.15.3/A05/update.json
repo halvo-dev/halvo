@@ -1,0 +1,45 @@
+{
+  "case": "update",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A05",
+  "request": {
+    "body": {
+      "email": "fifth@example.com",
+      "external_id": "crm-1005",
+      "first_name": "Fifth",
+      "last_name": "Example",
+      "username": "fifth.renamed"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/users/5"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": false,
+        "created_at": "2026-12-27T17:38:09+00:00",
+        "email": "fifth@example.com",
+        "external_id": "crm-1005",
+        "first_name": "Fifth",
+        "id": 5,
+        "language": "en",
+        "last_name": "Example",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:38:10+00:00",
+        "username": "fifth.renamed",
+        "uuid": "35657690-62fb-496d-b888-18a4da8845c0"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

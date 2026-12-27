@@ -23,23 +23,14 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminUserApiKeyDelete:         "TASK-0509 contract stub",
-	genactivity.AdminUserApiKeysRead:          "TASK-0509 contract stub",
-	genactivity.AdminUserIdentityUnlink:       "TASK-0509 contract stub",
-	genactivity.AdminUserPasswordResetSend:    "TASK-0509 contract stub",
-	genactivity.AdminUserPreferencesUpdate:    "TASK-0509 contract stub",
-	genactivity.AdminUserServersSuspension:    "TASK-0509 contract stub",
-	genactivity.AdminUserSshKeyDelete:         "TASK-0509 contract stub",
-	genactivity.AdminUserSshKeysRead:          "TASK-0509 contract stub",
-	genactivity.AdminIntegrationDisable:       "TASK-0543 (SPEC-0010 D56)",
-	genactivity.AdminIntegrationEnable:        "TASK-0543 (SPEC-0010 D56)",
-	genactivity.AdminLogsUpload:               "TASK-0543 (SPEC-0010 D57)",
-	genactivity.AdminNodeDaemonSettingsUpdate: "TASK-0539 (SPEC-0017 D9)",
-	genactivity.AdminNodeDiagnosticsUpload:    "TASK-0543 (SPEC-0010 D58)",
-	genactivity.AdminTelemetrySend:            "TASK-0543 (SPEC-0010 D59)",
-	genactivity.AccountAvatarDelete:           "TASK-0548 (SPEC-0009 D102)",
-	genactivity.AccountAvatarUpdate:           "TASK-0548 (SPEC-0009 D102)",
-	genactivity.AdminUserAvatarDelete:         "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AdminIntegrationDisable:    "TASK-0543 (SPEC-0010 D56)",
+	genactivity.AdminIntegrationEnable:     "TASK-0543 (SPEC-0010 D56)",
+	genactivity.AdminLogsUpload:            "TASK-0543 (SPEC-0010 D57)",
+	genactivity.AdminNodeDiagnosticsUpload: "TASK-0543 (SPEC-0010 D58)",
+	genactivity.AdminTelemetrySend:         "TASK-0543 (SPEC-0010 D59)",
+	genactivity.AccountAvatarDelete:        "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AccountAvatarUpdate:        "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AdminUserAvatarDelete:      "TASK-0548 (SPEC-0009 D102)",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
@@ -89,7 +80,7 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 		{"deleteAdminUserApiKey", genactivity.AdminUserApiKeyDelete, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "api_key", ID: "key_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
 		{"listAdminUserSshKeys", genactivity.AdminUserSshKeysRead, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
 		{"deleteAdminUserSshKey", genactivity.AdminUserSshKeyDelete, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "ssh_key", ID: "sshk_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
-		{"unlinkAdminUserIdentity", genactivity.AdminUserIdentityUnlink, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity_provider", ID: "idp_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"unlinkAdminUserIdentity", genactivity.AdminUserIdentityUnlink, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity", ID: "ido_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity_provider", ID: "idp_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"kind": "github"}},
 		{"sendAdminUserPasswordReset", genactivity.AdminUserPasswordResetSend, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
 		{"setAdminUserServersSuspension", genactivity.AdminUserServersSuspension, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"suspended": true, "count": 7}},
 	} {
@@ -102,6 +93,11 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 				// The node event comes on top of one power event per server.
 				power := activitytest.OperationEvents["powerServer"]
 				events = slices.DeleteFunc(slices.Clone(events), func(n genactivity.Name) bool { return slices.Contains(power, n) })
+			}
+			if fixture.operation == "setAdminUserServersSuspension" {
+				// The user event comes on top of one suspension event per server.
+				single := activitytest.OperationEvents["setServerSuspension"]
+				events = slices.DeleteFunc(slices.Clone(events), func(n genactivity.Name) bool { return slices.Contains(single, n) })
 			}
 			if !slices.Equal(events, []genactivity.Name{fixture.event}) {
 				t.Fatalf("operation maps to %v, want %s", events, fixture.event)

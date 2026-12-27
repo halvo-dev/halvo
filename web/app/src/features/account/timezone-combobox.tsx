@@ -169,11 +169,11 @@ export function TimezoneCombobox({
           placeholder={t`Search, for example Vienna`}
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          className="h-full w-full min-w-0 rounded-md bg-transparent pr-10 pl-2.5 text-base outline-offset-0 aria-invalid:outline-destructive placeholder:text-muted-foreground md:text-sm"
+          className="h-full w-full min-w-0 rounded-md bg-transparent ps-2.5 pe-10 text-base outline-offset-0 aria-invalid:outline-destructive placeholder:text-muted-foreground md:text-sm"
         />
         <Combobox.Trigger
           aria-label={t`Show all time zones`}
-          className="absolute right-0 flex h-full w-10 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+          className="absolute end-0 flex h-full w-10 items-center justify-center rounded-e-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
         >
           <ChevronDownIcon aria-hidden="true" className="size-4" />
         </Combobox.Trigger>

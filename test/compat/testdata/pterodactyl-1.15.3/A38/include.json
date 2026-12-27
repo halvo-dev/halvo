@@ -1,0 +1,61 @@
+{
+  "case": "include",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A38",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/2/databases",
+    "query": "include=password,host"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:38:12+00:00",
+            "database": "s2_shop",
+            "host": 1,
+            "id": 2,
+            "max_connections": 0,
+            "relationships": {
+              "host": {
+                "attributes": {
+                  "created_at": "2026-12-27T17:35:28+00:00",
+                  "host": "db.example.com",
+                  "id": 1,
+                  "name": "Main",
+                  "node": null,
+                  "port": 3306,
+                  "updated_at": "2026-12-27T17:35:28+00:00",
+                  "username": "dbhost"
+                },
+                "object": "database_host"
+              },
+              "password": {
+                "attributes": {
+                  "password": "REDACTED_PASSWORD"
+                },
+                "object": "database_password"
+              }
+            },
+            "remote": "%",
+            "server": 2,
+            "updated_at": "2026-12-27T17:38:12+00:00",
+            "username": "u2_pGvt37Yn1y"
+          },
+          "object": "server_database"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

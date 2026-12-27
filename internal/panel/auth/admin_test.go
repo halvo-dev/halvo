@@ -210,21 +210,20 @@ func TestAttackAdminDominanceAndRootRules(t *testing.T) {
 		t.Fatalf("key on a plain user: %v", err)
 	}
 	plain.Password = pw.Reveal()
-	if ev := w.rec.Events(t, activity.AdminUserUpdate); len(ev) != 1 || ev[0].Actor.Kind != "api_key" || ev[0].Subject("user") != plain.ID ||
-		len(changedKeys(ev[0])) != 1 || changedKeys(ev[0])[0] != "password" {
-		t.Fatalf("admin:user.update by the key %+v", ev)
+	if ev := w.rec.Events(t, activity.AdminUserPasswordSet); len(ev) != 1 || ev[0].Actor.Kind != "api_key" || ev[0].Subject("user") != plain.ID || len(ev[0].Properties) != 0 {
+		t.Fatalf("admin:user.password-set by the key %+v", ev)
 	}
 
 	// Two incomparable role sets refuse each other both ways.
-	wantCode(t, setPw(w.human(nodesAdmin), serverAdmin), apierrors.TargetNotDominated)
-	wantCode(t, setPw(w.human(serverAdmin), nodesAdmin), apierrors.TargetNotDominated)
+	wantCode(t, setPw(w.sudoer(nodesAdmin), serverAdmin), apierrors.TargetNotDominated)
+	wantCode(t, setPw(w.sudoer(serverAdmin), nodesAdmin), apierrors.TargetNotDominated)
 	// A role holder never dominates a root.
-	wantCode(t, setPw(w.human(nodesAdmin), root2), apierrors.TargetNotDominated)
+	wantCode(t, setPw(w.sudoer(nodesAdmin), root2), apierrors.TargetNotDominated)
 
 	// D52: an admin.users.manage-only role cannot set the email or the
 	// password of a non-admin server owner, reset their factors or delete
 	// them.
-	ua := w.human(usersAdmin)
+	ua := w.sudoer(usersAdmin)
 	wantCode(t, adm.SetEmail(ctx, ua, ownerA.ID, "new-owner@example.test", false), apierrors.TargetNotDominated)
 	wantCode(t, setPw(ua, ownerA), apierrors.TargetNotDominated)
 	wantCode(t, adm.ResetMFA(ctx, w.sudoer(usersAdmin), ownerA.ID), apierrors.TargetNotDominated)
@@ -232,7 +231,7 @@ func TestAttackAdminDominanceAndRootRules(t *testing.T) {
 	// Server keys on node A cover an owner whose servers are all on A, not
 	// one with a server on B; subuser grants count like ownership; the
 	// mutated class counts (no admin.servers.delete on A).
-	sa := w.human(serverAdmin)
+	sa := w.sudoer(serverAdmin)
 	if err := setPw(sa, ownerA); err != nil {
 		t.Fatalf("node-A server admin on a node-A owner: %v", err)
 	}
@@ -242,8 +241,8 @@ func TestAttackAdminDominanceAndRootRules(t *testing.T) {
 	if err := adm.Unsuspend(ctx, w.human(serverAdmin), ownerA.ID); err != nil {
 		t.Fatal(err)
 	}
-	wantCode(t, setPw(w.human(serverAdmin), ownerAB), apierrors.TargetNotDominated)
-	wantCode(t, setPw(w.human(serverAdmin), memberB), apierrors.TargetNotDominated)
+	wantCode(t, setPw(w.sudoer(serverAdmin), ownerAB), apierrors.TargetNotDominated)
+	wantCode(t, setPw(w.sudoer(serverAdmin), memberB), apierrors.TargetNotDominated)
 	wantCode(t, adm.Delete(ctx, w.human(serverAdmin), ownerA.ID), apierrors.TargetNotDominated)
 
 	// admin.users.setup resend (D40) for a target not dominated: a
@@ -256,8 +255,8 @@ func TestAttackAdminDominanceAndRootRules(t *testing.T) {
 	}
 
 	// The operation's permission, held unrestricted.
-	wantCode(t, setPw(w.human(noManage), plain), apierrors.Forbidden)
-	wantCode(t, setPw(w.human(plain), noManage), apierrors.Forbidden)
+	wantCode(t, setPw(w.sudoer(noManage), plain), apierrors.Forbidden)
+	wantCode(t, setPw(w.sudoer(plain), noManage), apierrors.Forbidden)
 
 	// Root flag: a role holder in sudo, an API key and a root session
 	// without sudo are refused; a human root in sudo changes it.
@@ -302,7 +301,7 @@ func TestAttackAdminDominanceAndRootRules(t *testing.T) {
 	// password, factors, suspension and root flag; a key's self is its
 	// creator.
 	wantCode(t, adm.SetEmail(ctx, w.human(usersAdmin), usersAdmin.ID, "me@example.test", false), apierrors.Forbidden)
-	wantCode(t, setPw(w.human(usersAdmin), usersAdmin), apierrors.Forbidden)
+	wantCode(t, setPw(w.sudoer(usersAdmin), usersAdmin), apierrors.Forbidden)
 	wantCode(t, adm.ResetMFA(ctx, w.sudoer(usersAdmin), usersAdmin.ID), apierrors.Forbidden)
 	wantCode(t, adm.Suspend(ctx, w.human(usersAdmin), usersAdmin.ID), apierrors.Forbidden)
 	_, err = adm.SetRoot(ctx, w.sudoer(root), root.ID, false)
@@ -311,8 +310,8 @@ func TestAttackAdminDominanceAndRootRules(t *testing.T) {
 	// The MFA reset is session-only.
 	wantCode(t, adm.ResetMFA(ctx, key, plain.ID), apierrors.ApiKeyNotAllowed)
 	// Unknown and malformed targets.
-	wantCode(t, setPw(w.human(root), paneltest.User{ID: ids.New(ids.User)}), apierrors.NotFound)
-	wantCode(t, setPw(w.human(root), paneltest.User{ID: "../usr"}), apierrors.NotFound)
+	wantCode(t, setPw(w.sudoer(root), paneltest.User{ID: ids.New(ids.User)}), apierrors.NotFound)
+	wantCode(t, setPw(w.sudoer(root), paneltest.User{ID: "../usr"}), apierrors.NotFound)
 
 	// D41: the CLI acts as system without a session, under the root guard.
 	if changed, err := adm.SetRoot(ctx, auth.SystemAdmin(), plain.ID, true); err != nil || !changed {
@@ -751,7 +750,7 @@ func TestAdminsWithoutFactor(t *testing.T) {
 // starts with a valid ticket and blocks; the clock moves past
 // SudoLifetime; after the release the mutation answers sudo_required and
 // changes, records and revokes nothing. Covers the root flag, a verified
-// email, the MFA reset and the API key creation (the earlier SPEC-0009
+// email, the MFA reset, a new password and the API key creation (the earlier SPEC-0009
 // path that read the clock before its lock).
 func TestAttackSudoExpiresDuringLockWait(t *testing.T) {
 	w := newAdminWorld(t)
@@ -772,6 +771,9 @@ func TestAttackSudoExpiresDuringLockWait(t *testing.T) {
 		}},
 		{name: "mfa reset", run: func(_ paneltest.User, s auth.Session, target paneltest.User) error {
 			return w.adm.ResetMFA(ctx, auth.HumanAdmin(s, testClient), target.ID)
+		}},
+		{name: "password", run: func(_ paneltest.User, s auth.Session, target paneltest.User) error {
+			return w.adm.SetPassword(ctx, auth.HumanAdmin(s, testClient), target.ID, secret.New("a password that comes too late"))
 		}},
 		{name: "api key creation", lockActor: true, run: func(_ paneltest.User, s auth.Session, _ paneltest.User) error {
 			_, _, err := w.p.App.Auth.CreateKey(ctx, s, auth.CreateKeyInput{Kind: auth.KeyAccount, Description: "late", Client: testClient})
@@ -870,8 +872,7 @@ func TestAttackAdminWithRoles(t *testing.T) {
 	nodesAdmin := holder("rr-nodes-admin", usersRole, nodesRole)
 	act := func(u paneltest.User) auth.AdminActor {
 		t.Helper()
-		s, _ := w.session(u)
-		return auth.HumanAdmin(s, testClient)
+		return auth.HumanAdmin(w.sudo(u), testClient)
 	}
 	pw := secret.New("a password the admin chose")
 	if err := adm.SetPassword(ctx, act(serverAdmin), ownerA.ID, pw); err != nil {

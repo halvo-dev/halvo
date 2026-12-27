@@ -1,0 +1,260 @@
+{
+  "case": "list",
+  "dialect": "pelican-1.0.0",
+  "id": "A24",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "allocation": 1,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:40+00:00",
+            "description": "Recorded server Alpha",
+            "egg": 1,
+            "external_id": "srv-1001",
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 1,
+            "identifier": "d6c1afa9",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Alpha",
+            "node": 1,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:24+00:00",
+            "user": 2,
+            "uuid": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7"
+          },
+          "object": "server"
+        },
+        {
+          "attributes": {
+            "allocation": 3,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "731e6753-a355-4bfe-9945-9eedf342243e",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:41+00:00",
+            "description": "Recorded server Beta",
+            "egg": 1,
+            "external_id": null,
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 2,
+            "identifier": "731e6753",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Beta",
+            "node": 1,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:23+00:00",
+            "user": 2,
+            "uuid": "731e6753-a355-4bfe-9945-9eedf342243e"
+          },
+          "object": "server"
+        },
+        {
+          "attributes": {
+            "allocation": 4,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "6017160d-ada9-4af9-95de-44d3e2ee8979",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:42+00:00",
+            "description": "Recorded server Gamma",
+            "egg": 1,
+            "external_id": null,
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 3,
+            "identifier": "6017160d",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Gamma",
+            "node": 1,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:23+00:00",
+            "user": 3,
+            "uuid": "6017160d-ada9-4af9-95de-44d3e2ee8979"
+          },
+          "object": "server"
+        },
+        {
+          "attributes": {
+            "allocation": 12,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "77bc757f-0275-4d86-94a1-4e751fcb40e2",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:43+00:00",
+            "description": "Recorded server Delta",
+            "egg": 1,
+            "external_id": null,
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 4,
+            "identifier": "77bc757f",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Delta",
+            "node": 2,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:25+00:00",
+            "user": 2,
+            "uuid": "77bc757f-0275-4d86-94a1-4e751fcb40e2"
+          },
+          "object": "server"
+        },
+        {
+          "attributes": {
+            "allocation": 6,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "d40551c9-2028-48d8-80c1-727b6b55d67c",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:44+00:00",
+            "description": "Recorded server Epsilon",
+            "egg": 1,
+            "external_id": null,
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 5,
+            "identifier": "d40551c9",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Epsilon",
+            "node": 1,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:24+00:00",
+            "user": 3,
+            "uuid": "d40551c9-2028-48d8-80c1-727b6b55d67c"
+          },
+          "object": "server"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 5,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 5,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

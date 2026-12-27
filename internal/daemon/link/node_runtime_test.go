@@ -12,7 +12,7 @@ import (
 )
 
 // SPEC-0014 D37, D59: the NodeRuntimeReport is sent after every connect
-// and on every change, within its bounds (≤ 100 orphans, ≤ 16 locked
+// and on every change, within its bounds (≤ 100 orphans, ≤ 64 locked
 // fields, ≤ 64 interface addresses); without a builder nothing is sent (a
 // v1.9 daemon).
 func TestNodeRuntimeReportAfterConnectAndOnChange(t *testing.T) {
@@ -25,7 +25,7 @@ func TestNodeRuntimeReportAfterConnectAndOnChange(t *testing.T) {
 		h.client.NodeRuntime = func(context.Context) *daemonv1.NodeRuntimeReport {
 			calls++
 			r := &daemonv1.NodeRuntimeReport{RemoteSettingsDisabled: calls == 1}
-			for i := range 20 {
+			for i := range 70 {
 				r.LockedFields = append(r.LockedFields, "field_"+strconv.Itoa(i))
 			}
 			for range 150 {
@@ -40,7 +40,7 @@ func TestNodeRuntimeReportAfterConnectAndOnChange(t *testing.T) {
 		go func() { done <- h.client.session(ctx) }()
 		p := <-h.peers
 		first := (<-p.outgoing).GetNodeRuntime()
-		if first == nil || !first.GetRemoteSettingsDisabled() || len(first.GetLockedFields()) != 16 || len(first.GetOrphans()) != 100 || len(first.GetInterfaceAddresses()) != 64 {
+		if first == nil || !first.GetRemoteSettingsDisabled() || len(first.GetLockedFields()) != 64 || len(first.GetOrphans()) != 100 || len(first.GetInterfaceAddresses()) != 64 {
 			t.Fatalf("first report %v", first)
 		}
 		changed <- struct{}{}

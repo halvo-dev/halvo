@@ -15,8 +15,8 @@ func TestPoolConfigSizing(t *testing.T) {
 		dsn  string
 		want int
 	}{
-		{"url default", "postgres://localhost/halvo", 32},
-		{"keyword default", "host=localhost dbname=halvo", 32},
+		{"url default", "postgres://localhost/halvo", 36},
+		{"keyword default", "host=localhost dbname=halvo", 36},
 		{"small override", "postgres://localhost/halvo?pool_max_conns=1", 1},
 		{"large override", "postgres://localhost/halvo?pool_max_conns=80", 80},
 		{"pgx default override", fmt.Sprintf("postgres://localhost/halvo?pool_max_conns=%d", max(4, runtime.NumCPU())), max(4, runtime.NumCPU())},

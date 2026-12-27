@@ -1,0 +1,94 @@
+{
+  "case": "include",
+  "dialect": "pelican-1.0.0",
+  "id": "C10",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account/activity",
+    "query": "include=actor&per_page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "description": null,
+            "event": "user:api-key.create",
+            "has_additional_metadata": false,
+            "id": "2a459380709e2fe4ac2dae5733c73225ff6cfee1",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "identifier": "REDACTED_KEY"
+            },
+            "relationships": {
+              "actor": {
+                "attributes": {
+                  "created_at": "2026-12-27T17:35:30+00:00",
+                  "email": "owner@example.com",
+                  "image": "https://gravatar.com/avatar/4cb1f144288e5d61695b0d3f9c63835c",
+                  "language": "en",
+                  "updated_at": "2026-12-27T17:35:30+00:00",
+                  "username": "owner",
+                  "uuid": "3f537f9f-6d60-4988-a28e-fdebc909fddb"
+                },
+                "object": "user"
+              }
+            },
+            "timestamp": "2026-12-27T17:38:30+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "user:api-key.delete",
+            "has_additional_metadata": false,
+            "id": "59129aacfb6cebbe2c52f30ef3424209f7252e82",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "identifier": "REDACTED_KEY"
+            },
+            "relationships": {
+              "actor": {
+                "attributes": {
+                  "created_at": "2026-12-27T17:35:30+00:00",
+                  "email": "owner@example.com",
+                  "image": "https://gravatar.com/avatar/4cb1f144288e5d61695b0d3f9c63835c",
+                  "language": "en",
+                  "updated_at": "2026-12-27T17:35:30+00:00",
+                  "username": "owner",
+                  "uuid": "3f537f9f-6d60-4988-a28e-fdebc909fddb"
+                },
+                "object": "user"
+              }
+            },
+            "timestamp": "2026-12-27T17:38:31+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {},
+          "per_page": 2,
+          "total": 2,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

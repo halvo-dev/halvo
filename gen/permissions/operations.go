@@ -225,6 +225,7 @@ func Rules() []Rule {
 		{OperationID: "listAdminServerMounts", Method: "GET", Path: "/api/application/servers/{server_id}/mounts", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminServersRead, None: false},
 		{OperationID: "listAdminServers", Method: "GET", Path: "/api/application/servers", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminServersRead, None: false},
 		{OperationID: "listAdminUserApiKeys", Method: "GET", Path: "/api/application/users/{user_id}/api-keys", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminUsersApiKeysRead, None: false},
+		{OperationID: "listAdminUserIdentities", Method: "GET", Path: "/api/application/users/{user_id}/identities", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminUsersIdentityUnlink, None: false},
 		{OperationID: "listAdminUserSshKeys", Method: "GET", Path: "/api/application/users/{user_id}/ssh-keys", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminUsersSshKeysRead, None: false},
 		{OperationID: "listAdminWebhookDeliveries", Method: "GET", Path: "/api/application/webhooks/{webhook_id}/deliveries", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminWebhooksRead, None: false},
 		{OperationID: "listAdminWebhookEvents", Method: "GET", Path: "/api/application/webhooks/events", Authenticated: true, Field: "", Value: "", WhenPresent: false, Permission: AdminWebhooksRead, None: false},

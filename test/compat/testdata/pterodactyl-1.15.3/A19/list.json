@@ -1,0 +1,55 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A19",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/locations"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:35:28+00:00",
+            "id": 1,
+            "long": "Frankfurt",
+            "short": "fra",
+            "updated_at": "2026-12-27T17:35:28+00:00"
+          },
+          "object": "location"
+        },
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:35:29+00:00",
+            "id": 2,
+            "long": "New York",
+            "short": "nyc",
+            "updated_at": "2026-12-27T17:35:29+00:00"
+          },
+          "object": "location"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 2,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

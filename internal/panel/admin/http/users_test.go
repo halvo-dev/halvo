@@ -189,7 +189,11 @@ func TestAdminUserOperations(t *testing.T) {
 		{"unknown user", ids.New(ids.User), map[string]any{"suspended": true}, 404, "not_found"},
 		{"too many roles", bob.ID, map[string]any{"role_ids": manyRoles(21)}, 409, "role_limit_reached"},
 	} {
-		res := do(mgrCookie, http.MethodPatch, "/api/application/users/"+c.target, c.body)
+		cookie := mgrCookie
+		if _, ok := c.body["password"]; ok {
+			cookie = p.SudoLogin(users)
+		}
+		res := do(cookie, http.MethodPatch, "/api/application/users/"+c.target, c.body)
 		if res.Status != c.status || res.Code() != c.code {
 			t.Errorf("%s: %d %s, want %d %s", c.name, res.Status, res.Body, c.status, c.code)
 		}
@@ -236,9 +240,8 @@ func TestAdminUserOperations(t *testing.T) {
 	if res.Status != http.StatusOK || got.Email != "robert@example.test" || !got.EmailVerified {
 		t.Fatalf("root email/password: %d %s", res.Status, res.Body)
 	}
-	if n := activitytest.Count(t, p.Pool, genactivity.AdminUserUpdate, activitytest.After(before), activitytest.HasSubject("user", bob.ID)); n != 2 {
-		t.Fatalf("%d admin:user.update events, want 2 (email, password)", n)
-	}
+	activitytest.AssertOne(t, p.Pool, genactivity.AdminUserUpdate, activitytest.After(before), activitytest.HasSubject("user", bob.ID))
+	activitytest.AssertOne(t, p.Pool, genactivity.AdminUserPasswordSet, activitytest.After(before), activitytest.HasSubject("user", bob.ID))
 
 	// MFA reset needs a sudo session; the root flag a human root in sudo.
 	if res := do(rootCookie, http.MethodPost, "/api/application/users/"+bob.ID+"/mfa/reset", nil); res.Status != http.StatusForbidden || res.Code() != "sudo_required" {

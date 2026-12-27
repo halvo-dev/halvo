@@ -29,7 +29,7 @@ func (f *Files) getInstallLog(req *request) {
 		return
 	}
 	if err != nil {
-		f.logger().Error("install log not listed", "server_id", req.serverID, "error", err.Error())
+		f.requestLogger(req.r).Error("install log not listed", "server_id", req.serverID, "error", err.Error())
 		f.problem(req.w, req.r, apierrors.StorageFailed, nil, false)
 		return
 	}

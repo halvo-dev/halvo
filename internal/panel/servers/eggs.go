@@ -45,8 +45,9 @@ const (
 	mib          = 1 << 20
 	MaxSpecBytes = 1 << 20
 	// P2: reserve more than the maximum wire size of 16 access entries,
-	// 64 protected tuples and the revision/base fields in every snapshot.
-	NodeSettingsReserveBytes = 8 << 10
+	// 64 protected tuples, the panel origins, the daemon settings and the
+	// revision/base fields in every snapshot.
+	NodeSettingsReserveBytes = 32 << 10
 	MaxTailLines             = 200
 	MaxTailBytes             = 8 << 10
 	InstallExpiry            = 72 * time.Hour

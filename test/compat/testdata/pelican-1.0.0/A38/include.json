@@ -1,0 +1,60 @@
+{
+  "case": "include",
+  "dialect": "pelican-1.0.0",
+  "id": "A38",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/2/databases",
+    "query": "include=password,host"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:38:40+00:00",
+            "database": "s2_shop",
+            "host": 1,
+            "id": 2,
+            "max_connections": 0,
+            "relationships": {
+              "host": {
+                "attributes": {
+                  "created_at": "2026-12-27T17:35:34+00:00",
+                  "host": "db.example.com",
+                  "id": 1,
+                  "name": "Main",
+                  "port": 3306,
+                  "updated_at": "2026-12-27T17:35:34+00:00",
+                  "username": "dbhost"
+                },
+                "object": "database_host"
+              },
+              "password": {
+                "attributes": {
+                  "password": "REDACTED_PASSWORD"
+                },
+                "object": "database_password"
+              }
+            },
+            "remote": "%",
+            "server": 2,
+            "updated_at": "2026-12-27T17:38:40+00:00",
+            "username": "u2_bsLN6raBbd"
+          },
+          "object": "server_database"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
