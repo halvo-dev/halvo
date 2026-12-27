@@ -169,7 +169,9 @@ func (a *actor) scratch() (*Scratch, error) {
 	return s, nil
 }
 
-// holdScratch reserves the budget at the admission of an install.
+// holdScratch reserves the budget of an install, once: at its admission, and
+// again before the installer is created, because the spec can have become one
+// with a writable installer during the pull.
 func (a *actor) holdScratch(c *store.Command) error {
 	if !runtime.WritableInstaller(a.spec.GetInstall()) {
 		return nil

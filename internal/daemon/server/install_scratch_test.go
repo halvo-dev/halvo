@@ -15,7 +15,9 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/install"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -157,6 +159,72 @@ func TestAttackWritableInstallerRequest(t *testing.T) {
 	s.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
 	if f := FixupRequest(s, "cmd_x", 1, "halvo/test-installer:m2", "/srv/vol", 988, 988); !f.ReadonlyRootfs || !slices.Equal(f.CapAdd, []string{"CHOWN", "DAC_READ_SEARCH"}) {
 		t.Errorf("the fixup is not the read-only one: %+v", f)
+	}
+}
+
+// D69, S-06: an installer is created from the newest spec, which a start may
+// have replaced during the pull. What was decided for the old one is decided
+// again: the reservation, the image, and whether there is an installer at all.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackSpecChangesDuringThePull(t *testing.T) {
+	const other = "halvo/test-other:m2"
+	for name, c := range map[string]struct {
+		free   uint64
+		change func(*daemonv1.ServerSpec)
+		code   string // of the install, "" for a running installer
+		done   bool
+		image  string
+		pulls  int
+	}{
+		"to a writable installer":              {free: testReserve + testScratch, change: func(*daemonv1.ServerSpec) {}, image: "halvo/test-installer:m2", pulls: 1},
+		"to a writable installer without room": {free: testReserve + testScratch - 1, change: func(*daemonv1.ServerSpec) {}, code: "disk_reserve_exceeded", done: true, pulls: 1},
+		"to another image":                     {free: 100 << 30, change: func(s *daemonv1.ServerSpec) { s.Install.Image = other }, image: other, pulls: 2},
+		"to no installer":                      {free: 100 << 30, change: func(s *daemonv1.ServerSpec) { s.Install = nil }, done: true, pulls: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := newScratchNode(t)
+				defer n.close()
+				n.o.Policy = testPolicy(n.spec.GetImage(), "halvo/test-installer:m2", other)
+				n.boot(t, false)
+				n.spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY
+				n.spec.Generation = 2
+				n.images.mu.Lock()
+				n.images.delay, n.images.pulls = 10*time.Second, 0
+				n.images.mu.Unlock()
+				cmd := installCommand(n.spec.GetServerId(), false)
+				cmd.GetInstallServer().Generation = 2
+				n.submit(t, cmd)
+				synctest.Wait()
+				if got := n.result(t, cmd); got.Phase != "pulling" {
+					t.Fatalf("%+v", got)
+				}
+				n.set(c.free, 0, nil)
+				n.spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
+				n.spec.Generation = 3
+				c.change(n.spec)
+				n.submit(t, &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Hour)), Action: &daemonv1.Command_StartServer{StartServer: &daemonv1.StartServer{ServerId: n.spec.GetServerId(), Generation: 3}}})
+				synctest.Sleep(21 * time.Second)
+				got, task := n.result(t, cmd), n.tasks.tasks[InstallerName(n.spec.GetServerId(), cmd.GetCommandId())]
+				if (got.Phase == "done") != c.done || got.ErrorCode != c.code || (task == nil) != c.done || n.images.pulls != c.pulls {
+					t.Fatalf("%+v, installer %+v, %d pulls", got, task, n.images.pulls)
+				}
+				if task == nil {
+					if len(n.tasks.creates) != 0 {
+						t.Fatalf("created %v", n.tasks.creates)
+					}
+					return
+				}
+				if task.req.ReadonlyRootfs || task.req.Image != c.image {
+					t.Fatalf("created from another spec: %+v", task.req)
+				}
+				if n.room(t, c.free-testReserve-testScratch+1) {
+					t.Fatal("a writable installer runs without its reservation")
+				}
+			})
+		})
 	}
 }
 

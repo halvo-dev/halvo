@@ -310,8 +310,7 @@ func (a *actor) workCompleted(r workResult) error {
 		if r.err != nil {
 			return a.failInstall(c, deadlineCode(r.err, "image_pull_timeout"), r.err)
 		}
-		a.installImage = r.value.(string)
-		return a.installApply(c)
+		return a.installPulled(c, r.value.(string))
 	case "install/installing":
 		return a.installerFinished(c, r)
 	case "install/fixing":

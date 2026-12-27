@@ -237,7 +237,22 @@ func (a *actor) installPull(c *store.Command) error {
 		a.installImage = a.spec.GetInstall().GetImage()
 		return a.installApply(c)
 	}
-	return a.pull(c, a.spec.GetInstall().GetImage())
+	a.installRef = a.spec.GetInstall().GetImage()
+	return a.pull(c, a.installRef)
+}
+
+// installPulled goes on with the image of the pull. The spec can have changed
+// meanwhile (a start brings a newer one), and everything that follows is taken
+// from the newest: then its image is pulled, within the same deadline.
+func (a *actor) installPulled(c *store.Command, resolved string) error {
+	switch in := a.spec.GetInstall(); {
+	case in == nil:
+		return a.finishInstall(c, "", nil)
+	case in.GetImage() != a.installRef:
+		return a.installPull(c)
+	}
+	a.installImage = resolved
+	return a.installApply(c)
 }
 
 // writeScript writes the literal script (never templated) root-owned into a
@@ -378,7 +393,8 @@ func (a *actor) installResume(c *store.Command) error {
 	}
 }
 
-// createInstaller creates the installer.
+// createInstaller creates the installer, with a writable layer only within a
+// budget that is reserved (D69).
 func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
 	tasks, err := a.tasks()
 	if err != nil {
@@ -386,6 +402,9 @@ func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
 	}
 	volume, err := a.volumePath()
 	if err != nil {
+		return nil, err
+	}
+	if err = a.holdScratch(c); err != nil {
 		return nil, err
 	}
 	script, err := a.writeScript(c)
