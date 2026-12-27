@@ -99,7 +99,9 @@
 // protected addresses or of a database host locks several nodes FOR UPDATE in
 // ID order, so a transaction that reaches several nodes through foreign keys
 // locks them in ID order first (new profile locations) or writes each row
-// only once (an egg update).
+// only once (an egg update). A database host is locked after its nodes: the
+// purge of a server with a database holds the node and reaches the host
+// through a foreign key.
 //
 // Tests: TestBackupCreateVersusResourceReportLockOrder,
 // TestNodeRowWritersOfOneNodeSerialize,
@@ -116,7 +118,9 @@
 // TestRepositoryLeaseVersusMoveLockOrder,
 // TestBindTargetVersusForeignKeysLockOrder,
 // TestProfileLocationsLockNodesInOrder,
-// TestProfileChunkVersusNodeDeleteLockOrder.
+// TestProfileChunkVersusNodeDeleteLockOrder,
+// TestSaveHostVersusDecommissionLockOrder,
+// TestDeleteHostVersusDatabaseCreateLockOrder.
 //
 // Revocation commands (authz.revocation_commands) are locked like
 // servers.commands: after the node row, filtered by the node inside the

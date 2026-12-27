@@ -93,6 +93,17 @@ func inUse() error {
 	return problem.New(apierrors.DatabaseHostInUse, "The database host still has databases.")
 }
 
+// hostAttempts bounds how often a change of a host starts again because
+// another save committed between its read and its locks.
+const hostAttempts = 3
+
+// hostChanging is the answer after hostAttempts: neither updateDatabaseHost
+// nor deleteDatabaseHost declares a conflict, and a host that other saves keep
+// changing is in use.
+func hostChanging() error {
+	return problem.New(apierrors.DatabaseHostInUse, "The database host is being changed by another request; retry.")
+}
+
 type uncached struct{ context.Context }
 
 func (uncached) Value(any) any { return nil }
@@ -348,7 +359,7 @@ func (s *Service) PatchHost(ctx context.Context, sub authz.Subject, id string, c
 	if err := s.check(ctx, s.Pool, sub); err != nil {
 		return Host{}, err
 	}
-	for attempt := 0; ; attempt++ {
+	for range hostAttempts {
 		current, err := readHost(ctx, s.Pool, id, false)
 		if err != nil {
 			return Host{}, err
@@ -358,16 +369,11 @@ func (s *Service) PatchHost(ctx context.Context, sub authz.Subject, id string, c
 			return Host{}, err
 		}
 		h, err := s.saveHost(ctx, sub, id, in, &current.Revision)
-		if problem.CodeOf(err) == apierrors.Conflict {
-			if attempt < 2 {
-				continue
-			}
-			// updateDatabaseHost declares no conflict: a host that other
-			// saves keep changing is in use; nothing was saved.
-			return Host{}, problem.New(apierrors.DatabaseHostInUse, "The database host is being changed by another request; retry.")
+		if problem.CodeOf(err) != apierrors.Conflict {
+			return h, err
 		}
-		return h, err
 	}
+	return Host{}, hostChanging() // nothing was saved
 }
 
 func (s *Service) saveHost(ctx context.Context, sub authz.Subject, id string, in HostInput, expected *int64) (Host, error) {
@@ -441,13 +447,18 @@ func (s *Service) saveHost(ctx context.Context, sub authz.Subject, id string, in
 		return Host{}, err
 	}
 	var saved Host
-	var affected []string
+	// The nodes come before the host row (doc.go), so they are those of the
+	// host as it was read above; its revision is checked again under the lock.
+	affected := affectedNodes(previous.HostInput, in)
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.check(ctx, tx, sub); err != nil {
 			return err
 		}
 		// Serializes aggregate per-node allowance counts across host saves.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(709831984)`); err != nil {
+			return err
+		}
+		if err := nodesettings.LockNodesTx(ctx, tx, affected); err != nil {
 			return err
 		}
 		var current Host
@@ -466,10 +477,6 @@ func (s *Service) saveHost(ctx context.Context, sub authz.Subject, id string, in
 			if current.DatabaseCount > 0 && (current.Host != in.Host || current.Port != in.Port || current.Engine != f.Engine || current.GrantEscape != f.GrantEscape) {
 				return inUse()
 			}
-		}
-		affected = affectedNodes(current.HostInput, in)
-		if err := nodesettings.LockNodesTx(ctx, tx, affected); err != nil {
-			return err
 		}
 		if err := checkNodes(ctx, tx, id, in); err != nil {
 			return err
@@ -601,22 +608,44 @@ func checkNodes(ctx context.Context, tx pgx.Tx, id string, in HostInput) error {
 }
 
 // DeleteHost refuses both live databases and orphans under the host row lock.
+// Like PatchHost it starts again when another save commits between its read
+// and its locks.
 func (s *Service) DeleteHost(ctx context.Context, sub authz.Subject, id string) error {
-	var affected []string
-	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	if err := s.check(ctx, s.Pool, sub); err != nil {
+		return err
+	}
+	for range hostAttempts {
+		if err := s.deleteHost(ctx, sub, id); problem.CodeOf(err) != apierrors.Conflict {
+			return err
+		}
+	}
+	return hostChanging()
+}
+
+// deleteHost is one attempt of DeleteHost; a changed revision is a conflict.
+func (s *Service) deleteHost(ctx context.Context, sub authz.Subject, id string) error {
+	previous, err := readHost(ctx, s.Pool, id, false)
+	if err != nil {
+		return err
+	}
+	// The nodes come before the host row (doc.go).
+	affected := affectedNodes(previous.HostInput, HostInput{})
+	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.check(ctx, tx, sub); err != nil {
+			return err
+		}
+		if err := nodesettings.LockNodesTx(ctx, tx, affected); err != nil {
 			return err
 		}
 		h, err := readHost(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
+		if h.Revision != previous.Revision {
+			return problem.New(apierrors.Conflict, "")
+		}
 		if h.DatabaseCount > 0 {
 			return inUse()
-		}
-		affected = affectedNodes(h.HostInput, HostInput{})
-		if err := nodesettings.LockNodesTx(ctx, tx, affected); err != nil {
-			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM databases.hosts WHERE id=$1`, id)
 		if err != nil {
