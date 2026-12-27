@@ -333,6 +333,9 @@ func TestAttackImageStoreWithEndlessFiles(t *testing.T) {
 	defer cancel()
 	canceled, cancelNow := context.WithCancel(t.Context())
 	cancelNow()
+	store := ImageStore{Driver: "halvo-test-none", Containerd: true, Socket: "/s"}
+	// The guess depends on the host: its /var/lib/containerd, if there is one.
+	guess := store.Dirs(t.Context(), "/data-root", Host{ContainerdConfig: "/none", Listener: func(context.Context, string) (int, error) { return 0, errors.New("nobody listens") }})
 	for name, c := range map[string]struct {
 		ctx         context.Context
 		last, reads int
@@ -344,8 +347,8 @@ func TestAttackImageStoreWithEndlessFiles(t *testing.T) {
 	} {
 		proc := &endlessProc{last: c.last, end: cancel}
 		host := Host{Proc: proc, ContainerdConfig: "/none", Listener: func(context.Context, string) (int, error) { return 20, nil }}
-		got := ImageStore{Driver: "halvo-test-none", Containerd: true, Socket: "/s"}.Dirs(c.ctx, "/data-root", host)
-		if proc.reads != c.reads || got.Doubt == nil || !strings.Contains(got.Doubt.Error(), c.doubt) || !slices.Equal(got.Pull, []string{"/data-root"}) {
+		got := store.Dirs(c.ctx, "/data-root", host)
+		if proc.reads != c.reads || got.Doubt == nil || !strings.Contains(got.Doubt.Error(), c.doubt) || len(got.Pull) == 0 || !slices.Equal(got.Pull, guess.Pull) {
 			t.Errorf("%s: %d files read, %+v", name, proc.reads, got)
 		}
 	}
