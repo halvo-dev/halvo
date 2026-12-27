@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -130,7 +131,8 @@ func (s *Service) nodeStates(ctx context.Context, subj authz.Subject) ([]openapi
 
 // StartNodes implements startNodeUpdates (D15–D17, D41, D49(2)): atomic,
 // one run per node in node_ids order; the dispatcher sends UpdateDaemon to
-// at most MaxConcurrentNodes at a time.
+// at most MaxConcurrentNodes at a time, in the order of the run IDs. The node
+// rows are locked in ID order (lock order, internal/panel/doc.go).
 func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []string, version string) ([]openapi.UpdateRun, error) {
 	if err := s.check(ctx, subj, permissions.AdminUpdatesManage); err != nil {
 		return nil, err
@@ -169,10 +171,14 @@ func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []
 		return nil, problem.New(apierrors.UpdatePanelFirst, "This release needs a newer panel; update the panel first.")
 	}
 	now := s.Clock.Now().UTC().Truncate(time.Microsecond)
-	var runs []Run
+	runs, order := make([]Run, len(nodeIDs)), make([]int, len(nodeIDs))
+	for i := range nodeIDs {
+		runs[i].ID, order[i] = newRunID(), i
+	}
+	slices.SortFunc(order, func(a, b int) int { return strings.Compare(nodeIDs[a], nodeIDs[b]) })
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		runs = runs[:0]
-		for _, id := range nodeIDs {
+		for _, i := range order {
+			id := nodeIDs[i]
 			var name string
 			var version, contract *string
 			err := tx.QueryRow(ctx, `SELECT name, daemon_version, contract_version FROM infra.nodes WHERE id = $1 FOR SHARE`, id).Scan(&name, &version, &contract)
@@ -187,7 +193,7 @@ func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []
 			if contract == nil || !infra.SupportedContract(*contract) {
 				return problem.New(apierrors.Conflict, "Node "+name+" runs an older contract without self-update; re-run node.sh on it.")
 			}
-			r := Run{ID: newRunID(), Target: "node", NodeID: ptr(id), ToVersion: Plain(m.Version), Channel: ch, State: StateRequested,
+			r := Run{ID: runs[i].ID, Target: "node", NodeID: ptr(id), ToVersion: Plain(m.Version), Channel: ch, State: StateRequested,
 				CreatedAt: now, UpdatedAt: now}
 			if version != nil {
 				r.FromVersion = ptr(Plain(*version))
@@ -208,7 +214,7 @@ func (s *Service) StartNodes(ctx context.Context, subj authz.Subject, nodeIDs []
 			if err := s.record(ctx, tx, activity.With(activity.Origin(ctx, subj), adminUpdateNodeStart, p, subject("node", id), subject("update_run", r.ID))); err != nil {
 				return err
 			}
-			runs = append(runs, r)
+			runs[i] = r
 		}
 		return nil
 	})

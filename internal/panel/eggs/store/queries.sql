@@ -16,7 +16,18 @@ SELECT id, version, definition, source_format, source_uuid, source_update_url, s
        created_at, updated_at
 FROM eggs.eggs WHERE id = $1;
 
--- name: LockEggForUpdate :one
+-- name: LockEgg :one
+-- Every change of an egg holds this row lock (Service.lock). It excludes every
+-- other LockEgg and every FOR SHARE, but not the FOR KEY SHARE of a foreign
+-- key: a transaction that holds a server row, for which an egg update waits,
+-- can still reach the server's egg (internal/panel/doc.go).
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: LockEggExclusive :one
+-- Only to delete the egg or set its export UUID, a unique key
+-- (Service.lockExclusive).
 SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
        created_at, updated_at
 FROM eggs.eggs WHERE id = $1 FOR UPDATE;
@@ -28,10 +39,10 @@ SELECT id, version, definition, source_format, source_uuid, source_update_url, s
        created_at, updated_at
 FROM eggs.eggs WHERE id = $1 FOR SHARE;
 
--- name: LockEggForKeyShare :one
--- A preview that matches an egg locks it FOR KEY SHARE (its foreign key
--- needs that lock anyway) before the quota row (lock order, doc.go).
-SELECT id, version FROM eggs.eggs WHERE id = $1 FOR KEY SHARE;
+-- name: LockEggVersionForShare :one
+-- A preview that matches an egg locks it FOR SHARE before the quota row (lock
+-- order, doc.go), so it waits for a running update and names the new version.
+SELECT id, version FROM eggs.eggs WHERE id = $1 FOR SHARE;
 
 -- name: EggBySourceUUID :one
 -- An export of this panel's own egg matches it too (TASK-0569).

@@ -60,6 +60,8 @@ type Summary struct {
 	ExitCode        int     `json:"-"`
 	Incomplete      bool    `json:"-"`
 	UnreadableFiles uint64  `json:"-"`
+	// Tree is the root tree ID of the new snapshot as restic stored it.
+	Tree string `json:"-"`
 }
 
 // Entries is the snapshot's files plus directories (SPEC-0006 D111), the

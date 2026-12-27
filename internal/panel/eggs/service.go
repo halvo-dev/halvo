@@ -550,7 +550,7 @@ func loadForExport(ctx context.Context, dbtx db.DBTX, eggID string) (Egg, string
 // and an import that committed meanwhile gives its definition and its UUID.
 func (s *Service) firstExport(ctx context.Context, eggID string) (e Egg, uuid string, err error) {
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if _, err := s.lockForUpdate(ctx, tx, eggID); err != nil {
+		if _, err := s.lockExclusive(ctx, tx, eggID); err != nil {
 			return err
 		}
 		if e, uuid, err = loadForExport(ctx, tx, eggID); err != nil || uuid != "" {
@@ -625,18 +625,39 @@ func (s *Service) replace(ctx context.Context, tx pgx.Tx, e Egg, def format.Defi
 	return e, nil
 }
 
-func (s *Service) lockForUpdate(ctx context.Context, tx pgx.Tx, eggID string) (Egg, error) {
+// lock locks the egg row FOR NO KEY UPDATE for a change of the egg. It
+// excludes every other change, a deletion and every reader of the definition
+// (FOR SHARE), but not the FOR KEY SHARE of a foreign key: an egg update waits
+// for the servers of the egg, and a transaction that holds one of them reaches
+// the egg through its foreign key when it updates the server a second time
+// (lock order, internal/panel/doc.go).
+func (s *Service) lock(ctx context.Context, tx pgx.Tx, eggID string) (Egg, error) {
 	if !ids.Valid(ids.Egg, eggID) {
 		return Egg{}, errNotFound
 	}
-	r, err := store.New(tx).LockEggForUpdate(ctx, eggID)
+	r, err := store.New(tx).LockEgg(ctx, eggID)
+	return lockedEgg(store.GetEggRow(r), err)
+}
+
+// lockExclusive locks the egg row FOR UPDATE, which excludes foreign keys too:
+// only to delete the egg or set its export UUID, a unique key. Its holder
+// never waits for a server row.
+func (s *Service) lockExclusive(ctx context.Context, tx pgx.Tx, eggID string) (Egg, error) {
+	if !ids.Valid(ids.Egg, eggID) {
+		return Egg{}, errNotFound
+	}
+	r, err := store.New(tx).LockEggExclusive(ctx, eggID)
+	return lockedEgg(store.GetEggRow(r), err)
+}
+
+func lockedEgg(r store.GetEggRow, err error) (Egg, error) {
 	if db.IsNoRows(err) {
 		return Egg{}, errNotFound
 	}
 	if err != nil {
 		return Egg{}, err
 	}
-	return fromGetRow(store.GetEggRow(r))
+	return fromGetRow(r)
 }
 
 var errVersion = problem.New(apierrors.Conflict, "The egg was changed in the meantime; reload it.")
@@ -653,7 +674,7 @@ func (s *Service) Update(ctx context.Context, subj authz.Subject, eggID string, 
 	}
 	var out Egg
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		e, err := s.lockForUpdate(ctx, tx, eggID)
+		e, err := s.lock(ctx, tx, eggID)
 		if err != nil {
 			return err
 		}
@@ -692,7 +713,7 @@ func (s *Service) Delete(ctx context.Context, subj authz.Subject, eggID string) 
 		return err
 	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		e, err := s.lockForUpdate(ctx, tx, eggID)
+		e, err := s.lockExclusive(ctx, tx, eggID)
 		if err != nil {
 			return err
 		}
@@ -862,9 +883,9 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		// Lock order (doc.go): the matched egg (FOR KEY SHARE, which the
-		// preview's foreign key needs anyway) before the quota row and the
-		// preview. A deleted egg leaves the preview without a match.
+		// Lock order (doc.go): the matched egg (FOR SHARE) before the quota
+		// row and the preview. A deleted egg leaves the preview without a
+		// match.
 		matchID := ""
 		switch {
 		case match != nil:
@@ -880,7 +901,7 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 		}
 		p.Match = nil
 		if matchID != "" {
-			m, err := q.LockEggForKeyShare(ctx, matchID)
+			m, err := q.LockEggVersionForShare(ctx, matchID)
 			switch {
 			case err == nil:
 				p.Match = &Match{EggID: m.ID, Version: m.Version}
@@ -1030,7 +1051,7 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 		var e Egg
 		haveEgg := false
 		if target != nil {
-			e, err = s.lockForUpdate(ctx, tx, *target)
+			e, err = s.lock(ctx, tx, *target)
 			switch {
 			case errors.Is(err, errNotFound) && fromMatch:
 				// The matched egg was deleted since the preview: create one.

@@ -282,6 +282,28 @@ func TestDetectedFeaturesFollowBacklog(t *testing.T) {
 	})
 }
 
+// SPEC-0013 D35(2): the code of a Hytale sign-in is in the params of its
+// event, live and after the backlog of a later connection.
+// Task: TASK-0572 AC-01
+// AC: SPEC-0013 AC-08
+func TestHytaleCodeOverTheSocket(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newSocketHarness(t)
+		defer h.close()
+		h.backend.pipeline.Features("c@t", []ws.ServerFeatureDetectedFeature{ws.ServerFeatureDetectedFeatureHytaleOauth})
+		h.backend.pipeline.Line("https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=ABCD-EFGH")
+		c := h.dial(t)
+		defer func() { _ = c.CloseNow() }()
+		auth(t, h, c, nil)
+		if output, ok := read(t, c).(ws.ServerOutput); !ok || len(output.Lines) != 1 {
+			t.Fatal("backlog first", output)
+		}
+		if m, ok := read(t, c).(ws.ServerFeatureDetected); !ok || m.Feature != ws.ServerFeatureDetectedFeatureHytaleOauth || m.Params == nil || m.Params.UserCode != "ABCD-EFGH" {
+			t.Fatalf("event %+v", m)
+		}
+	})
+}
+
 // AC: SPEC-0001 AC-40
 func TestReadOnlyConsole(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

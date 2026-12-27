@@ -128,6 +128,10 @@ export function TerminalView({
           !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f"),
       );
     }
+    // SPEC-0013 D35, T-E02: no link with a hidden target. OSC 8 gives a text any
+    // address, xterm makes it a link by itself, and the host rule of
+    // console-links.ts never sees it. Handled here, only the text is left.
+    terminal.parser.registerOscHandler(8, () => true);
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(container);

@@ -124,7 +124,10 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 		next = selected[len(selected)-1]
 	}
 	_, err = s.Pool.Exec(ctx, `INSERT INTO backups.snapshot_cursors(repository_id,cursor,updated_at) VALUES($1,$2,$3) ON CONFLICT(repository_id) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`, id, next, s.Clock.Now())
-	return err
+	if err != nil {
+		return err
+	}
+	return s.readMissingDigests(ctx, repo, id, selected)
 }
 
 // Measure records real backend bytes and unknown paths. An unreviewed path that
@@ -434,8 +437,8 @@ func (s *Service) Sweep(ctx context.Context) error {
 // The existing unbounded operation key provides separate scheduling markers
 // without altering verification outcomes or measurement timestamps. A sequence
 // (rather than wall time) also makes progress with a fixed or regressing clock.
-func (s *Service) recordSweepVisit(ctx context.Context, tx pgx.Tx, repository, operation string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,true)
+func (s *Service) recordSweepVisit(ctx context.Context, q db.DBTX, repository, operation string) error {
+	_, err := q.Exec(ctx, `INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,true)
  ON CONFLICT(repository_id,operation) DO UPDATE SET checked_at=excluded.checked_at,event_seq=excluded.event_seq`, repository, operation, s.Clock.Now())
 	return err
 }

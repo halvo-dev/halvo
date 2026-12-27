@@ -206,6 +206,10 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 			if !ok {
 				return true, s.rejectOperationTx(ctx, tx, c, "receipt_entries", false)
 			}
+			digest, ok := contentDigest(b.GetTreeId())
+			if !ok {
+				s.malformedDigests(ctx, c.id, 1)
+			}
 			var duplicate bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND id<>$3)`, c.repo, b.SnapshotId, c.op).Scan(&duplicate); err != nil {
 				return true, err
@@ -213,7 +217,7 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 			if duplicate {
 				return true, s.rejectOperationTx(ctx, tx, c, "receipt_snapshot", false)
 			}
-			tag, err := tx.Exec(ctx, `UPDATE backups.backups SET state='succeeded',safety_receipt=true,error_code=NULL,snapshot_id=$3,bytes_added=$4,total_bytes=$5,files=$6,incomplete=$7,unreadable_files=$8,warning=CASE WHEN $7 THEN 'Some files could not be read.' ELSE NULL END,finished_at=$9,progress=NULL,entries=$10,restorable_entry_ceiling=$11 WHERE id=$1 AND attempt_id=$2 AND state IN ('pending','running','uncertain')`, c.op, c.attempt, b.SnapshotId, int64(b.BytesAdded), int64(b.TotalBytes), int64(b.Files), r.ExitCode == 3, int64(r.UnreadableFiles), finish, entries, ceiling)
+			tag, err := tx.Exec(ctx, `UPDATE backups.backups SET state='succeeded',safety_receipt=true,error_code=NULL,snapshot_id=$3,bytes_added=$4,total_bytes=$5,files=$6,incomplete=$7,unreadable_files=$8,warning=CASE WHEN $7 THEN 'Some files could not be read.' ELSE NULL END,finished_at=$9,progress=NULL,entries=$10,restorable_entry_ceiling=$11,content_digest=$12 WHERE id=$1 AND attempt_id=$2 AND state IN ('pending','running','uncertain')`, c.op, c.attempt, b.SnapshotId, int64(b.BytesAdded), int64(b.TotalBytes), int64(b.Files), r.ExitCode == 3, int64(r.UnreadableFiles), finish, entries, ceiling, digest)
 			if err != nil {
 				return true, err
 			}

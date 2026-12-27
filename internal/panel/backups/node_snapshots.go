@@ -58,6 +58,9 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 		}
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := storeListedDigestsTx(ctx, tx, r.ID, list.Snapshots); err != nil {
+			return err
+		}
 		for _, info := range list.Snapshots {
 			var attempt *string
 			for _, tag := range info.Tags {

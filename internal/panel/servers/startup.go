@@ -173,7 +173,7 @@ func (s *Service) UpdateClientStartup(ctx context.Context, subj authz.Subject, s
 	}
 	var out ClientStartupResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		def, err := s.lockedDefinition(ctx, tx, srv)
+		def, err := s.currentDefinition(ctx, tx, srv)
 		if err != nil {
 			return err
 		}
@@ -455,7 +455,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		if err := lockNode(ctx, tx, ref.NodeID); err != nil {
 			return err
 		}
-		oldDef, err := s.lockedDefinition(ctx, tx, ref)
+		oldDef, err := s.currentDefinition(ctx, tx, ref)
 		if err != nil {
 			return err
 		}

@@ -148,6 +148,8 @@ export type MockScenario =
   | "notifications"
   | "features"
   | "features-subuser"
+  | "hytale"
+  | "hytale-viewer"
   | typeof CONSOLE_SAMPLE_SCENARIO
   | "parity"
   | "parity-remote"
@@ -245,6 +247,10 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "notifications",
   "features",
   "features-subuser",
+  // SPEC-0013 D35 (TASK-0572): Lobby printed a Hytale sign-in link; signed in
+  // as its owner, or as an admin looking at the same server of the owner.
+  "hytale",
+  "hytale-viewer",
   // The `servers` seed with a Paper log in the console of Lobby (console-sample.ts).
   CONSOLE_SAMPLE_SCENARIO,
   // SPEC-0014 (TASK-0137): the `servers` seed with every parity-remainder state:
@@ -296,6 +302,15 @@ const FEATURE_LINES = [
   "<b>Invalid server login token</b>",
   "java.lang.OutOfMemoryError: unable to create native thread",
   "Error! App '740' state is 0x202 after update job.",
+];
+
+/** The sign-in code of the `hytale` scenarios (D35) and the output around it. */
+const HYTALE_CODE = "KXRT-7Q2M";
+const HYTALE_LINES = [
+  "[2026/11/23 10:00:01   INFO]  [AuthManager] DEVICE AUTHORIZATION",
+  `[2026/11/23 10:00:01   INFO]  [AuthManager] Enter code: ${HYTALE_CODE}`,
+  `[2026/11/23 10:00:01   INFO]  [AuthManager] Or visit: https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=${HYTALE_CODE}`,
+  "[2026/11/23 10:00:01   INFO]  [AuthManager] Waiting for authorization (expires in 900 seconds)...",
 ];
 
 /** The admin grants of the `settings-admin` role holder (the mock's stand-in for authz roles). */
@@ -687,6 +702,17 @@ function initialState(scenario: MockScenario): MockState {
         });
       }
       return { ...seeded, scenario };
+    }
+    case "hytale":
+    case "hytale-viewer": {
+      const seeded = initialState("servers");
+      const lobby = seeded.servers.find((server) => server.id === FEATURE_SERVER);
+      if (lobby !== undefined) {
+        lobby.owner_id = owner.id;
+        lobby.name = "Orbis-Weltenbummler-Hauptserver-mit-sehr-langem-Namen";
+      }
+      const viewer = scenario === "hytale" ? { user: owner, auth: initialAuth("plain") } : {};
+      return { ...seeded, scenario, ...viewer };
     }
     case CONSOLE_SAMPLE_SCENARIO: {
       const seeded = initialState("servers");
@@ -2049,7 +2075,21 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
               server.id === FEATURE_SERVER
             ) {
               send({ type: "output", lines: FEATURE_LINES });
-              for (const feature of FEATURE_IDS) send({ type: "feature_detected", feature });
+              for (const feature of FEATURE_IDS) {
+                // The Hytale sign-in has its own scenarios.
+                if (feature !== "hytale_oauth") send({ type: "feature_detected", feature });
+              }
+            }
+            if (
+              (state.scenario === "hytale" || state.scenario === "hytale-viewer") &&
+              server.id === FEATURE_SERVER
+            ) {
+              send({ type: "output", lines: HYTALE_LINES });
+              send({
+                type: "feature_detected",
+                feature: "hytale_oauth",
+                params: { user_code: HYTALE_CODE },
+              });
             }
             const set = clients.get(serverId) ?? new Set();
             set.add(send);

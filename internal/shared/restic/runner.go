@@ -493,6 +493,7 @@ func (r *Runner) Backup(ctx context.Context, repo Repo, opts BackupOptions, prog
 	summary.ExitCode = code
 	summary.Incomplete = code == 3
 	summary.UnreadableFiles = unreadable
+	summary.Tree = snapshot.Tree
 	return summary, nil
 }
 

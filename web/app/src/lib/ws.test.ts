@@ -328,6 +328,44 @@ describe("parseServerMessage", () => {
   });
 });
 
+describe("parseServerMessage: feature_detected (SPEC-0013 D35)", () => {
+  const parse = (frame: object) =>
+    parseServerMessage(JSON.stringify({ type: "feature_detected", ...frame }));
+
+  // Task: TASK-0572 AC-01
+  it("keeps the Hytale code and nothing else of params", () => {
+    expect(
+      parse({ feature: "hytale_oauth", params: { user_code: "ABCD-EFGH", url: "https://evil" } }),
+    ).toEqual({
+      type: "feature_detected",
+      feature: "hytale_oauth",
+      params: { user_code: "ABCD-EFGH" },
+    });
+    expect(parse({ feature: "eula", params: { user_code: "ABCD-EFGH" } })).toEqual({
+      type: "feature_detected",
+      feature: "eula",
+    });
+  });
+
+  // Task: TASK-0572 AC-01
+  it.each([
+    undefined,
+    null,
+    "ABCD-EFGH",
+    {},
+    { user_code: "" },
+    { user_code: 1234 },
+    { user_code: "ABCD&next=x" },
+    { user_code: "ABCD\n" },
+    { user_code: "A".repeat(33) },
+  ])("drops an invalid code but keeps the feature: %j", (params) => {
+    expect(parse({ feature: "hytale_oauth", params })).toEqual({
+      type: "feature_detected",
+      feature: "hytale_oauth",
+    });
+  });
+});
+
 describe("parseServerMessage (SPEC-0014 D2, D13, D57, D60)", () => {
   const stats = {
     type: "stats",

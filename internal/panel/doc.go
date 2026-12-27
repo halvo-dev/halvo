@@ -21,9 +21,10 @@
 //     of several nodes in ID order);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
-//  4. eggs.eggs (FOR SHARE in server create after the node row and in
-//     GetServer after the node row; FOR UPDATE in egg update, delete and
-//     import confirm; FOR KEY SHARE when an import preview matches it,
+//  4. eggs.eggs (FOR SHARE after the node row in server create, GetServer,
+//     a startup change and a resource update, and when an import preview
+//     matches the egg; FOR NO KEY UPDATE in egg update, import confirm and
+//     icon change; FOR UPDATE in egg delete and first export, see below;
 //     SPEC-0002 § Behavior 3 and 4);
 //  5. servers.commands;
 //     5a. infra.allocations (SPEC-0005 D37), in ID order. Every change of a
@@ -41,9 +42,9 @@
 //     locks its server row first and reaches the node row only through a
 //     foreign key, FOR KEY SHARE; a decommission locks the servers of the
 //     node and those of its open transfers, which can be on another node:
-//     their eggs, their allocations, all of the servers and then their
-//     owners' auth.users rows, each in ID order, before it ends a transfer,
-//     because a cleanup command reaches its server through a foreign key, and
+//     their allocations, all of the servers and then their owners'
+//     auth.users rows, each in ID order, before it ends a transfer, because
+//     a cleanup command reaches its server through a foreign key, and
 //     before the first revocation, which takes authz.revocation_log_head);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
@@ -57,9 +58,9 @@
 //
 // The egg transactions follow this order: import confirm reads its preview
 // without a lock to find the target egg, locks the egg, then locks and
-// revalidates the preview; preview creation locks the matched egg FOR KEY
-// SHARE before the quota row and inserts the preview last; egg delete
-// locks the egg and only then lets the foreign key action touch previews.
+// revalidates the preview; preview creation locks the matched egg FOR SHARE
+// before the quota row and inserts the preview last; egg delete locks the
+// egg and only then lets the foreign key action touch previews.
 // GetServer reads the server, locks its egg FOR SHARE and reads the server
 // and its variable values again on the same connection, so the spec is one
 // coherent state (an egg update cannot commit in between).
@@ -110,7 +111,40 @@
 // purge of a server with a database holds the node and reaches the host
 // through a foreign key.
 //
-// Tests: TestBackupCreateVersusResourceReportLockOrder,
+// The egg row has the same two exclusive modes. An egg update and an import
+// confirm wait for every server of the egg while they hold the egg, and a
+// transaction that holds one of these servers reaches the egg through its
+// foreign key when it updates the server a second time (a suspension, a
+// deletion, an owner change, a new primary allocation, the commit and the
+// revert of a transfer, the start of a crash-locked server, the results of a
+// creation and of a first restore). They therefore take the egg FOR NO KEY
+// UPDATE, which still excludes every other change and every reader of the
+// definition (FOR SHARE). FOR UPDATE is only for the deletion and the export
+// UUID, a unique key; its holder never waits for a server row. A confirm that
+// changes the source UUID, a unique key too, gets that mode for its statement
+// when it holds every server of the egg, so no transaction may lock an egg FOR
+// KEY SHARE before it holds its server rows. A transaction that reads the
+// definition takes the egg FOR SHARE before the server row and refuses a
+// server that has another egg by then.
+//
+// Cycles that are still open; one of the two transactions fails with 40P01:
+//
+//   - An import confirm holds its preview and waits for the servers of the egg.
+//     The deletion of the account that created the preview locks the servers of
+//     its memberships first and reaches the preview through the ON DELETE
+//     CASCADE of created_by.
+//   - Hello takes several server rows in the order of the daemon's entries, an
+//     egg update and a mount change take them in ID order.
+//   - A transfer step that writes its transfer row twice reaches the requesting
+//     user through the foreign key, while the deletion of that account holds the
+//     user row and waits for the transfer row (ON DELETE SET NULL).
+//
+// Tests: TestServerChangeVersusEggUpdateLockOrder,
+// TestServerChangeVersusEggImportLockOrder,
+// TestTransferVersusEggUpdateLockOrder,
+// TestRestoreResultVersusEggUpdateLockOrder,
+// TestServerChangeRefusesAnotherEgg,
+// TestBackupCreateVersusResourceReportLockOrder,
 // TestNodeRowWritersOfOneNodeSerialize,
 // TestResourceReportLetsAStopQueueItsCommand,
 // TestServerCommandVersusForcedDeleteLockOrder,
@@ -146,12 +180,14 @@
 //     epoch fence binds the transaction to the epoch of the asserting key,
 //     so a re-enrollment (node row, LockNode) waits for it or the
 //     transaction sees the new epoch and fails with node_auth_failed;
-//  1. auth.users (FOR SHARE for issuing: login, files and console tokens,
-//     SFTP grants; FOR UPDATE for the password change);
-//  2. auth.sessions (re-validated by a plain read; the password change
-//     deletes and inserts them);
-//  3. servers.servers (FOR SHARE for issuing; FOR UPDATE in
-//     authz.RevokeServer before its grant_generation bump);
+//  1. servers.servers (FOR SHARE for issuing: files, console and install
+//     tokens, SFTP grants; FOR UPDATE for a backup download, for the
+//     memberships of an account deletion and in authz.RevokeServer before its
+//     grant_generation bump);
+//  2. auth.users (FOR SHARE for issuing, also for a login; FOR UPDATE for the
+//     password change and the account deletion);
+//  3. auth.sessions (re-validated by a plain read; the password change
+//     deletes and inserts them) and auth.api_keys;
 //  4. authz.revocation_log_head (FOR UPDATE, held until commit: seq order
 //     is commit order);
 //  5. authz.revocation_log and authz.revocation_commands (inserts).
@@ -165,18 +201,19 @@
 // row. A transaction therefore takes its key shares on owners before the
 // head, also when it revokes several servers (a decommission); an account
 // deletion locks the servers of its memberships before the user, so the
-// decommission takes the owners after the server rows. An SFTP grant holds
-// the node row FOR SHARE and then waits for user and server rows. A backup
-// download holds the user row FOR SHARE when it takes the node row; that
-// blocks neither the grant's FOR SHARE nor a foreign key's FOR KEY SHARE on
-// the user row. No other transaction holding a user or server row waits for a
-// node row in a conflicting mode (server create's LockNode comes before its
-// key share on the user row). Hello writes the runtime
+// decommission takes the owners after the server rows, and so does every
+// issue of a credential for a server. An SFTP grant (FOR SHARE) and a backup
+// download (LockNode) hold the node row and then wait for the server and the
+// user row. No transaction holding a user or server row waits for a node row
+// in a conflicting mode (server create's LockNode comes before its key share
+// on the user row). Hello writes the runtime
 // state of its node's servers and may wait for a RevokeServer that holds a
 // server row; RevokeServer takes the node row at most FOR KEY SHARE, which
 // only LockNodeExclusive blocks.
 //
-// Tests: TestTokenIssuanceRaces, TestRevokeServerWaitsForIssuance,
+// Tests: TestTokenIssuanceVersusAccountDeletionLockOrder,
+// TestBackupDownloadVersusAccountDeletionLockOrder,
+// TestTokenIssuanceRaces, TestRevokeServerWaitsForIssuance,
 // TestRevocationLogCommitOrder, TestRevocationRollbackConsumesNoSeq,
 // TestSlowPasswordCommitVersusLogin, TestChangePasswordConcurrent,
 // TestSftpGrantFencedByReenrollment, TestSftpRenewalAndSnapshotFenced.
