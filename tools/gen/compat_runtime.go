@@ -88,6 +88,9 @@ func (s *Secret) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Hidden stands in an answer for a value that the caller may not see.
+const Hidden = "[hidden]"
+
 // Optional is a field of a request: absent, null or a value.
 type Optional[T any] struct {
 	Set   bool

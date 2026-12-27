@@ -267,6 +267,9 @@ type Field struct {
 	Required Dialect
 	Nullable bool
 	Secret bool
+	// KeepMasked marks a value that the answer masks: a request that sends the
+	// masked one back changes nothing, and the mask is never stored.
+	KeepMasked bool
 	Min, Max *int64
 	MinLength, MaxLength, MinItems *int64
 	Enum []string
@@ -282,16 +285,24 @@ type Parameter struct {
 	Filter string
 }
 
-// Include is a relationship of a resource. Without Permission the answer is
-// the null_resource.
+// Include is a relationship of a resource. Without Permission, or unless
+// Condition holds, the answer is the null_resource.
 type Include struct {
 	Name string
 	Dialects Dialect
 	Permission permissions.Permission
+	Condition string
 	// Default marks a relationship that is there without include.
 	Default bool
 	// Resource has the relationships of the next level.
 	Resource string
+}
+
+// Masked is a value of an answer of which a part is Hidden: always, or for a
+// caller without Permission.
+type Masked struct {
+	Resource, Name string
+	Permission permissions.Permission
 }
 `, compatMapped, compatDifference, compatNotApplicable)
 	resources := map[string]bool{}
@@ -317,13 +328,29 @@ type Include struct {
 				compatMember("Name", strconv.Quote(include.Name)),
 				compatMember("Dialects", compatDialectSet(include.Dialects)),
 				compatMember("Permission", permission),
+				compatMember("Condition", strconv.Quote(include.Condition)),
 				compatMember("Default", strconv.FormatBool(include.Default)),
 				compatMember("Resource", strconv.Quote(target)),
 			))
 		}
 		w.line("}")
 	}
-	w.line("}\nreturn nil\n}")
+	w.line("}\nreturn nil\n}\n")
+	w.line("// MaskedFields returns the values that an answer does not show in full.\nfunc MaskedFields() []Masked {\nreturn []Masked{")
+	for _, schema := range c.schemas {
+		for _, property := range schema.Properties {
+			permission := ""
+			switch property.Masked {
+			case "":
+				continue
+			case compatMaskedAlways:
+			default:
+				permission = "permissions." + identifier(property.Masked)
+			}
+			w.line("%s,", compatLiteral(compatMember("Resource", strconv.Quote(schema.Name)), compatMember("Name", strconv.Quote(property.Name)), compatMember("Permission", permission)))
+		}
+	}
+	w.line("}\n}")
 	return format.Source(w.Bytes())
 }
 
@@ -448,6 +475,7 @@ func compatFields(property compatProperty, prefix string, dialects []string, c c
 	fields := []string{compatLiteral(
 		compatMember("Name", strconv.Quote(name)), compatMember("Kind", kind), compatMember("Dialects", compatDialectSet(in)),
 		compatMember("Required", required), compatMember("Nullable", strconv.FormatBool(t.Nullable)), compatMember("Secret", strconv.FormatBool(t.Secret)),
+		compatMember("KeepMasked", strconv.FormatBool(property.KeepMasked)),
 		compatMember("Min", bound(t.Min)), compatMember("Max", bound(t.Max)),
 		compatMember("MinLength", bound(t.MinLength)), compatMember("MaxLength", bound(t.MaxLength)), compatMember("MinItems", bound(t.MinItems)),
 		compatMember("Enum", compatStrings(enum)), compatMember("Pattern", strconv.Quote(t.Pattern)), compatMember("Format", strconv.Quote(t.Format)),
@@ -471,7 +499,7 @@ func compatFields(property compatProperty, prefix string, dialects []string, c c
 func renderCompatErrors(c compatContract) ([]byte, error) {
 	var w sourceWriter
 	w.line(compatHeader, compatErrors)
-	w.line("import (\n\"slices\"\n\"strings\"\n\napierrors \"github.com/halvo/halvo/gen/errors\"\n)\n")
+	w.line("import (\n\"cmp\"\n\"errors\"\n\"slices\"\n\"strings\"\n\napierrors \"github.com/halvo/halvo/gen/errors\"\n)\n")
 	var conditions []string
 	for _, row := range c.errors {
 		if row.Condition != "" && !slices.Contains(conditions, row.Condition) {
@@ -487,7 +515,7 @@ func renderCompatErrors(c compatContract) ([]byte, error) {
 type Answer struct {
 	Status int
 	Code string
-	// Detail may have placeholders, see Text.
+	// Detail of a row may have placeholders; AnswerTo fills them.
 	Detail string
 }
 
@@ -503,58 +531,90 @@ type ErrorRow struct {
 	Fields map[apierrors.Code]string
 }
 
-// AnswerTo returns the answer to a native code. The row with the condition and
-// the route wins, then the one with the route, the one with the condition and
-// last the row of the code. A code without a row cannot exist: the generator
-// refuses it; an unknown value is answered like an internal error.
-func AnswerTo(d Dialect, code apierrors.Code, condition Condition, route string) Answer {
-	row := findError(code, condition, route)
-	answer := row.Pterodactyl
-	if d == Pelican {
-		answer = row.Pelican
+// AnswerTo returns the answer to a native code with the values in its text.
+// The row with the condition and the route wins, then the one with the route,
+// the one with the condition and last the row of the code. A row whose text
+// needs a value that is missing is passed over; the row of the code then has
+// the title of the code. A code without a row cannot exist: the generator
+// refuses it; an unknown value is answered like an internal error. A request
+// has exactly one dialect, everything else is an error.
+func AnswerTo(d Dialect, code apierrors.Code, condition Condition, route string, values ErrorValues) (Answer, error) {
+	if d != Pterodactyl && d != Pelican {
+		return Answer{}, errors.New("compat: an error has exactly one dialect")
 	}
-	if answer.Detail == "" {
-		definition, _ := apierrors.Describe(code)
-		answer.Detail = definition.Title + "."
+	rows := findErrors(code, condition, route)
+	if len(rows) == 0 {
+		code = apierrors.Internal
+		rows = findErrors(code, "", "")
 	}
-	return answer
+	var answer Answer
+	for _, row := range rows {
+		answer = row.Pterodactyl
+		if d == Pelican {
+			answer = row.Pelican
+		}
+		detail, complete := values.fill(answer.Detail)
+		if answer.Detail = detail; complete && detail != "" {
+			return answer, nil
+		}
+	}
+	definition, _ := apierrors.Describe(code)
+	answer.Detail = definition.Title + "."
+	return answer, nil
 }
 
 // ErrorField returns the source_field of a native code, or "".
-func ErrorField(code apierrors.Code) string { return findError(code, "", "").Fields[code] }
+func ErrorField(code apierrors.Code) string {
+	for _, row := range findErrors(code, "", "") {
+		return row.Fields[code]
+	}
+	return ""
+}
 
-func findError(code apierrors.Code, condition Condition, route string) ErrorRow {
-	best, rank := ErrorRow{}, 0
-	for _, row := range errorRows {
-		if !slices.Contains(row.Native, code) || row.Condition != "" && row.Condition != condition ||
-			len(row.Routes) > 0 && !slices.Contains(row.Routes, route) {
-			continue
-		}
-		r := 1
+// findErrors returns the rows of a code, the one with the most context first.
+func findErrors(code apierrors.Code, condition Condition, route string) []ErrorRow {
+	rank := func(row ErrorRow) int {
+		r := 0
 		if row.Condition != "" {
 			r++
 		}
 		if len(row.Routes) > 0 {
 			r += 2
 		}
-		if r > rank {
-			best, rank = row, r
+		return r
+	}
+	var rows []ErrorRow
+	for _, row := range errorRows {
+		if slices.Contains(row.Native, code) && (row.Condition == "" || row.Condition == condition) &&
+			(len(row.Routes) == 0 || slices.Contains(row.Routes, route)) {
+			rows = append(rows, row)
 		}
 	}
-	if rank == 0 {
-		return findError(apierrors.Internal, "", "")
-	}
-	return best
+	slices.SortStableFunc(rows, func(a, b ErrorRow) int { return cmp.Compare(rank(b), rank(a)) })
+	return rows
 }
 `)
 	w.line("// ErrorValues fills the placeholders of a detail.\ntype ErrorValues struct {")
 	var pairs strings.Builder
 	for _, name := range compatPlaceholderNames {
 		w.line("%s string", compatGoName(name))
-		fmt.Fprintf(&pairs, "%q, v.%s,\n", "{"+name+"}", compatGoName(name))
+		fmt.Fprintf(&pairs, "{%q, v.%s},\n", "{"+name+"}", compatGoName(name))
 	}
 	w.line("}\n")
-	w.line("// Text fills the placeholders in one pass: a value is never read as one.\nfunc (a Answer) Text(v ErrorValues) string {\nreturn strings.NewReplacer(\n%s).Replace(a.Detail)\n}\n", pairs.String())
+	w.line(`// fill writes the values into a text in one pass: a value is never read as a
+// placeholder. The text is not complete when it needs a value that is empty.
+func (v ErrorValues) fill(text string) (string, bool) {
+	var pairs []string
+	for _, pair := range [][2]string{
+%s	} {
+		if pair[1] == "" && strings.Contains(text, pair[0]) {
+			return "", false
+		}
+		pairs = append(pairs, pair[0], pair[1])
+	}
+	return strings.NewReplacer(pairs...).Replace(text), true
+}
+`, pairs.String())
 	w.line("// ErrorRows returns the table.\nfunc ErrorRows() []ErrorRow { return slices.Clone(errorRows) }\n")
 	w.line("var errorRows = []ErrorRow{")
 	for _, row := range c.errors {
@@ -607,18 +667,29 @@ type SubuserGroup struct {
 }
 
 // Resource is a row of the resource matrix of an application key; write
-// includes read.
+// includes read. Without Read there is no level read.
 type Resource struct {
 	Pterodactyl []string
 	Pelican string
 	Read, Write []permissions.Permission
+	// Needs are the native permissions that the key must have from another
+	// resource; without them it is refused.
+	Needs []permissions.Permission
+	// Note is what the native permissions allow besides the name.
+	Note string
 }
 
 // RolePermission is the name of a permission in a Pelican role. A name without
-// a native permission is refused.
+// a native permission is refused. An answer lists a name when the role holds
+// all of Native.
 type RolePermission struct {
 	Name string
 	Native []permissions.Permission
+	// With are the names that a request must have too, because Native or what it
+	// implies is theirs as well; without one of them it is refused.
+	With []string
+	// Note is what the native permission allows besides the name.
+	Note string
 }
 `)
 	w.line("// SubuserGroups returns the subuser permissions in the order of the clients.\nfunc SubuserGroups() []SubuserGroup {\nreturn []SubuserGroup{")
@@ -639,12 +710,14 @@ type RolePermission struct {
 		w.line("%s,", compatLiteral(
 			compatMember("Pterodactyl", compatStrings(resource.Pterodactyl)), compatMember("Pelican", strconv.Quote(resource.Pelican)),
 			compatMember("Read", compatPermissionList(resource.Read)), compatMember("Write", compatPermissionList(resource.Write)),
+			compatMember("Needs", compatPermissionList(resource.Needs)), compatMember("Note", strconv.Quote(resource.Note)),
 		))
 	}
 	w.line("}\n}\n")
 	w.line("// RolePermissions returns the names in a role.\nfunc RolePermissions() []RolePermission {\nreturn []RolePermission{")
-	for _, permission := range c.names.roles() {
-		w.line("%s,", compatLiteral(compatMember("Name", strconv.Quote(permission.name)), compatMember("Native", compatPermissionList(permission.native))))
+	for _, permission := range c.roles {
+		w.line("%s,", compatLiteral(compatMember("Name", strconv.Quote(permission.name)), compatMember("Native", compatPermissionList(permission.native)),
+			compatMember("With", compatStrings(permission.with)), compatMember("Note", strconv.Quote(permission.note))))
 	}
 	w.line("}\n}")
 	return format.Source(w.Bytes())

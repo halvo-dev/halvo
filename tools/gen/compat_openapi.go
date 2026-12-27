@@ -37,7 +37,10 @@ type compatProperty struct {
 	Addition          bool
 	Relation          bool // null_resource without the permission or a value
 	Permission        string
-	Default           bool // rendered without include
+	Condition         string // of a relationship, in words
+	Default           bool   // rendered without include
+	Masked            string // always, or the permission that shows the value
+	KeepMasked        bool   // the masked value of the answer means unchanged
 }
 
 // compatType is the closed subset of JSON Schema that the contract may use.
@@ -88,6 +91,7 @@ const (
 	compatErrorRef     = "#/components/responses/Error"
 	compatErrorSchema  = "ErrorList"
 	compatJSON         = "application/json"
+	compatMaskedAlways = "always"
 )
 
 func parseCompatOpenAPI(r io.Reader, routes []compatRoute, permissions map[string]bool) (map[string]compatOperation, []compatSchema, error) {
@@ -352,7 +356,8 @@ func parseCompatSchema(name string, node *yaml.Node, permissions map[string]bool
 // compatPropertyKeys are the keywords next to the type of a property.
 var compatPropertyKeys = []string{
 	"description", "x-go-name", "x-halvo-dialects", "x-halvo-required", "x-halvo-empty-list",
-	"x-halvo-upstream-only", "x-halvo-addition", "x-halvo-permission", "x-halvo-default-include",
+	"x-halvo-upstream-only", "x-halvo-addition", "x-halvo-permission", "x-halvo-condition", "x-halvo-default-include",
+	"x-halvo-masked", "x-halvo-keep-masked",
 }
 
 func parseCompatProperty(name string, node *yaml.Node, permissions map[string]bool) (compatProperty, error) {
@@ -373,13 +378,17 @@ func parseCompatProperty(name string, node *yaml.Node, permissions map[string]bo
 			return property, fmt.Errorf("%s: %w", key, err)
 		}
 	}
-	for key, target := range map[string]*bool{"x-halvo-upstream-only": &property.UpstreamOnly, "x-halvo-addition": &property.Addition, "x-halvo-default-include": &property.Default} {
+	for key, target := range map[string]*bool{"x-halvo-upstream-only": &property.UpstreamOnly, "x-halvo-addition": &property.Addition, "x-halvo-default-include": &property.Default, "x-halvo-keep-masked": &property.KeepMasked} {
 		if *target, err = compatFlag(lookup(node, key)); err != nil {
 			return property, fmt.Errorf("%s: %w", key, err)
 		}
 	}
 	if property.Permission, _ = stringValue(lookup(node, "x-halvo-permission")); property.Permission != "" && !permissions[property.Permission] {
 		return property, fmt.Errorf("unknown permission %q", property.Permission)
+	}
+	property.Condition, _ = stringValue(lookup(node, "x-halvo-condition"))
+	if property.Masked, _ = stringValue(lookup(node, "x-halvo-masked")); property.Masked != "" && property.Masked != compatMaskedAlways && !permissions[property.Masked] {
+		return property, fmt.Errorf("unknown permission %q", property.Masked)
 	}
 	// A relationship is anyOf [the object, null_resource]; one that is always
 	// null_resource is only the reference.
@@ -395,6 +404,9 @@ func parseCompatProperty(name string, node *yaml.Node, permissions map[string]bo
 			return property, fmt.Errorf("anyOf must end with %s", compatNullResource)
 		}
 		property.Relation, property.Type = true, compatType{Kind: "ref", Ref: target}
+		if (property.Permission == "") == (property.Condition == "") {
+			return property, fmt.Errorf("a relationship that can be %s names its permission or its condition", compatNullResource)
+		}
 		return property, compatKeys(node, append([]string{"anyOf"}, compatPropertyKeys...))
 	}
 	// allOf with one reference carries keywords next to it.
@@ -415,8 +427,11 @@ func parseCompatProperty(name string, node *yaml.Node, permissions map[string]bo
 	if property.Type.Kind == "ref" && property.Type.Ref == compatNullResource {
 		property.Relation = true
 	}
-	if property.Permission != "" || property.Default {
+	if property.Permission+property.Condition != "" || property.Default {
 		return property, fmt.Errorf("only a relationship has a permission or is included by default")
+	}
+	if text := property.Type.text(); property.Masked != "" && text == nil || property.KeepMasked && (text == nil || !text.Secret) {
+		return property, fmt.Errorf("a masked value is a text, and in a request a secret one")
 	}
 	if property.EmptyList != nil && property.Type.Kind != "map" {
 		return property, fmt.Errorf("x-halvo-empty-list needs an object with free keys")
@@ -608,6 +623,17 @@ func compatIntegers(node *yaml.Node, targets map[string]**int64) error {
 	return nil
 }
 
+// text returns the string that the type is or that its values are.
+func (t compatType) text() *compatType {
+	switch {
+	case t.Kind == "string":
+		return &t
+	case t.Kind == "map" && t.Elem.Kind == "string":
+		return t.Elem
+	}
+	return nil
+}
+
 func (t compatType) refs() []string {
 	switch {
 	case t.Kind == "ref":
@@ -625,8 +651,8 @@ func (t compatType) refs() []string {
 // compatRuntimeNames are the exported names of the fixed part of gen/compat.
 var compatRuntimeNames = []string{
 	"Answer", "AnswerTo", "Array", "Boolean", "Both", "Condition", "ConditionalPermission", "Dialect", "Encode",
-	"ErrorField", "ErrorRow", "ErrorRows", "ErrorValues", "Field", "Include", "Included", "Includes", "Integer", "Kind",
-	"Map", "Mapped", "MappedWithDifference", "Mapping", "NativeActivity", "NewSecret", "NotApplicable", "Number",
+	"ErrorField", "ErrorRow", "ErrorRows", "ErrorValues", "Field", "Hidden", "Include", "Included", "Includes", "Integer", "Kind",
+	"Map", "Mapped", "MappedWithDifference", "Mapping", "Masked", "MaskedFields", "NativeActivity", "NewSecret", "NotApplicable", "Number",
 	"Object", "Optional", "Parameter", "Pelican", "Pterodactyl", "Relation", "Resource", "Resources", "RolePermission",
 	"RolePermissions", "Route", "Routes", "Secret", "String", "SubuserGroup", "SubuserGroups", "SubuserPermission",
 	"UpstreamActivity", "Withheld",
@@ -684,6 +710,69 @@ func checkCompatOperations(operations map[string]compatOperation, routes []compa
 	for _, schema := range schemas {
 		if requests[schema.Name] == responses[schema.Name] {
 			return fmt.Errorf("schema %s must be used in requests or in responses, not in both or in none", schema.Name)
+		}
+		for _, property := range schema.Properties {
+			if property.Masked != "" && requests[schema.Name] || property.KeepMasked && !requests[schema.Name] {
+				return fmt.Errorf("schema %s.%s: an answer is masked, a request keeps", schema.Name, property.Name)
+			}
+		}
+	}
+	return checkCompatIncludePermissions(operations, routes, schemas)
+}
+
+// checkCompatIncludePermissions keeps the permission of a relationship in the
+// API of the routes that show it (S-01), and names the ones of a client route
+// in the inventory, where a caller finds them.
+func checkCompatIncludePermissions(operations map[string]compatOperation, routes []compatRoute, schemas []compatSchema) error {
+	for _, route := range routes {
+		scope := "server."
+		if route.ID[0] == 'A' {
+			scope = "admin."
+		}
+		resource := compatResourceOf(operations[route.ID].Response, schemas)
+		seen := map[string]bool{}
+		var check func(string) error
+		check = func(resource string) error {
+			if resource == "" || seen[resource] {
+				return nil
+			}
+			seen[resource] = true
+			for _, property := range compatFind(resource, schemas).Properties {
+				if property.Masked != "" && property.Masked != compatMaskedAlways && !strings.HasPrefix(property.Masked, scope) {
+					return fmt.Errorf("route %s: %s.%s is masked by %s", route.ID, resource, property.Name, property.Masked)
+				}
+			}
+			for _, include := range compatIncludes(resource, schemas) {
+				if include.Permission != "" && !strings.HasPrefix(include.Permission, scope) {
+					return fmt.Errorf("route %s: include %s of %s asks for %s", route.ID, include.Name, resource, include.Permission)
+				}
+				if err := check(compatResourceOf(include.Type.Ref, schemas)); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := check(resource); err != nil {
+			return err
+		}
+		if scope != "server." {
+			continue
+		}
+		var want, listed []string
+		for _, include := range compatIncludes(resource, schemas) {
+			if include.Permission != "" && !slices.Contains(*route.Permissions, include.Permission) {
+				want = append(want, "include="+include.Name+" "+include.Permission)
+			}
+		}
+		for _, conditional := range route.Conditional {
+			if strings.HasPrefix(conditional.When, "include=") {
+				listed = append(listed, conditional.When+" "+conditional.Permission)
+			}
+		}
+		slices.Sort(want)
+		slices.Sort(listed)
+		if !slices.Equal(want, listed) {
+			return fmt.Errorf("route %s: conditional_permissions has %q for the relationships, want %q", route.ID, listed, want)
 		}
 	}
 	return nil

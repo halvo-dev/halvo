@@ -90,7 +90,12 @@ type compatCheck struct {
 	dialect  string
 	request  bool
 	problems []string
+	seen     *compatSeen // nil: not counted
 }
+
+// compatSeen counts what the recordings have, by "dialect Schema" and
+// "dialect Schema.field".
+type compatSeen struct{ objects, present, null map[string]int }
 
 func (c *compatCheck) fail(path, format string, args ...any) {
 	c.problems = append(c.problems, path+": "+fmt.Sprintf(format, args...))
@@ -102,6 +107,15 @@ func (c *compatCheck) object(name string, value any, path string) {
 	if schema == nil || !ok {
 		c.fail(path, "%s expected, got %T", name, value)
 		return
+	}
+	if c.seen != nil {
+		c.seen.objects[c.dialect+" "+name]++
+		for key, member := range members {
+			c.seen.present[c.dialect+" "+name+"."+key]++
+			if member == nil {
+				c.seen.null[c.dialect+" "+name+"."+key]++
+			}
+		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(members)) {
 		property := schema.property(key)
@@ -230,7 +244,7 @@ func TestCompatContractMatchesFixtures(t *testing.T) {
 		name, dialect := fixture.dialect()
 		label := name + " " + fixture.name()
 		seen[name+" "+fixture.ID] = true
-		problems := checkCompatFixture(contract, op, fixture, name)
+		problems := checkCompatFixture(contract, op, fixture, name, nil)
 		if len(problems) == 0 && op.Response != "" {
 			problems = checkCompatRoundTrip(contract, generated[fixture.ID], fixture, name, dialect)
 		}
@@ -256,11 +270,11 @@ func TestCompatContractMatchesFixtures(t *testing.T) {
 	}
 }
 
-func checkCompatFixture(contract compatContract, op compatOperation, fixture compatFixture, dialect string) []string {
+func checkCompatFixture(contract compatContract, op compatOperation, fixture compatFixture, dialect string, seen *compatSeen) []string {
 	if fixture.Response.Status != op.Status {
 		return []string{fmt.Sprintf("status %d, the contract has %d", fixture.Response.Status, op.Status)}
 	}
-	answer := compatCheck{contract: contract, dialect: dialect}
+	answer := compatCheck{contract: contract, dialect: dialect, seen: seen}
 	switch op.Response {
 	case "":
 		if fixture.Response.Body != nil && op.ResponseRaw == nil {
@@ -273,7 +287,7 @@ func checkCompatFixture(contract compatContract, op compatOperation, fixture com
 	default:
 		answer.object(op.Response, fixture.Response.Body, "response")
 	}
-	request := compatCheck{contract: contract, dialect: dialect, request: true}
+	request := compatCheck{contract: contract, dialect: dialect, request: true, seen: seen}
 	if op.Request != "" && fixture.Request.Body != nil {
 		request.object(op.Request, fixture.Request.Body, "request")
 	}
@@ -307,6 +321,94 @@ func checkCompatRoundTrip(contract compatContract, route compat.Route, fixture c
 	var problems []string
 	compatDiff(want, got, "response", &problems)
 	return problems
+}
+
+// compatLooser are the answers that may be more than the recordings show: a
+// field that was always there and is optional, or never null and may be null.
+var compatLooser = map[string]string{
+	"pelican ErrorMeta.rule: optional":             "a refusal of Halvo that no rule of the upstream panel has",
+	"pelican ErrorMeta.source_field: optional":     "a refusal that is not about one field",
+	"pterodactyl ErrorMeta.rule: optional":         "a refusal of Halvo that no rule of the upstream panel has",
+	"pterodactyl ErrorMeta.source_field: optional": "a refusal that is not about one field",
+	"ServerFeatureLimits.allocations: nullable":    "null is native: the users of the server add none",
+	"ApplicationServer.allocation: nullable":       "a server of Halvo can be without a port",
+	"ApplicationLocation.long: nullable":           "a tag of a node without a text",
+	"ApplicationNest.description: nullable":        "a tag of an egg has no text",
+	"EggScript.install: nullable":                  "an egg without an install script",
+	"Schedule.next_run_at: nullable":               "a schedule that is off",
+}
+
+// Task: TASK-0526 AC-03. The recordings also say what a client can rely on: a
+// contract that drops required or adds null is looser than the panel was, and
+// needs a reason. A request field that nobody recorded names its source.
+func TestCompatContractIsNotLooserThanFixtures(t *testing.T) {
+	contract := realCompat(t)
+	seen := &compatSeen{map[string]int{}, map[string]int{}, map[string]int{}}
+	requests := map[string]bool{}
+	var request func(string)
+	request = func(name string) {
+		if name == "" || requests[name] {
+			return
+		}
+		requests[name] = true
+		for _, property := range contract.schema(name).Properties {
+			for _, ref := range property.Type.refs() {
+				request(ref)
+			}
+		}
+	}
+	for _, op := range contract.operations {
+		request(op.Request)
+	}
+	for _, fixture := range compatFixtures(t) {
+		dialect, _ := fixture.dialect()
+		if op, ok := contract.operations[fixture.ID]; ok && fixture.Response.Status < 300 {
+			checkCompatFixture(contract, op, fixture, dialect, seen)
+		} else if fixture.Response.Status >= 400 && fixture.Response.Body != nil {
+			check := compatCheck{contract: contract, dialect: dialect, seen: seen}
+			check.object(compatErrorSchema, fixture.Response.Body, "response")
+		}
+	}
+	used := map[string]bool{}
+	loose := func(label string) {
+		if _, ok := compatLooser[label]; ok {
+			used[label] = true
+			return
+		}
+		t.Errorf("%s, but the recordings do not show it", label)
+	}
+	for _, schema := range contract.schemas {
+		for _, property := range schema.Properties {
+			dialects := property.Dialects
+			if dialects == nil {
+				dialects = compatDialects
+			}
+			present, null := 0, 0
+			for _, dialect := range dialects {
+				label := dialect + " " + schema.Name + "." + property.Name
+				present, null = present+seen.present[label], null+seen.null[label]
+				objects := seen.objects[dialect+" "+schema.Name]
+				optional := !property.Required && !slices.Contains(property.RequiredIn, dialect)
+				if !requests[schema.Name] && optional && !property.Relation && !property.Addition && objects > 0 && seen.present[label] == objects {
+					loose(label + ": optional")
+				}
+			}
+			if !requests[schema.Name] && property.Type.Nullable && present > 0 && null == 0 {
+				loose(schema.Name + "." + property.Name + ": nullable")
+			}
+			if requests[schema.Name] && present == 0 && !strings.Contains(property.Doc, "not recorded") {
+				t.Errorf("%s.%s: no recording has the field and no text names its source", schema.Name, property.Name)
+			}
+			if requests[schema.Name] && present > 0 && strings.Contains(property.Doc, "not recorded") {
+				t.Errorf("%s.%s: the field is recorded", schema.Name, property.Name)
+			}
+		}
+	}
+	for label := range compatLooser {
+		if !used[label] {
+			t.Errorf("%s: the exception is not needed", label)
+		}
+	}
 }
 
 func (c compatContract) withoutUpstreamOnly(name string, value any, dialect string) any {
@@ -463,6 +565,8 @@ func compatDecode(target reflect.Value, value any, dialect compat.Dialect) {
 // compatUnclaimed are the recorded refusals that Halvo does not repeat.
 var compatUnclaimed = map[string]string{
 	"pelican A06/api-created-role":         "a fault: a role of the API cannot be assigned",
+	"pelican A15/has-servers":              "the route is closed to every key",
+	"pterodactyl A15/has-servers":          "the route is closed to every key",
 	"pelican A76/api-created-role":         "a fault: a role of the API cannot be deleted",
 	"pterodactyl A25/include-transfer":     "a fault: the include breaks the answer",
 	"pterodactyl A25/transferring-include": "a fault: the include breaks the answer",

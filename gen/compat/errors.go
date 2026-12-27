@@ -3,6 +3,8 @@
 package compat
 
 import (
+	"cmp"
+	"errors"
 	"slices"
 	"strings"
 
@@ -16,6 +18,7 @@ type Condition string
 const (
 	ConditionAccountKeyOnApplication Condition = "account_key_on_application"
 	ConditionApplicationKeyOnClient  Condition = "application_key_on_client"
+	ConditionUnlimitedNotHeld        Condition = "unlimited_not_held"
 	ConditionServerNotAccessible     Condition = "server_not_accessible"
 	ConditionRouteNotFound           Condition = "route_not_found"
 	ConditionMethodNotAllowed        Condition = "method_not_allowed"
@@ -25,8 +28,12 @@ const (
 	ConditionUnknownFilter           Condition = "unknown_filter"
 	ConditionUnknownSort             Condition = "unknown_sort"
 	ConditionVariableNotEditable     Condition = "variable_not_editable"
+	ConditionLocationInUse           Condition = "location_in_use"
 	ConditionMountInUse              Condition = "mount_in_use"
+	ConditionAllocationIsPrimary     Condition = "allocation_is_primary"
+	ConditionSubuserExists           Condition = "subuser_exists"
 	ConditionSubuserIsOwner          Condition = "subuser_is_owner"
+	ConditionBackupThrottled         Condition = "backup_throttled"
 	ConditionDaemonNotFound          Condition = "daemon_not_found"
 )
 
@@ -34,7 +41,7 @@ const (
 type Answer struct {
 	Status int
 	Code   string
-	// Detail may have placeholders, see Text.
+	// Detail of a row may have placeholders; AnswerTo fills them.
 	Detail string
 }
 
@@ -50,48 +57,67 @@ type ErrorRow struct {
 	Fields map[apierrors.Code]string
 }
 
-// AnswerTo returns the answer to a native code. The row with the condition and
-// the route wins, then the one with the route, the one with the condition and
-// last the row of the code. A code without a row cannot exist: the generator
-// refuses it; an unknown value is answered like an internal error.
-func AnswerTo(d Dialect, code apierrors.Code, condition Condition, route string) Answer {
-	row := findError(code, condition, route)
-	answer := row.Pterodactyl
-	if d == Pelican {
-		answer = row.Pelican
+// AnswerTo returns the answer to a native code with the values in its text.
+// The row with the condition and the route wins, then the one with the route,
+// the one with the condition and last the row of the code. A row whose text
+// needs a value that is missing is passed over; the row of the code then has
+// the title of the code. A code without a row cannot exist: the generator
+// refuses it; an unknown value is answered like an internal error. A request
+// has exactly one dialect, everything else is an error.
+func AnswerTo(d Dialect, code apierrors.Code, condition Condition, route string, values ErrorValues) (Answer, error) {
+	if d != Pterodactyl && d != Pelican {
+		return Answer{}, errors.New("compat: an error has exactly one dialect")
 	}
-	if answer.Detail == "" {
-		definition, _ := apierrors.Describe(code)
-		answer.Detail = definition.Title + "."
+	rows := findErrors(code, condition, route)
+	if len(rows) == 0 {
+		code = apierrors.Internal
+		rows = findErrors(code, "", "")
 	}
-	return answer
+	var answer Answer
+	for _, row := range rows {
+		answer = row.Pterodactyl
+		if d == Pelican {
+			answer = row.Pelican
+		}
+		detail, complete := values.fill(answer.Detail)
+		if answer.Detail = detail; complete && detail != "" {
+			return answer, nil
+		}
+	}
+	definition, _ := apierrors.Describe(code)
+	answer.Detail = definition.Title + "."
+	return answer, nil
 }
 
 // ErrorField returns the source_field of a native code, or "".
-func ErrorField(code apierrors.Code) string { return findError(code, "", "").Fields[code] }
+func ErrorField(code apierrors.Code) string {
+	for _, row := range findErrors(code, "", "") {
+		return row.Fields[code]
+	}
+	return ""
+}
 
-func findError(code apierrors.Code, condition Condition, route string) ErrorRow {
-	best, rank := ErrorRow{}, 0
-	for _, row := range errorRows {
-		if !slices.Contains(row.Native, code) || row.Condition != "" && row.Condition != condition ||
-			len(row.Routes) > 0 && !slices.Contains(row.Routes, route) {
-			continue
-		}
-		r := 1
+// findErrors returns the rows of a code, the one with the most context first.
+func findErrors(code apierrors.Code, condition Condition, route string) []ErrorRow {
+	rank := func(row ErrorRow) int {
+		r := 0
 		if row.Condition != "" {
 			r++
 		}
 		if len(row.Routes) > 0 {
 			r += 2
 		}
-		if r > rank {
-			best, rank = row, r
+		return r
+	}
+	var rows []ErrorRow
+	for _, row := range errorRows {
+		if slices.Contains(row.Native, code) && (row.Condition == "" || row.Condition == condition) &&
+			(len(row.Routes) == 0 || slices.Contains(row.Routes, route)) {
+			rows = append(rows, row)
 		}
 	}
-	if rank == 0 {
-		return findError(apierrors.Internal, "", "")
-	}
-	return best
+	slices.SortStableFunc(rows, func(a, b ErrorRow) int { return cmp.Compare(rank(b), rank(a)) })
+	return rows
 }
 
 // ErrorValues fills the placeholders of a detail.
@@ -106,18 +132,26 @@ type ErrorValues struct {
 	Seconds string
 }
 
-// Text fills the placeholders in one pass: a value is never read as one.
-func (a Answer) Text(v ErrorValues) string {
-	return strings.NewReplacer(
-		"{allowed}", v.Allowed,
-		"{ip}", v.IP,
-		"{limit}", v.Limit,
-		"{method}", v.Method,
-		"{methods}", v.Methods,
-		"{names}", v.Names,
-		"{route}", v.Route,
-		"{seconds}", v.Seconds,
-	).Replace(a.Detail)
+// fill writes the values into a text in one pass: a value is never read as a
+// placeholder. The text is not complete when it needs a value that is empty.
+func (v ErrorValues) fill(text string) (string, bool) {
+	var pairs []string
+	for _, pair := range [][2]string{
+		{"{allowed}", v.Allowed},
+		{"{ip}", v.IP},
+		{"{limit}", v.Limit},
+		{"{method}", v.Method},
+		{"{methods}", v.Methods},
+		{"{names}", v.Names},
+		{"{route}", v.Route},
+		{"{seconds}", v.Seconds},
+	} {
+		if pair[1] == "" && strings.Contains(text, pair[0]) {
+			return "", false
+		}
+		pairs = append(pairs, pair[0], pair[1])
+	}
+	return strings.NewReplacer(pairs...).Replace(text), true
 }
 
 // ErrorRows returns the table.
@@ -149,6 +183,14 @@ var errorRows = []ErrorRow{
 		Condition:   ConditionApplicationKeyOnClient,
 		Pterodactyl: Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "You are attempting to use an application API key on an endpoint that requires a client API key."},
 		Pelican:     Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "You are attempting to use an application API key on an endpoint that requires a client API key."},
+	},
+	{
+		ID:          "unlimited-not-held",
+		Native:      []apierrors.Code{apierrors.Forbidden},
+		Condition:   ConditionUnlimitedNotHeld,
+		Routes:      []string{"A28", "A30"},
+		Pterodactyl: Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "A CPU or disk limit of 0 means no limit, which this API key is not allowed to set. Set a limit above 0."},
+		Pelican:     Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "A CPU or disk limit of 0 means no limit, which this API key is not allowed to set. Set a limit above 0."},
 	},
 	{
 		ID:          "ip-denied",
@@ -233,7 +275,7 @@ var errorRows = []ErrorRow{
 	},
 	{
 		ID:          "variable-not-editable",
-		Native:      []apierrors.Code{apierrors.ValidationFailed},
+		Native:      []apierrors.Code{apierrors.Forbidden},
 		Condition:   ConditionVariableNotEditable,
 		Routes:      []string{"C69"},
 		Pterodactyl: Answer{Status: 400, Code: "BadRequestHttpException", Detail: "The environment variable you are trying to edit is read-only."},
@@ -285,15 +327,9 @@ var errorRows = []ErrorRow{
 		Pelican:     Answer{Status: 400, Code: "DisplayException", Detail: "Cannot delete a user with active servers attached to their account. Please delete their servers before continuing."},
 	},
 	{
-		ID:          "node-in-use",
-		Native:      []apierrors.Code{apierrors.Conflict},
-		Routes:      []string{"A15"},
-		Pterodactyl: Answer{Status: 400, Code: "HasActiveServersException", Detail: "A node must have no servers linked to it in order to be deleted."},
-		Pelican:     Answer{Status: 400, Code: "HasActiveServersException", Detail: "A node must have no servers linked to it in order to be deleted."},
-	},
-	{
 		ID:          "location-in-use",
 		Native:      []apierrors.Code{apierrors.Conflict},
+		Condition:   ConditionLocationInUse,
 		Routes:      []string{"A23"},
 		Pterodactyl: Answer{Status: 400, Code: "HasActiveNodesException", Detail: "Cannot delete a location that has active nodes attached to it."},
 		Pelican:     Answer{Status: 400, Code: "HasActiveNodesException", Detail: "Cannot delete a location that has active nodes attached to it."},
@@ -328,6 +364,7 @@ var errorRows = []ErrorRow{
 	{
 		ID:          "allocation-is-primary",
 		Native:      []apierrors.Code{apierrors.Conflict},
+		Condition:   ConditionAllocationIsPrimary,
 		Routes:      []string{"C54"},
 		Pterodactyl: Answer{Status: 400, Code: "DisplayException", Detail: "You cannot delete the primary allocation for this server."},
 		Pelican:     Answer{Status: 400, Code: "DisplayException", Detail: "You cannot delete a locked allocation."},
@@ -359,13 +396,14 @@ var errorRows = []ErrorRow{
 	{
 		ID:          "subuser-exists",
 		Native:      []apierrors.Code{apierrors.Conflict},
+		Condition:   ConditionSubuserExists,
 		Routes:      []string{"C56"},
 		Pterodactyl: Answer{Status: 400, Code: "ServerSubuserExistsException", Detail: "A user with that email address is already assigned as a subuser for this server."},
 		Pelican:     Answer{Status: 400, Code: "ServerSubuserExistsException", Detail: "A user with that email address is already assigned as a subuser for this server."},
 	},
 	{
 		ID:          "subuser-is-owner",
-		Native:      []apierrors.Code{apierrors.Conflict},
+		Native:      []apierrors.Code{apierrors.ValidationFailed},
 		Condition:   ConditionSubuserIsOwner,
 		Routes:      []string{"C56"},
 		Pterodactyl: Answer{Status: 400, Code: "UserIsServerOwnerException", Detail: "You cannot add the server owner as a subuser for this server."},
@@ -440,6 +478,7 @@ var errorRows = []ErrorRow{
 	{
 		ID:          "backup-throttled",
 		Native:      []apierrors.Code{apierrors.RateLimited},
+		Condition:   ConditionBackupThrottled,
 		Routes:      []string{"C61"},
 		Pterodactyl: Answer{Status: 429, Code: "TooManyRequestsHttpException", Detail: "Only {limit} backups may be generated within a {seconds} second span of time."},
 		Pelican:     Answer{Status: 429, Code: "ThrottleRequestsException", Detail: "Too Many Attempts."},

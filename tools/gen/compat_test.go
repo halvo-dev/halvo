@@ -98,6 +98,23 @@ func TestCompatContractRefusesGaps(t *testing.T) {
 		"role verb outside of write":    {compatPermissions, "create: [admin.servers.create]", "create: [admin.nodes.manage]", "not part of write"},
 		"role name used twice":          {compatPermissions, "{name: import egg, native", "{name: create egg, native", "listed twice"},
 		"role name for a server key":    {compatPermissions, "{name: import egg, native: admin.eggs.manage}", "{name: import egg, native: server.power.start}", "does not exist for roles"},
+		"daemon permission left out":    {compatRoutes, "permissions: [server.files.delete]", "permissions: [server.files.read]", "daemon operation deleteEntries asks for server.files.delete"},
+		"one of two daemon permissions": {compatRoutes, "permissions: [server.files.archive, server.files.read_content]", "permissions: [server.files.archive]", "createArchive asks for server.files.read_content"},
+		"native operation of a session": {compatRoutes, "native: [listNodes]", "native: [deleteNode]", "deleteNode (auth_trust) is closed to this kind of key"},
+		"operation of the other key":    {compatRoutes, "native: [listRoles]", "native: [listServers]", "listServers (client) is closed to this kind of key"},
+		"closed read without a reason":  {compatRoutes, "    closed_note: every client reads its own account first; the answer has only the account of the key's user and no factor, session or key\n", "", "getAccount (account_read) is closed"},
+		"reason without a closed read":  {compatRoutes, "    native: [listServers]\n", "    native: [listServers]\n    closed_note: why not\n", "no native operation is closed"},
+		"relationship without a rule":   {compatOpenAPI, "          x-halvo-permission: server.databases.view_password\n", "", "names its permission or its condition"},
+		"relationship of the other API": {compatOpenAPI, "x-halvo-permission: server.subusers.read", "x-halvo-permission: admin.users.read", "include subusers of ClientServer asks for admin.users.read"},
+		"relationship not in the list":  {compatRoutes, "      - {permission: server.subusers.read, when: include=subusers}\n", "", "conditional_permissions has"},
+		"masked by the other API":       {compatOpenAPI, "x-halvo-masked: server.startup.read", "x-halvo-masked: admin.servers.read", "is masked by admin.servers.read"},
+		"masked by nothing known":       {compatOpenAPI, "x-halvo-masked: server.startup.read", "x-halvo-masked: sometimes", "unknown permission"},
+		"mask in a request":             {compatOpenAPI, "endpoint: {type: string, maxLength: 191, format: uri, x-halvo-secret: true}", "endpoint: {type: string, maxLength: 191, format: uri, x-halvo-secret: true, x-halvo-masked: always}", "an answer is masked, a request keeps"},
+		"readable value that keeps":     {compatOpenAPI, "format: uri, x-halvo-secret: true, x-halvo-keep-masked: true}", "format: uri, x-halvo-keep-masked: true}", "in a request a secret one"},
+		"shared code without a cause":   {compatErrors, "    condition: subuser_exists\n", "", "conflict has many causes"},
+		"resource gives more":           {compatPermissions, "    needs: [admin.servers.read]\n", "", "needs a name and permissions"},
+		"resource needs something else": {compatPermissions, "    needs: [admin.servers.read]\n", "    needs: [admin.nodes.read]\n", "implies"},
+		"role name without its others":  {compatPermissions, "{name: view database, native: admin.servers.read, with: [viewList server, view server]}", "{name: view database, native: admin.servers.read, with: [view server]}", "with must be the names of admin.servers.read"},
 		"unknown event":                 {compatActivity, "'auth:login'", "'auth:log-in'", "invalid or duplicate event"},
 		"ambiguous event":               {compatActivity, "upstream: 'auth:success'", "upstream: 'auth:logout'", "also a native event"},
 	} {
@@ -144,13 +161,18 @@ func TestCompatContractIsBounded(t *testing.T) {
 	}
 }
 
-// compatStatusChanges are the routes that the recordings moved to mapped with
-// difference; the inventory of the recorder has the first plan.
-var compatStatusChanges = map[string]string{
-	"C02": "the descriptions are from Halvo",
-	"C22": "an offline server is always an error",
-	"C29": "a missing file is not an internal class",
-	"A35": "the refusal has a JSON body",
+// compatStatusChanges are the routes that the recordings and the review moved;
+// the inventory of the recorder has the first plan.
+var compatStatusChanges = map[string]struct{ from, to, why string }{
+	"C02": {compatMapped, compatDifference, "the descriptions are from Halvo"},
+	"C22": {compatMapped, compatDifference, "an offline server is always an error"},
+	"C29": {compatMapped, compatDifference, "a missing file is not an internal class"},
+	"A15": {compatDifference, compatNotApplicable, "the native operation is closed to every key"},
+	"A35": {compatMapped, compatDifference, "the refusal has a JSON body"},
+	"A87": {compatMapped, compatDifference, "the endpoint and the headers are masked"},
+	"A90": {compatMapped, compatDifference, "the endpoint and the headers are masked"},
+	"A92": {compatMapped, compatDifference, "the endpoint is masked"},
+	"A93": {compatMapped, compatDifference, "the endpoint and the headers are masked"},
 }
 
 // Task: TASK-0526 AC-05. The inventory has every route of the upstream panels,
@@ -183,8 +205,8 @@ func TestCompatInventoryIsComplete(t *testing.T) {
 			t.Errorf("route %s: dialects %v", want.ID, got.Dialects)
 		}
 		mapping := map[record.Status]string{record.Mapped: compatMapped, record.Difference: compatDifference, record.NotApplicable: compatNotApplicable}[want.Status]
-		if _, changed := compatStatusChanges[want.ID]; changed {
-			if mapping != compatMapped || got.Mapping != compatDifference {
+		if change, changed := compatStatusChanges[want.ID]; changed {
+			if mapping != change.from || got.Mapping != change.to {
 				t.Errorf("route %s: %s is not a change of %s", want.ID, got.Mapping, mapping)
 			}
 		} else if got.Mapping != mapping {
@@ -266,14 +288,24 @@ func TestCompatGenerationIsDeterministic(t *testing.T) {
 // Task: TASK-0526 AC-04. Every native code has an answer in both dialects, and
 // the row with the most context wins.
 func TestCompatErrorLookup(t *testing.T) {
+	lookup := func(d compat.Dialect, code apierrors.Code, condition compat.Condition, route string, values compat.ErrorValues) compat.Answer {
+		t.Helper()
+		answer, err := compat.AnswerTo(d, code, condition, route, values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
 	for _, code := range apierrors.All() {
 		for _, dialect := range []compat.Dialect{compat.Pterodactyl, compat.Pelican} {
-			answer := compat.AnswerTo(dialect, code, "", "")
+			answer := lookup(dialect, code, "", "", compat.ErrorValues{})
 			if answer.Status < 400 || answer.Code == "" || answer.Detail == "" || answer.Detail == "." {
 				t.Errorf("%s %s: %+v", dialect, code, answer)
 			}
 		}
 	}
+	placeholder := regexp.MustCompile(`\{[a-z]+\}`)
+	all := compat.ErrorValues{Allowed: "a", IP: "b", Limit: "c", Method: "d", Methods: "e", Names: "f", Route: "g", Seconds: "h"}
 	for _, row := range compat.ErrorRows() {
 		routes := row.Routes
 		if len(routes) == 0 {
@@ -281,8 +313,16 @@ func TestCompatErrorLookup(t *testing.T) {
 		}
 		for _, code := range row.Native {
 			for _, route := range routes {
-				if got := compat.AnswerTo(compat.Pelican, code, row.Condition, route); got.Status != row.Pelican.Status || got.Code != row.Pelican.Code || row.Pelican.Detail != "" && got.Detail != row.Pelican.Detail {
-					t.Errorf("row %s: %s on %q gives %+v", row.ID, code, route, got)
+				for dialect, want := range map[compat.Dialect]compat.Answer{compat.Pterodactyl: row.Pterodactyl, compat.Pelican: row.Pelican} {
+					got := lookup(dialect, code, row.Condition, route, all)
+					if got.Status != want.Status || got.Code != want.Code || want.Detail != "" && !compatDetailPattern(want.Detail).MatchString(got.Detail) {
+						t.Errorf("row %s: %s on %q gives %+v", row.ID, code, route, got)
+					}
+					// Without the values the answer has a text without a gap.
+					got = lookup(dialect, code, row.Condition, route, compat.ErrorValues{})
+					if got.Detail == "" || got.Detail == "." || strings.Contains(got.Detail, "{") || strings.Contains(want.Detail, "{") && got.Detail == placeholder.ReplaceAllString(want.Detail, "") {
+						t.Errorf("row %s: %s on %q without values gives %+v", row.ID, code, route, got)
+					}
 				}
 			}
 		}
@@ -291,22 +331,55 @@ func TestCompatErrorLookup(t *testing.T) {
 		code      apierrors.Code
 		condition compat.Condition
 		route     string
+		status    int
 		want      string
 	}{
-		{apierrors.Conflict, "", "C10", "ConflictHttpException"},
-		{apierrors.Conflict, "", "C56", "ServerSubuserExistsException"},
-		{apierrors.Conflict, compat.ConditionSubuserIsOwner, "C56", "UserIsServerOwnerException"},
-		{apierrors.Conflict, compat.ConditionSubuserIsOwner, "C10", "ConflictHttpException"},
-		{"no_such_code", "", "", "HttpException"},
+		{apierrors.Conflict, "", "C10", 409, "ConflictHttpException"},
+		// The owner changed at the same time: not a subuser that exists.
+		{apierrors.Conflict, "", "C56", 409, "ConflictHttpException"},
+		{apierrors.Conflict, compat.ConditionSubuserExists, "C56", 400, "ServerSubuserExistsException"},
+		{apierrors.ValidationFailed, compat.ConditionSubuserIsOwner, "C56", 400, "UserIsServerOwnerException"},
+		{apierrors.ValidationFailed, compat.ConditionSubuserIsOwner, "C10", 422, "ValidationException"},
+		// Another fault of the address, and an address that is not one.
+		{apierrors.ValidationFailed, "", "C56", 422, "ValidationException"},
+		{apierrors.Forbidden, compat.ConditionVariableNotEditable, "C69", 400, "BadRequestHttpException"},
+		{apierrors.Forbidden, "", "C69", 403, "AccessDeniedHttpException"},
+		{apierrors.ValidationFailed, "", "C69", 422, "ValidationException"},
+		{apierrors.ApiKeyNotAllowed, "", "A15", 403, "AccessDeniedHttpException"},
+		{apierrors.Conflict, "", "A23", 409, "ConflictHttpException"},
+		{apierrors.Conflict, "", "C54", 409, "ConflictHttpException"},
+		{apierrors.Forbidden, compat.ConditionUnlimitedNotHeld, "A30", 403, "AccessDeniedHttpException"},
+		{"no_such_code", "", "", 500, "HttpException"},
 	} {
-		if got := compat.AnswerTo(compat.Pterodactyl, test.code, test.condition, test.route); got.Code != test.want {
+		if got := lookup(compat.Pterodactyl, test.code, test.condition, test.route, all); got.Code != test.want || got.Status != test.status {
 			t.Errorf("%+v: %+v", test, got)
 		}
 	}
+	// A 403 for a limit of 0 names the cause; the one for the route does not.
+	unlimited := lookup(compat.Pelican, apierrors.Forbidden, compat.ConditionUnlimitedNotHeld, "A28", compat.ErrorValues{})
+	if !strings.Contains(unlimited.Detail, "limit of 0") || lookup(compat.Pelican, apierrors.Forbidden, "", "A28", compat.ErrorValues{}).Detail == unlimited.Detail {
+		t.Errorf("%+v", unlimited)
+	}
+	// The rate limit of the key is not the backup throttle, also on its route.
+	throttle := compat.ErrorValues{Limit: "2", Seconds: "600"}
+	if got := lookup(compat.Pterodactyl, apierrors.RateLimited, compat.ConditionBackupThrottled, "C61", throttle); got.Detail != "Only 2 backups may be generated within a 600 second span of time." {
+		t.Errorf("%+v", got)
+	}
+	if got := lookup(compat.Pterodactyl, apierrors.RateLimited, "", "C61", throttle); got.Detail != "Too Many Attempts." {
+		t.Errorf("%+v", got)
+	}
+	// A row whose value is missing is passed over for the next one.
+	if got := lookup(compat.Pterodactyl, apierrors.RateLimited, compat.ConditionBackupThrottled, "C61", compat.ErrorValues{Limit: "2"}); got.Detail != "Too Many Attempts." {
+		t.Errorf("%+v", got)
+	}
 	// A value never becomes a placeholder.
-	answer := compat.Answer{Detail: "{route} and {limit}"}
-	if got := answer.Text(compat.ErrorValues{Route: "{limit}", Limit: "3"}); got != "{limit} and 3" {
-		t.Error(got)
+	if got := lookup(compat.Pterodactyl, apierrors.RateLimited, compat.ConditionBackupThrottled, "C61", compat.ErrorValues{Limit: "{seconds}", Seconds: "3"}); got.Detail != "Only {seconds} backups may be generated within a 3 second span of time." {
+		t.Errorf("%+v", got)
+	}
+	for _, dialect := range []compat.Dialect{0, compat.Both, 7} {
+		if answer, err := compat.AnswerTo(dialect, apierrors.NotFound, "", "", compat.ErrorValues{}); err == nil || answer != (compat.Answer{}) {
+			t.Errorf("dialect %d has an answer: %+v", dialect, answer)
+		}
 	}
 }
 

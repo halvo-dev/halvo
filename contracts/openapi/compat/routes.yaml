@@ -8,6 +8,8 @@
 # permissions: all are checked first. conditional_permissions: checked when the
 # condition holds. The native service checks every changed field again (S-01).
 # permission_note: the native operation asks for something else than the route.
+# closed_note: the native operation is closed to every key, and why a read of
+# the caller's own data is open here; nothing else that is closed can be mapped.
 # answer: the native error code of a route that is not applicable.
 routes:
   - id: C01
@@ -17,6 +19,9 @@ routes:
     mapping: mapped_with_difference
     native: [listServers]
     permissions: [server.details.read]
+    conditional_permissions:
+      - {permission: server.startup.read, when: include=variables}
+      - {permission: server.subusers.read, when: include=subusers}
     note: type=admin/admin-all only for root admins (all servers ∩ scopes), ignored otherwise; filters uuid, name, description, external_id, *
     task: TASK-0530
   - id: C02
@@ -35,6 +40,7 @@ routes:
     mapping: mapped_with_difference
     native: [getAccount]
     permissions: []
+    closed_note: every client reads its own account first; the answer has only the account of the key's user and no factor, session or key
     note: admin is the root flag
     task: TASK-0530
   - id: C04
@@ -92,7 +98,8 @@ routes:
     mapping: mapped_with_difference
     native: [listAccountActivity]
     permissions: []
-    note: event names per activity.yaml
+    closed_note: the clients show the user's own activity; the answer has only the events of the key's user
+    note: event names per activity.yaml; include=actor is the user only when it is the user of the key, otherwise null_resource; the upstream panels show every actor
     task: TASK-0530
   - id: C11
     dialects: [pterodactyl, pelican]
@@ -158,9 +165,9 @@ routes:
     native: [getServer]
     permissions: [server.details.read]
     conditional_permissions:
-      - {permission: server.subusers.read, when: include=subusers}
       - {permission: server.startup.read, when: include=variables}
-    note: is_node_under_maintenance from SPEC-0014 D70; include subusers needs server.subusers.read, egg none
+      - {permission: server.subusers.read, when: include=subusers}
+    note: is_node_under_maintenance from SPEC-0014 D70; include subusers needs server.subusers.read, egg none; invocation hides the variables without server.startup.read
     task: TASK-0530
   - id: C19
     dialects: [pterodactyl, pelican]
@@ -188,7 +195,7 @@ routes:
     mapping: mapped_with_difference
     native: [listServerActivity]
     permissions: [server.activity.read]
-    note: event names per activity.yaml
+    note: event names per activity.yaml; include=actor is the user only when it is the user of the key, otherwise null_resource; the upstream panels show every actor
     task: TASK-0530
   - id: C22
     dialects: [pterodactyl, pelican]
@@ -315,7 +322,7 @@ routes:
     path: /api/client/servers/{server}/files/compress
     mapping: mapped
     daemon: [createArchive]
-    permissions: [server.files.archive]
+    permissions: [server.files.archive, server.files.read_content]
     note: waits at most 300 s (D26)
     task: TASK-0531
   - id: C35
@@ -324,7 +331,7 @@ routes:
     path: /api/client/servers/{server}/files/decompress
     mapping: mapped
     daemon: [extractArchive]
-    permissions: [server.files.archive]
+    permissions: [server.files.archive, server.files.create]
     note: native archive limits
     task: TASK-0531
   - id: C36
@@ -543,6 +550,8 @@ routes:
     mapping: mapped_with_difference
     native: [createBackup]
     permissions: [server.backups.create]
+    conditional_permissions:
+      - {permission: server.backups.delete, when: is_locked is true}
     note: ignored = native ignore rules (backup_ignore_invalid = 422)
     task: TASK-0531
   - id: C62
@@ -779,10 +788,9 @@ routes:
     dialects: [pterodactyl, pelican]
     method: DELETE
     path: /api/application/nodes/{node}
-    mapping: mapped_with_difference
-    native: [deleteNode]
-    permissions: [admin.nodes.manage]
-    note: with servers = 400
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: deleting a node needs a root admin in a session with sudo mode; the native operation is closed to every API key and so is this one, the upstream panels allow it
     task: TASK-0529
   - id: A16
     dialects: [pterodactyl, pelican]
@@ -899,8 +907,9 @@ routes:
     permissions: [admin.servers.resources]
     conditional_permissions:
       - {permission: admin.servers.allocations, when: 'allocation, add_allocations or remove_allocations is present'}
+      - {permission: admin.servers.unlimited, when: 'limits.cpu, limits.disk, or the flat cpu or disk is 0'}
     permission_note: updateServerAllocations asks for admin.servers.allocations; it is only called when the body changes allocations
-    note: D32
+    note: D32; no resource of an application key gives admin.servers.unlimited, so a key gets 403 with the reason for a CPU or disk limit of 0
     task: TASK-0528
   - id: A29
     dialects: [pterodactyl, pelican]
@@ -918,7 +927,10 @@ routes:
     mapping: mapped_with_difference
     native: [createServer]
     permissions: [admin.servers.create]
-    note: 'D32; no node takes the server: 400 NoViableNodeException'
+    conditional_permissions:
+      - {permission: admin.servers.startup, when: startup is present}
+      - {permission: admin.servers.unlimited, when: limits.cpu or limits.disk is 0}
+    note: 'D32; no node takes the server: 400 NoViableNodeException; a CPU or disk limit of 0 as for A28'
     task: TASK-0528
   - id: A31
     dialects: [pterodactyl, pelican]
@@ -1295,7 +1307,7 @@ routes:
     mapping: mapped_with_difference
     native: [createRole]
     permissions: [admin.roles.manage]
-    note: unknown permission name = 422; the recorded panel accepts and ignores permissions
+    note: a permission name that is unknown, that Halvo does not have or that lacks the names it belongs to (permissions.yaml) = 422; the recorded panel accepts and ignores permissions
     task: TASK-0528
   - id: A75
     dialects: [pelican]
@@ -1304,7 +1316,10 @@ routes:
     mapping: mapped_with_difference
     native: [updateRole]
     permissions: [admin.roles.manage]
-    note: as A74
+    note: >-
+      as A74; permissions replaces only the names that an answer lists for this role: every other native permission
+      of the role stays, also one without a Pelican name; the grant rule and the dominance rule of the native service
+      apply to the whole role, including what stays
     task: TASK-0528
   - id: A76
     dialects: [pelican]
@@ -1399,9 +1414,10 @@ routes:
     dialects: [pelican]
     method: GET
     path: /api/application/webhooks
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [listAdminWebhooks]
     permissions: [admin.webhooks.read]
+    note: endpoint without path and query, headers without values (ApplicationWebhook)
     task: TASK-0528
   - id: A88
     dialects: [pelican]
@@ -1425,10 +1441,10 @@ routes:
     dialects: [pelican]
     method: GET
     path: /api/application/webhooks/{webhook}
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [getAdminWebhook]
     permissions: [admin.webhooks.read]
-    note: secret never rendered
+    note: as A87; secret never rendered
     task: TASK-0528
   - id: A91
     dialects: [pelican]
@@ -1437,23 +1453,25 @@ routes:
     mapping: mapped_with_difference
     native: [createAdminWebhook]
     permissions: [admin.webhooks.manage]
-    note: native SSRF policy (webhook_endpoint_refused = 422)
+    note: native SSRF policy (webhook_endpoint_refused = 422); the answer as A87; a masked endpoint or header value is 422, there is nothing it could stand for
     task: TASK-0528
   - id: A92
     dialects: [pelican]
     method: POST
     path: /api/application/webhooks/{webhook}/test
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [testAdminWebhook]
     permissions: [admin.webhooks.manage]
+    note: endpoint as A87
     task: TASK-0528
   - id: A93
     dialects: [pelican]
     method: PATCH
     path: /api/application/webhooks/{webhook}
-    mapping: mapped
+    mapping: mapped_with_difference
     native: [updateAdminWebhook]
     permissions: [admin.webhooks.manage]
+    note: the answer as A87; an endpoint or header value that is equal to the masked one stays as it is (WebhookUpdateRequest)
     task: TASK-0528
   - id: A94
     dialects: [pelican]

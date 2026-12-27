@@ -4,7 +4,9 @@
 #
 # A row is chosen in this order: condition and route, route alone, condition
 # alone, the row of the code. condition is something the compatible API knows
-# and the native code does not say.
+# and the native code does not say; a code that many native faults share has no
+# row for a route without one. A row whose placeholder has no value is passed
+# over for the next one; the row of the code then has the title of the code.
 # detail: the text; without one the title of the native code. {…} is filled in.
 # recorded: the error rows (E-…) or cases (route/case) of test/compat/testdata
 # with this answer; differs says why Halvo does not repeat it exactly.
@@ -38,6 +40,17 @@ errors:
       detail: You are attempting to use an application API key on an endpoint that requires a client API key.
     recorded: [E-wrong-key-kind]
     note: an application key on /api/client
+  - id: unlimited-not-held
+    native: [forbidden]
+    condition: unlimited_not_held
+    routes: [A28, A30]
+    both:
+      status: 403
+      code: AccessDeniedHttpException
+      detail: A CPU or disk limit of 0 means no limit, which this API key is not allowed to set. Set a limit above 0.
+    note: >-
+      admin.servers.unlimited is missing; no resource of an application key gives it; the text is from Halvo, because
+      the upstream panels accept the value
   - id: ip-denied
     native: [api_key_ip_denied]
     both:
@@ -118,11 +131,14 @@ errors:
       detail: Requested sort(s) `{names}` is not allowed. Allowed sort(s) are `{allowed}`.
     recorded: [E-unknown-sort]
   - id: variable-not-editable
-    native: [validation_failed]
+    native: [forbidden]
     condition: variable_not_editable
     routes: [C69]
     both: {status: 400, code: BadRequestHttpException, detail: The environment variable you are trying to edit is read-only.}
     recorded: [C69/not-editable]
+    note: >-
+      condition: the native forbidden has a field below /variables; without a field the permission of the route is
+      missing, and that stays 403
   - id: validation
     native:
       [archive_entry_unsafe, archive_invalid, archive_limit_exceeded, avatar_invalid,
@@ -179,16 +195,9 @@ errors:
       code: DisplayException
       detail: Cannot delete a user with active servers attached to their account. Please delete their servers before continuing.
     recorded: [E-user-has-servers]
-  - id: node-in-use
-    native: [conflict]
-    routes: [A15]
-    both:
-      status: 400
-      code: HasActiveServersException
-      detail: A node must have no servers linked to it in order to be deleted.
-    recorded: [E-node-in-use]
   - id: location-in-use
     native: [conflict]
+    condition: location_in_use
     routes: [A23]
     both: {status: 400, code: HasActiveNodesException, detail: Cannot delete a location that has active nodes attached to it.}
     recorded: [E-location-in-use]
@@ -226,11 +235,12 @@ errors:
     recorded: [E-allocation-limit]
   - id: allocation-is-primary
     native: [conflict]
+    condition: allocation_is_primary
     routes: [C54]
     pterodactyl: {status: 400, code: DisplayException, detail: You cannot delete the primary allocation for this server.}
     pelican: {status: 400, code: DisplayException, detail: You cannot delete a locked allocation.}
     recorded: [C54/primary]
-    note: native also for an allocation that an administrator locked
+    note: 'condition: the allocation is the primary one of the server; a server that changed at the same time is the row conflict, an allocation that an administrator locked is the native forbidden'
   - id: backup-limit
     native: [backup_limit_reached]
     both:
@@ -262,18 +272,21 @@ errors:
     recorded: [E-task-limit]
   - id: subuser-exists
     native: [conflict]
+    condition: subuser_exists
     routes: [C56]
     both:
       status: 400
       code: ServerSubuserExistsException
       detail: A user with that email address is already assigned as a subuser for this server.
-    recorded: [E-subuser-exists]
+    recorded: [C56/exists]
+    note: 'condition: authz.ErrSubuserExists; a server whose owner changed at the same time is the row conflict'
   - id: subuser-is-owner
-    native: [conflict]
+    native: [validation_failed]
     condition: subuser_is_owner
     routes: [C56]
     both: {status: 400, code: UserIsServerOwnerException, detail: You cannot add the server owner as a subuser for this server.}
-    recorded: [E-subuser-exists]
+    recorded: [C56/is-owner]
+    note: 'condition: authz.ErrOwnerSubuser; every other fault of the address is also validation_failed at /email and stays 422'
   - id: refused
     native:
       [schedule_limit_reached, subuser_limit_reached, mount_not_allowed, database_host_in_use, role_in_use,
@@ -367,6 +380,7 @@ errors:
     note: with Retry-After
   - id: backup-throttled
     native: [rate_limited]
+    condition: backup_throttled
     routes: [C61]
     pterodactyl:
       status: 429
@@ -374,7 +388,7 @@ errors:
       detail: Only {limit} backups may be generated within a {seconds} second span of time.
     pelican: {status: 429, code: ThrottleRequestsException, detail: Too Many Attempts.}
     recorded: [E-rate-limited]
-    note: recorded only for Pterodactyl
+    note: 'condition: the backup throttle of the server; the rate limit of the key on the same route is the row rate-limited; recorded only for Pterodactyl'
   - id: internal
     native:
       [internal, runtime_failed, volume_failed, storage_failed, backup_failed, backup_interrupted,

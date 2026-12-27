@@ -93,10 +93,16 @@ subuser_groups:
 # A Pelican role (A72-A75) names a verb and a model: "viewList user" and "view
 # user" are read, "create user", "update user" and "delete user" are write. The
 # model is the name in pelican, or role where a role calls it differently. create
-# and delete are the part of write that has its own key; where one native key is
-# behind several write names, a request that does not have all of them is refused
-# with 422, so that a role never gets more than it asks for. The names are the
+# and delete are the part of write that has its own key. The names are the
 # recorded ones (pelican A73/permissions).
+#
+# A role never gets more than it asks for: a name is valid only together with
+# every other name of the native keys it leads to, the implied ones included
+# (With in gen/compat); a request that lacks one of them is refused with 422.
+#
+# needs: native keys that the resource implies and does not give. The key must
+# have them from another resource, else it is refused with 422.
+# note: what the native keys allow besides the upstream name.
 resources:
   - pterodactyl: [users]
     pelican: user
@@ -124,6 +130,7 @@ resources:
   - pelican: allocation
     read: [admin.nodes.read]
     write: [admin.nodes.manage]
+    note: Halvo has one permission for nodes and their allocations, so write also creates and changes nodes.
   - pterodactyl: [nests, eggs]
     pelican: egg
     read: [admin.eggs.read]
@@ -136,8 +143,11 @@ resources:
   - pterodactyl: [server_databases]
     pelican: server_database
     role: database
-    read: [admin.servers.read]
+    # Halvo has one permission for reading and changing: there is no level read.
+    read: []
     write: [admin.servers.databases]
+    needs: [admin.servers.read]
+    note: Reading a database of a server needs write; the key also needs read of the servers.
   - pelican: mount
     read: [admin.mounts.read]
     write: [admin.mounts.manage]
@@ -150,7 +160,10 @@ resources:
 
 # The other names in a Pelican role: models that an application key cannot be
 # given, and verbs of their own. A name without a native key is refused with 422.
+# with: the name leads to a key of other names and is valid only with these.
 role_permissions:
+  - {name: viewList database, native: admin.servers.read, with: [viewList server, view server]}
+  - {name: view database, native: admin.servers.read, with: [viewList server, view server]}
   - {name: viewList apiKey, native: admin.api_keys.read}
   - {name: view apiKey, native: admin.api_keys.read}
   - {name: create apiKey, native: admin.api_keys.manage}
@@ -164,11 +177,11 @@ role_permissions:
   - {name: import egg, native: admin.eggs.manage}
   - {name: export egg, native: admin.eggs.read}
   - {name: view settings, native: admin.settings.read}
-  - {name: update settings, native: admin.settings.manage}
+  - {name: update settings, native: admin.settings.manage, note: Also deletes the panel log.}
   - {name: view health, native: admin.health.read}
   - {name: view activityLog, native: admin.audit.read}
   - {name: seeIps activityLog, native: admin.activity.ips}
-  - {name: view panelLog, native: admin.logs.read}
+  - {name: view panelLog, native: admin.logs.read, note: The log shows IP addresses.}
   # The native operation asks for admin.settings.manage, which is far more.
   - {name: delete panelLog}
   - {name: viewList plugin}

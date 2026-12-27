@@ -75,9 +75,9 @@ type ServerLimits struct {
 
 // ServerFeatureLimits is part of an answer.
 type ServerFeatureLimits struct {
-	Databases   *int64 `compat:"databases,nullable"`
+	Databases   int64  `compat:"databases"`
 	Allocations *int64 `compat:"allocations,nullable"`
-	Backups     *int64 `compat:"backups,nullable"`
+	Backups     int64  `compat:"backups"`
 }
 
 // ApplicationUser is part of an answer.
@@ -251,7 +251,7 @@ type ApplicationEggVariable struct {
 	UserEditable     bool      `compat:"user_editable"`
 	RulesPterodactyl string    `compat:"rules,pterodactyl"`
 	RulesPelican     []string  `compat:"rules,pelican"`
-	Sort             *int64    `compat:"sort,pelican,nullable"`
+	Sort             int64     `compat:"sort,pelican"`
 	CreatedAt        time.Time `compat:"created_at,micro"`
 	UpdatedAt        time.Time `compat:"updated_at,micro"`
 }
@@ -280,10 +280,10 @@ type ApplicationServerVariable struct {
 	UserEditable     bool                                    `compat:"user_editable"`
 	RulesPterodactyl string                                  `compat:"rules,pterodactyl"`
 	RulesPelican     []string                                `compat:"rules,pelican"`
-	Sort             *int64                                  `compat:"sort,pelican,nullable"`
+	Sort             int64                                   `compat:"sort,pelican"`
 	CreatedAt        time.Time                               `compat:"created_at,micro"`
 	UpdatedAt        time.Time                               `compat:"updated_at,micro"`
-	ServerValue      *string                                 `compat:"server_value,nullable"`
+	ServerValue      string                                  `compat:"server_value"`
 	Relationships    *ApplicationServerVariableRelationships `compat:"relationships,optional"`
 }
 
@@ -506,7 +506,7 @@ type ApplicationEgg struct {
 	Name            string                       `compat:"name"`
 	Nest            int64                        `compat:"nest,pterodactyl"`
 	Author          string                       `compat:"author"`
-	Description     *string                      `compat:"description,nullable"`
+	Description     string                       `compat:"description"`
 	Icon            *string                      `compat:"icon,pelican,nullable"`
 	Features        []string                     `compat:"features,pelican"`
 	Tags            []string                     `compat:"tags,pelican"`
@@ -649,7 +649,7 @@ type ApplicationMount struct {
 	ID            int64                          `compat:"id"`
 	UUID          string                         `compat:"uuid"`
 	Name          string                         `compat:"name"`
-	Description   *string                        `compat:"description,nullable"`
+	Description   string                         `compat:"description"`
 	Source        string                         `compat:"source"`
 	Target        string                         `compat:"target"`
 	ReadOnly      bool                           `compat:"read_only"`
@@ -746,21 +746,21 @@ type ApplicationRolePermissionList struct {
 }
 
 // ApplicationWebhook is part of an answer.
-// The signing secret is never part of an answer.
+// The signing secret is never part of an answer. The path and the query of an endpoint and the values of headers are credentials of the receiver: endpoint is the native endpoint_display, "https://hooks.example.com/…" (only the origin when there is neither path nor query), and headers has the names with [hidden] as every value.
 type ApplicationWebhook struct {
-	ID            int64          `compat:"id"`
-	Name          string         `compat:"name"`
-	Description   *string        `compat:"description,nullable"`
-	Endpoint      string         `compat:"endpoint"`
-	Type          string         `compat:"type"`
-	TypeAvailable bool           `compat:"type_available"`
-	Scope         string         `compat:"scope"`
-	ServerID      *int64         `compat:"server_id,nullable"`
-	Events        []string       `compat:"events"`
-	Payload       map[string]any `compat:"payload,nullable"`
-	Headers       map[string]any `compat:"headers,nullable"`
-	CreatedAt     time.Time      `compat:"created_at"`
-	UpdatedAt     time.Time      `compat:"updated_at"`
+	ID            int64             `compat:"id"`
+	Name          string            `compat:"name"`
+	Description   string            `compat:"description"`
+	Endpoint      string            `compat:"endpoint"`
+	Type          string            `compat:"type"`
+	TypeAvailable bool              `compat:"type_available"`
+	Scope         string            `compat:"scope"`
+	ServerID      *int64            `compat:"server_id,nullable"`
+	Events        []string          `compat:"events"`
+	Payload       map[string]any    `compat:"payload,nullable"`
+	Headers       map[string]string `compat:"headers,nullable"`
+	CreatedAt     time.Time         `compat:"created_at"`
+	UpdatedAt     time.Time         `compat:"updated_at"`
 }
 
 // ApplicationWebhookItem is part of an answer.
@@ -830,26 +830,27 @@ type ClientServer struct {
 	ServerOwner bool   `compat:"server_owner"`
 	Identifier  string `compat:"identifier"`
 	// serv_ and base32 of the UUID (SPEC-0016 D15)
-	ServerIdentifier       string                    `compat:"server_identifier,pterodactyl"`
-	InternalID             int64                     `compat:"internal_id"`
-	UUID                   string                    `compat:"uuid"`
-	DeprecatedUUIDShort    string                    `compat:"__deprecated_uuid_short,pterodactyl"`
-	Name                   string                    `compat:"name"`
-	Node                   string                    `compat:"node"`
-	IsNodeUnderMaintenance bool                      `compat:"is_node_under_maintenance"`
-	SFTPDetails            SftpDetails               `compat:"sftp_details"`
-	Description            string                    `compat:"description"`
-	Limits                 ServerLimits              `compat:"limits"`
-	Invocation             string                    `compat:"invocation"`
-	DockerImage            string                    `compat:"docker_image"`
-	EggFeatures            []string                  `compat:"egg_features"`
-	FeatureLimits          ServerFeatureLimits       `compat:"feature_limits"`
-	Status                 *string                   `compat:"status,nullable"`
-	IsSuspended            bool                      `compat:"is_suspended"`
-	IsInstalling           bool                      `compat:"is_installing"`
-	IsTransferring         bool                      `compat:"is_transferring"`
-	SkipScripts            bool                      `compat:"skip_scripts,pterodactyl"`
-	Relationships          ClientServerRelationships `compat:"relationships"`
+	ServerIdentifier       string       `compat:"server_identifier,pterodactyl"`
+	InternalID             int64        `compat:"internal_id"`
+	UUID                   string       `compat:"uuid"`
+	DeprecatedUUIDShort    string       `compat:"__deprecated_uuid_short,pterodactyl"`
+	Name                   string       `compat:"name"`
+	Node                   string       `compat:"node"`
+	IsNodeUnderMaintenance bool         `compat:"is_node_under_maintenance"`
+	SFTPDetails            SftpDetails  `compat:"sftp_details"`
+	Description            string       `compat:"description"`
+	Limits                 ServerLimits `compat:"limits"`
+	// The start command with its values. Without server.startup.read every value of an egg variable is [hidden], and a variable that the user may not see is [hidden] for everybody; built-in values such as the port stay.
+	Invocation     string                    `compat:"invocation"`
+	DockerImage    string                    `compat:"docker_image"`
+	EggFeatures    []string                  `compat:"egg_features"`
+	FeatureLimits  ServerFeatureLimits       `compat:"feature_limits"`
+	Status         *string                   `compat:"status,nullable"`
+	IsSuspended    bool                      `compat:"is_suspended"`
+	IsInstalling   bool                      `compat:"is_installing"`
+	IsTransferring bool                      `compat:"is_transferring"`
+	SkipScripts    bool                      `compat:"skip_scripts,pterodactyl"`
+	Relationships  ClientServerRelationships `compat:"relationships"`
 }
 
 // ClientServerRelationships is part of an answer.
@@ -857,8 +858,9 @@ type ClientServerRelationships struct {
 	// Without server.allocations.read only the primary allocation, with notes null.
 	Allocations ClientAllocationList             `compat:"allocations"`
 	Variables   *Relation[ClientEggVariableList] `compat:"variables"`
-	Egg         *Relation[ClientEggItem]         `compat:"egg,optional"`
-	Subusers    *Relation[ClientSubuserList]     `compat:"subusers,optional"`
+	// Only the name and the UUID; every user of the server sees it.
+	Egg      *ClientEggItem               `compat:"egg,optional"`
+	Subusers *Relation[ClientSubuserList] `compat:"subusers,optional"`
 }
 
 // ServerMeta is part of an answer.
@@ -911,13 +913,13 @@ type ClientAllocationList struct {
 
 // ClientEggVariable is part of an answer.
 type ClientEggVariable struct {
-	Name         string  `compat:"name"`
-	Description  string  `compat:"description"`
-	EnvVariable  string  `compat:"env_variable"`
-	DefaultValue string  `compat:"default_value"`
-	ServerValue  *string `compat:"server_value,nullable"`
-	IsEditable   bool    `compat:"is_editable"`
-	Rules        string  `compat:"rules"`
+	Name         string `compat:"name"`
+	Description  string `compat:"description"`
+	EnvVariable  string `compat:"env_variable"`
+	DefaultValue string `compat:"default_value"`
+	ServerValue  string `compat:"server_value"`
+	IsEditable   bool   `compat:"is_editable"`
+	Rules        string `compat:"rules"`
 }
 
 // ClientEggVariableItem is part of an answer.
@@ -1104,6 +1106,7 @@ type ActivityLog struct {
 
 // ActivityLogRelationships is part of an answer.
 type ActivityLogRelationships struct {
+	// The address, the picture and the language of another user are not for a subuser or an owner: for every other actor, also a deleted one or the system, this is the null_resource. The upstream panels show every actor.
 	Actor *Relation[ClientUserItem] `compat:"actor,optional"`
 }
 
@@ -1310,11 +1313,14 @@ type UserRequest struct {
 	FirstName  Optional[string] `json:"first_name"`
 	LastName   Optional[string] `json:"last_name"`
 	Password   Optional[Secret] `json:"password"`
-	Language   Optional[string] `json:"language"`
-	// a change is refused with 403 (SPEC-0016 D34)
-	RootAdmin           Optional[bool]   `json:"root_admin"`
-	IsManagedExternally Optional[bool]   `json:"is_managed_externally"`
-	Timezone            Optional[string] `json:"timezone"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Language Optional[string] `json:"language"`
+	// a change is refused with 403 (SPEC-0016 D34); not recorded, a rule of Pterodactyl 1 (StoreUserRequest, MIT)
+	RootAdmin Optional[bool] `json:"root_admin"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	IsManagedExternally Optional[bool] `json:"is_managed_externally"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Timezone Optional[string] `json:"timezone"`
 }
 
 // UserRolesRequest is part of a request.
@@ -1324,28 +1330,30 @@ type UserRolesRequest struct {
 
 // NodeRequest is part of a request.
 type NodeRequest struct {
-	Name               Optional[string]   `json:"name"`
-	Description        Optional[string]   `json:"description"`
-	LocationID         Optional[int64]    `json:"location_id"`
-	Public             Optional[bool]     `json:"public"`
-	FQDN               Optional[string]   `json:"fqdn"`
-	Scheme             Optional[string]   `json:"scheme"`
-	BehindProxy        Optional[bool]     `json:"behind_proxy"`
-	MaintenanceMode    Optional[bool]     `json:"maintenance_mode"`
-	Memory             Optional[int64]    `json:"memory"`
-	MemoryOverallocate Optional[int64]    `json:"memory_overallocate"`
-	Disk               Optional[int64]    `json:"disk"`
-	DiskOverallocate   Optional[int64]    `json:"disk_overallocate"`
-	CPU                Optional[int64]    `json:"cpu"`
-	CPUOverallocate    Optional[int64]    `json:"cpu_overallocate"`
-	UploadSize         Optional[int64]    `json:"upload_size"`
-	DaemonBase         Optional[string]   `json:"daemon_base"`
-	DaemonListen       Optional[int64]    `json:"daemon_listen"`
-	DaemonConnect      Optional[int64]    `json:"daemon_connect"`
-	DaemonSFTP         Optional[int64]    `json:"daemon_sftp"`
-	DaemonSFTPAlias    Optional[string]   `json:"daemon_sftp_alias"`
-	Tags               Optional[[]string] `json:"tags"`
-	// accepted and ignored
+	Name               Optional[string] `json:"name"`
+	Description        Optional[string] `json:"description"`
+	LocationID         Optional[int64]  `json:"location_id"`
+	Public             Optional[bool]   `json:"public"`
+	FQDN               Optional[string] `json:"fqdn"`
+	Scheme             Optional[string] `json:"scheme"`
+	BehindProxy        Optional[bool]   `json:"behind_proxy"`
+	MaintenanceMode    Optional[bool]   `json:"maintenance_mode"`
+	Memory             Optional[int64]  `json:"memory"`
+	MemoryOverallocate Optional[int64]  `json:"memory_overallocate"`
+	Disk               Optional[int64]  `json:"disk"`
+	DiskOverallocate   Optional[int64]  `json:"disk_overallocate"`
+	CPU                Optional[int64]  `json:"cpu"`
+	CPUOverallocate    Optional[int64]  `json:"cpu_overallocate"`
+	UploadSize         Optional[int64]  `json:"upload_size"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	DaemonBase    Optional[string] `json:"daemon_base"`
+	DaemonListen  Optional[int64]  `json:"daemon_listen"`
+	DaemonConnect Optional[int64]  `json:"daemon_connect"`
+	DaemonSFTP    Optional[int64]  `json:"daemon_sftp"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	DaemonSFTPAlias Optional[string]   `json:"daemon_sftp_alias"`
+	Tags            Optional[[]string] `json:"tags"`
+	// accepted and ignored; not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
 	DaemonConfig Optional[map[string]any] `json:"daemon_config"`
 }
 
@@ -1399,17 +1407,23 @@ type ServerFeatureLimitsRequest struct {
 }
 
 // ServerBuildRequest is part of a request.
-// The flat limits are the old form that Pterodactyl still accepts next to limits.
+// The flat limits are the old form that Pterodactyl still accepts next to limits; the rules for limits, also the permission for 0, are the same.
 type ServerBuildRequest struct {
-	Allocation        Optional[int64]                      `json:"allocation"`
-	OOMDisabled       Optional[bool]                       `json:"oom_disabled"`
-	OOMKiller         Optional[bool]                       `json:"oom_killer"`
-	Limits            Optional[ServerLimitsUpdate]         `json:"limits"`
-	Memory            Optional[int64]                      `json:"memory"`
-	Swap              Optional[int64]                      `json:"swap"`
-	Disk              Optional[int64]                      `json:"disk"`
-	IO                Optional[int64]                      `json:"io"`
-	CPU               Optional[int64]                      `json:"cpu"`
+	Allocation  Optional[int64]              `json:"allocation"`
+	OOMDisabled Optional[bool]               `json:"oom_disabled"`
+	OOMKiller   Optional[bool]               `json:"oom_killer"`
+	Limits      Optional[ServerLimitsUpdate] `json:"limits"`
+	// not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)
+	Memory Optional[int64] `json:"memory"`
+	// not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)
+	Swap Optional[int64] `json:"swap"`
+	// not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)
+	Disk Optional[int64] `json:"disk"`
+	// not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)
+	IO Optional[int64] `json:"io"`
+	// not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)
+	CPU Optional[int64] `json:"cpu"`
+	// not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)
 	Threads           Optional[string]                     `json:"threads"`
 	AddAllocations    Optional[[]int64]                    `json:"add_allocations"`
 	RemoveAllocations Optional[[]int64]                    `json:"remove_allocations"`
@@ -1445,20 +1459,22 @@ type ServerRequest struct {
 	Name        Optional[string] `json:"name"`
 	Description Optional[string] `json:"description"`
 	User        Optional[int64]  `json:"user"`
-	// accepted and ignored
-	Nest              Optional[int64]                      `json:"nest"`
-	Egg               Optional[int64]                      `json:"egg"`
-	DockerImage       Optional[string]                     `json:"docker_image"`
-	Startup           Optional[string]                     `json:"startup"`
-	Environment       Optional[map[string]any]             `json:"environment"`
-	SkipScripts       Optional[bool]                       `json:"skip_scripts"`
-	OOMDisabled       Optional[bool]                       `json:"oom_disabled"`
-	OOMKiller         Optional[bool]                       `json:"oom_killer"`
-	Limits            Optional[ServerLimitsRequest]        `json:"limits"`
-	FeatureLimits     Optional[ServerFeatureLimitsRequest] `json:"feature_limits"`
-	Allocation        Optional[ServerAllocationRequest]    `json:"allocation"`
-	Deploy            Optional[ServerDeployRequest]        `json:"deploy"`
-	StartOnCompletion Optional[bool]                       `json:"start_on_completion"`
+	// accepted and ignored; not recorded, the published WHMCS module for Pterodactyl sends it
+	Nest        Optional[int64]          `json:"nest"`
+	Egg         Optional[int64]          `json:"egg"`
+	DockerImage Optional[string]         `json:"docker_image"`
+	Startup     Optional[string]         `json:"startup"`
+	Environment Optional[map[string]any] `json:"environment"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	SkipScripts   Optional[bool]                       `json:"skip_scripts"`
+	OOMDisabled   Optional[bool]                       `json:"oom_disabled"`
+	OOMKiller     Optional[bool]                       `json:"oom_killer"`
+	Limits        Optional[ServerLimitsRequest]        `json:"limits"`
+	FeatureLimits Optional[ServerFeatureLimitsRequest] `json:"feature_limits"`
+	Allocation    Optional[ServerAllocationRequest]    `json:"allocation"`
+	Deploy        Optional[ServerDeployRequest]        `json:"deploy"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	StartOnCompletion Optional[bool] `json:"start_on_completion"`
 }
 
 // ServerTransferRequest is part of a request.
@@ -1476,12 +1492,13 @@ type ApplicationDatabaseRequest struct {
 
 // DatabaseHostRequest is part of a request.
 type DatabaseHostRequest struct {
-	Name     Optional[string]  `json:"name"`
-	Host     Optional[string]  `json:"host"`
-	Port     Optional[int64]   `json:"port"`
-	Username Optional[string]  `json:"username"`
-	Password Optional[Secret]  `json:"password"`
-	NodeIds  Optional[[]int64] `json:"node_ids"`
+	Name     Optional[string] `json:"name"`
+	Host     Optional[string] `json:"host"`
+	Port     Optional[int64]  `json:"port"`
+	Username Optional[string] `json:"username"`
+	Password Optional[Secret] `json:"password"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	NodeIds Optional[[]int64] `json:"node_ids"`
 }
 
 // MountRequest is part of a request.
@@ -1512,40 +1529,54 @@ type MountServersRequest struct {
 // RoleRequest is part of a request.
 type RoleRequest struct {
 	Name Optional[string] `json:"name"`
-	// names in a role as in permissions.yaml; the recorded panel ignores the field
+	// Names in a role as in permissions.yaml; the recorded panel ignores the field. In an update (A75) the list replaces the names that an answer lists for the role; what the role has besides, also a native permission without a Pelican name, stays.
 	Permissions Optional[[]string] `json:"permissions"`
 }
 
 // WebhookRequest is part of a request.
+// endpoint and the values of headers are only written. A value that is the masked one of an answer, an endpoint that ends with /… (or /%E2%80%A6) or a header value [hidden], is 422 at its field: a new webhook has nothing it could stand for. test/compat/vectors/webhook-masked.json has the cases.
 type WebhookRequest struct {
-	Name        Optional[string]         `json:"name"`
-	Description Optional[string]         `json:"description"`
-	Endpoint    Optional[string]         `json:"endpoint"`
-	Type        Optional[string]         `json:"type"`
-	Scope       Optional[string]         `json:"scope"`
-	ServerID    Optional[int64]          `json:"server_id"`
-	Events      Optional[[]string]       `json:"events"`
-	Payload     Optional[map[string]any] `json:"payload"`
-	Headers     Optional[map[string]any] `json:"headers"`
+	Name        Optional[string] `json:"name"`
+	Description Optional[string] `json:"description"`
+	Endpoint    Optional[Secret] `json:"endpoint"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0); discord is a type of Halvo
+	Type Optional[string] `json:"type"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Scope Optional[string] `json:"scope"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	ServerID Optional[int64]    `json:"server_id"`
+	Events   Optional[[]string] `json:"events"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Payload Optional[map[string]any] `json:"payload"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Headers Optional[map[string]Secret] `json:"headers"`
 }
 
 // WebhookUpdateRequest is part of a request.
+// Clients read a webhook, change one field and send everything back. An endpoint that is equal to the masked one of this webhook means unchanged. headers is the whole set, null is the empty one: a header with the value [hidden] keeps its value, a header that is missing is removed, every other value replaces the old one. [hidden] for a header that the webhook does not have is 422 at the field, and so is another endpoint that ends with /… or with /%E2%80%A6, which is the same text; a masked value is never stored. Header names are compared without case. A field that is absent changes nothing. test/compat/vectors/webhook-masked.json has the cases.
 type WebhookUpdateRequest struct {
-	Name        Optional[string]         `json:"name"`
-	Description Optional[string]         `json:"description"`
-	Endpoint    Optional[string]         `json:"endpoint"`
-	Type        Optional[string]         `json:"type"`
-	Scope       Optional[string]         `json:"scope"`
-	ServerID    Optional[int64]          `json:"server_id"`
-	Events      Optional[[]string]       `json:"events"`
-	Payload     Optional[map[string]any] `json:"payload"`
-	Headers     Optional[map[string]any] `json:"headers"`
+	Name        Optional[string] `json:"name"`
+	Description Optional[string] `json:"description"`
+	Endpoint    Optional[Secret] `json:"endpoint"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0); discord is a type of Halvo
+	Type Optional[string] `json:"type"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Scope Optional[string] `json:"scope"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	ServerID Optional[int64]    `json:"server_id"`
+	Events   Optional[[]string] `json:"events"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Payload Optional[map[string]any] `json:"payload"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Headers Optional[map[string]Secret] `json:"headers"`
 }
 
 // WebhookTestRequest is part of a request.
 type WebhookTestRequest struct {
-	Event Optional[string]         `json:"event"`
-	Data  Optional[map[string]any] `json:"data"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Event Optional[string] `json:"event"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Data Optional[map[string]any] `json:"data"`
 }
 
 // CommandRequest is part of a request.
@@ -1583,10 +1614,12 @@ type FileCopyRequest struct {
 
 // FilesCompressRequest is part of a request.
 type FilesCompressRequest struct {
-	Root      Optional[string]   `json:"root"`
-	Files     Optional[[]string] `json:"files"`
-	Name      Optional[string]   `json:"name"`
-	Extension Optional[string]   `json:"extension"`
+	Root  Optional[string]   `json:"root"`
+	Files Optional[[]string] `json:"files"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Name Optional[string] `json:"name"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	Extension Optional[string] `json:"extension"`
 }
 
 // FileDecompressRequest is part of a request.
@@ -1622,11 +1655,12 @@ type FilesModeRequest struct {
 
 // FilePullRequest is part of a request.
 type FilePullRequest struct {
-	URL        Optional[string] `json:"url"`
-	Directory  Optional[string] `json:"directory"`
-	Filename   Optional[string] `json:"filename"`
-	UseHeader  Optional[bool]   `json:"use_header"`
-	Foreground Optional[bool]   `json:"foreground"`
+	URL       Optional[string] `json:"url"`
+	Directory Optional[string] `json:"directory"`
+	Filename  Optional[string] `json:"filename"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	UseHeader  Optional[bool] `json:"use_header"`
+	Foreground Optional[bool] `json:"foreground"`
 }
 
 // ScheduleRequest is part of a request.
@@ -1644,11 +1678,12 @@ type ScheduleRequest struct {
 // ScheduleTaskRequest is part of a request.
 type ScheduleTaskRequest struct {
 	// delete_files only for Pelican
-	Action            Optional[string] `json:"action"`
-	Payload           Optional[string] `json:"payload"`
-	TimeOffset        Optional[int64]  `json:"time_offset"`
-	SequenceID        Optional[int64]  `json:"sequence_id"`
-	ContinueOnFailure Optional[bool]   `json:"continue_on_failure"`
+	Action     Optional[string] `json:"action"`
+	Payload    Optional[string] `json:"payload"`
+	TimeOffset Optional[int64]  `json:"time_offset"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	SequenceID        Optional[int64] `json:"sequence_id"`
+	ContinueOnFailure Optional[bool]  `json:"continue_on_failure"`
 }
 
 // AllocationNotesRequest is part of a request.
@@ -1669,10 +1704,11 @@ type SubuserUpdateRequest struct {
 
 // BackupRequest is part of a request.
 type BackupRequest struct {
-	Name          Optional[string] `json:"name"`
-	IsLocked      Optional[bool]   `json:"is_locked"`
-	Ignored       Optional[string] `json:"ignored"`
-	IncludeConfig Optional[bool]   `json:"include_config"`
+	Name     Optional[string] `json:"name"`
+	IsLocked Optional[bool]   `json:"is_locked"`
+	Ignored  Optional[string] `json:"ignored"`
+	// not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
+	IncludeConfig Optional[bool] `json:"include_config"`
 }
 
 // BackupRenameRequest is part of a request.

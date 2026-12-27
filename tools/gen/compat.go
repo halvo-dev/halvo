@@ -68,6 +68,7 @@ type compatContract struct {
 	routes     []compatRoute
 	errors     []compatErrorRow
 	names      compatPermissionCatalog
+	roles      []compatRolePermission
 	activity   []compatEvent
 	operations map[string]compatOperation // by route
 	schemas    []compatSchema             // in document order
@@ -85,6 +86,7 @@ type compatRoute struct {
 	Permissions    *[]string           `yaml:"permissions"`
 	Conditional    []compatConditional `yaml:"conditional_permissions"`
 	PermissionNote string              `yaml:"permission_note"`
+	ClosedNote     string              `yaml:"closed_note"`
 	Answer         string              `yaml:"answer"`
 	Note           string              `yaml:"note"`
 	Task           string              `yaml:"task"`
@@ -141,17 +143,27 @@ type compatResource struct {
 	// Create and Delete are the part of Write that a role names on its own.
 	Create []string `yaml:"create"`
 	Delete []string `yaml:"delete"`
+	// Needs are keys that Read and Write imply and the resource does not give.
+	Needs []string `yaml:"needs"`
+	Note  string   `yaml:"note"`
 }
 
 // compatRoleName is a name in a Pelican role that the matrix does not give.
 type compatRoleName struct {
 	Name   string `yaml:"name"`
 	Native string `yaml:"native"`
+	// With are the names whose key this one only refers to.
+	With []string `yaml:"with"`
+	Note string   `yaml:"note"`
 }
 
 type compatRolePermission struct {
 	name   string
 	native []string
+	// with are the names that a request must have too, so that a role never
+	// gets more than it asks for.
+	with []string
+	note string
 }
 
 // rolePermissions derives the names in a Pelican role: a verb and the model.
@@ -167,14 +179,17 @@ func (r compatResource) rolePermissions() []compatRolePermission {
 		})
 	}
 	model := cmp.Or(r.Role, r.Pelican)
-	return []compatRolePermission{
-		{"viewList " + model, r.Read}, {"view " + model, r.Read},
-		{"create " + model, create}, {"update " + model, update}, {"delete " + model, remove},
+	var names []compatRolePermission
+	if len(r.Read) > 0 {
+		names = append(names, compatRolePermission{name: "viewList " + model, native: r.Read}, compatRolePermission{name: "view " + model, native: r.Read})
 	}
+	return append(names, compatRolePermission{name: "create " + model, native: create, note: r.Note},
+		compatRolePermission{name: "update " + model, native: update, note: r.Note}, compatRolePermission{name: "delete " + model, native: remove, note: r.Note})
 }
 
-// roles lists every name a Pelican role can have.
-func (c compatPermissionCatalog) roles() []compatRolePermission {
+// roles lists every name a Pelican role can have. A name needs every other
+// name of the keys that it leads to, also of the ones that these imply.
+func (c compatPermissionCatalog) roles(native []permissionEntry) ([]compatRolePermission, error) {
 	var names []compatRolePermission
 	for _, resource := range c.Resources {
 		names = append(names, resource.rolePermissions()...)
@@ -184,9 +199,56 @@ func (c compatPermissionCatalog) roles() []compatRolePermission {
 		if name.Native != "" {
 			native = []string{name.Native}
 		}
-		names = append(names, compatRolePermission{name.Name, native})
+		names = append(names, compatRolePermission{name.Name, native, name.With, name.Note})
 	}
-	return names
+	keys := map[string][]string{} // the names that stand for a key
+	for _, name := range names {
+		if name.with != nil {
+			continue
+		}
+		for _, key := range name.native {
+			keys[key] = append(keys[key], name.name)
+		}
+	}
+	for i, name := range names {
+		if name.with != nil {
+			for _, key := range name.native {
+				if !slices.ContainsFunc(keys[key], func(other string) bool { return slices.Contains(name.with, other) }) || len(keys[key]) != len(name.with) {
+					return nil, fmt.Errorf("role name %q: with must be the names of %s: %q", name.name, key, keys[key])
+				}
+			}
+			continue
+		}
+		for _, key := range compatExpand(name.native, native) {
+			if len(keys[key]) == 0 {
+				return nil, fmt.Errorf("role name %q gives %s, which has no name", name.name, key)
+			}
+			for _, other := range keys[key] {
+				if other != name.name && !slices.Contains(names[i].with, other) {
+					names[i].with = append(names[i].with, other)
+				}
+			}
+		}
+	}
+	return names, nil
+}
+
+// compatExpand returns the keys and everything they imply.
+func compatExpand(keys []string, native []permissionEntry) []string {
+	all := slices.Clone(keys)
+	for i := 0; i < len(all); i++ {
+		for _, entry := range native {
+			if entry.Key != all[i] {
+				continue
+			}
+			for _, implied := range entry.Implies {
+				if !slices.Contains(all, implied) {
+					all = append(all, implied)
+				}
+			}
+		}
+	}
+	return all
 }
 
 type compatEvent struct {
@@ -208,6 +270,9 @@ func parseCompat(in compatInputs, native compatNative) (compatContract, error) {
 	}
 	if contract.activity, err = parseCompatActivity(in.activity, native.activity); err != nil {
 		return contract, fmt.Errorf("%s: %w", compatActivity, err)
+	}
+	if contract.roles, err = contract.names.roles(native.permissions); err != nil {
+		return contract, fmt.Errorf("%s: %w", compatPermissions, err)
 	}
 	keys := keySet(native.permissions, func(p permissionEntry) string { return p.Key })
 	if contract.operations, contract.schemas, err = parseCompatOpenAPI(in.openAPI, contract.routes, keys); err != nil {
@@ -281,7 +346,7 @@ func checkCompatRoute(route compatRoute, native compatNative) error {
 		if route.Answer != "api_key_not_allowed" && route.Answer != "not_implemented" {
 			return fmt.Errorf("a route that is not applicable needs an answer")
 		}
-		if route.Note == "" || route.Native != nil || route.Daemon != nil || route.Service != "" || route.Permissions != nil || route.Conditional != nil || route.PermissionNote != "" {
+		if route.Note == "" || route.Native != nil || route.Daemon != nil || route.Service != "" || route.Permissions != nil || route.Conditional != nil || route.PermissionNote+route.ClosedNote != "" {
 			return fmt.Errorf("a route that is not applicable has a note and no mapping")
 		}
 		return nil
@@ -295,7 +360,40 @@ func checkCompatRoute(route compatRoute, native compatNative) error {
 	if route.Mapping == compatDifference && route.Note == "" {
 		return fmt.Errorf("a difference needs a note")
 	}
+	if err := checkCompatRouteOpen(route, native); err != nil {
+		return err
+	}
 	return checkCompatRoutePermissions(route, native)
+}
+
+// checkCompatRouteOpen compares the route with the access class of the native
+// operations behind it (S-01): the compatible API opens nothing that is closed
+// to the kind of key it takes. closed_note is for a read of the caller's own
+// account and nothing else.
+func checkCompatRouteOpen(route compatRoute, native compatNative) error {
+	class := "client"
+	if route.ID[0] == 'A' {
+		class = "application"
+	}
+	closed := false
+	for _, id := range route.Native {
+		i := slices.IndexFunc(native.operations, func(o operation) bool { return o.ID == id })
+		if i < 0 {
+			return fmt.Errorf("unknown native operation %q", id)
+		}
+		op := native.operations[i]
+		if op.Bearer && op.Access == class {
+			continue
+		}
+		if class != "client" || op.Access != "account_read" || op.Method != http.MethodGet || route.Method != http.MethodGet || route.ClosedNote == "" {
+			return fmt.Errorf("native operation %s (%s) is closed to this kind of key", id, op.Access)
+		}
+		closed = true
+	}
+	if !closed && route.ClosedNote != "" {
+		return fmt.Errorf("closed_note, but no native operation is closed")
+	}
+	return nil
 }
 
 // checkCompatRoutePermissions compares the route with the native operations
@@ -321,11 +419,7 @@ func checkCompatRoutePermissions(route compatRoute, native compatNative) error {
 	}
 	covered, none := true, true
 	for _, id := range route.Native {
-		i := slices.IndexFunc(native.operations, func(o operation) bool { return o.ID == id })
-		if i < 0 {
-			return fmt.Errorf("unknown native operation %q", id)
-		}
-		op := native.operations[i]
+		op := native.operations[slices.IndexFunc(native.operations, func(o operation) bool { return o.ID == id })]
 		if op.Permission != "" && op.Permission != permissionNone {
 			none = false
 			covered = covered && slices.Contains(*route.Permissions, op.Permission)
@@ -340,8 +434,30 @@ func checkCompatRoutePermissions(route compatRoute, native compatNative) error {
 		}
 	}
 	for _, id := range route.Daemon {
-		if !slices.ContainsFunc(native.daemon, func(o dataOperation) bool { return o.ID == id }) {
+		i := slices.IndexFunc(native.daemon, func(o dataOperation) bool { return o.ID == id })
+		if i < 0 {
 			return fmt.Errorf("unknown daemon operation %q", id)
+		}
+		// The token for the daemon carries the permissions of the operation, so
+		// there is no note: without one of them the daemon refuses the call.
+		op := native.daemon[i]
+		always, byParam := op.Perms, []string(nil)
+		if op.ByParam != nil {
+			for _, value := range op.ByParam.Values {
+				byParam = append(byParam, value.Perms...)
+			}
+		} else if len(always) == 0 {
+			always = []string{op.Scope}
+		}
+		for _, permission := range always {
+			if !slices.Contains(*route.Permissions, "server."+permission) {
+				return fmt.Errorf("daemon operation %s asks for server.%s", id, permission)
+			}
+		}
+		for _, permission := range byParam {
+			if !slices.Contains(permissions, "server."+permission) {
+				return fmt.Errorf("daemon operation %s asks for server.%s", id, permission)
+			}
 		}
 	}
 	if len(permissions) == 0 && (!none || len(route.Native) == 0) {
@@ -421,12 +537,18 @@ func parseCompatErrors(r io.Reader, routes []compatRoute, native compatNative) (
 	return catalog.Errors, nil
 }
 
+// compatSharedCodes are the native codes behind which there are many faults.
+var compatSharedCodes = []string{"bad_request", "conflict", "forbidden", "not_found", "rate_limited", "validation_failed"}
+
 func checkCompatErrorRow(row compatErrorRow, status map[string]int, routes []compatRoute, operations []operation) error {
 	if row.Both == nil && (row.Pterodactyl == nil || row.Pelican == nil) || row.Both != nil && (row.Pterodactyl != nil || row.Pelican != nil) {
 		return fmt.Errorf("needs both, or pterodactyl and pelican")
 	}
 	if len(row.Native) == 0 || row.Condition != "" && len(row.Native) != 1 {
 		return fmt.Errorf("needs a native code, and exactly one with a condition")
+	}
+	if row.Condition == "" && len(row.Routes) > 0 && slices.ContainsFunc(row.Native, func(code string) bool { return slices.Contains(compatSharedCodes, code) }) {
+		return fmt.Errorf("%s has many causes: a row for a route needs a condition", row.Native[0])
 	}
 	if row.Condition != "" && !segmentPattern.MatchString(row.Condition) {
 		return fmt.Errorf("invalid condition %q", row.Condition)
@@ -528,7 +650,7 @@ func parseCompatPermissions(r io.Reader, native []permissionEntry) (compatPermis
 		}
 	}
 	for _, resource := range catalog.Resources {
-		if resource.Pelican == "" && len(resource.Pterodactyl) == 0 || len(resource.Read) == 0 || len(resource.Write) == 0 {
+		if resource.Pelican == "" && len(resource.Pterodactyl) == 0 || len(resource.Read) == 0 && len(resource.Needs) == 0 || len(resource.Write) == 0 {
 			return catalog, fmt.Errorf("a resource needs a name and permissions")
 		}
 		names := []string{"resource of pelican " + resource.Pelican}
@@ -557,7 +679,18 @@ func parseCompatPermissions(r io.Reader, native []permissionEntry) (compatPermis
 			}
 		}
 	}
-	for _, role := range catalog.roles() {
+	for _, resource := range catalog.Resources {
+		given := slices.Concat(resource.Read, resource.Write)
+		implied := slices.DeleteFunc(compatExpand(given, native), func(key string) bool { return slices.Contains(given, key) })
+		if !slices.Equal(implied, resource.Needs) {
+			return catalog, fmt.Errorf("resource %s implies %q, but it needs %q", cmp.Or(resource.Pelican, strings.Join(resource.Pterodactyl, ", ")), implied, resource.Needs)
+		}
+	}
+	roles, err := catalog.roles(native)
+	if err != nil {
+		return catalog, err
+	}
+	for _, role := range roles {
 		if !compatRoleNamePattern.MatchString(role.name) {
 			return catalog, fmt.Errorf("invalid name %q in a role", role.name)
 		}

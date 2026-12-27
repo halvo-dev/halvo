@@ -72,9 +72,12 @@ type Field struct {
 	Kind     Kind
 	Dialects Dialect
 	// Required has the dialects in which the field must be present.
-	Required                       Dialect
-	Nullable                       bool
-	Secret                         bool
+	Required Dialect
+	Nullable bool
+	Secret   bool
+	// KeepMasked marks a value that the answer masks: a request that sends the
+	// masked one back changes nothing, and the mask is never stored.
+	KeepMasked                     bool
 	Min, Max                       *int64
 	MinLength, MaxLength, MinItems *int64
 	Enum                           []string
@@ -90,16 +93,24 @@ type Parameter struct {
 	Filter string
 }
 
-// Include is a relationship of a resource. Without Permission the answer is
-// the null_resource.
+// Include is a relationship of a resource. Without Permission, or unless
+// Condition holds, the answer is the null_resource.
 type Include struct {
 	Name       string
 	Dialects   Dialect
 	Permission permissions.Permission
+	Condition  string
 	// Default marks a relationship that is there without include.
 	Default bool
 	// Resource has the relationships of the next level.
 	Resource string
+}
+
+// Masked is a value of an answer of which a part is Hidden: always, or for a
+// caller without Permission.
+type Masked struct {
+	Resource, Name string
+	Permission     permissions.Permission
 }
 
 // Routes returns the inventory in its order.
@@ -109,7 +120,11 @@ func Routes() []Route {
 			ID: "C01", Dialects: Both, Method: "GET", Path: "/api/client", Mapping: MappedWithDifference,
 			Native:      []string{"listServers"},
 			Permissions: []permissions.Permission{permissions.ServerDetailsRead},
-			Status:      200,
+			Conditional: []ConditionalPermission{
+				{Permission: permissions.ServerStartupRead, When: "include=variables"},
+				{Permission: permissions.ServerSubusersRead, When: "include=subusers"},
+			},
+			Status: 200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "type", Kind: String, Dialects: Both, Enum: []string{"owner", "admin", "admin-all"}}},
 				{Field: Field{Name: "page", Kind: Integer, Dialects: Both, Min: new(int64(1)), Default: "1"}},
@@ -168,8 +183,8 @@ func Routes() []Route {
 			Native:      []string{"getServer"},
 			Permissions: []permissions.Permission{permissions.ServerDetailsRead},
 			Conditional: []ConditionalPermission{
-				{Permission: permissions.ServerSubusersRead, When: "include=subusers"},
 				{Permission: permissions.ServerStartupRead, When: "include=variables"},
+				{Permission: permissions.ServerSubusersRead, When: "include=subusers"},
 			},
 			Status: 200,
 			Parameters: []Parameter{
@@ -387,7 +402,7 @@ func Routes() []Route {
 		{
 			ID: "C34", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/files/compress", Mapping: Mapped,
 			Daemon:      []string{"createArchive"},
-			Permissions: []permissions.Permission{permissions.ServerFilesArchive},
+			Permissions: []permissions.Permission{permissions.ServerFilesArchive, permissions.ServerFilesReadContent},
 			Status:      200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: String, Dialects: Both, Required: Both}, InPath: true},
@@ -405,7 +420,7 @@ func Routes() []Route {
 		{
 			ID: "C35", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/files/decompress", Mapping: Mapped,
 			Daemon:      []string{"extractArchive"},
-			Permissions: []permissions.Permission{permissions.ServerFilesArchive},
+			Permissions: []permissions.Permission{permissions.ServerFilesArchive, permissions.ServerFilesCreate},
 			Status:      204,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: String, Dialects: Both, Required: Both}, InPath: true},
@@ -766,7 +781,10 @@ func Routes() []Route {
 			ID: "C61", Dialects: Both, Method: "POST", Path: "/api/client/servers/{server}/backups", Mapping: MappedWithDifference,
 			Native:      []string{"createBackup"},
 			Permissions: []permissions.Permission{permissions.ServerBackupsCreate},
-			Status:      200,
+			Conditional: []ConditionalPermission{
+				{Permission: permissions.ServerBackupsDelete, When: "is_locked is true"},
+			},
+			Status: 200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: String, Dialects: Both, Required: Both}, InPath: true},
 			},
@@ -1190,15 +1208,7 @@ func Routes() []Route {
 			},
 			Resource: "ApplicationNode",
 		},
-		{
-			ID: "A15", Dialects: Both, Method: "DELETE", Path: "/api/application/nodes/{node}", Mapping: MappedWithDifference,
-			Native:      []string{"deleteNode"},
-			Permissions: []permissions.Permission{permissions.AdminNodesManage},
-			Status:      204,
-			Parameters: []Parameter{
-				{Field: Field{Name: "node", Kind: Integer, Dialects: Both, Required: Both}, InPath: true},
-			},
-		},
+		{ID: "A15", Dialects: Both, Method: "DELETE", Path: "/api/application/nodes/{node}", Mapping: NotApplicable, Refusal: apierrors.ApiKeyNotAllowed},
 		{
 			ID: "A16", Dialects: Both, Method: "GET", Path: "/api/application/nodes/{node}/allocations", Mapping: Mapped,
 			Native:      []string{"listNodeAllocations"},
@@ -1383,6 +1393,7 @@ func Routes() []Route {
 			Permissions: []permissions.Permission{permissions.AdminServersResources},
 			Conditional: []ConditionalPermission{
 				{Permission: permissions.AdminServersAllocations, When: "allocation, add_allocations or remove_allocations is present"},
+				{Permission: permissions.AdminServersUnlimited, When: "limits.cpu, limits.disk, or the flat cpu or disk is 0"},
 			},
 			Status: 200,
 			Parameters: []Parameter{
@@ -1443,7 +1454,11 @@ func Routes() []Route {
 			ID: "A30", Dialects: Both, Method: "POST", Path: "/api/application/servers", Mapping: MappedWithDifference,
 			Native:      []string{"createServer"},
 			Permissions: []permissions.Permission{permissions.AdminServersCreate},
-			Status:      201,
+			Conditional: []ConditionalPermission{
+				{Permission: permissions.AdminServersStartup, When: "startup is present"},
+				{Permission: permissions.AdminServersUnlimited, When: "limits.cpu or limits.disk is 0"},
+			},
+			Status: 201,
 			Parameters: []Parameter{
 				{Field: Field{Name: "include", Kind: String, Dialects: Both}},
 			},
@@ -2086,7 +2101,7 @@ func Routes() []Route {
 		{ID: "A85", Dialects: Pelican, Method: "POST", Path: "/api/application/plugins/{plugin}/enable", Mapping: NotApplicable, Refusal: apierrors.NotImplemented},
 		{ID: "A86", Dialects: Pelican, Method: "POST", Path: "/api/application/plugins/{plugin}/disable", Mapping: NotApplicable, Refusal: apierrors.NotImplemented},
 		{
-			ID: "A87", Dialects: Pelican, Method: "GET", Path: "/api/application/webhooks", Mapping: Mapped,
+			ID: "A87", Dialects: Pelican, Method: "GET", Path: "/api/application/webhooks", Mapping: MappedWithDifference,
 			Native:      []string{"listAdminWebhooks"},
 			Permissions: []permissions.Permission{permissions.AdminWebhooksRead},
 			Status:      200,
@@ -2115,7 +2130,7 @@ func Routes() []Route {
 			Response: WebhookEventList{},
 		},
 		{
-			ID: "A90", Dialects: Pelican, Method: "GET", Path: "/api/application/webhooks/{webhook}", Mapping: Mapped,
+			ID: "A90", Dialects: Pelican, Method: "GET", Path: "/api/application/webhooks/{webhook}", Mapping: MappedWithDifference,
 			Native:      []string{"getAdminWebhook"},
 			Permissions: []permissions.Permission{permissions.AdminWebhooksRead},
 			Status:      200,
@@ -2134,7 +2149,7 @@ func Routes() []Route {
 			Fields: []Field{
 				{Name: "name", Kind: String, Dialects: Pelican, Required: Pelican, MaxLength: new(int64(191))},
 				{Name: "description", Kind: String, Dialects: Pelican, Nullable: true, MaxLength: new(int64(191))},
-				{Name: "endpoint", Kind: String, Dialects: Pelican, Required: Pelican, MaxLength: new(int64(191)), Format: "uri"},
+				{Name: "endpoint", Kind: String, Dialects: Pelican, Required: Pelican, Secret: true, MaxLength: new(int64(191)), Format: "uri"},
 				{Name: "type", Kind: String, Dialects: Pelican, Enum: []string{"regular", "discord"}},
 				{Name: "scope", Kind: String, Dialects: Pelican, Enum: []string{"global", "server"}},
 				{Name: "server_id", Kind: Integer, Dialects: Pelican, Nullable: true},
@@ -2142,10 +2157,11 @@ func Routes() []Route {
 				{Name: "events.*", Kind: String, Dialects: Pelican},
 				{Name: "payload", Kind: Map, Dialects: Pelican, Nullable: true},
 				{Name: "headers", Kind: Map, Dialects: Pelican, Nullable: true},
+				{Name: "headers.*", Kind: String, Dialects: Pelican, Secret: true, Pattern: "^[^\\r\\n]*$"},
 			},
 		},
 		{
-			ID: "A92", Dialects: Pelican, Method: "POST", Path: "/api/application/webhooks/{webhook}/test", Mapping: Mapped,
+			ID: "A92", Dialects: Pelican, Method: "POST", Path: "/api/application/webhooks/{webhook}/test", Mapping: MappedWithDifference,
 			Native:      []string{"testAdminWebhook"},
 			Permissions: []permissions.Permission{permissions.AdminWebhooksManage},
 			Status:      202,
@@ -2160,7 +2176,7 @@ func Routes() []Route {
 			},
 		},
 		{
-			ID: "A93", Dialects: Pelican, Method: "PATCH", Path: "/api/application/webhooks/{webhook}", Mapping: Mapped,
+			ID: "A93", Dialects: Pelican, Method: "PATCH", Path: "/api/application/webhooks/{webhook}", Mapping: MappedWithDifference,
 			Native:      []string{"updateAdminWebhook"},
 			Permissions: []permissions.Permission{permissions.AdminWebhooksManage},
 			Status:      200,
@@ -2172,14 +2188,15 @@ func Routes() []Route {
 			Fields: []Field{
 				{Name: "name", Kind: String, Dialects: Pelican, MaxLength: new(int64(191))},
 				{Name: "description", Kind: String, Dialects: Pelican, Nullable: true, MaxLength: new(int64(191))},
-				{Name: "endpoint", Kind: String, Dialects: Pelican, MaxLength: new(int64(191)), Format: "uri"},
+				{Name: "endpoint", Kind: String, Dialects: Pelican, Secret: true, KeepMasked: true, MaxLength: new(int64(191)), Format: "uri"},
 				{Name: "type", Kind: String, Dialects: Pelican, Enum: []string{"regular", "discord"}},
 				{Name: "scope", Kind: String, Dialects: Pelican, Enum: []string{"global", "server"}},
 				{Name: "server_id", Kind: Integer, Dialects: Pelican, Nullable: true},
 				{Name: "events", Kind: Array, Dialects: Pelican},
 				{Name: "events.*", Kind: String, Dialects: Pelican},
 				{Name: "payload", Kind: Map, Dialects: Pelican, Nullable: true},
-				{Name: "headers", Kind: Map, Dialects: Pelican, Nullable: true},
+				{Name: "headers", Kind: Map, Dialects: Pelican, Nullable: true, KeepMasked: true},
+				{Name: "headers.*", Kind: String, Dialects: Pelican, Secret: true, Pattern: "^[^\\r\\n]*$"},
 			},
 		},
 		{
@@ -2199,7 +2216,7 @@ func Includes(resource string) []Include {
 	switch resource {
 	case "ActivityLog":
 		return []Include{
-			{Name: "actor", Dialects: Both},
+			{Name: "actor", Dialects: Both, Condition: "the actor is the user of the key"},
 		}
 	case "ApplicationAllocation":
 		return []Include{
@@ -2213,7 +2230,7 @@ func Includes(resource string) []Include {
 		}
 	case "ApplicationDatabaseHost":
 		return []Include{
-			{Name: "databases", Dialects: Both, Permission: permissions.AdminServersRead, Resource: "ApplicationDatabase"},
+			{Name: "databases", Dialects: Both, Permission: permissions.AdminServersDatabases, Resource: "ApplicationDatabase"},
 			{Name: "nodes", Dialects: Pelican, Permission: permissions.AdminNodesRead, Resource: "ApplicationNode"},
 		}
 	case "ApplicationEgg":
@@ -2260,7 +2277,7 @@ func Includes(resource string) []Include {
 			{Name: "variables", Dialects: Both, Permission: permissions.AdminServersRead, Resource: "ApplicationServerVariable"},
 			{Name: "location", Dialects: Pterodactyl, Permission: permissions.AdminNodesRead, Resource: "ApplicationLocation"},
 			{Name: "node", Dialects: Both, Permission: permissions.AdminNodesRead, Resource: "ApplicationNode"},
-			{Name: "databases", Dialects: Both, Permission: permissions.AdminServersRead, Resource: "ApplicationDatabase"},
+			{Name: "databases", Dialects: Both, Permission: permissions.AdminServersDatabases, Resource: "ApplicationDatabase"},
 			{Name: "transfer", Dialects: Pterodactyl, Permission: permissions.AdminServersRead},
 		}
 	case "ApplicationServerVariable":
@@ -2294,4 +2311,14 @@ func Includes(resource string) []Include {
 		}
 	}
 	return nil
+}
+
+// MaskedFields returns the values that an answer does not show in full.
+func MaskedFields() []Masked {
+	return []Masked{
+		{Resource: "ApplicationWebhook", Name: "endpoint"},
+		{Resource: "ApplicationWebhook", Name: "headers"},
+		{Resource: "WebhookTestResult", Name: "endpoint"},
+		{Resource: "ClientServer", Name: "invocation", Permission: permissions.ServerStartupRead},
+	}
 }

@@ -9,9 +9,12 @@
 # x-halvo-upstream-only: a left-over field of the recorded panel; Halvo never sends it.
 # x-halvo-addition: Halvo sends it, the recorded panels do not.
 # x-halvo-permission: without it the relationship is a null_resource.
+# x-halvo-condition: unless it holds the relationship is a null_resource.
 # x-halvo-default-include: rendered without include.
 # x-halvo-time: atom is 2026-12-15T09:30:00+00:00, micro is 2026-12-15T09:30:00.000000Z.
 # x-halvo-secret: has its own Go type that never shows in logs (S-13).
+# x-halvo-masked: an answer hides a part of the value: always, or without the named permission.
+# x-halvo-keep-masked: a request with the masked value of the answer changes nothing.
 openapi: '3.1.0'
 info: {title: Halvo API compatible with Pterodactyl 1.15.3 and Pelican 1.0.0, version: '1.0.0'}
 paths:
@@ -1066,13 +1069,6 @@ paths:
           content:
             application/json: {schema: {$ref: '#/components/schemas/ApplicationNodeItem'}}
         default: {$ref: '#/components/responses/Error'}
-    delete:
-      operationId: applicationDeleteNode
-      summary: Delete a node
-      x-halvo-route: A15
-      parameters:
-        - {name: node, in: path, required: true, schema: {type: integer}}
-      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
   /api/application/nodes/{node}/allocations:
     get:
       operationId: applicationListAllocations
@@ -2119,9 +2115,9 @@ components:
       additionalProperties: false
       required: [databases, allocations, backups]
       properties:
-        databases: {type: [integer, 'null']}
+        databases: {type: integer}
         allocations: {type: [integer, 'null']}
-        backups: {type: [integer, 'null']}
+        backups: {type: integer}
     ApplicationUser:
       type: object
       additionalProperties: false
@@ -2277,7 +2273,7 @@ components:
           anyOf:
             - {$ref: '#/components/schemas/ApplicationIncludedDatabaseList'}
             - {$ref: '#/components/schemas/NullResource'}
-          x-halvo-permission: admin.servers.read
+          x-halvo-permission: admin.servers.databases
         transfer:
           anyOf: [{$ref: '#/components/schemas/ApplicationServerTransferItem'}, {$ref: '#/components/schemas/NullResource'}]
           x-halvo-dialects: [pterodactyl]
@@ -2384,7 +2380,7 @@ components:
           oneOf:
             - {type: string, x-halvo-dialects: [pterodactyl]}
             - {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
-        sort: {type: [integer, 'null'], x-halvo-dialects: [pelican]}
+        sort: {type: integer, x-halvo-dialects: [pelican]}
         created_at: {type: string, format: date-time, x-halvo-time: micro}
         updated_at: {type: string, format: date-time, x-halvo-time: micro}
     ApplicationEggVariableItem:
@@ -2429,10 +2425,10 @@ components:
           oneOf:
             - {type: string, x-halvo-dialects: [pterodactyl]}
             - {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
-        sort: {type: [integer, 'null'], x-halvo-dialects: [pelican]}
+        sort: {type: integer, x-halvo-dialects: [pelican]}
         created_at: {type: string, format: date-time, x-halvo-time: micro}
         updated_at: {type: string, format: date-time, x-halvo-time: micro}
-        server_value: {type: [string, 'null']}
+        server_value: {type: string}
         relationships: {$ref: '#/components/schemas/ApplicationServerVariableRelationships'}
     ApplicationServerVariableRelationships:
       type: object
@@ -2739,7 +2735,7 @@ components:
         name: {type: string}
         nest: {type: integer, x-halvo-dialects: [pterodactyl]}
         author: {type: string}
-        description: {type: [string, 'null']}
+        description: {type: string}
         icon: {type: [string, 'null'], x-halvo-dialects: [pelican]}
         features: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
         tags: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
@@ -2868,7 +2864,7 @@ components:
       properties:
         databases:
           anyOf: [{$ref: '#/components/schemas/ApplicationDatabaseList'}, {$ref: '#/components/schemas/NullResource'}]
-          x-halvo-permission: admin.servers.read
+          x-halvo-permission: admin.servers.databases
         nodes:
           anyOf: [{$ref: '#/components/schemas/ApplicationNodeList'}, {$ref: '#/components/schemas/NullResource'}]
           x-halvo-dialects: [pelican]
@@ -2902,7 +2898,7 @@ components:
         id: {type: integer}
         uuid: {type: string, format: uuid}
         name: {type: string}
-        description: {type: [string, 'null']}
+        description: {type: string}
         source: {type: string}
         target: {type: string}
         read_only: {type: boolean}
@@ -3010,7 +3006,10 @@ components:
         data: {type: array, items: {$ref: '#/components/schemas/ApplicationRolePermissionItem'}}
     ApplicationWebhook:
       type: object
-      description: The signing secret is never part of an answer.
+      description: >-
+        The signing secret is never part of an answer. The path and the query of an endpoint and the values of headers are
+        credentials of the receiver: endpoint is the native endpoint_display, "https://hooks.example.com/…" (only the
+        origin when there is neither path nor query), and headers has the names with [hidden] as every value.
       additionalProperties: false
       required:
         - id
@@ -3029,15 +3028,15 @@ components:
       properties:
         id: {type: integer}
         name: {type: string}
-        description: {type: [string, 'null']}
-        endpoint: {type: string}
+        description: {type: string}
+        endpoint: {type: string, x-halvo-masked: always}
         type: {type: string, enum: [regular, discord]}
         type_available: {type: boolean}
         scope: {type: string, enum: [global, server]}
         server_id: {type: [integer, 'null']}
         events: {type: array, items: {type: string}}
         payload: {type: [object, 'null'], additionalProperties: true}
-        headers: {type: [object, 'null'], additionalProperties: true}
+        headers: {type: [object, 'null'], additionalProperties: {type: string}, x-halvo-masked: always}
         created_at: {type: string, format: date-time, x-halvo-time: atom}
         updated_at: {type: string, format: date-time, x-halvo-time: atom}
     ApplicationWebhookItem:
@@ -3094,7 +3093,7 @@ components:
       type: object
       additionalProperties: false
       required: [dispatched, endpoint]
-      properties: {dispatched: {type: boolean}, endpoint: {type: string}}
+      properties: {dispatched: {type: boolean}, endpoint: {type: string, x-halvo-masked: always}}
     SftpDetails:
       type: object
       additionalProperties: false
@@ -3142,7 +3141,12 @@ components:
         sftp_details: {$ref: '#/components/schemas/SftpDetails'}
         description: {type: string}
         limits: {$ref: '#/components/schemas/ServerLimits'}
-        invocation: {type: string}
+        invocation:
+          type: string
+          x-halvo-masked: server.startup.read
+          description: >-
+            The start command with its values. Without server.startup.read every value of an egg variable is [hidden],
+            and a variable that the user may not see is [hidden] for everybody; built-in values such as the port stay.
         docker_image: {type: string}
         egg_features: {type: array, items: {type: string}}
         feature_limits: {$ref: '#/components/schemas/ServerFeatureLimits'}
@@ -3166,7 +3170,8 @@ components:
           x-halvo-default-include: true
           x-halvo-permission: server.startup.read
         egg:
-          anyOf: [{$ref: '#/components/schemas/ClientEggItem'}, {$ref: '#/components/schemas/NullResource'}]
+          allOf: [{$ref: '#/components/schemas/ClientEggItem'}]
+          description: Only the name and the UUID; every user of the server sees it.
         subusers:
           anyOf: [{$ref: '#/components/schemas/ClientSubuserList'}, {$ref: '#/components/schemas/NullResource'}]
           x-halvo-permission: server.subusers.read
@@ -3230,7 +3235,7 @@ components:
         description: {type: string}
         env_variable: {type: string}
         default_value: {type: string}
-        server_value: {type: [string, 'null']}
+        server_value: {type: string}
         is_editable: {type: boolean}
         rules: {type: string}
     ClientEggVariableItem:
@@ -3451,6 +3456,10 @@ components:
       properties:
         actor:
           anyOf: [{$ref: '#/components/schemas/ClientUserItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-condition: the actor is the user of the key
+          description: >-
+            The address, the picture and the language of another user are not for a subuser or an owner: for every other
+            actor, also a deleted one or the system, this is the null_resource. The upstream panels show every actor.
     ActivityLogItem:
       type: object
       additionalProperties: false
@@ -3676,10 +3685,10 @@ components:
         first_name: {type: string, x-halvo-dialects: [pterodactyl], x-halvo-required: [pterodactyl], minLength: 1, maxLength: 191}
         last_name: {type: string, x-halvo-dialects: [pterodactyl], x-halvo-required: [pterodactyl], minLength: 1, maxLength: 191}
         password: {type: [string, 'null'], x-halvo-secret: true}
-        language: {type: string}
-        root_admin: {type: boolean, x-halvo-dialects: [pterodactyl], description: a change is refused with 403 (SPEC-0016 D34)}
-        is_managed_externally: {type: boolean, x-halvo-dialects: [pelican]}
-        timezone: {type: string, x-halvo-dialects: [pelican]}
+        language: {type: string, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        root_admin: {type: boolean, x-halvo-dialects: [pterodactyl], description: 'a change is refused with 403 (SPEC-0016 D34); not recorded, a rule of Pterodactyl 1 (StoreUserRequest, MIT)'}
+        is_managed_externally: {type: boolean, x-halvo-dialects: [pelican], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        timezone: {type: string, x-halvo-dialects: [pelican], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     UserRolesRequest:
       type: object
       additionalProperties: false
@@ -3706,17 +3715,17 @@ components:
         cpu: {type: integer, x-halvo-dialects: [pelican], x-halvo-required: [pelican], minimum: 0}
         cpu_overallocate: {type: integer, x-halvo-dialects: [pelican], x-halvo-required: [pelican], minimum: -1}
         upload_size: {type: integer, minimum: 1}
-        daemon_base: {type: string}
+        daemon_base: {type: string, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         daemon_listen: {type: integer, minimum: 1, maximum: 65535}
         daemon_connect: {type: integer, x-halvo-dialects: [pelican], x-halvo-required: [pelican], minimum: 1, maximum: 65535}
         daemon_sftp: {type: integer, minimum: 1, maximum: 65535}
-        daemon_sftp_alias: {type: [string, 'null'], x-halvo-dialects: [pelican]}
+        daemon_sftp_alias: {type: [string, 'null'], x-halvo-dialects: [pelican], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         tags: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
         daemon_config:
           type: [object, 'null']
           additionalProperties: true
           x-halvo-dialects: [pelican]
-          description: accepted and ignored
+          description: 'accepted and ignored; not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'
     AllocationsRequest:
       type: object
       additionalProperties: false
@@ -3772,7 +3781,7 @@ components:
         backups: {type: [integer, 'null'], minimum: 0}
     ServerBuildRequest:
       type: object
-      description: The flat limits are the old form that Pterodactyl still accepts next to limits.
+      description: The flat limits are the old form that Pterodactyl still accepts next to limits; the rules for limits, also the permission for 0, are the same.
       additionalProperties: false
       required: [feature_limits]
       properties:
@@ -3780,12 +3789,12 @@ components:
         oom_disabled: {type: boolean, x-halvo-dialects: [pterodactyl]}
         oom_killer: {type: boolean, x-halvo-dialects: [pelican]}
         limits: {$ref: '#/components/schemas/ServerLimitsUpdate'}
-        memory: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0}
-        swap: {type: integer, x-halvo-dialects: [pterodactyl], minimum: -1}
-        disk: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0}
-        io: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0, maximum: 1000}
-        cpu: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0}
-        threads: {type: [string, 'null'], x-halvo-dialects: [pterodactyl], pattern: '^[0-9-,]+$'}
+        memory: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0, description: 'not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)'}
+        swap: {type: integer, x-halvo-dialects: [pterodactyl], minimum: -1, description: 'not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)'}
+        disk: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0, description: 'not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)'}
+        io: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0, maximum: 1000, description: 'not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)'}
+        cpu: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0, description: 'not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)'}
+        threads: {type: [string, 'null'], x-halvo-dialects: [pterodactyl], pattern: '^[0-9-,]+$', description: 'not recorded, the old form in the rules of Pterodactyl 1 (UpdateServerBuildConfigurationRequest, MIT)'}
         add_allocations: {type: array, items: {type: integer}}
         remove_allocations: {type: array, items: {type: integer}}
         feature_limits: {$ref: '#/components/schemas/ServerFeatureLimitsRequest'}
@@ -3822,19 +3831,19 @@ components:
         name: {type: string, minLength: 1, maxLength: 191}
         description: {type: [string, 'null']}
         user: {type: integer}
-        nest: {type: integer, x-halvo-dialects: [pterodactyl], description: accepted and ignored}
+        nest: {type: integer, x-halvo-dialects: [pterodactyl], description: 'accepted and ignored; not recorded, the published WHMCS module for Pterodactyl sends it'}
         egg: {type: integer}
         docker_image: {type: string, x-halvo-required: [pterodactyl], maxLength: 191}
         startup: {type: string, x-halvo-required: [pterodactyl]}
         environment: {type: object, additionalProperties: true}
-        skip_scripts: {type: boolean}
+        skip_scripts: {type: boolean, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         oom_disabled: {type: boolean, x-halvo-dialects: [pterodactyl]}
         oom_killer: {type: boolean, x-halvo-dialects: [pelican]}
         limits: {$ref: '#/components/schemas/ServerLimitsRequest'}
         feature_limits: {$ref: '#/components/schemas/ServerFeatureLimitsRequest'}
         allocation: {$ref: '#/components/schemas/ServerAllocationRequest'}
         deploy: {$ref: '#/components/schemas/ServerDeployRequest'}
-        start_on_completion: {type: boolean}
+        start_on_completion: {type: boolean, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     ServerTransferRequest:
       type: object
       additionalProperties: false
@@ -3860,7 +3869,7 @@ components:
         port: {type: integer, minimum: 1, maximum: 65535}
         username: {type: string, maxLength: 32}
         password: {type: [string, 'null'], x-halvo-secret: true}
-        node_ids: {type: [array, 'null'], items: {type: integer}}
+        node_ids: {type: [array, 'null'], items: {type: integer}, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     MountRequest:
       type: object
       additionalProperties: false
@@ -3896,38 +3905,57 @@ components:
       required: [name]
       properties:
         name: {type: string}
-        permissions: {type: array, items: {type: string}, description: names in a role as in permissions.yaml; the recorded panel ignores the field}
+        permissions:
+          type: array
+          items: {type: string}
+          description: >-
+            Names in a role as in permissions.yaml; the recorded panel ignores the field. In an update (A75) the list
+            replaces the names that an answer lists for the role; what the role has besides, also a native permission
+            without a Pelican name, stays.
     WebhookRequest:
       type: object
+      description: >-
+        endpoint and the values of headers are only written. A value that is the masked one of an answer, an endpoint that
+        ends with /… (or /%E2%80%A6) or a header value [hidden], is 422 at its field: a new webhook has nothing it could stand for.
+        test/compat/vectors/webhook-masked.json has the cases.
       additionalProperties: false
       required: [name, endpoint, events]
       properties:
         name: {type: string, maxLength: 191}
         description: {type: [string, 'null'], maxLength: 191}
-        endpoint: {type: string, maxLength: 191, format: uri}
-        type: {type: string, enum: [regular, discord]}
-        scope: {type: string, enum: [global, server]}
-        server_id: {type: [integer, 'null']}
+        endpoint: {type: string, maxLength: 191, format: uri, x-halvo-secret: true}
+        type: {type: string, enum: [regular, discord], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0); discord is a type of Halvo'}
+        scope: {type: string, enum: [global, server], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        server_id: {type: [integer, 'null'], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         events: {type: array, items: {type: string}}
-        payload: {type: [object, 'null'], additionalProperties: true}
-        headers: {type: [object, 'null'], additionalProperties: true}
+        payload: {type: [object, 'null'], additionalProperties: true, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        headers: {type: [object, 'null'], additionalProperties: {type: string, pattern: '^[^\r\n]*$', x-halvo-secret: true}, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     WebhookUpdateRequest:
       type: object
+      description: >-
+        Clients read a webhook, change one field and send everything back. An endpoint that is equal to the masked one of
+        this webhook means unchanged. headers is the whole set, null is the empty one: a header with the value [hidden]
+        keeps its value, a header that is missing is removed, every other value replaces the old one. [hidden] for a
+        header that the webhook does not have is 422 at the field, and so is another endpoint that ends with /… or with
+        /%E2%80%A6, which is the same text; a masked value is never stored. Header names are compared without case. A field that
+        is absent changes nothing. test/compat/vectors/webhook-masked.json has the cases.
       additionalProperties: false
       properties:
         name: {type: string, maxLength: 191}
         description: {type: [string, 'null'], maxLength: 191}
-        endpoint: {type: string, maxLength: 191, format: uri}
-        type: {type: string, enum: [regular, discord]}
-        scope: {type: string, enum: [global, server]}
-        server_id: {type: [integer, 'null']}
+        endpoint: {type: string, maxLength: 191, format: uri, x-halvo-secret: true, x-halvo-keep-masked: true}
+        type: {type: string, enum: [regular, discord], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0); discord is a type of Halvo'}
+        scope: {type: string, enum: [global, server], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        server_id: {type: [integer, 'null'], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         events: {type: array, items: {type: string}}
-        payload: {type: [object, 'null'], additionalProperties: true}
-        headers: {type: [object, 'null'], additionalProperties: true}
+        payload: {type: [object, 'null'], additionalProperties: true, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        headers: {type: [object, 'null'], additionalProperties: {type: string, pattern: '^[^\r\n]*$', x-halvo-secret: true}, x-halvo-keep-masked: true, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     WebhookTestRequest:
       type: object
       additionalProperties: false
-      properties: {event: {type: string}, data: {type: object, additionalProperties: true}}
+      properties:
+        event: {type: string, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        data: {type: object, additionalProperties: true, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     CommandRequest:
       type: object
       additionalProperties: false
@@ -3968,8 +3996,12 @@ components:
       properties:
         root: {type: [string, 'null']}
         files: {type: array, items: {type: string}}
-        name: {type: [string, 'null'], x-halvo-dialects: [pelican]}
-        extension: {type: string, enum: [zip, tgz, tar.gz, txz, tar.xz, tbz2, tar.bz2], x-halvo-dialects: [pelican]}
+        name: {type: [string, 'null'], x-halvo-dialects: [pelican], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
+        extension:
+          type: string
+          enum: [zip, tgz, tar.gz, txz, tar.xz, tbz2, tar.bz2]
+          x-halvo-dialects: [pelican]
+          description: not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)
     FileDecompressRequest:
       type: object
       additionalProperties: false
@@ -4013,7 +4045,7 @@ components:
         url: {type: string, format: uri}
         directory: {type: [string, 'null']}
         filename: {type: [string, 'null']}
-        use_header: {type: boolean}
+        use_header: {type: boolean, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         foreground: {type: boolean}
     ScheduleRequest:
       type: object
@@ -4036,7 +4068,7 @@ components:
         action: {type: string, enum: [command, power, backup, delete_files], description: delete_files only for Pelican}
         payload: {type: [string, 'null']}
         time_offset: {type: integer, minimum: 0, maximum: 900}
-        sequence_id: {type: integer, minimum: 1}
+        sequence_id: {type: integer, minimum: 1, description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
         continue_on_failure: {type: boolean}
     AllocationNotesRequest:
       type: object
@@ -4064,7 +4096,7 @@ components:
         name: {type: [string, 'null'], maxLength: 191}
         is_locked: {type: [boolean, 'null']}
         ignored: {type: [string, 'null']}
-        include_config: {type: [boolean, 'null'], x-halvo-dialects: [pelican]}
+        include_config: {type: [boolean, 'null'], x-halvo-dialects: [pelican], description: 'not recorded, from the API documentation of the panel (/docs/api, Pelican 1.0.0)'}
     BackupRenameRequest:
       type: object
       additionalProperties: false

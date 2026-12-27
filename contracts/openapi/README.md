@@ -55,4 +55,6 @@ The API for clients of Pterodactyl 1.15.3 and Pelican 1.0.0. The shapes are thos
 | `permissions.yaml` | upstream names of subuser permissions, the resource matrix of application keys, the names in Pelican roles |
 | `activity.yaml` | events with another name upstream |
 
-`tools/gen` (`compat*.go`) writes `gen/compat`: the inventory (`Routes`, `Includes`), the request and answer types, `Encode` for one dialect, `AnswerTo` for errors, and the name tables.
+`tools/gen` (`compat*.go`) writes `gen/compat`: the inventory (`Routes`, `Includes`, `MaskedFields`), the request and answer types, `Encode` for one dialect, `AnswerTo` for errors, and the name tables.
+
+The generator refuses a route whose native operation is closed to the kind of key it takes, and one that does not name a permission of its native or daemon operation. Every permission, relationship, masked value and secret field is also in `tools/gen/testdata/compat-permissions.txt`; change that file by hand together with the contract, nothing writes it. A request field that no recording has names its source in its description. `test/compat/vectors` has the cases for values that an answer masks.
