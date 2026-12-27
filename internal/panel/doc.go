@@ -369,3 +369,4 @@
 package panel
 
 //go:generate go tool -modfile=../../tools/gen/toolchain.mod sqlc generate -f sqlc.yaml
+//go:generate go run ./webui/apidocs/gen ../..
