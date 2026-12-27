@@ -291,7 +291,7 @@ func (q *Queries) GetHead(ctx context.Context) (int64, error) {
 }
 
 const getRevocationCommand = `-- name: GetRevocationCommand :one
-SELECT c.id, c.node_id, c.seq, c.status, c.expires_at, c.created_at,
+SELECT c.id, c.node_id, c.seq, c.status, c.sent_at, c.expires_at, c.created_at,
        l.kind, l.user_id, l.auth_version, l.server_id, l.grant_generation
 FROM authz.revocation_commands c JOIN authz.revocation_log l ON l.seq = c.seq
 WHERE c.id = $1
@@ -302,6 +302,7 @@ type GetRevocationCommandRow struct {
 	NodeID          string
 	Seq             int64
 	Status          string
+	SentAt          *time.Time
 	ExpiresAt       time.Time
 	CreatedAt       time.Time
 	Kind            string
@@ -319,6 +320,7 @@ func (q *Queries) GetRevocationCommand(ctx context.Context, id string) (GetRevoc
 		&i.NodeID,
 		&i.Seq,
 		&i.Status,
+		&i.SentAt,
 		&i.ExpiresAt,
 		&i.CreatedAt,
 		&i.Kind,

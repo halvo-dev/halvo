@@ -50,7 +50,7 @@ INSERT INTO authz.revocation_commands (id, node_id, seq, status, expires_at, cre
 VALUES ($1, $2, $3, 'pending', $4, $5);
 
 -- name: GetRevocationCommand :one
-SELECT c.id, c.node_id, c.seq, c.status, c.expires_at, c.created_at,
+SELECT c.id, c.node_id, c.seq, c.status, c.sent_at, c.expires_at, c.created_at,
        l.kind, l.user_id, l.auth_version, l.server_id, l.grant_generation
 FROM authz.revocation_commands c JOIN authz.revocation_log l ON l.seq = c.seq
 WHERE c.id = $1;
