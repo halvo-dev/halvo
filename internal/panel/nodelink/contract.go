@@ -120,7 +120,9 @@ var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 // v113Values are the enum values TASK-0510 and TASK-0513 add to existing
 // enums. A message with one of them is refused as a whole: a server in host or
 // custom network mode is never sent to a node that would not isolate it
-// (S-15), and an older daemon never reports a port conflict.
+// (S-15). Never list a value here that a sequenced event can carry
+// (ServerStateChanged, OperationEvent, ActivityBatch): the daemon repeats such
+// an event until it is acknowledged, so refusing one blocks the link for good.
 var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 	"halvo.daemon.v1.StopSignal": {3, 4},
 	"halvo.daemon.v1.EggFeature": {6},
@@ -128,7 +130,26 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_HOST),
 		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_CUSTOM),
 	},
+}
+
+// v113ClearedValues are the v1.13 enum values whose field ForContract clears,
+// keeping the rest of the message. TASK-0513: a daemon rolled back from v1.13
+// may still have to deliver a port conflict; the server is offline either way,
+// and the panel records no exit reason that the contract does not have.
+var v113ClearedValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 	"halvo.daemon.v1.ExitReason": {protoreflect.EnumNumber(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT)},
+}
+
+// v113BuiltValues are the v113Values and v113ClearedValues whose feature
+// exists, as v113Built is for fields: a v1.13 node sends and receives them, no
+// other node does. The task that builds one adds it here.
+var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{}
+
+// gatedValue reports whether the values in gate hold n of enum for a node on
+// contract.
+func gatedValue(gate map[protoreflect.FullName][]protoreflect.EnumNumber, enum protoreflect.EnumDescriptor, n protoreflect.EnumNumber, contract string) bool {
+	built := contract == infra.DeleteFilesContractVersion && slices.Contains(v113BuiltValues[enum.FullName()], n)
+	return !built && slices.Contains(gate[enum.FullName()], n)
 }
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
@@ -137,8 +158,9 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
 // fields (TASK-0510 to TASK-0513) are stripped where they keep the legacy
-// meaning or are in v113Dropped, and refuse the message otherwise. Only a
-// v1.13 node, once that version is negotiated, gets those of v113Built.
+// meaning or are in v113Dropped, and refuse the message otherwise; an enum
+// value of v113ClearedValues clears its field. Only a v1.13 node, once that
+// version is negotiated, gets those of v113Built and v113BuiltValues.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
 	if found, _ := withoutV113(msg.ProtoReflect(), contract, false); found {
@@ -185,9 +207,9 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 
 // withoutV113 reports whether m carries a v1.13 field or enum value. A dry
 // run (apply false) never changes m and stops at the first find; with apply
-// it clears the v1.13 fields set to their legacy value and those of
-// v113Dropped, and ok is false when
-// one carries a meaning a node on contract does not know.
+// it clears the v1.13 fields set to their legacy value, those of v113Dropped
+// and those with a value of v113ClearedValues, and ok is false when one
+// carries a meaning a node on contract does not know.
 func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok bool) {
 	if !m.IsValid() {
 		return false, true
@@ -198,7 +220,8 @@ func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok
 		var f, k bool
 		if contract == infra.DeleteFilesContractVersion && slices.Contains(v113Built[fd.ContainingMessage().FullName()], fd.Number()) {
 			f, k = v113Within(fd, v, contract, apply)
-		} else if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) {
+		} else if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) ||
+			fd.Kind() == protoreflect.EnumKind && !fd.IsList() && gatedValue(v113ClearedValues, fd.Enum(), v.Enum(), contract) {
 			f, k = true, true
 			clear = append(clear, fd)
 		} else if legacy, reserved := v113Fields[fd.ContainingMessage().FullName()][fd.Number()]; reserved {
@@ -227,12 +250,12 @@ func v113Within(fd protoreflect.FieldDescriptor, v protoreflect.Value, contract 
 	switch {
 	case fd.Kind() == protoreflect.EnumKind && fd.IsList():
 		for i := 0; i < v.List().Len(); i++ {
-			if slices.Contains(v113Values[fd.Enum().FullName()], v.List().Get(i).Enum()) {
+			if gatedValue(v113Values, fd.Enum(), v.List().Get(i).Enum(), contract) {
 				return true, false
 			}
 		}
 	case fd.Kind() == protoreflect.EnumKind:
-		if slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+		if gatedValue(v113Values, fd.Enum(), v.Enum(), contract) {
 			return true, false
 		}
 	case fd.IsList() && fd.Message() != nil:

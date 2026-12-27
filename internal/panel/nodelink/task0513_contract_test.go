@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/infra"
 )
 
 // task0513Versions are the negotiated versions and v1.13, whose nodes do not
@@ -81,30 +83,106 @@ func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 
 // What an older daemon must not be believed: that it allows host networking, a
 // custom network or data mount targets, or that a port conflict stopped a
-// server.
+// server. The state change itself still counts: the reason is cleared.
 //
 // Task: TASK-0513 AC-01 AC-03
 func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	report := func(r *daemonv1.NodeRuntimeReport) *daemonv1.ConnectRequest {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: r}}
 	}
-	exit := func(reason daemonv1.ExitReason) *daemonv1.ConnectRequest {
+	exit := func(reason *daemonv1.ExitReason) *daemonv1.ConnectRequest {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_StateChanged{StateChanged: &daemonv1.ServerStateChanged{
-			Seq: 1, Epoch: 1, ServerId: "srv_x", State: daemonv1.ServerState_SERVER_STATE_OFFLINE, ExitReason: reason.Enum()}}}
+			Seq: 1, Epoch: 1, ServerId: "srv_x", State: daemonv1.ServerState_SERVER_STATE_OFFLINE, ExitCode: proto.Int32(1), ExitReason: reason}}}
 	}
 	sent := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true, HostNetworkAllowed: true, DataMountTargetsAllowed: true,
 		CustomNetworks: []*daemonv1.CustomNetwork{{Name: "games", Driver: daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_BRIDGE}}})
 	want := report(&daemonv1.NodeRuntimeReport{IoWeightSupported: true})
-	guard := exit(daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED)
+	conflict := exit(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum())
+	guard := exit(daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED.Enum())
 	for _, version := range task0513Versions(t) {
 		if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {
 			t.Errorf("runtime report of a %s node = %v, %v; want %v", version, got, ok, want)
 		}
-		if got, ok := ForContract(exit(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT), version); ok {
-			t.Errorf("a port conflict of a %s node was processed: %v", version, got)
+		if got, ok := ForContract(conflict, version); !ok || !proto.Equal(got, exit(nil)) {
+			t.Errorf("a port conflict of a %s node = %v, %v; want the state change without the reason", version, got, ok)
 		}
 		if got, ok := ForContract(guard, version); !ok || !proto.Equal(got, guard) {
 			t.Errorf("a guard failure of a %s node = %v, %v; want it unchanged", version, got, ok)
+		}
+	}
+	if conflict.GetStateChanged().GetExitReason() != daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT {
+		t.Error("ForContract changed its input")
+	}
+}
+
+// The daemon repeats a sequenced event until the panel acknowledges it, so an
+// event that ForContract refuses blocks every later one for good. Exhaustive:
+// whatever new shape such an event carries, it passes without the shape.
+//
+// Task: TASK-0513 AC-03
+func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
+	versions, shapes, probes := task0513Versions(t), v113Shapes(), map[string]int{}
+	state, operation, activity := &daemonv1.ServerStateChanged{}, &daemonv1.OperationEvent{}, &daemonv1.ActivityBatch{}
+	for _, c := range []struct {
+		root proto.Message
+		msg  *daemonv1.ConnectRequest
+	}{
+		{state, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_StateChanged{StateChanged: state}}},
+		{operation, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_OperationEvent{OperationEvent: operation}}},
+		{activity, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ActivityBatch{ActivityBatch: activity}}},
+	} {
+		eachNewShape(c.root, shapes, func(path string) {
+			probes[path]++
+			for _, version := range versions {
+				if got, ok := ForContract(c.msg, version); !ok || newShape(got.ProtoReflect(), shapes) != "" {
+					t.Errorf("%s of a %s node = %v, %v; want the event without it", path, version, got, ok)
+				}
+			}
+		})
+	}
+	for _, path := range []string{"ServerStateChanged.exit_reason", "OperationEvent.export_progress", "OperationEvent.export_ready"} {
+		if probes[path] == 0 {
+			t.Errorf("%s was not checked", path)
+		}
+	}
+}
+
+// A task that builds a v1.13 enum value opens it in v113BuiltValues, as it
+// opens a field in v113Built: a v1.13 node then gets and sends it, no other.
+//
+// Task: TASK-0513 AC-03
+func TestTASK0513EnumValuesOpenOnlyForV113(t *testing.T) {
+	versions := task0513Versions(t)
+	if len(v113BuiltValues) != 0 {
+		t.Fatalf("v113BuiltValues = %v, but no such feature is built", v113BuiltValues)
+	}
+	before := v113BuiltValues
+	t.Cleanup(func() { v113BuiltValues = before })
+	conflict := &daemonv1.ServerStateChanged{Seq: 1, ExitReason: daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum()}
+	for name, c := range map[string]struct {
+		enum  protoreflect.FullName
+		value protoreflect.EnumNumber
+		msg   proto.Message
+		older proto.Message // nil: refused
+	}{
+		"host":        {"halvo.daemon.v1.NetworkMode", 3, &daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_HOST}, nil},
+		"feature":     {"halvo.daemon.v1.EggFeature", 6, &daemonv1.ServerSpec{Limits: &daemonv1.ServerLimits{Pids: 512}, Features: []daemonv1.EggFeature{1, 6}}, nil},
+		"exit reason": {"halvo.daemon.v1.ExitReason", 8, conflict, &daemonv1.ServerStateChanged{Seq: 1}},
+	} {
+		for _, open := range []bool{false, true} {
+			v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{"halvo.daemon.v1.StopSignal": {3}}
+			if open {
+				v113BuiltValues[c.enum] = []protoreflect.EnumNumber{c.value}
+			}
+			for _, version := range versions {
+				want := c.older
+				if open && version == infra.DeleteFilesContractVersion {
+					want = c.msg
+				}
+				if got, ok := ForContract(c.msg, version); ok != (want != nil) || ok && !proto.Equal(got, want) {
+					t.Errorf("%s, open %v: %s = %v, %v; want %v", name, open, version, got, ok, want)
+				}
+			}
 		}
 	}
 }

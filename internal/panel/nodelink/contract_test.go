@@ -659,13 +659,18 @@ func TestTASK0511GateIsComplete(t *testing.T) {
 	}
 }
 
+// v113NewValues are the values v1.13 adds to enum, refused or cleared.
+func v113NewValues(enum protoreflect.EnumDescriptor) []protoreflect.EnumNumber {
+	return append(slices.Clone(v113Values[enum.FullName()]), v113ClearedValues[enum.FullName()]...)
+}
+
 // newShape returns the first v1.13 field or enum value in m, or "".
 func newShape(m protoreflect.Message, shapes map[protoreflect.FullName]bool) string {
 	found := ""
 	check := func(fd protoreflect.FieldDescriptor, v protoreflect.Value) {
 		if fd.Message() != nil {
 			found = newShape(v.Message(), shapes)
-		} else if fd.Enum() != nil && slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+		} else if fd.Enum() != nil && slices.Contains(v113NewValues(fd.Enum()), v.Enum()) {
 			found = fmt.Sprintf("%s = %d", fd.FullName(), v.Enum())
 		}
 	}
@@ -712,7 +717,7 @@ func eachNewShape(root proto.Message, shapes map[protoreflect.FullName]bool, pro
 					hit(p)
 				}
 			case fd.Enum() != nil:
-				for _, n := range v113Values[fd.Enum().FullName()] {
+				for _, n := range v113NewValues(fd.Enum()) {
 					if fd.IsList() {
 						l := m.Mutable(fd).List()
 						l.Append(protoreflect.ValueOfEnum(1))

@@ -113,7 +113,8 @@ func TestTASK0513NodeLinkRules(t *testing.T) {
 		"(such a daemon locks after 60 s and keeps no crash excerpt), ServerSpec.timezone (it uses the node's zone) and ServerSpec.autostart (it applies the crash policy after a reboot);",
 		"A ServerNetwork with HOST, CUSTOM or a network_name is refused as a whole and never stripped:",
 		"so host networking, custom networks and data mount targets count as not allowed there,",
-		"drops a message with EXIT_REASON_PORT_CONFLICT, which such a daemon never sends.",
+		"clears EXIT_REASON_PORT_CONFLICT and applies the rest of the state change:",
+		"OperationEvent 5–6 is acknowledged without any effect,",
 		// S-12: the startup line and the time zone.
 		"never runs a shell on the host: the rendered line is one environment value of the Docker create request (S-12).",
 		"never builds a path from it (S-12). An unknown name fails the start with daemon_timezone_unknown.",

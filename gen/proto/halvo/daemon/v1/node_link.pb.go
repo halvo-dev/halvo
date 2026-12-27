@@ -3911,8 +3911,10 @@ func (x *ServerObservation) GetState() ServerState {
 // network_name is refused as a whole and never stripped: without it the
 // server would start on another network than the admin chose. From such a
 // node the panel strips NodeRuntimeReport 14–16, so host networking, custom
-// networks and data mount targets count as not allowed there, and drops a
-// message with EXIT_REASON_PORT_CONFLICT, which such a daemon never sends.
+// networks and data mount targets count as not allowed there, and clears
+// EXIT_REASON_PORT_CONFLICT and applies the rest of the state change: only a
+// daemon rolled back from v1.13 still has one in its journal, and it repeats a
+// sequenced event until the panel acknowledges it.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
