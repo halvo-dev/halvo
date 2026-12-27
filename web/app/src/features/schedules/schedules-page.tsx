@@ -1,7 +1,7 @@
 // `/servers/$serverId/schedules` (SPEC-0007 AC-15, P-UI-08): the schedules of
 // a server with cron, zone, next and last run, tasks, the paused-by-authority
 // state with its reason (D9), run now (D7, D60), pause and resume, delete and
-// the run history (D13, last 50). Actions follow the caller's
+// the run history (D13, last 50), export and import as a file. Actions follow the caller's
 // effective_permissions plus the action permission of every task (D60, D63);
 // the panel decides every request (S-01).
 
@@ -10,6 +10,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDownIcon,
   CircleAlertIcon,
+  FileOutputIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
@@ -39,7 +40,10 @@ import {
 } from "@/components/ui/table";
 import { toneToBadge } from "@/features/resources/resource-ui";
 import { ScheduleDialog } from "@/features/schedules/schedule-dialog";
+import { exportFileName } from "@/features/schedules/schedule-import";
+import { ScheduleImportSheet } from "@/features/schedules/schedule-import-sheet";
 import {
+  deletedPathsOf,
   formatInZone,
   isRunActive,
   runHistoryInterval,
@@ -51,6 +55,7 @@ import {
   tasksWithoutPermission,
 } from "@/features/schedules/schedule-model";
 import {
+  DeletedPaths,
   RunStatePill,
   ScheduleBadges,
   ScheduleStateLabel,
@@ -68,6 +73,7 @@ import {
   useRowRemovalFocus,
 } from "@/lib/action-focus";
 import { ApiError, api, problemCodeFromType, type Server, unwrap } from "@/lib/api";
+import { saveTextFile } from "@/lib/download";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -160,22 +166,33 @@ function ServerSchedules({ server }: { server: Server }) {
         about={
           <Trans>
             A schedule runs its tasks at the times of its cron expression: console commands, power
-            actions and backups.
+            actions, backups and deleting files.
           </Trans>
         }
         action={
           canCreate && (
             <>
-              <span ref={createRef} className="contents">
-                <ScheduleDialog
+              <span className="flex flex-wrap gap-2 sm:justify-end">
+                <ScheduleImportSheet
                   server={server}
                   disabled={full}
                   describedBy={full ? fullId : undefined}
-                  onSaved={async (saved) => {
-                    setStatus(t`The schedule “${saved.name}” was created.`);
+                  onImported={async (saved) => {
+                    setStatus(t`The schedule “${saved.name}” was imported.`);
                     await refresh();
                   }}
                 />
+                <span ref={createRef} className="contents">
+                  <ScheduleDialog
+                    server={server}
+                    disabled={full}
+                    describedBy={full ? fullId : undefined}
+                    onSaved={async (saved) => {
+                      setStatus(t`The schedule “${saved.name}” was created.`);
+                      await refresh();
+                    }}
+                  />
+                </span>
               </span>
               {full && (
                 <p id={fullId} className="text-sm text-muted-foreground">
@@ -387,6 +404,22 @@ function ScheduleRow({
     }
   }
 
+  async function exportFile() {
+    setError(undefined);
+    try {
+      const document = await unwrap(
+        api.GET("/api/client/servers/{server_id}/schedules/{schedule_id}/export", {
+          params: { path: { server_id: server.id, schedule_id: schedule.id } },
+        }),
+      );
+      const text = `${JSON.stringify(document, null, 2)}\n`;
+      saveTextFile(exportFileName(name), text, "application/json");
+      onStatus(t`“${name}” was exported.`);
+    } catch (failure) {
+      setError(failureText(i18n, failure, t`The schedule could not be exported. Try again.`));
+    }
+  }
+
   const runText = pending === "run" ? t`Starting…` : running ? t`Running…` : t`Run now`;
   return (
     <>
@@ -504,38 +537,40 @@ function ScheduleRow({
                 {t`Details`}
               </span>
             </button>
-            {(canUpdate || canDelete) && (
-              <span className="contents" {...removal.control(schedule.id)}>
-                <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
-                  {canUpdate && (
-                    <DropdownMenuItem
-                      disabled={blocked || pending === "toggle"}
-                      onClick={() => void toggle()}
-                    >
-                      {schedule.active ? (
-                        <PauseIcon aria-hidden="true" />
-                      ) : (
-                        <PlayIcon aria-hidden="true" />
-                      )}
-                      {schedule.active ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
-                    </DropdownMenuItem>
-                  )}
-                  {canUpdate && (
-                    <DropdownMenuItem onClick={() => setDialog("edit")}>
-                      <PencilIcon aria-hidden="true" />
-                      <Trans>Edit</Trans>
-                    </DropdownMenuItem>
-                  )}
-                  {canUpdate && canDelete && <DropdownMenuSeparator />}
-                  {canDelete && (
-                    <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                      <Trash2Icon aria-hidden="true" />
-                      <Trans>Delete</Trans>
-                    </DropdownMenuItem>
-                  )}
-                </RowMenu>
-              </span>
-            )}
+            <span className="contents" {...removal.control(schedule.id)}>
+              <RowMenu label={t`More actions for ${name}`} triggerRef={menuRef}>
+                {canUpdate && (
+                  <DropdownMenuItem
+                    disabled={blocked || pending === "toggle"}
+                    onClick={() => void toggle()}
+                  >
+                    {schedule.active ? (
+                      <PauseIcon aria-hidden="true" />
+                    ) : (
+                      <PlayIcon aria-hidden="true" />
+                    )}
+                    {schedule.active ? <Trans>Pause</Trans> : <Trans>Resume</Trans>}
+                  </DropdownMenuItem>
+                )}
+                {canUpdate && (
+                  <DropdownMenuItem onClick={() => setDialog("edit")}>
+                    <PencilIcon aria-hidden="true" />
+                    <Trans>Edit</Trans>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => void exportFile()}>
+                  <FileOutputIcon aria-hidden="true" />
+                  <Trans>Export</Trans>
+                </DropdownMenuItem>
+                {canDelete && <DropdownMenuSeparator />}
+                {canDelete && (
+                  <DropdownMenuItem variant="destructive" onClick={() => setDialog("delete")}>
+                    <Trash2Icon aria-hidden="true" />
+                    <Trans>Delete</Trans>
+                  </DropdownMenuItem>
+                )}
+              </RowMenu>
+            </span>
           </span>
           {canUpdate && (
             <ScheduleDialog
@@ -760,6 +795,7 @@ function RunItem({ run, schedule }: { run: ScheduleRun; schedule: Schedule }) {
               const code =
                 step.error_type !== null ? problemCodeFromType(step.error_type) : undefined;
               const number = step.sequence;
+              const paths = deletedPathsOf(schedule, run, step.sequence);
               return (
                 <li
                   key={step.sequence}
@@ -777,6 +813,7 @@ function RunItem({ run, schedule }: { run: ScheduleRun; schedule: Schedule }) {
                       {problemMessage(i18n, code)}
                     </span>
                   )}
+                  {paths !== undefined && <DeletedPaths paths={paths} step={step} />}
                 </li>
               );
             })}

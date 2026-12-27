@@ -2,19 +2,23 @@
 // actions, run and step states, the schedule badges and a task summary. Names
 // and commands are always rendered as text (T-B07).
 import { useLingui } from "@lingui/react/macro";
+import { Fragment } from "react";
 import { Badge } from "@/components/ui/badge";
+import { visibleName } from "@/features/files/paths";
 import { Pill, type Tone, toneToBadge } from "@/features/resources/resource-ui";
-import type {
-  PowerAction,
-  Schedule,
-  ScheduleRunState,
-  ScheduleRunStep,
-  ScheduleTask,
-  TaskAction,
+import {
+  type DeletePathOutcome,
+  deletePathOutcome,
+  type PowerAction,
+  type Schedule,
+  type ScheduleRunState,
+  type ScheduleRunStep,
+  type ScheduleTask,
+  type TaskAction,
 } from "@/features/schedules/schedule-model";
 
 export function useTaskLabels() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   return {
     action: (action: TaskAction): string => {
       switch (action) {
@@ -25,7 +29,7 @@ export function useTaskLabels() {
         case "backup":
           return t`Backup`;
         case "delete_files":
-          return i18n.locale === "de" ? "Dateilöschaufgabe" : "File deletion task";
+          return t`Delete files`;
       }
     },
     power: (power: PowerAction): string => {
@@ -150,45 +154,104 @@ export function ScheduleBadges({
 
 /** One line per task: what it does, its wait and whether the run continues after a failure. */
 export function TaskSummary({ tasks }: { tasks: readonly ScheduleTask[] }) {
-  const { t, i18n } = useLingui();
-  const labels = useTaskLabels();
+  const { t } = useLingui();
   if (tasks.length === 0) {
     return <p className="text-sm text-muted-foreground">{t`No tasks: a run does nothing.`}</p>;
   }
-  const seconds = (value: number) =>
-    new Intl.NumberFormat(i18n.locale, {
-      style: "unit",
-      unit: "second",
-      unitDisplay: "long",
-    }).format(value);
   return (
     <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
       {tasks
         .toSorted((a, b) => a.sequence - b.sequence)
-        .map((task) => {
-          const wait = seconds(task.offset_seconds);
-          return (
-            <li key={task.id} className="min-w-0 break-words" data-task={task.action}>
-              <span className="font-medium">{labels.action(task.action)}</span>
-              {task.action !== "delete_files" && ": "}
-              {"power" in task.payload && labels.power(task.payload.power)}
-              {"command" in task.payload && (
-                <code translate="no" className="font-mono text-xs break-all">
-                  {task.payload.command}
-                </code>
-              )}
-              {"backup" in task.payload &&
-                ((task.payload.backup.ignored ?? []).length > 0
-                  ? t`with an ignore list (${(task.payload.backup.ignored ?? []).length})`
-                  : t`all files`)}
-              <span className="text-muted-foreground">
-                {" "}
-                {task.offset_seconds > 0 ? t`(after ${wait})` : t`(right away)`}
-                {task.continue_on_failure ? t`, continues on failure` : ""}
-              </span>
-            </li>
-          );
-        })}
+        .map((task) => (
+          <li key={task.id} className="min-w-0 break-words" data-task={task.action}>
+            <TaskText
+              action={task.action}
+              payload={task.payload}
+              offset={task.offset_seconds}
+              continues={task.continue_on_failure}
+            />
+          </li>
+        ))}
     </ol>
+  );
+}
+
+/** The text of one task; commands and paths are untrusted and stay visible text. */
+export function TaskText({
+  action,
+  payload,
+  offset,
+  continues,
+}: {
+  action: TaskAction;
+  payload: ScheduleTask["payload"];
+  offset: number;
+  continues: boolean;
+}) {
+  const { t, i18n } = useLingui();
+  const labels = useTaskLabels();
+  const wait = new Intl.NumberFormat(i18n.locale, {
+    style: "unit",
+    unit: "second",
+    unitDisplay: "long",
+  }).format(offset);
+  const ignored = "backup" in payload ? (payload.backup.ignored ?? []).length : 0;
+  return (
+    <>
+      <span className="font-medium">{labels.action(action)}</span>
+      {": "}
+      {"power" in payload && labels.power(payload.power)}
+      {"command" in payload && <CodeText>{payload.command}</CodeText>}
+      {"backup" in payload && (ignored > 0 ? t`with an ignore list (${ignored})` : t`all files`)}
+      {"delete_files" in payload &&
+        payload.delete_files.map((path, index) => (
+          <Fragment key={path}>
+            {index > 0 && ", "}
+            <CodeText>{path}</CodeText>
+          </Fragment>
+        ))}
+      <span className="text-muted-foreground">
+        {" "}
+        {offset > 0 ? t`(after ${wait})` : t`(right away)`}
+        {continues ? t`, continues on failure` : ""}
+      </span>
+    </>
+  );
+}
+
+/** A command or path as typed; characters that would hide or reorder it are shown. */
+export function CodeText({ children }: { children: string }) {
+  return (
+    <code translate="no" className="font-mono text-xs break-all">
+      {visibleName(children)}
+    </code>
+  );
+}
+
+/** What a run did with each path of a delete-files task. */
+export function DeletedPaths({
+  paths,
+  step,
+}: {
+  paths: readonly string[];
+  step: Pick<ScheduleRunStep, "state" | "error_type">;
+}) {
+  const { t } = useLingui();
+  const outcome = deletePathOutcome(step);
+  const texts: Record<DeletePathOutcome, string> = {
+    gone: t`Deleted or no longer there`,
+    untouched: t`Not touched`,
+    running: t`Being deleted…`,
+    unknown: t`Unknown: it may still be there`,
+  };
+  return (
+    <ul className="flex flex-col gap-1" aria-label={t`Paths of this task`} data-outcome={outcome}>
+      {paths.map((path) => (
+        <li key={path} className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-path="">
+          <CodeText>{path}</CodeText>
+          <span className="text-muted-foreground">{texts[outcome]}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
