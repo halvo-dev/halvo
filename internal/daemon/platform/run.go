@@ -150,7 +150,7 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0002 D69: the installers that outlived the last daemon keep the
 	// reservation of their layers, too.
-	scratch, scratchState, err := installerScratch(ctx, c, rt, admission, disks, probePath, docker.ContainerdRoot(docker.ContainerdConfig))
+	scratch, scratchState, err := installerScratch(ctx, c, rt, mapping.Remapped, admission, disks, probePath, docker.ContainerdRoot(docker.ContainerdConfig))
 	if err != nil {
 		return err
 	}
@@ -668,13 +668,19 @@ func Run(ctx context.Context, c config.Config) error {
 // layers are on Docker's storage, which admission guards at dataRoot. With the
 // containerd image store they are in containerd's directory instead; if that is
 // on another filesystem, the budget is reserved and watched there as well.
+//
+// A quota of the kernel is a limit only with userns-remap: without it, the
+// installer's root may change the quota's project of its own files (T-D08).
 func installerScratch(ctx context.Context, c config.Config, rt interface {
 	ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error)
 	LayerBytes(ctx context.Context, id string) (uint64, error)
-}, admission *runtime.Admission, disks *diskAdmissions, dataRoot, containerdRoot string) (*server.Scratch, doctor.ScratchState, error) {
+}, remapped bool, admission *runtime.Admission, disks *diskAdmissions, dataRoot, containerdRoot string) (*server.Scratch, doctor.ScratchState, error) {
 	support, err := rt.ProbeScratch(ctx, c.InstallerScratch)
 	if err != nil {
 		return nil, doctor.ScratchState{}, err
+	}
+	if support.Quota && !remapped {
+		support.Quota, support.Reason = false, "Docker runs without userns-remap, so an installer can leave its quota"
 	}
 	disk := func(a *runtime.Admission, path string) server.ScratchDisk {
 		return server.ScratchDisk{Admission: a, Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
