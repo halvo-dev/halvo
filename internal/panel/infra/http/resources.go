@@ -142,7 +142,7 @@ func intPtr(v *int64) *int {
 // node renders a node with its resource view.
 func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error) {
 	out := nodeJSON(n, h.svc.Now(), h.svc.StartedAt())
-	if err := h.withInfra(ctx, &out, n.ID); err != nil {
+	if err := h.withInfra(ctx, &out, n); err != nil {
 		return openapi.Node{}, err
 	}
 	if h.resources == nil {
@@ -169,16 +169,35 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 
 // withInfra adds the SPEC-0014 node properties (TASK-0136): the tags (D20)
 // and the latest NodeRuntimeReport (D2, D37, D59), null until a v1.10 node
-// reported it.
-func (h *Handlers) withInfra(ctx context.Context, out *openapi.Node, nodeID string) error {
-	tags, err := h.svc.NodeTags(ctx, nil, nodeID)
+// reported it. TASK-0580: the advertised addresses and the host facts of a
+// v1.13 node.
+func (h *Handlers) withInfra(ctx context.Context, out *openapi.Node, n infra.Node) error {
+	tags, err := h.svc.NodeTags(ctx, nil, n.ID)
 	if err != nil {
 		return err
 	}
 	out.Tags = &tags
-	rt, err := h.svc.NodeRuntimeOf(ctx, nil, nodeID)
+	advertised, err := h.svc.AdvertisedIPs(ctx, nil, n.ID)
+	if err != nil {
+		return err
+	}
+	swap := openapi.SwapAccountingUnknown
+	out.AdvertisedIps, out.SwapAccounting = &advertised, &swap
+	rt, err := h.svc.NodeRuntimeOf(ctx, nil, n.ID)
 	if err != nil || !rt.Reported {
 		return err
+	}
+	if n.SupportsHostFacts() {
+		if rt.SwapAccounting != "" {
+			swap = openapi.SwapAccounting(rt.SwapAccounting)
+		}
+		if rt.InterfaceAddresses != nil {
+			addresses := make([]openapi.NodeInterfaceAddress, 0, len(rt.InterfaceAddresses))
+			for _, a := range rt.InterfaceAddresses {
+				addresses = append(addresses, openapi.NodeInterfaceAddress{Interface: a.Interface, Address: a.Address})
+			}
+			out.InterfaceAddresses = &addresses
+		}
 	}
 	orphans := make([]openapi.OrphanContainer, 0, len(rt.Orphans))
 	for _, o := range rt.Orphans {
@@ -284,7 +303,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	f.Only("", obj, append([]string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
 		"tags", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
 		nodesettings.TmpfsSizeField, nodesettings.TmpfsExecField, nodesettings.PidsField, nodesettings.DNSServersField,
-		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField}, profileFields...)...)
+		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField, infra.AdvertisedIPsField}, profileFields...)...)
 	u := servers.SettingsUpdate{
 		DiskOverallocationPercent:   optInt32(&f, obj, "disk_overallocation_percent", 0, infra.MaxOverallocationPercent),
 		MemoryOverallocationPercent: optInt32(&f, obj, "memory_overallocation_percent", 0, infra.MaxOverallocationPercent),
@@ -309,6 +328,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	}
 	u.Container = parseContainer(&f, obj)
 	u.Profile = parseProfile(&f, obj)
+	u.Profile.AdvertisedIPs = parseAdvertisedIPs(&f, obj[infra.AdvertisedIPsField])
 	for _, v := range []struct {
 		name string
 		dst  **int64
@@ -436,6 +456,29 @@ func parseTags(f *jsonbody.Fields, v any) *[]string {
 		return nil
 	}
 	return &tags
+}
+
+// parseAdvertisedIPs reads NodeSettingsUpdate.advertised_ips (TASK-0580);
+// absent or null keeps the list. The address rules are checked on saving.
+func parseAdvertisedIPs(f *jsonbody.Fields, v any) *[]string {
+	if v == nil {
+		return nil
+	}
+	list, ok := v.([]any)
+	if !ok || len(list) > infra.MaxAdvertisedIPs {
+		f.Add("/"+infra.AdvertisedIPsField, apierrors.ValidationFailed)
+		return nil
+	}
+	ips := make([]string, 0, len(list))
+	for i, e := range list {
+		ip, ok := e.(string)
+		if !ok {
+			f.Add("/"+infra.AdvertisedIPsField+"/"+strconv.Itoa(i), apierrors.ValidationFailed)
+			return nil
+		}
+		ips = append(ips, ip)
+	}
+	return &ips
 }
 
 // parseMacvlanChange reads a MacvlanPoolChange strictly (SPEC-0013 D1,

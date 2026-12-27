@@ -129,6 +129,7 @@ type Handler struct {
 	sftpBudget      *ratelimit.Bucket
 	unaryBudget     *ratelimit.Bucket
 	reportLog       logThrottle
+	hostFactsLog    logThrottle
 	operationLog    logThrottle
 	helloDropLog    logThrottle
 	helloRefusalLog logThrottle
@@ -1172,6 +1173,9 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		err := h.inEpochNodeWrite(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 			return h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
 		})
+		if err == nil {
+			h.logHostFacts(ctx, nodeID, infra.CheckHostFacts(m.NodeRuntime))
+		}
 		if err == nil && onRuntime != nil {
 			onRuntime(m.NodeRuntime.GetUnsupportedNodeSettings())
 		}

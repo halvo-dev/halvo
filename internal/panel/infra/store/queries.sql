@@ -76,6 +76,9 @@ SET public_key = sqlc.arg(public_key),
     docker_version = sqlc.narg(docker_version),
     cpu_count = sqlc.narg(cpu_count),
     memory_bytes = sqlc.narg(memory_bytes),
+    -- TASK-0580: they describe the host of the previous enrollment.
+    interface_addresses = NULL,
+    swap_accounting = NULL,
     decommissioned_at = NULL
 WHERE id = sqlc.arg(id)
 RETURNING enrollment_epoch;
@@ -431,3 +434,11 @@ SELECT EXISTS (
 UPDATE infra.allocations SET ip = sqlc.arg(new_ip)
 WHERE node_id = sqlc.arg(node_id) AND ip = sqlc.arg(old_ip)
   AND server_id IS NULL AND hold_state IS NULL AND kind = 'port';
+
+-- TASK-0580
+-- name: NodeAdvertisedIPs :one
+SELECT advertised_ips FROM infra.nodes WHERE id = $1;
+
+-- name: SetNodeAdvertisedIPs :exec
+-- The caller holds the node row.
+UPDATE infra.nodes SET advertised_ips = sqlc.arg(advertised_ips) WHERE id = sqlc.arg(id);

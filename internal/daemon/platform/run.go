@@ -320,8 +320,9 @@ func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0012 D54 (S-14, ADR-0030): the runtime advisory check, warn only.
 	advisories := newAdvisoryChecker(c, rt, facts.Kernel, recorder, logger)
 	nodeState.advisories = advisories
+	host := newHostCollector(c, probePath, rt.SwapAccountingSupported(), nodeState.signal, logger)
 	if speaksRuntimeReports(enroll.ContractVersion) {
-		client.NodeRuntime, client.NodeRuntimeChanged = nodeState.report, nodeState.changed
+		client.NodeRuntime, client.NodeRuntimeChanged = host.nodeRuntime(nodeState.report), nodeState.changed
 		client.ServerRuntime, client.ServerRuntimeChanged = manager.ServerRuntime, manager.ServerRuntimeChanged()
 	}
 	// SPEC-0004: node checks (the doctor's code), the node settings of Hello
@@ -348,7 +349,7 @@ func Run(ctx context.Context, c config.Config) error {
 		return nil
 	}
 	client.Report = func(ctx context.Context) *daemonv1.ResourceReport {
-		return monitor.Report(ctx, diskFields(dirs), nodeResources(dirs, db))
+		return monitor.Report(ctx, diskFields(dirs), host.nodeResources(nodeResources(dirs, db)))
 	}
 	defer manager.Close()
 	client.Backend = manager
@@ -589,6 +590,8 @@ func Run(ctx context.Context, c config.Config) error {
 			}
 		}
 	})
+	// TASK-0580: the interfaces and the mounts of the host.
+	monitorsDone.Go(func() { host.run(ctx) })
 	monitorsDone.Go(func() { job.Run(ctx) })
 	if cert != nil {
 		monitorsDone.Go(func() { cert.Run(ctx, 30*time.Second) })

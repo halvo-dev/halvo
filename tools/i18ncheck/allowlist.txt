@@ -28,6 +28,7 @@ web/app/src/lib/format.ts
 # TASK-0124; CLI flags take sizes such as 4GiB). Owner: the daemon tasks.
 # /proc/meminfo reports kB; the daemon parses it, nothing is shown.
 internal/daemon/resources/host.go: kB
+internal/daemon/resources/nodehost.go: kB
 internal/daemon/doctor/doctor.go: node RAM below 2048 MiB (or unknown)
 internal/daemon/doctor/doctor.go: run halvod on a node with at least 2048 MiB RAM
 internal/daemon/install/log.go: [halvo] install log truncated at 8 MiB

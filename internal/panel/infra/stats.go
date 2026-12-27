@@ -25,6 +25,11 @@ type StatsSample struct {
 	MemoryAvailableBytes int64
 	DataCapacityBytes    int64
 	DataFreeBytes        int64
+	// TASK-0580: nil from a node below NodeLink v1.13.
+	LoadAvg1Permille, LoadAvg5Permille, LoadAvg15Permille *int
+	SwapTotalBytes, SwapUsedBytes                         *int64
+	// Disks are kept for the latest sample only.
+	Disks []NodeDisk
 }
 
 // Stats is the in-memory node sample store; safe for concurrent use.
@@ -46,6 +51,9 @@ func (st *Stats) Record(nodeID string, s StatsSample, now time.Time) {
 	if n := len(list); n > 0 && !s.SampledAt.After(list[n-1].SampledAt) {
 		st.nodes[nodeID] = list
 		return
+	}
+	if n := len(list); n > 0 {
+		list[n-1].Disks = nil
 	}
 	list = append(list, s)
 	if len(list) > maxStatsSamples {
