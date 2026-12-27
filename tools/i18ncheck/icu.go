@@ -10,7 +10,8 @@ import (
 // lingui compiles it ({name}, {0}, {count, plural, one {…} other {…}}),
 // nested select and plural branches included. Apostrophe quoting follows
 // ICU: a doubled apostrophe is a literal one and an apostrophe before a
-// brace starts a quoted run.
+// brace starts a quoted run. A plural whose "other" form shows its number is
+// listed once more as "name #"; the form for one ("a file") needs none.
 func icuArgs(msg string) ([]string, error) {
 	out := map[string]bool{}
 	p := icuParser{s: msg}
@@ -31,6 +32,10 @@ func icuArgs(msg string) ([]string, error) {
 type icuParser struct {
 	s string
 	i int
+	// numbers counts the "#" outside quotes read so far, and the arguments by
+	// name: {count} in a plural of count is the same number.
+	numbers int
+	seen    map[string]int
 }
 
 // message reads text and arguments until the closing } of a nested
@@ -64,6 +69,9 @@ func (p *icuParser) message(out map[string]bool, depth int) error {
 			p.i++
 			return nil
 		default:
+			if ch == '#' {
+				p.numbers++
+			}
 			p.i++
 		}
 	}
@@ -95,6 +103,10 @@ func (p *icuParser) argument(out map[string]bool, depth int) error {
 		return fmt.Errorf("invalid argument name %q", name)
 	}
 	out[name] = true
+	if p.seen == nil {
+		p.seen = map[string]int{}
+	}
+	p.seen[name]++
 	if p.i >= len(p.s) {
 		return fmt.Errorf("unclosed argument %q", name)
 	}
@@ -130,8 +142,12 @@ func (p *icuParser) argument(out map[string]bool, depth int) error {
 				return fmt.Errorf("argument %q: case without a message", name)
 			}
 			p.i++
+			before := p.numbers + p.seen[name]
 			if err := p.message(out, depth+1); err != nil {
 				return err
+			}
+			if typ != "select" && sel == "other" && p.numbers+p.seen[name] > before {
+				out[name+" #"] = true
 			}
 		}
 	default:

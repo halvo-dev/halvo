@@ -122,7 +122,7 @@ export function NodeTrustHint({
           ) : browser === "apple-mobile" ? (
             <AppleMobileSteps />
           ) : (
-            <ol className="list-decimal space-y-1 pl-5" data-node-trust-steps="other">
+            <ol className="list-decimal space-y-1 ps-5" data-node-trust-steps="other">
               <li>
                 <Trans>Open the node in a new tab with the button above.</Trans>
               </li>
@@ -172,7 +172,7 @@ function SafariSteps() {
           node's certificate in your Mac's keychain once:
         </Trans>
       </p>
-      <ol className="list-decimal space-y-1 pl-5" data-node-trust-steps="safari">
+      <ol className="list-decimal space-y-1 ps-5" data-node-trust-steps="safari">
         <li>
           <Trans>
             Open the node in a new tab with the button above, select "Show Details", then "view the
@@ -224,7 +224,7 @@ function AppleMobileSteps() {
           administrator can give you the node's certificate as a file:
         </Trans>
       </p>
-      <ol className="list-decimal space-y-1 pl-5" data-node-trust-steps="apple-mobile">
+      <ol className="list-decimal space-y-1 ps-5" data-node-trust-steps="apple-mobile">
         <li>
           <Trans>
             Open the certificate file and install the profile under Settings › General › VPN &

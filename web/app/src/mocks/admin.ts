@@ -721,7 +721,12 @@ export function createAdminMock(
       if (self && (body.suspended !== undefined || body.role_ids !== undefined)) {
         return problem("forbidden");
       }
-      if (body.email_verified !== undefined && !deps.sudoActive()) return problem("sudo_required");
+      if (
+        (body.email_verified !== undefined || body.password !== undefined) &&
+        !deps.sudoActive()
+      ) {
+        return problem("sudo_required");
+      }
       const entry = ctx.core().users.find((candidate) => candidate.id === params.user_id);
       if (entry === undefined) return problem("not_found");
       const extra = account(entry.id);

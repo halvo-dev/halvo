@@ -33,7 +33,7 @@ import (
 // cookie) and the OIDC nonce; a link ticket is also bound to the session,
 // the user, the auth_version and the session's sudo ticket, a sudo ticket
 // to the session, the user and the auth_version. The PKCE verifier (S256;
-// OIDC, Discord, GitHub, D69) is derived from the browser cookie and the
+// all kinds but Steam, D69, D99) is derived from the browser cookie and the
 // ticket ID, so the database never holds it.
 //
 // The shared callback consumes the ticket in its own statement before
@@ -131,6 +131,12 @@ func methodOf(kind string) string {
 		return MethodGitHub
 	case KindSteam:
 		return MethodSteam
+	case KindFacebook:
+		return MethodFacebook
+	case KindX:
+		return MethodX
+	case KindBitbucket:
+		return MethodBitbucket
 	default:
 		return MethodOIDC
 	}
@@ -812,11 +818,15 @@ func (s *Service) listIdentities(ctx context.Context, userID string) ([]Identity
 	if err != nil {
 		return nil, fmt.Errorf("auth: identities: %w", err)
 	}
+	return identityList(rows), nil
+}
+
+func identityList(rows []store.ListUserIdentitiesRow) []Identity {
 	out := make([]Identity, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Identity{ID: r.ID, IdpID: r.IdpID, IdpName: r.IdpName, Kind: r.Kind, ExternalName: r.ExternalName, CreatedAt: r.CreatedAt})
 	}
-	return out, nil
+	return out
 }
 
 // UnlinkIdentity removes an identity of the sudo session's user (DELETE

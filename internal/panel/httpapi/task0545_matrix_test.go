@@ -9,12 +9,13 @@ import (
 )
 
 // task0545Requests are the matrix requests of the admin actions on another
-// user's preferences, keys, identities, reset mail and servers (TASK-0545).
+// user's preferences, keys, identities, reset mail and servers (TASK-0545,
+// TASK-0666).
 // They act on a user of their own with one offline server, so that a suspension
-// of all its servers leaves the matrix server alone. Every request changes
-// something, and the ones that need it run on a session in sudo mode.
+// of all its servers leaves the matrix server alone. Every request that can
+// change something does, and the ones that need it run on a session in sudo mode.
 //
-// Task: TASK-0545 AC-01
+// Task: TASK-0545 AC-01, TASK-0666 AC-02
 func (w *world) task0545Requests() map[string]func(string, paneltest.User) paneltest.Request {
 	ctx := context.Background()
 	target := w.p.CreateUser("accesstarget", false)
@@ -50,6 +51,9 @@ func (w *world) task0545Requests() map[string]func(string, paneltest.User) panel
 				VALUES ($1, $2, 'matrix', 'ssh-ed25519', convert_to($1, 'UTF8'), 'SHA256:' || rtrim(encode(sha256(convert_to($1, 'UTF8')), 'base64'), '='), now())`,
 				id, target.ID)
 			return paneltest.Request{Method: http.MethodDelete, Path: base + "/ssh-keys/" + id, Cookie: sudo(u)}
+		},
+		"listAdminUserIdentities": func(c string, _ paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: http.MethodGet, Path: base + "/identities", Cookie: c}
 		},
 		"unlinkAdminUserIdentity": func(_ string, u paneltest.User) paneltest.Request {
 			w.exec("DELETE FROM auth.identities WHERE user_id = $1", target.ID)

@@ -210,6 +210,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/shared/safehttp", Reads: globs{"**/*.go", "!**/*_test.go", "!**/testdata/**"}, Why: "the test helper is imported by tests only"},
 	{Package: "internal/panel/httpapi", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
 	{Package: "internal/panel/admin", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
+	{Package: "internal/panel/i18n", Reads: globs{"web/app/src/locales/**"}, Why: "compares the languages of the panel with those of the SPA"},
 	{Package: "internal/panel/webui/apidocs/gen", Reads: globs{"contracts/openapi/panel.yaml", "contracts/access.yaml", "internal/panel/**/*.go", "!**/*_test.go", "internal/panel/webui/apidocs/openapi.json"}, Why: "builds the API page's document from the contract and the panel's handlers"},
 	{Package: "internal/panel/activity", Reads: globs{"internal/**/*.go", "cmd/**/*.go"}, Why: "TestCatalogCoverage scans the tests of both programs"},
 	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources and the shared packages it logs from"},

@@ -1470,6 +1470,10 @@ msgid "{actor} sent a test webhook"
 msgstr "{actor} sent a test webhook"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} set the password of {object}"
+msgstr "{actor} set the password of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} set up a second factor"
 msgstr "{actor} set up a second factor"
 
@@ -1986,6 +1990,10 @@ msgstr "{manager} does not allow {ports}, or its rules could not be read: the co
 #: src/features/eggs/egg-preview.tsx
 msgid "{min} to {0} characters"
 msgstr "{min} to {0} characters"
+
+#: src/features/account/preferences-page.tsx
+msgid "{name} (community-reviewed)"
+msgstr "{name} (community-reviewed)"
 
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
@@ -6170,6 +6178,10 @@ msgstr "Committing on the target"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
+
+#: src/components/language-picker.tsx
+msgid "community-reviewed"
+msgstr "community-reviewed"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -11825,7 +11837,7 @@ msgstr "Label"
 msgid "Label name"
 msgstr "Label name"
 
-#: src/components/layout/user-menu.tsx
+#: src/components/language-picker.tsx
 #: src/features/account/preferences-page.tsx
 #: src/features/files/editor-page.tsx
 #: src/features/setup/setup-model.ts
@@ -23671,6 +23683,22 @@ msgstr "The node uses a self-signed certificate that this browser has not accept
 msgid "The node was decommissioned."
 msgstr "The node was decommissioned."
 
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again at {time}."
+msgstr "The node was restarted. The server starts again at {time}."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again at {time}. Stop cancels this start."
+msgstr "The node was restarted. The server starts again at {time}. Stop cancels this start."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again by itself."
+msgstr "The node was restarted. The server starts again by itself."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again by itself. Stop cancels this start."
+msgstr "The node was restarted. The server starts again by itself. Stop cancels this start."
+
 #: src/features/nodes/node-ops-ui.tsx
 msgid "The node was still busy with another run, or its daemon was stopping."
 msgstr "The node was still busy with another run, or its daemon was stopping."
@@ -24768,6 +24796,22 @@ msgstr "The server could not be loaded. Try again."
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server could not create more processes or threads."
 msgstr "The server could not create more processes or threads."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again at {time}."
+msgstr "The server crashed and starts again at {time}."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again at {time}. Stop cancels this start."
+msgstr "The server crashed and starts again at {time}. Stop cancels this start."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again by itself."
+msgstr "The server crashed and starts again by itself."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again by itself. Stop cancels this start."
+msgstr "The server crashed and starts again by itself. Stop cancels this start."
 
 #: src/lib/problem-messages.ts
 msgid "The server crashed twice within a minute and stays offline until someone starts it by hand."

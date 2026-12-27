@@ -4859,6 +4859,24 @@ func (e ServerJvmSettingsMode) Valid() bool {
 	}
 }
 
+// Defines values for ServerPendingStartReason.
+const (
+	CrashBackoff ServerPendingStartReason = "crash_backoff"
+	HostRestart  ServerPendingStartReason = "host_restart"
+)
+
+// Valid indicates whether the value is a known member of the ServerPendingStartReason enum.
+func (e ServerPendingStartReason) Valid() bool {
+	switch e {
+	case CrashBackoff:
+		return true
+	case HostRestart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServerResourcesCpuBurst.
 const (
 	ServerResourcesCpuBurstDisabled    ServerResourcesCpuBurst = "disabled"
@@ -6901,6 +6919,9 @@ func (e ListServersParamsOwnership) Valid() bool {
 
 // Account defines model for Account.
 type Account struct {
+	// AvatarUploadEnabled TASK-0666: app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent before TASK-0548.
+	AvatarUploadEnabled *bool `json:"avatar_upload_enabled,omitempty"`
+
 	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
 	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
@@ -6912,7 +6933,10 @@ type Account struct {
 	FirstName       *string    `json:"first_name,omitempty"`
 
 	// HasPassword False for an IdP-only account created by create_users (D14, D64).
-	HasPassword         bool            `json:"has_password"`
+	HasPassword bool `json:"has_password"`
+
+	// HasUploadedAvatar TASK-0666: the user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548.
+	HasUploadedAvatar   *bool           `json:"has_uploaded_avatar,omitempty"`
 	Id                  UserID          `json:"id"`
 	IsManagedExternally *bool           `json:"is_managed_externally,omitempty"`
 	Language            AccountLanguage `json:"language"`
@@ -7658,7 +7682,10 @@ type AdminUser struct {
 	ExternalId  *string `json:"external_id,omitempty"`
 	FirstName   *string `json:"first_name,omitempty"`
 	HasPassword bool    `json:"has_password"`
-	Id          UserID  `json:"id"`
+
+	// HasUploadedAvatar TASK-0666: the user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548.
+	HasUploadedAvatar *bool  `json:"has_uploaded_avatar,omitempty"`
+	Id                UserID `json:"id"`
 
 	// IsManagedExternally Defaults to false. When true, the user cannot edit their username, email or names from the account profile.
 	IsManagedExternally *bool              `json:"is_managed_externally,omitempty"`
@@ -7722,6 +7749,25 @@ type AdminUserCreate struct {
 	Username string    `json:"username"`
 }
 
+// AdminUserIdentity TASK-0666: a link of the user to a sign-in provider, without what the provider says about the user.
+type AdminUserIdentity struct {
+	// CreatedAt When the identity was linked.
+	CreatedAt time.Time  `json:"created_at"`
+	Id        IdentityID `json:"id"`
+
+	// IdpId The provider, by which unlinkAdminUserIdentity takes the link. A user has at most one per provider.
+	IdpId   IdentityProviderID `json:"idp_id"`
+	IdpName string             `json:"idp_name"`
+
+	// Kind SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	Kind IdentityProviderKind `json:"kind"`
+}
+
+// AdminUserIdentityList defines model for AdminUserIdentityList.
+type AdminUserIdentityList struct {
+	Data []AdminUserIdentity `json:"data"`
+}
+
 // AdminUserPreferencesUpdate At least one field. An omitted field retains its value.
 type AdminUserPreferencesUpdate struct {
 	Language *AdminUserPreferencesUpdateLanguage `json:"language,omitempty"`
@@ -7758,7 +7804,7 @@ type AdminUserUpdate struct {
 	IsManagedExternally *bool   `json:"is_managed_externally,omitempty"`
 	LastName            *string `json:"last_name,omitempty"`
 
-	// Password Sets the password and ends every session of the user (SPEC-0001 rules).
+	// Password Sets the password and ends every session of the user (SPEC-0001 rules). A session needs sudo mode.
 	Password *string `json:"password,omitempty"`
 
 	// RoleIds Replaces the user's roles.
@@ -9723,7 +9769,7 @@ type Identity struct {
 	IdpId        IdentityProviderID `json:"idp_id"`
 	IdpName      string             `json:"idp_name"`
 
-	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	// Kind SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 	Kind IdentityProviderKind `json:"kind"`
 }
 
@@ -9763,7 +9809,7 @@ type IdentityProvider struct {
 	// Issuer oidc only; read-only once identities are linked (D43).
 	Issuer *string `json:"issuer"`
 
-	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	// Kind SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 	Kind        IdentityProviderKind `json:"kind"`
 	LinkByEmail bool                 `json:"link_by_email"`
 	Name        string               `json:"name"`
@@ -9796,7 +9842,7 @@ type IdentityProviderCreate struct {
 	Enabled      *bool   `json:"enabled,omitempty"`
 	Issuer       *string `json:"issuer,omitempty"`
 
-	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	// Kind SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 	Kind        IdentityProviderKind `json:"kind"`
 	LinkByEmail *bool                `json:"link_by_email,omitempty"`
 	Name        string               `json:"name"`
@@ -9806,7 +9852,7 @@ type IdentityProviderCreate struct {
 // IdentityProviderID defines model for IdentityProviderID.
 type IdentityProviderID = string
 
-// IdentityProviderKind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+// IdentityProviderKind SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 type IdentityProviderKind string
 
 // IdentityProviderList defines model for IdentityProviderList.
@@ -11152,7 +11198,7 @@ type NullableString = string
 type OAuthProvider struct {
 	Id IdentityProviderID `json:"id"`
 
-	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	// Kind SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 	Kind IdentityProviderKind `json:"kind"`
 	Name string               `json:"name"`
 }
@@ -11903,6 +11949,9 @@ type Server struct {
 	OwnerId               UserID                 `json:"owner_id"`
 	PendingResourceUpdate *PendingResourceUpdate `json:"pending_resource_update,omitempty"`
 
+	// PendingStart TASK-0653: the start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it.
+	PendingStart *ServerPendingStart `json:"pending_start,omitempty"`
+
 	// PrimaryAllocation Visible with server.details.read.
 	PrimaryAllocation *AllocationRef     `json:"primary_allocation,omitempty"`
 	Provisioning      ServerProvisioning `json:"provisioning"`
@@ -12385,6 +12434,18 @@ type ServerMountUpdate struct {
 type ServerMountsUpdate struct {
 	MountIds []MountID `json:"mount_ids"`
 }
+
+// ServerPendingStart TASK-0653: from NodeLink ServerRuntimeReport.pending_start.
+type ServerPendingStart struct {
+	// NextAttemptAt The start does not come before this time (the node's clock); null while the node cannot know it.
+	NextAttemptAt *time.Time `json:"next_attempt_at"`
+
+	// Reason crash_backoff (the restart after a crash), host_restart (the server was up when the host of its node restarted).
+	Reason ServerPendingStartReason `json:"reason"`
+}
+
+// ServerPendingStartReason crash_backoff (the restart after a crash), host_restart (the server was up when the host of its node restarted).
+type ServerPendingStartReason string
 
 // ServerResources defines model for ServerResources.
 type ServerResources struct {
@@ -13610,9 +13671,11 @@ type User struct {
 
 // UserDirectoryEntry defines model for UserDirectoryEntry.
 type UserDirectoryEntry struct {
-	CreatedAt time.Time `json:"created_at"`
-	Email     string    `json:"email"`
-	Id        UserID    `json:"id"`
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	Email     string     `json:"email"`
+	Id        UserID     `json:"id"`
 
 	// Roles SPEC-0010 D8 (TASK-0092).
 	Roles     *[]RoleRef `json:"roles,omitempty"`
@@ -16319,6 +16382,9 @@ type ServerInterface interface {
 	// ExportAdminUser Export a user's account data
 	// (GET /api/application/users/{user_id}/export)
 	ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID)
+	// ListAdminUserIdentities List a user’s external identities
+	// (GET /api/application/users/{user_id}/identities)
+	ListAdminUserIdentities(w http.ResponseWriter, r *http.Request, userId AdminUserID)
 	// UnlinkAdminUserIdentity Unlink a user’s external identity
 	// (DELETE /api/application/users/{user_id}/identities/{idp_id})
 	UnlinkAdminUserIdentity(w http.ResponseWriter, r *http.Request, userId AdminUserID, idpId IdentityProviderID)
@@ -22060,6 +22126,32 @@ func (siw *ServerInterfaceWrapper) ExportAdminUser(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListAdminUserIdentities operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminUserIdentities(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminUserIdentities(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UnlinkAdminUserIdentity operation middleware
 func (siw *ServerInterfaceWrapper) UnlinkAdminUserIdentity(w http.ResponseWriter, r *http.Request) {
 
@@ -27615,6 +27707,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/api-keys/{key_id}", wrapper.DeleteAdminUserApiKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/ssh-keys", wrapper.ListAdminUserSshKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/ssh-keys/{ssh_key_id}", wrapper.DeleteAdminUserSshKey)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/identities", wrapper.ListAdminUserIdentities)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/identities/{idp_id}", wrapper.UnlinkAdminUserIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/users/{user_id}/password-reset", wrapper.SendAdminUserPasswordReset)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/application/users/{user_id}/servers/suspension", wrapper.SetAdminUserServersSuspension)
@@ -34658,6 +34751,49 @@ type ExportAdminUserdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ExportAdminUserdefaultApplicationProblemPlusJSONResponse) VisitExportAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminUserIdentitiesRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+}
+
+type ListAdminUserIdentitiesResponseObject interface {
+	VisitListAdminUserIdentitiesResponse(w http.ResponseWriter) error
+}
+
+type ListAdminUserIdentities200JSONResponse AdminUserIdentityList
+
+func (response ListAdminUserIdentities200JSONResponse) VisitListAdminUserIdentitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminUserIdentitiesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response ListAdminUserIdentitiesdefaultApplicationProblemPlusJSONResponse) VisitListAdminUserIdentitiesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -43141,6 +43277,9 @@ type StrictServerInterface interface {
 	// ExportAdminUser Export a user's account data
 	// (GET /api/application/users/{user_id}/export)
 	ExportAdminUser(ctx context.Context, request ExportAdminUserRequestObject) (ExportAdminUserResponseObject, error)
+	// ListAdminUserIdentities List a user’s external identities
+	// (GET /api/application/users/{user_id}/identities)
+	ListAdminUserIdentities(ctx context.Context, request ListAdminUserIdentitiesRequestObject) (ListAdminUserIdentitiesResponseObject, error)
 	// UnlinkAdminUserIdentity Unlink a user’s external identity
 	// (DELETE /api/application/users/{user_id}/identities/{idp_id})
 	UnlinkAdminUserIdentity(ctx context.Context, request UnlinkAdminUserIdentityRequestObject) (UnlinkAdminUserIdentityResponseObject, error)
@@ -48340,6 +48479,32 @@ func (sh *strictHandler) ExportAdminUser(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportAdminUserResponseObject); ok {
 		if err := validResponse.VisitExportAdminUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminUserIdentities operation middleware
+func (sh *strictHandler) ListAdminUserIdentities(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request ListAdminUserIdentitiesRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminUserIdentities(ctx, request.(ListAdminUserIdentitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminUserIdentities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminUserIdentitiesResponseObject); ok {
+		if err := validResponse.VisitListAdminUserIdentitiesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
