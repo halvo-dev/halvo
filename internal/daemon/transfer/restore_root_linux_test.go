@@ -55,6 +55,9 @@ func (*gatewayDump) Unlock(context.Context, restic.Repo) error           { retur
 func (*gatewayDump) EnumerateUnknown(context.Context, restic.Repo, map[string]bool, string, int) (restic.SnapshotPage, error) {
 	return restic.SnapshotPage{}, errUnused
 }
+func (*gatewayDump) Undescribed(context.Context, restic.Repo, string) (bool, error) {
+	return false, errUnused
+}
 func (*gatewayDump) VerifySample(context.Context, restic.Repo, string, restic.SampleSelection) (restic.SampleReport, error) {
 	return restic.SampleReport{}, errUnused
 }
