@@ -335,7 +335,8 @@
 // that is not its own, takes the advisory lock shared before the first of them,
 // and the settings wait for all of it: a Hello, whose entries reach
 // repositories with the result of a backup operation, a resource update, a
-// deletion or a create from a backup; the result of a backup operation, because
+// deletion or a create from a backup (it also locks all of them before its first
+// entry, see below); the result of a backup operation, because
 // the end of a safety backup starts a restore from another repository; and the
 // rotation of a node's credentials (an enrollment or a decommission).
 //
@@ -357,7 +358,11 @@
 // Jobs come after the repository: a unique job that another transaction has
 // just added is waited for like a row. The maintenance sweep adds jobs for many
 // repositories, so it waits for none of them: it takes the free ones FOR KEY
-// SHARE SKIP LOCKED and leaves the others to its next run.
+// SHARE SKIP LOCKED and leaves the others to its next run. A transaction that
+// settles several operations adds jobs with each of them, so it needs all of its
+// repositories before the first one: a Hello locks those that its entries can
+// reach in ID order (LockReportedRepositoriesTx). The measurement of a target
+// and an enrollment store several repositories in ID order, too.
 //
 // A finished safety backup settles its waiting restore: the restore row, then
 // its server. Every transaction that finishes a backup does so itself, while it
@@ -371,7 +376,9 @@
 // TestHelloVersusRecoverySettingsLockOrder,
 // TestRepositoryDeletionVersusEggUpdateLockOrder,
 // TestRepositoryJobVersusTransferStepLockOrder,
-// TestSweepVersusBackupResultLockOrder.
+// TestSweepVersusBackupResultLockOrder,
+// TestHelloWithTwoBackupResultsLockOrder,
+// TestEnrollmentVersusMeasurementLockOrder.
 //
 // # Known limit: command sweep size
 //

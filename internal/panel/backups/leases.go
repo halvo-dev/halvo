@@ -37,11 +37,20 @@ type Lease struct {
 // operation, an admitted operation or a restore holds. It ends by itself, unlike
 // the other reasons for backup_repository_busy, so a job tries again soon
 // (Worker.Work).
-type heldError struct{ error }
+type heldError struct {
+	error
+	repository, by string // for the log
+}
 
 func (e *heldError) Unwrap() error { return e.error }
 
-func held() error { return &heldError{busy()} }
+func held(repository, by string) error { return &heldError{busy(), repository, by} }
+
+// blockingLease is the condition for a lease l that may still run at $2.
+const blockingLease = `l.ended_at IS NULL AND $2 <= coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'`
+
+// leaseBy names a lease of this kind in heldError.
+func leaseBy(kind string) string { return "lease:" + kind }
 
 // lockIdle follows the repository lock order. Expiry alone is not proof until
 // the confirmed deadline (or delivery expiry plus maximum duration) + allowance.
@@ -50,15 +59,30 @@ func (s *Service) lockIdle(ctx context.Context, tx pgx.Tx, repo string) error {
 	if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&locked); err != nil {
 		return domainError(err)
 	}
-	var active bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.repository_leases WHERE repository_id=$1 AND ended_at IS NULL
- AND $2 <= coalesce(confirmed_deadline,command_expires_at+make_interval(secs=>max_duration_seconds::double precision))+interval '2 minutes')`, repo, s.Clock.Now()).Scan(&active); err != nil {
+	var kind string
+	err := tx.QueryRow(ctx, `SELECT l.kind FROM backups.repository_leases l WHERE l.repository_id=$1 AND `+blockingLease+` ORDER BY l.id LIMIT 1`, repo, s.Clock.Now()).Scan(&kind)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
-	if active {
-		return held()
+	return held(repo, leaseBy(kind))
+}
+
+// targetHeld returns heldError while an exclusive operation holds a repository
+// of the target.
+func (s *Service) targetHeld(ctx context.Context, target string) error {
+	var repo, kind string
+	err := s.Pool.QueryRow(ctx, `SELECT l.repository_id,l.kind FROM backups.repository_leases l JOIN backups.repositories r ON r.id=l.repository_id
+ WHERE r.target_id=$1 AND l.kind IN ('exclusive','management') AND `+blockingLease+` ORDER BY l.id LIMIT 1`, target, s.Clock.Now()).Scan(&repo, &kind)
+	if db.IsNoRows(err) {
+		return nil
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	return held(repo, leaseBy(kind))
 }
 
 // AcquireLeaseTx must be called after any node/server locks in the caller's
@@ -82,7 +106,7 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 				return "", err
 			}
 			if admitted {
-				return "", held()
+				return "", held(l.RepositoryID, "admitted_operation")
 			}
 		}
 		if len(l.SnapshotIDs) != 0 {
@@ -93,7 +117,7 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 				return "", err
 			}
 			if referenced {
-				return "", held()
+				return "", held(l.RepositoryID, "restore")
 			}
 		}
 	} else {
@@ -181,7 +205,7 @@ func (s *Service) checkSharedAdmissionTx(ctx context.Context, tx pgx.Tx, repo st
 		}
 	}
 	if op != nil || active {
-		return held()
+		return held(repo, "exclusive_operation")
 	}
 	return nil
 }

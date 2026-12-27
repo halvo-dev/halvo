@@ -39,11 +39,32 @@ func shareRecoveryTx(ctx context.Context, tx pgx.Tx) error {
 	return err
 }
 
-// ShareRepositoriesTx is called by a transaction that can reach the
-// repositories of several servers, in an order that is not its own (a Hello):
-// after its node and server rows, before the first repository.
-func (s *Service) ShareRepositoriesTx(ctx context.Context, tx pgx.Tx) error {
-	return shareRecoveryTx(ctx, tx)
+// LockReportedRepositoriesTx locks, in ID order, every repository that the
+// reports on these commands of the node can reach. A Hello calls it after its
+// node and server rows and before its first entry: the entries come in the
+// order of the daemon, and each one queues unique jobs, so a later one must not
+// wait for a repository (lock order, internal/panel/doc.go). commands are the
+// commands and backup operations that the message names; only those of the node
+// that are not final count (S-04; servers.LockNodeServers).
+//
+// A backup operation reaches its repository and, at the end of a safety backup,
+// the one of the restore that waits for it. A server command reaches the
+// repositories of its server (resources, deletion) and the one of the backup
+// that the server is created from.
+func (s *Service) LockReportedRepositoriesTx(ctx context.Context, tx pgx.Tx, node string, commands []string) error {
+	if err := shareRecoveryTx(ctx, tx); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `WITH operations AS (SELECT repository_id,operation_id FROM backups.operation_commands WHERE node_id=$1 AND id=ANY($2) AND state NOT IN ('succeeded','failed','fenced')),
+ reported AS (SELECT DISTINCT server_id FROM servers.commands WHERE node_id=$1 AND id=ANY($2) AND (status IN ('pending','sent','accepted','expired') OR status='failed' AND error_code IN ('command_lost','console_write_uncertain')))
+ SELECT id FROM backups.repositories WHERE id IN (
+ SELECT repository_id FROM operations
+ UNION ALL SELECT b.repository_id FROM operations o JOIN backups.restores r ON r.pre_backup_id=o.operation_id AND r.safety_waiting JOIN backups.backups b ON b.id=r.backup_id
+ UNION ALL SELECT repository_id FROM backups.management_commands WHERE node_id=$1 AND command_id=ANY($2) AND state NOT IN ('succeeded','failed')
+ UNION ALL SELECT r.id FROM reported c JOIN backups.repositories r ON r.server_id=c.server_id
+ UNION ALL SELECT b.repository_id FROM reported c JOIN servers.servers v ON v.id=c.server_id JOIN backups.backups b ON b.id=v.from_backup_id)
+ ORDER BY id FOR UPDATE`, node, commands)
+	return err
 }
 
 // ConfigureRecovery stores only a public key. CLI confirmation happens before

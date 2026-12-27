@@ -2,6 +2,7 @@ package backups
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -55,9 +56,28 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 	err := w.Service.Work(ctx, job.Args)
 	var held *heldError
 	if errors.As(err, &held) {
+		if snoozes(job)%(int64(time.Minute/busyRetry)) == 0 {
+			w.Service.Logger.InfoContext(ctx, "Backup job waits for its repository",
+				"operation", job.Args.Operation, "repository_id", held.repository, "held_by", held.by)
+		}
 		return river.JobSnooze(busyRetry)
 	}
 	return err
+}
+
+// snoozes is how often River put the job off so far. River keeps the number in
+// the metadata of the job.
+func snoozes(job *river.Job[JobArgs]) int64 {
+	if job.JobRow == nil {
+		return 0
+	}
+	var metadata struct {
+		Snoozes int64 `json:"snoozes"`
+	}
+	if err := json.Unmarshal(job.Metadata, &metadata); err != nil {
+		return 0
+	}
+	return metadata.Snoozes
 }
 
 // Work performs an infrastructure job after transactional outbox commit.
@@ -219,21 +239,25 @@ func (s *Service) Work(ctx context.Context, args JobArgs) error {
 		}
 	}
 	if args.Operation == "prune" || args.Operation == "check" || args.Operation == "sample" {
-		err := s.ScanSnapshots(ctx, r.ID)
-		var held *heldError
-		if errors.As(err, &held) {
-			// The next operation has the repository already. The scan follows
-			// on its own, so that the finished operation does not run again.
-			err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-				return s.enqueue(ctx, tx, JobArgs{Operation: "scan", RepositoryID: r.ID})
-			})
-		}
-		if err != nil {
+		if err := s.followUp(ctx, r.ID, "scan", s.ScanSnapshots(ctx, r.ID)); err != nil {
 			return err
 		}
-		return s.measureRepository(ctx, target, r)
+		return s.followUp(ctx, r.ID, "measure", s.measureRepository(ctx, target, r))
 	}
 	return nil
+}
+
+// followUp takes the outcome of a step that follows a finished operation. When
+// the next operation has the repository already, the step gets a job of its own,
+// so that the finished operation does not run again.
+func (s *Service) followUp(ctx context.Context, repo, step string, err error) error {
+	var held *heldError
+	if !errors.As(err, &held) {
+		return err
+	}
+	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		return s.enqueue(ctx, tx, JobArgs{Operation: step, RepositoryID: repo})
+	})
 }
 
 func (s *Service) beginExclusive(ctx context.Context, r Repository, operation string, snapshots ...string) (string, error) {
@@ -265,11 +289,15 @@ func (s *Service) endExclusive(ctx context.Context, repo, lease, op string, ok b
 		return nil
 	}
 	// The process has ended, so its lease must not hold the repository for the
-	// hours it could have run. The next admission clears exclusive_op.
+	// hours it could have run, and a transfer refuses a repository that still
+	// names the operation. Two statements, each a transaction with one row, so
+	// neither can be part of a deadlock. Without the second one the next
+	// admission of an operation clears the name.
 	last, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
 	_, leaseErr := s.Pool.Exec(last, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, lease, s.Clock.Now())
-	return errors.Join(err, leaseErr)
+	_, nameErr := s.Pool.Exec(last, `UPDATE backups.repositories SET exclusive_op=NULL WHERE id=$1 AND exclusive_op=$2`, repo, lease)
+	return errors.Join(err, leaseErr, nameErr)
 }
 
 // SyncGateway serializes a target's complete rewrite without a database

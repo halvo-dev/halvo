@@ -271,6 +271,12 @@ func (s *Service) measureTarget(ctx context.Context, target string) error {
 	if t.View.Kind == "node_local" {
 		return unavailable()
 	}
+	// The statistics need every repository of the target. One that is held
+	// would end the run after all the others were measured, on S3 with paid
+	// requests, and the job comes back every few seconds.
+	if err := s.targetHeld(ctx, target); err != nil {
+		return err
+	}
 	if err := s.ImportGatewayRefusals(ctx, target); err != nil {
 		return err
 	}

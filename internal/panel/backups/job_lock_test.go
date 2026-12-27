@@ -3,6 +3,11 @@ package backups_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,13 +15,28 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/backups"
+	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
+
+// statsRunner reads the raw size of a repository, like the runner of the panel.
+type statsRunner struct {
+	*operationRunner
+	read []string // the repositories
+}
+
+func (r *statsRunner) RawStats(_ context.Context, p backups.Repo) (int64, error) {
+	r.read = append(r.read, path.Base(p.Location))
+	return 1, nil
+}
 
 // jobWorld has an initialized gateway repository with one backup.
 func jobWorld(t *testing.T) (w *world, repo, backup string) {
@@ -31,6 +51,7 @@ func jobWorld(t *testing.T) (w *world, repo, backup string) {
 	w.exec(t, `INSERT INTO backups.backups(id,repository_id,server_id,name,state,snapshot_id,attempt_id,created_at) VALUES($1,$2,$3,'b','succeeded',$4,$1,$5)`,
 		backup, repo, w.server, snapshot, w.p.Clock.Now())
 	w.runner.snapshots[snapshot] = backups.Snapshot{ID: snapshot}
+	w.s.Runner = &statsRunner{operationRunner: &operationRunner{w.runner}}
 	return w, repo, backup
 }
 
@@ -125,6 +146,13 @@ func TestExclusiveJobEndsItsLeaseWithoutItsResult(t *testing.T) {
 	if n := w.openLeases(t); n != "0" {
 		t.Fatalf("%s leases are left", n)
 	}
+	// A transfer refuses a repository that names an exclusive operation.
+	if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
+		_, _, err := w.s.TransferAdmissionTx(t.Context(), tx, w.server, w.node, false)
+		return err
+	}); err != nil {
+		t.Errorf("a transfer after the lost result: %v", err)
+	}
 	w.exec(t, `DROP TRIGGER refuse_result ON backups.maintenance_results`)
 	if err := w.s.Work(t.Context(), check); err != nil {
 		t.Fatalf("the next check: %v", err)
@@ -179,38 +207,130 @@ func TestJobOfATakenRepositoryRunsAgainSoon(t *testing.T) {
 }
 
 // The scan and the measurement follow a check. When the next operation has
-// taken the repository in between, the scan gets a job of its own; the check,
-// which can take hours, does not run again.
+// taken the repository in between, they get jobs of their own; the check, which
+// can take hours, does not run again.
 // Task: TASK-0669 AC-03
-func TestCheckLeavesTheScanOfATakenRepositoryToAJob(t *testing.T) {
-	w, repo, _ := jobWorld(t)
-	w.exec(t, `DELETE FROM river_job`)
-	reads := 0
-	var held error
-	deps := w.s.Deps
-	deps.Pool = w.p.TracedPool(func(sql string) {
+func TestCheckLeavesTheStepsOfATakenRepositoryToJobs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// taken is the statement before which the next operation comes.
+		taken func(sql string) bool
+		jobs  string
+	}{
 		// The job reads the repository first; the scan reads it again.
-		if strings.HasPrefix(sql, "SELECT id,server_id,origin_server_id") {
-			if reads++; reads == 2 {
-				held = w.holdRepositoryLease(context.Background(), repo)
+		{"before the scan", nth(2, containing("SELECT id,server_id,origin_server_id")), "measure_target scan"},
+		{"before the measurement", containing("INSERT INTO backups.snapshot_cursors"), "measure_target"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w, repo, _ := jobWorld(t)
+			w.exec(t, `DELETE FROM river_job`)
+			var held error
+			deps := w.s.Deps
+			deps.Pool = w.p.TracedPool(func(sql string) {
+				if tc.taken(sql) {
+					// The scan has a lease of its own, which ends with it.
+					w.exec(t, `UPDATE backups.repository_leases SET state='ended',ended_at=now() WHERE ended_at IS NULL`)
+					held = w.holdRepositoryLease(context.Background(), repo)
+				}
+			})
+			s, err := backups.NewService(deps)
+			if err != nil {
+				t.Fatal(err)
 			}
+			if err := (&backups.Worker{Service: s}).Work(t.Context(), &river.Job[backups.JobArgs]{Args: backups.JobArgs{Operation: "check", RepositoryID: repo}}); err != nil || held != nil {
+				t.Fatalf("check: %v, lease: %v", err, held)
+			}
+			if n := w.openLeases(t); n != "1" {
+				t.Fatalf("%s open leases, the repository was not taken", n)
+			}
+			if got := w.str(t, `SELECT string_agg(args->>'operation',' ' ORDER BY args->>'operation') FROM river_job`); got != tc.jobs {
+				t.Errorf("jobs after the check: %s, want %s", got, tc.jobs)
+			}
+			if !slices.Equal(w.runner.calls, []string{"check:1/32"}) {
+				t.Errorf("calls %v", w.runner.calls)
+			}
+		})
+	}
+}
+
+// nth matches only the nth statement that match matches.
+func nth(n int, match func(sql string) bool) func(sql string) bool {
+	return func(sql string) bool {
+		if !match(sql) {
+			return false
 		}
-	})
-	s, err := backups.NewService(deps)
-	if err != nil {
+		n--
+		return n == 0
+	}
+}
+
+// The measurement of a target needs all of its repositories. While one is taken
+// it does not begin with the others: the job comes back every few seconds.
+// Task: TASK-0669 AC-03
+func TestMeasurementWaitsForEveryRepositoryOfTheTarget(t *testing.T) {
+	w, repo, _ := jobWorld(t)
+	for _, id := range algoRepositories(t, w, 3) {
+		if err := os.MkdirAll(filepath.Join(w.root, id), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.holdRepositoryLease(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}
-	if err := (&backups.Worker{Service: s}).Work(t.Context(), &river.Job[backups.JobArgs]{Args: backups.JobArgs{Operation: "check", RepositoryID: repo}}); err != nil || held != nil {
-		t.Fatalf("check: %v, lease: %v", err, held)
+	runner := &statsRunner{operationRunner: &operationRunner{w.runner}}
+	w.s.Runner = runner
+	measure := func() error {
+		return (&backups.Worker{Service: w.s}).Work(t.Context(), &river.Job[backups.JobArgs]{Args: backups.JobArgs{Operation: "measure_target", TargetID: w.target}})
 	}
-	if n := w.openLeases(t); n != "1" {
-		t.Fatalf("%s open leases, the scan was not kept away", n)
+	for range 3 {
+		var snooze *river.JobSnoozeError
+		if err := measure(); !errors.As(err, &snooze) {
+			t.Fatalf("measurement beside an exclusive operation: %v", err)
+		}
 	}
-	if got := w.str(t, `SELECT string_agg(args->>'operation',' ' ORDER BY args->>'operation') FROM river_job`); got != "gateway_sync measure_target scan" {
-		t.Errorf("jobs after the check: %s", got)
+	if len(runner.read) != 0 {
+		t.Errorf("read %v for nothing", runner.read)
 	}
-	if !slices.Equal(w.runner.calls, []string{"check:1/32"}) {
-		t.Errorf("calls %v", w.runner.calls)
+	w.exec(t, `UPDATE backups.repository_leases SET state='ended',ended_at=now()`)
+	if err := measure(); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.read) != 4 {
+		t.Errorf("read %v, want the 4 repositories once", runner.read)
+	}
+}
+
+// A job that waits for its repository says so in the log, with what holds it,
+// once a minute and not with every try.
+// Task: TASK-0669 AC-03
+func TestWaitingJobIsLoggedOnceAMinute(t *testing.T) {
+	w, repo, _ := jobWorld(t)
+	if err := w.holdRepositoryLease(t.Context(), repo); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	w.s.Logger = slog.New(slog.NewJSONHandler(&log, nil))
+	var waited time.Duration
+	for n := 0; waited < 2*time.Minute; n++ {
+		row := &rivertype.JobRow{Metadata: []byte(`{}`)}
+		if n > 0 {
+			row.Metadata = fmt.Appendf(nil, `{"snoozes":%d}`, n)
+		}
+		var snooze *river.JobSnoozeError
+		err := (&backups.Worker{Service: w.s}).Work(t.Context(), &river.Job[backups.JobArgs]{JobRow: row, Args: backups.JobArgs{Operation: "check", RepositoryID: repo}})
+		if !errors.As(err, &snooze) {
+			t.Fatal(err)
+		}
+		waited += snooze.Duration
+	}
+	lines := strings.Split(strings.TrimSpace(log.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d lines in two minutes:\n%s", len(lines), log.String())
+	}
+	for _, want := range []string{`"level":"INFO"`, `"operation":"check"`, `"repository_id":"` + repo + `"`, `"held_by":"lease:exclusive"`} {
+		if !strings.Contains(lines[0], want) {
+			t.Errorf("no %s in %s", want, lines[0])
+		}
 	}
 }
 
@@ -268,5 +388,188 @@ func TestSweepVersusBackupResultLockOrder(t *testing.T) {
 	}
 	if got := visits(); got != "2" {
 		t.Errorf("%s visits in the next run", got)
+	}
+}
+
+// twoResults has a node with a backup of two servers on one gateway target, and
+// the entries of a Hello that finish both, the one of the higher repository
+// first.
+func twoResults(t *testing.T) (w *world, d *paneltest.Daemon, entries []*daemonv1.CommandStatus) {
+	t.Helper()
+	w, d = nodeWorld(t)
+	other, _ := w.p.CreateServer(w.cookie, w.node, w.subj.UserID)
+	w.exec(t, `UPDATE servers.servers SET provisioning='ready',install_state='skipped',runtime_state='offline',backup_limit=5 WHERE id=$1`, other)
+	repos := map[string]string{}
+	for i, server := range []string{w.server, other} {
+		w.server = server
+		cmd := w.deliverBackup(t, w.createBackup(t, false))
+		snapshot := strings.Repeat(string("ab"[i]), 64)
+		result := paneltest.ResultMsg(cmd.CommandId, "")
+		result.CompletedAt = timestamppb.New(w.p.Clock.Now())
+		result.Backup = &daemonv1.BackupOutcome{SnapshotId: snapshot, BytesAdded: 10, TotalBytes: 100, Files: 2, Receipt: &daemonv1.BackupReceipt{
+			AttemptId: cmd.GetBackupServer().AttemptId, SnapshotId: snapshot, Summary: []byte(`{"message_type":"summary","snapshot_id":"` + snapshot + `"}`)}}
+		repo := cmd.GetBackupServer().Repository.RepositoryId
+		repos[cmd.CommandId] = repo
+		entries = append(entries, &daemonv1.CommandStatus{CommandId: cmd.CommandId, Result: result})
+		if err := os.MkdirAll(filepath.Join(w.root, repo), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.SortFunc(entries, func(a, b *daemonv1.CommandStatus) int { return strings.Compare(repos[b.CommandId], repos[a.CommandId]) })
+	w.exec(t, `DELETE FROM river_job`)
+	return w, d, entries
+}
+
+// A Hello settles several operations in one transaction, in the order of the
+// daemon, and each result adds the unique jobs of its target. The sweep takes
+// repositories and waits for such a job, and a measurement stores the
+// repositories of a target in ID order. So the Hello must have all of its
+// repositories before its first entry.
+// Task: TASK-0669 AC-01
+// Task: TASK-0669 AC-02
+func TestHelloWithTwoBackupResultsLockOrder(t *testing.T) {
+	const holdCommand = `SELECT id FROM backups.operation_commands WHERE id=$1 FOR UPDATE`
+	for name, other := range map[string]func(w *world, held string) error{
+		// The sweep leaves the repositories of the Hello out and does not wait
+		// at all, so the race needs a wait after it.
+		"sweep": func(w *world, held string) error {
+			if err := w.s.Sweep(context.Background()); err != nil {
+				return err
+			}
+			_, err := w.p.Pool.Exec(context.Background(), holdCommand, held)
+			return err
+		},
+		"measurement": func(w *world, _ string) error {
+			return w.s.Work(context.Background(), backups.JobArgs{Operation: "measure_target", TargetID: w.target})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, d, entries := twoResults(t)
+			// The Hello stops at its second entry, behind the first.
+			held := entries[1].CommandId
+			w.raceBehind(t, holdCommand, held,
+				func() error { _, err := d.Hello(nil, entries); return err }, func() error { return other(w, held) })
+			if n := w.str(t, `SELECT count(*)::text FROM backups.backups WHERE state='succeeded'`); n != "2" {
+				t.Errorf("%s backups are finished, want 2", n)
+			}
+		})
+	}
+	t.Run("order of the repositories", func(t *testing.T) {
+		w, d, entries := twoResults(t)
+		high := w.str(t, `SELECT repository_id FROM backups.operation_commands WHERE id=$1`, entries[0].CommandId)
+		w.raceBehind(t, holdRepository, high,
+			func() error { _, err := d.Hello(nil, entries); return err }, func() error {
+				return w.s.Work(context.Background(), backups.JobArgs{Operation: "measure_target", TargetID: w.target})
+			})
+	})
+}
+
+// An enrollment writes the repositories of its node, a measurement those of its
+// target.
+// Task: TASK-0669 AC-02
+func TestEnrollmentVersusMeasurementLockOrder(t *testing.T) {
+	w, repo, _ := jobWorld(t)
+	// Reading the raw size takes each repository on its own and would wait
+	// before the measurement stores anything.
+	w.s.Runner = &operationRunner{w.runner}
+	low := algoRepositories(t, w, 1)[0]
+	if err := os.MkdirAll(filepath.Join(w.root, low), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Known to be small, the table is read as a whole and not in the order of an
+	// index. Without room from older rows, the updated one comes last: the
+	// higher repository is first.
+	w.exec(t, `VACUUM (FULL, ANALYZE) backups.repositories`)
+	w.exec(t, `UPDATE backups.repositories SET bound_bytes=bound_bytes+1 WHERE id=$1`, low)
+	w.raceBehind(t, holdRepository, repo, func() error {
+		ctx := context.Background()
+		return db.InTx(ctx, w.p.Pool, func(tx pgx.Tx) error { return w.s.RotateNodeCredentialsTx(ctx, tx, w.node, 99) })
+	}, func() error {
+		return w.s.Work(context.Background(), backups.JobArgs{Operation: "measure_target", TargetID: w.target})
+	})
+}
+
+// A Hello takes every repository that its entries can reach, and no other: not
+// for an operation that is final, and not for a command of another node (S-04).
+// Task: TASK-0669 AC-02
+func TestHelloLocksTheRepositoriesOfItsEntries(t *testing.T) {
+	w := opsWorld(t, 5)
+	foreign := w.p.EnrollNode("foreign").NodeID
+	server := func(node string) string {
+		id, _ := w.p.CreateServer(w.cookie, node, w.subj.UserID)
+		return id
+	}
+	repository := func(node string, server *string) string {
+		id, target := ids.New(ids.BackupRepository), ids.New(ids.BackupTarget)
+		w.exec(t, `INSERT INTO backups.targets(id,name,kind,created_at) VALUES($1,$1,'node_local',now())`, target)
+		w.exec(t, `INSERT INTO backups.repositories(id,server_id,origin_server_id,origin_server_name,target_id,node_id,path,server_key,credential_user,credential_password,state,bound_bytes,created_at)
+ VALUES($1,$2,'x','x',$3,$4,$1,'fixture',$1,'fixture','ready',1024,now())`, id, server, target, node)
+		return id
+	}
+	backup := func(repo string) string {
+		id := ids.New(ids.Backup)
+		w.exec(t, `INSERT INTO backups.backups(id,repository_id,server_id,name,state,attempt_id,created_at) VALUES($1,$2,$3,'b','running',$1,now())`, id, repo, w.server)
+		return id
+	}
+	operation := func(node, repo, op, state string) string {
+		id := ids.New(ids.Command)
+		w.exec(t, `INSERT INTO backups.operation_commands(id,node_id,epoch,server_id,repository_id,operation,operation_id,attempt_id,state,expires_at,created_at) VALUES($1,$2,1,$3,$4,'backup',$5,$1,$6,now(),now())`, id, node, w.server, repo, op, state)
+		return id
+	}
+	var commands, want []string
+	add := func(command string, repos ...string) {
+		commands = append(commands, command)
+		want = append(want, repos...)
+	}
+
+	plain := repository(w.node, nil)
+	add(operation(w.node, plain, backup(plain), "accepted"), plain)
+	safety, restored := repository(w.node, nil), repository(w.node, nil)
+	pre := backup(safety)
+	w.exec(t, `INSERT INTO backups.restores(id,server_id,backup_id,mode,state,created_at,pre_backup_id,safety_waiting) VALUES($1,$2,$3,'merge','pending',now(),$4,true)`, ids.New(ids.Restore), w.server, backup(restored), pre)
+	add(operation(w.node, safety, pre, "uncertain"), safety, restored)
+	managed := repository(w.node, nil)
+	var lease string
+	if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) (err error) {
+		lease, err = w.s.AcquireLeaseTx(t.Context(), tx, backups.Lease{RepositoryID: managed, NodeID: w.node, Epoch: 1, Kind: "management", AttemptID: ids.New(ids.Command), Duration: time.Hour, CommandExpiresAt: w.p.Clock.Now()})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	management := ids.New(ids.Command)
+	w.exec(t, `INSERT INTO backups.management_commands(command_id,repository_id,node_id,epoch,operation,effect,state,payload,lease_id,expires_at,created_at) VALUES($1,$2,$3,1,'check','x','accepted','',$4,now(),now())`, management, managed, w.node, lease)
+	add(management, managed)
+	created := server(w.node)
+	source := repository(w.node, nil)
+	w.exec(t, `UPDATE servers.servers SET from_backup_id=$2 WHERE id=$1`, created, backup(source))
+	own := repository(w.node, &created)
+	create := w.str(t, `SELECT id FROM servers.commands WHERE server_id=$1 AND action='create'`, created)
+	add(create, source, own)
+
+	final := repository(w.node, nil)
+	add(operation(w.node, final, backup(final), "succeeded"))
+	alien := repository(foreign, nil)
+	add(operation(foreign, alien, backup(alien), "accepted"))
+	alienServer := server(foreign)
+	repository(foreign, &alienServer)
+	add(w.str(t, `SELECT id FROM servers.commands WHERE server_id=$1 AND action='create'`, alienServer))
+
+	if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
+		if err := w.s.LockReportedRepositoriesTx(t.Context(), tx, w.node, commands); err != nil {
+			return err
+		}
+		// Another connection finds only the others free.
+		rows, err := w.p.Pool.Query(t.Context(), `SELECT id FROM backups.repositories WHERE id NOT IN (SELECT id FROM backups.repositories FOR UPDATE SKIP LOCKED) ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		slices.Sort(want)
+		if err == nil && !slices.Equal(got, want) {
+			t.Errorf("locked %v, want %v", got, want)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
