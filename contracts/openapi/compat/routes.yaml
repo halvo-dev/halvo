@@ -178,8 +178,7 @@ routes:
     path: /api/client/servers/{server}/resources
     mapping: mapped_with_difference
     native: [getServerResources]
-    permissions: [server.details.read]
-    permission_note: getServerResources asks for server.console.read
+    permissions: [server.console.read]
     note: cpu_absolute is permille / 10; uptime in ms; a daemon that cannot be reached is an error for Pterodactyl clients and 200 with current_state missing for Pelican clients, as recorded
     task: TASK-0530
   - id: C21
@@ -232,7 +231,7 @@ routes:
     permissions: [server.databases.create]
     conditional_permissions:
       - {permission: server.databases.view_password, when: include=password}
-    permission_note: getDatabaseOperation asks for server.databases.read
+    permission_note: getDatabaseOperation asks for server.databases.read; the wait for the job reads its state in the service, not through that operation
     note: waits at most 30 s
     task: TASK-0531
   - id: C26
@@ -244,7 +243,7 @@ routes:
     permissions: [server.databases.update]
     conditional_permissions:
       - {permission: server.databases.view_password, when: include=password}
-    permission_note: getDatabaseOperation asks for server.databases.read
+    permission_note: getDatabaseOperation asks for server.databases.read; the wait for the job reads its state in the service, not through that operation
     note: waits at most 30 s
     task: TASK-0531
   - id: C27
@@ -648,7 +647,7 @@ routes:
     mapping: mapped
     native: [updateServerStartup]
     permissions: [server.startup.image]
-    permission_note: updateServerStartup asks for server.startup.update and for the image also for server.startup.image
+    permission_note: updateServerStartup asks for server.startup.update as well; the service allows a change of the image alone with server.startup.image, every other field still needs server.startup.update (TASK-0531)
     note: image must be one of the egg's images
     task: TASK-0531
   - id: A01
@@ -702,8 +701,7 @@ routes:
     path: /api/application/users/{user}/roles/assign
     mapping: mapped_with_difference
     native: [updateAdminUser]
-    permissions: [admin.roles.manage]
-    permission_note: updateAdminUser asks for admin.users.manage
+    permissions: [admin.roles.manage, admin.users.manage]
     note: the grant rule and the dominance rule of SPEC-0010 apply; a role that was created through the API can be assigned
     task: TASK-0528
   - id: A07
@@ -712,8 +710,7 @@ routes:
     path: /api/application/users/{user}/roles/remove
     mapping: mapped_with_difference
     native: [updateAdminUser]
-    permissions: [admin.roles.manage]
-    permission_note: updateAdminUser asks for admin.users.manage
+    permissions: [admin.roles.manage, admin.users.manage]
     note: as A06
     task: TASK-0528
   - id: A08
@@ -902,7 +899,7 @@ routes:
     permissions: [admin.servers.resources]
     conditional_permissions:
       - {permission: admin.servers.allocations, when: 'allocation, add_allocations or remove_allocations is present'}
-    permission_note: updateServerAllocations is only called when the body changes allocations
+    permission_note: updateServerAllocations asks for admin.servers.allocations; it is only called when the body changes allocations
     note: D32
     task: TASK-0528
   - id: A29
@@ -988,10 +985,7 @@ routes:
     path: /api/application/servers/{server}/databases
     mapping: mapped_with_difference
     native: [listAdminDatabases]
-    permissions: [admin.servers.read]
-    conditional_permissions:
-      - {permission: admin.servers.databases, when: include=password}
-    permission_note: listAdminDatabases asks for admin.servers.databases
+    permissions: [admin.servers.databases]
     note: 'password include narrowed (pitfall #13)'
     task: TASK-0529
   - id: A39
@@ -1001,10 +995,7 @@ routes:
     mapping: mapped_with_difference
     native: [listAdminDatabases]
     service: read of one database
-    permissions: [admin.servers.read]
-    conditional_permissions:
-      - {permission: admin.servers.databases, when: include=password}
-    permission_note: listAdminDatabases asks for admin.servers.databases
+    permissions: [admin.servers.databases]
     note: as A38
     task: TASK-0529
   - id: A40
@@ -1304,7 +1295,7 @@ routes:
     mapping: mapped_with_difference
     native: [createRole]
     permissions: [admin.roles.manage]
-    note: unknown permission name = 422
+    note: unknown permission name = 422; the recorded panel accepts and ignores permissions
     task: TASK-0528
   - id: A75
     dialects: [pelican]

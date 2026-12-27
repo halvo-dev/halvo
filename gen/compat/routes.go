@@ -193,7 +193,7 @@ func Routes() []Route {
 		{
 			ID: "C20", Dialects: Both, Method: "GET", Path: "/api/client/servers/{server}/resources", Mapping: MappedWithDifference,
 			Native:      []string{"getServerResources"},
-			Permissions: []permissions.Permission{permissions.ServerDetailsRead},
+			Permissions: []permissions.Permission{permissions.ServerConsoleRead},
 			Status:      200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: String, Dialects: Both, Required: Both}, InPath: true},
@@ -1026,7 +1026,7 @@ func Routes() []Route {
 		{
 			ID: "A06", Dialects: Pelican, Method: "PATCH", Path: "/api/application/users/{user}/roles/assign", Mapping: MappedWithDifference,
 			Native:      []string{"updateAdminUser"},
-			Permissions: []permissions.Permission{permissions.AdminRolesManage},
+			Permissions: []permissions.Permission{permissions.AdminRolesManage, permissions.AdminUsersManage},
 			Status:      200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "user", Kind: Integer, Dialects: Pelican, Required: Pelican}, InPath: true},
@@ -1043,7 +1043,7 @@ func Routes() []Route {
 		{
 			ID: "A07", Dialects: Pelican, Method: "PATCH", Path: "/api/application/users/{user}/roles/remove", Mapping: MappedWithDifference,
 			Native:      []string{"updateAdminUser"},
-			Permissions: []permissions.Permission{permissions.AdminRolesManage},
+			Permissions: []permissions.Permission{permissions.AdminRolesManage, permissions.AdminUsersManage},
 			Status:      200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "user", Kind: Integer, Dialects: Pelican, Required: Pelican}, InPath: true},
@@ -1561,11 +1561,8 @@ func Routes() []Route {
 		{
 			ID: "A38", Dialects: Both, Method: "GET", Path: "/api/application/servers/{server}/databases", Mapping: MappedWithDifference,
 			Native:      []string{"listAdminDatabases"},
-			Permissions: []permissions.Permission{permissions.AdminServersRead},
-			Conditional: []ConditionalPermission{
-				{Permission: permissions.AdminServersDatabases, When: "include=password"},
-			},
-			Status: 200,
+			Permissions: []permissions.Permission{permissions.AdminServersDatabases},
+			Status:      200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: Integer, Dialects: Both, Required: Both}, InPath: true},
 				{Field: Field{Name: "include", Kind: String, Dialects: Both}},
@@ -1577,11 +1574,8 @@ func Routes() []Route {
 			ID: "A39", Dialects: Both, Method: "GET", Path: "/api/application/servers/{server}/databases/{database}", Mapping: MappedWithDifference,
 			Native:      []string{"listAdminDatabases"},
 			Service:     "read of one database",
-			Permissions: []permissions.Permission{permissions.AdminServersRead},
-			Conditional: []ConditionalPermission{
-				{Permission: permissions.AdminServersDatabases, When: "include=password"},
-			},
-			Status: 200,
+			Permissions: []permissions.Permission{permissions.AdminServersDatabases},
+			Status:      200,
 			Parameters: []Parameter{
 				{Field: Field{Name: "server", Kind: Integer, Dialects: Both, Required: Both}, InPath: true},
 				{Field: Field{Name: "database", Kind: Integer, Dialects: Both, Required: Both}, InPath: true},

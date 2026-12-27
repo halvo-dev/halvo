@@ -614,14 +614,15 @@ type Resource struct {
 	Read, Write []permissions.Permission
 }
 
-// RolePermission is the name of a permission in a Pelican role.
+// RolePermission is the name of a permission in a Pelican role. A name without
+// a native permission is refused.
 type RolePermission struct {
 	Name string
 	Native []permissions.Permission
 }
 `)
 	w.line("// SubuserGroups returns the subuser permissions in the order of the clients.\nfunc SubuserGroups() []SubuserGroup {\nreturn []SubuserGroup{")
-	for _, group := range c.subusers {
+	for _, group := range c.names.Subusers {
 		w.line("{Name: %q, Description: %q, Permissions: []SubuserPermission{", group.Name, group.Description)
 		for _, permission := range group.Permissions {
 			native := ""
@@ -634,7 +635,7 @@ type RolePermission struct {
 	}
 	w.line("}\n}\n")
 	w.line("// Resources returns the resource matrix.\nfunc Resources() []Resource {\nreturn []Resource{")
-	for _, resource := range c.resources {
+	for _, resource := range c.names.Resources {
 		w.line("%s,", compatLiteral(
 			compatMember("Pterodactyl", compatStrings(resource.Pterodactyl)), compatMember("Pelican", strconv.Quote(resource.Pelican)),
 			compatMember("Read", compatPermissionList(resource.Read)), compatMember("Write", compatPermissionList(resource.Write)),
@@ -642,10 +643,8 @@ type RolePermission struct {
 	}
 	w.line("}\n}\n")
 	w.line("// RolePermissions returns the names in a role.\nfunc RolePermissions() []RolePermission {\nreturn []RolePermission{")
-	for _, resource := range c.resources {
-		for _, permission := range resource.rolePermissions() {
-			w.line("{Name: %q, Native: %s},", permission.name, compatPermissionList(permission.native))
-		}
+	for _, permission := range c.names.roles() {
+		w.line("%s,", compatLiteral(compatMember("Name", strconv.Quote(permission.name)), compatMember("Native", compatPermissionList(permission.native))))
 	}
 	w.line("}\n}")
 	return format.Source(w.Bytes())

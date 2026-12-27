@@ -725,15 +725,17 @@ type ApplicationRoleCreated struct {
 }
 
 // ApplicationRolePermission is part of an answer.
-// The recordings only have empty lists, so Halvo defines this shape.
+// Halvo has no times of a permission and sends those of the role.
 type ApplicationRolePermission struct {
-	// a verb and a model as in permissions.yaml
-	Name string `compat:"name"`
+	// a name in a role as in permissions.yaml
+	Name      string    `compat:"name"`
+	CreatedAt time.Time `compat:"created_at"`
+	UpdatedAt time.Time `compat:"updated_at"`
 }
 
 // ApplicationRolePermissionItem is part of an answer.
 type ApplicationRolePermissionItem struct {
-	_          struct{}                  `compat:"object,const=permission"`
+	_          struct{}                  `compat:"object,const=permissions"`
 	Attributes ApplicationRolePermission `compat:"attributes"`
 }
 
@@ -1510,7 +1512,7 @@ type MountServersRequest struct {
 // RoleRequest is part of a request.
 type RoleRequest struct {
 	Name Optional[string] `json:"name"`
-	// a verb and a model as in permissions.yaml
+	// names in a role as in permissions.yaml; the recorded panel ignores the field
 	Permissions Optional[[]string] `json:"permissions"`
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,6 +46,7 @@ var (
 	compatPathPattern      = regexp.MustCompile(`^/api/(client|application)(/([a-z0-9-]+|\{[a-z][a-z0-9_]*\}))*$`)
 	compatTaskPattern      = regexp.MustCompile(`^TASK-[0-9]{4}$`)
 	compatPermissionName   = regexp.MustCompile(`^[a-z][a-z_-]*$`)
+	compatRoleNamePattern  = regexp.MustCompile(`^[a-z][a-zA-Z]* [a-z][a-zA-Z]*$`)
 	compatEventPattern     = regexp.MustCompile(`^[a-z][a-z-]*:[a-z][a-z.-]*$`)
 	compatPlaceholderNames = []string{"allowed", "ip", "limit", "method", "methods", "names", "route", "seconds"}
 	compatMethods          = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
@@ -65,8 +67,7 @@ type compatNative struct {
 type compatContract struct {
 	routes     []compatRoute
 	errors     []compatErrorRow
-	subusers   []compatPermissionGroup
-	resources  []compatResource
+	names      compatPermissionCatalog
 	activity   []compatEvent
 	operations map[string]compatOperation // by route
 	schemas    []compatSchema             // in document order
@@ -114,6 +115,12 @@ type compatAnswer struct {
 	Detail string `yaml:"detail"`
 }
 
+type compatPermissionCatalog struct {
+	Subusers  []compatPermissionGroup `yaml:"subuser_groups"`
+	Resources []compatResource        `yaml:"resources"`
+	Roles     []compatRoleName        `yaml:"role_permissions"`
+}
+
 type compatPermissionGroup struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
@@ -127,11 +134,19 @@ type compatPermissionGroup struct {
 type compatResource struct {
 	Pterodactyl []string `yaml:"pterodactyl"`
 	Pelican     string   `yaml:"pelican"`
-	Read        []string `yaml:"read"`
-	Write       []string `yaml:"write"`
+	// Role is the model in the names of a role where it is not Pelican.
+	Role  string   `yaml:"role"`
+	Read  []string `yaml:"read"`
+	Write []string `yaml:"write"`
 	// Create and Delete are the part of Write that a role names on its own.
 	Create []string `yaml:"create"`
 	Delete []string `yaml:"delete"`
+}
+
+// compatRoleName is a name in a Pelican role that the matrix does not give.
+type compatRoleName struct {
+	Name   string `yaml:"name"`
+	Native string `yaml:"native"`
 }
 
 type compatRolePermission struct {
@@ -151,10 +166,27 @@ func (r compatResource) rolePermissions() []compatRolePermission {
 			return slices.Contains(create, key) || slices.Contains(remove, key)
 		})
 	}
+	model := cmp.Or(r.Role, r.Pelican)
 	return []compatRolePermission{
-		{"viewList " + r.Pelican, r.Read}, {"view " + r.Pelican, r.Read},
-		{"create " + r.Pelican, create}, {"update " + r.Pelican, update}, {"delete " + r.Pelican, remove},
+		{"viewList " + model, r.Read}, {"view " + model, r.Read},
+		{"create " + model, create}, {"update " + model, update}, {"delete " + model, remove},
 	}
+}
+
+// roles lists every name a Pelican role can have.
+func (c compatPermissionCatalog) roles() []compatRolePermission {
+	var names []compatRolePermission
+	for _, resource := range c.Resources {
+		names = append(names, resource.rolePermissions()...)
+	}
+	for _, name := range c.Roles {
+		var native []string
+		if name.Native != "" {
+			native = []string{name.Native}
+		}
+		names = append(names, compatRolePermission{name.Name, native})
+	}
+	return names
 }
 
 type compatEvent struct {
@@ -171,7 +203,7 @@ func parseCompat(in compatInputs, native compatNative) (compatContract, error) {
 	if contract.errors, err = parseCompatErrors(in.errors, contract.routes, native); err != nil {
 		return contract, fmt.Errorf("%s: %w", compatErrors, err)
 	}
-	if contract.subusers, contract.resources, err = parseCompatPermissions(in.permissions, native.permissions); err != nil {
+	if contract.names, err = parseCompatPermissions(in.permissions, native.permissions); err != nil {
 		return contract, fmt.Errorf("%s: %w", compatPermissions, err)
 	}
 	if contract.activity, err = parseCompatActivity(in.activity, native.activity); err != nil {
@@ -446,16 +478,13 @@ func checkCompatErrorRow(row compatErrorRow, status map[string]int, routes []com
 	return nil
 }
 
-func parseCompatPermissions(r io.Reader, native []permissionEntry) ([]compatPermissionGroup, []compatResource, error) {
-	var catalog struct {
-		Subusers  []compatPermissionGroup `yaml:"subuser_groups"`
-		Resources []compatResource        `yaml:"resources"`
-	}
+func parseCompatPermissions(r io.Reader, native []permissionEntry) (compatPermissionCatalog, error) {
+	var catalog compatPermissionCatalog
 	if err := decodeCatalog(r, &catalog); err != nil {
-		return nil, nil, err
+		return catalog, err
 	}
 	if len(catalog.Subusers) == 0 || len(catalog.Resources) == 0 {
-		return nil, nil, fmt.Errorf("subuser_groups or resources are empty")
+		return catalog, fmt.Errorf("subuser_groups or resources are empty")
 	}
 	grantable := func(key, target string) bool {
 		return slices.ContainsFunc(native, func(p permissionEntry) bool { return p.Key == key && slices.Contains(p.GrantableTo, target) })
@@ -470,37 +499,37 @@ func parseCompatPermissions(r io.Reader, native []permissionEntry) ([]compatPerm
 	}
 	for i, group := range catalog.Subusers {
 		if !compatPermissionName.MatchString(group.Name) || group.Description == "" || len(group.Permissions) == 0 {
-			return nil, nil, fmt.Errorf("invalid group %q", group.Name)
+			return catalog, fmt.Errorf("invalid group %q", group.Name)
 		}
 		if err := once("group " + group.Name); err != nil {
-			return nil, nil, err
+			return catalog, err
 		}
 		for j, permission := range group.Permissions {
 			name := group.Name + "." + permission.Name
 			if !compatPermissionName.MatchString(permission.Name) || permission.Native != "" && !grantable(permission.Native, "subuser") {
-				return nil, nil, fmt.Errorf("invalid permission %q for %q", name, permission.Native)
+				return catalog, fmt.Errorf("invalid permission %q for %q", name, permission.Native)
 			}
 			if permission.Dialects == nil {
 				catalog.Subusers[i].Permissions[j].Dialects = compatDialects
 			} else if err := checkCompatDialects(permission.Dialects); err != nil {
-				return nil, nil, fmt.Errorf("permission %q: %w", name, err)
+				return catalog, fmt.Errorf("permission %q: %w", name, err)
 			}
 			for _, dialect := range catalog.Subusers[i].Permissions[j].Dialects {
 				if err := once(dialect + " " + name); err != nil {
-					return nil, nil, err
+					return catalog, err
 				}
 				if permission.Native == "" {
 					continue
 				}
 				if err := once(dialect + " " + permission.Native); err != nil {
-					return nil, nil, err
+					return catalog, err
 				}
 			}
 		}
 	}
 	for _, resource := range catalog.Resources {
 		if resource.Pelican == "" && len(resource.Pterodactyl) == 0 || len(resource.Read) == 0 || len(resource.Write) == 0 {
-			return nil, nil, fmt.Errorf("a resource needs a name and permissions")
+			return catalog, fmt.Errorf("a resource needs a name and permissions")
 		}
 		names := []string{"resource of pelican " + resource.Pelican}
 		for _, name := range resource.Pterodactyl {
@@ -511,24 +540,37 @@ func parseCompatPermissions(r io.Reader, native []permissionEntry) ([]compatPerm
 				continue
 			}
 			if err := once(name); err != nil {
-				return nil, nil, err
+				return catalog, err
 			}
 		}
 		if (resource.Create == nil) != (resource.Delete == nil) || resource.Create != nil && len(slices.Concat(resource.Create, resource.Delete)) >= len(resource.Write) {
-			return nil, nil, fmt.Errorf("create and delete are given together and leave a permission for update")
+			return catalog, fmt.Errorf("create and delete are given together and leave a permission for update")
 		}
 		for _, key := range slices.Concat(resource.Create, resource.Delete) {
 			if !slices.Contains(resource.Write, key) {
-				return nil, nil, fmt.Errorf("permission %q is not part of write", key)
+				return catalog, fmt.Errorf("permission %q is not part of write", key)
 			}
 		}
 		for _, key := range slices.Concat(resource.Read, resource.Write) {
 			if !grantable(key, "api_key") || !strings.HasPrefix(key, "admin.") {
-				return nil, nil, fmt.Errorf("permission %q does not exist for application keys", key)
+				return catalog, fmt.Errorf("permission %q does not exist for application keys", key)
 			}
 		}
 	}
-	return catalog.Subusers, catalog.Resources, nil
+	for _, role := range catalog.roles() {
+		if !compatRoleNamePattern.MatchString(role.name) {
+			return catalog, fmt.Errorf("invalid name %q in a role", role.name)
+		}
+		if err := once("role permission " + role.name); err != nil {
+			return catalog, err
+		}
+		for _, key := range role.native {
+			if !grantable(key, "admin_role") || !strings.HasPrefix(key, "admin.") {
+				return catalog, fmt.Errorf("permission %q does not exist for roles", key)
+			}
+		}
+	}
+	return catalog, nil
 }
 
 func parseCompatActivity(r io.Reader, native []activityEntry) ([]compatEvent, error) {

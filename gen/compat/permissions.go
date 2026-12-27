@@ -26,7 +26,8 @@ type Resource struct {
 	Read, Write []permissions.Permission
 }
 
-// RolePermission is the name of a permission in a Pelican role.
+// RolePermission is the name of a permission in a Pelican role. A name without
+// a native permission is refused.
 type RolePermission struct {
 	Name   string
 	Native []permissions.Permission
@@ -151,16 +152,16 @@ func RolePermissions() []RolePermission {
 		{Name: "create egg", Native: []permissions.Permission{permissions.AdminEggsManage}},
 		{Name: "update egg", Native: []permissions.Permission{permissions.AdminEggsManage}},
 		{Name: "delete egg", Native: []permissions.Permission{permissions.AdminEggsManage}},
-		{Name: "viewList database_host", Native: []permissions.Permission{permissions.AdminDatabaseHostsRead}},
-		{Name: "view database_host", Native: []permissions.Permission{permissions.AdminDatabaseHostsRead}},
-		{Name: "create database_host", Native: []permissions.Permission{permissions.AdminDatabaseHostsManage}},
-		{Name: "update database_host", Native: []permissions.Permission{permissions.AdminDatabaseHostsManage}},
-		{Name: "delete database_host", Native: []permissions.Permission{permissions.AdminDatabaseHostsManage}},
-		{Name: "viewList server_database", Native: []permissions.Permission{permissions.AdminServersRead}},
-		{Name: "view server_database", Native: []permissions.Permission{permissions.AdminServersRead}},
-		{Name: "create server_database", Native: []permissions.Permission{permissions.AdminServersDatabases}},
-		{Name: "update server_database", Native: []permissions.Permission{permissions.AdminServersDatabases}},
-		{Name: "delete server_database", Native: []permissions.Permission{permissions.AdminServersDatabases}},
+		{Name: "viewList databaseHost", Native: []permissions.Permission{permissions.AdminDatabaseHostsRead}},
+		{Name: "view databaseHost", Native: []permissions.Permission{permissions.AdminDatabaseHostsRead}},
+		{Name: "create databaseHost", Native: []permissions.Permission{permissions.AdminDatabaseHostsManage}},
+		{Name: "update databaseHost", Native: []permissions.Permission{permissions.AdminDatabaseHostsManage}},
+		{Name: "delete databaseHost", Native: []permissions.Permission{permissions.AdminDatabaseHostsManage}},
+		{Name: "viewList database", Native: []permissions.Permission{permissions.AdminServersRead}},
+		{Name: "view database", Native: []permissions.Permission{permissions.AdminServersRead}},
+		{Name: "create database", Native: []permissions.Permission{permissions.AdminServersDatabases}},
+		{Name: "update database", Native: []permissions.Permission{permissions.AdminServersDatabases}},
+		{Name: "delete database", Native: []permissions.Permission{permissions.AdminServersDatabases}},
 		{Name: "viewList mount", Native: []permissions.Permission{permissions.AdminMountsRead}},
 		{Name: "view mount", Native: []permissions.Permission{permissions.AdminMountsRead}},
 		{Name: "create mount", Native: []permissions.Permission{permissions.AdminMountsManage}},
@@ -176,5 +177,28 @@ func RolePermissions() []RolePermission {
 		{Name: "create webhook", Native: []permissions.Permission{permissions.AdminWebhooksManage}},
 		{Name: "update webhook", Native: []permissions.Permission{permissions.AdminWebhooksManage}},
 		{Name: "delete webhook", Native: []permissions.Permission{permissions.AdminWebhooksManage}},
+		{Name: "viewList apiKey", Native: []permissions.Permission{permissions.AdminApiKeysRead}},
+		{Name: "view apiKey", Native: []permissions.Permission{permissions.AdminApiKeysRead}},
+		{Name: "create apiKey", Native: []permissions.Permission{permissions.AdminApiKeysManage}},
+		{Name: "update apiKey", Native: []permissions.Permission{permissions.AdminApiKeysManage}},
+		{Name: "delete apiKey", Native: []permissions.Permission{permissions.AdminApiKeysManage}},
+		{Name: "viewList backupHost", Native: []permissions.Permission{permissions.AdminBackupTargetsRead}},
+		{Name: "view backupHost", Native: []permissions.Permission{permissions.AdminBackupTargetsRead}},
+		{Name: "create backupHost", Native: []permissions.Permission{permissions.AdminBackupTargetsManage}},
+		{Name: "update backupHost", Native: []permissions.Permission{permissions.AdminBackupTargetsManage}},
+		{Name: "delete backupHost", Native: []permissions.Permission{permissions.AdminBackupTargetsManage}},
+		{Name: "import egg", Native: []permissions.Permission{permissions.AdminEggsManage}},
+		{Name: "export egg", Native: []permissions.Permission{permissions.AdminEggsRead}},
+		{Name: "view settings", Native: []permissions.Permission{permissions.AdminSettingsRead}},
+		{Name: "update settings", Native: []permissions.Permission{permissions.AdminSettingsManage}},
+		{Name: "view health", Native: []permissions.Permission{permissions.AdminHealthRead}},
+		{Name: "view activityLog", Native: []permissions.Permission{permissions.AdminAuditRead}},
+		{Name: "seeIps activityLog", Native: []permissions.Permission{permissions.AdminActivityIps}},
+		{Name: "view panelLog", Native: []permissions.Permission{permissions.AdminLogsRead}},
+		{Name: "delete panelLog"},
+		{Name: "viewList plugin"},
+		{Name: "create plugin"},
+		{Name: "update plugin"},
+		{Name: "delete plugin"},
 	}
 }

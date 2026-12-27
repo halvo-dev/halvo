@@ -2989,15 +2989,18 @@ components:
         meta: {$ref: '#/components/schemas/ResourceMeta'}
     ApplicationRolePermission:
       type: object
-      description: The recordings only have empty lists, so Halvo defines this shape.
+      description: Halvo has no times of a permission and sends those of the role.
       additionalProperties: false
-      required: [name]
-      properties: {name: {type: string, description: a verb and a model as in permissions.yaml}}
+      required: [name, created_at, updated_at]
+      properties:
+        name: {type: string, description: a name in a role as in permissions.yaml}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
     ApplicationRolePermissionItem:
       type: object
       additionalProperties: false
       required: [object, attributes]
-      properties: {object: {const: permission}, attributes: {$ref: '#/components/schemas/ApplicationRolePermission'}}
+      properties: {object: {const: permissions}, attributes: {$ref: '#/components/schemas/ApplicationRolePermission'}}
     ApplicationRolePermissionList:
       type: object
       additionalProperties: false
@@ -3893,7 +3896,7 @@ components:
       required: [name]
       properties:
         name: {type: string}
-        permissions: {type: array, items: {type: string}, description: a verb and a model as in permissions.yaml}
+        permissions: {type: array, items: {type: string}, description: names in a role as in permissions.yaml; the recorded panel ignores the field}
     WebhookRequest:
       type: object
       additionalProperties: false

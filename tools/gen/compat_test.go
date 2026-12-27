@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -95,6 +96,8 @@ func TestCompatContractRefusesGaps(t *testing.T) {
 		"subuser name used twice":       {compatPermissions, "{name: start, native: server.power.start}", "{name: start, native: server.power.stop}", "listed twice"},
 		"subuser name for an admin key": {compatPermissions, "{name: start, native: server.power.start}", "{name: start, native: admin.nodes.read}", "invalid permission"},
 		"role verb outside of write":    {compatPermissions, "create: [admin.servers.create]", "create: [admin.nodes.manage]", "not part of write"},
+		"role name used twice":          {compatPermissions, "{name: import egg, native", "{name: create egg, native", "listed twice"},
+		"role name for a server key":    {compatPermissions, "{name: import egg, native: admin.eggs.manage}", "{name: import egg, native: server.power.start}", "does not exist for roles"},
 		"unknown event":                 {compatActivity, "'auth:login'", "'auth:log-in'", "invalid or duplicate event"},
 		"ambiguous event":               {compatActivity, "upstream: 'auth:success'", "upstream: 'auth:logout'", "also a native event"},
 	} {
@@ -373,23 +376,58 @@ func TestCompatRequestFields(t *testing.T) {
 
 // Task: TASK-0526 AC-01. Names lead to a native permission and back.
 func TestCompatPermissionNames(t *testing.T) {
-	names := map[string]permissions.Permission{}
+	var names, refused []string
 	for _, permission := range compat.RolePermissions() {
 		for _, native := range permission.Native {
-			if d, ok := permissions.Describe(native); !ok || !slices.Contains(d.GrantableTo, permissions.APIKey) {
+			if d, ok := permissions.Describe(native); !ok || !slices.Contains(d.GrantableTo, permissions.AdminRole) {
 				t.Errorf("%s: %s", permission.Name, native)
 			}
 		}
-		names[permission.Name] = permission.Native[0]
+		names = append(names, permission.Name)
+		if len(permission.Native) == 0 {
+			refused = append(refused, permission.Name)
+		}
 		// The right to create a server is not the right to delete one.
 		if permission.Name == "create server" && !slices.Equal(permission.Native, []permissions.Permission{permissions.AdminServersCreate}) ||
 			permission.Name == "update server" && slices.Contains(permission.Native, permissions.AdminServersDelete) {
 			t.Errorf("%s: %v", permission.Name, permission.Native)
 		}
 	}
-	// The names of the recorded role.
-	if names["view server"] != permissions.AdminServersRead || names["view user"] != permissions.AdminUsersRead {
-		t.Errorf("%v", names)
+	if want := []string{"delete panelLog", "viewList plugin", "create plugin", "update plugin", "delete plugin"}; !slices.Equal(refused, want) {
+		t.Errorf("names without a native permission: %q", refused)
+	}
+	// The contract has exactly the names of the recorded role that has every
+	// permission.
+	data, err := os.ReadFile(compatFixtureRoot + "/pelican-1.0.0/A73/permissions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var role struct {
+		Response struct {
+			Body struct {
+				Attributes struct {
+					Relationships struct {
+						Permissions struct {
+							Data []struct {
+								Attributes struct {
+									Name string `json:"name"`
+								} `json:"attributes"`
+							} `json:"data"`
+						} `json:"permissions"`
+					} `json:"relationships"`
+				} `json:"attributes"`
+			} `json:"body"`
+		} `json:"response"`
+	}
+	compatJSONValue(t, data, &role)
+	var recorded []string
+	for _, permission := range role.Response.Body.Attributes.Relationships.Permissions.Data {
+		recorded = append(recorded, permission.Attributes.Name)
+	}
+	slices.Sort(names)
+	slices.Sort(recorded)
+	if !slices.Equal(names, recorded) {
+		t.Errorf("names %q\nrecorded %q", names, recorded)
 	}
 	for _, event := range realCompat(t).activity {
 		if got := compat.NativeActivity(compat.UpstreamActivity(activity.Name(event.Native))); string(got) != event.Native {

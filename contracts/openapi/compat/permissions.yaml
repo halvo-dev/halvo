@@ -90,11 +90,13 @@ subuser_groups:
 # The resource matrix of an application key (D7). Write includes read. Without
 # a dialect name the resource does not exist there.
 #
-# A Pelican role (A72-A75) names a verb and the model of pelican: "viewList
-# user" and "view user" are read, "create user", "update user" and "delete user"
-# are write. create and delete are the part of write that has its own key; where
-# one native key covers all three verbs, a request that does not name all three
-# is refused with 422, so that a role never gets more than it asks for.
+# A Pelican role (A72-A75) names a verb and a model: "viewList user" and "view
+# user" are read, "create user", "update user" and "delete user" are write. The
+# model is the name in pelican, or role where a role calls it differently. create
+# and delete are the part of write that has its own key; where one native key is
+# behind several write names, a request that does not have all of them is refused
+# with 422, so that a role never gets more than it asks for. The names are the
+# recorded ones (pelican A73/permissions).
 resources:
   - pterodactyl: [users]
     pelican: user
@@ -128,10 +130,12 @@ resources:
     write: [admin.eggs.manage]
   - pterodactyl: [database_hosts]
     pelican: database_host
+    role: databaseHost
     read: [admin.database_hosts.read]
     write: [admin.database_hosts.manage]
   - pterodactyl: [server_databases]
     pelican: server_database
+    role: database
     read: [admin.servers.read]
     write: [admin.servers.databases]
   - pelican: mount
@@ -143,3 +147,31 @@ resources:
   - pelican: webhook
     read: [admin.webhooks.read]
     write: [admin.webhooks.manage]
+
+# The other names in a Pelican role: models that an application key cannot be
+# given, and verbs of their own. A name without a native key is refused with 422.
+role_permissions:
+  - {name: viewList apiKey, native: admin.api_keys.read}
+  - {name: view apiKey, native: admin.api_keys.read}
+  - {name: create apiKey, native: admin.api_keys.manage}
+  - {name: update apiKey, native: admin.api_keys.manage}
+  - {name: delete apiKey, native: admin.api_keys.manage}
+  - {name: viewList backupHost, native: admin.backup_targets.read}
+  - {name: view backupHost, native: admin.backup_targets.read}
+  - {name: create backupHost, native: admin.backup_targets.manage}
+  - {name: update backupHost, native: admin.backup_targets.manage}
+  - {name: delete backupHost, native: admin.backup_targets.manage}
+  - {name: import egg, native: admin.eggs.manage}
+  - {name: export egg, native: admin.eggs.read}
+  - {name: view settings, native: admin.settings.read}
+  - {name: update settings, native: admin.settings.manage}
+  - {name: view health, native: admin.health.read}
+  - {name: view activityLog, native: admin.audit.read}
+  - {name: seeIps activityLog, native: admin.activity.ips}
+  - {name: view panelLog, native: admin.logs.read}
+  # The native operation asks for admin.settings.manage, which is far more.
+  - {name: delete panelLog}
+  - {name: viewList plugin}
+  - {name: create plugin}
+  - {name: update plugin}
+  - {name: delete plugin}
