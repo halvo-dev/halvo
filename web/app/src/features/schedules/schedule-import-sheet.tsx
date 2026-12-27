@@ -21,8 +21,8 @@ import {
   SideSheetTitle,
   SideSheetTrigger,
 } from "@/components/ui/side-sheet";
+import { IGNORE_PATTERNS_MAX } from "@/features/backups/backup-model";
 import { firstSheetField, revealFocused } from "@/features/backups/sheet-focus";
-import { visibleName } from "@/features/files/paths";
 import { CronPreviewList, cronPreviewQueryOptions } from "@/features/schedules/cron-editor";
 import {
   IMPORT_BODY_BYTES_MAX,
@@ -42,6 +42,7 @@ import {
 } from "@/features/schedules/schedule-model";
 import { CodeText, TaskText } from "@/features/schedules/schedule-ui";
 import { useFieldTexts } from "@/features/schedules/task-texts";
+import { visibleText } from "@/features/schedules/visible-text";
 import { ApiError, api, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatBytes } from "@/lib/format";
@@ -68,7 +69,7 @@ function shown(value: string): string {
 function useIssueText() {
   const { t } = useLingui();
   return ({ pointer, kind }: ImportIssue): string => {
-    const field = visibleName(
+    const field = visibleText(
       shown(pointer.replace(/^\/schedule\//, "").replace(/^tasks\/\d+\//, "")).replace(/^\//, ""),
     );
     switch (kind) {
@@ -423,6 +424,7 @@ function Preview({
 }) {
   const { t } = useLingui();
   const headingId = useId();
+  const taskNumber = (number: number) => t`Task ${number}`;
   const placed = new Set<Problem>();
   const at = (pointer: string, below = false) => {
     const found = problems.filter(
@@ -492,7 +494,7 @@ function Preview({
         </Alert>
       )}
       <Facts>
-        <Fact label={t`File`}>{visibleName(fileName)}</Fact>
+        <Fact label={t`File`}>{visibleText(fileName)}</Fact>
         {facts.map((fact) => (
           <Fact key={fact.term} label={fact.term}>
             {fact.value === undefined ? (
@@ -500,7 +502,7 @@ function Preview({
             ) : fact.code === true ? (
               <CodeText>{shown(fact.value)}</CodeText>
             ) : (
-              visibleName(shown(fact.value))
+              <span className="whitespace-pre-wrap">{visibleText(shown(fact.value))}</span>
             )}
             <ProblemList problems={fact.problems} />
           </Fact>
@@ -528,6 +530,11 @@ function Preview({
               className="min-w-0 rounded-lg border p-3 text-sm break-words"
               data-import-task={task.action ?? "unknown"}
             >
+              {task.sequence !== undefined && (
+                <span className="text-muted-foreground tabular-nums">
+                  {taskNumber(task.sequence)}{" "}
+                </span>
+              )}
               {task.action !== undefined &&
               task.payload !== undefined &&
               task.offset !== undefined ? (
@@ -536,6 +543,7 @@ function Preview({
                   payload={shownPayload(task.payload)}
                   offset={task.offset}
                   continues={task.continueOnFailure}
+                  complete
                 />
               ) : (
                 <span className="font-medium">
@@ -556,13 +564,12 @@ function Preview({
   );
 }
 
-/** A payload with its texts cut to what the preview shows. */
+/** A payload whose texts are cut like every other; a list too long to be saved ends early. */
 function shownPayload(payload: NonNullable<ImportedTask["payload"]>) {
+  const entries = (list: readonly string[]) => list.slice(0, IGNORE_PATTERNS_MAX).map(shown);
   if ("command" in payload) return { command: shown(payload.command) };
-  if ("delete_files" in payload) {
-    // Without duplicates: the list is a problem already, and the paths are keys.
-    return { delete_files: [...new Set(payload.delete_files.map(shown))].slice(0, 21) };
-  }
+  if ("delete_files" in payload) return { delete_files: entries(payload.delete_files) };
+  if ("backup" in payload) return { backup: { ignored: entries(payload.backup.ignored ?? []) } };
   return payload;
 }
 

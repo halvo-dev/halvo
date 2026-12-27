@@ -302,6 +302,48 @@ describe("importing a schedule", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Import" })).toHaveFocus());
   });
 
+  it("shows every value that would be saved, also what is easy to overlook", async () => {
+    signIn();
+    serve();
+    const { user, dialog, input } = await openImport();
+    const ignored = ["*", "cache/\u202egnp.exe", "a\nb", "", " x", "a\u00a0b", "*"];
+    await user.upload(
+      input,
+      fileOf({
+        ...DOCUMENT,
+        schedule: {
+          ...DOCUMENT.schedule,
+          name: "Nightly\u00ad ",
+          tasks: [
+            { sequence: 3, action: "backup", payload: { backup: { ignored } } },
+            { sequence: 5, action: "command", payload: { command: "say\u3164 hi " } },
+            { sequence: 7, action: "delete_files", payload: { delete_files: ["a, b", "a"] } },
+          ],
+        },
+      }),
+    );
+    const preview = await within(dialog).findByRole("region", { name: "Preview" });
+    expect(preview).toHaveTextContent("Nightly⟨U+00AD⟩⟨U+0020⟩");
+    const entries = (name: string) =>
+      within(within(preview).getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(entries("Ignore list of this task")).toEqual([
+      "*",
+      "cache/⟨U+202E⟩gnp.exe",
+      "a⟨U+000A⟩b",
+      "(empty line)",
+      "⟨U+0020⟩x",
+      "a⟨U+00A0⟩b",
+      "*",
+    ]);
+    // One path with a comma is not two paths.
+    expect(entries("Paths of this task")).toEqual(["a, b", "a"]);
+    const tasks = [...preview.querySelectorAll("[data-import-task]")];
+    expect(tasks[0]).toHaveTextContent("Task 3 Backup: with an ignore list (7)");
+    expect(tasks[1]).toHaveTextContent("Task 5 Console command: say⟨U+3164⟩ hi⟨U+0020⟩");
+  });
+
   it("marks every problem of the file and does not send it", async () => {
     signIn();
     serve();

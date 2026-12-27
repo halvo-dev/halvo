@@ -14,6 +14,7 @@ import {
   deletePathProblem,
   parseDeletePaths,
 } from "@/features/schedules/schedule-model";
+import { visibleText } from "@/features/schedules/visible-text";
 import { makeRun, makeSchedule, makeTask } from "@/mocks/schedule-db-fixtures";
 
 // Task: TASK-0589 AC-01
@@ -107,6 +108,25 @@ describe("the paths of a delete-files task", () => {
     // Nobody can tell when a manual run took its tasks.
     const manual = makeRun({ kind: "manual", scheduled_for: null });
     expect(deletedPathsOf(schedule, manual, 2)).toBeUndefined();
+  });
+});
+
+// Task: TASK-0589 AC-02
+describe("text that must not be overlooked", () => {
+  it.each([
+    ["*", "*"],
+    ["say hello  world", "say hello  world"],
+    ["Größe 日本 \u{1f600} \u2764\ufe0f", "Größe 日本 \u{1f600} \u2764\ufe0f"],
+    ["a\nb\tc", "a⟨U+000A⟩b⟨U+0009⟩c"],
+    ["\u202egnp.exe", "⟨U+202E⟩gnp.exe"],
+    [" a  ", "⟨U+0020⟩a⟨U+0020⟩⟨U+0020⟩"],
+    [" ", "⟨U+0020⟩"],
+    ["a\u00a0b\u3000c", "a⟨U+00A0⟩b⟨U+3000⟩c"],
+    ["a\u00adb\u034f\u3164\u2800", "a⟨U+00AD⟩b⟨U+034F⟩⟨U+3164⟩⟨U+2800⟩"],
+    ["a\ufe0f\u{e0041}", "a⟨U+FE0F⟩⟨U+E0041⟩"],
+    ["a\ud800b", "a⟨U+D800⟩b"],
+  ])("%j becomes %j", (text, visible) => {
+    expect(visibleText(text)).toBe(visible);
   });
 });
 

@@ -1,10 +1,9 @@
 // Shared pieces of the SPEC-0007 schedule views (TASK-0065): labels of task
 // actions, run and step states, the schedule badges and a task summary. Names
 // and commands are always rendered as text (T-B07).
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Fragment } from "react";
 import { Badge } from "@/components/ui/badge";
-import { visibleName } from "@/features/files/paths";
 import { Pill, type Tone, toneToBadge } from "@/features/resources/resource-ui";
 import {
   type DeletePathOutcome,
@@ -16,6 +15,7 @@ import {
   type ScheduleTask,
   type TaskAction,
 } from "@/features/schedules/schedule-model";
+import { visibleText } from "@/features/schedules/visible-text";
 
 export function useTaskLabels() {
   const { t } = useLingui();
@@ -176,18 +176,25 @@ export function TaskSummary({ tasks }: { tasks: readonly ScheduleTask[] }) {
   );
 }
 
-/** The text of one task; commands and paths are untrusted and stay visible text. */
+/**
+ * The text of one task; commands and paths are untrusted and stay visible
+ * text. `complete` lists every path and every pattern of the ignore list on
+ * its own line, for a schedule that somebody is about to accept.
+ */
 export function TaskText({
   action,
   payload,
   offset,
   continues,
+  complete: completeProp,
 }: {
   action: TaskAction;
   payload: ScheduleTask["payload"];
   offset: number;
   continues: boolean;
+  complete?: boolean;
 }) {
+  const complete = completeProp ?? false;
   const { t, i18n } = useLingui();
   const labels = useTaskLabels();
   const wait = new Intl.NumberFormat(i18n.locale, {
@@ -204,6 +211,7 @@ export function TaskText({
       {"command" in payload && <CodeText>{payload.command}</CodeText>}
       {"backup" in payload && (ignored > 0 ? t`with an ignore list (${ignored})` : t`all files`)}
       {"delete_files" in payload &&
+        !complete &&
         payload.delete_files.map((path, index) => (
           <Fragment key={path}>
             {index > 0 && ", "}
@@ -215,6 +223,12 @@ export function TaskText({
         {offset > 0 ? t`(after ${wait})` : t`(right away)`}
         {continues ? t`, continues on failure` : ""}
       </span>
+      {complete && "delete_files" in payload && (
+        <EntryList label={t`Paths of this task`} entries={payload.delete_files} />
+      )}
+      {complete && "backup" in payload && (
+        <EntryList label={t`Ignore list of this task`} entries={payload.backup.ignored ?? []} />
+      )}
     </>
   );
 }
@@ -222,9 +236,34 @@ export function TaskText({
 /** A command or path as typed; characters that would hide or reorder it are shown. */
 export function CodeText({ children }: { children: string }) {
   return (
-    <code translate="no" className="font-mono text-xs break-all">
-      {visibleName(children)}
+    <code translate="no" className="font-mono text-xs break-all whitespace-pre-wrap">
+      {visibleText(children)}
     </code>
+  );
+}
+
+/** Numbered like the problems of a file name them ("Path 2", "Line 3"). */
+function EntryList({ label, entries }: { label: string; entries: readonly string[] }) {
+  if (entries.length === 0) return null;
+  // An entry can be in the list twice, so its place is part of the key.
+  const lines = entries.map((text, index) => ({ key: `${index}:${text}`, text }));
+  return (
+    <ol
+      aria-label={label}
+      className="mt-1 flex list-decimal flex-col gap-0.5 pl-8 marker:text-muted-foreground"
+    >
+      {lines.map(({ key, text }) => (
+        <li key={key} data-entry="">
+          {text === "" ? (
+            <span className="text-muted-foreground">
+              <Trans>(empty line)</Trans>
+            </span>
+          ) : (
+            <CodeText>{text}</CodeText>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 
