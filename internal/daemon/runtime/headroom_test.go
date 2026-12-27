@@ -43,7 +43,24 @@ func TestSetHeadroom(t *testing.T) {
 	want("a smaller limit", 31*mib)
 	acquire("b")
 	want("a new container", 36*mib)
+	a.SetHeadroom(20 * mib)
+	want("a limit between them", 51*mib) // a keeps 30, b gets 20
 	a.Release("a")
 	acquire("a")
-	want("created again", 11*mib)
+	want("created again", 41*mib)
+}
+
+// After a restart the reservation follows the limits a container has, not the
+// smaller ones that are in force for new containers.
+//
+// Task: TASK-0582 AC-01 (S-06)
+func TestRecountKeepsTheLogLimitsOfAContainer(t *testing.T) {
+	const mib = 1 << 20
+	a := NewLedgerAdmission(&sync.Mutex{}, fs.NewLedger(), t.TempDir(), 0, ContainerHeadroom(20*mib))
+	a.Recount([]Container{{ServerID: "a", LogBytes: 100 * mib}, {ServerID: "b", LogBytes: 10 * mib}, {ServerID: "c", ObservationFailed: true}})
+	for id, logs := range map[string]uint64{"a": 100 * mib, "b": 20 * mib, "c": 20 * mib} {
+		if got := a.res[containerKey(id)].Bytes(); got != toInt64(ContainerHeadroom(logs)) {
+			t.Errorf("%s has %d MiB reserved, want %d", id, got/mib, ContainerHeadroom(logs)/mib)
+		}
+	}
 }

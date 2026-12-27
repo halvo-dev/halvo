@@ -225,6 +225,7 @@ func (r *Runtime) inspect(ctx context.Context, id string) (*runtime.Container, e
 	if c.HostConfig != nil {
 		out.Cpuset = c.HostConfig.CpusetCpus
 		out.IOWeight = uint32(c.HostConfig.BlkioWeight)
+		out.LogBytes = logBytes(c.HostConfig.LogConfig.Config)
 		if c.HostConfig.NetworkMode.IsContainer() {
 			out.NetworkContainer = c.HostConfig.NetworkMode.ConnectedContainer()
 		}
