@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,10 +23,15 @@ import (
 // A key is a dot path (dotpath.go escaping) of element names from the root
 // element, names as written (with their prefix); `*` matches every element
 // at its level. A last segment `@name` is an attribute of the matched
-// elements: a missing attribute is added, a missing element is never
-// created. A path that matches no element fails, unless it has a wildcard,
-// then it is a no-op. Element text is set only on an element without child
-// elements, comments or processing instructions.
+// elements; a missing attribute is added. Element text is set only on an
+// element without child elements, comments or processing instructions.
+//
+// A path that matches no element creates what is missing, as Wings does: it
+// follows the first element of each name and adds the rest at the end of the
+// last one it finds, on lines of their own if the file is written that way. A
+// document without a root element gets one, but never a second. A path with a
+// wildcard and an edit with a condition create nothing. An element that holds
+// text gets no child elements.
 
 type xmlAttr struct {
 	name       string
@@ -35,6 +41,7 @@ type xmlAttr struct {
 
 type xmlElem struct {
 	name        string
+	parent      *xmlElem
 	tagStart    int
 	tagEnd      int // after `>` of the start tag
 	selfClosing bool
@@ -44,6 +51,9 @@ type xmlElem struct {
 	text        strings.Builder
 	mixed       bool // comments or processing instructions inside
 	index       int  // document order, the identity of a target
+	written     bool // an edit decides the text
+	created     []*xmlNew
+	createdKey  string // the first edit that creates a child
 }
 
 type xmlSegment struct {
@@ -148,7 +158,8 @@ func scanTag(tag []byte, base int) ([]xmlAttr, bool) {
 
 func isXMLSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
 
-// parseXML reads the document and returns its root element.
+// parseXML reads the document and returns its root element, nil if there is
+// none.
 func parseXML(ctx context.Context, content []byte) (*xmlElem, error) {
 	if !utf8.Valid(content) {
 		return nil, fail("xml file is not UTF-8")
@@ -212,6 +223,7 @@ func parseXML(ctx context.Context, content []byte) (*xmlElem, error) {
 			e := &xmlElem{name: rawName(t.Name), tagStart: start, tagEnd: end, attrs: attrs, index: nodes,
 				selfClosing: bytes.HasSuffix(tag, []byte("/>"))}
 			if top != nil {
+				e.parent = top
 				top.children = append(top.children, e)
 			} else {
 				root = e
@@ -249,7 +261,7 @@ func parseXML(ctx context.Context, content []byte) (*xmlElem, error) {
 			return nil, fail("xml directive (DTD) refused")
 		}
 	}
-	if len(stack) > 0 || root == nil {
+	if len(stack) > 0 {
 		return nil, fail("xml document incomplete")
 	}
 	return root, nil
@@ -280,7 +292,7 @@ func (t xmlTarget) current() (string, bool) {
 
 func matchXML(root *xmlElem, segments []xmlSegment) []xmlTarget {
 	level := []*xmlElem{}
-	if segments[0].wildcard || segments[0].name == root.name {
+	if root != nil && (segments[0].wildcard || segments[0].name == root.name) {
 		level = append(level, root)
 	}
 	rest := segments[1:]
@@ -339,7 +351,6 @@ type splice struct {
 	pre, post  string
 	text       string
 	order      int
-	key        string // toml: the edit that made the splice
 }
 
 // writeSplices writes content with the sorted splices; size is the
@@ -370,7 +381,10 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		edit   Edit
 		index  int // of the edit
 		target xmlTarget
+		// create is the path of a missing target; target has only its attribute.
+		create []xmlSegment
 	}
+	created := &xmlCreator{content: content, root: root}
 	var expanded []planned
 	for i, e := range edits {
 		segments, err := splitXMLPath(e.Key)
@@ -378,14 +392,12 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 			return nil, keyFail(e.Key, fail("invalid key"))
 		}
 		targets := matchXML(root, segments)
-		if len(targets) == 0 {
-			wildcard := false
-			for _, s := range segments {
-				wildcard = wildcard || s.wildcard
+		if len(targets) == 0 && e.When == nil && !slices.ContainsFunc(segments, func(s xmlSegment) bool { return s.wildcard }) {
+			p := planned{edit: e, index: i, create: segments}
+			if last := segments[len(segments)-1]; last.attr {
+				p.target.attr, p.create = last.name, segments[:len(segments)-1]
 			}
-			if !wildcard {
-				return nil, keyFail(e.Key, fail("no element matches"))
-			}
+			expanded = append(expanded, p)
 		}
 		for _, t := range targets {
 			expanded = append(expanded, planned{edit: e, index: i, target: t})
@@ -419,6 +431,7 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		return c.text, c.err
 	}
 	size := len(content)
+	values := 0 // bytes of the values in created elements
 	add := func(key string, s splice) error {
 		size += s.size()
 		if size > MaxFileBytes {
@@ -432,6 +445,19 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if p.create != nil {
+			value, err := escape(p)
+			if err == nil {
+				err = created.add(p.edit.Key, p.create, p.target.attr, value)
+			}
+			if values += len(value); err == nil && size+values > MaxFileBytes {
+				err = fail("result too large")
+			}
+			if err != nil {
+				return nil, keyFail(p.edit.Key, err)
+			}
+			continue
+		}
 		id := p.target.id()
 		if decided[id] {
 			continue
@@ -443,10 +469,16 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 			}
 		}
 		decided[id] = true
+		e := p.target.elem
+		if p.target.attr == "" {
+			if len(e.created) > 0 {
+				return nil, keyFail(p.edit.Key, fail("element has child nodes"))
+			}
+			e.written = true
+		}
 		if v, ok := p.target.current(); ok && v == p.edit.Value {
 			continue // nothing changes
 		}
-		e := p.target.elem
 		if p.target.attr == "" {
 			if len(e.children) > 0 || e.mixed {
 				return nil, keyFail(p.edit.Key, fail("element has child nodes"))
@@ -486,6 +518,18 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 				return nil, err
 			}
 		}
+	}
+	inserted, err := created.splices(MaxFileBytes - size)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range inserted {
+		if err := add("", s); err != nil {
+			return nil, err
+		}
+	}
+	if root == nil && created.document == nil {
+		return nil, fail("xml document incomplete")
 	}
 	if len(splices) == 0 {
 		return content, nil

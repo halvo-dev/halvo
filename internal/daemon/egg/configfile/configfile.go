@@ -17,6 +17,10 @@
 // equal to the current text leaves the scalar as it is. Otherwise the type of
 // the edit applies to the whole result: auto knows integers and booleans, so
 // a changed decimal number (1.5 to 2.5) is written as the string "2.5".
+//
+// In toml `name[n]` works the same way for the n-th `[[name]]` table and for
+// array values; `name[]`, `*` and "regex:" do not exist there (toml.go). In
+// xml a path names elements, and missing ones are created (xml.go).
 package configfile
 
 import (
