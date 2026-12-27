@@ -312,9 +312,10 @@ func installerName(name string) bool {
 // seccomp profile instead of the default seccomp for a task with
 // DAC_READ_SEARCH, T-C06), read-only rootfs, only the requested bind
 // mounts, limits, local log driver. Only an installer in package mode has a
-// writable rootfs, with SETUID and SETGID (SPEC-0002 D68).
+// writable rootfs, with SETUID and SETGID (SPEC-0002 D68). The image's
+// volumes, labels and health check have no effect (D71).
 func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string, error) {
-	if !validTaskName(t.Name) || !r.config.Policy.Images.Allowed(t.Image) || len(t.Cmd) == 0 {
+	if !validTaskName(t.Name) || !r.config.Policy.Images.Allowed(t.Image) || len(t.Cmd) == 0 || t.User == "" {
 		return "", runtime.Failure("validation_failed")
 	}
 	host, err := taskHostConfig(t)
@@ -326,13 +327,24 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 	} else if st != nil {
 		return st.ID, nil
 	}
+	image, err := r.client.ImageInspect(ctx, t.Image)
+	if err != nil {
+		if isNotFound(err) {
+			return "", runtime.Failure("image_unavailable")
+		}
+		return "", err
+	}
 	labels := map[string]string{"halvo.task": "true"}
 	for k, v := range t.Labels {
 		labels[k] = v
 	}
-	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: &container.Config{
-		Image: t.Image, Entrypoint: append([]string{}, t.Cmd...), Cmd: []string{}, Env: append([]string{}, t.Env...), User: t.User, WorkingDir: "/mnt/server", Labels: labels, AttachStdout: true, AttachStderr: true,
-	}, HostConfig: host})
+	config := &container.Config{
+		Image: t.Image, Entrypoint: append([]string{}, t.Cmd...), Cmd: []string{}, Env: append([]string{}, t.Env...), User: t.User, WorkingDir: "/mnt/server", Healthcheck: noHealthcheck(), Labels: labels, AttachStdout: true, AttachStderr: true,
+	}
+	if err = restrictImage(ctx, image, config, host); err != nil {
+		return "", err
+	}
+	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: config, HostConfig: host})
 	if err != nil {
 		return "", err
 	}

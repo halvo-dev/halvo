@@ -2,7 +2,7 @@
 // flag, SFTP alias, CPU capacity and overallocation, the upload limit, the
 // SFTP limits and key-only mode edit and validate; bulk power shows the
 // result of every server.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { type PowerRun, powerOutcome } from "@/features/nodes/node-bulk-power";
 import {
@@ -230,6 +230,30 @@ describe("CPU capacity and overallocation (TASK-0593 AC-01)", () => {
   });
 });
 
+describe("fields a node locks without --no-remote-settings (TASK-0682 AC-01)", () => {
+  // Task: TASK-0682 AC-01
+  it("keeps a capacity and a backup field read-only", async () => {
+    signIn();
+    serveNode(
+      makeResourceNode({
+        remote_settings_disabled: false,
+        remote_settings_locked_fields: ["memory_reserve_mib", "backup_upload_limit_kib"],
+      }),
+    );
+    renderApp(SETTINGS);
+    for (const name of ["Memory reserve for the host (MiB)", "Upload limit (KiB/s)"]) {
+      const field = await screen.findByLabelText(name);
+      expect(field).toHaveAttribute("readonly");
+      expect(field).toHaveAccessibleDescription(/Locked by the node's configuration\./);
+    }
+    expect(screen.getByLabelText("Reserved shared cores")).not.toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Download limit (KiB/s)")).not.toHaveAttribute("readonly");
+    expect(
+      screen.queryByText("Remote settings are turned off on this node"),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("SFTP and upload settings (TASK-0593 AC-01)", () => {
   it("edits the upload limit, the SFTP limits and key-only mode", async () => {
     signIn();
@@ -287,6 +311,52 @@ describe("SFTP and upload settings (TASK-0593 AC-01)", () => {
         /cannot apply these settings yet\. Update the node and try again; nothing was saved\./,
       ),
     ).toBeInTheDocument();
+  });
+
+  // Task: TASK-0682 AC-01
+  it("keeps the upload limit read-only when the node locks it", async () => {
+    signIn();
+    const node = makeResourceNode({
+      remote_settings_disabled: false,
+      remote_settings_locked_fields: ["upload_limit_mib"],
+    });
+    serveNode(node);
+    const bodies = recordPatches(node);
+    const { user } = renderApp(SETTINGS);
+    const upload = await screen.findByLabelText("Upload limit per file (MiB)");
+    expect(upload).toHaveAttribute("readonly");
+    expect(upload).toHaveAccessibleDescription(/Locked by the node's configuration\./);
+    for (const name of [
+      "SFTP sessions per user and server",
+      "SFTP logins in progress per IP address",
+    ]) {
+      expect(screen.getByLabelText(name)).not.toHaveAttribute("readonly");
+      expect(screen.getByLabelText(name)).not.toHaveAccessibleDescription(/Locked by the node/);
+    }
+    await user.click(screen.getByRole("switch", { name: "SFTP with SSH keys only" }));
+    await user.click(screen.getByRole("button", { name: "Save SFTP and uploads" }));
+    await screen.findByText("The SFTP and upload settings were saved.");
+    expect(bodies).toEqual([{ ...NULLS, sftp_key_only: true }]);
+  });
+
+  // Task: TASK-0682 AC-01
+  it("drops what was typed into the upload limit when the node locks it meanwhile", async () => {
+    signIn();
+    const node = makeResourceNode();
+    serveNode(node);
+    const bodies = recordPatches(node);
+    const { user, queryClient } = renderApp(SETTINGS);
+    const upload = await screen.findByLabelText("Upload limit per file (MiB)");
+    await user.clear(upload);
+    await user.type(upload, "2048");
+    await user.click(screen.getByRole("switch", { name: "SFTP with SSH keys only" }));
+    serveNode({ ...node, remote_settings_locked_fields: ["upload_limit_mib"] });
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(upload).toHaveAttribute("readonly"));
+    expect(upload).toHaveValue(0);
+    await user.click(screen.getByRole("button", { name: "Save SFTP and uploads" }));
+    await screen.findByText("The SFTP and upload settings were saved.");
+    expect(bodies).toEqual([{ ...NULLS, sftp_key_only: true }]);
   });
 
   it("is operable with the keyboard in a logical order", async () => {
