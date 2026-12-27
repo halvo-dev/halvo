@@ -4,12 +4,14 @@
 //   tray's three-choice dialog once that chunk is in and a plain confirmation
 //   until then (or if it fails to load), never by letting the navigation pass;
 // - a reload or a closed tab asks while uploads run;
-// - leaving the signed-in area (sign-out, expired session) ends every upload.
+// - leaving the signed-in area (sign-out, expired session) ends every upload;
+// - opening it removes expired drafts and those of other accounts (TASK-0588).
 // The queue's state comes from `features/files/upload-session.ts`.
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { loadedTrayModule, loadTrayModule } from "@/components/upload-tray/lazy-upload-tray";
+import { tidyFileDrafts } from "@/features/files/draft-session";
 import {
   cancelSessionBatch,
   endUploadSession,
@@ -19,6 +21,7 @@ import {
   subscribeUploadSession,
   uploadsLeftBehind,
 } from "@/features/files/upload-session";
+import { useCurrentUser } from "@/lib/session";
 import { useLeaveGuard } from "@/lib/unsaved";
 
 const NONE: readonly SessionUpload[] = [];
@@ -86,6 +89,10 @@ export function UploadGuard() {
   const uploads = useSyncExternalStore(subscribeUploadSession, sessionUploads, () => NONE);
   useLeaveWarning(uploads.some((item) => isSessionUploadActive(item.status)));
   useEndOnLeave();
+  const userId = useCurrentUser()?.id;
+  useEffect(() => {
+    if (userId !== undefined) tidyFileDrafts(userId, Date.now());
+  }, [userId]);
 
   const [kept] = useState(() => new Set<number>());
   const held = useLeaveGuard(

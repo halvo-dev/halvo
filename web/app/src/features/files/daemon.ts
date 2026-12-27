@@ -14,6 +14,7 @@ export type DeleteResult = DaemonSchemas["DeleteResult"];
 export type FileOperation = DaemonSchemas["FileOperation"];
 export type FileOperationState = DaemonSchemas["FileOperationState"];
 export type ArchiveFormat = DaemonSchemas["ArchiveFormat"];
+export type ExtractionMode = DaemonSchemas["ExtractionMode"];
 export type FieldError = DaemonSchemas["FieldError"];
 export type CopyResult = DaemonSchemas["CopyResult"];
 export type SearchResult = DaemonSchemas["SearchResult"];

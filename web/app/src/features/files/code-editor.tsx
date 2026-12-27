@@ -14,9 +14,12 @@ import {
   StreamLanguage,
   syntaxHighlighting,
 } from "@codemirror/language";
+import { javascript } from "@codemirror/legacy-modes/mode/javascript";
+import { lua } from "@codemirror/legacy-modes/mode/lua";
 import { properties } from "@codemirror/legacy-modes/mode/properties";
 import { shell } from "@codemirror/legacy-modes/mode/shell";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
+import { html, xml } from "@codemirror/legacy-modes/mode/xml";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
@@ -28,6 +31,7 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
+import { detectLanguage, type LanguageId } from "@/features/files/languages";
 
 /** What the editor page needs from either editor. */
 export interface EditorHandle {
@@ -40,6 +44,8 @@ export interface CodeEditorProps {
   /** The file name, as the `aria-label` of the content element (no `aria-labelledby` across the shadow boundary). */
   label: string;
   fileName: string;
+  /** The language the person picked; undefined: the one the file name stands for. */
+  language?: LanguageId | undefined;
   readOnly: boolean;
   /** Tab inserts indentation only while this is on; `Esc` then `Tab` always leaves. */
   tabIndents: boolean;
@@ -62,15 +68,37 @@ function contentAttributes(label: string, description: string | undefined) {
   });
 }
 
-/** The language of a file by its extension (§ 7.6); plain text otherwise. */
+/** The CodeMirror mode of a language; plain text has none. */
+export function languageExtension(language: LanguageId): Extension {
+  switch (language) {
+    case "json":
+      return json();
+    case "yaml":
+      return yaml();
+    // The properties mode also reads `[section]` lines and `;` comments.
+    case "ini":
+    case "properties":
+      return StreamLanguage.define(properties);
+    case "toml":
+      return StreamLanguage.define(toml);
+    case "shell":
+      return StreamLanguage.define(shell);
+    case "lua":
+      return StreamLanguage.define(lua);
+    case "javascript":
+      return StreamLanguage.define(javascript);
+    case "xml":
+      return StreamLanguage.define(xml);
+    case "html":
+      return StreamLanguage.define(html);
+    case "plain":
+      return [];
+  }
+}
+
+/** The mode of a file by its name (§ 7.6); plain text otherwise. */
 export function languageFor(fileName: string): Extension {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith(".json")) return json();
-  if (lower.endsWith(".yml") || lower.endsWith(".yaml")) return yaml();
-  if (lower.endsWith(".properties")) return StreamLanguage.define(properties);
-  if (lower.endsWith(".toml")) return StreamLanguage.define(toml);
-  if (lower.endsWith(".sh")) return StreamLanguage.define(shell);
-  return [];
+  return languageExtension(detectLanguage(fileName));
 }
 
 // The tag set of CodeMirror's default highlight style, with every color replaced
@@ -262,9 +290,10 @@ export function CodeEditor(props: CodeEditorProps) {
   const languageCompartment = useRef(new Compartment());
   const callbacks = useRef({ onChange: props.onChange, onSave: props.onSave });
   callbacks.current = { onChange: props.onChange, onSave: props.onSave };
-  const { initialValue, label, fileName, readOnly, handleRef, description } = props;
+  const { initialValue, label, readOnly, handleRef, description } = props;
+  const language = props.language ?? detectLanguage(props.fileName);
   // Read once when the view is built; later changes go through the compartments.
-  const initial = useRef({ tabIndents: props.tabIndents, label, fileName, readOnly, description });
+  const initial = useRef({ tabIndents: props.tabIndents, label, language, readOnly, description });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -289,7 +318,7 @@ export function CodeEditor(props: CodeEditorProps) {
           highlightSelectionMatches(),
           search({ top: true }),
           syntaxHighlighting(highlight),
-          languageCompartment.current.of(languageFor(initial.current.fileName)),
+          languageCompartment.current.of(languageExtension(initial.current.language)),
           theme,
           readOnlyCompartment.current.of(EditorState.readOnly.of(initial.current.readOnly)),
           labelCompartment.current.of(
@@ -341,9 +370,9 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: languageCompartment.current.reconfigure(languageFor(fileName)),
+      effects: languageCompartment.current.reconfigure(languageExtension(language)),
     });
-  }, [fileName]);
+  }, [language]);
 
   useEffect(() => {
     viewRef.current?.dispatch({

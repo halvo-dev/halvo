@@ -39,6 +39,8 @@ export interface FilesTokenInfo {
   perms: readonly FilePermission[];
   baseUrl: string;
   expiresAt: number;
+  /** The node's limit per uploaded file (TASK-0588 AC-03); undefined when it sets or reports none. */
+  uploadLimitMib?: number;
 }
 
 export interface FilesTokenSourceOptions {
@@ -116,6 +118,10 @@ export class FilesTokenSource {
       perms: issued.perms,
       baseUrl: issued.base_url,
       expiresAt: Number.isNaN(expiresAt) ? this.#now() : expiresAt,
+      // Zero means "no limit of its own", like an absent value from an older panel.
+      ...(issued.upload_limit_mib !== undefined && issued.upload_limit_mib > 0
+        ? { uploadLimitMib: issued.upload_limit_mib }
+        : {}),
     };
     this.#info = info;
     this.#schedule(renewDelay(info.expiresAt - this.#now()));

@@ -142,6 +142,7 @@ export function FilesPage({ serverId, path }: { serverId: string; path: string }
         <FileBrowser
           api={state.api}
           path={path}
+          userId={user?.id}
           restoring={server.data !== undefined && isRestoring(server.data)}
           remainder={hasParityRemainder(server.data)}
           sftp={server.data !== undefined && canPerform(user, "server.files.sftp", server.data)}

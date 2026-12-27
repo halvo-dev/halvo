@@ -9,6 +9,7 @@ import {
   type DaemonResult,
   type DeleteResult,
   type EntryList,
+  type ExtractionMode,
   type FileEntry,
   type FileOperation,
   isDaemonError,
@@ -98,6 +99,10 @@ function octetStream(body: Blob | string): string {
 
 /** The daemon accepts at most this many items per move, delete or archive request. */
 export const MAX_BATCH_ITEMS = 100;
+
+/** The bounds of the look at what one deletion left (`FilesApi.remaining`). */
+export const MAX_REMAINING_REQUESTS = 10;
+export const MAX_REMAINING_PATHS = 50;
 
 /**
  * Sends `items` in consecutive batches of at most 100 and joins the results in
@@ -194,6 +199,15 @@ export class FilesApi {
     return { source: this.#write, client: this.#writeClient };
   }
 
+  /**
+   * The most bytes one uploaded file may have, as the newest write token says
+   * (undefined: no known limit). The daemon enforces its current limit anyway.
+   */
+  get uploadLimitBytes(): number | undefined {
+    const limit = this.#write?.info?.uploadLimitMib;
+    return limit === undefined ? undefined : limit * 1024 * 1024;
+  }
+
   #path() {
     return { server_id: this.serverId };
   }
@@ -278,6 +292,56 @@ export class FilesApi {
     );
   }
 
+  /**
+   * What a deletion left below each of `roots`, by listing them: the daemon only
+   * counts entries. Files and the folders that cannot be looked into or are
+   * empty are named, the folders above them are not. The bounds hold for all
+   * roots together, and every root gets its first look before any gets a second
+   * one; `complete` is false when a bound or a failed request may hide more.
+   */
+  async remaining(roots: readonly string[]): Promise<{ paths: string[]; complete: boolean }[]> {
+    const results = roots.map(() => ({ paths: [] as string[], complete: true }));
+    const folders = roots.map((folder, index) => ({ folder, result: results[index] }));
+    let requests = 0;
+    let found = 0;
+    for (let next = folders.shift(); next !== undefined; next = folders.shift()) {
+      const { folder, result } = next;
+      if (result === undefined) continue;
+      if (requests >= MAX_REMAINING_REQUESTS || found >= MAX_REMAINING_PATHS) {
+        result.complete = false;
+        continue;
+      }
+      requests += 1;
+      const add = (path: string) => {
+        if (found >= MAX_REMAINING_PATHS) {
+          result.complete = false;
+          return;
+        }
+        found += 1;
+        result.paths.push(path);
+      };
+      let entries: FileEntry[];
+      try {
+        const listing = await this.list(folder);
+        entries = listing.entries;
+        if (listing.truncated) result.complete = false;
+      } catch (error) {
+        // A folder the egg protects is itself what was kept; one that is gone is not.
+        if (isDaemonError(error, "file_denied")) add(folder);
+        else if (!isDaemonError(error, "not_found")) result.complete = false;
+        continue;
+      }
+      if (entries.length === 0) add(folder);
+      for (const entry of entries) {
+        const child = `${folder}/${entry.name}`;
+        if (entry.type === "directory" && entry.addressable) {
+          folders.push({ folder: child, result });
+        } else add(child);
+      }
+    }
+    return results;
+  }
+
   createDirectory(path: string): Promise<FileEntry> {
     const { source, client } = this.#writer();
     return this.#call(source, () =>
@@ -311,12 +375,16 @@ export class FilesApi {
     );
   }
 
-  extract(path: string, destination: string): Promise<FileOperation> {
+  /**
+   * `mode: "merge"` extracts into an existing folder (SPEC-0003 D58). It is sent
+   * only then: absent means a new folder, which every daemon understands.
+   */
+  extract(path: string, destination: string, mode: ExtractionMode = "new"): Promise<FileOperation> {
     const { source, client } = this.#writer();
     return this.#call(source, () =>
       client.POST("/api/servers/{server_id}/fs/extractions", {
         params: { path: this.#path() },
-        body: { path, destination },
+        body: { path, destination, ...(mode === "merge" ? { mode } : {}) },
       }),
     );
   }

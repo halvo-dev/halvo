@@ -20,6 +20,9 @@ export function useOperations(api: FilesApi | undefined, onSucceeded: () => void
   const enabled = api?.capabilities.operations === true;
   const serverId = api?.serverId ?? "";
   const [started, setStarted] = useState<FileOperation[]>([]);
+  // The archive an extraction reads: the daemon does not report it, and a failed
+  // one must still name its file (TASK-0588). Known only for operations started here.
+  const [sources, setSources] = useState<Readonly<Record<string, string>>>({});
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
 
   const initial = useQuery({
@@ -75,8 +78,11 @@ export function useOperations(api: FilesApi | undefined, onSucceeded: () => void
     if (changed) onSucceededRef.current();
   });
 
-  const track = useCallback((operation: FileOperation) => {
+  const track = useCallback((operation: FileOperation, source?: string) => {
     setStarted((current) => [operation, ...current]);
+    if (source !== undefined) {
+      setSources((current) => ({ ...current, [operation.id]: source }));
+    }
   }, []);
 
   const dismiss = useCallback((id: string) => {
@@ -85,6 +91,7 @@ export function useOperations(api: FilesApi | undefined, onSucceeded: () => void
 
   return {
     operations,
+    sources,
     errors: results.filter((result) => result.isError).map((result) => result.error),
     track,
     dismiss,
