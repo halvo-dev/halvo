@@ -7168,9 +7168,11 @@ type AccountSetupResendRequest struct {
 // AccountSetupResendResult defines model for AccountSetupResendResult.
 type AccountSetupResendResult = map[string]interface{}
 
-// AccountUpdate Absent fields stay unchanged; username needs sudo (D9, D25).
+// AccountUpdate Absent fields stay unchanged; username needs sudo (D9, D25). first_name and last_name need no sudo; an empty value clears a name. Null is refused for every field except preferences.units. A name with a character that controls the writing direction (such as U+202E) is refused like one with a control character (422 validation_failed at the field), unless it is the stored name. While Account.is_managed_externally is true, a request with username, first_name or last_name is refused with 409 conflict and none of its fields is stored.
 type AccountUpdate struct {
-	Language *AccountUpdateLanguage `json:"language,omitempty"`
+	FirstName *string                `json:"first_name,omitempty"`
+	Language  *AccountUpdateLanguage `json:"language,omitempty"`
+	LastName  *string                `json:"last_name,omitempty"`
 
 	// Preferences Absent fields stay unchanged.
 	Preferences     *AccountPreferencesUpdate `json:"preferences,omitempty"`

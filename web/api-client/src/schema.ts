@@ -3427,7 +3427,7 @@ export interface paths {
         head?: never;
         /**
          * Update the own profile
-         * @description TASK-0085 implements this SPEC-0009 operation. Timezone (IANA, validated), language, preferences and the per-user security_notices mail toggle (D25, D77) need an authenticated session. A username in the body additionally needs sudo (403 sudo_required, D9) and follows the SPEC-0001 rules; at most 3 username changes per 30 days (429 username_change_limited). Records account:profile.update (changed keys) and account:username.change.
+         * @description TASK-0085 implements this SPEC-0009 operation. Timezone (IANA, validated), language, first_name, last_name, preferences and the per-user security_notices mail toggle (D25, D77) need an authenticated session. A username in the body additionally needs sudo (403 sudo_required, D9) and follows the SPEC-0001 rules; at most 3 username changes per 30 days (429 username_change_limited). For an externally managed account, a request with username, first_name or last_name answers 409 conflict and stores nothing. Records account:profile.update (changed keys) and account:username.change.
          */
         patch: operations["updateAccount"];
         trace?: never;
@@ -9810,8 +9810,10 @@ export interface components {
             /** Format: int64 */
             count: number;
         };
-        /** @description Absent fields stay unchanged; username needs sudo (D9, D25). */
+        /** @description Absent fields stay unchanged; username needs sudo (D9, D25). first_name and last_name need no sudo; an empty value clears a name. Null is refused for every field except preferences.units. A name with a character that controls the writing direction (such as U+202E) is refused like one with a control character (422 validation_failed at the field), unless it is the stored name. While Account.is_managed_externally is true, a request with username, first_name or last_name is refused with 409 conflict and none of its fields is stored. */
         AccountUpdate: {
+            first_name?: string;
+            last_name?: string;
             username?: string;
             /** @description An IANA zone, validated with time.LoadLocation. */
             timezone?: string;
