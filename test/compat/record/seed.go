@@ -1,6 +1,9 @@
 package record
 
-import "net/http"
+import (
+	"net/http"
+	"strings"
+)
 
 // The data set (RECORDING.md § Seed data set). Every name, address and mail
 // address is invented.
@@ -229,5 +232,40 @@ func Seed(d Dialect) []*Step {
 		{Method: http.MethodPost, ID: "seed", Hook: seedKeys(d)},
 		{Method: http.MethodPost, ID: "seed", Hook: seedEggs(d)},
 		{Method: http.MethodPost, ID: "seed", Hook: host},
+	}
+}
+
+// roleVerbs and roleExtra are the permissions of a role as the role editor of
+// the Pelican panel offered them on 2026-12-27. The API ignores permissions
+// in a request, so a role that has any must come from the seed.
+var roleVerbs = []string{"viewList", "view", "create", "update", "delete"}
+
+var roleExtra = []string{
+	"import egg", "export egg", "view settings", "update settings", "view health", "view activityLog", "seeIps activityLog",
+	"view panelLog", "delete panelLog", "viewList plugin", "create plugin", "update plugin", "delete plugin",
+}
+
+func roleNames() []string {
+	var names []string
+	for _, model := range []string{"apiKey", "allocation", "backupHost", "databaseHost", "database", "egg", "mount", "node", "role", "server", "user", "webhook"} {
+		for _, verb := range roleVerbs {
+			names = append(names, verb+" "+model)
+		}
+	}
+	return append(names, roleExtra...)
+}
+
+// seedFullRole makes a role with every permission.
+func seedFullRole() []Op {
+	names := roleNames()
+	params := make([]any, len(names))
+	for i, name := range names {
+		params[i] = name
+	}
+	values := strings.TrimSuffix(strings.Repeat("(?, 'web', NOW(), NOW()), ", len(names)), ", ")
+	return []Op{
+		sqlOp("insert into roles (name, guard_name, created_at, updated_at) values ('Everything', 'web', NOW(), NOW())").as("role_full"),
+		sqlOp("insert into permissions (name, guard_name, created_at, updated_at) values "+values, params...),
+		sqlOp("insert into role_has_permissions (permission_id, role_id) select id, ? from permissions", Ref("role_full")),
 	}
 }

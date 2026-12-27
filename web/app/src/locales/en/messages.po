@@ -24236,6 +24236,10 @@ msgid "The OpenAPI file holds the requests of the client API and of the admin AP
 msgstr "The OpenAPI file holds the requests of the client API and of the admin API."
 
 #: src/lib/problem-messages.ts
+msgid "The operation is still running. Check the result in a moment."
+msgstr "The operation is still running. Check the result in a moment."
+
+#: src/lib/problem-messages.ts
 msgid "The operation was canceled."
 msgstr "The operation was canceled."
 

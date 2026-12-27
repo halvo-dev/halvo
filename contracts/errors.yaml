@@ -1028,3 +1028,9 @@ errors:
     type: urn:halvo:problem:avatar_invalid
     title: Invalid avatar image
     status: 422
+  # TASK-0526 (SPEC-0016 D30): the compat API waits up to 30 s for a native
+  # job behind a route that is synchronous upstream; the job still runs.
+  - code: operation_pending
+    type: urn:halvo:problem:operation_pending
+    title: Operation still running
+    status: 504

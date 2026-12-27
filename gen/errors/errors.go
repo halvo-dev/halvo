@@ -136,6 +136,7 @@ const (
 	OauthFailed                 Code = "oauth_failed"
 	OperationCanceled           Code = "operation_canceled"
 	OperationInterrupted        Code = "operation_interrupted"
+	OperationPending            Code = "operation_pending"
 	PasskeyLimitReached         Code = "passkey_limit_reached"
 	PasskeySuspect              Code = "passkey_suspect"
 	PasskeyUnavailable          Code = "passkey_unavailable"
@@ -504,6 +505,8 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:operation_canceled", Title: "File operation canceled", Status: 409}, true
 	case OperationInterrupted:
 		return Definition{Type: "urn:halvo:problem:operation_interrupted", Title: "File operation interrupted", Status: 409}, true
+	case OperationPending:
+		return Definition{Type: "urn:halvo:problem:operation_pending", Title: "Operation still running", Status: 504}, true
 	case PasskeyLimitReached:
 		return Definition{Type: "urn:halvo:problem:passkey_limit_reached", Title: "Passkey limit reached", Status: 409}, true
 	case PasskeySuspect:
@@ -837,6 +840,7 @@ func All() []Code {
 		OauthFailed,
 		OperationCanceled,
 		OperationInterrupted,
+		OperationPending,
 		PasskeyLimitReached,
 		PasskeySuspect,
 		PasskeyUnavailable,

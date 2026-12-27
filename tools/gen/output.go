@@ -35,6 +35,7 @@ var ownedOutputs = []generatedOutput{
 	{"gen/backup", true},
 	{"gen/activity", true},
 	{"gen/settings", true},
+	{"gen/compat", true},
 	{"web/ws-types/src", true},
 	{"web/permissions/src", true},
 	{"web/api-client/src/errors.ts", false},
