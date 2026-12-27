@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/halvo/halvo/gen/egg"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/shared/units"
@@ -36,6 +35,8 @@ type translator struct {
 	srcPrefix string
 	// rename maps a source variable name to its Halvo env_name.
 	rename map[string]string
+	// shell is the startup mode classify decided on (D67).
+	shell bool
 }
 
 func optPtr(p string) *string {
@@ -156,7 +157,7 @@ func (t *translator) validate(def format.Definition) {
 			code = CodeDefaultInvalid
 		case strings.HasSuffix(e.Pointer, "/ref"), e.Pointer == "/install/image":
 			code = CodeImageInvalid
-		case strings.HasPrefix(e.Pointer, "/startup/") && strings.HasSuffix(e.Pointer, "/argv/0"):
+		case !def.Shell() && strings.HasPrefix(e.Pointer, "/startup/") && strings.HasSuffix(e.Pointer, "/argv/0"):
 			if i, err := strconv.Atoi(strings.Split(e.Pointer, "/")[2]); err == nil && i < len(def.Startup) &&
 				format.CheckProgram(def.Startup[i].Argv) != format.ProgramOK {
 				code = CodeStartupShellInterpreter
@@ -216,6 +217,7 @@ func (t *translator) translate() (format.Definition, error) {
 	if s, ok := r.Get("scripts").Get("installation").Get("script").Str(); ok {
 		script = s
 	}
+	t.classify()
 	if err := t.variables(&def, script); err != nil {
 		return def, err
 	}
@@ -494,7 +496,7 @@ func (t *translator) variables(def *format.Definition, script string) error {
 			}
 			env, renamed = norm, true
 		}
-		if format.Reserved(env) {
+		if t.reservedName(env) {
 			pref := "EGG_" + env
 			if !envNameRe.MatchString(pref) {
 				t.errorf(CodeFieldInvalid, src+"/env_variable", "", "The variable %s uses a reserved name and cannot be renamed.", quote(old))
@@ -732,27 +734,16 @@ func (t *translator) rewrite(tpl, src, tgt string) string {
 }
 
 func (t *translator) startup(def *format.Definition) {
-	type entry struct{ label, text, src string }
-	var entries []entry
-	if t.format == FormatPLCNv3 {
-		sc := t.root.Get("startup_commands")
-		if sc != nil && sc.Kind == Object {
-			for i, k := range sc.Keys {
-				src := pointer("/startup_commands", k)
-				s, ok := sc.Vals[i].Str()
-				if !ok {
-					t.errorf(CodeFieldInvalid, src, "", "The startup command %s is not a string.", quote(k))
-					continue
-				}
-				entries = append(entries, entry{k, s, src})
-			}
-		}
-	} else if s, ok := t.root.Get("startup").Str(); ok {
-		entries = append(entries, entry{"Default", s, "/startup"})
+	entries, bad := t.startupEntries()
+	for _, e := range bad {
+		t.errorf(CodeFieldInvalid, e.src, "", "The startup command %s is not a string.", quote(e.label))
 	}
 	if len(entries) == 0 {
 		t.errorf(CodeFieldMissing, "", "/startup", "The egg has no startup command.")
 		return
+	}
+	if t.shell {
+		def.StartupMode = new(format.StartupModeShell)
 	}
 	var labels []string
 	for _, e := range entries {
@@ -766,24 +757,18 @@ func (t *translator) startup(def *format.Definition) {
 			label = uniqueLabel("Default", labels)
 		}
 		labels = append(labels, label)
-		argv, err := Tokenize(e.text)
-		var te *TokenError
-		switch {
-		case errors.Is(err, ErrEmptyStartup):
+		argv := []string{}
+		if t.shell {
+			argv = t.shellLine(def, e, tgt)
+		} else if words, err := Tokenize(e.text); err != nil { // classify leaves only the empty line
 			t.errorf(CodeFieldMissing, e.src, tgt+"/argv", "The startup command is empty.")
-			argv = []string{}
-		case errors.As(err, &te):
-			t.errorf(CodeStartupShellConstruct, e.src, tgt+"/argv", "The startup command uses a shell construct: %s; Halvo runs it without a shell.", te.Error())
-			argv = []string{truncateBytes(e.text, egg.MaxTemplateBytes)}
-		default:
+		} else {
+			argv = words
 			if len(argv) > format.MaxArgv {
 				t.errorf(CodeLimitExceeded, e.src, tgt+"/argv", "The startup command has more than 64 words.")
 			}
 			for j := range argv {
 				argv[j] = t.rewrite(argv[j], e.src, pointerIdx(tgt+"/argv", j))
-			}
-			if v := format.CheckProgram(argv); v != format.ProgramOK {
-				t.errorf(CodeStartupShellInterpreter, e.src, tgt+"/argv/0", "The startup command breaks the program rule: %s.", string(v))
 			}
 			if javaJar(argv) {
 				t.infof(CodeRuntimeSuggested, e.src, tgt+"/argv", "The startup command runs java -jar; consider runtime: jvm with {{JVM_OPTS}} so Halvo plans the JVM flags.")
@@ -1089,6 +1074,9 @@ func (t *translator) install(def *format.Definition) {
 		return
 	}
 	in := &format.Install{Script: script, TimeoutSeconds: DefaultInstallTimeout}
+	if t.shell {
+		in.Rootfs = new(format.RootfsWritable)
+	}
 	if n := strings.ReplaceAll(script, "\r\n", "\n"); n != script {
 		t.infof(CodeScriptNormalized, "/scripts/installation/script", "/install/script", "CRLF line endings of the install script were normalized to LF.")
 		in.Script = n

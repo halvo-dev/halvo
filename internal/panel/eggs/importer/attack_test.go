@@ -26,11 +26,16 @@ type attackExpect struct {
 	LiteralDefault *string  `json:"literal_default"`
 	LiteralEdit    *string  `json:"literal_edit"`
 	Patterns       []string `json:"patterns"`
+	// ShellLine is the one startup template of an egg imported in shell mode.
+	ShellLine string `json:"shell_line"`
 }
 
 // AC-11: every case of the attack corpus gets its expected rejection or
-// issue; placeholders in defaults and edit values survive unevaluated.
+// issue; placeholders in defaults and edit values survive unevaluated. Shell
+// syntax in a startup line is neither split nor evaluated: the egg shows shell
+// mode and its line as the source has it (D67).
 // AC: SPEC-0002 AC-11
+// Task: TASK-0564 AC-01
 func TestAttackCorpus(t *testing.T) {
 	data, err := os.ReadFile("testdata/attack/expect.json")
 	if err != nil {
@@ -101,6 +106,11 @@ func TestAttackCorpus(t *testing.T) {
 						}
 					default:
 						t.Fatal("case without expectation")
+					}
+					if shell := want.ShellLine != ""; d != nil && res.ErrorCount == 0 && d.Shell() != shell {
+						t.Errorf("shell mode %v, want %v", d.Shell(), shell)
+					} else if shell && (res.ErrorCount > 0 || !slices.Equal(d.Startup[0].Argv, []string{want.ShellLine})) {
+						t.Errorf("startup %q, want the source line %q\n%s", d.Startup[0].Argv, want.ShellLine, dump(res))
 					}
 					// S3: without error issues the definition passes the validator.
 					if res.ErrorCount == 0 && d != nil && len(format.Validate(*d)) > 0 {
