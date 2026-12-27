@@ -49,9 +49,22 @@ import (
 )
 
 func Run(ctx context.Context, c config.Config) error {
+	// SPEC-0017 D13: from here on c has the real paths of the daemon's
+	// directories; no symlink of the settings is followed again.
+	c, dataDirs, err := ResolveDirs(c)
+	if err != nil {
+		return err
+	}
+	defer dataDirs.Close()
+	for _, l := range dataDirs.Links {
+		slog.Info("directory behind a symlink", "setting", l.Flag, "configured", l.Configured, "resolved", l.Resolved)
+	}
+	if dataDirs.Overlap != "" {
+		slog.Warn("the directories overlap where servers write", "detail", dataDirs.Overlap)
+	}
 	// SPEC-0014 D9: unsafe directories fail the start before anything is
 	// read from or written to them.
-	if err := requireDirs(c); err != nil {
+	if err := requireDirs(c, dataDirs); err != nil {
 		return err
 	}
 	// TASK-0581: the log tail of the diagnostics bundle.
@@ -298,6 +311,11 @@ func Run(ctx context.Context, c config.Config) error {
 		updateBackend = updates
 		updates.Poll(ctx)
 	}
+	// SPEC-0017 D13: everything that opens a directory at the start has done
+	// so by its path.
+	if err = dataDirs.Unchanged(); err != nil {
+		return err
+	}
 	// SPEC-0014 D36: one denylist source per server for the daemon's
 	// lifetime, set from every spec the manager adopts and handed to every
 	// root the registry opens.
@@ -466,11 +484,12 @@ func Run(ctx context.Context, c config.Config) error {
 		client.DataSPKI = cert.SPKI
 		tlsConfig = &tls.Config{GetCertificate: cert.GetCertificate, MinVersion: tls.VersionTLS12}
 	}
-	// SPEC-0012 D52: --tls-acme-domain orders the certificate by TLS-ALPN-01
-	// on this listener (port 443, checked by config) once it is up.
+	// SPEC-0012 D52, SPEC-0017 D12: --tls-acme-domain orders the certificate
+	// by TLS-ALPN-01 on this listener (port 443, checked by config) once it
+	// is up, or by HTTP-01 on --tls-acme-http-listen during the order.
 	var acmeCert *acmeDataCert
 	if c.TLSACMEDomain != "" {
-		if acmeCert, err = newACMEDataCert(acmeDataConfig{Dir: c.TLSACMEDir, Domain: c.TLSACMEDomain, HTTPClient: publicACMEClient(public), Logger: logger}); err != nil {
+		if acmeCert, err = newACMEDataCert(acmeDataConfig{Dir: c.TLSACMEDir, Domain: c.TLSACMEDomain, Challenge: c.TLSACMEChallenge, HTTPListen: c.TLSACMEHTTPListen, HTTPClient: publicACMEClient(public), Logger: logger}); err != nil {
 			return err
 		}
 		acmeCert.onChange = client.Reconnect

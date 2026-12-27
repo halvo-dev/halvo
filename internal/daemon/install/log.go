@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -51,7 +53,8 @@ type Log struct {
 }
 
 // OpenLog creates the attempt's log with its header, or reopens it for
-// appending on resume. The directory is created 0700.
+// appending on resume. The directory is created 0700. A symlink with the log's
+// name is refused: root would write to what it leads to.
 func OpenLog(dir string, h Header, r *Redactor) (*Log, error) {
 	path, err := LogPath(dir, h.ServerID, h.CommandID)
 	if err != nil {
@@ -60,7 +63,7 @@ func OpenLog(dir string, h Header, r *Redactor) (*Log, error) {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600) //nolint:gosec // daemon path: --install-log-dir and validated IDs
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND|unix.O_NOFOLLOW, 0600) //nolint:gosec // daemon path: --install-log-dir and validated IDs
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +143,7 @@ func (l *Log) Close() error {
 // Tail returns the last lines of a log, ≤ MaxTailLines and ≤ MaxTailBytes in
 // total, and whether earlier content was left out.
 func Tail(path string) ([]string, bool, error) {
-	f, err := os.Open(path) //nolint:gosec // daemon path from LogPath
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NOFOLLOW, 0) //nolint:gosec // daemon path from LogPath
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
