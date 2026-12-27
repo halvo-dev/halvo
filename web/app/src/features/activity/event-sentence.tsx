@@ -100,8 +100,8 @@ export function eventSentence(i18n: I18n, event: AnyActivityEvent): EventSentenc
       return (
         // The picture stands in the padding of the name, so that a long address
         // cannot leave it alone on a line.
-        <span key={key} className="relative pl-6.5">
-          <Avatar size="xs" name={actor} src={picture} className="absolute -top-px left-0" />
+        <span key={key} className="relative ps-6.5">
+          <Avatar size="xs" name={actor} src={picture} className="absolute -top-px start-0" />
           <Name>{actor}</Name>
         </span>
       );

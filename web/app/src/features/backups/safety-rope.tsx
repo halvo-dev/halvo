@@ -200,7 +200,7 @@ export function Waymarks({ server, backup }: { server: Server; backup: Backup })
         aria-hidden="true"
         className="grid min-h-11 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-3"
       >
-        <i className="h-full min-h-11 justify-self-center border-l-[1.5px] border-dashed border-input" />
+        <i className="h-full min-h-11 justify-self-center border-s-[1.5px] border-dashed border-input" />
         <span className="text-xs text-faint-foreground">
           {t`${spanText(created, now, i18n.locale)} back`}
         </span>
@@ -591,7 +591,7 @@ function ComparisonResult({
               {row.name}
               {row.directory ? "/" : ""}
             </span>
-            <span className="ms-auto text-right text-xs text-muted-foreground">
+            <span className="ms-auto text-end text-xs text-muted-foreground">
               {parts(row)}
               {row.backup_bytes !== row.current_bytes && (
                 <span className="whitespace-nowrap">
@@ -608,7 +608,7 @@ function ComparisonResult({
             className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t bg-card px-3 py-2 first:border-t-0"
           >
             <span className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{jar.name}</span>
-            <span className="ms-auto text-right text-xs text-muted-foreground">
+            <span className="ms-auto text-end text-xs text-muted-foreground">
               {jarText(jar.kind)}
             </span>
           </li>

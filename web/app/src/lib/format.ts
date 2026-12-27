@@ -1,3 +1,5 @@
+import { directionOf } from "@/lib/i18n";
+
 // SPEC-0013 D16 (TASK-0125): every date and time of the app is shown in the
 // account's time zone (`Account.timezone`), not the browser's. The app shell
 // sets it from the account before the first page renders and again when the
@@ -137,6 +139,14 @@ export function subscribeUnitSystem(listener: () => void): () => void {
 }
 
 /**
+ * TASK-0676: in right-to-left text the unit would jump before its number, so
+ * the invisible isolates (LRI, PDI) keep "6 GiB" in order, also in a sentence.
+ */
+function leftToRight(text: string, locale: string): string {
+  return directionOf(locale) === "rtl" ? `\u2066${text}\u2069` : text;
+}
+
+/**
  * The one byte formatter of the app (05 §3 Units): binary units (KiB, MiB,
  * …), which match the MiB limits of servers, or decimal ones (kB, MB, …) by
  * the account's choice. Whole bytes below one step, else one fraction digit.
@@ -158,7 +168,21 @@ export function formatBytes(
   const number = new Intl.NumberFormat(locale, {
     maximumFractionDigits: unit === 0 ? 0 : 1,
   }).format(value);
-  return `${number} ${labels[unit] ?? "B"}`;
+  const size = `${number} ${labels[unit] ?? "B"}`;
+  return leftToRight(size, locale);
+}
+
+/** What is used of a total, e.g. "6 GiB / 20 GiB". */
+export function formatBytesOf(
+  used: number,
+  total: number,
+  locale: string,
+  system: UnitSystem = unitSystem,
+): string {
+  return leftToRight(
+    `${formatBytes(used, locale, system)} / ${formatBytes(total, locale, system)}`,
+    locale,
+  );
 }
 
 /** A transfer rate in bytes per second, e.g. "1.5 MiB/s" (SPEC-0014 D22 network charts). */

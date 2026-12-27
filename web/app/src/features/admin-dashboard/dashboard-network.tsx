@@ -33,7 +33,7 @@ import { NODE_STATS_POLL_MS } from "@/features/nodes/node-remainder";
 import { NodeStatusBadge } from "@/features/nodes/node-status-badge";
 import { formatNumber, formatPercent, STALE_AFTER_MS } from "@/features/resources/resource-model";
 import { api, type Node, unwrap } from "@/lib/api";
-import { formatBytes, formatDateTime, getUnitSystem, subscribeUnitSystem } from "@/lib/format";
+import { formatBytesOf, formatDateTime, getUnitSystem, subscribeUnitSystem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -144,7 +144,7 @@ function MetricBase({
       ? reading.total === 1
         ? t`${used} of 1 core`
         : t`${used} of ${total} cores`
-      : `${formatBytes(reading.used, i18n.locale, units)} / ${formatBytes(reading.total, i18n.locale, units)}`;
+      : formatBytesOf(reading.used, reading.total, i18n.locale, units);
   return (
     <span className="min-w-0 break-words" data-usage-base={metric}>
       {label}{" "}
@@ -156,7 +156,7 @@ function MetricBase({
       {percent && " · "}
       <span
         className={cn(
-          "[&>svg]:mr-1",
+          "[&>svg]:me-1",
           current && usageLevel(share) === "near" && "font-medium text-warning",
           current && usageLevel(share) === "full" && "font-medium text-destructive",
         )}
@@ -395,7 +395,7 @@ export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
             const memory = latestReading(buckets, "memory") ?? storedMemory(node);
             return (
               <TableRow key={node.id} data-node-row={node.id}>
-                <th scope="row" className="table-inset py-2.5 text-left align-middle font-normal">
+                <th scope="row" className="table-inset py-2.5 text-start align-middle font-normal">
                   <Link
                     to="/admin/nodes/$nodeId"
                     params={{ nodeId: node.id }}
@@ -417,7 +417,7 @@ export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
                       )}
                     </span>
                   ) : reading?.loading === true ? (
-                    <Skeleton className="ml-auto h-4 w-10" />
+                    <Skeleton className="ms-auto h-4 w-10" />
                   ) : (
                     <>
                       <span aria-hidden="true">—</span>
@@ -428,15 +428,15 @@ export function NodesTable({ nodes }: { nodes: DashboardNodes }) {
                 <TableCell numeric>
                   {memory !== undefined ? (
                     <>
-                      {`${formatBytes(memory.used, i18n.locale, units)} / ${formatBytes(memory.total, i18n.locale, units)}`}
+                      {formatBytesOf(memory.used, memory.total, i18n.locale, units)}
                       {(node.status !== "online" || now - memory.at > STALE_AFTER_MS) && (
-                        <span className="ml-1">
+                        <span className="ms-1">
                           <SampleAge at={memory.at} now={now} />
                         </span>
                       )}
                     </>
                   ) : reading?.loading === true ? (
-                    <Skeleton className="ml-auto h-4 w-16" />
+                    <Skeleton className="ms-auto h-4 w-16" />
                   ) : (
                     <>
                       <span aria-hidden="true">—</span>

@@ -108,7 +108,7 @@ export function NodeReachability({ node }: { node: Node }) {
                 <p>
                   <Trans>The browser cannot tell the usual causes apart:</Trans>
                 </p>
-                <ul className="list-disc space-y-1 pl-5">
+                <ul className="list-disc space-y-1 ps-5">
                   <li>
                     <Trans>
                       The node uses a self-signed certificate that this browser has not accepted

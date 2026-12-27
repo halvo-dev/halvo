@@ -224,21 +224,25 @@ test("the SFTP tip leads to the server's settings and facts are spaced", async (
   await page.evaluate(() => document.fonts.ready);
   // Every " · " on the page (rows, advisories) keeps the dot's own advance: once
   // guarded for Overpass, the check now guards the same for Inter.
-  const dots = await page.evaluate(() => {
-    const widths: number[] = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      const text = node.textContent ?? "";
-      for (let index = text.indexOf("·"); index !== -1; index = text.indexOf("·", index + 1)) {
-        const range = document.createRange();
-        range.setStart(node, index);
-        range.setEnd(node, index + 1);
-        const box = range.getBoundingClientRect();
-        if (box.height > 0) widths.push(box.width);
+  const dotWidths = () =>
+    page.evaluate(() => {
+      const widths: number[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        for (let index = text.indexOf("·"); index !== -1; index = text.indexOf("·", index + 1)) {
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const box = range.getBoundingClientRect();
+          if (box.height > 0) widths.push(box.width);
+        }
       }
-    }
-    return widths;
-  });
+      return widths;
+    });
+  // The rows come one after the other, and the first one may have two dots only.
+  await expect.poll(async () => (await dotWidths()).length).toBeGreaterThan(2);
+  const dots = await dotWidths();
   expect(dots.length).toBeGreaterThan(2);
   for (const width of dots) expect(width).toBeGreaterThan(2);
 });

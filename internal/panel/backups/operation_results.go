@@ -274,6 +274,9 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 					map[string]any{"bytes": int64(b.TotalBytes), "incomplete": r.ExitCode == 3}); err != nil {
 					return true, err
 				}
+				if err := s.queueDigestBuildTx(ctx, tx, c.op, c.node); err != nil {
+					return true, err
+				}
 			}
 		}
 		if err := s.AfterBackupTx(ctx, tx, c.repo); err != nil {
@@ -578,7 +581,10 @@ func (s *Service) SweepOperations(ctx context.Context) error {
 	if err := s.sweepOperationCommands(ctx, nil); err != nil {
 		return err
 	}
-	return s.sweepOperationHistory(ctx)
+	if err := s.sweepOperationHistory(ctx); err != nil {
+		return err
+	}
+	return s.sweepDigestBuilds(ctx)
 }
 
 // PruneStaleAttempts reconciles overdue backup attempts older than cutoff
@@ -634,7 +640,7 @@ func (s *Service) sweepOperationCommands(ctx context.Context, cutoff *time.Time)
 			if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET last_swept_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
 				return err
 			}
-			if c.state == "pending" && c.payload == nil {
+			if c.state == "pending" && (c.payload == nil || c.unsent) {
 				if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET state='failed',completed_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
 					return err
 				}
@@ -744,8 +750,11 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 	}
 	// A reserved safety-restore lease whose command was never built cannot
 	// have reached a node. Release it when preparation expires or is refused.
-	if c.kind == "restore" && c.state == "pending" && c.payload == nil && c.lease != nil {
-		if _, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, c.lease, s.Clock.Now()); err != nil {
+	// The same holds for a Prepare that was never handed to a connection.
+	// One that was handed over and got lost with its connection keeps its
+	// lease for the whole time, because the node may have started it.
+	if c.state == "pending" && c.lease != nil && (c.kind == "restore" && c.payload == nil || c.unsent) {
+		if _, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1 AND ended_at IS NULL`, c.lease, s.Clock.Now()); err != nil {
 			return err
 		}
 	}
@@ -781,6 +790,13 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		_, err := tx.Exec(ctx, `UPDATE backups.comparisons SET state='failed',error_code=$2,finished_at=$3 WHERE id=$1 AND state='pending'`, c.op, code, s.Clock.Now())
 		return err
 	case "download":
+		end := s.digestBuildFailed
+		if code == string(apierrors.BackupRepositoryBusy) && (c.lease == nil || c.unsent) {
+			end = s.putOffDigestBuild
+		}
+		if err := end(ctx, tx, c.op); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$5,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, code)
 		return err
 	}

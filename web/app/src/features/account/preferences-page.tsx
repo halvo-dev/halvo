@@ -863,7 +863,7 @@ function PreferencesForm({ account }: { account: Account }) {
                       size="wrap"
                       type="button"
                       variant="ghost"
-                      className="-ml-2.5 self-start break-words text-muted-foreground hover:text-foreground"
+                      className="-ms-2.5 self-start break-words text-muted-foreground hover:text-foreground"
                       onClick={() => change("timezone", device)}
                     >
                       <Trans>

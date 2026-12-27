@@ -104,7 +104,7 @@ export function ServerSummaryStrip({
           loading={pending}
         />
         {usage && (
-          <dl className="grid min-w-0 grid-cols-1 gap-x-5 gap-y-3 border-t @sm/strip:grid-cols-2 pt-3 @4xl/strip:border-t-0 @4xl/strip:border-l @4xl/strip:pt-0 @4xl/strip:pl-5">
+          <dl className="grid min-w-0 grid-cols-1 gap-x-5 gap-y-3 border-t @sm/strip:grid-cols-2 pt-3 @4xl/strip:border-t-0 @4xl/strip:border-s @4xl/strip:pt-0 @4xl/strip:ps-5">
             {pending && (
               <>
                 <Total id="memory" term={t`Memory in use`} loading />

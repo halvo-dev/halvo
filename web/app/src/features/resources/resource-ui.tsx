@@ -265,7 +265,7 @@ export function AllocationBar({
       >
         <div
           className={cn(
-            "absolute inset-y-0 left-0 rounded-full",
+            "absolute inset-y-0 start-0 rounded-full",
             exceeded
               ? "bg-destructive/50"
               : metric === "memory"
@@ -277,7 +277,7 @@ export function AllocationBar({
         {used !== null && (
           <div
             className={cn(
-              "absolute inset-y-0 left-0 rounded-full",
+              "absolute inset-y-0 start-0 rounded-full",
               metric === "memory" ? "bg-chart-2" : "bg-chart-3",
             )}
             style={{ width: pct(used) }}
@@ -286,7 +286,7 @@ export function AllocationBar({
         {allowed !== null && (
           <div
             className="absolute inset-y-0 w-0.5 bg-foreground"
-            style={{ left: `calc(${pct(allowed)} - 1px)` }}
+            style={{ insetInlineStart: `calc(${pct(allowed)} - 1px)` }}
           />
         )}
       </div>

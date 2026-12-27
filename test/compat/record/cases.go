@@ -465,6 +465,9 @@ func pelicanOnly() []*Step {
 		to("A07", "remove", "users/{member_id}/roles/remove", obj{"roles": list(Ref("role_web"))}),
 		to("A06", "", "users/{member_id}/roles/assign", obj{"roles": list(Ref("role_web"))}),
 		to("A76", "delete-in-use", "roles/{role_web}"),
+		to("A73", "permissions", "roles/{role_full}?include=permissions").before(seedFullRole()...),
+		to("A75", "permissions", "roles/{role_full}", obj{"name": "Everything", "permissions": list("view server")}),
+		to("A73", "permissions-kept", "roles/{role_full}?include=permissions"),
 
 		to("A50", "import", "eggs/import", eggImport).save("egg_imported", "attributes.id"),
 		to("A51", "delete", "eggs/{egg_imported}"),

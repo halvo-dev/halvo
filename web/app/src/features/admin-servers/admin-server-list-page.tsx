@@ -450,7 +450,7 @@ function OwnerFilter({
             aria-expanded={open}
             aria-controls={`${id}-panel`}
             onClick={() => setOpen((value) => !value)}
-            className={`${selectClass} flex items-center justify-between gap-2 text-left`}
+            className={`${selectClass} flex items-center justify-between gap-2 text-start`}
           >
             <span className="min-w-0 truncate">
               {owner === "" ? t`Any owner` : (user.data?.username ?? owner)}

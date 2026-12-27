@@ -73,6 +73,11 @@ type Command struct {
 	FixupAttempt         int                `json:",omitempty"`
 	FixupContainerID     string             `json:",omitempty"`
 	FixupTimedOut        bool               `json:",omitempty"`
+	// InstallerSpec is what the redaction of the installer's output needs of
+	// the spec that the installer was created from: the hidden variables with
+	// their values, as a marshaled ServerSpec like Server.Spec. It exists only
+	// while the command is open.
+	InstallerSpec []byte `json:",omitempty"`
 	// LogOffset counts installer output bytes already in the install log.
 	LogOffset int64 `json:",omitempty"`
 	// Install is the final InstallOutcome of an InstallServer command.

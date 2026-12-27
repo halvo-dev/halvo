@@ -1,0 +1,185 @@
+{
+  "about": "TASK-0526: a webhook in an answer hides its credentials, and a client that sends the answer back changes nothing by it. stored is what the panel has, answer what A87, A90, A91, A92 and A93 show of it. A case is a request to A93 (update) or A91 (create); native is the request to the native API, or problems has the fields of the 422. In native a header is {\"keep\": true}, {\"value\": …} or null for removed; a field that is not there does not change.",
+  "answers": [
+    {
+      "name": "path and headers",
+      "stored": {"endpoint": "https://hooks.example.com/services/T01/example-credential", "headers": {"Authorization": "example-credential-1", "X-Team": "blue"}},
+      "answer": {"endpoint": "https://hooks.example.com/…", "headers": {"Authorization": "[hidden]", "X-Team": "[hidden]"}}
+    },
+    {
+      "name": "query and port",
+      "stored": {"endpoint": "https://hooks.example.com:8443/?key=example-credential", "headers": {}},
+      "answer": {"endpoint": "https://hooks.example.com:8443/…", "headers": null}
+    },
+    {
+      "name": "nothing to hide",
+      "stored": {"endpoint": "https://hooks.example.com", "headers": {}},
+      "answer": {"endpoint": "https://hooks.example.com", "headers": null}
+    }
+  ],
+  "cases": [
+    {
+      "name": "read, rename and send everything back",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"name": "Deploys renamed", "endpoint": "https://hooks.example.com/…", "headers": {"Authorization": "[hidden]", "X-Team": "[hidden]"}},
+      "native": {"headers": {"Authorization": {"keep": true}, "X-Team": {"keep": true}}}
+    },
+    {
+      "name": "send back an endpoint without anything to hide",
+      "operation": "update",
+      "answer": "nothing to hide",
+      "request": {"endpoint": "https://hooks.example.com", "headers": null},
+      "native": {"headers": {}}
+    },
+    {
+      "name": "fields that are absent",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"name": "Deploys renamed"},
+      "native": {}
+    },
+    {
+      "name": "new endpoint",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://other.example.com/new", "headers": {"Authorization": "[hidden]", "X-Team": "[hidden]"}},
+      "native": {"endpoint": "https://other.example.com/new", "headers": {"Authorization": {"keep": true}, "X-Team": {"keep": true}}}
+    },
+    {
+      "name": "one new value, one removed and one more header",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/…", "headers": {"Authorization": "example-credential-2", "X-Stage": "live"}},
+      "native": {"headers": {"Authorization": {"value": "example-credential-2"}, "X-Stage": {"value": "live"}, "X-Team": null}}
+    },
+    {
+      "name": "header names have no case",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {"authorization": "[hidden]", "x-team": "red"}},
+      "native": {"headers": {"authorization": {"keep": true}, "x-team": {"value": "red"}}}
+    },
+    {
+      "name": "no headers",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": null},
+      "native": {"headers": {"Authorization": null, "X-Team": null}}
+    },
+    {
+      "name": "an empty object",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {}},
+      "native": {"headers": {"Authorization": null, "X-Team": null}}
+    },
+    {
+      "name": "masked endpoint of another host",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://other.example.com/…"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "masked endpoint in the other spelling",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://other.example.com/%E2%80%A6"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "same endpoint in the other spelling",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/%E2%80%A6"},
+      "native": {}
+    },
+    {
+      "name": "masked value of a header that the webhook does not have",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {"Authorization": "[hidden]", "X-Team": "[hidden]", "X-Stage": "[hidden]"}},
+      "problems": ["headers.X-Stage"]
+    },
+    {
+      "name": "new webhook",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/new", "headers": {"X-Team": "blue"}},
+      "native": {"endpoint": "https://hooks.example.com/new", "headers": {"X-Team": {"value": "blue"}}}
+    },
+    {
+      "name": "copy of an answer",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/…", "headers": {"Authorization": "[hidden]"}},
+      "problems": ["endpoint", "headers.Authorization"]
+    },
+    {
+      "name": "masked endpoint of another host in lower case",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://other.example.com/%e2%80%a6"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "same endpoint in lower case",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/%e2%80%a6"},
+      "native": {}
+    },
+    {
+      "name": "same endpoint with an empty query",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/…?"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "same endpoint with a query",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/%E2%80%A6?key=1"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "mask inside a path",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/…/more"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "header names that differ only in case, one masked",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {"X-New": "v", "x-new": "[hidden]"}},
+      "problems": ["headers.X-New", "headers.x-new"]
+    },
+    {
+      "name": "header names that differ only in case, a known header",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {"X-Team": "[hidden]", "x-team": "red", "Authorization": "[hidden]"}},
+      "problems": ["headers.X-Team", "headers.x-team"]
+    },
+    {
+      "name": "new webhook with header names that differ only in case",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/new", "headers": {"X-New": "v", "x-new": "w"}},
+      "problems": ["headers.X-New", "headers.x-new"]
+    },
+    {
+      "name": "new webhook with a masked endpoint in lower case",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/%e2%80%a6"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "new webhook with a masked endpoint and an empty query",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/…?"},
+      "problems": ["endpoint"]
+    }
+  ]
+}

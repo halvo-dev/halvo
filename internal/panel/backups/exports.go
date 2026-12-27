@@ -65,6 +65,11 @@ const downloadCommandCurrent = `NOT EXISTS(SELECT 1 FROM backups.operation_comma
 // settleDownloadTx applies the receipt of a Prepare. The first one of a node
 // that may build an export decides nothing on its own (settleStreamTx).
 func (s *Service) settleDownloadTx(ctx context.Context, tx pgx.Tx, c operationCommand, code *string) error {
+	if code != nil {
+		if err := s.digestBuildFailed(ctx, tx, c.op); err != nil {
+			return err
+		}
+	}
 	_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state=CASE WHEN $5>=d.expires_at-interval '30 seconds' THEN 'expired' WHEN $6::text IS NULL THEN 'ready' ELSE 'failed' END,error_code=$6
  WHERE d.id=$1 AND d.state='preparing' AND ($6::text IS NOT NULL OR d.resumable IS FALSE OR d.size_bytes IS NOT NULL) AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, s.Clock.Now(), code)
 	return err
@@ -91,6 +96,10 @@ func (s *Service) ApplyExportProgressTx(ctx context.Context, tx pgx.Tx, node str
 	var id string
 	err := tx.QueryRow(ctx, `SELECT d.id FROM backups.downloads d JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=d.id AND c.attempt_id=d.id WHERE d.id=$1 AND c.node_id=$2 AND c.epoch=$3`, p.GetDownloadId(), node, epoch).Scan(&id)
 	if db.IsNoRows(err) {
+		// Nobody waits for the progress of a digest build.
+		if _, found, err := reportedDigestBuildTx(ctx, tx, node, epoch, p.GetDownloadId()); err != nil || found {
+			return err
+		}
 		return missing()
 	}
 	if err != nil {
@@ -184,6 +193,13 @@ func (s *Service) failDownloadTx(ctx context.Context, tx pgx.Tx, download string
 // applyExportFailedTx ends the build of a grant that waits for its export. The
 // outcome of a stream changes nothing here: its grant was ready before.
 func (s *Service) applyExportFailedTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, o *daemonv1.BackupDownloadOutcome) error {
+	// A digest build that ends with an outcome failed: the node had no export
+	// for it, or streams, and the token of the stream expired unused.
+	if _, found, err := reportedDigestBuildTx(ctx, tx, node, epoch, o.GetDownloadId()); err != nil {
+		return err
+	} else if found {
+		return s.digestBuildFailed(ctx, tx, o.GetDownloadId())
+	}
 	c, waiting, err := s.exportingTx(ctx, tx, node, epoch, o.GetDownloadId())
 	if problem.CodeOf(err) == apierrors.NotFound {
 		return nil // an unknown grant, or its history is gone

@@ -93,6 +93,7 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // outcomes and the text of a bundle.
 // TASK-0551: resumable backup downloads (supports_backup_exports,
 // resumable_export, export_progress and export_ready) and DropBackupExport.
+// TASK-0637: the settings for the exports.
 // TASK-0555: the startup mode, the installer's rootfs and the node's budget for
 // a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
 // TASK-0653: the waiting start of the server runtime report.
@@ -102,7 +103,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ConnectRequest":        {27},
 	"halvo.daemon.v1.BackupOutcome":         {11},
 	"halvo.daemon.v1.SnapshotInfo":          {5},
-	"halvo.daemon.v1.NodeSettings":          {34},
+	"halvo.daemon.v1.NodeSettings":          {32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
