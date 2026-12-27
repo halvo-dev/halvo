@@ -283,10 +283,18 @@ test.describe("icon only", () => {
   }) => {
     await chooseIconOnly(page);
     await page.goto("/admin/servers");
-    await expect(page.getByRole("link", { name: "Create server" })).toHaveCSS("font-size", "0px");
+    const create = page.getByRole("link", { name: "Create server" });
+    await expect(create).toHaveCSS("font-size", "0px");
+    // At the edge of the window its label still fits on one line.
+    await create.hover();
+    await expect(label(page)).toHaveText("Create server");
+    expect((await label(page).boundingBox())?.height).toBeLessThan(40);
     // The count of active filters is no label: it stays.
     const filters = page.getByRole("button", { name: /^Filters/ });
     await expect(filters).toHaveCSS("font-size", "0px");
+    // A button at work says so in its text.
+    await filters.evaluate((button) => button.setAttribute("aria-busy", "true"));
+    await expect(filters).not.toHaveCSS("font-size", "0px");
     await page.goto("/servers/srv_01jd0000000000000000000001");
     for (const name of ["Restart", "Stop"]) {
       const button = page.locator("[data-power-toggle]").getByRole("button", { name });

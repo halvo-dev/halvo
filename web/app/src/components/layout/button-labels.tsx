@@ -99,7 +99,7 @@ export function ButtonLabels({ shell }: { shell: RefObject<HTMLElement | null> }
           <Tooltip.Popup
             aria-hidden="true"
             data-button-label=""
-            className="max-w-[min(20rem,calc(100vw-2rem))] rounded-md border border-border-strong bg-popover px-2.5 py-1.5 text-sm break-words text-popover-foreground shadow-md"
+            className="w-max max-w-[min(20rem,calc(100vw-2rem))] rounded-md border border-border-strong bg-popover px-2.5 py-1.5 text-sm break-words text-popover-foreground shadow-md"
           >
             {shown.label}
           </Tooltip.Popup>

@@ -731,14 +731,16 @@
  * components/layout/button-labels.tsx shows it on hover and on keyboard focus.
  * A device without a hover keeps the labels: nothing there could show them.
  * Kept too: dangerous actions (`keeps-label`, or a delete or power-off icon),
- * a button whose only icon says "opens" or "leads elsewhere", and everything in
- * dialogs and side sheets, which are portaled out of the shell.
+ * a button at work (its text says "Saving…"), a button whose only icon says
+ * "opens" or "leads elsewhere", and everything in dialogs and side sheets,
+ * which are portaled out of the shell.
  */
 @media (hover: hover) {
   [data-button-style="icon_button"]
     .labelled-button:has(> svg):not(
       .keeps-label,
       .keeps-label *,
+      [aria-busy="true"],
       :has(> .lucide-trash-2, > .lucide-power-off),
       :has(> .lucide-chevron-down, > .lucide-external-link)
     ) {
