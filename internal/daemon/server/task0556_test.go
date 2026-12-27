@@ -367,3 +367,108 @@ func TestStopEscalatesAfterItsTimeout(t *testing.T) {
 		}
 	}
 }
+
+// A stop the daemon orders for the disk quota, the disk reserve or the network
+// guard kills the server after 30 s at the latest, also when the egg has a
+// longer stop timeout or a longer stop is already running. A deadline that is
+// already shorter stays.
+//
+// Task: TASK-0556 AC-01, SPEC-0004 D5
+func TestSafetyStopIsBounded(t *testing.T) {
+	internal := func(prefix string) func(*testing.T, *harness) {
+		return func(t *testing.T, h *harness) {
+			if err := h.m.InternalStop(t.Context(), h.spec.GetServerId(), prefix); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, order := range map[string]func(*testing.T, *harness){
+		"disk quota":          internal("internal-stop:disk:"),
+		"disk reserve":        internal("internal-stop:reserve:"),
+		"macvlan guard":       func(_ *testing.T, h *harness) { h.m.QuarantineNetwork(h.spec.GetServerId()) },
+		"network rules fence": func(_ *testing.T, h *harness) { h.m.Quarantine(context.Background()) },
+	} {
+		for _, tc := range []struct {
+			name    string
+			timeout uint32
+			action  string        // an ordinary stop or restart ...
+			open    time.Duration // ... that began this long before
+			want    time.Duration
+			daemon  bool
+		}{
+			{name: "long timeout", timeout: 600, want: 30 * time.Second},
+			{name: "short timeout", timeout: 10, want: 10 * time.Second},
+			{name: "daemon restart", timeout: 600, want: 30 * time.Second, daemon: true},
+			{name: "stop is running", timeout: 600, action: "stop", open: 100 * time.Second, want: 30 * time.Second},
+			{name: "restart is running", timeout: 600, action: "restart", open: 100 * time.Second, want: 30 * time.Second},
+			{name: "stop is running, daemon restart", timeout: 600, action: "stop", open: 100 * time.Second, want: 30 * time.Second, daemon: true},
+			{name: "stop ends sooner", timeout: 600, action: "stop", open: 590 * time.Second, want: 10 * time.Second},
+		} {
+			t.Run(name+", "+tc.name, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					h := newHarness(t, true)
+					defer h.close()
+					h.spec.StopTimeoutSeconds = tc.timeout
+					h.send(t, "create")
+					h.send(t, "start")
+					if err := h.m.Input(t.Context(), h.spec.GetServerId(), "ignore-stop"); err != nil {
+						t.Fatal(err)
+					}
+					if tc.action != "" {
+						h.submit(t, lifecycleCommand(h.spec.GetServerId(), tc.action, 1))
+						synctest.Sleep(tc.open)
+					}
+					// The monitors find the server, also while it stops.
+					if got := h.m.Running(); !slices.Equal(got, []string{h.spec.GetServerId()}) {
+						t.Fatalf("running %v", got)
+					}
+					began := time.Now()
+					order(t, h)
+					synctest.Sleep(tc.want / 2)
+					order(t, h) // the monitors repeat it; that does not extend the time
+					if tc.daemon {
+						h.restartDaemon(t)
+					}
+					synctest.Sleep(time.Until(began.Add(tc.want - time.Millisecond)))
+					h.wantState(t, stopping)
+					if n := h.rt.count(&h.rt.kills); n != 0 {
+						t.Fatalf("%d kills before %s", n, tc.want)
+					}
+					synctest.Sleep(time.Millisecond)
+					if kills, stops := h.rt.count(&h.rt.kills), h.rt.count(&h.rt.stops); kills != 1 || stops != 1 {
+						t.Fatalf("%d kills, %d stops after %s", kills, stops, tc.want)
+					}
+				})
+			})
+		}
+	}
+}
+
+// Suspension keeps the stop timeout of the egg.
+//
+// Task: TASK-0556 AC-01, SPEC-0004 D5
+func TestSuspensionWaitsForTheStopTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t, true)
+		defer h.close()
+		h.spec.StopTimeoutSeconds = 600
+		h.send(t, "create")
+		h.send(t, "start")
+		if err := h.m.Input(t.Context(), h.spec.GetServerId(), "ignore-stop"); err != nil {
+			t.Fatal(err)
+		}
+		h.spec.Suspended, h.spec.Generation = true, 2
+		c := h.submit(t, lifecycleCommand(h.spec.GetServerId(), "start", 2))
+		h.wantStart(t, c, "done", "server_suspended")
+		synctest.Sleep(600*time.Second - time.Millisecond)
+		h.wantState(t, stopping)
+		if n := h.rt.count(&h.rt.kills); n != 0 {
+			t.Fatalf("%d kills before the stop timeout", n)
+		}
+		synctest.Sleep(time.Millisecond)
+		h.wantState(t, offline)
+		if n := h.rt.count(&h.rt.kills); n != 1 {
+			t.Fatalf("%d kills", n)
+		}
+	})
+}
