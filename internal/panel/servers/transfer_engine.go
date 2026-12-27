@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/store"
 	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -358,6 +359,15 @@ func setState(ctx context.Context, tx pgx.Tx, t *Transfer, state string) error {
 // step performs at most one transition; changed reports one happened.
 func (s *Service) step(ctx context.Context, tx pgx.Tx, t *Transfer) (bool, error) {
 	now := s.Clock.Now()
+	if t.TakeRepository && s.TransferBackups != nil && beforeCommitting(t.State) {
+		// A panel before TASK-0654 started transfers of servers with backups
+		// in several repositories. One would be lost: end it on the source.
+		if _, _, err := s.TransferBackups.TransferRepository(ctx, tx, t.ServerID, t.SourceNodeID); problem.CodeOf(err) == apierrors.ValidationFailed {
+			return true, s.failTransfer(ctx, tx, t, apierrors.Conflict)
+		} else if err != nil {
+			return false, err
+		}
+	}
 	switch t.State {
 	case TransferPending, TransferClaimed, TransferSourceStopped, TransferStreaming:
 		return s.stepAttempt(ctx, tx, t, now)
@@ -373,7 +383,7 @@ func (s *Service) step(ctx context.Context, tx pgx.Tx, t *Transfer) (bool, error
 			t.ID, t.SourceNodeID).Scan(&open); err != nil || open {
 			return false, err
 		}
-		if !t.TakeRepository && s.TransferBackups != nil {
+		if s.TransferBackups != nil {
 			if err := s.TransferBackups.TransferSourceCleanedTx(ctx, tx, t.ServerID, t.SourceNodeID); err != nil {
 				return false, err
 			}
@@ -961,7 +971,7 @@ func (s *Service) revert(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 		return err
 	}
 	if s.TransferBackups != nil {
-		if err := s.TransferBackups.TransferRevertTx(ctx, tx, srv.ID, t.SourceNodeID); err != nil {
+		if err := s.TransferBackups.TransferRevertTx(ctx, tx, srv.ID, t.SourceNodeID, t.TargetNodeID); err != nil {
 			return err
 		}
 	}
@@ -1398,20 +1408,17 @@ func (s *Service) prepareMessage(ctx context.Context, t Transfer) (*daemonv1.Pre
 		if err := s.addMounts(ctx, tx, spec, srv); err != nil {
 			return err
 		}
-		if t.TakeRepository {
-			if err := tx.QueryRow(ctx, `SELECT r.id, r.bound_bytes FROM backups.repositories r JOIN backups.targets g ON g.id=r.target_id
- WHERE r.server_id=$1 AND g.kind='node_local' LIMIT 1`, t.ServerID).Scan(&repo, &repoBytes); err != nil && !db.IsNoRows(err) {
-				return err
-			}
+		if t.TakeRepository && s.TransferBackups != nil {
+			repo, repoBytes, err = s.TransferBackups.TransferRepository(ctx, tx, t.ServerID, t.SourceNodeID)
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	in := &daemonv1.PrepareTransferIn{TransferId: t.ID, ServerSpec: spec, ExpectedBytes: expected,
 		SourceNodeId: t.SourceNodeID}
-	if repo != "" && s.TransferBackups != nil {
+	if repo != "" {
 		access, err := s.TransferBackups.TransferPrepareAccess(ctx, repo)
 		if err != nil {
 			return nil, err
@@ -1457,10 +1464,9 @@ func (s *Service) outMessage(ctx context.Context, t Transfer) (*daemonv1.Transfe
 	}
 	out := &daemonv1.TransferOut{TransferId: t.ID, ServerId: t.ServerID, TargetNodeId: t.TargetNodeID,
 		TargetUrl: node.PublicURL, TargetSpkiSha256: spki, Token: tok.Reveal(), TakeNodeLocalRepository: t.TakeRepository}
-	if t.TakeRepository {
-		var repo string
-		if err := s.Pool.QueryRow(ctx, `SELECT r.id FROM backups.repositories r JOIN backups.targets g ON g.id=r.target_id
- WHERE r.server_id=$1 AND g.kind='node_local' LIMIT 1`, t.ServerID).Scan(&repo); err != nil && !db.IsNoRows(err) {
+	if t.TakeRepository && s.TransferBackups != nil {
+		repo, _, err := s.TransferBackups.TransferRepository(ctx, s.Pool, t.ServerID, t.SourceNodeID)
+		if err != nil {
 			return nil, err
 		}
 		if repo == "" {

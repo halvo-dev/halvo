@@ -153,3 +153,19 @@ func TestDockerMinimumCopyFail(t *testing.T) {
 		t.Fatalf("quick doctor on Docker 29.4.2: %+v", ch)
 	}
 }
+
+// SPEC-0017 D12: the doctor reports on HTTP-01 only on a node that uses it.
+// Task: TASK-0583 AC-03
+func TestDoctorShowsHTTP01(t *testing.T) {
+	saved := openDoctorRuntime
+	t.Cleanup(func() { openDoctorRuntime = saved })
+	openDoctorRuntime = func(context.Context, config.Config) (doctorRuntime, error) { return &fakeDoctorRuntime{}, nil }
+	if ch := doctorChecks(t, "--tls-acme-domain", "node1.example.com")["acme_http01"]; !strings.Contains(ch.Detail, "HTTP-01 for node1.example.com on :80") {
+		t.Fatalf("HTTP-01 node: %+v", ch)
+	}
+	for _, args := range [][]string{{"--listen", ":443", "--tls-acme-domain", "node1.example.com"}, nil} {
+		if ch, ok := doctorChecks(t, args...)["acme_http01"]; ok {
+			t.Fatalf("%v: %+v", args, ch)
+		}
+	}
+}

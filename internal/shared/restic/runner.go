@@ -327,8 +327,8 @@ func decodeArray[T interface{}](d *ArrayDecoder) ([]T, error) {
 		out = append(out, v)
 	}
 }
-func (r *Runner) object(ctx context.Context, repo Repo, args []string, out interface{}) error {
-	_, e := r.run(ctx, repo, args, secret.Secret{}, func(rd io.Reader) error {
+func (r *Runner) object(ctx context.Context, repo Repo, args []string, out interface{}) (int, error) {
+	return r.run(ctx, repo, args, secret.Secret{}, func(rd io.Reader) error {
 		b, e := io.ReadAll(io.LimitReader(rd, MaxLineBytes+1))
 		if e != nil {
 			return e
@@ -338,7 +338,6 @@ func (r *Runner) object(ctx context.Context, repo Repo, args []string, out inter
 		}
 		return safeJSON(b, out)
 	})
-	return e
 }
 func (r *Runner) Init(ctx context.Context, repo Repo) error {
 	return r.discard(ctx, repo, []string{"init"}, secret.Secret{})
@@ -397,14 +396,19 @@ func (r *Runner) CatSnapshot(ctx context.Context, repo Repo, id string) (s Snaps
 	if !validID(id) {
 		return s, ErrInput
 	}
-	e = r.object(ctx, repo, []string{"cat", "snapshot", "--", id}, &s)
+	code, e := r.object(ctx, repo, []string{"cat", "snapshot", "--", id}, &s)
 	if e == nil {
 		s.ID = id
 		if !validID(s.Tree) {
 			e = ErrJSON
 		}
 	}
-	return
+	// A failed restic prints nothing, which decodes as ErrJSON too, so the exit
+	// code decides. Output beyond the bound ends restic without one.
+	if errors.Is(e, ErrBounds) || errors.Is(e, ErrJSON) && (code == 0 || code == 1) {
+		e = errors.Join(ErrSnapshot, e)
+	}
+	return s, e
 }
 func (r *Runner) Backup(ctx context.Context, repo Repo, opts BackupOptions, progress func(Progress)) (Summary, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
@@ -633,7 +637,7 @@ func (r *Runner) Stats(ctx context.Context, repo Repo, id string, mode StatsMode
 	if id != "" {
 		args = append(args, "--", id)
 	}
-	e = r.object(ctx, repo, args, &s)
+	_, e = r.object(ctx, repo, args, &s)
 	return
 }
 

@@ -12,6 +12,9 @@ import (
 	"github.com/halvo/halvo/internal/daemon/store"
 )
 
+// checkDirs is the directory check without open descriptors.
+func checkDirs(dirs [][2]string) []dirProblem { return (&Dirs{}).check(dirs) }
+
 // modeOwner is the permission bits and owner of path.
 func modeOwner(t *testing.T, path string) (os.FileMode, uint32) {
 	t.Helper()
@@ -49,7 +52,12 @@ func TestStartKeepsExistingDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, stateOwner := modeOwner(t, state)
-	if err = requireDirs(c); err != nil {
+	c, dirs, err := ResolveDirs(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dirs.Close()
+	if err = requireDirs(c, dirs); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = accounts.Write(c.StateDir, uint32(c.UID), uint32(c.GID)); err != nil { //nolint:gosec // config bounds the IDs
@@ -80,7 +88,7 @@ func TestStartKeepsExistingDirectories(t *testing.T) {
 		t.Fatalf("the deprecated volume directory was created: %v", err)
 	}
 	// A second start changes nothing either.
-	if err = requireDirs(c); err != nil {
+	if err = requireDirs(c, dirs); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -116,11 +124,11 @@ func TestStartRefusesGroupWritableDirectories(t *testing.T) {
 			t.Fatalf("%s: Run: %v", name, err)
 		}
 	}
-	err := RequireStateDir(group)
+	_, err := RequireStateDir(group)
 	if err == nil || !strings.Contains(err.Error(), "--state-dir "+group+" is group-writable (mode 0775)") {
 		t.Fatalf("enroll check: %v", err)
 	}
-	if err = RequireStateDir(ok); err != nil {
+	if _, err = RequireStateDir(ok); err != nil {
 		t.Fatal(err)
 	}
 	if mode, _ := modeOwner(t, group); mode != 0o775 {

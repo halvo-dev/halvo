@@ -213,6 +213,8 @@ func (s *Service) mailPreferences(ctx context.Context, q db.DBTX, userID string)
 // instance" (null).
 type AccountUpdate struct {
 	Username             *string
+	FirstName            *string // empty clears it, like LastName
+	LastName             *string
 	Timezone             *string
 	Language             *string
 	Navigation           *string
@@ -234,15 +236,22 @@ type AccountUpdate struct {
 // UpdateAccount applies in to the session user's account (PATCH
 // /api/client/account): one transaction with the user row FOR UPDATE, the
 // session re-validated (and its sudo ticket when the body names a
-// username, D9), the username change limit, the merged preferences row,
-// account:username.change and account:profile.update (the changed keys)
-// in the same transaction. Unchanged values record nothing.
+// username, D9), the username change limit, the names, the merged
+// preferences row, account:username.change and account:profile.update (the
+// changed keys) in the same transaction. Unchanged values record nothing.
+// The username and the names of an externally managed account belong to the
+// other system: a request with one of them is refused as a whole.
 func (s *Service) UpdateAccount(ctx context.Context, sess Session, in AccountUpdate, c Client) (Account, error) {
 	if sess.ID == 0 || sess.User.ID == "" {
 		return Account{}, ErrUnauthorized
 	}
+	names := AdminIdentityUpdate{FirstName: in.FirstName, LastName: in.LastName}
+	fields := names.Validate()
 	if in.Timezone != nil && !ValidTimezone(*in.Timezone) {
-		return Account{}, problem.Validation(problem.Field("/timezone", apierrors.ValidationFailed))
+		fields = append(fields, problem.Field("/timezone", apierrors.ValidationFailed))
+	}
+	if len(fields) > 0 {
+		return Account{}, problem.Validation(fields...)
 	}
 	userID := sess.User.ID
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -262,17 +271,30 @@ func (s *Service) UpdateAccount(ctx context.Context, sess Session, in AccountUpd
 		} else if err := s.requireSession(ctx, tx, sess, u.AuthVersion, now); err != nil {
 			return err
 		}
-		if in.Username != nil && u.IsManagedExternally {
+		if u.IsManagedExternally && (in.Username != nil || names.Present()) {
 			return errManagedAccount
+		}
+		if fields := names.ValidateNames(u.FirstName, u.LastName); len(fields) > 0 {
+			return problem.Validation(fields...)
 		}
 		if in.Username != nil && *in.Username != u.Username {
 			if err := s.changeUsername(ctx, tx, u, *in.Username, c, now); err != nil {
 				return err
 			}
 		}
-		changed, err := s.mergePreferences(ctx, tx, userID, in, now)
-		if err != nil || len(changed) == 0 {
+		changed := names.changedNames(u.FirstName, u.LastName)
+		if len(changed) > 0 {
+			if err := q.SetUserIdentity(ctx, names.params(userID)); err != nil {
+				return err
+			}
+		}
+		preferences, err := s.mergePreferences(ctx, tx, userID, in, now)
+		if err != nil {
 			return err
+		}
+		changed = append(changed, preferences...)
+		if len(changed) == 0 {
+			return nil
 		}
 		return s.recordUser(ctx, tx, activity.AccountProfileUpdate, userID, u.RootAdmin, c, activity.AccountProfileUpdateProperties{Changed: changed})
 	})

@@ -249,10 +249,13 @@ var (
 type TransferBackups interface {
 	// TransferAdmissionTx refuses a transfer while a backup, restore,
 	// prune or download of the server runs or is admitted (server_busy) or
-	// an exclusive repository operation runs (backup_repository_busy). It
-	// returns the server's node-local repository (empty without one) and
-	// its size bound for the target admission.
-	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID string) (localRepository string, localBytes int64, err error)
+	// an exclusive repository operation runs (backup_repository_busy). With
+	// takeLocal it returns TransferRepository.
+	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, node string, takeLocal bool) (localRepository string, localBytes int64, err error)
+	// TransferRepository is the node-local repository on node that travels
+	// (empty without one) with its size bound for the target admission; an
+	// error if the server has backups in several (TASK-0654).
+	TransferRepository(ctx context.Context, q db.DBTX, serverID, node string) (localRepository string, localBytes int64, err error)
 	// TransferPrepareAccess is PrepareTransferIn.repository (D47(1)).
 	TransferPrepareAccess(ctx context.Context, repositoryID string) (*daemonv1.RepositoryAccess, error)
 	// TransferCommitTx rebinds the server's repositories to the target and
@@ -269,9 +272,9 @@ type TransferBackups interface {
 	TransferCredentialsReady(ctx context.Context, q db.DBTX, serverID string) (bool, error)
 	// TransferRevertTx binds the repositories back to the source with a
 	// fresh credential (D24).
-	TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
-	// TransferSourceCleanedTx deletes the records of a node-local
-	// repository that stayed on the source (D7, D26).
+	TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode, targetNode string) error
+	// TransferSourceCleanedTx deletes the records of the node-local
+	// repositories that stayed on the source (D7, D26).
 	TransferSourceCleanedTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
 }
 
@@ -475,14 +478,16 @@ func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverI
 	reqHash := hashTransfer(serverID, in)
 	var res TransferResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
+		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
+			if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, srv.NodeID); err != nil {
+				return err
+			}
+			return lockServers(ctx, tx, serverID)
+		}); err != nil || replay != nil {
 			if replay != nil {
 				res = TransferResult{Body: replay.Body, Replayed: true}
 				return errReplay
 			}
-			return err
-		}
-		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, srv.NodeID); err != nil {
 			return err
 		}
 		t, err := s.admitTransfer(ctx, tx, subj, serverID, srv.NodeID, in, nil, apierrors.ServerTransferring)
@@ -528,9 +533,9 @@ func transferUniqueViolation(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "transfers_active"
 }
 
-// admitTransfer is the part of a start that runs under the node rows
-// (lockTransferNodes; D2, D26, S-11): the target checks, the target allocations
-// (locked before the server row), the server's state, the admission of
+// admitTransfer is the part of a start that runs under the node rows and the
+// server row (lockTransferNodes, lockServers; D2, D26, S-11): the target checks,
+// the target allocations, the server's state, the admission of
 // memory, disk, cores and the node-local repository, the transfer row, the
 // pending target holds and the start event. activeCode is the refusal for
 // a server that already has a non-terminal transfer (server_transferring
@@ -568,9 +573,8 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if !containerSupported(node, pre) {
 		return Transfer{}, errTargetUnavailable
 	}
-	// An unlocked pre-check, so a second transfer is refused as such and not
-	// by the target allocations its first one holds; repeated under the
-	// server row lock below.
+	// Checked before the allocations are selected, so a second transfer is
+	// refused as such and not by the target allocations its first one holds.
 	if _, active, err := activeTransfer(ctx, tx, serverID, false); err != nil {
 		return Transfer{}, err
 	} else if active {
@@ -616,8 +620,7 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if err := c.check(subj, permissions.AdminServersTransfer, authz.AdminNode(in.TargetNodeID)); err != nil {
 		return Transfer{}, denied(err)
 	}
-	// Again under the server row lock and with an open resource update, which
-	// may succeed during the transfer.
+	// Again with an open resource update, which may succeed during the transfer.
 	next, err := s.withOpenUpdate(ctx, tx, srv)
 	if err != nil {
 		return Transfer{}, err
@@ -662,11 +665,11 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	var localRepo string
 	var localBytes int64
 	if s.TransferBackups != nil {
-		if localRepo, localBytes, err = s.TransferBackups.TransferAdmissionTx(ctx, tx, srv.ID); err != nil {
+		if localRepo, localBytes, err = s.TransferBackups.TransferAdmissionTx(ctx, tx, srv.ID, srv.NodeID, in.TakeRepository); err != nil {
 			return Transfer{}, err
 		}
 	}
-	take := in.TakeRepository && localRepo != ""
+	take := localRepo != ""
 	if take && r.Settings.BackupLocalMaxBytes > 0 && localBytes > r.Settings.BackupLocalMaxBytes {
 		return Transfer{}, errRepositoryBudget
 	}
@@ -931,19 +934,18 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 	reqHash := hashTransfer("batch", in)
 	var res TransferResult
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
+		// Every server before the first row that names the requester: the
+		// key, the batch, a transfer.
+		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
+			if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
+				return err
+			}
+			return lockServers(ctx, tx, in.ServerIDs...)
+		}); err != nil || replay != nil {
 			if replay != nil {
 				res = TransferResult{Body: replay.Body, Replayed: true}
 				return errReplay
 			}
-			return err
-		}
-		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
-			return err
-		}
-		// Every server before the batch and the transfers, which name the
-		// requester (doc.go).
-		if err := lockServers(ctx, tx, in.ServerIDs...); err != nil {
 			return err
 		}
 		b := Batch{TargetNodeID: in.TargetNodeID, CreatedAt: s.Clock.Now()}

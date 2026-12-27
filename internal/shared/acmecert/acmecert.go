@@ -8,7 +8,9 @@
 // responses exist only while that domain is being ordered. The caller
 // decides when to order (never from a TLS handshake) and serves the
 // challenge certificate (ALPNCertificate) and HTTP-01 responses
-// (HTTP01Response) on its own listeners.
+// (HTTP01Response) on its own listeners. A caller without a plain HTTP
+// listener sets Config.HTTPListen: the issuer then answers HTTP-01 itself,
+// on a listener that exists only during an order (SPEC-0017 D12).
 //
 // golang.org/x/crypto/acme is used directly instead of its autocert package:
 // autocert imports golang.org/x/net/idna, which is not a dependency of this
@@ -25,6 +27,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -64,6 +67,12 @@ type Config struct {
 	// Challenges are the challenge types tried in order, each with a fresh
 	// order (as autocert does); empty is TLS-ALPN-01 only.
 	Challenges []string
+	// HTTPListen is the TCP address on which the issuer itself answers
+	// HTTP-01 while an order is pending; "" leaves the answers to the
+	// caller's listener (HTTP01Response). It needs HTTP01 in Challenges.
+	HTTPListen string
+	// Listen opens HTTPListen (nil: the net package; tests replace it).
+	Listen func(ctx context.Context, network, address string) (net.Listener, error)
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
 }
@@ -75,6 +84,8 @@ type Issuer struct {
 	email      string
 	now        func() time.Time
 	challenges []string
+	httpListen string
+	listen     func(ctx context.Context, network, address string) (net.Listener, error)
 
 	obtain chan struct{} // one order at a time; waiting honors the context
 
@@ -103,12 +114,19 @@ func New(cfg Config) (*Issuer, error) {
 			return nil, fmt.Errorf("acmecert: challenge type %q", c)
 		}
 	}
+	if cfg.HTTPListen != "" && !slices.Contains(cfg.Challenges, HTTP01) {
+		return nil, errors.New("acmecert: an HTTP-01 listener without the HTTP-01 challenge")
+	}
+	if cfg.Listen == nil {
+		cfg.Listen = listenTCP
+	}
 	if err := PrivateDir(cfg.CacheDir); err != nil {
 		return nil, err
 	}
 	return &Issuer{
 		client:   &acme.Client{DirectoryURL: cfg.DirectoryURL, HTTPClient: cfg.HTTPClient, UserAgent: cfg.UserAgent},
 		cacheDir: cfg.CacheDir, email: cfg.Email, now: cfg.Now, challenges: slices.Clone(cfg.Challenges),
+		httpListen: cfg.HTTPListen, listen: cfg.Listen,
 		obtain: make(chan struct{}, 1),
 		alpn:   map[string]*tls.Certificate{}, http01: map[string]string{},
 	}, nil
@@ -176,6 +194,9 @@ func (i *Issuer) accountKey() (*ecdsa.PrivateKey, error) {
 
 // Obtain orders a certificate of domain now, caches it and returns it. One
 // order runs at a time; a second call waits for the first or its context.
+// With HTTPListen the listener is opened first, so an address in use fails
+// with a *ListenError before the CA is asked, and closed as soon as the CA
+// has validated the domain or the order ends in any other way.
 func (i *Issuer) Obtain(ctx context.Context, domain string) (*tls.Certificate, *x509.Certificate, error) {
 	select {
 	case i.obtain <- struct{}{}:
@@ -183,6 +204,16 @@ func (i *Issuer) Obtain(ctx context.Context, domain string) (*tls.Certificate, *
 		return nil, nil, fmt.Errorf("acmecert: another order is running: %w", ctx.Err())
 	}
 	defer func() { <-i.obtain }()
+	if i.httpListen != "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, HTTP01Window)
+		defer cancel()
+	}
+	closeHTTP01, err := i.openHTTP01(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer closeHTTP01()
 	if i.client.Key == nil {
 		key, err := i.accountKey()
 		if err != nil {
@@ -202,6 +233,7 @@ func (i *Issuer) Obtain(ctx context.Context, domain string) (*tls.Certificate, *
 	if err != nil {
 		return nil, nil, fmt.Errorf("acmecert: authorize: %w", err)
 	}
+	closeHTTP01()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, nil, err

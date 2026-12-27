@@ -2057,6 +2057,22 @@ msgstr "{server_name} wurde auf seinen neuen Knoten verschoben."
 msgid "{servers, plural, one {# server still uses this egg. Move or delete it first; an egg in use cannot be deleted.} other {# servers still use this egg. Move or delete them first; an egg in use cannot be deleted.}}"
 msgstr "{servers, plural, one {# Server verwendet dieses Egg noch. Stellen Sie ihn zuerst um oder löschen Sie ihn; ein verwendetes Egg kann nicht gelöscht werden.} other {# Server verwenden dieses Egg noch. Stellen Sie sie zuerst um oder löschen Sie sie; ein verwendetes Egg kann nicht gelöscht werden.}}"
 
+#: src/features/admin-settings/test-mail.tsx
+msgid "{service} accepted the test mail for {address}. Check the inbox and the spam folder."
+msgstr "{service} hat die Testmail für {address} angenommen. Prüfen Sie den Posteingang und den Spam-Ordner."
+
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} did not accept the mail."
+msgstr "{service} hat die Mail nicht angenommen."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "{service} receives every mail in full: the recipient's address, the text and the links in it, for example to reset a password."
+msgstr "{service} erhält jede Mail vollständig: die Adresse des Empfängers, den Text und die Links darin, zum Beispiel zum Zurücksetzen eines Passworts."
+
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} refused the stored key. Enter a valid one in the mail settings."
+msgstr "{service} hat den gespeicherten Schlüssel abgelehnt. Tragen Sie in den Mail-Einstellungen einen gültigen ein."
+
 #: src/features/files/operations-panel.tsx
 msgid "{skipped} links or special files skipped"
 msgstr "{skipped} Verknüpfungen oder Spezialdateien übersprungen"
@@ -2200,6 +2216,10 @@ msgstr "<0>{0}</0> ist wieder erreichbar ({duration} Ausfall)"
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Cloudflare Turnstile</0> (opt-in): the sign-in pages load a script from Cloudflare, and Cloudflare receives data about every visitor. Needs a site key and a secret key from Cloudflare."
 msgstr "<0>Cloudflare Turnstile</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Cloudflare, und Cloudflare erhält Daten über jede Besucherin und jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel von Cloudflare nötig."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "<0>Google reCAPTCHA</0> (opt-in): the sign-in pages load a script from Google, and Google receives data about every visitor. Needs a site key and a secret key for reCAPTCHA v2 invisible."
+msgstr "<0>Google reCAPTCHA</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Google, und Google erhält Daten über jede Besucherin und jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel für reCAPTCHA v2 (unsichtbar) nötig."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Off</0> (default): no check."
@@ -2466,7 +2486,7 @@ msgstr "Ein Backup von {server_name} ist fehlgeschlagen."
 
 #: src/features/admin-health/health-model.ts
 msgid "A backup repository failed its integrity check. Pruning it is stopped until the check passes; check the panel log."
-msgstr "Ein Backup-Repository hat seine Integritätsprüfung nicht bestanden. Seine Bereinigung ist angehalten, bis die Prüfung besteht; prüfen Sie das Panel-Log."
+msgstr "Ein Backup-Repository hat seine Integritätsprüfung nicht bestanden. Seine Bereinigung ist angehalten, bis die Prüfung besteht; prüfen Sie das Panel-Protokoll."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "A backup saves all files of the server. Restoring one can replace the current files; downloading one gives you every file of the server."
@@ -2674,6 +2694,10 @@ msgstr "Ein Name hat 1 bis 128 Buchstaben (ohne Umlaute), Ziffern, Punkte, Unter
 msgid "A new account setup mail was sent to {0}."
 msgstr "Eine neue Mail zur Kontoeinrichtung wurde an {0} gesendet."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "A new database goes to a host assigned to the server's node, if one has room. When off, the host with the fewest databases is used."
+msgstr "Eine neue Datenbank kommt auf einen Host, der dem Knoten des Servers zugewiesen ist, sofern dort Platz ist. Ist die Option aus, wird der Host mit den wenigsten Datenbanken genommen."
+
 #: src/features/webhooks/delivery-log.tsx
 msgid "A new delivery was queued."
 msgstr "Eine neue Zustellung wurde eingeplant."
@@ -2865,9 +2889,9 @@ msgstr "Ein Secret ist gespeichert und wird nie angezeigt. Leer lassen, um es zu
 msgid "A secret is stored. Leave the field empty to keep it."
 msgstr "Ein Secret ist gespeichert. Lassen Sie das Feld leer, um es zu behalten."
 
-#: src/features/admin-settings/settings-form.tsx
-msgid "A secret key is stored. It is never shown; leave the field empty to keep it."
-msgstr "Ein geheimer Schlüssel ist gespeichert. Er wird nie angezeigt; lassen Sie das Feld leer, um ihn zu behalten."
+#: src/features/admin-settings/settings-text.ts
+msgid "A sending key of the domain is enough."
+msgstr "Ein Sende-Schlüssel der Domain genügt."
 
 #. placeholder {0}: n(DOCKER_LABELS_MAX)
 #: src/features/admin-servers/container-fields.tsx
@@ -2934,6 +2958,10 @@ msgstr "Ein Wert ist erforderlich"
 #: src/features/webhooks/header-editor.tsx
 msgid "A value is stored (not shown)."
 msgstr "Ein Wert ist gespeichert (wird nicht angezeigt)."
+
+#: src/features/admin-settings/settings-form.tsx
+msgid "A value is stored. It is never shown; leave the field empty to keep it."
+msgstr "Ein Wert ist gespeichert. Er wird nie angezeigt; lassen Sie das Feld leer, um ihn zu behalten."
 
 #: src/features/admin-servers/container-fields.tsx
 msgid "A value may be at most 256 bytes."
@@ -3875,6 +3903,10 @@ msgstr "Anmeldung mit meinem Passwort erlauben"
 msgid "Allow uploads to a paste service"
 msgstr "Hochladen an einen Paste-Dienst erlauben"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow users to create databases"
+msgstr "Benutzer dürfen Datenbanken anlegen"
+
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
 msgid "Allowed"
@@ -4065,10 +4097,6 @@ msgstr "Ein regulärer Ausdruck nach RE2. Der Wert oben ersetzt jede Fundstelle;
 msgid "An S3-compatible bucket behind the gateway."
 msgstr "Ein S3-kompatibler Bucket hinter dem Gateway."
 
-#: src/features/admin-health/health-model.ts
-msgid "An SMTP server is set up."
-msgstr "Ein SMTP-Server ist eingerichtet."
-
 #: src/features/files/file-messages.ts
 msgid "An unexpected error occurred on the node."
 msgstr "Auf dem Knoten ist ein unerwarteter Fehler aufgetreten."
@@ -4151,6 +4179,10 @@ msgid "Another server already uses this external ID."
 msgstr "Ein anderer Server verwendet diese externe ID bereits."
 
 #: src/features/account/profile-section.tsx
+msgid "Another system has taken over this account. Changes you had not saved were discarded."
+msgstr "Ein anderes System hat dieses Konto übernommen. Nicht gespeicherte Änderungen wurden verworfen."
+
+#: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Ein anderes System verwaltet dieses Konto, zum Beispiel der Kundenbereich Ihres Hosters. Ändern Sie Benutzernamen, Namen und E-Mail-Adresse dort."
 
@@ -4159,8 +4191,8 @@ msgid "Another update is still running. Try again in a moment."
 msgstr "Ein anderes Update läuft noch. Versuchen Sie es gleich noch einmal."
 
 #: src/features/admin-settings/test-mail.tsx
-msgid "Answer of the mail server:"
-msgstr "Antwort des Mailservers:"
+msgid "Answer it got:"
+msgstr "Erhaltene Antwort:"
 
 #: src/features/admin-health/health-model.ts
 msgid "Answered in {duration}."
@@ -4285,6 +4317,10 @@ msgstr "Argumente"
 #: src/features/account/preferences-page.tsx
 msgid "As designed for each page"
 msgstr "Wie auf der jeweiligen Seite vorgesehen"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "As it is listed at Mailgun, for example mg.example.com. The sender address should belong to it."
+msgstr "So, wie sie bei Mailgun eingetragen ist, zum Beispiel mg.example.com. Die Absenderadresse sollte zu ihr gehören."
 
 #: src/features/files/file-browser.tsx
 msgid "As of <0>{when}</0>"
@@ -4835,6 +4871,10 @@ msgstr "Gesperrt"
 msgid "Boolean"
 msgstr "Wahrheitswert"
 
+#: src/features/account/profile-section.tsx
+msgid "Both names are optional. Administrators of this panel can see them."
+msgstr "Beide Namen sind optional. Administratoren dieses Panels können sie sehen."
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "Bots and apps"
 msgstr "Bots und Apps"
@@ -5018,10 +5058,6 @@ msgstr "Wird abgebrochen …"
 #: src/features/auth/mfa-page.tsx
 msgid "Cancelling failed. Check your connection and try again."
 msgstr "Abbrechen fehlgeschlagen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
-
-#: src/features/admin-settings/settings-text.ts
-msgid "Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent."
-msgstr "Hier nicht änderbar. Telemetrie bleibt aus, bis ein Root-Admin die genauen Daten in der Vorschau gesehen und sie eingeschaltet hat."
 
 #: src/features/nodes/node-settings.tsx
 msgid "Capacity"
@@ -6907,6 +6943,7 @@ msgstr "Datenbank-Bereiche"
 #: src/components/command-palette/command-palette.tsx
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
+#: src/features/admin-settings/settings-pages.tsx
 #: src/features/databases/admin-server-databases.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/server-databases-page.tsx
@@ -6949,6 +6986,10 @@ msgstr "Datenbanken gelöschter Server, die noch nicht von ihrem Host entfernt w
 #: src/features/databases/host-databases.tsx
 msgid "Databases on {0}"
 msgstr "Datenbanken auf {0}"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Databases that belong to a server, on the database hosts you added."
+msgstr "Datenbanken, die zu einem Server gehören, auf den Datenbank-Hosts, die Sie hinzugefügt haben."
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Day"
@@ -7738,6 +7779,10 @@ msgstr "Release herunterladen"
 #: src/features/files/file-remainder.tsx
 msgid "Download to the server"
 msgstr "Auf den Server herunterladen"
+
+#: src/features/transfers/transfer-model.ts
+msgid "Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted."
+msgstr "Laden Sie herunter, was Sie behalten möchten, und löschen Sie die Backups in allen Zielen bis auf eines. Oder nehmen Sie die Backups auf dem Knoten nicht mit: Dann werden sie alle gelöscht."
 
 #: src/lib/problem-messages.ts
 msgid "Downloading files from a URL is turned off on this node."
@@ -8586,6 +8631,10 @@ msgstr "Geben Sie die Access-Key-ID ein."
 msgid "Enter the address of the file."
 msgstr "Geben Sie die Adresse der Datei ein."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Enter the address of the telemetry target below and save it first."
+msgstr "Tragen Sie zuerst unten die Adresse des Telemetrie-Ziels ein und speichern Sie sie."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "Enter the admin password."
 msgstr "Geben Sie das Admin-Passwort ein."
@@ -8782,6 +8831,10 @@ msgstr "eula.txt existiert bereits, und Sie können vorhandene Dateien dieses Se
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "eula.txt does not exist yet, and you cannot create files on this server. Ask the server's owner or an admin to accept the EULA."
 msgstr "eula.txt existiert noch nicht, und Sie können auf diesem Server keine Dateien anlegen. Bitten Sie den Besitzer des Servers oder einen Admin, die EULA zu akzeptieren."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "European Union (eu)"
+msgstr "Europäische Union (eu)"
 
 #: src/features/activity/activity-event-list.tsx
 #: src/features/activity/admin-activity-page.tsx
@@ -9656,6 +9709,14 @@ msgid "From port"
 msgstr "Von Port"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "From the API tokens of your server at Postmark, not the account token."
+msgstr "Aus den API-Tokens Ihres Servers bei Postmark, nicht das Konto-Token."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "From the application you registered at the provider."
+msgstr "Aus der Anwendung, die Sie beim Anbieter registriert haben."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "From the Cloudflare dashboard. Only used with Cloudflare Turnstile."
 msgstr "Aus dem Cloudflare-Dashboard. Nur für Cloudflare Turnstile."
 
@@ -9674,6 +9735,10 @@ msgstr "Aus der Kernel-Quote, {measured}"
 #: src/features/startup/startup-page.tsx
 msgid "From the last start; hidden values are replaced by [redacted]. Saved changes show here after the next start."
 msgstr "Vom letzten Start; versteckte Werte sind durch [redacted] ersetzt. Gespeicherte Änderungen erscheinen hier nach dem nächsten Start."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "From the Mandrill settings of your Mailchimp account."
+msgstr "Aus den Mandrill-Einstellungen Ihres Mailchimp-Kontos."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "From the next installation on, the install script of all servers of this egg may write to its whole container."
@@ -9706,6 +9771,10 @@ msgstr "Volle Fensterbreite"
 #: src/features/servers/create-server-page.tsx
 msgid "Game"
 msgstr "Spiel"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Game servers"
+msgstr "Gameserver"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Game servers run on nodes. Here Halvo creates a node for this server and shows the command that installs it. The command runs only in a terminal on this server; the browser cannot install anything on the server."
@@ -9910,6 +9979,10 @@ msgstr "Halvo setzt die Java-Optionen dieses Eggs nicht mehr"
 msgid "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
 msgstr "Halvo wählt Profil und Heap anhand von RAM, CPU und Java-Version."
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Halvo sends no mails yet: no password reset, no account setup and no notifications. Still missing: {list}."
+msgstr "Halvo sendet noch keine Mails: kein Zurücksetzen des Passworts, keine Kontoeinrichtung und keine Benachrichtigungen. Es fehlt noch: {list}."
+
 #: src/features/setup/setup-steps.tsx
 msgid "Halvo sends password resets, account invitations and notifications by mail. Enter your mail server in the mail settings and send a test mail there."
 msgstr "Halvo verschickt Passwort-Zurücksetzungen, Kontoeinladungen und Benachrichtigungen per Mail. Tragen Sie Ihren Mailserver in den Mail-Einstellungen ein und senden Sie dort eine Testmail."
@@ -10100,6 +10173,10 @@ msgstr "Die Host-Ports konnten nicht geladen werden. Aktualisieren Sie die Portl
 #: src/features/databases/database-admin-nav.tsx
 msgid "Hosts"
 msgstr "Hosts"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "How account, password and notification mails go out."
+msgstr "Wie Mails zu Konto, Passwort und Benachrichtigungen verschickt werden."
 
 #: src/features/auth/mfa-page.tsx
 msgid "How do you want to confirm?"
@@ -10652,6 +10729,10 @@ msgstr "Standard der Instanz ({0})"
 msgid "Instance default (none set)"
 msgstr "Standard der Instanz (keiner festgelegt)"
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour."
+msgstr "instance_id und sent_at sind leer, bis das Panel sendet: Dann enthalten sie eine zufällige ID, die bei jedem Einschalten der Telemetrie neu gezogen wird, und die Stunde."
+
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Instance-wide settings. Values set by the environment are locked."
@@ -10660,6 +10741,10 @@ msgstr "Einstellungen für die ganze Instanz. Werte aus der Umgebung sind gesper
 #: src/components/node-trust-hint.tsx
 msgid "Instead of steps 3 and 4 you can run this command in Terminal:"
 msgstr "Statt der Schritte 3 und 4 können Sie diesen Befehl im Terminal ausführen:"
+
+#: src/features/admin-settings/settings-frame.tsx
+msgid "Integrations"
+msgstr "Integrationen"
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "introducing (EHLO)"
@@ -11017,6 +11102,10 @@ msgstr "Sprache und Zeitzone"
 msgid "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 msgstr "Große Uploads gehen per SFTP schneller. Adresse und Benutzername finden Sie in den Einstellungen jedes Servers unter „Über diesen Server“, etwa von {0}."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Larger files cannot be opened or saved in the editor. Download them instead."
+msgstr "Größere Dateien lassen sich im Editor weder öffnen noch speichern. Laden Sie sie stattdessen herunter."
+
 #: src/features/files/file-browser.tsx
 msgid "Larger than the limit of {limitText} per file:"
 msgstr "Größer als das Limit von {limitText} pro Datei:"
@@ -11170,6 +11259,10 @@ msgstr "Zuletzt gelaufen {ago}."
 msgid "Last run <0>{ago}</0> ({0}). The checks run every 5 minutes."
 msgstr "Letzter Lauf <0>{ago}</0> ({0}). Die Prüfungen laufen alle 5 Minuten."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Last sent: {at}"
+msgstr "Zuletzt gesendet: {at}"
+
 #: src/features/databases/database-ui.tsx
 msgid "Last step: {phase}"
 msgstr "Letzter Schritt: {phase}"
@@ -11224,10 +11317,6 @@ msgstr "Lassen Sie das Feld leer, wenn der Paste-Dienst keines braucht."
 msgid "Leave it empty to use the last part of the address."
 msgstr "Lassen Sie das Feld leer, um den letzten Teil der Adresse zu verwenden."
 
-#: src/features/identity-providers/idp-form.tsx
-msgid "Leave it off until the redirect address, shown after saving, is registered at the provider."
-msgstr "Lassen Sie dies aus, bis die Weiterleitungsadresse, die nach dem Speichern angezeigt wird, beim Anbieter eingetragen ist."
-
 #: src/features/subusers/subusers-page.tsx
 msgid "Leave server"
 msgstr "Server verlassen"
@@ -11262,8 +11351,8 @@ msgid "Let owners add ports from this range"
 msgstr "Besitzer dürfen Ports aus diesem Bereich hinzufügen"
 
 #: src/features/identity-providers/idp-pages.tsx
-msgid "Let users sign in with OpenID Connect, Discord, GitHub or Steam."
-msgstr "Erlauben Sie die Anmeldung mit OpenID Connect, Discord, GitHub oder Steam."
+msgid "Let users sign in with an account they have somewhere else."
+msgstr "Lassen Sie Benutzer sich mit einem Konto anmelden, das sie anderswo haben."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets admin webhooks reach private and loopback addresses. Server webhooks never can."
@@ -11271,7 +11360,7 @@ msgstr "Erlaubt Admin-Webhooks private und Loopback-Adressen. Server-Webhooks k�
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets an admin send a panel log or the diagnostics of a node to the paste service. Nothing is sent without a preview and a click."
-msgstr "Ein Admin kann damit ein Panel-Log oder die Diagnose eines Knotens an den Paste-Dienst senden. Ohne Vorschau und Klick wird nichts gesendet."
+msgstr "Ein Admin kann damit ein Panel-Protokoll oder die Diagnose eines Knotens an den Paste-Dienst senden. Ohne Vorschau und Klick wird nichts gesendet."
 
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-logs/logs-page.tsx
@@ -11808,6 +11897,10 @@ msgstr "Starteinstellungen werden geladen …"
 msgid "Loading the subusers…"
 msgstr "Unterbenutzer werden geladen …"
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Loading the telemetry payload…"
+msgstr "Telemetrie-Daten werden geladen …"
+
 #: src/features/transfers/transfer-section.tsx
 msgid "Loading the transfer…"
 msgstr "Übertragung wird geladen …"
@@ -11933,6 +12026,10 @@ msgstr "Gesperrt: kommt immer mit"
 msgid "locks the node out: its daemon is refused and can only return with a new enrollment,"
 msgstr "sperrt den Knoten aus: Sein Daemon wird abgewiesen und kann nur mit einer neuen Registrierung zurückkehren,"
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Log and diagnostics upload"
+msgstr "Hochladen von Protokollen und Diagnosen"
+
 #: src/features/admin-health/health-model.ts
 msgid "Log directory: {free} free ({part})."
 msgstr "Protokollverzeichnis: {free} frei ({part})."
@@ -12024,12 +12121,20 @@ msgid "Mail is not set up"
 msgstr "Mail ist nicht eingerichtet"
 
 #: src/lib/problem-messages.ts
-msgid "Mail is not set up yet. An admin can enter an SMTP server in the mail settings."
-msgstr "Mail ist noch nicht eingerichtet. Ein Admin kann in den Mail-Einstellungen einen SMTP-Server eintragen."
+msgid "Mail is not set up yet. An admin can set it up in the mail settings."
+msgstr "Mail ist noch nicht eingerichtet. Ein Admin kann es in den Mail-Einstellungen einrichten."
 
 #: src/features/admin-settings/test-mail.tsx
-msgid "Mail is not set up yet. Enter an SMTP server above and save it first."
-msgstr "Mail ist noch nicht eingerichtet. Tragen Sie oben zuerst einen SMTP-Server ein und speichern Sie ihn."
+msgid "Mail is not set up yet. Fill in the mail server settings and save them first."
+msgstr "Mail ist noch nicht eingerichtet. Füllen Sie zuerst die Einstellungen des Mailservers aus und speichern Sie sie."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is not set up: no password reset, account setup or notification mails are sent."
+msgstr "Mail ist nicht eingerichtet: Es werden keine Mails zum Zurücksetzen des Passworts, zur Kontoeinrichtung oder Benachrichtigungen versendet."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is set up."
+msgstr "Mail ist eingerichtet."
 
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/setup/setup-model.ts
@@ -12040,11 +12145,27 @@ msgstr "Mailserver"
 msgid "Mail settings"
 msgstr "Mail-Einstellungen"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Mail transport"
+msgstr "Versandweg"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mailgun API key"
+msgstr "Mailgun-API-Schlüssel"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mailgun region"
+msgstr "Mailgun-Region"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mailgun sending domain"
+msgstr "Mailgun-Versanddomain"
+
 #: src/features/admin-settings/mail-status.tsx
 msgid "Mails are being delivered. No failure since the last change."
 msgstr "Mails werden zugestellt. Seit der letzten Änderung gab es keinen Fehler."
 
-#: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-settings/setting-notices.tsx
 msgid "Mails, reset links and the SMTP password are sent unencrypted. Use this only for a relay on the same machine."
 msgstr "Mails, Links zum Zurücksetzen und das SMTP-Passwort werden unverschlüsselt gesendet. Nutzen Sie das nur für ein Relay auf derselben Maschine."
 
@@ -12131,6 +12252,10 @@ msgstr "Verwaltung"
 #: src/features/admin-roles/role-editor.tsx
 msgid "Managing something includes seeing it. A role never makes anyone a root admin."
 msgstr "Wer etwas verwalten darf, darf es auch sehen. Eine Rolle macht niemanden zum Root-Admin."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mandrill API key"
+msgstr "Mandrill-API-Schlüssel"
 
 #: src/features/backups/backup-notifications.tsx
 msgid "Manual backups"
@@ -12230,9 +12355,17 @@ msgstr "Maximale Verbindungen"
 msgid "Maximum databases (optional)"
 msgstr "Maximale Datenbanken (optional)"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Maximum file editor size (bytes)"
+msgstr "Maximale Dateigröße im Editor (Byte)"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Maximum length"
 msgstr "Maximale Länge"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Maximum tasks per schedule"
+msgstr "Maximale Aufgaben pro Zeitplan"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "May contain placeholders."
@@ -12705,6 +12838,10 @@ msgstr "Braucht Aufmerksamkeit:"
 #: src/features/admin-health/health-model.ts
 msgid "Needs attention."
 msgstr "Erfordert Aufmerksamkeit."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "Needs the program /usr/sbin/sendmail on the system the panel runs in. The container image of Halvo does not include it."
+msgstr "Braucht das Programm /usr/sbin/sendmail auf dem System, in dem das Panel läuft. Das Container-Image von Halvo enthält es nicht."
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/console/server-charts.tsx
@@ -13285,6 +13422,18 @@ msgstr "Es ist kein Mailserver eingerichtet, daher erhalten Benutzer mit „Einr
 msgid "No mail server is set up. Users marked “Setup pending” have no password yet and Halvo cannot send them the setup mail. Open such a user and set a password for them, or set up mail and resend the mail."
 msgstr "Es ist kein Mailserver eingerichtet. Benutzer mit „Einrichtung ausstehend“ haben noch kein Passwort, und Halvo kann ihnen die Einrichtungsmail nicht senden. Öffnen Sie einen solchen Benutzer und setzen Sie ein Passwort für ihn, oder richten Sie Mail ein und senden Sie die Mail erneut."
 
+#: src/features/admin-settings/test-mail.tsx
+msgid "No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach {address}."
+msgstr "Es wurde keine Mail versendet: Das Panel hat den Test nur in seinem Protokoll vermerkt. Wählen Sie einen anderen Versandweg, um {address} zu erreichen."
+
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent while mail is not set up."
+msgstr "Solange Mail nicht eingerichtet ist, werden keine Mails versendet."
+
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent: the panel only notes them in its log."
+msgstr "Es werden keine Mails versendet: Das Panel vermerkt sie nur in seinem Protokoll."
+
 #: src/features/console/console-panel.tsx
 msgid "No matches"
 msgstr "Keine Treffer"
@@ -13565,10 +13714,6 @@ msgstr "Kein zweiter Faktor"
 msgid "No secret is stored yet."
 msgstr "Noch kein Secret gespeichert."
 
-#: src/features/admin-settings/settings-form.tsx
-msgid "No secret key is stored."
-msgstr "Es ist kein geheimer Schlüssel gespeichert."
-
 #: src/features/transfers/transfer-pages.tsx
 msgid "No server is moving right now."
 msgstr "Gerade wird kein Server verschoben."
@@ -13621,14 +13766,6 @@ msgstr "Noch kein Anmeldeanbieter"
 #: src/features/files/file-browser.tsx
 msgid "No size"
 msgstr "Keine Größe"
-
-#: src/features/admin-settings/test-mail.tsx
-msgid "No SMTP server is saved yet, so the test cannot send anything."
-msgstr "Es ist noch kein SMTP-Server gespeichert, daher kann der Test nichts senden."
-
-#: src/features/admin-health/health-model.ts
-msgid "No SMTP server is set up: no password reset, account setup or notification mails are sent."
-msgstr "Es ist kein SMTP-Server eingerichtet: Es werden keine Mails zum Zurücksetzen des Passworts, zur Kontoeinrichtung oder Benachrichtigungen versendet."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "No SSH keys yet"
@@ -13692,6 +13829,10 @@ msgstr "Kein Benutzer passt zu diesen Filtern."
 msgid "No user matches."
 msgstr "Kein Benutzer passt."
 
+#: src/features/admin-settings/settings-form.tsx
+msgid "No value is stored."
+msgstr "Es ist kein Wert gespeichert."
+
 #: src/features/eggs/import-page.tsx
 msgid "No variables are added, removed or changed."
 msgstr "Es werden keine Variablen hinzugefügt, entfernt oder geändert."
@@ -13715,6 +13856,10 @@ msgstr "Nein: IO-Gewicht wird auf diesem Knoten nicht unterstützt"
 #: src/features/admin-settings/settings-text.ts
 msgid "Nobody"
 msgstr "Niemand"
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "Nobody receives a mail: the panel only notes in its log that there was one. Users get no password reset and no account setup mail."
+msgstr "Niemand erhält eine Mail: Das Panel vermerkt nur in seinem Protokoll, dass es eine gab. Benutzer bekommen keine Mail zum Zurücksetzen des Passworts und keine zur Kontoeinrichtung."
 
 #: src/features/nodes/node-maintenance.tsx
 msgid "Nobody, admins included, can start or stop the servers on this node, use their console, files or SFTP, or create, restore, download or delete their backups in the panel. Open console, file and SFTP sessions end within ten minutes, commands that are already queued still run, and scheduled tasks fail until you turn maintenance mode off. Running servers keep running."
@@ -14198,6 +14343,22 @@ msgstr "Nichts zu speichern: Kein Feld wurde geändert."
 msgid "Nothing to save: nothing was changed."
 msgstr "Nichts zu speichern: Es wurde nichts geändert."
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {user} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}, und das Panel fragt {user}, wer sich angemeldet hat, mit der Client-ID, dem Client-Secret und dem Einmalcode dieser Anmeldung."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {exchange} confirm the answer."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}, und das Panel lässt sich die Antwort von {exchange} bestätigen."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel sends {exchange} the client ID, the client secret and the one-time code of this sign-in, and asks {user} who signed in."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}. Das Panel sendet die Client-ID, das Client-Secret und den Einmalcode dieser Anmeldung an {exchange} und fragt {user}, wer sich angemeldet hat."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens the provider's page, and the panel asks the provider who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser die Seite des Anbieters, und das Panel fragt den Anbieter, wer sich angemeldet hat, mit der Client-ID, dem Client-Secret und dem Einmalcode dieser Anmeldung."
+
 #: src/features/admin-servers/container-settings.tsx
 #: src/features/backups/node-backups.tsx
 #: src/features/nodes/macvlan-pool-form.tsx
@@ -14226,9 +14387,21 @@ msgstr "Es wurde nichts wiederhergestellt"
 msgid "Nothing was saved. The node of the server {server} runs an older daemon without shell mode and the writable installer. Update that daemon, then save again."
 msgstr "Es wurde nichts gespeichert. Auf dem Knoten des Servers {server} läuft ein älterer Daemon ohne Shell-Modus und beschreibbaren Installer. Aktualisieren Sie diesen Daemon und speichern Sie dann erneut."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Nothing was sent so far."
+msgstr "Bisher wurde nichts gesendet."
+
 #: src/features/auth/email-link-request.tsx
 msgid "Nothing was sent: the security check did not work. Try it again below."
 msgstr "Nichts gesendet: Die Sicherheitsprüfung hat nicht funktioniert. Versuchen Sie sie unten erneut."
+
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: {name} has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Es wurde nichts gestartet: {name} hat Backups in mehreren Backup-Zielen auf dem Knoten, und eine Übertragung kann nur eines dieser Ziele mitnehmen."
+
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Es wurde nichts gestartet: Einer der Server hat Backups in mehreren Backup-Zielen auf dem Knoten, und eine Übertragung kann nur eines dieser Ziele mitnehmen."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Notification mails"
@@ -14275,6 +14448,10 @@ msgstr "aus"
 msgid "Off"
 msgstr "Aus"
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Off (default)"
+msgstr "Aus (Standard)"
+
 #: src/features/admin-servers/admin-resources-section.tsx
 #: src/features/resources/resource-fields.tsx
 msgid "Off (extra flags only)"
@@ -14291,6 +14468,14 @@ msgstr "Aus (nur die zusätzlichen Flags)"
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
 msgstr "Aus (nur Root-Admins mit zweitem Faktor)"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
+msgstr "Standardmäßig aus. Lassen Sie es aus, bis die Weiterleitungsadresse, die nach dem Speichern angezeigt wird, beim Anbieter eingetragen ist."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Off by default. While it is on, users can sign in with the provider."
+msgstr "Standardmäßig aus. Solange es an ist, können sich Benutzer mit dem Anbieter anmelden."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Off: SFTP accepts only your SSH keys (key-only mode)."
@@ -14377,6 +14562,7 @@ msgstr "an"
 #: src/features/account/factors-section.tsx
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-settings/settings-text.ts
+#: src/features/admin-settings/telemetry-section.tsx
 #: src/features/identity-providers/idp-pages.tsx
 msgid "On"
 msgstr "An"
@@ -14440,6 +14626,14 @@ msgstr "Zusätzlich zum RAM. 0 schaltet Swap aus (Standard), -1 erlaubt unbegren
 #: src/features/account/ssh-keys-page.tsx
 msgid "On: SFTP accepts your account password and your SSH keys."
 msgstr "An: SFTP akzeptiert Ihr Kontopasswort und Ihre SSH-Schlüssel."
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Once a day the panel sends exactly this to {target}. You can turn it off at any time."
+msgstr "Einmal am Tag sendet das Panel genau das an {target}. Sie können es jederzeit ausschalten."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Once a day, at a random minute. Off until a root admin turns it on after seeing exactly what would be sent."
+msgstr "Einmal am Tag, zu einer zufälligen Minute. Aus, bis ein Root-Admin genau gesehen hat, was gesendet würde, und sie einschaltet."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "One console line, for example stop or end."
@@ -14538,6 +14732,7 @@ msgid "Only a root admin can change this setting, after confirming their identit
 msgstr "Nur ein Root-Admin kann diese Einstellung ändern, nachdem er seine Identität bestätigt hat."
 
 #: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-settings/telemetry-section.tsx
 msgid "Only a root admin can change this setting."
 msgstr "Nur ein Root-Admin kann diese Einstellung ändern."
 
@@ -14568,10 +14763,6 @@ msgstr "Nur ein Admin kann die Limits dieses Servers ändern. Bitten Sie einen A
 #: src/features/allocations/ports-table.tsx
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Nur ein Admin kann einen gesperrten Port von seinem Server entfernen."
-
-#: src/features/account/profile-section.tsx
-msgid "Only an administrator can change your name."
-msgstr "Nur ein Administrator dieses Panels kann Ihren Namen ändern."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
@@ -14862,8 +15053,8 @@ msgid "OpenID Connect (Google, GitLab, Keycloak, Microsoft, …)"
 msgstr "OpenID Connect (Google, GitLab, Keycloak, Microsoft, …)"
 
 #: src/features/identity-providers/idp-form.tsx
-msgid "OpenID Connect covers most providers; Discord, GitHub and Steam have their own."
-msgstr "OpenID Connect deckt die meisten Anbieter ab; Discord, GitHub und Steam haben eigene."
+msgid "OpenID Connect covers most providers. The services listed by name have a kind of their own."
+msgstr "OpenID Connect deckt die meisten Anbieter ab. Die namentlich aufgeführten Dienste haben eine eigene Art."
 
 #: src/features/files/editor-page.tsx
 msgid "Opening the file…"
@@ -15074,6 +15265,14 @@ msgstr "Panel verbindet sich mit"
 #: src/features/admin-health/health-model.ts
 msgid "Panel disk space"
 msgstr "Speicherplatz des Panels"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Panel log"
+msgstr "Panel-Protokoll"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Panel log only (sends nothing)"
+msgstr "Nur ins Panel-Protokoll (versendet nichts)"
 
 #: src/components/layout/main-nav.tsx
 #: src/features/account/api-keys-page.tsx
@@ -15524,6 +15723,10 @@ msgstr "Position"
 msgid "possible once it has finished or failed"
 msgstr "möglich, sobald es fertig oder fehlgeschlagen ist"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Postmark server token"
+msgstr "Postmark-Server-Token"
+
 #: src/features/subusers/permission-matrix.tsx
 msgid "Power"
 msgstr "Ein/Aus"
@@ -15544,6 +15747,10 @@ msgstr "Starts und Stopps, Dateiänderungen, Backups und andere Aktionen auf die
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Power for all servers"
 msgstr "Ein/Aus für alle Server"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Prefer database hosts assigned to the node"
+msgstr "Dem Knoten zugewiesene Datenbank-Hosts bevorzugen"
 
 #: src/features/account/account-nav.tsx
 msgid "Preferences"
@@ -15688,7 +15895,7 @@ msgstr "Prozessoren für Java"
 msgid "Profile"
 msgstr "Profil"
 
-#: src/features/admin-settings/settings-text.ts
+#: src/features/admin-settings/settings-pages.tsx
 msgid "Profile pictures"
 msgstr "Profilbilder"
 
@@ -16252,8 +16459,12 @@ msgid "Remove the stored password"
 msgstr "Das gespeicherte Passwort entfernen"
 
 #: src/features/admin-settings/settings-form.tsx
-msgid "Remove the stored secret key"
-msgstr "Gespeicherten geheimen Schlüssel entfernen"
+msgid "Remove the stored value"
+msgstr "Gespeicherten Wert entfernen"
+
+#: src/features/admin-settings/settings-form.tsx
+msgid "Remove the stored value: {label}"
+msgstr "Gespeicherten Wert entfernen: {label}"
 
 #: src/features/account/console-font-row.tsx
 msgid "Remove your font?"
@@ -17066,6 +17277,10 @@ msgstr "Mount speichern"
 msgid "Save mounts"
 msgstr "Mounts speichern"
 
+#: src/features/account/profile-section.tsx
+msgid "Save name"
+msgstr "Namen speichern"
+
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Save new password"
 msgstr "Neues Passwort speichern"
@@ -17073,6 +17288,10 @@ msgstr "Neues Passwort speichern"
 #: src/features/network/network-page.tsx
 msgid "Save notes"
 msgstr "Notizen speichern"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Save or discard your changes first."
+msgstr "Speichern oder verwerfen Sie zuerst Ihre Änderungen."
 
 #: src/features/auth/recover-page.tsx
 msgid "Save password and sign in"
@@ -17265,6 +17484,10 @@ msgstr "Zeitpläne"
 #: src/features/schedules/schedules-page.tsx
 msgid "Schedules of {0}"
 msgstr "Zeitpläne von {0}"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Schedules that already have more keep their tasks."
+msgstr "Zeitpläne, die schon mehr haben, behalten ihre Aufgaben."
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "Scope"
@@ -17677,8 +17900,8 @@ msgid "Sending…"
 msgstr "Wird gesendet …"
 
 #: src/features/admin-settings/test-mail.tsx
-msgid "Sends a short mail through the saved settings and shows the mail server's answer. It can take up to 15 seconds."
-msgstr "Sendet eine kurze Mail über die gespeicherten Einstellungen und zeigt die Antwort des Mailservers. Das kann bis zu 15 Sekunden dauern."
+msgid "Sends a short mail through the saved settings and shows the answer it gets. It can take up to 15 seconds."
+msgstr "Sendet eine kurze Mail über die gespeicherten Einstellungen und zeigt die Antwort darauf. Das kann bis zu 15 Sekunden dauern."
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Sends a signed test event now, without retries. Test events are not logged; at most 5 per minute."
@@ -17840,6 +18063,7 @@ msgstr "Server, Seite oder Aktion"
 #: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/admin-settings/settings-frame.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/servers/create-server-page.tsx
@@ -17957,6 +18181,10 @@ msgstr "Server, die Ihnen gehören oder zu denen Sie eingeladen wurden, erschein
 msgid "Services"
 msgstr "Dienste"
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Services outside this panel. All are off until a root admin turns them on, and each one says what it receives. The <0>captcha</0>, the <1>mail service</1> and the <2>sign-in providers</2> have their own pages."
+msgstr "Dienste außerhalb dieses Panels. Alle sind aus, bis ein Root-Admin sie einschaltet, und bei jedem steht, was er erhält. Das <0>Captcha</0>, der <1>Mail-Dienst</1> und die <2>Anmeldeanbieter</2> haben eigene Seiten."
+
 #: src/features/activity/activity-model.ts
 msgid "Session"
 msgstr "Sitzung"
@@ -17990,10 +18218,9 @@ msgstr "Ergibt sich aus den dedizierten Kernen."
 msgid "Set by the environment"
 msgstr "Aus der Umgebung"
 
-#. placeholder {0}: entry.env
 #: src/features/admin-settings/settings-form.tsx
-msgid "Set by the environment variable <0>{0}</0>. Change or remove it there and restart the panel."
-msgstr "Gesetzt durch die Umgebungsvariable <0>{0}</0>. Ändern oder entfernen Sie sie dort und starten Sie das Panel neu."
+msgid "Set by the environment variable <0>{variable}</0>. Change or remove it there and restart the panel."
+msgstr "Gesetzt durch die Umgebungsvariable <0>{variable}</0>. Ändern oder entfernen Sie sie dort und starten Sie das Panel neu."
 
 #: src/features/account/account-identity.tsx
 msgid "Set one up"
@@ -18103,6 +18330,10 @@ msgstr "Einstellungen und Konfiguration"
 #: src/features/account/preferences-page.tsx
 msgid "Settings marked “Not used yet” take effect with a later version of the panel."
 msgstr "Einstellungen mit dem Hinweis „Noch ohne Wirkung“ wirken erst mit einer späteren Version des Panels."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Settings of the other captcha kinds"
+msgstr "Einstellungen der anderen Captcha-Arten"
 
 #: src/features/nodes/node-settings.tsx
 msgid "Settings of this node"
@@ -18285,6 +18516,10 @@ msgstr "Alle Zeitzonen anzeigen"
 #: src/features/webhooks/delivery-log.tsx
 msgid "Show exactly as sent (unformatted)"
 msgstr "Genau wie gesendet anzeigen (unformatiert)"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Show exactly what is sent"
+msgstr "Genau anzeigen, was gesendet wird"
 
 #: src/features/console/console-panel.tsx
 msgid "Show in log"
@@ -18840,6 +19075,10 @@ msgstr "Quelle"
 msgid "Source cleaned up"
 msgstr "Quelle bereinigt"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Source of the pictures"
+msgstr "Quelle der Bilder"
+
 #: src/features/eggs/import-page.tsx
 msgid "Source UUID"
 msgstr "Quell-UUID"
@@ -19276,6 +19515,7 @@ msgstr "Nach diesem Egg anhalten"
 msgid "Stop and start detection"
 msgstr "Stoppen und Starterkennung"
 
+#: src/components/command-palette/command-palette.tsx
 #: src/features/servers/power-controls.tsx
 msgid "Stop cancels an automatic restart that is still waiting."
 msgstr "„Stoppen“ bricht einen noch ausstehenden automatischen Neustart ab."
@@ -19712,6 +19952,22 @@ msgstr "Technische Schlüssel der Rolle ({0})"
 msgid "Technical names of the selected events ({0})"
 msgstr "Technische Namen der ausgewählten Ereignisse ({0})"
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Telemetry"
+msgstr "Telemetrie"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Telemetry is off. The panel sends nothing any more."
+msgstr "Die Telemetrie ist aus. Das Panel sendet nichts mehr."
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Telemetry is on. The panel sends once a day."
+msgstr "Die Telemetrie ist an. Das Panel sendet einmal am Tag."
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Telemetry payload"
+msgstr "Telemetrie-Daten"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Telemetry target"
 msgstr "Telemetrie-Ziel"
@@ -19719,6 +19975,10 @@ msgstr "Telemetrie-Ziel"
 #: src/features/activity/activity-sentences.ts
 msgid "Telemetry was sent"
 msgstr "Telemetrie wurde gesendet"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Tells whoever runs the target you enter how this instance is set up. Halvo names no target of its own."
+msgstr "Teilt dem Betreiber des Ziels, das Sie eintragen, mit, wie diese Instanz aufgebaut ist. Halvo gibt kein eigenes Ziel vor."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."
@@ -19839,6 +20099,10 @@ msgstr "Die Adresse, von der Mails gesendet werden, zum Beispiel noreply@example
 msgid "The address nodes use to reach the gateway."
 msgstr "Die Adresse, über die Knoten das Gateway erreichen."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The address of the telemetry target was removed. Enter one first."
+msgstr "Die Adresse des Telemetrie-Ziels wurde entfernt. Tragen Sie zuerst eine ein."
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The address range contains the address of a port allocation, a host address of the node or the panel's address. Choose another range."
 msgstr "Der Adressbereich enthält die Adresse eines Ports, eine Host-Adresse des Knotens oder die Adresse des Panels. Wählen Sie einen anderen Bereich."
@@ -19875,6 +20139,10 @@ msgstr "Der API-Schlüssel „{0}“ wurde gelöscht."
 #: src/features/account/api-keys-page.tsx
 msgid "The API keys could not be loaded"
 msgstr "Die API-Schlüssel konnten nicht geladen werden"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "The app ID from your app at Meta for Developers."
+msgstr "Die App-ID aus Ihrer App bei Meta for Developers."
 
 #: src/features/account/factors-section.tsx
 msgid "The app is active as soon as you enter one correct code."
@@ -21313,6 +21581,10 @@ msgstr "Der Schlüssel ist länger als {max}. Prüfen Sie, ob Sie den öffentlic
 msgid "The key must start with one of the supported types, for example ssh-ed25519. Options in front of the type are not accepted."
 msgstr "Der Schlüssel muss mit einem der unterstützten Typen beginnen, zum Beispiel ssh-ed25519. Optionen vor dem Typ werden nicht akzeptiert."
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "The key of an OAuth consumer in the settings of your Bitbucket workspace."
+msgstr "Der Key eines OAuth-Consumers in den Einstellungen Ihres Bitbucket-Workspace."
+
 #: src/features/backups/backup-targets-page.tsx
 msgid "The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again."
 msgstr "Die Art kann nicht geändert werden, solange das Ziel Repositorys enthält, oder jemand anderes hat das Ziel geändert. Laden Sie neu und versuchen Sie es erneut."
@@ -21364,6 +21636,10 @@ msgstr "Die letzte Wiederherstellung wurde nicht abgeschlossen. Stellen Sie erne
 #: src/features/backups/backup-ui.tsx
 msgid "The last restore failed"
 msgstr "Die letzte Wiederherstellung ist fehlgeschlagen"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The last send failed ({at}). The panel tries again the next day."
+msgstr "Das letzte Senden ist fehlgeschlagen ({at}). Das Panel versucht es am nächsten Tag erneut."
 
 #: src/features/servers/server-list-preferences.ts
 msgid "The layout could not be saved. Check your connection and choose it again."
@@ -21459,22 +21735,21 @@ msgstr "Der Macvlan-Pool wurde gespeichert."
 msgid "The mail could not be sent. Try again."
 msgstr "Die Mail konnte nicht gesendet werden. Versuchen Sie es erneut."
 
-#. placeholder {0}: test.to
 #: src/features/admin-settings/test-mail.tsx
-msgid "The mail server accepted the test mail for {0}. Check the inbox and the spam folder."
-msgstr "Der Mailserver hat die Testmail für {0} angenommen. Prüfen Sie den Posteingang und den Spam-Ordner."
+msgid "The mail server accepted the test mail for {address}. Check the inbox and the spam folder."
+msgstr "Der Mailserver hat die Testmail für {address} angenommen. Prüfen Sie den Posteingang und den Spam-Ordner."
 
 #: src/lib/problem-messages.ts
 msgid "The mail server did not accept the mail."
 msgstr "Der Mailserver hat die Mail nicht angenommen."
 
-#: src/features/admin-settings/settings-pages.tsx
-msgid "The mail server for account, password and notification mails."
-msgstr "Der Mailserver für Konto-, Passwort- und Benachrichtigungsmails."
-
 #: src/features/setup/setup-steps.tsx
 msgid "The mail server is set up"
 msgstr "Der Mailserver ist eingerichtet"
+
+#: src/features/admin-settings/test-mail.tsx
+msgid "The mail settings are not complete yet, so the test cannot send anything."
+msgstr "Die Mail-Einstellungen sind noch nicht vollständig, daher kann der Test nichts senden."
 
 #: src/features/nodes/node-maintenance.tsx
 msgid "The maintenance mode could not be changed. Check your connection and try again."
@@ -21574,6 +21849,7 @@ msgstr "Der Name ist zu lang."
 msgid "The name may have at most 191 characters."
 msgstr "Der Name darf höchstens 191 Zeichen haben."
 
+#: src/features/account/profile-section.tsx
 #: src/features/mounts/mount-editor.tsx
 msgid "The name may have at most 64 characters."
 msgstr "Der Name darf höchstens 64 Zeichen haben."
@@ -22015,6 +22291,10 @@ msgstr "Die Benachrichtigungen konnten nicht als gelesen markiert werden."
 msgid "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
 msgstr "Die Anzahl der Prozesse und Threads, die ein Server gleichzeitig ausführen darf, ist begrenzt. Der Server wollte mehr starten, meist wegen eines Plugins oder Mods, das viele Threads erzeugt."
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "The OAuth 2.0 client ID from the X developer portal, not the API key."
+msgstr "Die OAuth-2.0-Client-ID aus dem Entwicklerportal von X, nicht der API-Key."
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "Das alte Geheimnis ist ungültig: Jede Zustellung ab jetzt, auch Wiederholungen, wird mit diesem signiert. Kopieren Sie es jetzt; es wird nur dieses eine Mal angezeigt."
@@ -22170,6 +22450,10 @@ msgstr "Das Panel hat diesen Wert nicht akzeptiert."
 #: src/features/account/profile-section.tsx
 msgid "The panel does not accept this email address. Check it and try again."
 msgstr "Das Panel akzeptiert diese E-Mail-Adresse nicht. Prüfen Sie sie und versuchen Sie es erneut."
+
+#: src/features/account/profile-section.tsx
+msgid "The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it."
+msgstr "Das Panel akzeptiert diesen Namen nicht. Er enthält möglicherweise ein unsichtbares Zeichen. Tippen Sie den Namen ein, statt ihn einzufügen."
 
 #: src/features/account/account-page.tsx
 #: src/features/auth/set-password-form.tsx
@@ -22553,6 +22837,10 @@ msgstr "Der Wiederherstellungsstatus konnte nicht geladen werden"
 #: src/features/setup/setup-steps.tsx
 msgid "The recovery words restore encrypted backups if the master key is ever lost. The command shows them once; write them down and keep them offline. It then asks for three of the words to check them."
 msgstr "Mit den Wiederherstellungswörtern lassen sich verschlüsselte Backups wiederherstellen, falls der Hauptschlüssel verloren geht. Der Befehl zeigt sie einmalig an; schreiben Sie sie auf und bewahren Sie sie offline auf. Danach fragt er drei der Wörter zur Kontrolle ab."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "The region the domain was created in; the other one does not know it."
+msgstr "Die Region, in der die Domain angelegt wurde; die andere kennt sie nicht."
 
 #: src/features/settings/settings-page.tsx
 msgid "The reinstall could not be requested. Try again."
@@ -23506,8 +23794,8 @@ msgid "The stored password is removed when you save."
 msgstr "Das gespeicherte Passwort wird beim Speichern entfernt."
 
 #: src/features/admin-settings/settings-form.tsx
-msgid "The stored secret key is removed when you save."
-msgstr "Der gespeicherte geheime Schlüssel wird beim Speichern entfernt."
+msgid "The stored value is removed when you save."
+msgstr "Der gespeicherte Wert wird beim Speichern entfernt."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "The subuser could not be removed. Try again."
@@ -23602,6 +23890,10 @@ msgstr "Die Aufgabe wurde nicht rechtzeitig fertig."
 msgid "The tasks run in order. Saving makes you the user whose permissions the schedule runs with."
 msgstr "Die Aufgaben laufen der Reihe nach. Wenn Sie speichern, läuft der Zeitplan mit Ihren Berechtigungen."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The telemetry payload could not be loaded"
+msgstr "Die Telemetrie-Daten konnten nicht geladen werden"
+
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The template contains a null character."
 msgstr "Die Vorlage enthält ein Nullzeichen."
@@ -23655,6 +23947,10 @@ msgstr "Die Testmail konnte nicht gesendet werden. Versuchen Sie es erneut."
 #: src/features/backups/backup-targets-page.tsx
 msgid "The test succeeded: the gateway is reachable and a repository could be created."
 msgstr "Der Test war erfolgreich: Das Gateway ist erreichbar und ein Repository konnte angelegt werden."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "The text an admin uploads, after seeing it in full: up to 1,000 lines of a panel log or the diagnostics of a node, without passwords and keys. It goes to the paste service below, which also sees the address of the panel. Whoever has the link can usually read it until it expires."
+msgstr "Der Text, den ein Admin hochlädt, nachdem er ihn vollständig gesehen hat: bis zu 1.000 Zeilen eines Panel-Protokolls oder die Diagnose eines Knotens, ohne Passwörter und Schlüssel. Er geht an den Paste-Dienst unten, der auch die Adresse des Panels sieht. Wer den Link hat, kann ihn in der Regel lesen, bis er abläuft."
 
 #: src/features/files/draft-notice.tsx
 msgid "The text is too large for a copy in this browser. Save it so it is not lost."
@@ -24348,8 +24644,8 @@ msgid "This index is not signed by Halvo. Check each egg in the preview before y
 msgstr "Dieser Index ist nicht von Halvo signiert. Prüfen Sie jedes Egg in der Vorschau, bevor Sie es importieren."
 
 #: src/lib/problem-messages.ts
-msgid "This integration has no address yet. Enter one in the settings first."
-msgstr "Diese Integration hat noch keine Adresse. Tragen Sie zuerst eine in den Einstellungen ein."
+msgid "This integration is not complete yet: an address or a key is missing. Enter it in the settings first."
+msgstr "Diese Integration ist noch nicht vollständig: Eine Adresse oder ein Schlüssel fehlt. Tragen Sie den Wert zuerst in den Einstellungen ein."
 
 #: src/lib/problem-messages.ts
 msgid "This integration is turned off. A root admin can turn it on in the settings."
@@ -24362,6 +24658,10 @@ msgstr "Das ist ein privater Schlüssel. Geben Sie ihn nie weiter: Fügen Sie st
 #: src/features/account/profile-section.tsx
 msgid "This is already the email address of your account."
 msgstr "Das ist bereits die E-Mail-Adresse Ihres Kontos."
+
+#: src/features/account/profile-section.tsx
+msgid "This is already your name."
+msgstr "Das ist bereits Ihr Name."
 
 #: src/features/account/profile-section.tsx
 msgid "This is already your username."
@@ -24563,6 +24863,10 @@ msgstr "Dieser Port ist auf dem Knoten bereits belegt. Wählen Sie einen anderen
 #: src/features/eggs/import-page.tsx
 msgid "This preview has expired or no longer exists"
 msgstr "Diese Vorschau ist abgelaufen oder existiert nicht mehr"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "This provider tells the panel no confirmed email address. Users link it in their account settings first; it cannot create accounts or link them by email."
+msgstr "Dieser Anbieter nennt dem Panel keine bestätigte E-Mail-Adresse. Benutzer verknüpfen ihn zuerst in ihren Kontoeinstellungen; er kann keine Konten anlegen und keine per E-Mail verknüpfen."
 
 #: src/features/servers/velocity-network.tsx
 msgid "This proxy has no forwarding secret in Halvo yet. Set it in the proxy's startup settings first, or generate one here and copy it to the proxy."
@@ -25161,6 +25465,22 @@ msgstr "Wartungsmodus für {0} einschalten?"
 msgid "Turn on maintenance mode on the node's page first. Until you turn it off, actions on its servers are refused, also for admins."
 msgstr "Schalten Sie vorher auf der Seite des Knotens den Wartungsmodus ein. Bis Sie ihn ausschalten, werden Aktionen auf seinen Servern abgelehnt, auch für Admins."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry off"
+msgstr "Telemetrie ausschalten"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry on"
+msgstr "Telemetrie einschalten"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry on?"
+msgstr "Telemetrie einschalten?"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry on…"
+msgstr "Telemetrie einschalten …"
+
 #: src/features/egg-index/egg-index.tsx
 msgid "Turned off"
 msgstr "Ausgeschaltet"
@@ -25185,9 +25505,14 @@ msgstr "Auf dem Knoten ausgeschaltet (--no-remote-settings)"
 msgid "Turning off…"
 msgstr "Wird ausgeschaltet …"
 
+#: src/features/admin-settings/telemetry-section.tsx
 #: src/features/nodes/node-maintenance.tsx
 msgid "Turning on…"
 msgstr "Wird eingeschaltet …"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Turns a panel log or the diagnostics of a node into a link you can share, for example to get help. Halvo names no service of its own."
+msgstr "Macht aus einem Panel-Protokoll oder der Diagnose eines Knotens einen Link, den Sie weitergeben können, zum Beispiel um Hilfe zu bekommen. Halvo gibt keinen eigenen Dienst vor."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Turnstile secret key"
@@ -25249,6 +25574,10 @@ msgstr "Rückgängig"
 #: src/features/admin-settings/settings-form.tsx
 msgid "Undo: {label}"
 msgstr "Rückgängig: {label}"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "United States (us)"
+msgstr "USA (us)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Units"
@@ -25459,13 +25788,13 @@ msgstr "Bis"
 msgid "until {0}"
 msgstr "bis {0}"
 
-#: src/features/admin-settings/settings-pages.tsx
-msgid "Until an SMTP server is saved, Halvo sends no mails: no password reset, no account setup and no notifications."
-msgstr "Solange kein SMTP-Server gespeichert ist, sendet Halvo keine Mails: kein Zurücksetzen des Passworts, keine Kontoeinrichtung und keine Benachrichtigungen."
-
 #: src/features/backups/backup-ui.tsx
 msgid "Until it has finished, the server cannot be started or stopped, files and startup settings cannot be changed and no backup can be created. The console stays readable."
 msgstr "Bis sie fertig ist, kann der Server nicht gestartet oder gestoppt werden, Dateien und Starteinstellungen lassen sich nicht ändern und es kann kein Backup erstellt werden. Die Konsole bleibt lesbar."
+
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "Until mail is set up, Halvo sends no password reset, setup or notification mails."
+msgstr "Solange Mail nicht eingerichtet ist, sendet Halvo keine Mails zum Zurücksetzen des Passworts, zur Einrichtung oder Benachrichtigungen."
 
 #: src/features/account/profile-section.tsx
 msgid "Until the address is confirmed, codes by email are not offered. Opening a password reset link or the link of an email change confirms an address."
@@ -25625,6 +25954,7 @@ msgstr "Aktualisiert, stabil"
 
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/admin-settings/settings-pages.tsx
 #: src/features/subusers/permission-matrix.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Updates"
@@ -25967,10 +26297,6 @@ msgstr "Benutzer"
 msgid "Users can edit server descriptions"
 msgstr "Benutzer können Serverbeschreibungen bearbeiten"
 
-#: src/features/identity-providers/idp-form.tsx
-msgid "Users can sign in with the provider."
-msgstr "Die Anmeldung mit dem Anbieter ist möglich."
-
 #: src/features/admin-settings/settings-text.ts
 msgid "Users can upload a profile picture"
 msgstr "Benutzer können ein Profilbild hochladen"
@@ -26104,6 +26430,10 @@ msgstr "Version {previous} läuft wieder."
 msgid "Version {to} is running and can be used. Halvo watches it for about 30 seconds and restores the previous version automatically if it fails."
 msgstr "Version {to} läuft und kann genutzt werden. Halvo überwacht sie etwa 30 Sekunden lang und stellt bei einem Fehler automatisch die vorherige Version wieder her."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Versions, counts and features of this instance and its nodes, listed in full below. No names, addresses, users or email addresses. It goes to the telemetry target you enter, which also sees the address of the panel."
+msgstr "Versionen, Anzahlen und Funktionen dieser Instanz und ihrer Knoten, unten vollständig aufgeführt. Keine Namen, Adressen, Benutzer oder E-Mail-Adressen. Das geht an das Telemetrie-Ziel, das Sie eintragen; es sieht auch die Adresse des Panels."
+
 #: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 msgid "View all"
@@ -26118,9 +26448,13 @@ msgstr "Alle anzeigen: {title}"
 msgid "View only"
 msgstr "Nur zuschauen"
 
-#: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-settings/setting-notices.tsx
 msgid "Visitors of the sign-in, reset and setup pages load a script from Cloudflare, and Cloudflare receives data about them, such as their IP address and browser. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Cloudflare cannot sign in with a password. Proof of work needs no third party."
 msgstr "Wer die Seiten für Anmeldung, Zurücksetzen und Einrichtung besucht, lädt ein Skript von Cloudflare, und Cloudflare erhält Daten wie IP-Adresse und Browser. Nennen Sie das in Ihrer Datenschutzerklärung. Wessen Browser, Erweiterung oder Netzwerk Cloudflare blockiert, kann sich nicht mit einem Passwort anmelden. Proof of Work kommt ohne Drittanbieter aus."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "Visitors of the sign-in, reset and setup pages load a script from Google, and Google receives data about them, such as their IP address and browser. The panel has Google check each answer but never passes on the visitor's address. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Google cannot sign in with a password. Proof of work needs no third party."
+msgstr "Wer die Seiten für Anmeldung, Zurücksetzen und Einrichtung besucht, lädt ein Skript von Google, und Google erhält Daten wie IP-Adresse und Browser. Das Panel lässt jede Antwort von Google prüfen, gibt aber nie die Adresse des Besuchers weiter. Nennen Sie das in Ihrer Datenschutzerklärung. Wessen Browser, Erweiterung oder Netzwerk Google blockiert, kann sich nicht mit einem Passwort anmelden. Proof of Work kommt ohne Drittanbieter aus."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Voice servers"
@@ -26288,6 +26622,10 @@ msgstr "Was ist neu"
 msgid "What is paused"
 msgstr "Was pausiert ist"
 
+#: src/features/admin-settings/setting-notices.tsx
+msgid "What leaves the panel:"
+msgstr "Was das Panel verlässt:"
+
 #: src/features/eggs/shell-mode.tsx
 msgid "What shell mode changes"
 msgstr "Was der Shell-Modus ändert"
@@ -26303,6 +26641,14 @@ msgstr "Was die Datei nicht enthält"
 #: src/features/transfers/transfer-log-view.tsx
 msgid "What the panel reports about the transfer since you opened this page. The nodes do not send their own output yet."
 msgstr "Was das Panel über die Übertragung meldet, seit Sie diese Seite geöffnet haben. Die Knoten senden noch keine eigene Ausgabe."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "What users may do, and limits that hold for every server."
+msgstr "Was Benutzer dürfen, und Grenzen, die für jeden Server gelten."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "What users see next to a name."
+msgstr "Was Benutzer neben einem Namen sehen."
 
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/servers/deploy-fields.tsx
@@ -26334,12 +26680,24 @@ msgid "When off, only admins can change a server's description."
 msgstr "Wenn ausgeschaltet, können nur Admins die Beschreibung eines Servers ändern."
 
 #: src/features/admin-settings/settings-text.ts
+msgid "When off, only admins create databases. Existing ones stay and keep working."
+msgstr "Ist die Option aus, legen nur Admins Datenbanken an. Vorhandene bleiben und funktionieren weiter."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "When off, only root admins with a second factor can log in with a password."
 msgstr "Wenn ausgeschaltet, können sich nur Root-Admins mit zweitem Faktor per Passwort anmelden."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
 msgstr "Wenn an, sehen Besitzer und Unterbenutzer auch, was ein Admin auf ihrem Server getan hat. Admin-Aktionen stehen immer im Audit-Log."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "When somebody looks at a user, the panel sends gravatar.com a hash (SHA-256) of that user's email address. Gravatar sees the address of the panel, never that of a visitor."
+msgstr "Wenn jemand einen Benutzer ansieht, sendet das Panel gravatar.com einen Hash (SHA-256) der E-Mail-Adresse dieses Benutzers. Gravatar sieht die Adresse des Panels, nie die eines Besuchers."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "When somebody looks at a user, the panel sends ui-avatars.com that user's two initials and a color derived from the user ID. The service sees the address of the panel, never that of a visitor."
+msgstr "Wenn jemand einen Benutzer ansieht, sendet das Panel ui-avatars.com die beiden Initialen dieses Benutzers und eine Farbe, die aus der Benutzer-ID abgeleitet ist. Der Dienst sieht die Adresse des Panels, nie die eines Besuchers."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "When the edit applies"
@@ -26352,6 +26710,10 @@ msgstr "Läuft der Server beim Start eines Durchlaufs nicht, wird der Durchlauf 
 #: src/features/eggs/egg-page.tsx
 msgid "When this egg was imported, Halvo could not edit ini, xml and toml config files yet, so those entries were left out. Import the egg again to restore them; the egg is not changed until you do."
 msgstr "Als dieses Egg importiert wurde, konnte Halvo ini-, xml- und toml-Konfigurationsdateien noch nicht bearbeiten, daher wurden diese Einträge weggelassen. Importieren Sie das Egg erneut, um sie wiederherzustellen; bis dahin bleibt das Egg unverändert."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Where a picture comes from when the user has not uploaded one. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
+msgstr "Woher ein Bild kommt, wenn der Benutzer keines hochgeladen hat. Initialen senden nichts. Bei einem externen Dienst ruft das Panel die Bilder ab, nie der Browser."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Where the backups of each node are stored."
@@ -26373,10 +26735,6 @@ msgstr "Wo die Hauptnavigation auf breiten Bildschirmen steht. „Obere Leiste u
 msgid "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 msgstr "Hier sucht das Panel nach neuen signierten Releases. Updates werden nur von der Adresse in der Update-Konfiguration des Servers installiert; die Update-Prüfung warnt, wenn beide abweichen."
 
-#: src/features/admin-settings/settings-text.ts
-msgid "Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
-msgstr "Woher das Bild eines Benutzers ohne eigenes Bild kommt. Initialen senden nichts. Bei einem externen Dienst ruft das Panel die Bilder ab, nie der Browser."
-
 #: src/features/account/sessions-section.tsx
 msgid "Where your account is signed in right now."
 msgstr "Wo Ihr Konto gerade angemeldet ist."
@@ -26386,8 +26744,8 @@ msgid "Whether buttons with an icon also show their label. With “Icon only” 
 msgstr "Ob Schaltflächen mit Symbol auch ihre Beschriftung zeigen. Mit „Nur Symbol“ erscheint sie, wenn Sie auf die Schaltfläche zeigen oder sie mit der Tastatur erreichen. Gefährliche Aktionen, Dialoge und Touchscreens zeigen sie immer."
 
 #: src/features/admin-settings/mail-status.tsx
-msgid "Whether Halvo could hand its mails to the mail server."
-msgstr "Ob Halvo seine Mails an den Mailserver übergeben konnte."
+msgid "Whether Halvo could hand its mails over."
+msgstr "Ob Halvo seine Mails übergeben konnte."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "While the restore runs the server cannot be started and its files cannot be changed."
@@ -26518,10 +26876,6 @@ msgstr "Ohne Knoten kann das Panel keinen Gameserver betreiben. Wenn Sie diesen 
 #: src/features/webhooks/template-editor.tsx
 msgid "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 msgstr "Ohne Vorlage sendet Halvo sein Standard-JSON (oder eine Discord-Nachricht). Eine Vorlage ist ein JSON-Dokument, dessen Textwerte Platzhalter wie <0>{placeholderExample}</0> enthalten dürfen; jeder wird einmal durch den Wert des Ereignisses ersetzt, nie ausgewertet."
-
-#: src/features/admin-dashboard/dashboard-notices.tsx
-msgid "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
-msgstr "Ohne SMTP-Server sendet Halvo keine Mails zum Zurücksetzen des Passworts, zur Einrichtung oder Benachrichtigungen."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Without category"
@@ -26970,6 +27324,10 @@ msgstr "Sie haben keine Berechtigung, die Anmeldeanbieter zu sehen."
 msgid "You do not have permission to see the startup settings of this server."
 msgstr "Sie dürfen die Starteinstellungen dieses Servers nicht sehen."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "You do not have permission to see the telemetry payload."
+msgstr "Sie haben keine Berechtigung, die Telemetrie-Daten zu sehen."
+
 #: src/features/transfers/transfer-section.tsx
 msgid "You do not have permission to see the transfers of this server."
 msgstr "Sie haben keine Berechtigung, die Übertragungen dieses Servers zu sehen."
@@ -27278,6 +27636,14 @@ msgstr "Ihre Mail-Einstellungen konnten nicht gespeichert werden. Versuchen Sie 
 #: src/features/backups/backup-notifications.tsx
 msgid "Your mail settings were saved."
 msgstr "Ihre Mail-Einstellungen wurden gespeichert."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name could not be saved. Check your connection and try again."
+msgstr "Ihr Name konnte nicht gespeichert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name was saved."
+msgstr "Ihr Name wurde gespeichert."
 
 #: src/features/account/api-keys-page.tsx
 msgid "Your new API key"

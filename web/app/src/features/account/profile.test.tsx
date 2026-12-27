@@ -251,10 +251,7 @@ describe("email change request (D33, D46)", () => {
       "email_change_limited",
       "You can request at most 3 email changes in 24 hours. Try again in 60 minutes.",
     ],
-    [
-      "mail_not_configured",
-      "Mail is not set up yet. An admin can enter an SMTP server in the mail settings.",
-    ],
+    ["mail_not_configured", "Mail is not set up yet. An admin can set it up in the mail settings."],
     ["validation_failed", "The panel does not accept this email address. Check it and try again."],
   ] as const)("shows %s for an email change", async (code, text) => {
     signIn();

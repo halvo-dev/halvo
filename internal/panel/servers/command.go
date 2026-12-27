@@ -73,11 +73,13 @@ func (s *Service) SendConsole(ctx context.Context, subj authz.Subject, serverID,
 	hash := sha256.Sum256([]byte(line))
 	id := ids.New(ids.Command)
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		replay, err := s.claimIdempotency(ctx, tx, subj, key, hash)
+		// The server comes before the key (withIdempotencyKey), also for a
+		// repeated request: it answers only a caller who still may do this.
+		cur, err := s.lockAndLoad(ctx, tx, srv.ID)
 		if err != nil {
 			return err
 		}
-		cur, err := s.lockAndLoad(ctx, tx, srv.ID)
+		replay, err := s.claimIdempotency(ctx, tx, subj, key, hash)
 		if err != nil {
 			return err
 		}

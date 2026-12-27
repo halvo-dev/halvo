@@ -2,6 +2,7 @@
 // own console font on /account/preferences in the mock build: they survive a
 // reload, the server list follows them, the font upload checks and reports;
 // keyboard, axe in light and dark, reflow at 320 CSS px with German text.
+// The names of the profile are TASK-0639 AC-03.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
 
@@ -105,6 +106,39 @@ test("uploads, uses, replaces and removes a font; wrong files say why", async ({
   await expect(section.getByRole("switch")).toHaveCount(0);
 });
 
+test("changes and clears the own names by keyboard; a refused one says so at its field", async ({
+  page,
+}) => {
+  await page.goto("/account?mock=empty");
+  const profile = page.getByRole("region", { name: "Profile" });
+  const first = profile.getByLabel("First name");
+  const last = profile.getByLabel("Last name");
+  await expect(first).toHaveValue("Alex");
+  await first.focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Tab");
+  await expect(last).toBeFocused();
+  await page.keyboard.type("Dvořák");
+  await page.keyboard.press("Enter");
+  await expect(profile.getByText("Your name was saved.")).toBeVisible();
+
+  await last.fill("Dvo\u202eřák");
+  await last.press("Enter");
+  await expect(profile.getByText(/It may contain an invisible character/)).toBeVisible();
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute("aria-invalid", "true");
+  await expect(profile.getByText("Your name was saved.")).toHaveCount(0);
+
+  // The refused name is not stored; coming back shows the saved ones.
+  const sections = page.getByRole("navigation", { name: "Account sections" });
+  await sections.getByRole("link", { name: "Preferences" }).click();
+  await expect(page.getByRole("region", { name: "Display" })).toBeVisible();
+  await sections.getByRole("link", { name: "Profile" }).click();
+  await expect(last).toHaveValue("Dvořák");
+  await expect(first).toHaveValue("");
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test(`axe: preferences with a font, an error and unsaved changes (${colorScheme})`, async ({
     page,
@@ -129,8 +163,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto("/account?mock=empty");
     const profile = page.getByRole("region", { name: "Profile" });
-    await expect(profile.getByText("Alex", { exact: true })).toBeVisible();
-    await expect(profile.getByText("Only an administrator can change your name.")).toBeVisible();
+    await expect(profile.getByLabel("First name")).toHaveValue("Alex");
+    await profile.getByRole("button", { name: "Save name" }).click();
+    await expect(profile.getByText("This is already your name.")).toBeVisible();
     await expectNoAxeViolations(page);
   });
 }
@@ -170,7 +205,15 @@ test.describe("reflow at 320 CSS px with German text", () => {
     await expect(page.locator("[data-console-font]").getByRole("alert")).toBeVisible();
     await expectNoHorizontalScroll(page);
     await page.goto("/account");
-    await expect(page.getByText("Vorname")).toBeVisible();
+    const profile = page.getByRole("region", { name: "Profil" });
+    await profile.getByLabel("Vorname").fill("Maximiliane-Friederike".repeat(3).slice(0, 64));
+    await profile.getByLabel("Nachname").fill("W".repeat(65));
+    await profile.getByRole("button", { name: "Namen speichern" }).click();
+    await expect(profile.getByText("Der Name darf höchstens 64 Zeichen haben.")).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await profile.getByLabel("Nachname").fill("W".repeat(64));
+    await profile.getByRole("button", { name: "Namen speichern" }).click();
+    await expect(profile.getByText("Ihr Name wurde gespeichert.")).toBeVisible();
     await expectNoHorizontalScroll(page);
   });
 });

@@ -36,10 +36,12 @@ var task0514Kinds = []string{"facebook", "x", "bitbucket"}
 
 const task0514AccessClass = "  - class: avatar\n"
 
-// withoutTask0514AccessClass drops the avatar class (SPEC-0009 D102), so that
-// the earlier "access matrix unchanged" tests keep pinning every other byte.
+// withoutTask0514AccessClass drops the avatar class (SPEC-0009 D102) and the
+// later note on the own names, so that the earlier "access matrix unchanged"
+// tests keep pinning every other byte.
 func withoutTask0514AccessClass(t *testing.T, text string) string {
 	t.Helper()
+	text = withoutTask0639AccessNote(t, text)
 	before, rest, ok := strings.Cut(text, task0514AccessClass)
 	_, after, next := strings.Cut(rest, "  - class: ")
 	if !ok || !next {

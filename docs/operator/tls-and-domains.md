@@ -99,11 +99,48 @@ Older installers stored `panel.pem` in `/etc/halvo/panel-trust/` and added `SSL_
 | `--tls-acme-domain NAME` | `HALVOD_TLS_ACME_DOMAIN=NAME` and `HALVOD_LISTEN=:443`. `halvod` obtains and renews a Let's Encrypt certificate for exactly `NAME` (cache `/var/lib/halvod/acme`, `0700`). |
 | neither | A self-signed certificate (ECDSA P-256, valid 10 years) for the node's public host, in `/etc/halvo/halvod-tls/` (directory `0700`, key `0600`), and `HALVOD_TLS_CERT`/`HALVOD_TLS_KEY` pointing at it. The script prints its SHA-256 fingerprint. |
 
-**ACME on a node works only on port 443.** The CA validates with TLS-ALPN-01 on port 443, so `--tls-acme-domain` makes `halvod` listen on `:443`; that port must be free and reachable from the internet, and `NAME` must resolve to the node. On any other port `halvod` refuses an ACME domain at start: use certificate files there. A failed order is retried after 20 minutes, doubling up to 6 hours, at most 3 orders an hour; the schedule survives restarts. The node's public URL in the panel is then `https://NAME`.
+`--tls-acme-domain` makes `halvod` listen on `:443`; that port must be free and reachable from the internet, and `NAME` must resolve to the node. The node's public URL in the panel is then `https://NAME`. To keep another port, see [Let's Encrypt on another port than 443](#lets-encrypt-on-another-port-than-443).
+
+A failed order is retried after 20 minutes, doubling up to 6 hours, at most 3 orders an hour; the schedule survives restarts. Until a new certificate arrives, `halvod` keeps the one it has.
 
 The self-signed certificate names `--public-host` (the install command from the panel passes the host of the node's public URL), else the first address of `hostname -I`; the script warns which address it used. A re-run keeps an existing TLS setting and the certificate files and warns if the kept certificate does not name a new `--public-host`.
 
 To switch a node from self-signed to ACME or your own files: remove the `HALVOD_TLS_*` lines from `/etc/halvo/halvod.env` (a re-run keeps them), re-run `node.sh` with the new option, and update the node's public URL in the panel with `sudo halvo node update --public-url URL NODE_ID` (the node page has no field for it).
+
+### Let's Encrypt on another port than 443
+
+Let's Encrypt checks a domain in one of two ways. `HALVOD_TLS_ACME_CHALLENGE` (`--tls-acme-challenge`) selects it:
+
+| Value | How the domain is checked | Needs |
+|---|---|---|
+| `auto` (default) | `tls-alpn-01` if `HALVOD_LISTEN` has port 443, otherwise `http-01` | |
+| `tls-alpn-01` | on the data-path port itself | `HALVOD_LISTEN` on port 443 |
+| `http-01` | with a request to `http://NAME/.well-known/acme-challenge/…` | port 80 of `NAME` reaches the node |
+
+For a node on port 8443, put these lines into `/etc/halvo/halvod.env` in place of its other `HALVOD_TLS_*` lines, then run `sudo systemctl restart halvod.service`:
+
+```sh
+HALVOD_LISTEN=:8443
+HALVOD_TLS_ACME_DOMAIN=node1.example.com
+```
+
+`node.sh --tls-acme-domain` only sets up port 443, and a later run of the script keeps these lines. The node's public URL in the panel is `https://node1.example.com:8443`.
+
+For `http-01`, `halvod` opens port 80 itself, only while an order is running and for at most 10 minutes. It answers the one request of Let's Encrypt and `404` to everything else. Open port 80 in the firewall and leave it open, because the certificate is renewed the same way 30 days before it expires. No game server and no web server on the node may use port 80 of the same address then.
+
+If a web server already runs on port 80, let `halvod` answer on a local address and forward the path there:
+
+```sh
+HALVOD_TLS_ACME_HTTP_LISTEN=127.0.0.1:8081
+```
+
+```nginx
+location /.well-known/acme-challenge/ {
+    proxy_pass http://127.0.0.1:8081;
+}
+```
+
+Let's Encrypt always asks port 80 of the domain, so another port in this setting only works behind such a web server or a port forwarding. If the address is in use when an order is due, `halvod` does not start the order, keeps its certificate, logs `the HTTP-01 address cannot be used` and tries again after 20 minutes or at the next restart. `sudo halvod doctor` shows the result of the last order under `acme_http01`.
 
 ### Panel and nodes on different host names
 
@@ -151,7 +188,7 @@ On iPhone and iPad, give the user the certificate file (for example `node.pem` f
 
 Trust only certificates whose fingerprint you checked. A certificate trusted this way is trusted for every site that presents it, so do this only for your own node's self-signed certificate.
 
-Every user of that node has to do this. To remove the step for everyone, give the node a DNS name and use `--tls-acme-domain` (port 443) or a certificate from your CA.
+Every user of that node has to do this. To remove the step for everyone, give the node a DNS name and use [Let's Encrypt](#node-data-path-certificate) or a certificate from your CA.
 
 ## SFTP
 

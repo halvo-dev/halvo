@@ -84,6 +84,27 @@ sudo systemctl restart halvod.service
 
 Use the path from the error for a custom `--servers-dir` or backups root. Re-run `node.sh` after resolving failures. The installer now stops on any failed doctor check, including failures outside `quota_directories`; advisory warnings remain non-fatal. It waits up to 120 seconds for the active daemon's API listener before printing `halvod is running`. This confirms local startup; the panel's node page confirms the connection to the panel. If the wait times out, inspect the journal and the configured listen address; a successful `systemctl restart` alone does not mean initialization finished.
 
+### Data directory behind a symlink
+
+If `halvod` does not start and the journal says `unsafe directories`, the message names the setting, the link and the reason. `sudo halvod doctor` shows the same in the check `directories`, with the command that fixes it where there is one. The rules are in [Directories behind a symlink](configuration.md#directories-behind-a-symlink).
+
+| Message | What to do |
+|---|---|
+| `is owned by another user than root` | `sudo chown -h root LINK`, after you checked where it leads. |
+| `is in a directory that other users can write to` | Put the link into a directory of root, or take the write permission away: `sudo chmod go-w DIR`. |
+| `another user could exchange`, `other users could exchange` | A directory above the real one is not only root's. Run the `chmod` from the message, or move the data below directories of root. |
+| `is or overlaps a refused directory`, `would be inside` | Servers could reach a directory of the daemon. Move the directory or the `--mount-root` the message names. If the paths look separate, `findmnt` shows the bind mount that joins them. |
+| `which does not exist` | Mount the disk or correct the link. If the directory exists, a drop-in of `halvod.service` hides it from the service. |
+| `it is read-only` | Mount the disk writable. If a drop-in of `halvod.service` makes it read-only, add `ReadWritePaths=` with the real directory. |
+| `was replaced during the start` | Something changed the directory while `halvod` started. Restart `halvod.service`. |
+
+### No Let's Encrypt certificate on a node
+
+`sudo halvod doctor` shows the last order of a node that uses `http-01` in the check `acme_http01`. It is a warning while the node still has a valid certificate, and a failure when it has none.
+
+- **The address is in use by another program.** Something else uses port 80, often a web server. Find it with `sudo ss -ltnp 'sport = :80'`. Stop it, or let it forward the path to `halvod` ([Let's Encrypt on another port than 443](tls-and-domains.md#lets-encrypt-on-another-port-than-443)).
+- **The order failed.** `http://NAME/` must reach the node from the internet on port 80: check the DNS record, the firewall and a router in between. The journal (`journalctl -u halvod.service`) has the answer of Let's Encrypt. After a failed order the next one waits, and a restart does not shorten that.
+
 ## Backups
 
 | Code | Meaning | What to do |
@@ -96,7 +117,7 @@ A restore that succeeded but skipped absolute symlinks is not an error; see [res
 
 ## Console or files stay blank in the browser
 
-The panel shows **Your browser does not trust this node yet** (**Ihr Browser vertraut diesem Knoten noch nicht**) when the browser cannot reach a node over TLS. With the default self-signed data-path certificate, the user opens the node's address once in a new tab, accepts the certificate and selects **Try again** (**Erneut versuchen**); see [One-time browser trust](tls-and-domains.md#one-time-browser-trust). If the certificate is already accepted, the cause is the node itself: check that `halvod` runs (`sudo halvod doctor`), that the data-path port (`8443` by default) is open in the firewall, and that the node's public URL in the panel names the host and port the browser can reach. A node with a trusted certificate (`--tls-acme-domain` or your own files) needs no browser step.
+The panel shows **Your browser does not trust this node yet** (**Ihr Browser vertraut diesem Knoten noch nicht**) when the browser cannot reach a node over TLS. With the default self-signed data-path certificate, the user opens the node's address once in a new tab, accepts the certificate and selects **Try again** (**Erneut versuchen**); see [One-time browser trust](tls-and-domains.md#one-time-browser-trust). If the certificate is already accepted, the cause is the node itself: check that `halvod` runs (`sudo halvod doctor`), that the data-path port (`8443` by default) is open in the firewall, and that the node's public URL in the panel names the host and port the browser can reach. A node with a trusted certificate (Let's Encrypt or your own files) needs no browser step.
 
 **Safari: the console works, the files do not.** In current Safari, accepting the node's certificate in a tab makes the console work, but the file manager keeps showing the hint. Safari does not apply the exception to file requests, which run without cookies on their own connection. Trust the node's certificate in the macOS keychain (Keychain Access, **Always Trust**, or `security add-trusted-cert`), after you compare its fingerprint; see [Safari: trust the node certificate in the keychain](tls-and-domains.md#safari-trust-the-node-certificate-in-the-keychain). A domain with Let's Encrypt for the node removes the step.
 

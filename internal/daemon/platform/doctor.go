@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/halvo/halvo/internal/daemon/dockerconfig"
 	"github.com/halvo/halvo/internal/daemon/doctor"
@@ -29,8 +30,23 @@ import (
 // filesystem's mount options and is reported as not probed; with --probe it
 // runs the enforcement probe of § 1.2. It returns the exit code.
 func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
+	// SPEC-0017 D13: the checks look at the real directories, as halvod run
+	// does. Symlinks it would refuse are the "directories" check's finding.
+	configured := c
+	resolved, dirs, dirErr := ResolveDirs(c)
+	if dirErr == nil {
+		defer dirs.Close()
+		c = resolved
+		if c.Quick {
+			dirErr = requireDirs(c, dirs) // what else would stop the start
+		}
+	}
 	if c.Quick {
-		return quickDoctor(ctx, c, w)
+		var extra []doctor.Check
+		if dirErr != nil {
+			extra = append(extra, directoryCheck(configured))
+		}
+		return quickDoctor(ctx, c, w, extra...)
 	}
 	f := doctor.Facts{Probed: c.Probe}
 	dockerRoot, remapped := "", false
@@ -73,8 +89,11 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
 	// Audit J-10: read only; the fix prints the allow commands.
 	checks = append(checks, firewallCheck(ctx, c, hostFirewall))
+	if check, ok := acmeHTTPCheck(c, time.Now()); ok {
+		checks = append(checks, check)
+	}
 	// SPEC-0014 D3, D7, D8, D9.
-	checks = append(checks, runtimeChecks(c)...)
+	checks = append(checks, runtimeChecks(configured)...)
 	// SPEC-0014 D2, D49.
 	checks = append(checks, lifecycleChecks(c)...)
 	// SPEC-0012 D54 (S-14): the cached advisory list, warn only.
@@ -118,8 +137,9 @@ var openDoctorRuntime = func(ctx context.Context, c config.Config) (doctorRuntim
 }
 
 // quickDoctor is `halvod doctor --quick` (SPEC-0012 D16, D45(2)): the
-// updater runs it against the freshly installed daemon.
-func quickDoctor(ctx context.Context, c config.Config, w io.Writer) int {
+// updater runs it against the freshly installed daemon. extra are findings
+// that would stop its start.
+func quickDoctor(ctx context.Context, c config.Config, w io.Writer, extra ...doctor.Check) int {
 	q := doctor.QuickFacts{}
 	_, _, q.Enrollment = enroll.Load(c.StateDir)
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
@@ -130,7 +150,7 @@ func quickDoctor(ctx context.Context, c config.Config, w io.Writer) int {
 	}
 	h := gatherHost("", c.ServersDir)
 	q.Controllers, q.ControllersKnown, q.Burst = h.Controllers, h.ControllersKnown, h.Burst
-	checks := doctor.QuickChecks(q)
+	checks := append(doctor.QuickChecks(q), extra...)
 	checks = append(checks, quotaDirectoryCheck(c))
 	if err := doctor.Print(w, checks, c.JSON); err != nil {
 		return 2
@@ -160,7 +180,7 @@ func quotaDirectoryCheck(c config.Config) doctor.Check {
 func quotaDirectoryFix(err error) string {
 	switch {
 	case errors.Is(err, syscall.ELOOP):
-		return "verify the configured path and replace the symlink with a real directory"
+		return "halvod refuses this symlink (halvod doctor names the reason in its directories check); correct it or replace the symlink with a real directory"
 	case errors.Is(err, syscall.EACCES):
 		return "run halvod doctor as root to inspect the directory"
 	case errors.Is(err, syscall.ENOTDIR):

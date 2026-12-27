@@ -24,7 +24,10 @@ import (
 )
 
 // pipeListener hands out the server ends of net.Pipe pairs; inside a
-// synctest bubble every block is durable.
+// synctest bubble every block is durable. Neither channel has a buffer: a send
+// returns when Accept took the value, so the accept loop sees connections and
+// errors in the order of the test. An error left in a buffer during the
+// loop's backoff would race the next connection.
 type pipeListener struct {
 	conns chan net.Conn
 	errs  chan error
@@ -33,7 +36,7 @@ type pipeListener struct {
 }
 
 func newPipeListener() *pipeListener {
-	return &pipeListener{conns: make(chan net.Conn), errs: make(chan error, 1), done: make(chan struct{})}
+	return &pipeListener{conns: make(chan net.Conn), errs: make(chan error), done: make(chan struct{})}
 }
 
 func (p *pipeListener) Accept() (net.Conn, error) {
@@ -231,6 +234,7 @@ func TestTemporaryAcceptErrorsAreAbsorbed(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				inner := newPipeListener()
 				l := open(inner)
+				defer func() { _ = l.Close() }() // a failed check reports itself, not a deadlock
 				next := make(chan accepted, 1)
 				go func() {
 					c, err := l.Accept()

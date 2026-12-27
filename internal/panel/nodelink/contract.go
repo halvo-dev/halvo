@@ -39,7 +39,7 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ConfigEdit":            {5},
 	"halvo.daemon.v1.ConfigFile":            {5},
 	"halvo.daemon.v1.StopMethod":            {3},
-	"halvo.daemon.v1.Command":               {48, 49, 50, 51, 52, 53, 54},
+	"halvo.daemon.v1.Command":               {48, 49, 50, 51, 52, 53, 54, 55},
 	"halvo.daemon.v1.CommandResult":         {20, 21, 22, 23, 24, 25, 26},
 	"halvo.daemon.v1.HelloRequest":          {16, 17},
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
@@ -63,8 +63,8 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	// TASK-0511: DeleteServerFiles, the shared-storage transfer commands and
 	// their results, and the reports of a v1.13 daemon. TASK-0512: the Docker
 	// disk usage, image prune and diagnostics commands (52 to 54), their
-	// results and the diagnostics text.
-	"halvo.daemon.v1.Command":        {48: 0, 49: 0, 50: 0, 51: 0, 52: 0, 53: 0, 54: 0},
+	// results and the diagnostics text. TASK-0551: DropBackupExport (55).
+	"halvo.daemon.v1.Command":        {48: 0, 49: 0, 50: 0, 51: 0, 52: 0, 53: 0, 54: 0, 55: 0},
 	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0, 24: 0, 25: 0, 26: 0},
 	"halvo.daemon.v1.ConnectRequest": {27: 0},
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
@@ -90,18 +90,23 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // report, the load, the swap and the disks of the resource report. TASK-0581:
 // the Docker disk usage, the image prune and the diagnostics, with their
 // outcomes and the text of a bundle.
+// TASK-0551: resumable backup downloads (supports_backup_exports,
+// resumable_export, export_progress and export_ready) and DropBackupExport.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.Command":             {48, 52, 53, 54},
-	"halvo.daemon.v1.CommandResult":       {20, 24, 25, 26},
-	"halvo.daemon.v1.ConnectRequest":      {27},
-	"halvo.daemon.v1.BackupOutcome":       {11},
-	"halvo.daemon.v1.SnapshotInfo":        {5},
-	"halvo.daemon.v1.NodeSettings":        {34},
-	"halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
-	"halvo.daemon.v1.NodeRuntimeReport":   {10, 11, 12, 13},
-	"halvo.daemon.v1.NodeResources":       {10, 11, 12, 13, 14, 15},
-	"halvo.daemon.v1.CrashPolicy":         {3, 4},
-	"halvo.daemon.v1.ServerSpec":          {36},
+	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55},
+	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
+	"halvo.daemon.v1.ConnectRequest":        {27},
+	"halvo.daemon.v1.BackupOutcome":         {11},
+	"halvo.daemon.v1.SnapshotInfo":          {5},
+	"halvo.daemon.v1.NodeSettings":          {34},
+	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
+	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13},
+	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
+	"halvo.daemon.v1.HelloRequest":          {17},
+	"halvo.daemon.v1.PrepareBackupDownload": {10},
+	"halvo.daemon.v1.OperationEvent":        {5, 6},
+	"halvo.daemon.v1.CrashPolicy":           {3, 4},
+	"halvo.daemon.v1.ServerSpec":            {36},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract
