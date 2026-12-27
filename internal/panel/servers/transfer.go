@@ -225,8 +225,8 @@ var (
 // transaction without network I/O.
 type TransferBackups interface {
 	// TransferAdmissionTx refuses a transfer while a backup, restore,
-	// prune or download lease of the server runs (server_busy) or an
-	// exclusive repository operation runs (backup_repository_busy). It
+	// prune or download of the server runs or is admitted (server_busy) or
+	// an exclusive repository operation runs (backup_repository_busy). It
 	// returns the server's node-local repository (empty without one) and
 	// its size bound for the target admission.
 	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID string) (localRepository string, localBytes int64, err error)

@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -432,7 +433,13 @@ func (s *Service) retryBackupTx(ctx context.Context, tx pgx.Tx, c operationComma
 	if err != nil && problem.CodeOf(err) != apierrors.NotFound {
 		return err
 	}
-	if attempts >= 2 || !s.Clock.Now().Before(deadline) || err != nil || v.deleting || v.suspended || operationGate(v) != nil {
+	// The second attempt would go to the source of a running transfer. The
+	// server is locked, as in the start of a transfer (TASK-0652).
+	moving, activeErr := transferstate.Active(ctx, tx, c.server)
+	if activeErr != nil {
+		return activeErr
+	}
+	if attempts >= 2 || !s.Clock.Now().Before(deadline) || err != nil || moving || v.deleting || v.suspended || operationGate(v) != nil {
 		_, err := tx.Exec(ctx, `UPDATE backups.backups SET state='failed',error_code='backup_interrupted',finished_at=$2,progress=NULL WHERE id=$1`, c.op, s.Clock.Now())
 		if err != nil {
 			return err
