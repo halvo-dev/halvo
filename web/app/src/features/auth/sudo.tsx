@@ -208,6 +208,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
 
   const loading = account.isPending || mfa.isPending || identities.isPending;
   const popupRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   // The footer's place for the method's own button. Cancel beside it is one
   // element for the whole life of the dialog: a key press or a click that
@@ -234,14 +235,25 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
   );
   // While the methods load, that is Cancel. The answer takes the focus over,
   // but only while the user has not touched the dialog: a key press that began
-  // on Cancel has to end there.
+  // on Cancel has to end there, and a focus moved elsewhere (a screen reader
+  // presses no key) stays.
   const [openedLoading] = useState(loading);
   const touched = useRef(false);
   const ready = !loading && !failed && method !== undefined;
   useEffect(() => {
-    if (!ready || !openedLoading || touched.current) return;
-    if (popupRef.current?.contains(document.activeElement) !== true) return;
-    answer()?.focus();
+    const popup = popupRef.current;
+    if (!ready || !openedLoading || popup === null) return;
+    const takeOver = () => {
+      if (!touched.current && document.activeElement === cancelRef.current) answer()?.focus();
+    };
+    if (popup.contains(document.activeElement)) {
+      takeOver();
+      return;
+    }
+    // The methods were faster than the dialog, which puts its first focus on
+    // Cancel only in the next frame.
+    popup.addEventListener("focusin", takeOver, { once: true });
+    return () => popup.removeEventListener("focusin", takeOver);
   }, [ready, openedLoading, answer]);
 
   function label(candidate: Method): string {
@@ -348,7 +360,7 @@ function SudoDialogContent({ onConfirmed }: { onConfirmed: () => void }) {
         </div>
       )}
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />}>
+        <DialogClose ref={cancelRef} render={<Button type="button" variant="outline" />}>
           <Trans>Cancel</Trans>
         </DialogClose>
         <div ref={setSubmitSlot} className="contents" />
