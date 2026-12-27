@@ -314,7 +314,7 @@ func TestSPEC0010DominanceAndWidgets(t *testing.T) {
 			dominance = append(dominance, rule.OperationID)
 		}
 	}
-	if want := []string{"deleteAdminUser", "deleteAdminUserApiKey", "deleteAdminUserSshKey", "resendAdminAccountSetup", "resetAdminUserMfa", "sendAdminUserPasswordReset", "setAdminUserRoot", "setAdminUserServersSuspension", "unlinkAdminUserIdentity", "updateAdminUser", "updateAdminUserPreferences"}; !slices.Equal(dominance, want) {
+	if want := []string{"deleteAdminUser", "deleteAdminUserApiKey", "deleteAdminUserAvatar", "deleteAdminUserSshKey", "resendAdminAccountSetup", "resetAdminUserMfa", "sendAdminUserPasswordReset", "setAdminUserRoot", "setAdminUserServersSuspension", "unlinkAdminUserIdentity", "updateAdminUser", "updateAdminUserPreferences"}; !slices.Equal(dominance, want) {
 		t.Errorf("dominance set %v, want %v", dominance, want)
 	}
 	for _, id := range dominance {
@@ -473,12 +473,12 @@ func TestSPEC0010Settings(t *testing.T) {
 	}
 	for _, e := range frozen {
 		a, _ := json.Marshal(e)
-		b, _ := json.Marshal(now[e.Key])
+		b, _ := json.Marshal(withoutTask0514Value(now[e.Key]))
 		if string(a) != string(b) {
 			t.Errorf("frozen SPEC-0009 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount {
+	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d + %d + %d + %d", len(current), len(frozen), spec0010SettingCount, spec0011SettingCount, spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 }

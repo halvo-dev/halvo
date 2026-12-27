@@ -490,7 +490,8 @@ func TestTASK0512PanelRules(t *testing.T) {
 			"The only way to turn telemetry on", "can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here."}},
 		{"disableTelemetry", operation("/api/application/telemetry/disable", "post"), []string{"No environment variable locks it"}},
 		{"updateSettings", operation("/api/application/settings", "patch"), []string{
-			"A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update"}},
+			"A panel without the implementation refuses every value for them with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted",
+			"integrations.telemetry.enabled is refused with null too"}},
 	} {
 		description, _ := stringValue(lookup(c.node, "description"))
 		for _, want := range c.wants {

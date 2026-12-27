@@ -20,6 +20,7 @@ const (
 	ArchiveLimitExceeded        Code = "archive_limit_exceeded"
 	AuthorizationUnavailable    Code = "authorization_unavailable"
 	AutoAllocationUnavailable   Code = "auto_allocation_unavailable"
+	AvatarInvalid               Code = "avatar_invalid"
 	BackupBusy                  Code = "backup_busy"
 	BackupFailed                Code = "backup_failed"
 	BackupIgnoreInvalid         Code = "backup_ignore_invalid"
@@ -271,6 +272,8 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:authorization_unavailable", Title: "Authorization cannot be confirmed", Status: 503}, true
 	case AutoAllocationUnavailable:
 		return Definition{Type: "urn:halvo:problem:auto_allocation_unavailable", Title: "Automatic allocation unavailable", Status: 409}, true
+	case AvatarInvalid:
+		return Definition{Type: "urn:halvo:problem:avatar_invalid", Title: "Invalid avatar image", Status: 422}, true
 	case BackupBusy:
 		return Definition{Type: "urn:halvo:problem:backup_busy", Title: "Backup busy", Status: 409}, true
 	case BackupFailed:
@@ -718,6 +721,7 @@ func All() []Code {
 		ArchiveLimitExceeded,
 		AuthorizationUnavailable,
 		AutoAllocationUnavailable,
+		AvatarInvalid,
 		BackupBusy,
 		BackupFailed,
 		BackupIgnoreInvalid,

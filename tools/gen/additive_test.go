@@ -1,7 +1,9 @@
 package main
 
 import (
+	"io"
 	"os"
+	"path"
 	"strings"
 	"testing"
 )
@@ -150,4 +152,46 @@ func TestAdditivityGatesGeneration(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 	assertPreviousOutput(t, root)
+}
+
+// The panel contract has a limit of its own, 2 MiB, on every read of the
+// generation; the other contracts keep the 1 MiB of a catalog.
+//
+// Task: TASK-0514
+func TestPanelContractSizeBoundary(t *testing.T) {
+	const limit = 2 << 20
+	pad := func(text string, size int) io.Reader {
+		return strings.NewReader(text + "#" + strings.Repeat("x", size-len(text)-2) + "\n")
+	}
+	generate := func(change func(*contractInputs)) error {
+		inputs := realInputs(t)
+		change(&inputs)
+		root, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = root.Close() }()
+		for _, output := range ownedOutputs {
+			if err := root.MkdirAll(path.Dir(strings.TrimPrefix(output.staged(), stageName+"/")), 0o750); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return writeCatalogs(root, inputs)
+	}
+	panel, baseline, daemon := contractText(t, "contracts/openapi/panel.yaml"), contractText(t, baselineOpenAPI), daemonContractText(t)
+	if err := generate(func(in *contractInputs) { in.openAPI = pad(panel, limit) }); err != nil {
+		t.Errorf("a panel contract of 2 MiB is refused: %v", err)
+	}
+	for name, tt := range map[string]struct {
+		change func(*contractInputs)
+		want   string
+	}{
+		"panel contract":  {func(in *contractInputs) { in.openAPI = pad(panel, limit+1) }, "exceeds 2097152 bytes"},
+		"panel baseline":  {func(in *contractInputs) { in.baseline.openAPI = pad(baseline, limit+1) }, "exceeds 2097152 bytes"},
+		"daemon contract": {func(in *contractInputs) { in.daemonOpenAPI = pad(daemon, 1<<20+1) }, "exceeds 1048576 bytes"},
+	} {
+		if err := generate(tt.change); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s one byte over its limit: error = %v, want %q", name, err, tt.want)
+		}
+	}
 }

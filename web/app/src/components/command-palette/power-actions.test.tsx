@@ -9,9 +9,20 @@ import { describe, expect, it } from "vitest";
 import { powerActionsFor } from "@/components/command-palette/palette-model";
 import { PowerControls } from "@/features/servers/power-controls";
 import type { Server } from "@/lib/api";
-import { makeServer, makeUser, OWNER_PERMISSIONS } from "@/mocks/fixtures";
+import { makeLastCommand, makeServer, makeUser, OWNER_PERMISSIONS } from "@/mocks/fixtures";
 import { signIn } from "@/test/app";
 import { renderWithProviders } from "@/test/render";
+
+/** Offline after a crash that the node decided to restart. */
+const CRASHED: Partial<Server> = {
+  runtime_state: "offline",
+  last_crash: { at: "2026-11-27T08:15:00Z", exit_code: 1, oom: false, decision: "restarted" },
+  last_exit: { reason: "exited", exit_code: 1, occurred_at: "2026-11-27T08:15:00Z" },
+};
+const STOPPED_SINCE: Partial<Server> = {
+  ...CRASHED,
+  last_command: makeLastCommand({ action: "stop", status: "succeeded" }),
+};
 
 const STATES: Partial<Server>[] = [
   { runtime_state: "running" },
@@ -24,6 +35,8 @@ const STATES: Partial<Server>[] = [
   { runtime_state: "running", restore_state: "running" },
   { runtime_state: "running", node_online: false },
   { runtime_state: "offline", provisioning: "pending" },
+  CRASHED,
+  STOPPED_SINCE,
 ];
 
 const PERMISSION_SETS: { name: string; keys: readonly Permission[] }[] = [
@@ -78,4 +91,22 @@ describe("palette power actions = PowerControls' enabled buttons", () => {
       expect(powerActionsFor(user, subject)).toEqual(enabled);
     });
   }
+});
+
+// Task: TASK-0643 AC-01
+describe("Stop in the palette while a server may restart by itself", () => {
+  const offered = (overrides: Partial<Server>, permissions: readonly Permission[]) =>
+    powerActionsFor(
+      makeUser({ root_admin: false }),
+      makeServer({ ...overrides, effective_permissions: [...permissions] }),
+    );
+
+  it("is offered after a crash until a stop has succeeded", () => {
+    expect(offered(CRASHED, OWNER_PERMISSIONS)).toEqual(["start", "restart", "stop"]);
+    expect(offered(STOPPED_SINCE, OWNER_PERMISSIONS)).toEqual(["start", "restart"]);
+  });
+
+  it("needs server.power.stop", () => {
+    expect(offered(CRASHED, ["server.power.start"])).toEqual(["start"]);
+  });
 });

@@ -510,60 +510,52 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 	var res CreateResult
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		if idemKey != nil {
-			n, err := q.InsertIdempotencyKey(ctx, store.InsertIdempotencyKeyParams{
-				CallerID: subj.UserID, Key: *idemKey, RequestSha256: reqHash[:], CreatedAt: now,
-			})
+		// There is no server row yet: the key comes after the node and the egg.
+		// Whoever holds one of them can wait for a server.
+		var values []VariableInput
+		var def format.Definition
+		replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
+			// SPEC-0014 D21 (S-11): the deploy choice, under the candidates'
+			// node locks in node-ID order, held until commit.
+			if in.Deploy != nil {
+				if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
+					return err
+				}
+				if err := s.placeDeploy(ctx, tx, subj, deployScope, &in, srv); err != nil {
+					return err
+				}
+				srv.NodeID = in.NodeID
+			}
+			if err := s.Infra.LockNode(ctx, tx, in.NodeID); err != nil {
+				return err
+			}
+			// SPEC-0006 D114: no new server on a decommissioned node.
+			if lost, err := s.Infra.Decommissioned(ctx, tx, in.NodeID); err != nil {
+				return err
+			} else if lost {
+				return problem.New(apierrors.Conflict, "The node is decommissioned; re-enroll it before creating servers on it.")
+			}
+			if ok, err := s.Auth.UserExists(ctx, tx, owner); err != nil {
+				return err
+			} else if !ok {
+				return problem.New(apierrors.NotFound, "The owner does not exist.")
+			}
+			n, err := q.CountServersOnNode(ctx, in.NodeID)
 			if err != nil {
 				return err
 			}
-			if n == 0 {
-				row, err := q.GetIdempotencyKey(ctx, store.GetIdempotencyKeyParams{CallerID: subj.UserID, Key: *idemKey})
-				if err != nil {
-					return err
-				}
-				if string(row.RequestSha256) != string(reqHash[:]) || row.Response == nil {
-					return problem.New(apierrors.IdempotencyKeyReused, "The Idempotency-Key was used with a different request.")
-				}
-				res = CreateResult{Body: row.Response, Replayed: true}
-				return errReplay
+			if n >= MaxServersPerNode {
+				return problem.New(apierrors.NodeFull, "The node already has the maximum number of servers.")
 			}
-		}
-		// SPEC-0014 D21 (S-11): the deploy choice, under the candidates'
-		// node locks in node-ID order, held until commit.
-		if in.Deploy != nil {
-			if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
-				return err
-			}
-			if err := s.placeDeploy(ctx, tx, subj, deployScope, &in, srv); err != nil {
-				return err
-			}
-			srv.NodeID = in.NodeID
-		}
-		if err := s.Infra.LockNode(ctx, tx, in.NodeID); err != nil {
+			values, def, err = s.resolveEgg(ctx, tx, in, &srv)
 			return err
-		}
-		// SPEC-0006 D114: no new server on a decommissioned node.
-		if lost, err := s.Infra.Decommissioned(ctx, tx, in.NodeID); err != nil {
-			return err
-		} else if lost {
-			return problem.New(apierrors.Conflict, "The node is decommissioned; re-enroll it before creating servers on it.")
-		}
-		if ok, err := s.Auth.UserExists(ctx, tx, owner); err != nil {
-			return err
-		} else if !ok {
-			return problem.New(apierrors.NotFound, "The owner does not exist.")
-		}
-		n, err := q.CountServersOnNode(ctx, in.NodeID)
+		})
 		if err != nil {
 			return err
 		}
-		if n >= MaxServersPerNode {
-			return problem.New(apierrors.NodeFull, "The node already has the maximum number of servers.")
-		}
-		values, def, err := s.resolveEgg(ctx, tx, in, &srv)
-		if err != nil {
-			return err
+		if replay != nil {
+			res = *replay
+			return errReplay
 		}
 		if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
 			return err
@@ -673,12 +665,8 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		if err != nil {
 			return err
 		}
-		if idemKey != nil {
-			if err := q.SetIdempotencyResponse(ctx, store.SetIdempotencyResponseParams{
-				CallerID: subj.UserID, Key: *idemKey, Status: ptr(int32(201)), Response: body,
-			}); err != nil {
-				return err
-			}
+		if err := s.storeIdempotency(ctx, tx, subj, idemKey, body); err != nil {
+			return err
 		}
 		res = CreateResult{Body: body}
 		if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {

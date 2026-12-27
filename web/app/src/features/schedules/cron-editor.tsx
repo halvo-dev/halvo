@@ -3,7 +3,7 @@
 // the unsaved values from `POST /api/client/cron/preview`. The app never
 // evaluates cron itself; it only formats the instants the panel returns.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { CalendarClockIcon, CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -173,6 +173,16 @@ export function CronEditor({
   );
 }
 
+/** The panel's answer for one expression in one zone: its next runs, or why it is not valid. */
+export function cronPreviewQueryOptions(cron: string, timezone: string) {
+  return queryOptions({
+    queryKey: scheduleKeys.preview(cron, timezone),
+    queryFn: () => unwrap(api.POST("/api/client/cron/preview", { body: { cron, timezone } })),
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
 /** The next five runs of the unsaved expression, from the panel (D42). */
 export function CronPreviewList({ cron, timezone }: { cron: string; timezone: string }) {
   const { t, i18n } = useLingui();
@@ -180,18 +190,7 @@ export function CronPreviewList({ cron, timezone }: { cron: string; timezone: st
   const settledZone = useDebounced(timezone, PREVIEW_DEBOUNCE_MS);
   const tooLong = utf8Length(settledCron) > CRON_BYTES_MAX;
   const enabled = settledCron !== "" && !tooLong;
-  const query = useQuery({
-    queryKey: scheduleKeys.preview(settledCron, settledZone),
-    queryFn: () =>
-      unwrap(
-        api.POST("/api/client/cron/preview", {
-          body: { cron: settledCron, timezone: settledZone },
-        }),
-      ),
-    enabled,
-    retry: false,
-    staleTime: 60_000,
-  });
+  const query = useQuery({ ...cronPreviewQueryOptions(settledCron, settledZone), enabled });
   const typing = settledCron !== cron.trim() || settledZone !== timezone;
   const headingId = useId();
 

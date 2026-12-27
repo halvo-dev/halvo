@@ -348,7 +348,7 @@ func writeCatalogs(root *os.Root, in contractInputs) error {
 		return err
 	}
 	permissionKeys := keySet(permissionEntries, func(p permissionEntry) string { return p.Key })
-	openAPIData, err := readBounded(in.openAPI)
+	openAPIData, err := readAtMost(in.openAPI, maxOpenAPIBytes)
 	if err != nil {
 		return err
 	}

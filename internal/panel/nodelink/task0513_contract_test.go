@@ -11,8 +11,8 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 )
 
-// task0513Versions are the negotiated versions and v1.13, whose nodes do not
-// get these fields either until their owner tasks add them to v113Built.
+// task0513Versions are the negotiated versions and v1.13, whose nodes get a
+// field once its owner task adds it to v113Built.
 func task0513Versions(t *testing.T) []string {
 	t.Helper()
 	negotiateV113(t)
@@ -21,12 +21,13 @@ func task0513Versions(t *testing.T) []string {
 
 // A start never fails over the crash window, the excerpt, the time zone or the
 // autostart: the older daemon gets the rest of the spec and keeps its own
-// behavior.
+// behavior. A v1.13 node gets what TASK-0557 built.
 //
-// Task: TASK-0513 AC-01 AC-03
+// Task: TASK-0513 AC-01 AC-03, TASK-0557 AC-01 AC-02
 func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 	want := &daemonv1.ServerSpec{ServerId: "srv_x", Generation: 3, Image: "img", CrashPolicy: &daemonv1.CrashPolicy{Enabled: true},
 		Limits: &daemonv1.ServerLimits{Pids: 512}}
+	stripped := map[string]bool{"timezone": true} // not built yet
 	for _, version := range task0513Versions(t) {
 		for name, change := range map[string]func(*daemonv1.ServerSpec){
 			"always restart": func(s *daemonv1.ServerSpec) { s.CrashPolicy.LockSeconds = proto.Uint32(0) },
@@ -38,7 +39,10 @@ func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 		} {
 			sent := proto.CloneOf(want)
 			change(sent)
-			original := proto.CloneOf(sent)
+			original, want := proto.CloneOf(sent), want
+			if version == infra.DeleteFilesContractVersion && !stripped[name] {
+				want = original
+			}
 			if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {
 				t.Errorf("%s: a %s node receives %v, %v; want %v", name, version, got, ok, want)
 			}

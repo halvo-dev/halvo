@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -534,6 +535,9 @@ type SampleJSON struct {
 // logged, S-04; a server listed twice keeps its first entry), the
 // quota_repair_pending flags and the running migrations.
 func (s *Service) ApplyReportServers(ctx context.Context, tx pgx.Tx, nodeID string, r *daemonv1.ResourceReport) ([]infra.Migration, error) {
+	if err := s.LockNodeServers(ctx, tx, nodeID, nil); err != nil {
+		return nil, err
+	}
 	q := store.New(tx)
 	sampled := r.GetSampledAt().AsTime()
 	// The report transaction already holds the node row lock: reports of
@@ -555,6 +559,9 @@ func (s *Service) ApplyReportServers(ctx context.Context, tx pgx.Tx, nodeID stri
 		baselines[prev.ServerID] = smp
 	}
 	seen := map[string]bool{}
+	var listed []string
+	var encoded [][]byte
+	samples, pending := map[string]SampleJSON{}, []string{}
 	for _, sr := range r.GetServers() {
 		id := sr.GetServerId()
 		if seen[id] || !ids.Valid(ids.Server, id) {
@@ -578,25 +585,34 @@ func (s *Service) ApplyReportServers(ctx context.Context, tx pgx.Tx, nodeID stri
 		}
 		rx, txBytes := sr.GetNetworkRxBytes(), sr.GetNetworkTxBytes()
 		smp.NetworkRxBytes, smp.NetworkTxBytes = &rx, &txBytes
-		n, err := q.UpsertSample(ctx, store.UpsertSampleParams{ServerID: id, NodeID: nodeID, SampledAt: sampled, Sample: marshal(smp)})
-		if err != nil {
-			return nil, dbErr("upsert sample", err)
+		listed, encoded, samples[id] = append(listed, id), append(encoded, marshal(smp)), smp
+		if sr.GetQuotaRepairPending() {
+			pending = append(pending, id)
 		}
-		if n == 0 {
-			// Another node's server, or an older sample than the stored one.
-			if owned, err := q.ServerNodeIDs(ctx, store.ServerNodeIDsParams{NodeID: nodeID, Ids: []string{id}}); err != nil {
-				return nil, dbErr("server node", err)
-			} else if len(owned) == 0 {
+	}
+	// One statement per table, not one per server: every server of the node is
+	// locked until the transaction ends, and a stop waits that long.
+	stored, err := q.UpsertSamples(ctx, store.UpsertSamplesParams{NodeID: nodeID, SampledAt: sampled, Ids: listed, Samples: encoded})
+	if err != nil {
+		return nil, dbErr("upsert samples", err)
+	}
+	if len(stored) < len(listed) {
+		// Another node's servers, or older samples than the stored ones.
+		own, err := q.ServerNodeIDs(ctx, store.ServerNodeIDsParams{NodeID: nodeID, Ids: listed})
+		if err != nil {
+			return nil, dbErr("server node", err)
+		}
+		for _, id := range listed {
+			if !slices.Contains(own, id) {
 				s.Logger.WarnContext(ctx, "ServerResources for a server of another node dropped", "node_id", nodeID, "server_id", id)
 			}
-			continue
 		}
-		if err := writeResourceHistory(ctx, q, id, smp, baselines[id]); err != nil {
-			return nil, err
-		}
-		if err := q.SetQuotaRepairPending(ctx, store.SetQuotaRepairPendingParams{ID: id, NodeID: nodeID, Pending: sr.GetQuotaRepairPending()}); err != nil {
-			return nil, dbErr("quota repair pending", err)
-		}
+	}
+	if err := writeResourceHistory(ctx, q, sampled, stored, samples, baselines); err != nil {
+		return nil, err
+	}
+	if err := q.SetQuotaRepairPending(ctx, store.SetQuotaRepairPendingParams{NodeID: nodeID, Ids: stored, PendingIds: pending}); err != nil {
+		return nil, dbErr("quota repair pending", err)
 	}
 	return s.applyMigrations(ctx, tx, nodeID, r.GetMigrations())
 }

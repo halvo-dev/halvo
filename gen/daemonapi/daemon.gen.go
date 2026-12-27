@@ -227,6 +227,7 @@ const (
 	UrnHalvoProblemArchiveLimitExceeded        ProblemType = "urn:halvo:problem:archive_limit_exceeded"
 	UrnHalvoProblemAuthorizationUnavailable    ProblemType = "urn:halvo:problem:authorization_unavailable"
 	UrnHalvoProblemAutoAllocationUnavailable   ProblemType = "urn:halvo:problem:auto_allocation_unavailable"
+	UrnHalvoProblemAvatarInvalid               ProblemType = "urn:halvo:problem:avatar_invalid"
 	UrnHalvoProblemBackupBusy                  ProblemType = "urn:halvo:problem:backup_busy"
 	UrnHalvoProblemBackupFailed                ProblemType = "urn:halvo:problem:backup_failed"
 	UrnHalvoProblemBackupIgnoreInvalid         ProblemType = "urn:halvo:problem:backup_ignore_invalid"
@@ -470,6 +471,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemAuthorizationUnavailable:
 		return true
 	case UrnHalvoProblemAutoAllocationUnavailable:
+		return true
+	case UrnHalvoProblemAvatarInvalid:
 		return true
 	case UrnHalvoProblemBackupBusy:
 		return true

@@ -5,9 +5,11 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/halvo/halvo/gen/ws"
@@ -68,6 +70,8 @@ type Pipeline struct {
 	features     features
 	// detached is the console attach state of SPEC-0014 D2.
 	detached bool
+	// crash is the server's latest exit while that was a crash (SPEC-0017 D2).
+	crash *ws.ServerCrashReport
 }
 
 // NewPipeline returns an empty pipeline with the default limits.
@@ -123,6 +127,7 @@ func (p *Pipeline) trim() {
 // backlog and then drains the queue sends them right after the backlog; a
 // feature detected later arrives live, never twice. Of a capture feature it
 // gets only the latest code, for 15 minutes (D35).
+// The crash report of the server's latest exit follows them (SPEC-0017 D2).
 // If control state cannot fit, the live channel closes; consumers must
 // reconnect and snapshot state instead of keeping a silently stale session.
 func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.ServerMessage, func()) {
@@ -133,6 +138,9 @@ func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.Server
 	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: now}
 	for _, event := range p.detectedEvents(now) { // ≤ 6 of 256 slots
 		s.queue <- event
+	}
+	if p.crash != nil {
+		s.queue <- *p.crash
 	}
 	p.clients[s] = true
 	return p.state, append([]string{}, p.lines...), s.queue, func() { p.mu.Lock(); defer p.mu.Unlock(); delete(p.clients, s) }
@@ -149,6 +157,63 @@ func (p *Pipeline) Tail(n int) []string {
 	defer p.mu.Unlock()
 	p.applyLimits(p.now())
 	return append([]string{}, p.lines[max(len(p.lines)-max(n, 0), 0):]...)
+}
+
+// MaskCodes replaces every sign-in code (SPEC-0013 D35) in a line that leaves
+// the memory of the daemon: a code is never stored. It does not depend on the
+// features of the server, and masks the whole run of code characters, also one
+// that is too long to be captured. A line with a code loses its terminal
+// sequences, because they can stand inside the code; every other line stays as
+// it is.
+func MaskCodes(line string) string {
+	shown := visible(line)
+	// The target of a link does not show, but it can hold the code.
+	withLinks := dropControls(csi.ReplaceAllString(line, ""))
+	inText, inAll := len(printedCode.FindAllStringIndex(shown, -1)), len(printedCode.FindAllStringIndex(withLinks, -1))
+	switch {
+	case inText == 0 && inAll == 0:
+		return line
+	case inAll > inText:
+		shown = withLinks
+	}
+	return printedCode.ReplaceAllString(shown, "${1}[redacted]")
+}
+
+// printedCode finds a code by the text in front of it: the capture patterns of
+// the features, and the labels a device sign-in prints a code with.
+var printedCode = func() *regexp.Regexp {
+	before := []string{`(?i:enter[ _-]code|user[ _-]?code)["']?\s*[:=]\s*["']?`}
+	for _, patterns := range featurePatterns {
+		for _, p := range patterns {
+			if p.Capture != "" {
+				before = append(before, regexp.QuoteMeta(p.Contains))
+			}
+		}
+	}
+	return regexp.MustCompile(`(` + strings.Join(before, "|") + `)[A-Za-z0-9%-]+`)
+}()
+
+// csi are the color and cursor sequences as the feature detection (gen/egg
+// FeatureLine) drops them, a malformed one with its last byte. sequences are
+// these and all others, with the target of a link.
+var (
+	csi       = regexp.MustCompile(csiPattern)
+	sequences = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|` + csiPattern + `|\x1b[ -/]+[^\x1b]?|\x1b[^\]\[\x1b]`)
+)
+
+const csiPattern = `(?:\x1b\[|\x{9b})[0-?]*[ -/]*[^\x1b]?`
+
+// visible is the text of a line without terminal sequences and characters that
+// show nothing.
+func visible(line string) string { return dropControls(sequences.ReplaceAllString(line, "")) }
+
+func dropControls(line string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+			return -1
+		}
+		return r
+	}, line)
 }
 
 // BufferedLines is the number of console lines in the backlog (the count
@@ -203,6 +268,26 @@ func (p *Pipeline) consoleState() ws.ServerConsoleStateState {
 		return ws.ServerConsoleStateStateDetached
 	}
 	return ws.ServerConsoleStateStateAttached
+}
+
+// CrashReport holds the crash that is the server's latest exit for every
+// client that connects from now on, and sends it to the connected ones
+// (SPEC-0017 D2). The same crash again is not sent twice. Nil forgets it. A
+// report that fails the schema counts as none. A nil pipeline does nothing.
+func (p *Pipeline) CrashReport(m *ws.ServerCrashReport) {
+	if p == nil {
+		return
+	}
+	if m != nil && m.Validate() != nil {
+		m = nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	known := m != nil && p.crash != nil && p.crash.CrashedAt == m.CrashedAt
+	p.crash = m
+	if m != nil && !known {
+		p.publish(*m, p.now())
+	}
 }
 
 // Stats sends one stats sample (SPEC-0014 D57) to every client; with no
@@ -339,7 +424,7 @@ func (p *Pipeline) publish(message ws.ServerMessage, now time.Time) {
 		case s.queue <- message:
 		default:
 			switch message.(type) {
-			case ws.ServerStatus, ws.ServerConsoleState, ws.ServerFeatureDetected:
+			case ws.ServerStatus, ws.ServerConsoleState, ws.ServerFeatureDetected, ws.ServerCrashReport:
 				// Output remains lossy and nonblocking. Control state is
 				// repaired by the API's reconnect/resnapshot path, even if
 				// this is the final event and no drop notice can follow.

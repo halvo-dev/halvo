@@ -71,6 +71,14 @@ classes:
       timezone, language, the security_notices toggle (D25, D77) and the SFTP
       login mode (D23) need an authenticated session but no sudo; a username
       inside the profile update additionally needs sudo (D9, D25).
+      The first and last name need no sudo either.
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
+  - class: avatar
+    row: Avatar image
+    note: >-
+      GET /api/client/avatars/{avatar_id} (404 for users the caller may not see)
+      and the own avatar, PUT and DELETE /api/client/account/avatar, without sudo
+      (D102, D104).
     cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
   - class: client
     row: Other client API

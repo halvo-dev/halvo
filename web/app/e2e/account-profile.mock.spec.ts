@@ -41,7 +41,8 @@ test("changes the username and the email address through the fragment link, keyb
   await page.keyboard.type("panel-admin");
   await page.keyboard.press("Enter");
   await confirmSudo(page);
-  await expect(profile.getByRole("status").first()).toHaveText(
+  // Every form has its own live region, and the section one before them.
+  await expect(profile.getByRole("status").filter({ hasText: "Your username" })).toHaveText(
     "Your username is now panel-admin. Use it for the next sign-in and for SFTP.",
   );
   // The page header shows the session's username.

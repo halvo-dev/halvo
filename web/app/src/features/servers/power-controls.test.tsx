@@ -5,6 +5,7 @@ import { SUCCESS_SHOWN_MS } from "@/features/servers/power-controls";
 import {
   isServerSettling,
   LOST_COMMAND_MAX_POLL_MS,
+  mayRestartByItself,
   powerBlocks,
   SERVER_POLL_MS,
   serverPollInterval,
@@ -763,5 +764,136 @@ describe("the result of a power command (TASK-0640, review r4 finding 4)", () =>
       "true",
     );
     expect(screen.getByRole("button", { name: "Restart" })).toHaveFocus();
+  });
+});
+
+/** Offline after a crash that the node decided to restart. */
+function crashedServer(overrides: Partial<Server> = {}): Server {
+  const at = "2026-11-27T08:15:00Z";
+  return makeServer({
+    runtime_state: "offline",
+    crash_locked: false,
+    last_crash: { at, exit_code: 1, oom: false, decision: "restarted" },
+    last_exit: { reason: "exited", exit_code: 1, occurred_at: at },
+    ...overrides,
+  });
+}
+
+const NOTE = "Stop cancels an automatic restart that is still waiting.";
+
+// Task: TASK-0643 AC-01
+describe("Stop while a server may restart by itself", () => {
+  const crash = { at: "2026-11-27T08:15:00Z", exit_code: 1, oom: false } as const;
+  const exit = { exit_code: 0, occurred_at: "2026-11-27T09:00:00Z" } as const;
+  it.each([
+    ["offline after a restarted crash", {}, true],
+    ["out of memory", { last_exit: { ...exit, reason: "out_of_memory" } }, true],
+    ["no exit reported yet", { last_exit: null }, true],
+    ["running again", { runtime_state: "running" }, false],
+    ["never crashed", { last_crash: null }, false],
+    ["crash loop", { last_crash: { ...crash, decision: "crash_locked" } }, false],
+    ["restart turned off", { last_crash: { ...crash, decision: "policy_disabled" } }, false],
+    ["stopped since", { last_exit: { ...exit, reason: "stopped" } }, false],
+    ["killed since", { last_exit: { ...exit, reason: "killed" } }, false],
+    [
+      "a stop succeeded",
+      { last_command: makeLastCommand({ action: "stop", status: "succeeded" }) },
+      false,
+    ],
+    [
+      "a kill succeeded",
+      { last_command: makeLastCommand({ action: "kill", status: "succeeded" }) },
+      false,
+    ],
+    [
+      "a stop failed",
+      { last_command: makeLastCommand({ action: "stop", status: "failed" }) },
+      true,
+    ],
+    [
+      "started by hand before",
+      { last_command: makeLastCommand({ action: "start", status: "succeeded" }) },
+      true,
+    ],
+    ["node offline", { node_online: false }, false],
+    ["restoring", { restore_state: "running" }, false],
+    ["suspended", { suspended: true }, false],
+  ] as [string, Partial<Server>, boolean][])("%s → %s", (_name, overrides, expected) => {
+    expect(mayRestartByItself(crashedServer(overrides))).toBe(expected);
+  });
+
+  // Task: TASK-0643 AC-02
+  it("offers Stop with its label and reason, sends it, and hands the focus on", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    signIn();
+    const command = makeLastCommand({
+      id: "cmd_01jd00000000000000000000c3",
+      action: "stop",
+      status: "accepted",
+    });
+    serveServer([
+      crashedServer(),
+      crashedServer({ last_command: command }),
+      crashedServer({ last_command: { ...command, status: "succeeded" } }),
+    ]);
+    const sent: unknown[] = [];
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", async ({ request }) => {
+        sent.push(await request.json());
+        return json({ command_id: command.id }, 202);
+      }),
+    );
+    renderApp(`/servers/${SERVER_ID}`);
+    const stop = await screen.findByRole("button", { name: "Stop" });
+    expect(stop).toHaveTextContent("Stop");
+    expect(stop.closest(".keeps-label")).not.toBeNull();
+    expect(stop).toHaveAccessibleDescription(NOTE);
+    expect(screen.getByText(NOTE)).not.toHaveClass("sr-only");
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
+    stop.focus();
+    await act(async () => stop.click());
+    await screen.findByText("Last command: Stop, accepted by the node.");
+    expect(sent).toEqual([{ action: "stop" }]);
+    await act(() => vi.advanceTimersByTimeAsync(SERVER_POLL_MS));
+    await screen.findByText("The server is stopped.");
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start" })).toHaveFocus());
+  });
+
+  it("Start does not turn into Stop under the focus when the crash is reported", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    signIn();
+    const settling = makeLastCommand({ action: "start", status: "accepted" });
+    serveServer([
+      makeServer({ runtime_state: "offline", last_command: settling }),
+      crashedServer({ last_command: { ...settling, status: "succeeded" } }),
+    ]);
+    renderApp(`/servers/${SERVER_ID}`);
+    const start = await screen.findByRole("button", { name: "Start" });
+    start.focus();
+    await act(() => vi.advanceTimersByTimeAsync(SERVER_POLL_MS));
+    await screen.findByRole("button", { name: "Stop" });
+    expect(screen.getByRole("button", { name: "Start" })).toBe(start);
+    expect(start).toHaveFocus();
+  });
+
+  it("needs server.power.stop, and works without server.power.start", async () => {
+    signIn(makeUser({ id: "usr_01jd0000000000000000000003", root_admin: false }));
+    const subuser = (permission: "server.power.start" | "server.power.stop") =>
+      crashedServer({
+        access: "subuser",
+        effective_permissions: ["server.details.read", permission],
+      });
+    serveServer([subuser("server.power.start")]);
+    const first = renderApp(`/servers/${SERVER_ID}`);
+    await screen.findByRole("button", { name: "Start" });
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+    first.unmount();
+    serveServer([subuser("server.power.stop")]);
+    renderApp(`/servers/${SERVER_ID}`);
+    expect(await screen.findByRole("button", { name: "Stop" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
   });
 });

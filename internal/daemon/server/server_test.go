@@ -196,6 +196,16 @@ func (a *fakeAttachment) Read(p []byte) (int, error) {
 	case line := <-a.queue:
 		a.buffer.WriteString(line)
 		return a.buffer.Read(p)
+	case <-a.process.exit:
+		// Like Docker, the stream of an exited container ends after its
+		// remaining output.
+		select {
+		case line := <-a.queue:
+			a.buffer.WriteString(line)
+			return a.buffer.Read(p)
+		default:
+			return 0, io.EOF
+		}
 	}
 }
 func (a *fakeAttachment) CloseInput() error { return nil }

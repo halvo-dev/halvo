@@ -176,6 +176,14 @@ func (s *Service) Out(ctx context.Context, c *store.Command, t *daemonv1.Transfe
 	var repoRoot *fs.Root
 	var repo fs.WalkStats
 	if t.GetTakeNodeLocalRepository() {
+		// Until the attempt ends: a backup command that changed the
+		// repository after the measurement would fail it. The stream's
+		// deadline bounds the hold, a cancel of the transfer ends it.
+		release, err := s.o.Repositories.Hold(ctx, t.GetRepositoryId())
+		if err != nil {
+			return nil, sourceError(err)
+		}
+		defer release()
 		if repoRoot, _, err = s.o.Repositories.OpenRoot(ctx, t.GetRepositoryId(), 0); err != nil {
 			return nil, sourceError(err)
 		}

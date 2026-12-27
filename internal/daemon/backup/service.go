@@ -82,17 +82,22 @@ func (s *Service) downloadLimit(ctx context.Context, requested uint32) uint64 {
 }
 
 type Service struct {
-	restoreMu      sync.Mutex
-	restoreLocks   map[string]*sync.Mutex
-	restores       map[string]*restoreHandle
-	o              Options
-	root           *os.Root
-	ctx            context.Context
-	cancel         context.CancelFunc
-	mu             sync.Mutex
-	active         map[string]string
-	readers        map[string]int
-	exclusive      map[string]bool
+	restoreMu    sync.Mutex
+	restoreLocks map[string]*sync.Mutex
+	restores     map[string]*restoreHandle
+	o            Options
+	root         *os.Root
+	ctx          context.Context
+	cancel       context.CancelFunc
+	mu           sync.Mutex
+	active       map[string]string
+	readers      map[string]int
+	exclusive    map[string]bool
+	// transferHolds are the repositories a transfer streams or waits for
+	// (HoldTransferRepository); slotFreed is closed when a command leaves its
+	// repository. Both under mu.
+	transferHolds  map[string]bool
+	slotFreed      chan struct{}
 	downloads      map[string]*downloadGrant
 	downloadFenced map[string]bool
 	wg             sync.WaitGroup
@@ -150,6 +155,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 	s.restores = map[string]*restoreHandle{}
 	s.restoreLocks = map[string]*sync.Mutex{}
 	s.readers, s.exclusive = map[string]int{}, map[string]bool{}
+	s.transferHolds, s.slotFreed = map[string]bool{}, make(chan struct{})
 	s.downloads, s.downloadFenced = map[string]*downloadGrant{}, map[string]bool{}
 	if o.Factory == nil {
 		if err := binaries.Verify("restic", o.ResticPath); err != nil {
@@ -406,7 +412,7 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 		}
 	}
 	s.mu.Lock()
-	if (repositoryReader(c) && s.exclusive[c.Backup.RepositoryID]) || (!repositoryReader(c) && (s.active[c.Backup.RepositoryID] != "" || (c.Action == "backup-management" && s.readers[c.Backup.RepositoryID] > 0))) {
+	if s.transferHolds[c.Backup.RepositoryID] || (repositoryReader(c) && s.exclusive[c.Backup.RepositoryID]) || (!repositoryReader(c) && (s.active[c.Backup.RepositoryID] != "" || (c.Action == "backup-management" && s.readers[c.Backup.RepositoryID] > 0))) {
 		s.mu.Unlock()
 		return s.terminal(c, runtime.Failure("backup_repository_busy"))
 	}
@@ -426,6 +432,8 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 			delete(s.exclusive, c.Backup.RepositoryID)
 		}
 		delete(s.progress, c.ID)
+		close(s.slotFreed)
+		s.slotFreed = make(chan struct{})
 		s.mu.Unlock()
 	}()
 	if err := ctx.Err(); err != nil {

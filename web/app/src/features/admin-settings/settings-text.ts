@@ -27,6 +27,14 @@ export function useSettingText() {
       label: t`Show admin actions in server activity`,
       hint: t`When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log.`,
     },
+    "app.avatars.provider": {
+      label: t`Profile pictures`,
+      hint: t`Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does.`,
+    },
+    "app.avatars.upload": {
+      label: t`Users can upload a profile picture`,
+      hint: t`An uploaded picture stays on the panel and wins over the external service. Turning this off hides uploaded pictures without deleting them.`,
+    },
     "app.debug": {
       label: t`Debug logging`,
       hint: t`Writes more detail to the panel log. Responses do not change.`,
@@ -82,6 +90,14 @@ export function useSettingText() {
     "auth.password_login": {
       label: t`Password login`,
       hint: t`When off, only root admins with a second factor can log in with a password.`,
+    },
+    "auth.recaptcha.secret_key": {
+      label: t`reCAPTCHA secret key`,
+      hint: t`From the Google reCAPTCHA console. Only used with Google reCAPTCHA.`,
+    },
+    "auth.recaptcha.site_key": {
+      label: t`reCAPTCHA site key`,
+      hint: t`From the Google reCAPTCHA console, for reCAPTCHA v2 invisible. Only used with Google reCAPTCHA.`,
     },
     "auth.turnstile.secret_key": {
       label: t`Turnstile secret key`,
@@ -273,6 +289,18 @@ export function useSettingText() {
             return t`Proof of work (recommended, runs locally)`;
           case "turnstile":
             return t`Cloudflare Turnstile (sends visitor data to Cloudflare)`;
+          case "recaptcha":
+            return t`Google reCAPTCHA (sends visitor data to Google)`;
+        }
+      }
+      if (key === "app.avatars.provider") {
+        switch (value) {
+          case "initials":
+            return t`Initials (sends nothing)`;
+          case "gravatar":
+            return t`Gravatar (receives a hash of the email address)`;
+          case "uiavatars":
+            return t`UI Avatars (receives the initials)`;
         }
       }
       if (key === "mail.encryption") {

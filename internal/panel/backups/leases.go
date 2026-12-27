@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -59,9 +61,14 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 		if err := s.lockIdle(ctx, tx, l.RepositoryID); err != nil {
 			return "", err
 		}
+		if l.Kind == "management" {
+			if err := managementInPlaceTx(ctx, tx, l.RepositoryID, l.NodeID); err != nil {
+				return "", err
+			}
+		}
 		if l.YieldToAdmitted {
-			var admitted bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, l.RepositoryID, s.Clock.Now()).Scan(&admitted); err != nil {
+			admitted, err := s.admittedTx(ctx, tx, l.RepositoryID)
+			if err != nil {
 				return "", err
 			}
 			if admitted {
@@ -91,6 +98,55 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 	_, err := tx.Exec(ctx, `INSERT INTO backups.repository_leases(id,repository_id,kind,node_id,epoch,attempt_id,max_duration_seconds,command_expires_at,state,created_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9)`, l.ID, l.RepositoryID, l.Kind, l.NodeID, l.Epoch, l.AttemptID, int64(l.Duration/time.Second), l.CommandExpiresAt, s.Clock.Now())
 	return l.ID, err
+}
+
+// admittedTx reports whether an admitted backup, restore, download or
+// comparison waits for its lease, which it gets when its command is built. It
+// ends with the expiry of the operation, also when no node ever runs it. The
+// caller holds the repository row, which every admission locks, too.
+func (s *Service) admittedTx(ctx context.Context, tx pgx.Tx, repo string) (bool, error) {
+	var admitted bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, repo, s.Clock.Now()).Scan(&admitted)
+	return admitted, err
+}
+
+// putOffError puts a management run off: River runs the job again later and
+// does not count it as a failed attempt.
+type putOffError struct{ snooze error }
+
+func (e *putOffError) Error() string { return "backups: the repository moves: " + e.snooze.Error() }
+func (e *putOffError) Unwrap() error { return e.snooze }
+
+// transferPutOff is the wait before a run looks again whether the transfer of
+// its server ended.
+const transferPutOff = time.Minute
+
+// managementInPlaceTx puts a management run on node off while a transfer moves
+// the repository's server: until the commit a change of the source's copy
+// would be missing on the target, and until a revert ended one of the target's
+// copy would be missing on the source (TASK-0647). It also puts a run off that
+// read the repository before it moved to another node. The caller holds the
+// repository row, which the start, the commit and the revert of a transfer
+// lock, too, so the transfer needs no lock of its own.
+func managementInPlaceTx(ctx context.Context, tx pgx.Tx, repo, node string) error {
+	var server *string
+	var owner string
+	if err := tx.QueryRow(ctx, `SELECT server_id,node_id FROM backups.repositories WHERE id=$1`, repo).Scan(&server, &owner); err != nil {
+		return err
+	}
+	if server != nil {
+		moving, err := transferstate.Active(ctx, tx, *server)
+		if err != nil {
+			return err
+		}
+		if moving {
+			return &putOffError{river.JobSnooze(transferPutOff)}
+		}
+	}
+	if owner != node {
+		return &putOffError{errNodePending}
+	}
+	return nil
 }
 
 // checkSharedAdmissionTx closes the API admission race without reserving an

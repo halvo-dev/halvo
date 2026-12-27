@@ -35,17 +35,27 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.AdminIntegrationEnable:        "TASK-0543 (SPEC-0010 D56)",
 	genactivity.AdminLogsUpload:               "TASK-0543 (SPEC-0010 D57)",
 	genactivity.AdminNodeDaemonSettingsUpdate: "TASK-0539 (SPEC-0017 D9)",
-	genactivity.AdminNodeDiagnosticsCreate:    "TASK-0581 contract stub",
-	genactivity.AdminNodeDiagnosticsDownload:  "TASK-0581 contract stub",
 	genactivity.AdminNodeDiagnosticsUpload:    "TASK-0543 (SPEC-0010 D58)",
-	genactivity.AdminNodeImagePrune:           "TASK-0581 contract stub",
 	genactivity.AdminTelemetrySend:            "TASK-0543 (SPEC-0010 D59)",
+	genactivity.AccountAvatarDelete:           "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AccountAvatarUpdate:           "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AdminUserAvatarDelete:         "TASK-0548 (SPEC-0009 D102)",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
 	// (TASK-0133); TASK-0135 removed the panel's CLI maintenance.
 	genactivity.ServerFileCopy: "TASK-0133 (SPEC-0014 D10, D64)",
 	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
+}
+
+// codeElsewhere lists the events that another package records than their
+// emitted_by names: the node operations of TASK-0581 are part of panel/infra,
+// like the other node events. Their assertion must be there. The list goes
+// once the catalog names that package.
+var codeElsewhere = map[genactivity.Name]string{
+	genactivity.AdminNodeDiagnosticsCreate:   "panel/infra",
+	genactivity.AdminNodeDiagnosticsDownload: "panel/infra",
+	genactivity.AdminNodeImagePrune:          "panel/infra",
 }
 
 func TestTASK0508ActivityOperations(t *testing.T) {
@@ -111,6 +121,73 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 				t.Error("node may not emit a panel administration event")
 			}
 		})
+	}
+}
+
+// Every event TASK-0514 adds has a fixture: it names the user and nothing else,
+// no avatar ID, address or file name. The provider kinds are values of the
+// events that name a kind, and reCAPTCHA and the avatar providers are values of
+// the integration events.
+//
+// Task: TASK-0514 AC-02
+func TestTASK0514PanelActivityFixtures(t *testing.T) {
+	const userID = "usr_01jd6x1q3hf8r9e3t5x4mbz701"
+	user := genactivity.Subject{Type: "user", ID: userID}
+	validate := func(name genactivity.Name, actor genactivity.Actor, subjects []genactivity.Subject, properties map[string]any, node bool) error {
+		return genactivity.ValidateEvent(genactivity.Event{
+			Name: name, Actor: actor, Subjects: subjects, Properties: properties, ReportedByNode: node,
+			OccurredAt: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC),
+		})
+	}
+	self := genactivity.Actor{Kind: genactivity.UserActor, ID: userID}
+	admin := genactivity.Actor{Kind: genactivity.UserActor, ID: "usr_01jd6x1q3hf8r9e3t5x4mbz703", IsAdmin: true}
+	for operation, fixture := range map[string]struct {
+		event genactivity.Name
+		actor genactivity.Actor
+	}{
+		"uploadAccountAvatar":   {genactivity.AccountAvatarUpdate, self},
+		"deleteAccountAvatar":   {genactivity.AccountAvatarDelete, self},
+		"deleteAdminUserAvatar": {genactivity.AdminUserAvatarDelete, admin},
+	} {
+		if events := activitytest.OperationEvents[operation]; !slices.Equal(events, []genactivity.Name{fixture.event}) {
+			t.Errorf("%s maps to %v, want %s", operation, events, fixture.event)
+		}
+		if err := validate(fixture.event, fixture.actor, []genactivity.Subject{user}, map[string]any{}, false); err != nil {
+			t.Errorf("%s: the panel fixture was refused: %v", fixture.event, err)
+		}
+		if err := validate(fixture.event, fixture.actor, []genactivity.Subject{user}, map[string]any{"avatar_id": "avt_0123456789abcdefghjkmnpqrs"}, false); err == nil {
+			t.Errorf("%s accepts a property", fixture.event)
+		}
+		if err := validate(fixture.event, fixture.actor, []genactivity.Subject{user}, map[string]any{}, true); err == nil {
+			t.Errorf("%s: a node may not report it", fixture.event)
+		}
+	}
+	provider := genactivity.Subject{Type: "identity_provider", ID: "idp_01jd6x1q3hf8r9e3t5x4mbz702"}
+	identity := genactivity.Subject{Type: "identity", ID: "ido_01jd6x1q3hf8r9e3t5x4mbz704"}
+	for _, kind := range []string{"facebook", "x", "bitbucket"} {
+		for _, c := range []struct {
+			event    genactivity.Name
+			actor    genactivity.Actor
+			subjects []genactivity.Subject
+			field    string
+		}{
+			{genactivity.AccountIdentityLink, self, []genactivity.Subject{user, identity, provider}, "kind"},
+			{genactivity.AccountIdentityUnlink, self, []genactivity.Subject{user, identity, provider}, "kind"},
+			{genactivity.AdminIdentityProviderCreate, admin, []genactivity.Subject{provider}, "kind"},
+			{genactivity.AuthSudo, self, []genactivity.Subject{user}, "method"},
+			{genactivity.AuthLogin, self, []genactivity.Subject{user}, "method"},
+		} {
+			if err := validate(c.event, c.actor, c.subjects, map[string]any{c.field: kind}, false); err != nil {
+				t.Errorf("%s with %s: %v", c.event, kind, err)
+			}
+		}
+	}
+	for _, integration := range []string{"recaptcha", "gravatar", "uiavatars"} {
+		for _, name := range []genactivity.Name{genactivity.AdminIntegrationEnable, genactivity.AdminIntegrationDisable} {
+			if err := validate(name, admin, nil, map[string]any{"integration": integration}, false); err != nil {
+				t.Errorf("%s with %s: %v", name, integration, err)
+			}
+		}
 	}
 }
 
@@ -308,6 +385,12 @@ func TestCatalogCoverage(t *testing.T) {
 	missing := 0
 	for _, name := range genactivity.All() {
 		d, _ := genactivity.Describe(name)
+		if emitter, ok := codeElsewhere[name]; ok {
+			if emitter == d.EmittedBy {
+				t.Errorf("%s is emitted by %s; remove it from codeElsewhere", name, emitter)
+			}
+			d.EmittedBy = emitter
+		}
 		asserted := covered[d.EmittedBy][name]
 		_, deferred := noCodePath[name]
 		switch {

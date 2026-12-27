@@ -143,6 +143,9 @@ type ServerHooks interface {
 	// would become invalid, else falls back labels, stores defaults of new
 	// variables and increments the servers' generation.
 	ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error
+	// LockServersOfEgg locks every server of the egg like ApplyEggUpdate, for
+	// a transaction that locks another row in between (the egg row is locked).
+	LockServersOfEgg(ctx context.Context, tx pgx.Tx, eggID string) error
 }
 
 // Fetcher sends the URL import requests (a safehttp public client, D27).
@@ -906,9 +909,8 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		// Lock order (doc.go): the matched egg (FOR SHARE) before the quota
-		// row and the preview. A deleted egg leaves the preview without a
-		// match.
+		// Lock order (doc.go): the matched egg (FOR SHARE) before the preview
+		// and the quota row. A deleted egg leaves the preview without a match.
 		matchID := ""
 		switch {
 		case match != nil:
@@ -933,6 +935,21 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 			}
 		}
 		s.at("preview:egg-locked")
+		ip := store.InsertPreviewParams{
+			ID: p.ID, CreatedBy: subj.UserID, Format: p.Format, Encoding: p.Encoding, Sha256: p.SHA256,
+			SourceUuid: p.SourceUUID, UpdateUrl: p.UpdateURL, Definition: canon, Issues: issueJSON,
+			IssuesTruncated: p.Truncated, ErrorCount: int32(p.ErrorCount), WarningCount: int32(p.WarningCount), //nolint:gosec // counts are bounded by the source size
+			ExpiresAt: p.ExpiresAt, CreatedAt: now,
+		}
+		if p.Match != nil {
+			ip.MatchEggID, ip.MatchVersion = &p.Match.EggID, &p.Match.Version
+		}
+		// The preview comes before the quota row: its foreign key locks the
+		// user, and the deletion of the account holds the user when it reaches
+		// the quota row. The count under the lock includes the new preview.
+		if err := q.InsertPreview(ctx, ip); err != nil {
+			return err
+		}
 		if err := q.EnsureQuotaRow(ctx, subj.UserID); err != nil {
 			return err
 		}
@@ -943,20 +960,8 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 		if err != nil {
 			return err
 		}
-		if open >= MaxOpenPreviews {
+		if open > MaxOpenPreviews {
 			return problem.RateLimited(PreviewTTL)
-		}
-		ip := store.InsertPreviewParams{
-			ID: p.ID, CreatedBy: subj.UserID, Format: p.Format, Encoding: p.Encoding, Sha256: p.SHA256,
-			SourceUuid: p.SourceUUID, UpdateUrl: p.UpdateURL, Definition: canon, Issues: issueJSON,
-			IssuesTruncated: p.Truncated, ErrorCount: int32(p.ErrorCount), WarningCount: int32(p.WarningCount), //nolint:gosec // counts are bounded by the source size
-			ExpiresAt: p.ExpiresAt, CreatedAt: now,
-		}
-		if p.Match != nil {
-			ip.MatchEggID, ip.MatchVersion = &p.Match.EggID, &p.Match.Version
-		}
-		if err := q.InsertPreview(ctx, ip); err != nil {
-			return err
 		}
 		// SPEC-0008 D5, D56: a refresh (match given) records
 		// admin:egg.refresh of the egg; an import preview records
@@ -1057,9 +1062,9 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 	created := false
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		// Lock order (doc.go): the target egg before the preview. The
-		// preview is read without a lock to find its target, the egg is
-		// locked, then the preview is locked and revalidated.
+		// Lock order (doc.go): the target egg, its servers, the preview. The
+		// preview is read without a lock to find its target, the egg and its
+		// servers are locked, then the preview is locked and revalidated.
 		r0, err := q.GetPreview(ctx, store.GetPreviewParams{ID: id, CreatedBy: subj.UserID, Now: s.Clock.Now()})
 		if db.IsNoRows(err) {
 			return errPreviewNotFound
@@ -1085,6 +1090,13 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 			}
 		}
 		s.at("confirm:egg-locked")
+		// The deletion of the caller's account holds the servers of its
+		// memberships when it reaches the preview.
+		if haveEgg && s.servers != nil {
+			if err := s.servers.LockServersOfEgg(ctx, tx, e.ID); err != nil {
+				return err
+			}
+		}
 		r, err := q.LockPreview(ctx, store.LockPreviewParams{ID: id, CreatedBy: subj.UserID, Now: s.Clock.Now()})
 		if db.IsNoRows(err) {
 			return errPreviewNotFound // confirmed or expired meanwhile

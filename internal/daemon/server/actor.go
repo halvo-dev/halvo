@@ -107,13 +107,18 @@ type actor struct {
 	// the reattach state of the current container's attach stream (D2).
 	crashStartDue bool
 	monitorCtx    context.Context
-	input         *swapAttachment
-	streamLost    chan streamLoss
-	attachSeq     uint64
-	lostAt        time.Time
-	reattachAt    time.Time
-	reattaches    []time.Time
-	detached      bool
+	// SPEC-0017 D2: the end of the crash backoff, and the end of the current
+	// attach stream. TASK-0557: the wait for the start after a host restart.
+	crashStartAt time.Time
+	scanned      chan struct{}
+	boot         bootWait
+	input        *swapAttachment
+	streamLost   chan streamLoss
+	attachSeq    uint64
+	lostAt       time.Time
+	reattachAt   time.Time
+	reattaches   []time.Time
+	detached     bool
 }
 
 func (a *actor) ctx() context.Context { return a.manager.ctx }
@@ -137,6 +142,9 @@ func (a *actor) commitActivity(commands []*store.Command, event *daemonv1.Server
 	// the runtime report leave it out (TASK-0236 reverts TASK-0235 here).
 	if len(a.record.Spec) > 0 || a.record.ObservationFailed {
 		record = a.record
+		if a.record.BootID == "" {
+			a.record.BootID = a.manager.bootID
+		}
 		// Audit follow-up of TASK-0032 (F04): the disk limit in force is
 		// journaled with the record, so a restart restores admission and
 		// the policy from it, not from the last fetched spec.
@@ -161,6 +169,7 @@ func (a *actor) commitActivity(commands []*store.Command, event *daemonv1.Server
 	a.publishInputState()
 	if event != nil {
 		a.pipeline.Status(stateName(a.record.State))
+		a.pipeline.CrashReport(a.crashReport())
 	}
 	return nil
 }
@@ -176,6 +185,11 @@ func (a *actor) event(state daemonv1.ServerState, exit *int32) *daemonv1.ServerS
 		return nil
 	}
 	a.record.State = state
+	if state == daemonv1.ServerState_SERVER_STATE_OFFLINE {
+		a.forgetCrashReport() // a crash of this exit is recorded after this
+	} else if state != daemonv1.ServerState_SERVER_STATE_STARTING {
+		a.record.StartAfterBoot = false // up again; STARTING is stored before the process starts
+	}
 	generation := uint64(0)
 	if a.spec != nil {
 		generation = a.spec.GetGeneration()
@@ -209,6 +223,9 @@ func done(c *store.Command, code string) {
 	}
 }
 func (a *actor) finish(c *store.Command, code string) error {
+	if isBootStart(c) {
+		a.bootStartEnded(code)
+	}
 	if err := a.hook("before:done", c); err != nil {
 		return err
 	}
@@ -356,6 +373,9 @@ func (a *actor) resume() error {
 		}
 	}
 	state := daemonv1.ServerState_SERVER_STATE_OFFLINE
+	// A process that the record does not know: it started just before the daemon
+	// ended.
+	unknownRun := observed != nil && !observed.StartedAt.IsZero() && !observed.StartedAt.Equal(a.record.StartedAt)
 	if observed != nil {
 		ready := observed.ID == a.record.ContainerID && observed.StartedAt.Equal(a.record.StartedAt) && !a.record.ReadyAt.IsZero()
 		a.record.ContainerID = observed.ID
@@ -372,6 +392,20 @@ func (a *actor) resume() error {
 	}
 	previous := a.record.State
 	wasUp := a.record.State != daemonv1.ServerState_SERVER_STATE_OFFLINE && a.record.State != daemonv1.ServerState_SERVER_STATE_UNSPECIFIED
+	// TASK-0557: a restart of the host ended the server, not a crash. The mark
+	// and the new boot ID are durable together with the transition.
+	restarted := a.hostRestarted()
+	var crashStarts []*store.Command
+	if restarted {
+		a.record.StartAfterBoot = a.record.StartAfterBoot || a.upBeforeBoot()
+		crashStarts = a.endCrashStarts()
+	}
+	if a.keptDown() || unknownRun && !restarted {
+		a.record.StartAfterBoot = false
+	}
+	if a.manager.bootID != "" {
+		a.record.BootID = a.manager.bootID
+	}
 	event := a.event(state, nil)
 	crash := ""
 	if event != nil && state == daemonv1.ServerState_SERVER_STATE_OFFLINE && wasUp && observed != nil {
@@ -380,10 +414,11 @@ func (a *actor) resume() error {
 		reason := a.exitReason(observed.ExitCode)
 		code := observed.ExitCode
 		event.ExitReason, event.ExitCode = &reason, &code
-		crash = a.crashReason(isUp(previous), reason, code)
+		if !restarted {
+			crash = a.crashReason(isUp(previous), reason, code)
+		}
 	}
 	var crashed *daemonv1.ActivityEvent
-	var crashStarts []*store.Command
 	if event != nil && event.ExitCode != nil && crash != "" {
 		// SPEC-0014 D1: a crash while the daemon was down is decided like
 		// any other; a restart resumes with the journal below.
@@ -404,6 +439,7 @@ func (a *actor) resume() error {
 		a.releaseNetwork()
 	}
 	a.pipeline.Status(stateName(state))
+	a.pipeline.CrashReport(a.crashReport())
 	sortedCommands(a.pending)
 	for _, c := range a.pending {
 		if c.Phase == "done" {
@@ -423,8 +459,20 @@ func (a *actor) resume() error {
 		case "start":
 			// SPEC-0014 D1 (review M1): a crash start resumed after a
 			// daemon restart passes the refusals of an accepted start.
+			if isBootStart(c) && prePhases[c.Phase] {
+				// Interrupted before its container existed: the server waits
+				// again, for the guard and the panel's current spec.
+				err = a.failStart(c, "start_canceled")
+				break
+			}
 			if isCrashStart(c) && c.Phase == "accepted" {
-				code, e := a.crashStartRefusal()
+				if delay := a.crashDelay(time.Now()); delay > 0 {
+					a.crashStartAt = time.Now().Add(delay)
+					break
+				}
+			}
+			if isCrashStart(c) && c.Phase == "accepted" {
+				code, e := a.internalStartRefusal()
 				if e != nil {
 					return e
 				}
@@ -742,6 +790,9 @@ func (a *actor) accept(req request) error {
 		return nil
 	}
 	a.pending = append(a.pending, c)
+	if store.EndsBootStart(action) {
+		a.record.StartAfterBoot = false // as Accept stored it
+	}
 	if err = a.hook("after:accepted", c); err != nil {
 		return err
 	}
@@ -861,6 +912,7 @@ func (a *actor) start(c *store.Command, resume bool) error {
 		c.ContainerID = observed.ID
 		a.record.ContainerID = observed.ID
 		a.record.StartedAt = observed.StartedAt
+		a.record.StartAfterBoot = false // up again
 		if err = a.joinStart(c); err != nil {
 			return err
 		}
@@ -1042,6 +1094,7 @@ func (a *actor) startApply(c *store.Command) error {
 		a.removeFailed(observed.ID, attachment)
 		return a.failStart(c, runtime.Code(err))
 	}
+	a.record.StartAfterBoot = false // up again
 	if err = a.phase(c, "waiting_ready"); err != nil {
 		return err
 	}
@@ -1337,6 +1390,9 @@ func (a *actor) exited(code int32) error {
 	reason := a.exitReason(code)
 	a.guardFailed = false // consumed by this exit (review F12)
 	crash := a.crashReason(isUp(a.record.State), reason, code)
+	if crash != "" {
+		a.awaitOutput()
+	}
 	a.killIssued = false
 	a.killConfirmDeadline = time.Time{}
 	// SPEC-0005 D31, D50: an open KillServer succeeds at offline and fails
@@ -1383,7 +1439,7 @@ func (a *actor) exited(code int32) error {
 			crashStart = a.crashStart(now)
 			changed = append(changed, crashStart)
 			a.pending = append(a.pending, crashStart)
-			a.crashStartDue = true
+			a.scheduleCrashStart(now)
 		}
 	}
 	if err := a.commitActivity(changed, event, crashed); err != nil {
@@ -1410,6 +1466,15 @@ func (a *actor) nextDeadline() time.Time {
 	deadline := a.runtimeDeadline()
 	if !a.reattachAt.IsZero() && (deadline.IsZero() || a.reattachAt.Before(deadline)) {
 		deadline = a.reattachAt
+	}
+	if !a.crashStartAt.IsZero() && (deadline.IsZero() || a.crashStartAt.Before(deadline)) {
+		deadline = a.crashStartAt
+	}
+	if a.record.StartAfterBoot && (deadline.IsZero() || a.boot.at.Before(deadline)) {
+		deadline = a.boot.at
+		if deadline.IsZero() {
+			deadline = time.Now()
+		}
 	}
 	if a.record.RecoveryPending && (deadline.IsZero() || a.recoveryAt.Before(deadline)) {
 		deadline = a.recoveryAt
@@ -1465,6 +1530,14 @@ func (a *actor) timeout() error {
 	}
 	if !a.reattachAt.IsZero() && !time.Now().Before(a.reattachAt) {
 		if err := a.reattach(); err != nil {
+			return err
+		}
+	}
+	if !a.crashStartAt.IsZero() && !time.Now().Before(a.crashStartAt) {
+		a.crashStartAt, a.crashStartDue = time.Time{}, true
+	}
+	if a.record.StartAfterBoot && !time.Now().Before(a.boot.at) {
+		if err := a.bootStart(); err != nil {
 			return err
 		}
 	}
