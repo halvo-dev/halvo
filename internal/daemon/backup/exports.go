@@ -245,14 +245,12 @@ func (s *Service) removeExports(match func(store.BackupExport) bool) error {
 }
 
 // exportBudget is backup_export_max_bytes, or min(100 GiB, 20 % of the
-// backups filesystem) while the panel sends none. 0 turns exports off.
+// backups filesystem) while the panel sends none, and never more than that
+// filesystem has. 0 turns exports off.
 func (s *Service) exportBudget(ctx context.Context) (uint64, error) {
 	settings, err := s.o.Store.NodeSettings(ctx)
 	if err != nil {
 		return 0, err
-	}
-	if settings != nil && settings.BackupExportMaxBytes != nil {
-		return settings.GetBackupExportMaxBytes(), nil
 	}
 	f, err := s.root.Open(".")
 	if err != nil {
@@ -266,7 +264,11 @@ func (s *Service) exportBudget(ctx context.Context) (uint64, error) {
 	if st.Bsize < 1 || st.Blocks > math.MaxUint64/uint64(st.Bsize) {
 		return 0, invalid()
 	}
-	return min(exportDefaultMax, st.Blocks*uint64(st.Bsize)/5), nil
+	total := st.Blocks * uint64(st.Bsize)
+	if settings != nil && settings.BackupExportMaxBytes != nil {
+		return min(settings.GetBackupExportMaxBytes(), total), nil
+	}
+	return min(exportDefaultMax, total/5), nil
 }
 
 // exportRoom is the budget left when every export that may go is gone.
@@ -568,6 +570,11 @@ func (s *Service) exportFor(ctx context.Context, g *downloadGrant) (*exportFile,
 	if e := s.findExport(b.GetServerId(), b.GetBackupId(), b.GetSnapshotId()); e != nil {
 		return e, nil
 	}
+	// A backup that never fits streams at once instead of waiting for a slot.
+	size, err := s.exportSize(ctx, g)
+	if err != nil {
+		return nil, err
+	}
 	done, err := s.exportSlot(ctx, b.GetServerId())
 	if err != nil {
 		return nil, err
@@ -576,7 +583,45 @@ func (s *Service) exportFor(ctx context.Context, g *downloadGrant) (*exportFile,
 	if e := s.findExport(b.GetServerId(), b.GetBackupId(), b.GetSnapshotId()); e != nil {
 		return e, nil
 	}
-	return s.buildExport(ctx, g)
+	return s.buildExport(ctx, g, size)
+}
+
+// exportSize is the restore size of the snapshot, the measure of an export
+// before it is compressed, or a failure when it is over the whole budget.
+func (s *Service) exportSize(ctx context.Context, g *downloadGrant) (uint64, error) {
+	var size uint64
+	if err := s.readForExport(ctx, g, func(work context.Context, r Runner, repo restic.Repo) error {
+		stats, e := r.Stats(work, repo, g.prepare.GetSnapshotId(), restic.StatsRestoreSize)
+		size = stats.TotalBytes
+		return e
+	}); err != nil {
+		return 0, err
+	}
+	// The journal keeps the exit of the build, not of this step.
+	g.command.Backup.ExitCode, g.command.Backup.ExitStatus = nil, nil
+	budget, err := s.exportBudget(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if size > budget || size > 1<<50 {
+		return 0, runtime.Failure("backup_storage_limit")
+	}
+	return size, nil
+}
+
+// readForExport runs one step of a build in the sandbox of its repository.
+func (s *Service) readForExport(ctx context.Context, g *downloadGrant, step func(context.Context, Runner, restic.Repo) error) error {
+	b := g.prepare
+	result, err := s.execute(ctx, g.command, b.GetRepository(), Mounts{DownloadLimitKiB: s.downloadLimit(ctx, b.GetDownloadLimitKib())}, func(work context.Context, r Runner, repo restic.Repo) (*daemonv1.CommandResult, error) {
+		return nil, step(work, r, repo)
+	})
+	if err != nil {
+		return err
+	}
+	if result.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		return runtime.Failure(result.GetErrorCode())
+	}
+	return nil
 }
 
 func (s *Service) exportSlot(ctx context.Context, server string) (func(), error) {
@@ -606,44 +651,36 @@ func (s *Service) exportSlot(ctx context.Context, server string) (func(), error)
 	}
 }
 
-func (s *Service) buildExport(ctx context.Context, g *downloadGrant) (*exportFile, error) {
+func (s *Service) buildExport(ctx context.Context, g *downloadGrant, size uint64) (*exportFile, error) {
 	b := g.prepare
 	w, err := s.newExportWriter(ctx, b.GetDownloadId())
 	if err != nil {
 		return nil, err
 	}
 	defer w.discard()
-	result, err := s.execute(ctx, g.command, b.GetRepository(), Mounts{DownloadLimitKiB: s.downloadLimit(ctx, b.GetDownloadLimitKib())}, func(work context.Context, r Runner, repo restic.Repo) (*daemonv1.CommandResult, error) {
+	if err = w.admit(ctx, size); err != nil {
+		return nil, err
+	}
+	if err = s.readForExport(ctx, g, func(work context.Context, r Runner, repo restic.Repo) error {
 		dump, ok := r.(interface {
 			Dump(context.Context, restic.Repo, string, string, io.Writer) error
 		})
 		if !ok {
-			return nil, runtime.Failure("host_requirement_failed")
-		}
-		stats, e := r.Stats(work, repo, b.GetSnapshotId(), restic.StatsRestoreSize)
-		if e != nil {
-			return nil, e
-		}
-		if e = w.admit(work, stats.TotalBytes); e != nil {
-			return nil, e
+			return runtime.Failure("host_requirement_failed")
 		}
 		gz := gzip.NewWriter(w)
-		if e = dump.Dump(work, repo, b.GetSnapshotId(), "/data", gz); e != nil {
-			return nil, e
+		if e := dump.Dump(work, repo, b.GetSnapshotId(), "/data", gz); e != nil {
+			return e
 		}
-		if e = work.Err(); e != nil {
-			return nil, e
+		if e := work.Err(); e != nil {
+			return e
 		}
-		return nil, gz.Close()
-	})
-	if err != nil {
-		return nil, err
-	}
-	if result.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
-		if w.failed != nil && ctx.Err() == nil {
+		return gz.Close()
+	}); err != nil {
+		if w.failed != nil && ctx.Err() == nil && !errors.Is(err, ErrCrash) {
 			return nil, w.failed // the runner reports only that its output broke
 		}
-		return nil, runtime.Failure(result.GetErrorCode())
+		return nil, err
 	}
 	return s.publishExport(ctx, w, b)
 }
@@ -739,9 +776,6 @@ func (w *exportWriter) discard() {
 // admit refuses a snapshot whose size does not fit now, instead of filling
 // the disk first. The compressed size is unknown, so the restore size counts.
 func (w *exportWriter) admit(ctx context.Context, size uint64) error {
-	if size > 1<<50 {
-		return runtime.Failure("backup_storage_limit")
-	}
 	room, err := w.s.exportRoom(ctx)
 	if err != nil {
 		return err

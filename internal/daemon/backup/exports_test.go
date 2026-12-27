@@ -528,6 +528,38 @@ func TestExportTokensPerServer(t *testing.T) {
 	})
 }
 
+// A backup over the whole budget falls back to the stream at once, not after
+// the builds of others.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportThatNeverFitsDoesNotQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		f.setExportBudget(t, 1<<30)
+		finish := make(chan struct{})
+		r.dump = func(ctx context.Context, _ io.Writer) error {
+			select {
+			case <-finish:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		for range exportBuildsPerNode {
+			prepareDownload(t, f, ids.New(ids.Server), 3600, resumable)
+			synctest.Wait()
+		}
+		r.size = 1<<30 + 1
+		b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		synctest.Wait()
+		if names, _, code := f.downloadEvents(t, b); code != "backup_storage_limit" || names[len(names)-1] != "ended" || r.dumps.Load() != exportBuildsPerNode {
+			t.Fatal("still waiting for a slot", names, code)
+		}
+		close(finish)
+		f.joinDownloads(t)
+	})
+}
+
 // Progress comes at most every five seconds, and a build that outlives its
 // lease is killed with it.
 //
