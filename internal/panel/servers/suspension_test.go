@@ -623,14 +623,15 @@ func TestAttackSuspendAllNeedsEveryNode(t *testing.T) {
 	root := authz.Subject{UserID: w.root.ID, RootAdmin: true}
 	limited := w.p.CreateUser("limited", false)
 	var roles []string
-	for name, c := range map[string]struct {
+	for _, c := range []struct {
+		name  string
 		nodes authz.NodeScope
 		perms []string
 	}{
-		"users":    {authz.AllNodes(), []string{string(permissions.AdminUsersServersSuspension)}},
-		"one node": {authz.OnNodes(w.d.NodeID), []string{string(permissions.AdminServersSuspend), string(permissions.AdminServersRead)}},
+		{"users", authz.AllNodes(), []string{string(permissions.AdminUsersServersSuspension)}},
+		{"one node", authz.OnNodes(w.d.NodeID), []string{string(permissions.AdminServersSuspend), string(permissions.AdminServersRead)}},
 	} {
-		role, err := w.p.App.Roles.Create(ctx, root, authz.RoleInput{Name: &name, Permissions: &c.perms, Nodes: &c.nodes})
+		role, err := w.p.App.Roles.Create(ctx, root, authz.RoleInput{Name: &c.name, Permissions: &c.perms, Nodes: &c.nodes})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -667,6 +668,21 @@ func TestAttackSuspendAllNeedsEveryNode(t *testing.T) {
 	okStatus(t, "with every server on the admin's node", w.suspendAll(w.p.SudoLogin(limited), w.owner.ID, true), http.StatusNoContent)
 	if !w.suspended(here) || w.suspended(there) {
 		t.Fatal("the wrong servers are suspended")
+	}
+
+	// A user without servers has no node to check admin.servers.suspend on: an
+	// admin who holds it nowhere gets the answer of a call with nothing to do.
+	helper, idle := w.p.CreateUser("helper", false), w.p.CreateUser("idle", false)
+	if _, err := w.p.App.Roles.AssignRoles(ctx, root, helper.ID, roles[:1]); err != nil {
+		t.Fatal(err)
+	}
+	last, sudo := activitytest.LastID(t, w.p.Pool), w.p.SudoLogin(helper)
+	for _, suspended := range []bool{true, false} {
+		okStatus(t, "a user without servers", w.suspendAll(sudo, idle.ID, suspended), http.StatusNoContent)
+	}
+	activitytest.AssertNotRecorded(t, w.p.Pool, genactivity.AdminUserServersSuspension, activitytest.After(last))
+	if err := w.p.App.Servers.SetOwnerSuspension(ctx, authz.Subject{UserID: helper.ID}, w.root.ID, true, lockOwner(w.root.ID)); problem.CodeOf(err) != apierrors.Forbidden {
+		t.Errorf("the same admin on a user with a server: %v, want forbidden", err)
 	}
 }
 
