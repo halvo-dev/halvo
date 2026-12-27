@@ -153,6 +153,7 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_DOCKER_ROOT_DIR` | `--docker-root-dir` | – | run, doctor, uninstall | dev only: host path whose free space stands for Docker's storage |
 | `HALVOD_IMAGE_MAX_COMPRESSED` | `--image-max-compressed` | `4GiB` | run, doctor, uninstall | largest declared compressed image size |
 | `HALVOD_INSTALLER_MEMORY` | `--installer-memory` | `1024m` | run, doctor, uninstall | minimum installer memory |
+| `HALVOD_INSTALLER_SCRATCH` | `--installer-scratch` | `4GiB` | run, doctor, uninstall | what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs |
 | `HALVOD_INSTALL_LOG_DIR` | `--install-log-dir` | `/var/lib/halvod/install-logs` | run, doctor, uninstall | install logs (0700, files 0600) |
 | `HALVOD_LISTEN` | `--listen` | `:8443` | run, doctor, uninstall | data-path listener (console and File API) |
 | `HALVOD_LOG_FILE` | `--log-file` | – | run, doctor, uninstall | write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald) |

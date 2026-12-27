@@ -22,6 +22,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/acmecert"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/secret"
+	"github.com/halvo/halvo/internal/shared/units"
 )
 
 // SFTP listener defaults (SPEC-0003 § Setup): all interfaces in production,
@@ -80,7 +81,10 @@ type Config struct {
 	BridgeIPv4         netip.Prefix
 	BridgeIPv6         netip.Prefix
 	InstallerMemory    uint64
-	UsernsRemapUser    string
+	// InstallerScratch is --installer-scratch (D69): what an installer with a
+	// writable root filesystem may write outside the server's directory.
+	InstallerScratch uint64
+	UsernsRemapUser  string
 	// MountRoots are the --mount-root directories admin mounts may come
 	// from (SPEC-0011 D16, D33); none = no mounts.
 	MountRoots []string
@@ -284,7 +288,7 @@ func ParseEnv(args []string, env Env) (Config, error) {
 		if c.Command == "doctor" && c.TLSACMEDomain != "" && checkACME(&c) != nil {
 			c.TLSACMEDomain = ""
 		}
-		c, err := finishPaths(c, r.maxCompressed, r.installerMemory, r.reserve)
+		c, err := finishPaths(c, r.maxCompressed, r.installerMemory, r.installerScratch, r.reserve)
 		if err == nil && c.Command == "doctor" {
 			err = loadRegistryAuth(&c, r, env)
 		}
@@ -329,7 +333,7 @@ func ParseEnv(args []string, env Env) (Config, error) {
 	if _, err := image.NewSet(c.Images, c.ImagePrefixes); err != nil {
 		return Config{}, errors.New("invalid --allowed-image or --allowed-image-prefix: references need a tag or digest; prefixes name their registry and end with ':' or '/'")
 	}
-	c, err := finishPaths(c, r.maxCompressed, r.installerMemory, r.reserve, r.ipv4, r.ipv6)
+	c, err := finishPaths(c, r.maxCompressed, r.installerMemory, r.installerScratch, r.reserve, r.ipv4, r.ipv6)
 	if err != nil {
 		return Config{}, err
 	}
@@ -377,7 +381,7 @@ func parseFlags(f *flag.FlagSet, args []string, command, invalid string) error {
 type rawFlags struct {
 	token, tokenFile, envFile, registryAuth, logLevel, fingerprint    string
 	images, prefixes, mountRoots, mountOwners, searchSkip             values
-	pullMaxBytes, selfUpdate                                          string
+	pullMaxBytes, selfUpdate, installerScratch                        string
 	reserve, maxCompressed, ipv4, ipv6, installerMemory, projectRange string
 }
 
@@ -437,6 +441,7 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.StringVar(&r.ipv4, "bridge-ipv4-subnet", "172.29.0.0/16", "IPv4 subnet of the halvo bridge")
 		f.StringVar(&r.ipv6, "bridge-ipv6-subnet", "fd48:616c:766f::/64", "IPv6 subnet of the halvo bridge")
 		f.StringVar(&r.installerMemory, "installer-memory", "1024m", "minimum installer memory")
+		f.StringVar(&r.installerScratch, "installer-scratch", "4GiB", "what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs")
 		f.StringVar(&c.UsernsRemapUser, "userns-remap-user", "dockremap", "Docker userns-remap user in /etc/subuid and /etc/subgid")
 		f.Var(&r.mountRoots, "mount-root", "directory admin mounts may come from (SPEC-0011); repeatable; default none (no mounts)")
 		f.Var(&r.mountOwners, "mount-owner-uid", "UID besides root that may own directories below a --mount-root; repeatable")
@@ -457,9 +462,15 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 	return f, r
 }
 
+// The range of --installer-scratch (SPEC-0002 D69).
+const (
+	minScratch = 256 << 20
+	maxScratch = 64 << 30
+)
+
 // finishPaths validates the path, size and network flags shared by run and
 // doctor.
-func finishPaths(c Config, maxCompressed, installerMemory, reserve string, subnets ...string) (Config, error) {
+func finishPaths(c Config, maxCompressed, installerMemory, installerScratch, reserve string, subnets ...string) (Config, error) {
 	ipv4, ipv6 := "172.29.0.0/16", "fd48:616c:766f::/64"
 	if len(subnets) == 2 {
 		ipv4, ipv6 = subnets[0], subnets[1]
@@ -488,6 +499,9 @@ func finishPaths(c Config, maxCompressed, installerMemory, reserve string, subne
 	c.ImageMaxCompressed = n
 	if c.InstallerMemory, err = Bytes(installerMemory); err != nil || c.InstallerMemory < 128<<20 || c.InstallerMemory > 65536<<20 {
 		return Config{}, errors.New("--installer-memory must be between 128 MiB and 64 GiB")
+	}
+	if c.InstallerScratch, err = Bytes(installerScratch); err != nil || c.InstallerScratch < minScratch || c.InstallerScratch > maxScratch {
+		return Config{}, fmt.Errorf("--installer-scratch must be between %s and %s", units.FormatBytes(minScratch, units.Binary, "en"), units.FormatBytes(maxScratch, units.Binary, "en"))
 	}
 	if c.BridgeIPv4, err = netip.ParsePrefix(ipv4); err != nil || !c.BridgeIPv4.Addr().Is4() || c.BridgeIPv4 != c.BridgeIPv4.Masked() || c.BridgeIPv4.Bits() > 30 {
 		return Config{}, errors.New("--bridge-ipv4-subnet must be an IPv4 network such as 172.29.0.0/16")

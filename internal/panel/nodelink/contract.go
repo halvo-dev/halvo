@@ -27,6 +27,7 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerLimits":          {7},
 	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34, 35, 36},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
+	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 	"halvo.daemon.v1.ServerNetwork":         {4},
 	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
@@ -92,6 +93,9 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // outcomes and the text of a bundle.
 // TASK-0551: resumable backup downloads (supports_backup_exports,
 // resumable_export, export_progress and export_ready) and DropBackupExport.
+// TASK-0555: the startup mode, the installer's rootfs and the node's budget for
+// a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
+// TASK-0653: the waiting start of the server runtime report.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55},
 	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
@@ -106,7 +110,10 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
 	"halvo.daemon.v1.OperationEvent":        {5, 6},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
-	"halvo.daemon.v1.ServerSpec":            {36},
+	"halvo.daemon.v1.ServerSpec":            {33, 36},
+	"halvo.daemon.v1.InstallSpec":           {5},
+	"halvo.daemon.v1.SystemInfo":            {19},
+	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract
@@ -130,6 +137,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
+	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 	"halvo.daemon.v1.ServerSpec":            {35, 36},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},

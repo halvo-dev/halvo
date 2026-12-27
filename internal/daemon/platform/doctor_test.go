@@ -12,14 +12,21 @@ import (
 
 	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
+	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 )
 
 type fakeDoctorRuntime struct {
-	closed  bool
-	version string // "" is a supported 29.8.2
+	closed   bool
+	version  string // "" is a supported 29.8.2
+	store    docker.ImageStore
+	storeErr error
 	// unsealed and unsealedErr are the answer about the running containers.
 	unsealed    int
 	unsealedErr error
+}
+
+func (f *fakeDoctorRuntime) ImageStore(context.Context) (docker.ImageStore, error) {
+	return f.store, f.storeErr
 }
 
 func (f *fakeDoctorRuntime) SecurityOptions(context.Context) ([]string, error) {

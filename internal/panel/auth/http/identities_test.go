@@ -3,12 +3,15 @@ package http_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/auth"
 	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
 	"github.com/halvo/halvo/internal/panel/paneltest"
@@ -168,5 +171,112 @@ func TestAttackIdentityRoutes(t *testing.T) {
 	}
 	if res := p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/client/auth/oauth/" + ids.New(ids.IdentityProvider) + "/start"}); res.Status != http.StatusNotFound {
 		t.Fatalf("unknown provider start: %d", res.Status)
+	}
+}
+
+// The list of a user's sign-in providers answers like the other reads of
+// TASK-0545: only a session whose role has the permission and dominates the
+// user. It has the fields an admin needs and nothing the provider says about the
+// user, and its provider ID is the one that the unlink takes.
+//
+// Task: TASK-0666 AC-02 AC-03
+func TestAttackAdminUserIdentities(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	ctx := context.Background()
+	root := p.CreateUser("listroot", true)
+	admin, weak := p.CreateUser("listadmin", false), p.CreateUser("listweak", false)
+	grantExportRole(t, p, root, admin, permissions.AdminUsersIdentityUnlink)
+	grantExportRole(t, p, root, weak, permissions.AdminUsersManage, permissions.AdminUsersSshKeysRead, permissions.AdminUsersApiKeysRead)
+	user, other, rootTarget := p.CreateUser("listuser", false), p.CreateUser("listother", false), p.CreateUser("listroottarget", true)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := p.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idps := []string{ids.New(ids.IdentityProvider), ids.New(ids.IdentityProvider)}
+	for i, kind := range []string{"github", "discord"} {
+		// The second provider is switched off: its link is listed all the same.
+		exec(`INSERT INTO auth.identity_providers (id, kind, name, client_id, enabled, created_at, updated_at)
+			VALUES ($1, $2, $3, 'client', $4, now(), now())`, idps[i], kind, "Login "+kind, i == 0)
+	}
+	link := func(userID, idpID, linked string) string {
+		t.Helper()
+		id := ids.New(ids.Identity)
+		exec(`INSERT INTO auth.identities (id, user_id, idp_id, issuer, subject, external_name, created_at)
+			VALUES ($1, $2, $3, 'issuer.example', 'subject-' || $2, 'Name at the provider', $4)`, id, userID, idpID, linked)
+		return id
+	}
+	discord, github := link(user.ID, idps[1], "2026-11-01T00:00:00Z"), link(user.ID, idps[0], "2026-11-02T03:04:05Z")
+	link(other.ID, idps[0], "2026-11-03T00:00:00Z")
+	link(rootTarget.ID, idps[0], "2026-11-03T00:00:00Z")
+
+	key := p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/api-keys", Cookie: p.SudoLogin(root),
+		Body: map[string]any{"description": "list", "scopes": []string{"admin.users.manage"}}})
+	var created struct {
+		Key string `json:"key"`
+	}
+	key.JSON(t, &created)
+	if key.Status != http.StatusCreated {
+		t.Fatalf("create key: %d %s", key.Status, key.Body)
+	}
+	list := func(userID, cookie, bearer string) paneltest.Response {
+		req := paneltest.Request{Method: http.MethodGet, Path: "/api/application/users/" + userID + "/identities", Cookie: cookie}
+		if bearer != "" {
+			req.Headers = map[string]string{"Authorization": "Bearer " + bearer}
+		}
+		return p.Do(req)
+	}
+	cookie := p.Login(admin)
+	for _, c := range []struct {
+		what   string
+		res    paneltest.Response
+		status int
+		code   string
+	}{
+		{"without a session", list(user.ID, "", ""), http.StatusUnauthorized, "unauthorized"},
+		{"without the permission", list(user.ID, p.Login(weak), ""), http.StatusForbidden, "forbidden"},
+		{"by a key", list(user.ID, "", created.Key), http.StatusForbidden, "api_key_not_allowed"},
+		{"by the user", list(user.ID, p.Login(user), ""), http.StatusForbidden, "forbidden"},
+		{"of a root admin", list(rootTarget.ID, cookie, ""), http.StatusForbidden, "target_not_dominated"},
+		{"of the own account", list(admin.ID, cookie, ""), http.StatusForbidden, "forbidden"},
+		{"of an unknown user", list(ids.New(ids.User), cookie, ""), http.StatusNotFound, "not_found"},
+		{"of an unknown user without the permission", list(ids.New(ids.User), p.Login(weak), ""), http.StatusForbidden, "forbidden"},
+	} {
+		if c.res.Status != c.status || c.res.Code() != c.code {
+			t.Errorf("%s: %d %s, want %d %s", c.what, c.res.Status, c.res.Body, c.status, c.code)
+		}
+	}
+
+	last := activitytest.LastID(t, p.Pool)
+	got := list(user.ID, cookie, "")
+	want := fmt.Sprintf(`{"data":[{"created_at":"2026-11-01T00:00:00Z","id":%q,"idp_id":%q,"idp_name":"Login discord","kind":"discord"},`+
+		`{"created_at":"2026-11-02T03:04:05Z","id":%q,"idp_id":%q,"idp_name":"Login github","kind":"github"}]}`, discord, idps[1], github, idps[0])
+	if got.Status != http.StatusOK || strings.TrimSpace(string(got.Body)) != want || got.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("list: %d %q\n%s\nwant\n%s", got.Status, got.Header.Get("Cache-Control"), got.Body, want)
+	}
+	if activitytest.LastID(t, p.Pool) != last {
+		t.Error("the list recorded an event")
+	}
+
+	// Every listed provider can be unlinked, and nobody else's link goes with it.
+	var answer struct {
+		Data []struct {
+			IdpID string `json:"idp_id"`
+		} `json:"data"`
+	}
+	got.JSON(t, &answer)
+	sudoCookie := p.SudoLogin(admin)
+	for _, i := range answer.Data {
+		res := p.Do(paneltest.Request{Method: http.MethodDelete, Path: "/api/application/users/" + user.ID + "/identities/" + i.IdpID, Cookie: sudoCookie})
+		if res.Status != http.StatusNoContent {
+			t.Fatalf("unlink %s: %d %s", i.IdpID, res.Status, res.Body)
+		}
+	}
+	if got := list(user.ID, cookie, ""); got.Status != http.StatusOK || strings.TrimSpace(string(got.Body)) != `{"data":[]}` {
+		t.Errorf("after the unlink: %d %s", got.Status, got.Body)
+	}
+	if got := list(other.ID, cookie, ""); strings.Count(string(got.Body), `"idp_id"`) != 1 {
+		t.Errorf("another user: %d %s", got.Status, got.Body)
 	}
 }

@@ -62,6 +62,9 @@ type ServerJSON struct {
 	// TASK-0571: always sent, also as null.
 	IconUpdatedAt          *time.Time `json:"icon_updated_at"`
 	EffectiveIconUpdatedAt *time.Time `json:"effective_icon_updated_at"`
+	// TASK-0653: null when no start waits, absent when the node of the server
+	// does not report it.
+	PendingStart any `json:"pending_start,omitempty"`
 }
 
 // ServerListJSON is a ServerList of ServerJSON.
@@ -130,7 +133,20 @@ func JSON(s servers.Server) ServerJSON {
 		LastExit: out.LastExit, EffectiveStartup: out.EffectiveStartup, Resources: out.Resources,
 		PrimaryAllocation: out.PrimaryAllocation, SubuserID: s.SubuserID,
 		LastCrash: out.LastCrash, IoWeightState: out.IoWeightState,
-		IconUpdatedAt: utc(s.IconUpdatedAt), EffectiveIconUpdatedAt: utc(s.EffectiveIconUpdatedAt)}
+		IconUpdatedAt: utc(s.IconUpdatedAt), EffectiveIconUpdatedAt: utc(s.EffectiveIconUpdatedAt), PendingStart: pendingStart(s)}
+}
+
+// pendingStart is Server.pending_start: nil leaves it out, a nil
+// *openapi.ServerPendingStart is null.
+func pendingStart(s servers.Server) any {
+	if !s.ReportsPendingStart {
+		return nil
+	}
+	p := s.Runtime.PendingStart
+	if p == nil {
+		return (*openapi.ServerPendingStart)(nil)
+	}
+	return &openapi.ServerPendingStart{Reason: openapi.ServerPendingStartReason(p.Reason), NextAttemptAt: utc(p.At)}
 }
 
 func utc(t *time.Time) *time.Time {

@@ -73,6 +73,7 @@ type actor struct {
 	startFresh     map[string]bool
 	image          string
 	installImage   string
+	installRef     string // what the last pull of an install asked for
 	volumeFailed   bool
 	restoreBlocked bool
 	quarantined    bool
