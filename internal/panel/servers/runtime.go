@@ -11,6 +11,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
+	"github.com/halvo/halvo/internal/panel/servers/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -30,6 +31,17 @@ var ioWeightStates = map[daemonv1.IoWeightState]string{
 	daemonv1.IoWeightState_IO_WEIGHT_STATE_UNSUPPORTED: "unsupported",
 	daemonv1.IoWeightState_IO_WEIGHT_STATE_PENDING:     "pending",
 }
+
+// Reasons of a waiting start as stored and served (Server.pending_start).
+var pendingStarts = map[daemonv1.PendingStartReason]string{
+	daemonv1.PendingStartReason_PENDING_START_REASON_CRASH_BACKOFF: "crash_backoff",
+	daemonv1.PendingStartReason_PENDING_START_REASON_HOST_RESTART:  "host_restart",
+}
+
+// MaxPendingStartWait bounds how far the time of a waiting start may lie ahead
+// of the panel clock: a crash waits at most a minute, and after a host restart
+// the servers start 3 seconds apart. A later one comes from a wrong clock.
+const MaxPendingStartWait = time.Hour
 
 // MaxRuntimeSkew bounds how far a reported crash time may lie ahead of the
 // panel clock (as nodelink.MaxReportSkew for resource samples).
@@ -60,6 +72,20 @@ type Crash struct {
 	Decision string
 }
 
+// PendingStart is the start that the node of a server is going to make by
+// itself (TASK-0653).
+type PendingStart struct {
+	// Reason is crash_backoff or host_restart.
+	Reason string
+	// At is the earliest time of the start; nil while it is not known.
+	At *time.Time
+}
+
+// ReportsPendingStarts reports whether the current enrollment of the node
+// negotiated the minor with ServerRuntimeReport.pending_start: v1.13, the one of
+// the host facts. On every other node a start may wait without a sign of it.
+func ReportsPendingStarts(n infra.Node) bool { return n.SupportsHostFacts() }
+
 // Runtime is a server's runtime state of the last report.
 type Runtime struct {
 	CrashLocked     bool
@@ -68,11 +94,14 @@ type Runtime struct {
 	// IOWeightState is applied, unsupported or pending; empty until the
 	// node reported it.
 	IOWeightState string
+	// PendingStart is nil when no start waits.
+	PendingStart *PendingStart
 }
 
 // ValidateServerRuntime checks a ServerRuntimeReport without state (S-07):
-// a bounded server ID, a valid IO weight state and, with a crash time, a
-// valid time and a crash decision (fields 3–6 describe the last crash).
+// a bounded server ID, a valid IO weight state, with a crash time, a valid
+// time and a crash decision (fields 3–6 describe the last crash), and with a
+// waiting start its reason and a valid time, if any.
 func ValidateServerRuntime(r *daemonv1.ServerRuntimeReport) error {
 	if len(r.GetServerId()) > 30 {
 		return ErrInvalidMessage
@@ -87,12 +116,22 @@ func ValidateServerRuntime(r *daemonv1.ServerRuntimeReport) error {
 			return ErrInvalidMessage
 		}
 	}
+	if p := r.GetPendingStart(); p != nil {
+		if _, ok := pendingStarts[p.GetReason()]; !ok || p.NextAttemptAt != nil && !p.GetNextAttemptAt().IsValid() {
+			return ErrInvalidMessage
+		}
+	}
 	return nil
 }
 
 // ApplyServerRuntime stores a validated ServerRuntimeReport of nodeID in the
 // caller's transaction (bound to the node's epoch). A report about another
 // node's server, or a malformed ID, changes nothing (S-04) and is logged.
+//
+// A waiting start is kept whatever the runtime state is, because the report can
+// overtake the state change of the crash; only an offline server shows it. The
+// node may not know yet that a server is suspended or being deleted: then it is
+// not kept.
 func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID string, r *daemonv1.ServerRuntimeReport) error {
 	id := r.GetServerId()
 	if !ids.Valid(ids.Server, id) {
@@ -116,11 +155,22 @@ func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID stri
 	if v, ok := ioWeightStates[r.GetIoWeightState()]; ok {
 		ioState = &v
 	}
+	var pending *string
+	var pendingAt *time.Time
+	if p := r.GetPendingStart(); p != nil {
+		reason := pendingStarts[p.GetReason()]
+		pending = &reason
+		if ts := p.GetNextAttemptAt(); ts != nil && !ts.AsTime().After(s.Clock.Now().Add(MaxPendingStartWait)) {
+			pendingAt = ptr(ts.AsTime())
+		}
+	}
 	tag, err := tx.Exec(ctx, `UPDATE servers.servers SET crash_locked = $3, console_detached = $4, io_weight_state = $5,
 last_crash_at = coalesce($6, last_crash_at), last_crash_exit_code = CASE WHEN $6::timestamptz IS NULL THEN last_crash_exit_code ELSE $7 END,
 last_crash_oom = CASE WHEN $6::timestamptz IS NULL THEN last_crash_oom ELSE $8 END,
-last_crash_decision = CASE WHEN $6::timestamptz IS NULL THEN last_crash_decision ELSE $9 END
-WHERE id = $1 AND node_id = $2`, id, nodeID, r.GetCrashLocked(), r.GetConsoleDetached(), ioState, at, code, oom, decision)
+last_crash_decision = CASE WHEN $6::timestamptz IS NULL THEN last_crash_decision ELSE $9 END,
+pending_start = CASE WHEN suspended_at IS NULL AND deletion_state IS NULL THEN $10::text END,
+pending_start_at = CASE WHEN suspended_at IS NULL AND deletion_state IS NULL THEN $11::timestamptz END
+WHERE id = $1 AND node_id = $2`, id, nodeID, r.GetCrashLocked(), r.GetConsoleDetached(), ioState, at, code, oom, decision, pending, pendingAt)
 	if err != nil {
 		return dbErr("server runtime", err)
 	}
@@ -130,10 +180,29 @@ WHERE id = $1 AND node_id = $2`, id, nodeID, r.GetCrashLocked(), r.GetConsoleDet
 	return nil
 }
 
+// ForgetPendingStarts clears the waiting starts of the servers of a node that
+// does not report them any more: it went back to an older version (TASK-0653).
+func (s *Service) ForgetPendingStarts(ctx context.Context, tx pgx.Tx, nodeID string) error {
+	return dbErr2("forget pending starts", store.New(tx).ClearNodePendingStarts(ctx, nodeID))
+}
+
+// shownPendingStart is the waiting start of a server as its page shows it: only
+// an offline server waits for one, and a time that has passed says nothing.
+func (s *Service) shownPendingStart(srv *Server, node infra.Node) *PendingStart {
+	p := srv.Runtime.PendingStart
+	if p == nil || srv.RuntimeState != "offline" || !ReportsPendingStarts(node) {
+		return nil
+	}
+	if p.At != nil && !p.At.After(s.Clock.Now()) {
+		return &PendingStart{Reason: p.Reason}
+	}
+	return p
+}
+
 // runtimeColumns are the servers.servers columns of runtimeFacts.scan, in
 // order.
 const runtimeColumns = `crash_policy_enabled, crash_clean_exit_is_crash, io_weight, crash_locked, console_detached, io_weight_state,
-last_crash_at, last_crash_exit_code, last_crash_oom, last_crash_decision`
+last_crash_at, last_crash_exit_code, last_crash_oom, last_crash_decision, pending_start, pending_start_at`
 
 // runtimeFacts are the scan targets of runtimeColumns.
 type runtimeFacts struct {
@@ -145,10 +214,12 @@ type runtimeFacts struct {
 	oom      *bool
 	decision *string
 	ioState  *string
+	pending  *string
+	start    *time.Time
 }
 
 func (f *runtimeFacts) targets() []any {
-	return []any{&f.p.Enabled, &f.p.CleanExitIsCrash, &f.w, &f.rt.CrashLocked, &f.rt.ConsoleDetached, &f.ioState, &f.at, &f.code, &f.oom, &f.decision}
+	return []any{&f.p.Enabled, &f.p.CleanExitIsCrash, &f.w, &f.rt.CrashLocked, &f.rt.ConsoleDetached, &f.ioState, &f.at, &f.code, &f.oom, &f.decision, &f.pending, &f.start}
 }
 
 func (f *runtimeFacts) values() (CrashPolicy, int32, Runtime) {
@@ -158,6 +229,9 @@ func (f *runtimeFacts) values() (CrashPolicy, int32, Runtime) {
 	}
 	if f.at != nil && f.code != nil && f.oom != nil && f.decision != nil {
 		rt.LastCrash = &Crash{At: *f.at, ExitCode: *f.code, OOM: *f.oom, Decision: *f.decision}
+	}
+	if f.pending != nil {
+		rt.PendingStart = &PendingStart{Reason: *f.pending, At: f.start}
 	}
 	return f.p, f.w, rt
 }

@@ -483,6 +483,13 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		if err := h.Servers.ApplySnapshot(ctx, tx, nodeID, req.GetServers()); err != nil {
 			return err
 		}
+		if node, err := h.Infra.GetNode(ctx, tx, nodeID); err != nil {
+			return err
+		} else if !servers.ReportsPendingStarts(node) {
+			if err := h.Servers.ForgetPendingStarts(ctx, tx, nodeID); err != nil {
+				return err
+			}
+		}
 		migs, err := h.Servers.ApplyApplied(ctx, tx, nodeID, req.GetAppliedResources(), req.GetMigrations())
 		if err != nil {
 			return err
@@ -954,7 +961,7 @@ func (h *Handler) receiveLoop(ctx context.Context, stream daemonv1connect.NodeLi
 			}
 			continue
 		}
-		ack, err := h.process(ctx, conn.NodeID, conn.Epoch, msg, func(fields []string) {
+		ack, err := h.process(ctx, conn.NodeID, conn.Epoch, session, msg, func(fields []string) {
 			h.Registry.SetUnsupportedNodeSettings(conn, session, fields)
 		})
 		if err != nil {
@@ -1078,10 +1085,12 @@ func (h *Handler) logUnknownStreamCommand(ctx context.Context, nodeID, kind, unk
 // Process handles one ConnectRequest of the stream of nodeID in epoch and
 // returns the cumulative ack to send, if any. An error closes the stream.
 func (h *Handler) Process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest) (*daemonv1.EventAck, error) {
-	return h.process(ctx, nodeID, epoch, msg, nil)
+	return h.process(ctx, nodeID, epoch, 0, msg, nil)
 }
 
-func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *daemonv1.ConnectRequest, onRuntime func([]string)) (*daemonv1.EventAck, error) {
+// process is Process for a stream that was opened in a Hello session; 0 is no
+// stream.
+func (h *Handler) process(ctx context.Context, nodeID string, epoch, session int64, msg *daemonv1.ConnectRequest, onRuntime func([]string)) (*daemonv1.EventAck, error) {
 	if err := ValidateConnectRequest(msg); err != nil {
 		if msg.GetResourceReport() != nil || msg.GetServerRuntime() != nil || msg.GetNodeRuntime() != nil {
 			// A report is a droppable sample (SPEC-0004 D15): an invalid one
@@ -1249,8 +1258,12 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 	case *daemonv1.ConnectRequest_ServerRuntime:
 		// SPEC-0014 D37: the latest sample wins, only for a server of this
-		// node (S-04).
-		return nil, h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		// node (S-04). A replaced stream can still hold one while the node has
+		// said Hello again; the stream after that Hello reports every server.
+		return nil, h.inNode(ctx, nodeID, epoch, nil, func(tx pgx.Tx, live infra.Liveness) error {
+			if session != 0 && live.HelloSession != session {
+				return nil
+			}
 			return h.Servers.ApplyServerRuntime(ctx, tx, nodeID, m.ServerRuntime)
 		})
 	case *daemonv1.ConnectRequest_NodeRuntime:
@@ -1323,6 +1336,11 @@ func (h *Handler) inEpochNodeWrite(ctx context.Context, nodeID string, epoch int
 // inEpochAfter is inEpoch after lock, which takes the node row in a stronger
 // mode than FOR SHARE; nil takes none.
 func (h *Handler) inEpochAfter(ctx context.Context, nodeID string, epoch int64, lock, fn func(tx pgx.Tx) error) error {
+	return h.inNode(ctx, nodeID, epoch, lock, func(tx pgx.Tx, _ infra.Liveness) error { return fn(tx) })
+}
+
+// inNode is inEpochAfter with the liveness of the locked node row.
+func (h *Handler) inNode(ctx context.Context, nodeID string, epoch int64, lock func(tx pgx.Tx) error, fn func(tx pgx.Tx, live infra.Liveness) error) error {
 	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		if lock != nil {
 			if err := lock(tx); err != nil {
@@ -1336,7 +1354,7 @@ func (h *Handler) inEpochAfter(ctx context.Context, nodeID string, epoch int64, 
 		if live.Epoch != epoch {
 			return errEpoch
 		}
-		return fn(tx)
+		return fn(tx, live)
 	})
 	return h.streamErr(ctx, nodeID, err)
 }

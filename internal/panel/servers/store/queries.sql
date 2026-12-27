@@ -96,15 +96,28 @@ SELECT id FROM servers.servers WHERE node_id = $1 ORDER BY id;
 SELECT node_id FROM servers.servers WHERE id = $1;
 
 -- name: SetRuntimeState :execrows
--- Bound to the node: a server of another node is never changed (S-04).
+-- Bound to the node: a server of another node is never changed (S-04). A
+-- server that is not offline waits for no start (TASK-0653).
 UPDATE servers.servers
 SET runtime_state = sqlc.arg(runtime_state),
-    observed_generation = sqlc.arg(observed_generation)
+    observed_generation = sqlc.arg(observed_generation),
+    pending_start = CASE WHEN sqlc.arg(runtime_state) = 'offline' THEN pending_start END,
+    pending_start_at = CASE WHEN sqlc.arg(runtime_state) = 'offline' THEN pending_start_at END
 WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+
+-- name: ClearPendingStart :exec
+-- TASK-0653: a stop or a kill canceled it. Bound to the node (S-04).
+UPDATE servers.servers SET pending_start = NULL, pending_start_at = NULL
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id) AND pending_start IS NOT NULL;
+
+-- name: ClearNodePendingStarts :exec
+-- TASK-0653: the node does not report them any more.
+UPDATE servers.servers SET pending_start = NULL, pending_start_at = NULL
+WHERE node_id = sqlc.arg(node_id) AND pending_start IS NOT NULL;
 
 -- name: SetUnknownExcept :execrows
 UPDATE servers.servers
-SET runtime_state = 'unknown'
+SET runtime_state = 'unknown', pending_start = NULL, pending_start_at = NULL
 WHERE node_id = sqlc.arg(node_id) AND NOT (id = ANY (sqlc.arg(keep)::text[]));
 
 -- name: SetProvisioning :exec
@@ -544,8 +557,9 @@ ON CONFLICT (server_id, env_name) DO UPDATE SET value = EXCLUDED.value;
 
 -- name: SetSuspended :one
 -- D30: suspend (now) or unsuspend (NULL); both bump the generation, neither
--- touches install_state (D29).
-UPDATE servers.servers SET suspended_at = sqlc.narg(suspended_at), generation = generation + 1
+-- touches install_state (D29). The node starts no suspended server by itself.
+UPDATE servers.servers SET suspended_at = sqlc.narg(suspended_at), generation = generation + 1,
+    pending_start = NULL, pending_start_at = NULL
 WHERE id = sqlc.arg(id) RETURNING generation;
 
 -- name: OverrideInstallState :exec
@@ -558,7 +572,8 @@ WHERE id = sqlc.arg(id);
 -- when the next automatic attempt is due.
 UPDATE servers.servers
 SET deletion_state = sqlc.narg(deletion_state), deletion_error_code = sqlc.narg(deletion_error_code),
-    deletion_attempts = sqlc.arg(deletion_attempts), deletion_retry_at = sqlc.narg(deletion_retry_at)
+    deletion_attempts = sqlc.arg(deletion_attempts), deletion_retry_at = sqlc.narg(deletion_retry_at),
+    pending_start = NULL, pending_start_at = NULL
 WHERE id = sqlc.arg(id);
 
 -- name: OpenServerCommand :one
