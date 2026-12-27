@@ -1,0 +1,391 @@
+// MOCK BUILDS ONLY. TASK-0597: the server settings of TASK-0513 as the panel
+// treats them once TASK-0535 is in, and the switch that shows their fields in
+// a mock build. Registered before the handlers it completes: the server and
+// node operations run the remaining handlers and complete their answer. The
+// values live in this module only and are gone after a reload.
+//
+// `?mock=<scenario>&mock-lifecycle=on` adds an egg in shell mode and lets
+// node-1 allow the host network and two custom networks.
+import { getResponse, HttpHandler, type HttpResponse, type WebSocketHandler } from "msw";
+import {
+  BUILT_IN_CRASH,
+  hasOwnAddress,
+  type NetworkMode,
+  type NodeCrashDefaults,
+  networkModes,
+} from "@/features/admin-servers/lifecycle-model";
+import { mockLifecycleSupport } from "@/features/admin-servers/lifecycle-support";
+import { isShellMode } from "@/features/eggs/shell-mode";
+import { lineProblem } from "@/features/startup/shell-line";
+import type { AdminServer, EggRecord, Node, Schemas, Server } from "@/lib/api";
+import { SHELL_LINE } from "@/mocks/admin-eggs-parity";
+import type { CoreOpsContext } from "@/mocks/core-ops";
+import { json, onGet, onPatch, onPost, problem, type SuccessBody } from "@/mocks/http";
+
+type DetailsBody = SuccessBody<"/api/application/servers/{server_id}/details", "patch">;
+type StartupBody = SuccessBody<"/api/application/servers/{server_id}/startup", "patch">;
+
+/** What one server has of its own. */
+interface Own {
+  crash: Partial<NodeCrashDefaults>;
+  autostart?: boolean;
+  timezone?: string | null;
+  startup_command?: string | null;
+  skip_install?: boolean;
+  network_name?: string | null;
+}
+interface NodeOwn {
+  crash?: NodeCrashDefaults;
+  network?: Schemas["NodeDefaultNetwork"];
+}
+
+const FLAG = "halvo-mock-lifecycle";
+export const SHELL_EGG_ID = "egg_01jd0000000000000000000597";
+const CRASH_FIELDS = Object.keys(BUILT_IN_CRASH) as (keyof NodeCrashDefaults)[];
+
+/** The flag counts for the visit that `mock` starts, like the scenario itself. */
+function seeded(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("mock")) return window.sessionStorage.getItem(FLAG) === "on";
+  const on = params.get("mock-lifecycle") === "on";
+  if (on) window.sessionStorage.setItem(FLAG, "on");
+  else window.sessionStorage.removeItem(FLAG);
+  return on;
+}
+
+function refused(pointer: string) {
+  return problem("validation_failed", { errors: [{ pointer, code: "validation_failed" }] });
+}
+
+export function createServerLifecycleHandlers(
+  ctx: CoreOpsContext,
+  all: () => readonly (HttpHandler | WebSocketHandler)[],
+): HttpHandler[] {
+  mockLifecycleSupport(true);
+  const open = seeded();
+  const servers: Record<string, Own> = {};
+  const nodes: Record<string, NodeOwn> = {};
+  const root = () => ctx.signedIn() && ctx.user().root_admin;
+  const findServer = (id: string) => ctx.servers().find((server) => server.id === id);
+  function ownOf(id: string): Own {
+    const stored = servers[id] ?? { crash: {} };
+    servers[id] = stored;
+    return stored;
+  }
+
+  /** The answer of the handlers after these. */
+  async function answer(request: Request): Promise<HttpResponse<never>> {
+    const rest = all().filter(
+      (handler): handler is HttpHandler => handler instanceof HttpHandler && !own.includes(handler),
+    );
+    const response = (await getResponse(rest, request)) ?? problem("not_found");
+    // msw types the answer of a handler list without its body; it is the later handler's own.
+    return response as HttpResponse<never>;
+  }
+
+  function seedEgg() {
+    if (!open || ctx.eggs().some((egg) => egg.id === SHELL_EGG_ID)) return;
+    const paper = ctx.eggs().find((egg) => egg.definition.variables.length > 0);
+    if (paper === undefined) return;
+    const { runtime: _runtime, ...definition } = structuredClone(paper.definition);
+    const egg: EggRecord = {
+      ...structuredClone(paper),
+      id: SHELL_EGG_ID,
+      server_count: 0,
+      definition: {
+        ...definition,
+        name: "Paper (shell)",
+        startup_mode: "shell",
+        startup: [
+          {
+            label: "Default",
+            argv: [
+              SHELL_LINE.replace("{{var.LEVEL_NAME}}", "world").replace(
+                " | tee",
+                " --rcon {{var.RCON_PASSWORD}} --port {{server.container_port}} --gateway {{node.gateway_ipv4}} | tee",
+              ),
+            ],
+          },
+        ],
+      },
+    };
+    ctx.eggs().push(egg);
+  }
+
+  function completeNode(node: Node): Node {
+    const first = node.id === ctx.nodes()[0]?.id;
+    const legacy = node.name.toLowerCase().includes("legacy");
+    const saved = nodes[node.id];
+    return {
+      ...node,
+      docker_mode: legacy ? null : "root",
+      host_network_allowed: legacy ? null : open && first,
+      data_mount_targets_allowed: legacy ? null : open && first,
+      custom_networks: legacy
+        ? null
+        : open && first
+          ? [
+              {
+                name: "proxy-net",
+                driver: "bridge",
+                subnet: "172.30.0.0/24",
+                gateway: "172.30.0.1",
+                ip_range: null,
+              },
+              {
+                name: "lan-ipvlan",
+                driver: "ipvlan",
+                subnet: "192.168.20.0/24",
+                gateway: "192.168.20.1",
+                ip_range: "192.168.20.128/26",
+              },
+            ]
+          : [],
+      reduced_isolation: ctx
+        .servers()
+        .some((server) => server.node_id === node.id && server.network_mode === "host"),
+      ...(node.settings === undefined
+        ? {}
+        : {
+            settings: {
+              ...node.settings,
+              crash_defaults: saved?.crash ?? BUILT_IN_CRASH,
+              default_network: saved?.network ?? { mode: "bridge" },
+            },
+          }),
+    };
+  }
+  const nodeOf = (id: string | undefined): Node | undefined => {
+    const node = ctx.nodes().find((candidate) => candidate.id === id);
+    return node === undefined ? undefined : completeNode(node);
+  };
+
+  function crashOf(server: Server) {
+    const { crash } = ownOf(server.id);
+    const defaults = nodes[server.node_id]?.crash ?? BUILT_IN_CRASH;
+    return {
+      crash_policy: { ...defaults, ...crash },
+      crash_policy_sources: {
+        enabled: "enabled" in crash ? "server" : "node",
+        clean_exit_is_crash: "clean_exit_is_crash" in crash ? "server" : "node",
+        lock_seconds: "lock_seconds" in crash ? "server" : "node",
+        excerpt_lines: "excerpt_lines" in crash ? "server" : "node",
+      },
+    } satisfies Partial<AdminServer>;
+  }
+  function detailsOf(server: Server) {
+    const { autostart, timezone } = ownOf(server.id);
+    return { ...crashOf(server), autostart: autostart ?? true, timezone: timezone ?? null };
+  }
+  function startupOf(server: Server) {
+    const { startup_command, skip_install, network_name } = ownOf(server.id);
+    return {
+      startup_command: startup_command ?? null,
+      skip_install: skip_install ?? false,
+      network_name: server.network_mode === "custom" ? (network_name ?? null) : null,
+    };
+  }
+
+  function storeCrash(id: string, overrides: Schemas["CrashPolicyOverrides"] | undefined) {
+    if (overrides === undefined) return;
+    const crash: Record<string, boolean | number> = { ...ownOf(id).crash };
+    for (const field of CRASH_FIELDS) {
+      const value = overrides[field];
+      if (value === null) delete crash[field];
+      else if (value !== undefined) crash[field] = value;
+    }
+    ownOf(id).crash = crash;
+  }
+
+  /** A setting only a node with NodeLink v1.13 applies. */
+  function tooOld(
+    node: Node | undefined,
+    body: {
+      crash_overrides?: Schemas["CrashPolicyOverrides"] | undefined;
+      autostart?: boolean | undefined;
+      timezone?: string | null | undefined;
+    },
+  ): boolean {
+    return (
+      node?.host_network_allowed === null &&
+      (body.crash_overrides?.lock_seconds != null ||
+        body.crash_overrides?.excerpt_lines != null ||
+        body.autostart === false ||
+        body.timezone != null)
+    );
+  }
+
+  function modeRefusal(node: Node | undefined, mode: NetworkMode, name: string | undefined) {
+    const { offered } = networkModes({ node, lifecycle: true, mayAllocate: true });
+    if (mode === "macvlan") return undefined; // the later handler answers
+    if (!offered.includes(mode)) {
+      return problem("network_mode_unavailable", {
+        errors: [{ pointer: "/network_mode", code: "network_mode_unavailable" }],
+      });
+    }
+    const known = node?.custom_networks?.some((network) => network.name === name) === true;
+    return mode === "custom" && !known ? refused("/network_name") : undefined;
+  }
+
+  function lineRefusal(eggId: string | undefined, line: string | null | undefined) {
+    if (line === undefined || line === null) return undefined;
+    const definition = ctx.eggs().find((egg) => egg.id === eggId)?.definition;
+    const declared = definition?.variables.map((variable) => variable.env_name) ?? [];
+    return definition === undefined ||
+      !isShellMode(definition) ||
+      lineProblem(line, declared) !== undefined
+      ? refused("/startup_command")
+      : undefined;
+  }
+
+  const own: HttpHandler[] = [
+    onGet("/api/application/eggs", () => {
+      seedEgg();
+      return undefined;
+    }),
+    onGet("/api/application/eggs/{egg_id}", () => {
+      seedEgg();
+      return undefined;
+    }),
+
+    onGet("/api/application/nodes", async ({ request }) => {
+      const response = await answer(request);
+      if (!response.ok) return response;
+      const body = (await response.json()) as SuccessBody<"/api/application/nodes", "get">;
+      return json({ ...body, data: body.data.map(completeNode) });
+    }),
+    onGet("/api/application/nodes/{node_id}", async ({ request }) => {
+      const response = await answer(request);
+      return response.ok ? json(completeNode((await response.json()) as Node)) : response;
+    }),
+    onPatch("/api/application/nodes/{node_id}", async ({ params, request }) => {
+      const node = root() ? nodeOf(params.node_id) : undefined;
+      if (node === undefined) return undefined;
+      const {
+        crash_defaults: crash,
+        default_network: network,
+        ...rest
+      } = await request.clone().json();
+      if (crash === undefined && network === undefined) {
+        const response = await answer(request);
+        return response.ok ? json(completeNode((await response.json()) as Node)) : response;
+      }
+      if (network != null) {
+        const refusal = modeRefusal(node, network.mode, network.network_name);
+        if (refusal !== undefined) return refusal;
+        if (network.mode === "macvlan" && node.settings?.macvlan == null) {
+          return problem("macvlan_unavailable");
+        }
+      }
+      if (
+        node.host_network_allowed === null &&
+        crash != null &&
+        (crash.lock_seconds !== BUILT_IN_CRASH.lock_seconds ||
+          crash.excerpt_lines !== BUILT_IN_CRASH.excerpt_lines)
+      ) {
+        return problem("feature_unavailable", { detail: "node_outdated" });
+      }
+      nodes[node.id] = {
+        ...nodes[node.id],
+        ...(crash != null ? { crash } : {}),
+        ...(network != null ? { network } : {}),
+      };
+      if (Object.keys(rest).length === 0) return json(completeNode(node));
+      const response = await answer(new Request(request, { body: JSON.stringify(rest) }));
+      return response.ok ? json(completeNode((await response.json()) as Node)) : response;
+    }),
+
+    onGet("/api/application/servers/{server_id}", async ({ params, request }) => {
+      const server = findServer(params.server_id);
+      const response = await answer(request);
+      if (server === undefined || !response.ok) return response;
+      const body = (await response.json()) as AdminServer;
+      return json({ ...body, ...detailsOf(server), ...startupOf(server) });
+    }),
+    onPatch("/api/application/servers/{server_id}/details", async ({ params, request }) => {
+      const server = root() ? findServer(params.server_id) : undefined;
+      if (server === undefined) return undefined;
+      const { crash_overrides, autostart, timezone, ...rest } = await request.clone().json();
+      if (tooOld(nodeOf(server.node_id), { crash_overrides, autostart, timezone })) {
+        return problem("feature_unavailable", { detail: "node_outdated" });
+      }
+      const response = await answer(new Request(request, { body: JSON.stringify(rest) }));
+      if (!response.ok) return response;
+      storeCrash(server.id, crash_overrides);
+      if (autostart !== undefined) ownOf(server.id).autostart = autostart;
+      if (timezone !== undefined) ownOf(server.id).timezone = timezone;
+      return json({ ...((await response.json()) as DetailsBody), ...detailsOf(server) });
+    }),
+    onPatch("/api/application/servers/{server_id}/startup", async ({ params, request }) => {
+      const server = root() ? findServer(params.server_id) : undefined;
+      if (server === undefined) return undefined;
+      const body = await request.clone().json();
+      const { startup_command: line, skip_install: skip, network_name: name, ...rest } = body;
+      const node = nodeOf(server.node_id);
+      const mode = body.network_mode ?? server.network_mode ?? "bridge";
+      const refusal =
+        lineRefusal(body.egg_id ?? server.egg_id, line) ??
+        (body.network_mode !== undefined || name !== undefined
+          ? modeRefusal(node, mode, name)
+          : undefined);
+      if (refusal !== undefined) return refusal;
+      if ((mode === "host" || mode === "custom") && ctx.core().forceOutgoing[server.id] === true) {
+        return refused("/force_outgoing_ip");
+      }
+      const eggChanged = body.egg_id !== undefined && body.egg_id !== server.egg_id;
+      const response = await answer(new Request(request, { body: JSON.stringify(rest) }));
+      if (!response.ok) return response;
+      const stored = ownOf(server.id);
+      if (line !== undefined) stored.startup_command = line;
+      else if (eggChanged) stored.startup_command = null;
+      if (skip !== undefined) stored.skip_install = skip;
+      if (name !== undefined) stored.network_name = name;
+      return json({ ...((await response.json()) as StartupBody), ...startupOf(server) });
+    }),
+
+    onPost("/api/application/servers", async ({ request }) => {
+      if (!root()) return undefined;
+      const body = await request.clone().json();
+      const node = nodeOf(body.node_id);
+      const refusal =
+        lineRefusal(body.egg_id, body.startup_command) ??
+        (body.network_mode !== undefined && body.deploy === undefined
+          ? modeRefusal(node, body.network_mode, body.network_name)
+          : undefined);
+      if (refusal !== undefined) return refusal;
+      if (body.deploy?.port_range !== undefined && body.deploy.port_ranges !== undefined) {
+        return refused("/deploy/port_ranges");
+      }
+      if (tooOld(node, body)) return problem("feature_unavailable", { detail: "node_outdated" });
+      const mode = body.network_mode ?? node?.settings?.default_network?.mode;
+      const name = body.network_name ?? node?.settings?.default_network?.network_name;
+      if (mode === "macvlan" && node !== undefined && node.settings?.macvlan == null) {
+        return problem("macvlan_unavailable");
+      }
+      if (
+        mode !== undefined &&
+        hasOwnAddress(mode, name, node?.custom_networks) &&
+        body.allocations !== undefined
+      ) {
+        return refused("/allocations");
+      }
+      const response = await answer(request);
+      if (!response.ok) return response;
+      const created = (await response.json()) as Server;
+      const server = findServer(created.id);
+      if (server === undefined) return json(created, 201);
+      if (mode !== undefined) server.network_mode = mode;
+      if (body.description !== undefined) server.description = body.description;
+      storeCrash(server.id, body.crash_overrides);
+      const stored = ownOf(server.id);
+      if (body.autostart !== undefined) stored.autostart = body.autostart;
+      if (body.timezone !== undefined) stored.timezone = body.timezone;
+      if (body.startup_command !== undefined) stored.startup_command = body.startup_command;
+      if (body.skip_install !== undefined) stored.skip_install = body.skip_install;
+      if (name !== undefined) stored.network_name = name;
+      ctx.save();
+      return json({ ...created, ...(mode !== undefined ? { network_mode: mode } : {}) }, 201);
+    }),
+  ];
+  return own;
+}

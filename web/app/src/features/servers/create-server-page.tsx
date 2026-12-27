@@ -30,6 +30,16 @@ import {
   nodeDefaults,
   readContainer,
 } from "@/features/admin-servers/container-model";
+import { crashFieldForPointer, useCrashErrorText } from "@/features/admin-servers/crash-fields";
+import { CreateSettingsFields } from "@/features/admin-servers/create-settings";
+import {
+  type CreateSettings,
+  effectiveMode,
+  hasLifecycleParts,
+  NEW_SETTINGS,
+  readCreateSettings,
+} from "@/features/admin-servers/create-settings-model";
+import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import {
   OwnerPicker,
   ownerTypedButNotPicked,
@@ -39,6 +49,7 @@ import { checkVariableValue, type ValueProblem } from "@/features/eggs/egg-model
 import { useRulesSummary } from "@/features/eggs/egg-preview";
 import { eggOptionsQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
+import { isShellMode } from "@/features/eggs/shell-mode";
 import { nodeQueryOptions, useAllNodes } from "@/features/nodes/node-queries";
 import {
   ContentionField,
@@ -73,6 +84,9 @@ import {
   readServerVariable,
   SECRET_ENVS,
 } from "@/features/servers/velocity-network";
+import { useDetailsErrorText } from "@/features/settings/details-rules";
+import { useLineProblemText } from "@/features/startup/own-command";
+import { type KnownValue, knownVariable } from "@/features/startup/shell-line";
 import {
   type AdminServerListItem,
   ApiError,
@@ -126,12 +140,26 @@ const POINTERS: Record<string, string> = {
   "/deploy/port_range": "deploy_port_range",
   "/deploy/port_range/start": "deploy_port_range",
   "/deploy/port_range/end": "deploy_port_range",
+  // TASK-0597: the optional settings.
+  "/allocation_limit": "allocation_limit",
+  "/description": "description",
+  "/external_id": "external_id",
+  "/start_on_completion": "start_on_completion",
+  "/force_outgoing_ip": "force_outgoing_ip",
+  "/startup_command": "startup_command",
+  "/autostart": "autostart",
+  "/timezone": "timezone",
+  "/network_mode": "network_mode",
+  "/network_name": "network_name",
 };
 const VARIABLE_POINTER = /^\/variables\/(\d+)(?:\/(?:value|env_name))?$/;
 
 /** The form key of a 422 pointer; variables map by their index in the request. */
 function fieldForPointer(pointer: string): string | undefined {
   if (pointer === "/allocations" || pointer.startsWith("/allocations/")) return "allocation";
+  if (pointer.startsWith("/deploy/port_ranges")) return "deploy_port_range";
+  const crash = crashFieldForPointer(pointer);
+  if (crash !== undefined) return `crash:${crash}`;
   const variable = VARIABLE_POINTER.exec(pointer);
   if (variable !== null) return `var:${variable[1]}`;
   return POINTERS[pointer] ?? resourceFieldForPointer(pointer);
@@ -144,6 +172,8 @@ type BackupServerDescription = Schemas["BackupServerDescription"];
 const BACKUP_LIMIT_MAX = 1000;
 /** SPEC-0007 Behavior § 3: databases 0–100 (0 = turned off). */
 const DATABASE_LIMIT_MAX = 100;
+/** SPEC-0005 D8, D9: the owner's own allocations, the primary included. */
+const ALLOCATION_LIMIT_MAX = 100;
 
 /**
  * `/admin/servers/new`: create a server from an egg (SPEC-0002 § Behavior 5,
@@ -320,6 +350,14 @@ function CreateServerForm({
   const resourceText = useResourceFieldText();
   const flagsText = useExtraFlagsProblemText();
   const containerErrors = useContainerErrors();
+  const detailsText = useDetailsErrorText();
+  const crashText = useCrashErrorText();
+  const lineText = useLineProblemText();
+  // TASK-0597: the optional settings of the closed group below the limits.
+  const lifecycle = lifecycleSupported();
+  const [settings, setSettings] = useState<CreateSettings>(NEW_SETTINGS);
+  /** The egg's fields as typed, for the preview of a startup line of the server's own. */
+  const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   // Per the chosen node (SPEC-0010 D27, D53); before a node is chosen, any node.
   const onNode = nodeId !== "" ? { nodeId } : undefined;
   const canUnlimited = canPerform(user, "admin.servers.unlimited", onNode);
@@ -369,6 +407,29 @@ function CreateServerForm({
   });
   const definition = egg.data?.id === selectedEggId ? egg.data?.definition : undefined;
 
+  const chosenNode = deploying
+    ? undefined
+    : (node.data ?? nodes.nodes.find((candidate) => candidate.id === nodeId));
+  const network = effectiveMode(settings, chosenNode);
+  const ownAddress = lifecycle && network.ownAddress;
+  const forcible = !lifecycle || network.mode === undefined || network.mode === "bridge";
+  const takesPort = !deploying && !ownAddress && allocation !== "none";
+  // AC-01: a line of the server's own only for an egg in shell mode.
+  const canOwnLine =
+    lifecycle &&
+    definition !== undefined &&
+    isShellMode(definition) &&
+    canPerform(user, "admin.servers.startup", onNode);
+
+  /** Another node allows other networks: only the modes every node knows stay chosen. */
+  function resetNetwork() {
+    setSettings((current) =>
+      current.mode === "host" || current.mode === "custom"
+        ? { ...current, mode: "node", networkName: "" }
+        : current,
+    );
+  }
+
   function rangeText(min: number, max: number): string {
     const from = new Intl.NumberFormat(i18n.locale).format(min);
     const to = new Intl.NumberFormat(i18n.locale).format(max);
@@ -401,6 +462,32 @@ function CreateServerForm({
         return rangeText(0, BACKUP_LIMIT_MAX);
       case "database_limit":
         return rangeText(0, DATABASE_LIMIT_MAX);
+      case "allocation_limit":
+        return t`Enter a whole number from 0 to 100, or leave it empty.`;
+      case "description":
+        return detailsText("/description") ?? "";
+      case "external_id":
+        return t`Use 1 to 64 letters, digits, dots, underscores, colons or hyphens. The ID must not be used by another server.`;
+      case "force_outgoing_ip":
+        return t`Forcing the outgoing IP needs a host port on a concrete address that is not loopback.`;
+      case "startup_command":
+        return t`The panel refused this command. Check its placeholders.`;
+      case "timezone":
+        return t`Choose a time zone from the list.`;
+      case "network_mode":
+        return t`The node does not allow this network mode.`;
+      case "network_name":
+        return t`The node does not allow this network.`;
+      case "crash:enabled":
+        return crashText("enabled");
+      case "crash:clean_exit_is_crash":
+        return crashText("clean_exit_is_crash");
+      case "crash:lock_seconds":
+        return crashText("lock_seconds");
+      case "crash:excerpt_lines":
+        return crashText("excerpt_lines");
+      case "start_on_completion":
+      case "autostart":
       case "skip_install":
         return t`This choice is not accepted.`;
       case "variables":
@@ -455,6 +542,7 @@ function CreateServerForm({
     } else if (nodeId === "") next.node_id = fieldText("node_id");
     if (
       !deploying &&
+      !ownAddress &&
       allocation !== "auto" &&
       allocation !== "none" &&
       !freeAllocations.some((item) => item.id === allocation)
@@ -514,6 +602,20 @@ function CreateServerForm({
     ) {
       next.database_limit = fieldText("database_limit");
     }
+    const allocationLimitRaw = String(data.get("allocation_limit") ?? "").trim();
+    const allocationLimit = Number(allocationLimitRaw);
+    if (!/^\d*$/.test(allocationLimitRaw) || allocationLimit > ALLOCATION_LIMIT_MAX) {
+      next.allocation_limit = fieldText("allocation_limit");
+    }
+    const more = readCreateSettings(settings, {
+      lifecycle,
+      ownLine: canOwnLine,
+      definition,
+      takesPort,
+      forcible,
+    });
+    for (const problem of more.problems) next[problem] = fieldText(problem);
+    if (more.lineProblem !== undefined) next.startup_command = lineText(more.lineProblem);
     const portRaw = String(data.get("container_port") ?? "").trim();
     const port = Number(portRaw);
     if (portRaw === "" || !Number.isInteger(port) || port < PORT.min || port > PORT.max) {
@@ -538,7 +640,7 @@ function CreateServerForm({
         name,
         ...(owner !== undefined ? { owner_id: owner.id } : {}),
         ...(deploy !== undefined ? { deploy } : { node_id: nodeId }),
-        ...(!deploying && allocation !== "none"
+        ...(takesPort
           ? {
               allocations:
                 allocation === "auto"
@@ -578,6 +680,9 @@ function CreateServerForm({
         ...(backupLimit > 0 ? { backup_limit: backupLimit } : {}),
         // SPEC-0007 Behavior § 3: absent means 0 (databases turned off).
         ...(databaseLimit > 0 ? { database_limit: databaseLimit } : {}),
+        // TASK-0597: only what was changed is sent, so the panel's or the node's default applies.
+        ...(allocationLimitRaw !== "" ? { allocation_limit: allocationLimit } : {}),
+        ...more.body,
         ...(fromBackup !== undefined ? { from_backup_id: fromBackup.id } : {}),
         ...(dedicated ? { cpu: cpuRequest } : {}),
         ...(jvm !== undefined ? { jvm: jvm.jvm } : {}),
@@ -701,6 +806,13 @@ function CreateServerForm({
       } else if (error.code === "disk_allocation_exceeded") {
         setErrors({ disk_mib: problemMessage(i18n, "disk_allocation_exceeded") });
         focusFirstInvalid();
+      } else if (error.code === "feature_unavailable" && hasLifecycleParts(body)) {
+        setFormError(
+          t`The daemon of this node is too old for some of the settings under "More settings". Update the node, select another one, or leave them at the node's default.`,
+        );
+      } else if (error.code === "network_mode_unavailable") {
+        setErrors({ network_mode: fieldText("network_mode") });
+        focusFirstInvalid();
       } else if (error.code === "feature_unavailable" && hasContainerParts(body)) {
         // TASK-0592: automatic placement passes over nodes that are too old.
         setFormError(
@@ -743,6 +855,48 @@ function CreateServerForm({
       databaseLimit: number("database_limit", 0),
     };
   }
+
+  /** Every text of the form by control name; a checkbox that is off is absent. */
+  function readTyped(form: HTMLFormElement): Record<string, string> {
+    return Object.fromEntries(
+      [...new FormData(form)].flatMap(([name, value]) =>
+        typeof value === "string" ? [[name, value]] : [],
+      ),
+    );
+  }
+
+  /** What the preview of a startup line knows before the server exists. */
+  function knownValue(key: string): KnownValue {
+    if (definition === undefined) return undefined;
+    if (key.startsWith("var.")) {
+      const values = Object.fromEntries(
+        definition.variables.map((variable, index) => {
+          const value = typed[`var-${index}`];
+          if (Object.keys(typed).length === 0) return [variable.env_name, variable.default];
+          return variable.rules.type === "boolean"
+            ? [
+                variable.env_name,
+                (value === "on" ? variable.rules.true_value : variable.rules.false_value) ?? "",
+              ]
+            : [variable.env_name, value ?? ""];
+        }),
+      );
+      return knownVariable(key, definition.variables, values, SECRET_ENVS);
+    }
+    const value = {
+      "server.memory_mib": draft.memoryMib,
+      "server.cpu_percent": draft.cpuPercent,
+      "server.disk_mib": draft.diskMib,
+      "server.container_port": Number(typed.container_port ?? definition.default_port),
+      "server.ip": "0.0.0.0",
+    }[key];
+    return value === undefined || Number.isNaN(value) ? undefined : { value: String(value) };
+  }
+  const eggLine =
+    (
+      definition?.startup.find((command) => command.label === typed.startup_label) ??
+      definition?.startup[0]
+    )?.argv.join(" ") ?? "";
 
   const summaryNode: SummaryNode = deploying
     ? { kind: "deploy" }
@@ -814,6 +968,7 @@ function CreateServerForm({
       onSubmit={(event) => void handleSubmit(event)}
       onChange={(event) => {
         setDraft(readDraft(event.currentTarget));
+        if (canOwnLine) setTyped(readTyped(event.currentTarget));
         guard.onChange();
       }}
       className="flex min-w-0 flex-col gap-5 max-xl:[&_:is(a,button,input,select,summary,textarea)]:scroll-mb-36 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]"
@@ -898,6 +1053,7 @@ function CreateServerForm({
                   onChange={() => {
                     setPlacement("deploy");
                     setNodeId("");
+                    resetNetwork();
                   }}
                 />
                 <span>
@@ -925,6 +1081,7 @@ function CreateServerForm({
                   onChange={(event) => {
                     setNodeId(event.currentTarget.value);
                     setAllocation("auto");
+                    resetNetwork();
                     setErrors((current) => ({ ...current, allocation: undefined }));
                   }}
                 >
@@ -955,42 +1112,49 @@ function CreateServerForm({
                 label={t`Host port`}
                 error={errors.allocation}
                 hint={
-                  <>
+                  ownAddress ? (
                     <Trans>
-                      Automatic assignment reserves the next free port when the server is created.
-                      No host port is intended for internal servers behind a proxy.
+                      With the chosen network mode the server gets an address of its own and needs
+                      no host port.
                     </Trans>
-                    {nodeId !== "" && canListAllocations && (
-                      <span className="block" role="status">
-                        {free.isPending ? (
-                          <Trans>Loading free host ports…</Trans>
-                        ) : free.isError ? (
-                          <Trans>Host ports could not be loaded. Try refreshing the ports.</Trans>
-                        ) : freeAllocations.length === 0 ? (
+                  ) : (
+                    <>
+                      <Trans>
+                        Automatic assignment reserves the next free port when the server is created.
+                        No host port is intended for internal servers behind a proxy.
+                      </Trans>
+                      {nodeId !== "" && canListAllocations && (
+                        <span className="block" role="status">
+                          {free.isPending ? (
+                            <Trans>Loading free host ports…</Trans>
+                          ) : free.isError ? (
+                            <Trans>Host ports could not be loaded. Try refreshing the ports.</Trans>
+                          ) : freeAllocations.length === 0 ? (
+                            <Trans>
+                              No free host ports are available on this node. Add allocations or
+                              select another node.
+                            </Trans>
+                          ) : undefined}
+                        </span>
+                      )}
+                      {nodeId !== "" && !canListAllocations && (
+                        <span className="block">
                           <Trans>
-                            No free host ports are available on this node. Add allocations or select
-                            another node.
+                            Choosing a specific port requires permission to manage this node.
+                            Automatic assignment is available.
                           </Trans>
-                        ) : undefined}
-                      </span>
-                    )}
-                    {nodeId !== "" && !canListAllocations && (
-                      <span className="block">
-                        <Trans>
-                          Choosing a specific port requires permission to manage this node.
-                          Automatic assignment is available.
-                        </Trans>
-                      </span>
-                    )}
-                  </>
+                        </span>
+                      )}
+                    </>
+                  )
                 }
               >
                 <select
                   {...fieldProps("allocation", true)}
-                  value={allocation}
+                  value={ownAddress ? "none" : allocation}
                   onChange={(event) => setAllocation(event.currentTarget.value)}
                   className={selectClass}
-                  disabled={nodeId === ""}
+                  disabled={nodeId === "" || ownAddress}
                 >
                   <option value="auto">{t`Automatic (next free port)`}</option>
                   <option value="none">{t`No host port (internal server)`}</option>
@@ -1056,6 +1220,9 @@ function CreateServerForm({
               value={selectedEggId ?? ""}
               onChange={(event) => {
                 setEggId(event.currentTarget.value);
+                // The fields and a line of the server's own belong to the previous egg.
+                setTyped({});
+                setSettings((current) => ({ ...current, own: null }));
                 // Egg-specific errors belong to the previous egg.
                 setErrors((current) =>
                   Object.fromEntries(
@@ -1282,12 +1449,57 @@ function CreateServerForm({
                 className="h-10 max-w-xs tabular-nums"
               />
             </FormField>
+            <FormField
+              id={`${id}-allocation_limit`}
+              label={t`Allocation limit for the owner`}
+              error={errors.allocation_limit}
+              hint={
+                <Trans>
+                  How many allocations the owner and subusers may have in total, the primary
+                  included (0 to 100). Empty: they cannot add any themselves.
+                </Trans>
+              }
+            >
+              <Input
+                {...fieldProps("allocation_limit", true)}
+                inputMode="numeric"
+                autoComplete="off"
+                className="h-10 max-w-xs tabular-nums"
+              />
+            </FormField>
           </div>
           <ContainerFields
             formId={id}
             errors={errors}
             current={NEW_CONTAINER}
             defaults={deploying ? undefined : nodeDefaults(node.data?.settings)}
+          />
+        </OptionalSection>
+
+        <OptionalSection
+          id={`${id}-more`}
+          title={t`More settings`}
+          summary={
+            lifecycle
+              ? t`Description, external ID, first start, crash handling, time zone and network mode`
+              : t`Description, external ID, first start and outgoing IP`
+          }
+        >
+          <CreateSettingsFields
+            formId={id}
+            settings={settings}
+            onChange={(change) => {
+              setSettings((current) => ({ ...current, ...change }));
+              // The reset buttons and the time zone list fire no change event of the form.
+              guard.onChange();
+            }}
+            errors={errors}
+            lifecycle={lifecycle}
+            node={chosenNode}
+            mayAllocate={canPerform(user, "admin.servers.allocations", onNode)}
+            takesPort={takesPort}
+            forcible={forcible}
+            command={canOwnLine ? { eggLine, known: knownValue } : undefined}
           />
         </OptionalSection>
       </div>
@@ -1301,7 +1513,7 @@ function CreateServerForm({
                 ? undefined
                 : freeAllocations.length
               : undefined,
-          takesOne: allocation !== "none",
+          takesOne: allocation !== "none" && !ownAddress,
         }}
         draft={draft}
         egg={definition}

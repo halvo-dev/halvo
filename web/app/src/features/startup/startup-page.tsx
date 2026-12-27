@@ -29,7 +29,12 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AdminResourcesSection } from "@/features/admin-servers/admin-resources-section";
 import { AdminServerSection, AdminTag } from "@/features/admin-servers/admin-server-sections";
+import { type NetworkMode, networkModes } from "@/features/admin-servers/lifecycle-model";
+import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
+import { NetworkModeField } from "@/features/admin-servers/network-mode";
+import { CheckRow } from "@/features/admin-servers/runtime-fields";
 import { RuntimePolicySection } from "@/features/admin-servers/runtime-policy";
+import { useServerNode } from "@/features/admin-servers/server-node";
 import {
   AdminGroup,
   type AdminView,
@@ -39,10 +44,14 @@ import {
 import { Fact, PreviewSection, useAccessLabel } from "@/features/eggs/egg-preview";
 import { eggOptionsQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
+import { isShellMode } from "@/features/eggs/shell-mode";
 import { argvToLine } from "@/features/resources/resource-model";
 import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys, useAllPages } from "@/features/servers/server-queries";
+import { SECRET_ENVS } from "@/features/servers/velocity-network";
 import { CommandLine } from "@/features/startup/command-template";
+import { OwnCommandField, useLineProblemText } from "@/features/startup/own-command";
+import { knownServerValue, knownVariable, lineProblem } from "@/features/startup/shell-line";
 import { VariableInput, type VariableLike } from "@/features/startup/variable-input";
 import { useFocusKeeper } from "@/lib/action-focus";
 import {
@@ -50,7 +59,6 @@ import {
   ApiError,
   api,
   type EggDefinition,
-  type Schemas,
   type Server,
   type ServerStartup,
   unwrap,
@@ -61,8 +69,6 @@ import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
-
-type NetworkMode = Schemas["NetworkMode"];
 
 /** Shown as text, never as a message placeholder (ICU braces). */
 const PLACEHOLDER_EXAMPLE = "{{var.NAME}}";
@@ -271,7 +277,10 @@ interface SavedDraft {
   image: string;
   custom: string | null;
   startup: string;
+  own: string | null;
   network: NetworkMode;
+  networkName: string;
+  skipInstall: boolean;
 }
 
 interface VariableRow {
@@ -294,6 +303,11 @@ function StartupEditor({ source }: { source: Source }) {
   const server = source.server;
   const isAdmin = source.kind === "admin";
   const offline = server.runtime_state === "offline";
+  const lifecycle = isAdmin && lifecycleSupported();
+  // A line of the server's own exists only for an egg in shell mode (AC-01).
+  const shell = source.kind === "admin" && isShellMode(source.definition);
+  const node = useServerNode(server);
+  const lineText = useLineProblemText();
 
   // What the server has now, per field.
   let rows: VariableRow[];
@@ -349,6 +363,12 @@ function StartupEditor({ source }: { source: Source }) {
     source.kind === "admin"
       ? (source.admin.network_mode ?? server.network_mode ?? "bridge")
       : (server.network_mode ?? "bridge");
+  let initialOwn =
+    source.kind === "admin" && source.eggId === source.admin.server.egg_id
+      ? (source.admin.startup_command ?? null)
+      : null;
+  let initialNetworkName = source.kind === "admin" ? (source.admin.network_name ?? "") : "";
+  let initialSkipInstall = source.kind === "admin" && source.admin.skip_install === true;
   // After a save the saved draft is the new baseline, until the refetched
   // server says the same (or the editor remounts).
   const [saved, setSaved] = useState<SavedDraft | undefined>(undefined);
@@ -360,7 +380,10 @@ function StartupEditor({ source }: { source: Source }) {
     initialImage = saved.image;
     initialCustom = saved.custom;
     initialStartup = saved.startup;
+    initialOwn = saved.own;
     initialNetwork = saved.network;
+    initialNetworkName = saved.networkName;
+    initialSkipInstall = saved.skipInstall;
   }
   const initialValues = Object.fromEntries(rows.map((row) => [row.variable.env_name, row.initial]));
 
@@ -369,7 +392,10 @@ function StartupEditor({ source }: { source: Source }) {
   const [useCustom, setUseCustom] = useState(initialCustom !== null);
   const [customImage, setCustomImage] = useState(initialCustom ?? "");
   const [startup, setStartup] = useState(initialStartup);
+  const [own, setOwn] = useState(initialOwn);
   const [network, setNetwork] = useState<NetworkMode>(initialNetwork);
+  const [networkName, setNetworkName] = useState(initialNetworkName);
+  const [skipInstall, setSkipInstall] = useState(initialSkipInstall);
   const [reinstall, setReinstall] = useState(false);
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [status, setStatus] = useState<SaveBarStatus>({ kind: "idle" });
@@ -393,12 +419,17 @@ function StartupEditor({ source }: { source: Source }) {
     ? customImage !== (initialCustom ?? "")
     : canImage && (image !== initialImage || initialCustom !== null);
   const startupChanged = isAdmin && startup !== initialStartup;
-  const networkChanged = network !== initialNetwork;
+  const ownChanged = own !== initialOwn;
+  const networkChanged =
+    network !== initialNetwork || (network === "custom" && networkName !== initialNetworkName);
+  const skipInstallChanged = skipInstall !== initialSkipInstall;
   const changes =
     (eggChanged ? 1 : 0) +
     (imageChanged ? 1 : 0) +
     (startupChanged ? 1 : 0) +
+    (ownChanged ? 1 : 0) +
     (networkChanged ? 1 : 0) +
+    (skipInstallChanged ? 1 : 0) +
     (reinstall ? 1 : 0) +
     variableChanges;
   useUnsavedChangesGuard(changes > 0 && !pending);
@@ -412,7 +443,10 @@ function StartupEditor({ source }: { source: Source }) {
     setUseCustom(initialCustom !== null);
     setCustomImage(initialCustom ?? "");
     setStartup(initialStartup);
+    setOwn(initialOwn);
     setNetwork(initialNetwork);
+    setNetworkName(initialNetworkName);
+    setSkipInstall(initialSkipInstall);
     setReinstall(false);
     setErrors(new Map());
     setStatus({ kind: "idle" });
@@ -429,6 +463,15 @@ function StartupEditor({ source }: { source: Source }) {
     if (pointer === "/custom_image")
       return t`Enter a valid image reference such as ghcr.io/owner/image:tag.`;
     if (pointer === "/startup_label") return t`Choose one of the egg's startup commands.`;
+    if (pointer === "/startup_command")
+      return t`The panel refused this command. Check its placeholders.`;
+    if (pointer === "/network_mode") {
+      return forbidden
+        ? t`Changing the network mode needs the permission to change the allocations of servers.`
+        : t`The node does not allow this network mode.`;
+    }
+    if (pointer === "/network_name") return t`The node does not allow this network.`;
+    if (pointer === "/skip_install") return t`This choice is not accepted.`;
     if (pointer.startsWith("/variables/")) {
       return forbidden
         ? t`You cannot change this variable.`
@@ -437,24 +480,42 @@ function StartupEditor({ source }: { source: Source }) {
     return undefined;
   }
 
+  /** The control of each pointer; variables have their own names. */
+  const targets: Record<string, string> = {
+    "/egg_id": `${formId}-egg`,
+    "/image_label": `${formId}-image`,
+    "/custom_image": `${formId}-custom`,
+    "/startup_label": `${formId}-startup`,
+    "/startup_command": `${formId}-own`,
+    "/network_mode": `${formId}-network-${network}`,
+    "/network_name": `${formId}-network-network`,
+    "/skip_install": `${formId}-skip`,
+  };
+
   function focusFirst(found: ReadonlyMap<string, string>) {
     const first = [...found.keys()][0];
     if (first === undefined) return;
-    const target =
-      first === "/egg_id"
-        ? `${formId}-egg`
-        : first === "/image_label"
-          ? `${formId}-image`
-          : first === "/custom_image"
-            ? `${formId}-custom`
-            : first === "/startup_label"
-              ? `${formId}-startup`
-              : `${formId}-var-${first.slice("/variables/".length)}`;
+    const target = first.startsWith("/variables/")
+      ? `${formId}-var-${first.slice("/variables/".length)}`
+      : (targets[first] ?? "");
     document.getElementById(target)?.focus();
   }
 
   async function save() {
     if (pending || changes === 0) return;
+    if (source.kind === "admin" && own !== null && ownChanged) {
+      const problem = lineProblem(
+        own,
+        source.definition.variables.map((variable) => variable.env_name),
+      );
+      if (problem !== undefined) {
+        const found = new Map([["/startup_command", lineText(problem)]]);
+        setErrors(found);
+        focusFirst(found);
+        setStatus({ kind: "failed", text: t`Check the marked fields.` });
+        return;
+      }
+    }
     setPending(true);
     setErrors(new Map());
     setStatus({ kind: "idle" });
@@ -478,7 +539,10 @@ function StartupEditor({ source }: { source: Source }) {
               ...(eggChanged || startupChanged ? { startup_label: startup } : {}),
               ...(Object.keys(changedVariables).length > 0 ? { variables: changedVariables } : {}),
               ...(reinstall ? { reinstall: true } : {}),
-              ...(networkChanged ? { network_mode: network } : {}),
+              ...(ownChanged ? { startup_command: own } : {}),
+              ...(skipInstallChanged ? { skip_install: skipInstall } : {}),
+              ...(network !== initialNetwork ? { network_mode: network } : {}),
+              ...(networkChanged && network === "custom" ? { network_name: networkName } : {}),
             },
           }),
         );
@@ -512,7 +576,10 @@ function StartupEditor({ source }: { source: Source }) {
         custom:
           imageChanged || eggChanged ? (useCustom ? customImage.trim() : null) : initialCustom,
         startup,
+        own,
         network,
+        networkName,
+        skipInstall,
       });
       setStatus({ kind: "saved", text: savedText });
     } catch (error) {
@@ -532,6 +599,11 @@ function StartupEditor({ source }: { source: Source }) {
         text = t`The macvlan pool of the node has no free address left.`;
       } else if (code === "force_outgoing_ip_macvlan") {
         text = t`The server forces its outgoing IP. Turn that off in the allocations first; a macvlan server has its own address.`;
+      } else if (
+        error instanceof ApiError &&
+        error.fieldErrors.some(({ pointer }) => pointer === "/force_outgoing_ip")
+      ) {
+        text = t`The server forces its outgoing IP, which this network mode does not allow. Turn that off in the allocations first.`;
       } else if (code === "conflict") {
         text = t`The server was changed in the meantime. Reload the page and try again.`;
       } else if (mapped.unmapped || mapped.errors.size === 0) {
@@ -570,7 +642,11 @@ function StartupEditor({ source }: { source: Source }) {
   const imageId = `${formId}-image`;
   const customId = `${formId}-custom`;
   const reinstallId = `${formId}-reinstall`;
-  const networkHintId = `${formId}-network-hint`;
+  const networkHint = !offline
+    ? t`The network mode can be changed only while the server is offline. Stop it first.`
+    : lifecycle
+      ? t`Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them.`
+      : t`Switching takes an address from the node's macvlan pool or gives it back, and replaces the server's allocations.`;
 
   let imageField: ReactNode;
   if (source.kind === "admin") {
@@ -683,6 +759,38 @@ function StartupEditor({ source }: { source: Source }) {
     );
   }
 
+  /** The egg's command; with an egg in shell mode the server can have its own. */
+  function commandField(select: ReactNode) {
+    if (source.kind !== "admin" || !(shell && lifecycle)) {
+      return (
+        <div className="flex min-w-0 flex-col gap-2">
+          <Label htmlFor={startupId}>{t`Startup command`}</Label>
+          {select}
+          {fieldError("/startup_label", startupId)}
+        </div>
+      );
+    }
+    const { definition } = source;
+    return (
+      <OwnCommandField
+        id={`${formId}-own`}
+        own={own}
+        eggLine={argv.join(" ")}
+        onChange={setOwn}
+        error={errors.get("/startup_command")}
+        known={(key) =>
+          key.startsWith("var.")
+            ? knownVariable(key, definition.variables, values, SECRET_ENVS)
+            : knownServerValue(key, server)
+        }
+      >
+        <Label htmlFor={startupId}>{t`Command`}</Label>
+        {select}
+        {fieldError("/startup_label", startupId)}
+      </OwnCommandField>
+    );
+  }
+
   return (
     <form
       id="server-startup"
@@ -730,6 +838,17 @@ function StartupEditor({ source }: { source: Source }) {
                   : t`The egg can be changed only while the server is offline. Stop it first.`}
               </p>
               {fieldError("/egg_id", eggId)}
+              {eggChanged && (
+                <p role="status" className="text-sm break-words" data-egg-change="">
+                  {source.definition.install === null
+                    ? t`The files of the server stay as they are. The new egg has no install script.`
+                    : !reinstall
+                      ? t`The files of the server stay as they are, and the install script of the new egg does not run. Select "Reinstall the server after saving" to run it.`
+                      : skipInstall
+                        ? t`The files of the server stay as they are. The reinstall runs no script, because install scripts are skipped on this server.`
+                        : t`The install script of the new egg runs after saving. Files it does not replace stay as they are.`}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <Link
                   to="/admin/eggs/$eggId"
@@ -747,8 +866,7 @@ function StartupEditor({ source }: { source: Source }) {
             </div>
           )}
           {source.kind === "admin" ? (
-            <div className="flex min-w-0 flex-col gap-2">
-              <Label htmlFor={startupId}>{t`Startup command`}</Label>
+            commandField(
               <select
                 id={startupId}
                 className={selectClass}
@@ -762,9 +880,8 @@ function StartupEditor({ source }: { source: Source }) {
                     {option.label}
                   </option>
                 ))}
-              </select>
-              {fieldError("/startup_label", startupId)}
-            </div>
+              </select>,
+            )
           ) : (
             <ReadOnlyField label={t`Startup command`}>
               {initialStartup}
@@ -774,19 +891,22 @@ function StartupEditor({ source }: { source: Source }) {
             </ReadOnlyField>
           )}
           {imageField}
-          <div className="flex min-w-0 flex-col gap-2">
-            <h3 className="text-sm font-medium">
-              <Trans>Command template</Trans>
-            </h3>
-            <CommandLine argv={argv} />
-            <p className="text-sm text-muted-foreground">
-              <Trans>
-                Highlighted placeholders such as{" "}
-                <code className="font-mono text-xs">{PLACEHOLDER_EXAMPLE}</code> are filled in by
-                the node at the start.
-              </Trans>
-            </p>
-          </div>
+          {/* An egg in shell mode has its preview beside the choice of the command. */}
+          {!(shell && lifecycle) && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <h3 className="text-sm font-medium">
+                <Trans>Command template</Trans>
+              </h3>
+              <CommandLine argv={argv} shell={shell} />
+              <p className="text-sm text-muted-foreground">
+                <Trans>
+                  Highlighted placeholders such as{" "}
+                  <code className="font-mono text-xs">{PLACEHOLDER_EXAMPLE}</code> are filled in by
+                  the node at the start.
+                </Trans>
+              </p>
+            </div>
+          )}
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">
@@ -817,40 +937,43 @@ function StartupEditor({ source }: { source: Source }) {
               <AdminFieldsNote>
                 <Trans>Only admins can change the network mode or reinstall the server.</Trans>
               </AdminFieldsNote>
-              <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={networkHintId}>
-                <legend className="mb-1 text-sm font-medium">{t`Network mode`}</legend>
-                {(["bridge", "macvlan"] as const).map((mode) => (
-                  <label key={mode} className="flex items-start gap-2 text-sm">
-                    <input
-                      type="radio"
-                      name={`${formId}-network`}
-                      value={mode}
-                      className={`${checkboxClass} mt-0.5`}
-                      checked={network === mode}
-                      disabled={!offline && network !== mode}
-                      onChange={() => setNetwork(mode)}
-                    />
-                    <span className="min-w-0 break-words">
-                      {mode === "bridge"
-                        ? t`Bridge: ports on the node's address (default)`
-                        : t`Macvlan: an own IPv4 address on the node's LAN`}
-                    </span>
-                  </label>
-                ))}
-                <p id={networkHintId} className="text-sm break-words text-muted-foreground">
-                  {offline
-                    ? t`Switching takes an address from the node's macvlan pool or gives it back, and replaces the server's allocations.`
-                    : t`The network mode can be changed only while the server is offline. Stop it first.`}
-                </p>
-                {network === "macvlan" && source.admin.force_outgoing_ip === true && (
+              <NetworkModeField
+                id={`${formId}-network`}
+                value={network}
+                networkName={networkName}
+                onChange={(mode, name) => {
+                  if (mode === "node") return;
+                  setNetwork(mode);
+                  setNetworkName(name);
+                }}
+                options={networkModes({
+                  node,
+                  lifecycle,
+                  mayAllocate: canPerform(user, "admin.servers.allocations", server),
+                  current: initialNetwork,
+                })}
+                networks={node?.custom_networks}
+                locked={!offline}
+                hint={networkHint}
+                error={errors.get("/network_mode")}
+                networkError={errors.get("/network_name")}
+              >
+                {network !== "bridge" && source.admin.force_outgoing_ip === true && (
                   <p className="text-sm break-words text-destructive">
-                    <Trans>
-                      The server forces its outgoing IP, which macvlan does not allow. Turn it off
-                      in the allocations first.
-                    </Trans>
+                    {network === "macvlan" ? (
+                      <Trans>
+                        The server forces its outgoing IP, which macvlan does not allow. Turn it off
+                        in the allocations first.
+                      </Trans>
+                    ) : (
+                      <Trans>
+                        The server forces its outgoing IP, which this network mode does not allow.
+                        Turn it off in the allocations first.
+                      </Trans>
+                    )}
                   </p>
                 )}
-              </fieldset>
+              </NetworkModeField>
               <div className="flex flex-col gap-1">
                 <Label htmlFor={reinstallId} className="w-fit cursor-pointer leading-snug">
                   <input
@@ -869,6 +992,16 @@ function StartupEditor({ source }: { source: Source }) {
                   </Trans>
                 </p>
               </div>
+              {lifecycle && (
+                <CheckRow
+                  id={`${formId}-skip`}
+                  label={t`Skip install scripts on this server`}
+                  hint={t`An installation or reinstallation then runs no script and leaves the files as they are. Changing this starts nothing.`}
+                  checked={skipInstall}
+                  onChange={setSkipInstall}
+                  error={errors.get("/skip_install")}
+                />
+              )}
             </>
           )}
         </PreviewSection>

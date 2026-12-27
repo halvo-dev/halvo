@@ -17,6 +17,7 @@ import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
+import { createServerLifecycleHandlers } from "@/mocks/admin-server-lifecycle";
 import {
   type AuthMockState,
   createAuthAccountHandlers,
@@ -1650,6 +1651,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
           : unauthorized(),
     ),
 
+    ...createServerLifecycleHandlers(core, () => handlers),
     ...createBuildKnobHandlers(core, () => handlers),
     ...createEggParityHandlers(core),
     ...createAdminNodeHandlers(core, () => state.scheduleDb),
