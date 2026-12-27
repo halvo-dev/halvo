@@ -73,7 +73,7 @@ func (s *Service) ApplyExportProgressTx(ctx context.Context, tx pgx.Tx, node str
 	_, err = tx.Exec(ctx, `UPDATE backups.downloads d SET resumable=true,progress_bytes=greatest(coalesce(d.progress_bytes,0),$2),token_envelope=NULL,
  expires_at=greatest(d.expires_at,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))
  FROM backups.operation_commands c JOIN backups.repository_leases l ON l.id=c.lease_id
- WHERE d.id=$1 AND c.operation='download' AND c.operation_id=d.id AND c.attempt_id=d.id AND d.state='preparing' AND d.resumable IS NOT FALSE AND d.size_bytes IS NULL`, id, int64(p.GetBytes()))
+ WHERE d.id=$1 AND c.operation='download' AND c.operation_id=d.id AND c.attempt_id=d.id AND d.state='preparing' AND d.resumable IS NOT FALSE AND d.size_bytes IS NULL`, id, int64(min(p.GetBytes(), math.MaxInt64)))
 	return err
 }
 
@@ -140,7 +140,7 @@ func (s *Service) prepareAgainTx(ctx context.Context, tx pgx.Tx, c operationComm
 	var size *int64
 	var sum *string
 	if ready != nil {
-		n, h := int64(ready.GetSizeBytes()), ready.GetSha256()
+		n, h := int64(min(ready.GetSizeBytes(), math.MaxInt64)), ready.GetSha256()
 		size, sum = &n, &h
 	}
 	if _, err := tx.Exec(ctx, `UPDATE backups.downloads SET resumable=$2,size_bytes=$3,sha256=$4,progress_bytes=CASE WHEN $2 THEN progress_bytes END,token_jti=$5,token_envelope=$6,expires_at=$7 WHERE id=$1`,

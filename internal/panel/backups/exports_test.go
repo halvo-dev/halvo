@@ -223,6 +223,9 @@ func TestResumableDownloadGrant(t *testing.T) {
 				t.Fatal(err)
 			}
 			g := w.wantState(t, "three hours into the build", id, "preparing", "")
+			if n := w.str(t, `SELECT count(token_envelope)::text FROM backups.downloads WHERE id=$1`, id); n != "0" {
+				t.Fatal("the token of the first Prepare is still stored")
+			}
 			if g.ProgressBytes == nil || *g.ProgressBytes != 1000 || !g.ExpiresAt.After(w.p.Clock.Now().Add(8*time.Hour)) {
 				t.Fatalf("%+v", g)
 			}
@@ -394,8 +397,12 @@ func TestCancelBackupDownload(t *testing.T) {
 	if got := w.str(t, `SELECT count(*)::text FROM activity.events`); got != events {
 		t.Error("the cancel was recorded")
 	}
+	canceled := w.str(t, `SELECT to_jsonb(d)::text FROM backups.downloads d WHERE id=$1`, id)
 	w.progress(t, id, 5)
 	w.ready(t, id)
+	if got := w.str(t, `SELECT to_jsonb(d)::text FROM backups.downloads d WHERE id=$1`, id); got != canceled {
+		t.Fatalf("the build changed a canceled grant\n%s\n%s", canceled, got)
+	}
 	w.wantState(t, "export ready after the cancel", id, "failed", "operation_canceled")
 	if n := len(w.commands(t, id)); n != 1 {
 		t.Fatal("a token was prepared for a canceled grant")
@@ -566,6 +573,13 @@ func TestExportNeedsACapableNode(t *testing.T) {
 		w.wantState(t, "after the stream", id, "ready", "")
 		if n := w.openLeases(t, id); n != "0" {
 			t.Error("the stream kept its lease")
+		}
+		const ended = `SELECT ended_at::text FROM backups.repository_leases WHERE attempt_id=$1`
+		at := w.str(t, ended, id)
+		w.p.Clock.Advance(time.Second)
+		w.failed(t, id, "")
+		if got := w.str(t, ended, id); got != at {
+			t.Errorf("a repeated outcome moved the end of the lease from %s to %s", at, got)
 		}
 	}
 }
