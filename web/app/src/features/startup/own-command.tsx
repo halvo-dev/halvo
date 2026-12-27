@@ -47,24 +47,29 @@ const partClass: Record<PreviewPart["kind"], string | undefined> = {
   open: "rounded-sm bg-primary/15 px-0.5 text-foreground",
 };
 
+/** Every part with its place in the line, which tells two equal parts apart. */
+function withOffsets(parts: readonly PreviewPart[]) {
+  let offset = 0;
+  return parts.map((part) => {
+    const entry = { offset, part };
+    offset += part.text.length + 1;
+    return entry;
+  });
+}
+
 /** The line with the values of this page filled in; hidden ones stay `[redacted]`. */
 function LinePreview({ parts }: { parts: readonly PreviewPart[] }) {
-  let offset = 0;
   return (
     <pre
       translate="no"
       className="min-w-0 rounded-lg border bg-muted/50 px-3 py-2.5 font-mono text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap"
       data-command-preview=""
     >
-      {parts.map((part) => {
-        const key = offset;
-        offset += part.text.length + 1;
-        return (
-          <span key={key} className={partClass[part.kind]} data-part={part.kind}>
-            {part.text}
-          </span>
-        );
-      })}
+      {withOffsets(parts).map(({ offset, part }) => (
+        <span key={offset} className={partClass[part.kind]} data-part={part.kind}>
+          {part.text}
+        </span>
+      ))}
     </pre>
   );
 }

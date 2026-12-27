@@ -5,7 +5,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CrashFields } from "@/features/admin-servers/crash-fields";
+import { type CrashErrors, CrashFields } from "@/features/admin-servers/crash-fields";
 import { type CreateSettings, effectiveMode } from "@/features/admin-servers/create-settings-model";
 import { networkModes, nodeCrashDefaults } from "@/features/admin-servers/lifecycle-model";
 import { NetworkModeField, useNetworkModeName } from "@/features/admin-servers/network-mode";
@@ -52,6 +52,26 @@ function TextRow({
   );
 }
 
+function describedBy(id: string, hint: boolean, error: boolean): string | undefined {
+  const ids = [...(hint ? [`${id}-hint`] : []), ...(error ? [`${id}-error`] : [])];
+  return ids.length > 0 ? ids.join(" ") : undefined;
+}
+
+/** The errors of the crash fields, which the form keeps as `crash:<field>`. */
+function crashErrors(errors: Errors): CrashErrors {
+  const found: CrashErrors = {};
+  for (const field of [
+    "enabled",
+    "clean_exit_is_crash",
+    "lock_seconds",
+    "excerpt_lines",
+  ] as const) {
+    const error = errors[`crash:${field}`];
+    if (error !== undefined) found[field] = error;
+  }
+  return found;
+}
+
 export function CreateSettingsFields({
   formId,
   settings,
@@ -81,12 +101,7 @@ export function CreateSettingsFields({
   const modeName = useNetworkModeName();
   const field = (name: string) => `${formId}-${name}`;
   const described = (name: string, hint: boolean) =>
-    [
-      hint ? `${field(name)}-hint` : undefined,
-      errors[name] !== undefined ? `${field(name)}-error` : undefined,
-    ]
-      .filter((entry) => entry !== undefined)
-      .join(" ") || undefined;
+    describedBy(field(name), hint, errors[name] !== undefined);
   const standard = effectiveMode({ mode: "node", networkName: "" }, node).mode;
   const standardName = standard === undefined ? undefined : modeName(standard);
 
@@ -153,20 +168,7 @@ export function CreateSettingsFields({
             draft={settings.crash}
             onChange={(crash) => onChange({ crash })}
             defaults={nodeCrashDefaults(node?.settings)}
-            errors={{
-              ...(errors["crash:enabled"] !== undefined
-                ? { enabled: errors["crash:enabled"] }
-                : {}),
-              ...(errors["crash:clean_exit_is_crash"] !== undefined
-                ? { clean_exit_is_crash: errors["crash:clean_exit_is_crash"] }
-                : {}),
-              ...(errors["crash:lock_seconds"] !== undefined
-                ? { lock_seconds: errors["crash:lock_seconds"] }
-                : {}),
-              ...(errors["crash:excerpt_lines"] !== undefined
-                ? { excerpt_lines: errors["crash:excerpt_lines"] }
-                : {}),
-            }}
+            errors={crashErrors(errors)}
           />
           <AutostartField
             id={field("autostart")}

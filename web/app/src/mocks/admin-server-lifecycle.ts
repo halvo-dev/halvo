@@ -4,8 +4,8 @@
 // node operations run the remaining handlers and complete their answer. The
 // values live in this module only and are gone after a reload.
 //
-// `?mock=<scenario>&mock-lifecycle=on` adds an egg in shell mode and lets
-// node-1 allow the host network and two custom networks.
+// Only with `?mock=<scenario>&mock-lifecycle=on`, which also adds an egg in
+// shell mode and lets node-1 allow the host network and two custom networks.
 import { getResponse, HttpHandler, type HttpResponse, type WebSocketHandler } from "msw";
 import {
   BUILT_IN_CRASH,
@@ -14,7 +14,10 @@ import {
   type NodeCrashDefaults,
   networkModes,
 } from "@/features/admin-servers/lifecycle-model";
-import { mockLifecycleSupport } from "@/features/admin-servers/lifecycle-support";
+import {
+  lifecycleSupported,
+  mockLifecycleSupport,
+} from "@/features/admin-servers/lifecycle-support";
 import { isShellMode } from "@/features/eggs/shell-mode";
 import { lineProblem } from "@/features/startup/shell-line";
 import type { AdminServer, EggRecord, Node, Schemas, Server } from "@/lib/api";
@@ -40,6 +43,11 @@ interface NodeOwn {
 }
 
 const FLAG = "halvo-mock-lifecycle";
+/**
+ * Marks a request these handlers pass on. The handlers of the build limits
+ * (admin-build-knobs.ts) also run all the others and would come back here.
+ */
+const PASSED_ON = "x-halvo-mock-lifecycle";
 export const SHELL_EGG_ID = "egg_01jd0000000000000000000597";
 const CRASH_FIELDS = Object.keys(BUILT_IN_CRASH) as (keyof NodeCrashDefaults)[];
 
@@ -61,8 +69,10 @@ export function createServerLifecycleHandlers(
   ctx: CoreOpsContext,
   all: () => readonly (HttpHandler | WebSocketHandler)[],
 ): HttpHandler[] {
-  mockLifecycleSupport(true);
   const open = seeded();
+  mockLifecycleSupport(open);
+  // The scenarios without the switch stay as a panel without these settings.
+  if (!lifecycleSupported()) return [];
   const servers: Record<string, Own> = {};
   const nodes: Record<string, NodeOwn> = {};
   const root = () => ctx.signedIn() && ctx.user().root_admin;
@@ -73,12 +83,16 @@ export function createServerLifecycleHandlers(
     return stored;
   }
 
+  const passedOn = (request: Request) => request.headers.has(PASSED_ON);
   /** The answer of the handlers after these. */
   async function answer(request: Request): Promise<HttpResponse<never>> {
     const rest = all().filter(
       (handler): handler is HttpHandler => handler instanceof HttpHandler && !own.includes(handler),
     );
-    const response = (await getResponse(rest, request)) ?? problem("not_found");
+    const headers = new Headers(request.headers);
+    headers.set(PASSED_ON, "1");
+    const passed = new Request(request, { headers });
+    const response = (await getResponse(rest, passed)) ?? problem("not_found");
     // msw types the answer of a handler list without its body; it is the later handler's own.
     return response as HttpResponse<never>;
   }
@@ -249,17 +263,19 @@ export function createServerLifecycleHandlers(
     }),
 
     onGet("/api/application/nodes", async ({ request }) => {
+      if (passedOn(request)) return undefined;
       const response = await answer(request);
       if (!response.ok) return response;
       const body = (await response.json()) as SuccessBody<"/api/application/nodes", "get">;
       return json({ ...body, data: body.data.map(completeNode) });
     }),
     onGet("/api/application/nodes/{node_id}", async ({ request }) => {
+      if (passedOn(request)) return undefined;
       const response = await answer(request);
       return response.ok ? json(completeNode((await response.json()) as Node)) : response;
     }),
     onPatch("/api/application/nodes/{node_id}", async ({ params, request }) => {
-      const node = root() ? nodeOf(params.node_id) : undefined;
+      const node = !passedOn(request) && root() ? nodeOf(params.node_id) : undefined;
       if (node === undefined) return undefined;
       const {
         crash_defaults: crash,
@@ -296,6 +312,7 @@ export function createServerLifecycleHandlers(
     }),
 
     onGet("/api/application/servers/{server_id}", async ({ params, request }) => {
+      if (passedOn(request)) return undefined;
       const server = findServer(params.server_id);
       const response = await answer(request);
       if (server === undefined || !response.ok) return response;
@@ -303,7 +320,7 @@ export function createServerLifecycleHandlers(
       return json({ ...body, ...detailsOf(server), ...startupOf(server) });
     }),
     onPatch("/api/application/servers/{server_id}/details", async ({ params, request }) => {
-      const server = root() ? findServer(params.server_id) : undefined;
+      const server = !passedOn(request) && root() ? findServer(params.server_id) : undefined;
       if (server === undefined) return undefined;
       const { crash_overrides, autostart, timezone, ...rest } = await request.clone().json();
       if (tooOld(nodeOf(server.node_id), { crash_overrides, autostart, timezone })) {
@@ -317,7 +334,7 @@ export function createServerLifecycleHandlers(
       return json({ ...((await response.json()) as DetailsBody), ...detailsOf(server) });
     }),
     onPatch("/api/application/servers/{server_id}/startup", async ({ params, request }) => {
-      const server = root() ? findServer(params.server_id) : undefined;
+      const server = !passedOn(request) && root() ? findServer(params.server_id) : undefined;
       if (server === undefined) return undefined;
       const body = await request.clone().json();
       const { startup_command: line, skip_install: skip, network_name: name, ...rest } = body;
@@ -344,7 +361,7 @@ export function createServerLifecycleHandlers(
     }),
 
     onPost("/api/application/servers", async ({ request }) => {
-      if (!root()) return undefined;
+      if (passedOn(request) || !root()) return undefined;
       const body = await request.clone().json();
       const node = nodeOf(body.node_id);
       const refusal =
