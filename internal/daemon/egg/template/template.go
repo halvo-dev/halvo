@@ -18,6 +18,12 @@
 // flag; the flags are copied verbatim and never scanned again (S-05). Anywhere
 // else — a config value, inside a longer element, an egg without runtime —
 // the splice is not a key and fails as unknown_key.
+//
+// SPEC-0002 D65: the startup line of a shell-mode egg (RenderShell) goes
+// through the same single pass, but no variable value enters it: {{var.X}}
+// becomes the literal text {{X}}, which the image's entrypoint resolves from
+// the container's environment. Every other value must match the pattern of the
+// location, so the line is the egg author's text and nothing else.
 package template
 
 import (
@@ -84,6 +90,7 @@ const RuntimeJVM = "jvm"
 const (
 	LocationStartupElement = "startup_element"
 	LocationConfigValue    = "config_value"
+	LocationStartupShell   = "startup_shell"
 )
 
 // BridgeHost is the DNS alias of a server on the Halvo bridge: the validated
@@ -181,18 +188,58 @@ func (c Context) value(key string) (string, bool) {
 // unknown key, an undeclared variable or a limit — returns *Error before any
 // output is used.
 func Render(template string, c Context) (string, error) {
-	return scan(template, c, true)
+	return scan(template, c, plain, true)
 }
 
 // Validate checks a template without a full context: every placeholder must
 // be an allowlisted key and every var.NAME a declared variable.
 func Validate(template string, declared map[string]string) error {
-	_, err := scan(template, Context{Vars: declared}, false)
+	_, err := scan(template, Context{Vars: declared}, plain, false)
 	return err
 }
 
+// RenderShell renders the startup line of a shell-mode egg (location
+// startup_shell, SPEC-0002 D65). A declared variable becomes the literal text
+// {{NAME}}; its value is never read, so the line is the same for every choice
+// of variable values. Every other value must match the location's pattern.
+func RenderShell(template string, c Context) (string, error) {
+	return scan(template, c, shellLine, true)
+}
+
+// ValidateShell checks the startup line of a shell-mode egg without a full
+// context, as Validate does for the other locations.
+func ValidateShell(template string, declared map[string]string) error {
+	_, err := scan(template, Context{Vars: declared}, shellLine, false)
+	return err
+}
+
+// rules are the substitution rules of a location.
+type rules struct {
+	// references writes {{NAME}} for a declared var.NAME instead of its value.
+	references bool
+	// value is the pattern of every substituted value, nil for none.
+	value *regexp.Regexp
+}
+
+var (
+	plain     rules
+	shellLine = locationRules(LocationStartupShell)
+)
+
+// locationRules returns the generated rules of a special location. A contract
+// without the location is a build defect, never a fallback to plain
+// substitution, which would put variable values into a shell line.
+func locationRules(name string) rules {
+	for _, l := range egg.Locations() {
+		if l.Name == name {
+			return rules{references: l.VariablesAsReferences, value: regexp.MustCompile(l.ValuePattern)}
+		}
+	}
+	panic("template: the contract has no location " + name)
+}
+
 // scan is the single pass. Values are written to out and never re-read.
-func scan(template string, c Context, render bool) (string, error) {
+func scan(template string, c Context, r rules, render bool) (string, error) {
 	if len(template) > egg.MaxTemplateBytes {
 		return "", invalid(egg.ErrorTooLong)
 	}
@@ -234,19 +281,26 @@ func scan(template string, c Context, render bool) (string, error) {
 		if count++; count > egg.MaxPlaceholdersPerTemplate {
 			return "", invalid(egg.ErrorTooLong)
 		}
+		var v string
+		pattern := r.value
 		if name, ok := strings.CutPrefix(key, "var."); ok {
-			v, declared := c.Vars[name]
-			if !declared {
+			var declared bool
+			if v, declared = c.Vars[name]; !declared {
 				return "", invalid(egg.ErrorUndeclaredVariable)
 			}
-			write(v)
+			if r.references {
+				v, pattern = egg.PlaceholderOpen+name+egg.PlaceholderClose, nil
+			}
 		} else {
-			v, known := c.value(key)
-			if !known {
+			var known bool
+			if v, known = c.value(key); !known {
 				return "", invalid(egg.ErrorUnknownKey)
 			}
-			write(v)
 		}
+		if render && pattern != nil && !pattern.MatchString(v) {
+			return "", invalid(egg.ErrorValueInvalid)
+		}
+		write(v)
 		i += len(egg.PlaceholderOpen) + end + len(egg.PlaceholderClose)
 	}
 	if overflow {

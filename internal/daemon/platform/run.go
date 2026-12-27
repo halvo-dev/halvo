@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 
@@ -46,6 +47,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/tokens"
+	"golang.org/x/sys/unix"
 )
 
 // newBackups opens the backup service; tests replace it, because it needs the
@@ -170,6 +172,19 @@ func Run(ctx context.Context, c config.Config) error {
 		case "log":
 			logAdmission.Restore(commitment.Key, commitment.Bytes)
 		}
+	}
+	// SPEC-0002 D69: the installers that outlived the last daemon keep the
+	// reservation of their layers, too.
+	scratch, scratchState, err := installerScratch(ctx, c, rt, mapping.Remapped, admission, disks, probePath, docker.ContainerdRoot(docker.ContainerdConfig))
+	if err != nil {
+		return err
+	}
+	if err = scratch.Restore(ctx, rt); err != nil {
+		return err
+	}
+	logger.Info("installer scratch", "kernel_limit", scratchState.Kernel, "limit_bytes", scratchState.LimitBytes, "reason", scratchState.Reason, "paths", scratchState.Paths)
+	if err := persistStateFile(c.StateDir, doctor.ScratchStateFile, scratchState.Record()); err != nil {
+		logger.Warn("installer scratch not recorded for halvod doctor", "error", err.Error())
 	}
 	public, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3})
 	if err != nil {
@@ -333,7 +348,7 @@ func Run(ctx context.Context, c config.Config) error {
 	installStream := &install.Stream{}
 	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
-		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, StateDisk: stateAdmission, LogDisk: logAdmission,
+		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: scratch, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})
 	if err != nil {
@@ -370,6 +385,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
+		s.InstallerScratch = reportedScratch(contractVersion, scratch)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -691,4 +707,65 @@ func Run(ctx context.Context, c config.Config) error {
 		return nil
 	}
 	return err
+}
+
+// installerScratch is the budget of writable installers (SPEC-0002 D69). Their
+// layers are on Docker's storage, which admission guards at dataRoot. With the
+// containerd image store they are in containerd's directory instead; if that is
+// on another filesystem, the budget is reserved and watched there as well.
+//
+// A quota of the kernel is a limit only with userns-remap: without it, the
+// installer's root may change the quota's project of its own files (T-D08).
+func installerScratch(ctx context.Context, c config.Config, rt interface {
+	ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error)
+	LayerBytes(ctx context.Context, id string) (uint64, error)
+}, remapped bool, admission *runtime.Admission, disks *diskAdmissions, dataRoot, containerdRoot string) (*server.Scratch, doctor.ScratchState, error) {
+	support, err := rt.ProbeScratch(ctx, c.InstallerScratch)
+	if err != nil {
+		return nil, doctor.ScratchState{}, err
+	}
+	if support.Quota && !remapped {
+		support.Quota, support.Reason = false, "Docker runs without userns-remap, so an installer can leave its quota"
+	}
+	disk := func(a *runtime.Admission, path string) server.ScratchDisk {
+		return server.ScratchDisk{Admission: a, Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
+	}
+	s := &server.Scratch{Limit: c.InstallerScratch, Kernel: support.Quota, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes, Disks: []server.ScratchDisk{disk(admission, dataRoot)}}
+	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{dataRoot}}
+	if support.Containerd {
+		if _, err := os.Stat(containerdRoot); !errors.Is(err, os.ErrNotExist) {
+			state.Paths = append(state.Paths, containerdRoot)
+			if a := disks.For(containerdRoot); a != admission {
+				s.Disks = append(s.Disks, disk(a, containerdRoot))
+			}
+		}
+	}
+	return s, state, nil
+}
+
+// scratchSpace is what is left for container layers on path's filesystem.
+func scratchSpace(path string) (server.ScratchSpace, error) {
+	free, err := FreeSpace(path)
+	if err != nil {
+		return server.ScratchSpace{}, err
+	}
+	var stat unix.Statfs_t
+	if err = unix.Statfs(path, &stat); err != nil {
+		return server.ScratchSpace{}, err
+	}
+	return server.ScratchSpace{Bytes: free, Inodes: stat.Ffree, TotalInodes: stat.Files}, nil
+}
+
+// reportedScratch is SystemInfo.installer_scratch, which exists from NodeLink
+// v1.13 on.
+func reportedScratch(contract string, s *server.Scratch) *daemonv1.InstallerScratch {
+	var major, minor int
+	if n, err := fmt.Sscanf(contract, "v%d.%d", &major, &minor); n != 2 || err != nil || major < 1 || major == 1 && minor < 13 {
+		return nil
+	}
+	mode := daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_MEASURED
+	if s.Kernel {
+		mode = daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL
+	}
+	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.Limit}
 }

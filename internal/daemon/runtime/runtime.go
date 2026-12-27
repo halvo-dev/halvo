@@ -88,7 +88,9 @@ type Runtime interface {
 type Launch struct {
 	Command string
 	Image   string
-	Argv    []string
+	// Argv is the rendered argv; for a spec in shell mode it holds exactly the
+	// rendered startup line (SPEC-0002 D65).
+	Argv []string
 	// Volume is the host mountpoint mounted at /home/container; empty only
 	// in tests without volumes.
 	Volume string
@@ -166,20 +168,25 @@ type Mount struct {
 
 // TaskRequest is an installer or fixup container (SPEC-0002 § Container).
 type TaskRequest struct {
-	Name           string
-	Labels         map[string]string
-	Image          string
-	Cmd            []string
-	Env            []string
-	User           string
-	CapAdd         []string
-	Network        bool
-	Mounts         []Mount
-	Tmpfs          map[string]string
-	MemoryBytes    uint64
-	CPUPercent     uint32
-	Pids           int64
+	Name        string
+	Labels      map[string]string
+	Image       string
+	Cmd         []string
+	Env         []string
+	User        string
+	CapAdd      []string
+	Network     bool
+	Mounts      []Mount
+	Tmpfs       map[string]string
+	MemoryBytes uint64
+	CPUPercent  uint32
+	Pids        int64
+	// ReadonlyRootfs is false only for an installer in package mode
+	// (SPEC-0002 D68), which then has a container layer of its own.
 	ReadonlyRootfs bool
+	// ScratchBytes bounds that layer in the kernel (D69); 0 leaves it to the
+	// daemon, which measures it.
+	ScratchBytes uint64
 	// Cpuset is the shared pool at create (SPEC-0004 D62; "" = all CPUs).
 	Cpuset string
 }
@@ -202,6 +209,10 @@ type TaskState struct {
 	Labels   map[string]string
 	// Created is the container's creation time (zero when unknown).
 	Created time.Time
+	// Writable is a container with a writable layer, as InspectTask found it;
+	// ScratchBytes is the size Docker enforces on that layer, 0 without one.
+	Writable     bool
+	ScratchBytes uint64
 }
 
 // Tasks runs installer and fixup containers by deterministic name.

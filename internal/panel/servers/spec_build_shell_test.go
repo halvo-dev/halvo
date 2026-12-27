@@ -271,19 +271,13 @@ func TestShellEggRunsOnACurrentNode(t *testing.T) {
 	wantStatus(t, "client value", w.do(w.ownerSession, http.MethodPatch, w.clientPath(srv, "/startup"),
 		map[string]any{"variables": map[string]string{"HALVO_TEST_GREETING": "$(id); sh -c 'x'"}}), http.StatusOK, "")
 
-	tx, err := w.p.Pool.Begin(t.Context())
+	got, err := w.d.Client().GetServer(t.Context(), &daemonv1.GetServerRequest{ServerId: srv})
 	if err != nil {
 		t.Fatal(err)
 	}
-	spec, err := w.p.App.Servers.ServerSpec(t.Context(), tx, w.d.NodeID, srv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Rollback(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	spec := got.GetServer()
 	if spec.GetStartupMode() != daemonv1.StartupMode_STARTUP_MODE_SHELL || !slices.Equal(spec.GetStartupArgv(), []string{shellLine}) ||
-		spec.GetEnvironment()["HALVO_TEST_GREETING"] != "$(id); sh -c 'x'" {
+		spec.GetInstall().GetRootfs() != daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE || spec.GetEnvironment()["HALVO_TEST_GREETING"] != "$(id); sh -c 'x'" {
 		t.Fatalf("spec: %v", spec)
 	}
 	var s struct {

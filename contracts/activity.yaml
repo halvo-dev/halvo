@@ -2367,6 +2367,20 @@
       "emitted_by": "panel/auth"
     },
     {
+      "name": "admin:user.password-set",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": "password_changed",
+      "description_en": "Password of a user set.",
+      "description_de": "Passwort eines Benutzers gesetzt.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
       "name": "admin:user.preferences-update",
       "scope": "admin",
       "subjects": [

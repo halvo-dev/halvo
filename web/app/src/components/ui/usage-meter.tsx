@@ -101,7 +101,7 @@ export function UsageBar({
       data-meter={value === undefined ? "none" : Math.round(value)}
       data-level={level}
       data-metric={metric}
-      className={cn("block h-[5px] w-full overflow-hidden rounded-full", className)}
+      className={cn("block h-[5px] w-full overflow-hidden rounded-full rtl:-scale-x-100", className)}
     >
       <rect width="100%" height="100%" className="fill-track" />
       {value !== undefined && (
@@ -166,10 +166,11 @@ export function UsageText({
   return (
     // Plain inline text: a flex box would take the icon's edge as its baseline
     // and lift the value above a limit that stands beside it.
-    <span className={cn("whitespace-nowrap tabular-nums", className)}>
+    // The number stays before its unit in right-to-left text too.
+    <span dir="ltr" className={cn("whitespace-nowrap tabular-nums", className)}>
       <span
         className={cn(
-          "font-medium whitespace-nowrap [&>svg]:mr-1.5",
+          "font-medium whitespace-nowrap [&>svg]:me-1.5",
           dim === true ? "text-muted-foreground" : VALUE_TEXT[level],
         )}
       >
@@ -249,7 +250,7 @@ export function UsageMeter({
       <dt id={termId} className="min-w-0 truncate text-sm text-muted-foreground">
         {term}
       </dt>
-      <dd className="min-w-0 text-right text-sm" data-usage-value={id}>
+      <dd className="min-w-0 text-end text-sm" data-usage-value={id}>
         <UsageText usage={usage} dim={dim} empty={empty} className="whitespace-normal" />
       </dd>
       <dd className="col-span-2">

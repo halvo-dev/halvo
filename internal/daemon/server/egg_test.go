@@ -21,9 +21,11 @@ import (
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/idmap"
 	"github.com/halvo/halvo/internal/daemon/install"
+	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/jvm"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -119,6 +121,8 @@ type fakeTasks struct {
 	starts  []string
 	kills   int
 	removed []string
+	// refuseRemove fails every removal of an installer, as a hanging Docker.
+	refuseRemove bool
 	// onStart sets the outcome of a started task: exit code, output, and
 	// whether it exits at once; a task that does not exit runs until killed.
 	onStart func(t *fakeTask) (code int32, output string, exits bool)
@@ -153,7 +157,7 @@ func (f *fakeTasks) InspectTask(_ context.Context, name string) (*runtime.TaskSt
 	if t == nil {
 		return nil, nil
 	}
-	return &runtime.TaskState{ID: t.id, Name: name, Status: t.status, ExitCode: t.code, Labels: t.req.Labels}, nil
+	return &runtime.TaskState{ID: t.id, Name: name, Status: t.status, ExitCode: t.code, Labels: t.req.Labels, Writable: !t.req.ReadonlyRootfs, ScratchBytes: t.req.ScratchBytes}, nil
 }
 func (f *fakeTasks) StartTask(_ context.Context, id string) error {
 	f.mu.Lock()
@@ -201,7 +205,10 @@ func (f *fakeTasks) RemoveTask(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for name, t := range f.tasks {
-		if t.id == id {
+		if t.id == id || name == id {
+			if f.refuseRemove && t.req.Labels["halvo.role"] == "installer" {
+				return errors.New("docker does not answer")
+			}
 			delete(f.tasks, name)
 			f.removed = append(f.removed, name)
 		}
@@ -1119,4 +1126,70 @@ func TestFailedVolumeStopsRunningServer(t *testing.T) {
 			t.Fatalf("%+v", got)
 		}
 	})
+}
+
+// D64, D65: a start in shell mode hands the runtime exactly the rendered line,
+// with a reference where the egg names a variable. The outcome the panel sees
+// is the same line. An egg in argv mode still gets its values rendered.
+//
+// Task: TASK-0555 AC-02
+// AC: SPEC-0002 AC-55
+func TestStartInShellMode(t *testing.T) {
+	const hostile = "$(touch pwned); `id` {{server.id}} {{config.token}}"
+	for _, c := range []struct {
+		mode       daemonv1.StartupMode
+		argv, want []string
+	}{
+		{daemonv1.StartupMode_STARTUP_MODE_SHELL, []string{`./start --port {{server.container_port}} --level "{{var.LEVEL}}" && echo $(date) ${LEVEL}`}, []string{`./start --port 25565 --level "{{LEVEL}}" && echo $(date) ${LEVEL}`}},
+		{daemonv1.StartupMode_STARTUP_MODE_ARGV, []string{"/halvo-test-server", "--level", "{{var.LEVEL}}"}, []string{"/halvo-test-server", "--level", hostile}},
+		{daemonv1.StartupMode_STARTUP_MODE_UNSPECIFIED, []string{"/halvo-test-server", "{{server.id}}"}, []string{"/halvo-test-server", ""}},
+	} {
+		t.Run(c.mode.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				e := newEggHarness(t, true)
+				defer e.close()
+				e.spec.StartupMode, e.spec.StartupArgv = c.mode, c.argv
+				e.spec.Environment["LEVEL"] = hostile
+				e.installed(t)
+				start := e.send(t, "start")
+				synctest.Wait()
+				got := e.result(t, start)
+				if got.Phase != "done" || got.ErrorCode != "" {
+					t.Fatalf("%+v", got)
+				}
+				want := slices.Clone(c.want)
+				if last := len(want) - 1; want[last] == "" {
+					want[last] = e.spec.GetServerId()
+				}
+				if l := e.rt.launches[len(e.rt.launches)-1]; !slices.Equal(l.Argv, want) {
+					t.Errorf("launched %q, want %q", l.Argv, want)
+				}
+				if outcome := got.Result().GetStart().GetEffectiveArgv(); !slices.Equal(outcome, want) {
+					t.Errorf("effective argv %q, want %q", outcome, want)
+				}
+			})
+		})
+	}
+}
+
+// D65, D72: a value of the panel that is shell syntax, or a planner in shell
+// mode, stops the start instead of reaching the line.
+//
+// Task: TASK-0555 AC-02
+// AC: SPEC-0002 AC-55
+func TestAttackPanelValueInShellLine(t *testing.T) {
+	spec := testSpec()
+	spec.StartupMode = daemonv1.StartupMode_STARTUP_MODE_SHELL
+	spec.StartupArgv = []string{"./start --gateway {{node.gateway_ipv4}}"}
+	if got, err := renderStartup(spec, "172.29.0.1", resources.Plan{HeapMiB: 32}); err != nil || !slices.Equal(got, []string{"./start --gateway 172.29.0.1"}) {
+		t.Fatalf("%q, %v", got, err)
+	}
+	for _, gateway := range []string{"$(id)", "1.2.3.4;id", "`id`", "a b", "a\nb", "{{server.id}}", strings.Repeat("a", 256)} {
+		if got, err := renderStartup(spec, gateway, resources.Plan{HeapMiB: 32}); runtime.Code(err) != "template_invalid" || got != nil {
+			t.Errorf("%q: %q, %v", gateway, got, err)
+		}
+	}
+	if got, err := renderStartup(spec, "172.29.0.1", resources.Plan{HeapMiB: 32, JVM: &jvm.Plan{}}); runtime.Code(err) != "validation_failed" || got != nil {
+		t.Errorf("planner: %q, %v", got, err)
+	}
 }
