@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -480,6 +483,179 @@ func TestTASK0557InterruptedBootStartAsksThePanelAgain(t *testing.T) {
 				synctest.Sleep(time.Hour)
 				if b.starts(id) != 0 || b.record(t, id).StartAfterBoot {
 					t.Fatalf("%d starts, waiting %v", b.starts(id), b.record(t, id).StartAfterBoot)
+				}
+			})
+		})
+	}
+}
+
+// A server whose deletion began is never started by the daemon itself, also
+// when only the stored record says so: the attempt that wrote it has ended.
+//
+// Task: TASK-0557 AC-01, AC-02
+func TestTASK0557HalfDeletedServerStaysDown(t *testing.T) {
+	fence := func(t *testing.T, s *store.Store, id string) {
+		t.Helper()
+		if err := s.SetDeletion(context.Background(), &store.Deletion{ServerID: id, Phase: PhaseFenced, Attempts: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("host restart", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b := newBootHarness(t, 1)
+			defer b.close()
+			id := b.order[0]
+			submitNode(t, b.harness, id, "create")
+			submitNode(t, b.harness, id, "start")
+			fence(t, b.s, id)
+			b.restartHost(t, secondBoot)
+			b.net.down.Store(false)
+			synctest.Sleep(time.Hour)
+			if b.starts(id) != 1 || b.record(t, id).StartAfterBoot || !strings.Contains(b.logs.String(), "server_deleting") {
+				t.Fatalf("%d starts, waiting %v, log %s", b.starts(id)-1, b.record(t, id).StartAfterBoot, b.logs.String())
+			}
+		})
+	})
+	t.Run("crash", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := crashHarness(t, crashPolicyOf(0, 0))
+			defer h.close()
+			h.send(t, "create")
+			h.send(t, "start")
+			h.restartDaemon(t) // the actor knows of no deletion yet
+			fence(t, h.s, h.spec.GetServerId())
+			starts := h.rt.count(&h.rt.starts)
+			h.crash(t, 1)
+			synctest.Sleep(time.Hour)
+			if got := h.rt.count(&h.rt.starts); got != starts {
+				t.Fatalf("%d starts after the crash", got-starts)
+			}
+		})
+	})
+	t.Run("journal error", func(t *testing.T) {
+		// Only the deletion record is unreadable.
+		dir := t.TempDir()
+		s, err := store.Open(t.Context(), dir, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = s.Close() }()
+		a := &actor{manager: &Manager{ctx: t.Context(), options: Options{Store: s}}, record: &store.Server{ID: "srv_1"}, spec: &daemonv1.ServerSpec{}}
+		raw, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "daemon.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = raw.Close() }()
+		if _, err = raw.ExecContext(t.Context(), "INSERT INTO deletions(server_id,data) VALUES (?,?)", a.record.ID, "{"); err != nil {
+			t.Fatal(err)
+		}
+		code, err := a.internalStartRefusal()
+		var journal journalError
+		if code != "" || !errors.As(err, &journal) || a.deletionChecked {
+			t.Fatalf("code %q, error %v, checked %v", code, err, a.deletionChecked)
+		}
+	})
+}
+
+// The clock can be behind the stored time of the last crash, for example after
+// a reboot without a battery clock. lock_seconds 0 never locks, and for another
+// window the time between the crashes is unknown, so the server restarts.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557ClockBehindTheLastCrash(t *testing.T) {
+	for _, lock := range []uint32{0, 1, 30, 60, 3600} {
+		t.Run(fmt.Sprint(lock), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := crashHarness(t, crashPolicyOf(lock, 0))
+				defer h.close()
+				h.send(t, "create")
+				h.send(t, "start")
+				h.m.Close()
+				record := h.serverRecord(t)
+				record.Crash = &store.Crash{At: time.Now().Add(24 * time.Hour), Decision: activity.DecisionRestarted, Backoff: time.Second}
+				if err := h.s.Commit(context.Background(), record, nil, nil); err != nil {
+					t.Fatal(err)
+				}
+				h.restartDaemon(t)
+				if got := h.crash(t, 1); got != activity.DecisionRestarted {
+					t.Fatalf("clock a day behind: %s", got)
+				}
+				// The new time counts from here on.
+				synctest.Sleep(10 * time.Second)
+				want := activity.DecisionRestarted
+				if lock > 1 {
+					want = activity.DecisionCrashLocked
+				}
+				if got := h.crash(t, 1); got != want {
+					t.Fatalf("the next crash: %s, want %s", got, want)
+				}
+			})
+		})
+	}
+}
+
+// dyingNode ends the daemon around the start of a container in Docker.
+type dyingNode struct {
+	*testNode
+	before, after atomic.Bool
+}
+
+func (n *dyingNode) Start(ctx context.Context, id string) error {
+	if n.before.Load() {
+		return ErrCrash
+	}
+	err := n.testNode.Start(ctx, id)
+	if n.after.Load() {
+		return ErrCrash
+	}
+	return err
+}
+
+// The wait ends when the server's process started, not before: a daemon that
+// died just before that still owes the start, however late the firewall is.
+//
+// Task: TASK-0557 AC-02
+func TestTASK0557DaemonDiesDuringTheBootStart(t *testing.T) {
+	for name, c := range map[string]struct {
+		started bool // the process started before the daemon died
+		exited  bool // and ended before the next daemon
+		starts  int  // in the end, after the host restart
+	}{
+		"before the start": {false, false, 1},
+		"after the start":  {true, false, 1},
+		"after the exit":   {true, true, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				b := newBootHarness(t, 1)
+				defer b.close()
+				id := b.order[0]
+				b.specs[id].CrashPolicy = &daemonv1.CrashPolicy{} // no restart after a crash
+				submitNode(t, b.harness, id, "create")
+				submitNode(t, b.harness, id, "start")
+				node := &dyingNode{testNode: b.node}
+				node.before.Store(!c.started)
+				node.after.Store(c.started)
+				b.o.Runtime = node
+				b.restartHost(t, secondBoot)
+				b.net.down.Store(false)
+				synctest.Sleep(bootStartRetry)
+				b.m.Close()
+				node.before.Store(false)
+				node.after.Store(false)
+				if c.exited {
+					b.node.servers[id].exitNow(1)
+				}
+				b.net.down.Store(true) // the firewall is late again
+				b.start(t)
+				if got := b.record(t, id).StartAfterBoot; got == c.started {
+					t.Fatalf("waiting %v", got)
+				}
+				synctest.Sleep(time.Minute)
+				b.net.down.Store(false)
+				synctest.Sleep(time.Hour)
+				if got := b.starts(id) - 1; got != c.starts || b.record(t, id).StartAfterBoot {
+					t.Fatalf("%d starts, want %d; waiting %v", got, c.starts, b.record(t, id).StartAfterBoot)
 				}
 			})
 		})

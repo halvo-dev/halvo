@@ -75,13 +75,18 @@ func crashPolicy(s *daemonv1.ServerSpec) policy {
 // daemon restart), restarted otherwise. With a window below CrashLockWindow
 // the restart waits for a backoff, which does not count as part of the window:
 // a window of 1 s could never lock otherwise.
+//
+// A window of 0 never locks. When the clock is behind the previous crash, the
+// time since then is unknown and the crash does not lock: one restart too many
+// is better than a server that stays down for no reason, and the next crash is
+// measured from this one.
 func (a *actor) decideCrash(reason string, code int32, now time.Time) string {
 	p, prev := crashPolicy(a.spec), a.record.Crash
 	next := &store.Crash{At: now, ExitCode: code, OOM: reason == activity.ExitOOMKilled, Decision: activity.DecisionRestarted, Latest: true, Excerpt: crashExcerpt(a.pipeline.Tail(p.excerpt))}
 	switch {
 	case !p.enabled:
 		next.Decision = activity.DecisionPolicyDisabled
-	case prev != nil && !prev.At.IsZero() && now.Sub(prev.At)-a.crashPause() < p.lock:
+	case p.lock > 0 && prev != nil && !prev.At.IsZero() && !now.Before(prev.At) && now.Sub(prev.At)-a.crashPause() < p.lock:
 		next.Decision, next.Locked = activity.DecisionCrashLocked, true
 	case p.lock < CrashLockWindow:
 		next.Backoff = crashBackoff(prev, now)
@@ -271,6 +276,9 @@ drain:
 // a blocked loop-volume migration.
 // "" lets it run; an error is a journal failure.
 func (a *actor) internalStartRefusal() (string, error) {
+	if err := a.checkDeleting(); err != nil {
+		return "", err
+	}
 	if a.deleting {
 		return "server_deleting", nil
 	}

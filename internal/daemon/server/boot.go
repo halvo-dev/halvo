@@ -27,9 +27,9 @@ import (
 // and the current spec is here, however long the panel takes.
 //
 // The mark is set only when the host restarted, and stays while any start is
-// open. It ends when the server is up, when the daemon accepts a stop, a kill,
-// an install or a deletion (in the same write), or when the daemon's own start
-// is refused for good.
+// open. It ends when the server's process runs, when the daemon accepts a stop,
+// a kill, an install or a deletion (in the same write), or when the daemon's
+// own start is refused for good.
 const (
 	// bootStartPrefix names the daemon's own start after a host restart.
 	bootStartPrefix = "internal-start:boot:"
@@ -119,14 +119,14 @@ func (m *Manager) bootSlot(now time.Time) time.Time {
 // bootStart starts a server marked with StartAfterBoot, or decides when to
 // look again.
 func (a *actor) bootStart() error {
-	if a.record.State != daemonv1.ServerState_SERVER_STATE_OFFLINE {
-		return a.dropBootStart("")
-	}
 	now := time.Now()
 	if len(a.open("start")) > 0 || len(a.open("restart")) > 0 {
 		// It may still fail; then this one follows.
 		a.waitBootStart(bootStartRetry)
 		return nil
+	}
+	if a.record.State != daemonv1.ServerState_SERVER_STATE_OFFLINE {
+		return a.dropBootStart("")
 	}
 	if a.guardClosed() {
 		// Not verified yet, or the panel has not been reached since the boot.

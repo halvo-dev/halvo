@@ -5,9 +5,11 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/halvo/halvo/gen/ws"
@@ -157,30 +159,61 @@ func (p *Pipeline) Tail(n int) []string {
 	return append([]string{}, p.lines[max(len(p.lines)-max(n, 0), 0):]...)
 }
 
-// MaskCodes replaces every sign-in code a feature captures (SPEC-0013 D35) in a
-// line that leaves the memory of the daemon: a code is never stored. It does
-// not depend on the features of the server, and masks the whole run of code
-// characters, also one that is too long to be captured.
+// MaskCodes replaces every sign-in code (SPEC-0013 D35) in a line that leaves
+// the memory of the daemon: a code is never stored. It does not depend on the
+// features of the server, and masks the whole run of code characters, also one
+// that is too long to be captured. A line with a code loses its terminal
+// sequences, because they can stand inside the code; every other line stays as
+// it is.
 func MaskCodes(line string) string {
-	for _, patterns := range featurePatterns {
-		for _, pattern := range patterns {
-			if pattern.Capture == "" || !strings.Contains(line, pattern.Contains) {
-				continue
-			}
-			parts := strings.Split(line, pattern.Contains)
-			for i, part := range parts[1:] {
-				if rest := strings.TrimLeftFunc(part, codeRune); rest != part {
-					parts[i+1] = "[redacted]" + rest
-				}
-			}
-			line = strings.Join(parts, pattern.Contains)
-		}
+	shown := visible(line)
+	// The target of a link does not show, but it can hold the code.
+	withLinks := dropControls(csi.ReplaceAllString(line, ""))
+	inText, inAll := len(printedCode.FindAllStringIndex(shown, -1)), len(printedCode.FindAllStringIndex(withLinks, -1))
+	switch {
+	case inText == 0 && inAll == 0:
+		return line
+	case inAll > inText:
+		shown = withLinks
 	}
-	return line
+	return printedCode.ReplaceAllString(shown, "${1}[redacted]")
 }
 
-func codeRune(r rune) bool {
-	return r == '-' || '0' <= r && r <= '9' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z'
+// printedCode finds a code by the text in front of it: the capture patterns of
+// the features, and the labels a device sign-in prints a code with.
+var printedCode = func() *regexp.Regexp {
+	before := []string{`(?i:enter[ _-]code|user[ _-]?code)["']?\s*[:=]\s*["']?`}
+	for _, patterns := range featurePatterns {
+		for _, p := range patterns {
+			if p.Capture != "" {
+				before = append(before, regexp.QuoteMeta(p.Contains))
+			}
+		}
+	}
+	return regexp.MustCompile(`(` + strings.Join(before, "|") + `)[A-Za-z0-9%-]+`)
+}()
+
+// csi are the color and cursor sequences as the feature detection (gen/egg
+// FeatureLine) drops them, a malformed one with its last byte. sequences are
+// these and all others, with the target of a link.
+var (
+	csi       = regexp.MustCompile(csiPattern)
+	sequences = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|` + csiPattern + `|\x1b[ -/]+[^\x1b]?|\x1b[^\]\[\x1b]`)
+)
+
+const csiPattern = `(?:\x1b\[|\x{9b})[0-?]*[ -/]*[^\x1b]?`
+
+// visible is the text of a line without terminal sequences and characters that
+// show nothing.
+func visible(line string) string { return dropControls(sequences.ReplaceAllString(line, "")) }
+
+func dropControls(line string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+			return -1
+		}
+		return r
+	}, line)
 }
 
 // BufferedLines is the number of console lines in the backlog (the count

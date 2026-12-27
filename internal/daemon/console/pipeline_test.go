@@ -178,14 +178,15 @@ func TestTASK0557CrashReportIsHeldAndSentOnce(t *testing.T) {
 func TestTASK0557MaskCodes(t *testing.T) {
 	const url = "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code="
 	for line, want := range map[string]string{
-		"":                                   "",
-		"Done (1.2s)!":                       "Done (1.2s)!",
-		"user_code=ABCD":                     "user_code=ABCD",
-		url:                                  url,
-		url + "&x=1":                         url + "&x=1",
-		url + "ABCD-EFGH":                    url + "[redacted]",
-		"a " + url + "AB1&b " + url + "CD2.": "a " + url + "[redacted]&b " + url + "[redacted].",
-		url + strings.Repeat("A", 33) + "\"": url + "[redacted]\"",
+		"":                                     "",
+		"Done (1.2s)!":                         "Done (1.2s)!",
+		"user_code=ABCD":                       "user_code=[redacted]",
+		"\x1b[33mEnter code: AB-CD\x1b[0m now": "Enter code: [redacted] now",
+		url:                                    url,
+		url + "&x=1":                           url + "&x=1",
+		url + "ABCD-EFGH":                      url + "[redacted]",
+		"a " + url + "AB1&b " + url + "CD2.":   "a " + url + "[redacted]&b " + url + "[redacted].",
+		url + strings.Repeat("A", 33) + "\"":   url + "[redacted]\"",
 	} {
 		if got := MaskCodes(line); got != want {
 			t.Errorf("%q: %q, want %q", line, got, want)

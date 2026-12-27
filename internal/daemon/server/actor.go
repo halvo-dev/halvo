@@ -187,8 +187,8 @@ func (a *actor) event(state daemonv1.ServerState, exit *int32) *daemonv1.ServerS
 	a.record.State = state
 	if state == daemonv1.ServerState_SERVER_STATE_OFFLINE {
 		a.forgetCrashReport() // a crash of this exit is recorded after this
-	} else {
-		a.record.StartAfterBoot = false // up again
+	} else if state != daemonv1.ServerState_SERVER_STATE_STARTING {
+		a.record.StartAfterBoot = false // up again; STARTING is stored before the process starts
 	}
 	generation := uint64(0)
 	if a.spec != nil {
@@ -373,6 +373,9 @@ func (a *actor) resume() error {
 		}
 	}
 	state := daemonv1.ServerState_SERVER_STATE_OFFLINE
+	// A process that the record does not know: it started just before the daemon
+	// ended.
+	unknownRun := observed != nil && !observed.StartedAt.IsZero() && !observed.StartedAt.Equal(a.record.StartedAt)
 	if observed != nil {
 		ready := observed.ID == a.record.ContainerID && observed.StartedAt.Equal(a.record.StartedAt) && !a.record.ReadyAt.IsZero()
 		a.record.ContainerID = observed.ID
@@ -397,7 +400,7 @@ func (a *actor) resume() error {
 		a.record.StartAfterBoot = a.record.StartAfterBoot || a.upBeforeBoot()
 		crashStarts = a.endCrashStarts()
 	}
-	if a.keptDown() {
+	if a.keptDown() || unknownRun && !restarted {
 		a.record.StartAfterBoot = false
 	}
 	if a.manager.bootID != "" {
@@ -909,6 +912,7 @@ func (a *actor) start(c *store.Command, resume bool) error {
 		c.ContainerID = observed.ID
 		a.record.ContainerID = observed.ID
 		a.record.StartedAt = observed.StartedAt
+		a.record.StartAfterBoot = false // up again
 		if err = a.joinStart(c); err != nil {
 			return err
 		}
@@ -1090,6 +1094,7 @@ func (a *actor) startApply(c *store.Command) error {
 		a.removeFailed(observed.ID, attachment)
 		return a.failStart(c, runtime.Code(err))
 	}
+	a.record.StartAfterBoot = false // up again
 	if err = a.phase(c, "waiting_ready"); err != nil {
 		return err
 	}
