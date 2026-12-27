@@ -59,6 +59,12 @@ func TestXMLCreate(t *testing.T) {
 		{name: "tabs and CRLF", parser: X, in: "<a>\r\n\t<b>\r\n\t\t<c/>\r\n\t</b>\r\n</a>\r\n", edits: set1("a.b.d.e", "1"), want: "<a>\r\n\t<b>\r\n\t\t<c/>\r\n\t\t<d>\r\n\t\t\t<e>1</e>\r\n\t\t</d>\r\n\t</b>\r\n</a>\r\n"},
 		{name: "one line stays one line", parser: X, in: "<a><b><c/></b></a>", edits: set1("a.b.d.e", "1"), want: "<a><b><c/><d><e>1</e></d></b></a>"},
 		{name: "one line, empty parent", parser: X, in: "<a><b/></a>", edits: set1("a.b.c", "1"), want: "<a><b><c>1</c></b></a>"},
+		{name: "blanks are text", parser: X, in: "<a><motd>   </motd></a>", edits: set1("a.motd.x", "1"), want: "<a><motd>   <x>1</x></motd></a>"},
+		{name: "blanks are text, on lines", parser: X, in: "<a>\n  <motd> \t </motd>\n</a>\n", edits: set1("a.motd.x", "1"), want: "<a>\n  <motd> \t \n    <x>1</x>\n  </motd>\n</a>\n"},
+		{name: "blank lines stay", parser: X, in: "<a>\n  <motd>\n\n  </motd>\n</a>\n", edits: set1("a.motd.x", "1"), want: "<a>\n  <motd>\n    <x>1</x>\n\n  </motd>\n</a>\n"},
+		{name: "a line break in one line stays", parser: X, in: "<a><motd>\r\n</motd></a>", edits: set1("a.motd.x", "1"), want: "<a><motd><x>1</x>\r\n</motd></a>"},
+		{name: "blanks after a comment stay", parser: X, in: "<a>\n  <motd> <!-- c -->  </motd>\n</a>\n", edits: set1("a.motd.x", "1"), want: "<a>\n  <motd> <!-- c -->  \n    <x>1</x>\n  </motd>\n</a>\n"},
+		{name: "blanks in a CDATA section stay", parser: X, in: "<a><motd><![CDATA[  ]]></motd></a>", edits: set1("a.motd.x", "1"), want: "<a><motd><![CDATA[  ]]><x>1</x></motd></a>"},
 		{name: "parent with a comment only", parser: X, in: "<a>\n  <!-- none -->\n</a>\n", edits: set1("a.b", "1"), want: "<a>\n  <!-- none -->\n  <b>1</b>\n</a>\n"},
 		{name: "the first element of a name gets the child", parser: X, in: "<a><p/><p/></a>", edits: set1("a.p.q", "1"), want: "<a><p><q>1</q></p><p/></a>"},
 		{name: "an element that has the path wins", parser: X, in: "<a><p/><p><q>0</q></p></a>", edits: set1("a.p.q", "1"), want: "<a><p/><p><q>1</q></p></a>"},
@@ -198,6 +204,21 @@ func TestCreatedStructureIsBounded(t *testing.T) {
 	value := strings.Repeat("\"&", 32<<10) // the largest rendered template value
 	indented := "<a>\n" + strings.Repeat(" ", MaxFileBytes/2) + "<b/>\n</a>"
 	full := "<a>" + strings.Repeat("<b/>", MaxNodes/2-2) + "</a>"
+	// The blanks before <p> count for the layout of every element in it.
+	var children, parents strings.Builder
+	for i := range 128 {
+		fmt.Fprintf(&children, "<c%d/>\n", i)
+	}
+	outer := "<a>\n" + strings.Repeat(" ", MaxFileBytes/2) + "<p>\n" + children.String() + "</p>\n</a>"
+	// Each new line has twice the 512 KiB before its parent: the lines of one
+	// parent fit into the room that is left, those of a second one do not.
+	var pairs []Edit
+	for i := range 8 {
+		parents.WriteString("\n" + strings.Repeat(" ", MaxFileBytes/16) + fmt.Sprintf("<p%d/>", i))
+		for j := range 2 {
+			pairs = append(pairs, Edit{Key: fmt.Sprintf("a.p%d.n%d", i, j), Value: "1", Type: TypeString})
+		}
+	}
 	for _, c := range []struct {
 		name   string
 		parser Parser
@@ -207,6 +228,8 @@ func TestCreatedStructureIsBounded(t *testing.T) {
 	}{
 		{"xml path of the largest depth", XML, "", set1(segments(MaxDepth), "1"), ""},
 		{"xml indentation of the file", XML, indented, many("a.n%d.x.y", "1"), "a.n0.x.y"},
+		{"xml indentation around the parents", XML, outer, many("a.p.c%d.x", "1"), ""},
+		{"xml indentation of several parents", XML, "<a>" + parents.String() + "\n</a>", pairs, "a.p1.n0"},
 		{"xml nodes", XML, full, many("a.n%d.x.y", "1"), "-"},
 		{"xml values", XML, "<a/>", many("a.n%d", value), "a.n42"},
 		{"toml path of the largest depth", TOML, "", set1(segments(MaxDepth), "1"), ""},
@@ -249,5 +272,28 @@ func TestTOMLReparseNamesTheCreatingEdit(t *testing.T) {
 	var ke *KeyError
 	if !errors.Is(err, ErrPatch) || !errors.As(err, &ke) || ke.Key != "t[0].k.l" {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// The creation stops at the deadline of the file, also between two elements
+// that get children.
+// Task: TASK-0563 AC-01
+func TestXMLCreationStopsAtTheDeadline(t *testing.T) {
+	content := []byte("<a><b/><c/></a>")
+	root, err := parseXML(context.Background(), content)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := &xmlCreator{root: root}
+	for _, name := range []string{"b", "c"} {
+		if err := created.add("a."+name+".x", []xmlSegment{{name: "a"}, {name: name}, {name: "x"}}, "", "1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s, err := created.splices(&expiringContext{Context: context.Background(), checks: 2}, content, MaxFileBytes); err != nil || len(s) != 2 {
+		t.Fatalf("%d splices, %v", len(s), err)
+	}
+	if _, err := created.splices(&expiringContext{Context: context.Background(), checks: 1}, content, MaxFileBytes); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v after the deadline", err)
 	}
 }

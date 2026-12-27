@@ -1,7 +1,7 @@
 package configfile
 
 import (
-	"bytes"
+	"context"
 	"encoding/xml"
 	"slices"
 	"strings"
@@ -21,8 +21,8 @@ type xmlNewAttr struct{ name, value string }
 // xmlCreator collects the elements that the edits of one file create, so that
 // edits below the same missing element share it.
 type xmlCreator struct {
-	content []byte
 	root    *xmlElem
+	content string     // set by splices; every indentation is a part of it
 	parents []*xmlElem // elements of the file that get children
 	// document is the created root element of a document without one.
 	document    *xmlNew
@@ -134,15 +134,15 @@ type xmlLayout struct {
 // lineIndent returns the blanks before at if nothing else is on its line. The
 // root element counts as the only one on its line.
 func (c *xmlCreator) lineIndent(e *xmlElem) (string, bool) {
-	line := c.content[bytes.LastIndexByte(c.content[:e.tagStart], '\n')+1 : e.tagStart]
-	if len(bytes.Trim(line, " \t")) == 0 {
-		return string(line), true
+	line := c.content[strings.LastIndexByte(c.content[:e.tagStart], '\n')+1 : e.tagStart]
+	if strings.Trim(line, " \t") == "" {
+		return line, true
 	}
 	return "", e.parent == nil
 }
 
 func (c *xmlCreator) newline() string {
-	if i := bytes.IndexByte(c.content, '\n'); i > 0 && c.content[i-1] == '\r' {
+	if i := strings.IndexByte(c.content, '\n'); i > 0 && c.content[i-1] == '\r' {
 		return "\r\n"
 	}
 	return "\n"
@@ -219,9 +219,13 @@ func (b *xmlBuilder) element(l xmlLayout, n *xmlNew, depth int) {
 	b.write("</", n.name, ">")
 }
 
-// splices returns the insertions of all created elements; they add at most
-// limit bytes.
-func (c *xmlCreator) splices(limit int) ([]splice, error) {
+// splices returns the insertions of all created elements into content; they
+// add at most limit bytes.
+func (c *xmlCreator) splices(ctx context.Context, content []byte, limit int) ([]splice, error) {
+	if c.document == nil && len(c.parents) == 0 {
+		return nil, nil
+	}
+	c.content = string(content)
 	var out []splice
 	if c.document != nil {
 		s, ok := c.newDocument(limit)
@@ -231,6 +235,9 @@ func (c *xmlCreator) splices(limit int) ([]splice, error) {
 		out = append(out, s)
 	}
 	for _, e := range c.parents {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		s, ok := c.newChildren(e, limit)
 		if limit -= s.size(); !ok || limit < 0 {
 			return nil, keyFail(e.createdKey, fail("result too large"))
@@ -244,7 +251,7 @@ func (c *xmlCreator) newDocument(limit int) (splice, bool) {
 	b := xmlBuilder{limit: limit}
 	s := splice{start: len(c.content), end: len(c.content)}
 	l := xmlLayout{lines: true, newline: c.newline(), unit: "  "}
-	if body := bytes.TrimPrefix(c.content, []byte(utf8BOM)); len(bytes.TrimSpace(body)) == 0 {
+	if body := strings.TrimPrefix(c.content, utf8BOM); strings.TrimSpace(body) == "" {
 		s.start -= len(body)
 		b.write(`<?xml version="1.0" encoding="UTF-8"?>`, l.newline)
 	} else if body[len(body)-1] != '\n' {
@@ -256,25 +263,28 @@ func (c *xmlCreator) newDocument(limit int) (splice, bool) {
 	return s, !b.full
 }
 
+// newChildren adds the children of e after its last node that is not blank, so
+// that a comment there stays with its element. The blanks at the end stay as
+// well: before the new lines they are the text of the element, but from their
+// first line break on they are the line of the end tag.
 func (c *xmlCreator) newChildren(e *xmlElem, limit int) (splice, bool) {
 	b := xmlBuilder{limit: limit}
 	l := c.layout(e)
+	inner := c.content[e.tagEnd:e.contentEnd]
+	at := len(strings.TrimRight(inner, " \t\r\n"))
+	broken := strings.Contains(inner[at:], "\n")
+	if len(e.children) == 0 && !broken {
+		at = len(inner)
+	}
 	for _, n := range e.created {
 		b.line(l, 0)
 		b.element(l, n, 0)
 	}
-	if len(e.children) == 0 && l.lines {
+	if len(e.children) == 0 && l.lines && !broken {
 		b.write(l.newline, l.closing)
 	}
 	if e.selfClosing {
 		return splice{start: e.tagEnd - 2, end: e.tagEnd, pre: ">", text: b.out.String(), post: "</" + e.name + ">"}, !b.full
 	}
-	// After the last node that is not blank, so that a comment there stays
-	// with its element.
-	inner := c.content[e.tagEnd:e.contentEnd]
-	s := splice{start: e.tagEnd + len(bytes.TrimRight(inner, " \t\r\n")), text: b.out.String()}
-	if s.end = s.start; len(e.children) == 0 {
-		s.end = e.contentEnd
-	}
-	return s, !b.full
+	return splice{start: e.tagEnd + at, end: e.tagEnd + at, text: b.out.String()}, !b.full
 }

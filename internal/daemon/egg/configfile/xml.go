@@ -384,7 +384,7 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		// create is the path of a missing target; target has only its attribute.
 		create []xmlSegment
 	}
-	created := &xmlCreator{content: content, root: root}
+	created := &xmlCreator{root: root}
 	var expanded []planned
 	for i, e := range edits {
 		segments, err := splitXMLPath(e.Key)
@@ -519,7 +519,7 @@ func applyXML(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 			}
 		}
 	}
-	inserted, err := created.splices(MaxFileBytes - size)
+	inserted, err := created.splices(ctx, content, MaxFileBytes-size)
 	if err != nil {
 		return nil, err
 	}
