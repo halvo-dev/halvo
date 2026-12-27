@@ -22,6 +22,7 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `archive_limit_exceeded` | 422 | Archive limit exceeded |
 | `authorization_unavailable` | 503 | Authorization cannot be confirmed |
 | `auto_allocation_unavailable` | 409 | Automatic allocation unavailable |
+| `avatar_invalid` | 422 | Invalid avatar image |
 | `backup_busy` | 409 | Backup busy |
 | `backup_failed` | 500 | Backup failed |
 | `backup_ignore_invalid` | 422 | Backup ignore invalid |
@@ -234,4 +235,4 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `webhook_limit_reached` | 409 | Webhook limit reached |
 | `webhook_template_invalid` | 422 | Webhook template invalid |
 
-225 codes.
+226 codes.

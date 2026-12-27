@@ -472,7 +472,7 @@ func TestSPEC0014Schemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount {
+	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d", len(settings.All()), len(frozenSettings), spec0014SettingCount, spec0012D56SettingCount)
 	}
 }
@@ -612,7 +612,7 @@ func TestSPEC0013BaselineHashes(t *testing.T) {
 			t.Errorf("%s hash %s, want %s", file, got, want)
 		}
 	}
-	if contractText(t, accessSource) != contractText(t, spec0013Baseline+"/access.yaml") {
+	if withoutTask0514AccessClass(t, contractText(t, accessSource)) != contractText(t, spec0013Baseline+"/access.yaml") {
 		t.Error("contracts/access.yaml changed; SPEC-0014 uses the existing classes")
 	}
 }

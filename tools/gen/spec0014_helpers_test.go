@@ -186,9 +186,11 @@ const (
 // withoutLaterEventChanges drops the later changes to frozen events — SPEC-0014
 // D63 (server:crashed gains the optional restart_decision), G2-GAP-2
 // (command_id) and SPEC-0011 D51 (server:backup.delete gains the optional
-// reason, TestTASK0511BackupDeleteReason) — so the earlier frozen-event comparisons keep pinning
+// reason, TestTASK0511BackupDeleteReason), and the provider kinds of
+// SPEC-0009 D99 — so the earlier frozen-event comparisons keep pinning
 // everything else.
 func withoutLaterEventChanges(e activityEntry) activityEntry {
+	e = withoutTask0514Kinds(e)
 	_, linked := e.Properties["command_id"]
 	if e.Name != "server:crashed" && e.Name != "server:console.command" && e.Name != "server:backup.delete" && !linked {
 		return e

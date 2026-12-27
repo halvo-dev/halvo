@@ -2451,7 +2451,7 @@ export interface paths {
         head?: never;
         /**
          * Update settings
-         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable.
+         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable. SPEC-0009 D101, D102 (TASK-0514, implemented by TASK-0548): app.avatars.* and auth.recaptcha.* are root_only, and auth.recaptcha.secret_key is a secret (S-13). A panel without the implementation refuses every change of them, null included, and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update. With it, auth.captcha = recaptcha while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured, and turning recaptcha, gravatar or uiavatars on or off also records admin:integration.enable or admin:integration.disable.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -3173,7 +3173,7 @@ export interface paths {
         };
         /**
          * Get a captcha challenge
-         * @description TASK-0152 implements this SPEC-0009 operation. auth.captcha = off answers kind off; pow answers an HMAC-signed proof-of-work challenge (D48 format v1, difficulty from auth.captcha.pow_difficulty, 5 min, single use; issuance ≤ 10 per min per IP /64 and ≤ 30 per hour per browser cookie); turnstile answers only the public site key, and nothing contacts Cloudflare while it is off (D59).
+         * @description TASK-0152 implements this SPEC-0009 operation. auth.captcha = off answers kind off; pow answers an HMAC-signed proof-of-work challenge (D48 format v1, difficulty from auth.captcha.pow_difficulty, 5 min, single use; issuance ≤ 10 per min per IP /64 and ≤ 30 per hour per browser cookie); turnstile answers only the public site key, and nothing contacts Cloudflare while it is off (D59). recaptcha (D101; TASK-0514, implemented by TASK-0548) answers only the public site key of Google reCAPTCHA v2 invisible. While it is selected, and only then, the login, password reset and account setup pages load Google's script: the visitor's browser contacts www.google.com and www.gstatic.com and sends Google its IP address and browser data. The panel then sends Google the token and the secret key, never the visitor's address, and accepts the answer only for its own host name. With off, pow or turnstile nothing contacts Google. A panel without the implementation cannot select recaptcha and never answers it.
          */
         get: operations["getCaptchaChallenge"];
         put?: never;
@@ -3455,6 +3455,50 @@ export interface paths {
          * @description TASK-0508 F2-UI-04. Idempotently remove the uploaded font and unset use_custom_console_font. The selected bundled fallback stays available. Until implemented, returns 501.
          */
         delete: operations["deleteAccountConsoleFont"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/account/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload the own avatar
+         * @description TASK-0514 contract for TASK-0548 (SPEC-0009 D102, D104; F2-UI-02). 403 integration_disabled while app.avatars.upload is off, before the body is read. The picture rules are those of uploadServerIcon: the body is the raw image; its format is detected from its bytes, never from Content-Type or a file name: PNG, JPEG, GIF (first frame) or WebP, at most 1 MiB; SVG and every other format are refused. The body is read into a bounded buffer and width, height (each 16–4096) and width × height ≤ 4194304 are checked before the same bytes are decoded (2 s CPU deadline, at most 2 concurrent decodes panel-wide); the image is downscaled to fit 512 × 512 without cropping, re-encoded as PNG without metadata and stored in the database. Any failure, including an oversize body or the deadline, is 422 avatar_invalid. Replaces the own avatar; no sudo; a user managed by an external system may use it too. At most 30 uploads per user per 10 minutes; 429 rate_limited beyond that, and also when no decode slot is free within 5 s. Nothing leaves the panel. Records account:avatar.update. Until implemented, returns 501.
+         */
+        put: operations["uploadAccountAvatar"];
+        post?: never;
+        /**
+         * Remove the own avatar
+         * @description TASK-0514 contract for TASK-0548 (SPEC-0009 D102). Works whether or not app.avatars.upload is on. Idempotent: without an uploaded avatar it answers 204 and records nothing; otherwise it records account:avatar.delete. The picture of app.avatars.provider shows again. No sudo. Until implemented, returns 501.
+         */
+        delete: operations["deleteAccountAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client/avatars/{avatar_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a user's avatar
+         * @description TASK-0514 contract for TASK-0548 (SPEC-0009 D102, D104; F2-UI-02). Clients take the address from an avatar_url and never build it. Answers only for users the caller may see: the caller, members of a server the caller owns or is a subuser of, and everybody for admins with admin.users.read. Anyone else, an unknown ID and a user without a picture are the same 404 not_found; the client then shows initials. The picture is the uploaded avatar while app.avatars.upload is on, else the one of app.avatars.provider, which the panel fetches itself, decodes within the bounds of uploadServerIcon and re-encodes: the browser never contacts Gravatar or UI Avatars, and with initials nobody does. A failed fetch is 404 too. Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, max-age=86400. Until implemented, returns 501.
+         */
+        get: operations["getAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4039,7 +4083,7 @@ export interface paths {
         put?: never;
         /**
          * Create an identity provider
-         * @description TASK-0083 implements this SPEC-0009 operation. Requires admin.settings.manage and, for every creation, a human root session in sudo mode (auth_trust class, D89): a new provider is a new login authority, so API keys (403 api_key_not_allowed) and role holders without root (403 root_session_required) are refused. At most 64 providers per instance (409 conflict). The client secret is write-only and envelope-encrypted; discovery, JWKS, token, UserInfo and Steam calls use one safehttp policy client per provider (D57, D78). Records admin:identity-provider.create.
+         * @description TASK-0083 implements this SPEC-0009 operation. Requires admin.settings.manage and, for every creation, a human root session in sudo mode (auth_trust class, D89): a new provider is a new login authority, so API keys (403 api_key_not_allowed) and role holders without root (403 root_session_required) are refused. At most 64 providers per instance (409 conflict). The client secret is write-only and envelope-encrypted; discovery, JWKS, token, UserInfo and Steam calls use one safehttp policy client per provider (D57, D78). SPEC-0009 D99, D100, D104 (TASK-0514, implemented by TASK-0547): the kinds facebook, x and bitbucket; a panel without the implementation refuses them with 422 validation_failed at /kind and stores nothing. Which fields a kind refuses: IdentityProvider. Records admin:identity-provider.create.
          */
         post: operations["createIdentityProvider"];
         delete?: never;
@@ -5412,6 +5456,26 @@ export interface paths {
         patch: operations["updateAdminUserPreferences"];
         trace?: never;
     };
+    "/api/application/users/{user_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a user's avatar
+         * @description TASK-0514 contract for TASK-0548 (SPEC-0009 D102): moderation of an uploaded avatar, whether or not app.avatars.upload is on. Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Idempotent: without an uploaded avatar it answers 204 and records nothing; otherwise it records admin:user.avatar-delete. The user may upload another one. Until implemented, returns 501.
+         */
+        delete: operations["deleteAdminUserAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/users/{user_id}/api-keys": {
         parameters: {
             query?: never;
@@ -5660,7 +5724,7 @@ export interface components {
              * Format: uri
              * @enum {string}
              */
-            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed" | "urn:halvo:problem:transfer_shared_unavailable" | "urn:halvo:problem:storage_pool_capacity_exceeded" | "urn:halvo:problem:integration_not_configured" | "urn:halvo:problem:integration_disabled" | "urn:halvo:problem:preview_stale" | "urn:halvo:problem:integration_failed" | "urn:halvo:problem:daemon_address_unavailable" | "urn:halvo:problem:daemon_port_in_use" | "urn:halvo:problem:daemon_timezone_unknown" | "urn:halvo:problem:daemon_setting_out_of_range" | "urn:halvo:problem:network_mode_unavailable";
+            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed" | "urn:halvo:problem:transfer_shared_unavailable" | "urn:halvo:problem:storage_pool_capacity_exceeded" | "urn:halvo:problem:integration_not_configured" | "urn:halvo:problem:integration_disabled" | "urn:halvo:problem:preview_stale" | "urn:halvo:problem:integration_failed" | "urn:halvo:problem:daemon_address_unavailable" | "urn:halvo:problem:daemon_port_in_use" | "urn:halvo:problem:daemon_timezone_unknown" | "urn:halvo:problem:daemon_setting_out_of_range" | "urn:halvo:problem:network_mode_unavailable" | "urn:halvo:problem:avatar_invalid";
             title: string;
             /** @enum {integer} */
             status: 400 | 401 | 403 | 404 | 409 | 412 | 413 | 422 | 429 | 500 | 501 | 502 | 503 | 504 | 507;
@@ -5672,7 +5736,7 @@ export interface components {
              * @description Stable extension member from contracts/errors.yaml.
              * @enum {string}
              */
-            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed" | "transfer_shared_unavailable" | "storage_pool_capacity_exceeded" | "integration_not_configured" | "integration_disabled" | "preview_stale" | "integration_failed" | "daemon_address_unavailable" | "daemon_port_in_use" | "daemon_timezone_unknown" | "daemon_setting_out_of_range" | "network_mode_unavailable";
+            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "avatar_invalid" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed" | "transfer_shared_unavailable" | "storage_pool_capacity_exceeded" | "integration_not_configured" | "integration_disabled" | "preview_stale" | "integration_failed" | "daemon_address_unavailable" | "daemon_port_in_use" | "daemon_timezone_unknown" | "daemon_setting_out_of_range" | "network_mode_unavailable";
             /** @description Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings. */
             errors?: components["schemas"]["FieldError"][];
             /** @description SPEC-0014 D21, D65; present only with no_deployable_node (422). */
@@ -5703,7 +5767,7 @@ export interface components {
             password: string;
             /** @description Idle expiry 30 days and absolute 90 days instead of 24 h and 14 days (SPEC-0009 D10, D55); absent means false. */
             remember?: boolean;
-            /** @description Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before the Argon2 check, else 422 captcha_failed. */
+            /** @description Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before the Argon2 check, else 422 captcha_failed. */
             captcha?: components["schemas"]["CaptchaSolution"];
         };
         LoginResult: {
@@ -6930,6 +6994,12 @@ export interface components {
             /** @description An https URL, fetched through safehttp only; never stored. */
             url: string;
         };
+        /** @description SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548. */
+        AvatarUrl: string | null;
+        /** @description SPEC-0009 D102 (TASK-0514): the answer of uploadAccountAvatar. */
+        AccountAvatar: {
+            avatar_url: components["schemas"]["AvatarUrl"];
+        };
         /** @description F2-UI-01 (TASK-0510): a stored server or egg icon, always a re-encoded PNG of at most 512 × 512. */
         IconInfo: {
             /** @enum {string} */
@@ -7859,6 +7929,7 @@ export interface components {
         };
         /** @description A subuser membership; never contains a user ID (D52). */
         Subuser: {
+            avatar_url?: components["schemas"]["AvatarUrl"];
             id: components["schemas"]["SubuserID"];
             email: string;
             /** @description The stored grantable keys, without the implicit server.details.read (D15). */
@@ -8808,6 +8879,8 @@ export interface components {
             name: string | null;
         };
         ActivityActor: {
+            /** @description The picture of a user actor; null for every other kind and for a deleted user. */
+            avatar_url?: components["schemas"]["AvatarUrl"];
             /** @enum {string} */
             kind: "user" | "api_key" | "system" | "node";
             /** @description Global actor ID (usr_, key_ or node_), null for system or unknown actors. Account and admin projection (D4). */
@@ -8822,6 +8895,8 @@ export interface components {
             name: string | null;
         };
         ServerActivityActor: {
+            /** @description The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4). */
+            avatar_url?: components["schemas"]["AvatarUrl"];
             /** @enum {string} */
             kind: "user" | "api_key" | "system" | "node";
             /** @description D4 server projection: a user actor is the sub_ membership ID, owner, or null with name (other admins); api_key and node actors keep their IDs; system is null. No usr_ prefix is admitted. */
@@ -8894,6 +8969,10 @@ export interface components {
                 "api.rate_limit.application"?: number | null;
                 "api.rate_limit.client"?: number | null;
                 "api.rate_limit.session"?: number | null;
+                /** @description SPEC-0009 D102: where the picture of a user without an own upload comes from. initials (the default) sends nothing anywhere. With gravatar the panel sends gravatar.com the SHA-256 of the user's trimmed, lower-cased email address; with uiavatars it sends ui-avatars.com the two initials and a color derived from the user ID. Both see the panel's address, never a visitor's: the panel fetches the picture when somebody looks at the user, never the browser. */
+                "app.avatars.provider"?: ("initials" | "gravatar" | "uiavatars") | null;
+                /** @description SPEC-0009 D102: whether users may upload their own avatar. An upload leaves nothing. Turning it off hides stored avatars without deleting them. */
+                "app.avatars.upload"?: boolean | null;
                 "app.debug"?: boolean | null;
                 "app.default_console_font"?: ("system" | "jetbrains_mono" | "fira_code" | "source_code_pro" | "ibm_plex_mono") | null;
                 "app.default_locale"?: ("en" | "de") | null;
@@ -8902,10 +8981,12 @@ export interface components {
                 /** @description SPEC-0012 D56: HTTPS origin used by node commands, mail links, WebAuthn and setup handover. No credentials, path, query or fragment; cannot be cleared. HALVO_PUBLIC_URL overrides and locks it. Root-only in sudo mode; committed changes apply without a panel restart. */
                 "app.public_url"?: string;
                 "app.units"?: ("binary" | "decimal") | null;
-                "auth.captcha"?: ("off" | "pow" | "turnstile") | null;
+                "auth.captcha"?: ("off" | "pow" | "turnstile" | "recaptcha") | null;
                 "auth.captcha.pow_difficulty"?: number | null;
                 "auth.mfa_required"?: ("none" | "admins" | "all") | null;
                 "auth.password_login"?: ("enabled" | "disabled") | null;
+                "auth.recaptcha.secret_key"?: string | null;
+                "auth.recaptcha.site_key"?: string | null;
                 "auth.turnstile.secret_key"?: string | null;
                 "auth.turnstile.site_key"?: string | null;
                 "backups.throttle_limit"?: number | null;
@@ -8952,13 +9033,13 @@ export interface components {
         PasswordResetRequest: {
             /** Format: email */
             email: string;
-            /** @description Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before any other work, else 422 captcha_failed. */
+            /** @description Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before any other work, else 422 captcha_failed. */
             captcha?: components["schemas"]["CaptchaSolution"];
         };
         AccountSetupResendRequest: {
             /** Format: email */
             email: string;
-            /** @description Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before any other work, else 422 captcha_failed. */
+            /** @description Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before any other work, else 422 captcha_failed. */
             captcha?: components["schemas"]["CaptchaSolution"];
         };
         PasswordResetConfirm: {
@@ -9158,7 +9239,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         PublicSetting: {
             /** @enum {string} */
-            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region" | "integrations.paste.allow_private_network" | "integrations.paste.enabled" | "integrations.paste.preset" | "integrations.paste.url" | "integrations.telemetry.allow_private_network" | "integrations.telemetry.enabled" | "integrations.telemetry.preset" | "integrations.telemetry.url";
+            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.avatars.provider" | "app.avatars.upload" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.recaptcha.site_key" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region" | "integrations.paste.allow_private_network" | "integrations.paste.enabled" | "integrations.paste.preset" | "integrations.paste.url" | "integrations.telemetry.allow_private_network" | "integrations.telemetry.enabled" | "integrations.telemetry.preset" | "integrations.telemetry.url";
             value: (string | number | boolean) | null;
             has_value: boolean;
             /** @enum {string} */
@@ -9172,7 +9253,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         SecretSetting: {
             /** @enum {string} */
-            key: "auth.turnstile.secret_key" | "mail.password" | "mail.mailgun_api_key" | "mail.postmark_token" | "mail.mandrill_api_key" | "integrations.paste.token";
+            key: "auth.recaptcha.secret_key" | "auth.turnstile.secret_key" | "mail.password" | "mail.mailgun_api_key" | "mail.postmark_token" | "mail.mandrill_api_key" | "integrations.paste.token";
             value: null;
             has_value: boolean;
             /** @enum {string} */
@@ -9339,7 +9420,7 @@ export interface components {
          * @description The first factor that created the session (auth:login method).
          * @enum {string}
          */
-        LoginMethod: "password" | "passkey" | "oidc" | "discord" | "github" | "steam" | "recovery";
+        LoginMethod: "password" | "passkey" | "oidc" | "discord" | "github" | "steam" | "recovery" | "facebook" | "x" | "bitbucket";
         AuthState: {
             state: components["schemas"]["SessionState"];
             /** @description The factor kinds the user has; the MFA step offers exactly these (D7). */
@@ -9359,24 +9440,25 @@ export interface components {
             /** @enum {string} */
             state: "none";
         };
-        /** @description D15, D48: pow sends the challenge from GET /api/client/auth/captcha (base64url of the 38-byte challenge and its 32-byte MAC) and an 8-byte nonce (unpadded base64url); turnstile sends the widget token. Verified before the password check and before any outbox write (D48). */
+        /** @description D15, D48: pow sends the challenge from GET /api/client/auth/captcha (base64url of the 38-byte challenge and its 32-byte MAC) and an 8-byte nonce (unpadded base64url); turnstile and recaptcha (D101) send the widget token. Verified before the password check and before any outbox write (D48). A token that is missing, wrong or cannot be verified, because the service does not answer, is 422 captcha_failed. */
         CaptchaSolution: {
             /** @enum {string} */
-            kind: "pow" | "turnstile";
+            kind: "pow" | "turnstile" | "recaptcha";
             challenge?: string;
             nonce?: string;
+            /** @description turnstile at most 2048 characters, recaptcha at most 4096 (D101). */
             token?: string;
         };
         CaptchaChallenge: {
             /** @enum {string} */
-            kind: "off" | "pow" | "turnstile";
+            kind: "off" | "pow" | "turnstile" | "recaptcha";
             /** @description pow only; base64url(challenge ‖ HMAC-SHA256), D48 format v1. */
             challenge: string | null;
             /** @description pow only; leading zero bits of SHA-256(challenge ‖ nonce). */
             difficulty: number | null;
             /** Format: date-time */
             expires_at: string | null;
-            /** @description turnstile only; the public site key, never the secret key. */
+            /** @description turnstile and recaptcha only; the public site key, never the secret key. */
             site_key: string | null;
         };
         MfaCodeVerify: {
@@ -9662,6 +9744,7 @@ export interface components {
             password_login: boolean;
         };
         Account: {
+            avatar_url?: components["schemas"]["AvatarUrl"];
             first_name?: string;
             last_name?: string;
             readonly is_managed_externally?: boolean;
@@ -9758,8 +9841,11 @@ export interface components {
             required: boolean;
             email_verified: boolean;
         };
-        /** @enum {string} */
-        IdentityProviderKind: "oidc" | "discord" | "github" | "steam";
+        /**
+         * @description SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+         * @enum {string}
+         */
+        IdentityProviderKind: "oidc" | "discord" | "github" | "steam" | "facebook" | "x" | "bitbucket";
         Identity: {
             id: components["schemas"]["IdentityID"];
             idp_id: components["schemas"]["IdentityProviderID"];
@@ -9939,7 +10025,7 @@ export interface components {
         };
         /** @enum {string} */
         IdentityProviderAlg: "RS256" | "ES256" | "EdDSA" | "PS256";
-        /** @description The client secret is write-only; only has_client_secret is returned (S-13). */
+        /** @description The client secret is write-only; only has_client_secret is returned (S-13). SPEC-0009 D99, D104, per kind: discord, github, facebook, x and bitbucket refuse issuer, discovery_url, allowed_algs, azp_required, ca_pem and allow_private_network = true (422 validation_failed). facebook and x also refuse link_by_email = true and create_users = true, because Halvo gets no verified email from them; bitbucket allows both and uses only an address that is primary and confirmed there. */
         IdentityProvider: {
             id: components["schemas"]["IdentityProviderID"];
             kind: components["schemas"]["IdentityProviderKind"];
@@ -9951,6 +10037,7 @@ export interface components {
             issuer: string | null;
             /** @description oidc only; defaults to <issuer>/.well-known/openid-configuration. */
             discovery_url: string | null;
+            /** @description Defaults of the kinds with fixed endpoints added by D100, facebook public_profile, x users.read and tweet.read, bitbucket account and email. */
             scopes: string[];
             /** @description oidc ID token algorithms (D44); never none or HMAC. */
             allowed_algs: components["schemas"]["IdentityProviderAlg"][];
@@ -9974,6 +10061,7 @@ export interface components {
             data: components["schemas"]["IdentityProvider"][];
             next_cursor: string | null;
         };
+        /** @description Which fields a kind refuses: IdentityProvider. A new provider is disabled unless enabled is true. */
         IdentityProviderCreate: {
             kind: components["schemas"]["IdentityProviderKind"];
             name: string;
@@ -10072,6 +10160,7 @@ export interface components {
         };
         /** @description A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token. */
         AdminUser: {
+            avatar_url?: components["schemas"]["AvatarUrl"];
             timezone?: components["schemas"]["ScheduleTimezone"];
             /** @enum {string} */
             language?: "en" | "de";
@@ -11093,6 +11182,8 @@ export interface components {
         TransferNodeFilter: components["schemas"]["NodeID"];
         TransferBatchFilter: components["schemas"]["TransferBatchID"];
         RoleID: components["schemas"]["RoleID"];
+        /** @description SPEC-0009 D104, an opaque ID per user that is not the user ID and says nothing about it; every user has one, with or without an upload. */
+        AvatarID: string;
         AdminUserID: components["schemas"]["UserID"];
         /** @description SPEC-0010 D8 (TASK-0092) */
         UserSuspendedFilter: boolean;
@@ -16665,6 +16756,78 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    uploadAccountAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The address of the stored, re-encoded avatar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountAvatar"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAccountAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getAvatar: {
+        parameters: {
+            query?: {
+                /** @description The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. The answer does not depend on it. */
+                v?: string;
+            };
+            header?: never;
+            path: {
+                /** @description SPEC-0009 D104, an opaque ID per user that is not the user ID and says nothing about it; every user has one, with or without an upload. */
+                avatar_id: components["parameters"]["AvatarID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The avatar. */
+            200: {
+                headers: {
+                    "Content-Security-Policy": components["headers"]["BrandingContentSecurityPolicy"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     markDashboardSeen: {
         parameters: {
             query?: never;
@@ -19394,6 +19557,27 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminUser"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAdminUserAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

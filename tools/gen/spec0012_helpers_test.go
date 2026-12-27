@@ -86,10 +86,11 @@ const (
 const spec0012AccessClass = "  - class: setup_session\n"
 
 // withoutSpec0012AccessClass returns the access catalog without the appended
-// setup_session class, so the earlier "access matrix unchanged" tests keep
+// setup_session class and the later avatar class, so the earlier "access matrix unchanged" tests keep
 // pinning every other byte.
 func withoutSpec0012AccessClass(t *testing.T, text string) string {
 	t.Helper()
+	text = withoutTask0514AccessClass(t, text)
 	before, _, ok := strings.Cut(text, spec0012AccessClass)
 	if !ok || strings.Count(text, "  - class: ") != strings.Count(before, "  - class: ")+1 {
 		t.Fatal("setup_session must be the last access class (SPEC-0012 D45(9))")

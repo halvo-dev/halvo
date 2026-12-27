@@ -379,7 +379,8 @@ func TestSPEC0005Schemas(t *testing.T) {
 		{"SuspensionResult", "suspended generation stop_command_id", "suspended generation stop_command_id"},
 		{"InstallStateRequest", "installed", "installed"},
 		{"InstallStateResult", "install_state install_error_type", "install_state install_error_type"},
-		{"Subuser", "id email permissions created_at updated_at", "id email permissions created_at updated_at"},
+		// SPEC-0009 D104 adds the optional avatar_url.
+		{"Subuser", "avatar_url id email permissions created_at updated_at", "id email permissions created_at updated_at"},
 		{"SubuserList", "data", "data"},
 		{"SubuserCreateRequest", "email permissions", "email permissions"},
 		{"SubuserUpdateRequest", "permissions", "permissions"},

@@ -1568,6 +1568,13 @@ export const operationRules: readonly OperationRule[] = [
     permission: "none",
   },
   {
+    operationId: "deleteAccountAvatar",
+    method: "DELETE",
+    path: "/api/client/account/avatar",
+    authenticated: true,
+    permission: "none",
+  },
+  {
     operationId: "deleteAccountConsoleFont",
     method: "DELETE",
     path: "/api/client/account/console-font",
@@ -1608,6 +1615,13 @@ export const operationRules: readonly OperationRule[] = [
     path: "/api/application/users/{user_id}/api-keys/{key_id}",
     authenticated: true,
     permission: "admin.users.api_keys_delete",
+  },
+  {
+    operationId: "deleteAdminUserAvatar",
+    method: "DELETE",
+    path: "/api/application/users/{user_id}/avatar",
+    authenticated: true,
+    permission: "admin.users.manage",
   },
   {
     operationId: "deleteAdminUserSshKey",
@@ -2048,6 +2062,13 @@ export const operationRules: readonly OperationRule[] = [
     method: "GET",
     path: "/api/client/auth/state",
     authenticated: false,
+    permission: "none",
+  },
+  {
+    operationId: "getAvatar",
+    method: "GET",
+    path: "/api/client/avatars/{avatar_id}",
+    authenticated: true,
     permission: "none",
   },
   {
@@ -3515,6 +3536,13 @@ export const operationRules: readonly OperationRule[] = [
     permission: "server.subusers.update",
   },
   {
+    operationId: "uploadAccountAvatar",
+    method: "PUT",
+    path: "/api/client/account/avatar",
+    authenticated: true,
+    permission: "none",
+  },
+  {
     operationId: "uploadAccountConsoleFont",
     method: "PUT",
     path: "/api/client/account/console-font",
@@ -3596,7 +3624,7 @@ export const operationRules: readonly OperationRule[] = [
 /** SPEC-0009 § Access matrix (contracts/access.yaml); the panel decides. */
 export type Credential = "no_session" | "mfa_pending" | "mfa_setup_required" | "authenticated" | "account_key" | "application_key";
 export type Access = "allow" | "deny" | "sudo" | "root_sudo" | "none";
-export type RouteClass = "primary_login" | "public_auth" | "auth_state" | "email_confirm" | "identity_link" | "sudo_reauth" | "mfa_challenge" | "first_factor_setup" | "logout" | "sudo" | "account_read" | "account_mutation" | "account_settings" | "client" | "application" | "auth_trust" | "public" | "setup_session";
+export type RouteClass = "primary_login" | "public_auth" | "auth_state" | "email_confirm" | "identity_link" | "sudo_reauth" | "mfa_challenge" | "first_factor_setup" | "logout" | "sudo" | "account_read" | "account_mutation" | "account_settings" | "avatar" | "client" | "application" | "auth_trust" | "public" | "setup_session";
 
 export const accessMatrix: { readonly [K in RouteClass]: { readonly [C in Credential]: Access } } = {
   primary_login: { no_session: "allow", mfa_pending: "allow", mfa_setup_required: "allow", authenticated: "allow", account_key: "deny", application_key: "deny" },
@@ -3612,6 +3640,7 @@ export const accessMatrix: { readonly [K in RouteClass]: { readonly [C in Creden
   account_read: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "allow", account_key: "deny", application_key: "deny" },
   account_mutation: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "sudo", account_key: "deny", application_key: "deny" },
   account_settings: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "allow", account_key: "deny", application_key: "deny" },
+  avatar: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "allow", account_key: "deny", application_key: "deny" },
   client: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "allow", account_key: "allow", application_key: "deny" },
   application: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "allow", account_key: "deny", application_key: "allow" },
   auth_trust: { no_session: "deny", mfa_pending: "deny", mfa_setup_required: "deny", authenticated: "root_sudo", account_key: "deny", application_key: "deny" },
@@ -3682,12 +3711,14 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "decommissionNode": "auth_trust",
   "deleteAccount": "account_mutation",
   "deleteAccountApiKey": "account_mutation",
+  "deleteAccountAvatar": "avatar",
   "deleteAccountConsoleFont": "account_settings",
   "deleteAccountSession": "account_mutation",
   "deleteAdminBackup": "application",
   "deleteAdminDatabase": "application",
   "deleteAdminUser": "application",
   "deleteAdminUserApiKey": "account_mutation",
+  "deleteAdminUserAvatar": "application",
   "deleteAdminUserSshKey": "account_mutation",
   "deleteAdminWebhook": "application",
   "deleteAllServerBackups": "client",
@@ -3751,6 +3782,7 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "getAdminUserByExternalID": "application",
   "getAdminWebhook": "application",
   "getAuthState": "auth_state",
+  "getAvatar": "avatar",
   "getBackup": "client",
   "getBackupComparison": "client",
   "getBackupDescription": "application",
@@ -3956,6 +3988,7 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "updateSettings": "application",
   "updateSetupStep": "setup_session",
   "updateSubuser": "client",
+  "uploadAccountAvatar": "avatar",
   "uploadAccountConsoleFont": "account_settings",
   "uploadBrandingAsset": "application",
   "uploadEggIcon": "application",
