@@ -384,7 +384,7 @@ func TestPerClientBound(t *testing.T) {
 func TestShareOfOneAddress(t *testing.T) {
 	for _, tc := range []struct {
 		proxy, neighbor string
-		after            int // connections of the proxy as a client: the neighbor used up its /64
+		after           int // connections of the proxy as a client: the neighbor used up its /64
 	}{{"192.0.2.1", "192.0.2.2", 2}, {"2001:db8:1::1", "2001:db8:1::2", 0}} {
 		synctest.Test(t, func(t *testing.T) {
 			share := 4
