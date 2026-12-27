@@ -5,6 +5,8 @@ package docker
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -86,14 +88,14 @@ func (n *eggNode) pull(images ...string) {
 			if err == nil {
 				_, err = n.r.client.ImageInspect(ctx, image)
 			}
-			errs[i] = err
+			if err != nil {
+				errs[i] = fmt.Errorf("pull %s: %w", image, err)
+			}
 		})
 	}
 	wg.Wait()
-	for i, err := range errs {
-		if err != nil {
-			n.t.Fatalf("pull %s: %v", images[i], err)
-		}
+	if err := errors.Join(errs...); err != nil {
+		n.t.Fatal(err)
 	}
 }
 
