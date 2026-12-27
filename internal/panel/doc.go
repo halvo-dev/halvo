@@ -36,13 +36,15 @@
 //     the server row; Hello applies applied_ports after its command
 //     entries (D66);
 //  6. servers.servers (an egg update or import confirm locks every server
-//     of the egg after the egg row; a stop, kill, reinstall or suspension
+//     of the egg after the egg row, a mount change every server the mount is
+//     enabled on, both in ID order; a stop, kill, reinstall or suspension
 //     locks its server row first and reaches the node row only through a
-//     foreign key, FOR KEY SHARE; a transaction that revokes several
-//     servers, i.e. a decommission, locks their eggs, their allocations,
-//     all of the servers and then their owners' auth.users rows, each in ID
-//     order, before the first revocation, which takes
-//     authz.revocation_log_head);
+//     foreign key, FOR KEY SHARE; a decommission locks the servers of the
+//     node and those of its open transfers, which can be on another node:
+//     their eggs, their allocations, all of the servers and then their
+//     owners' auth.users rows, each in ID order, before it ends a transfer,
+//     because a cleanup command reaches its server through a foreign key, and
+//     before the first revocation, which takes authz.revocation_log_head);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
 //     create, resource update, node settings update, results and Hello
@@ -66,7 +68,12 @@
 // inside it may touch a later table and then a further row of an earlier
 // one (Hello applies one command entry, which can update its server,
 // before it locks the next command) because no other transaction that
-// takes the node row first can run concurrently with LockNode.
+// takes the node row first can run concurrently with LockNode. It does not
+// hold back a transaction that takes no node row first (an egg update, a
+// mount change, a suspension): against those only the order of the eggs and
+// the server rows counts. A decommission therefore locks all of its servers
+// in ID order; Hello does not, it takes them in the order of the daemon's
+// entries.
 //
 // The node row is taken once, first, in the strongest mode the transaction
 // needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,

@@ -381,7 +381,9 @@ func TestMountRestrictionVersusNodeDeleteLockOrder(t *testing.T) {
 // in the order of their other writers: an egg update locks the egg and then
 // its servers; a password change locks the user and then waits for the global
 // revocation head; an account deletion locks the servers the user is a member
-// of and then the user.
+// of and then the user. A transfer that the decommission ends gets cleanup
+// commands, which reach its server through a foreign key: that server is
+// locked in ID order with the others, also when it is on the living node.
 // Task: TASK-0632 AC-01
 func TestDecommissionVersusOwnerAndEggLockOrder(t *testing.T) {
 	t.Parallel()
@@ -401,15 +403,7 @@ func TestDecommissionVersusOwnerAndEggLockOrder(t *testing.T) {
 			return nil
 		}},
 		{"egg update", bumpGrantGeneration, 1, func(w *lw, _ paneltest.User, _ string) error {
-			var egg string
-			var version int64
-			if err := w.p.Pool.QueryRow(context.Background(), `SELECT e.id, e.version FROM eggs.eggs e JOIN servers.servers s ON s.egg_id = e.id LIMIT 1`).Scan(&egg, &version); err != nil {
-				return err
-			}
-			def := paneltest.EggDefinition()
-			def.Name = "Renamed egg"
-			_, err := w.p.App.Eggs.Update(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, egg, version, def)
-			return err
+			return updateServersEgg(w.p, w.root)
 		}},
 		// The user is a member of the first server and owns the second one,
 		// so the deletion is refused, but only under all of its locks.
@@ -447,6 +441,82 @@ func TestDecommissionVersusOwnerAndEggLockOrder(t *testing.T) {
 			}
 		})
 	}
+	const cleanupQueued = "UPDATE servers.transfer_cleanups SET command_id"
+	for _, side := range []string{"source", "target"} {
+		for _, tc := range []struct {
+			name string
+			run  func(w *tw, mount string) error
+		}{
+			{"egg update", func(w *tw, _ string) error { return updateServersEgg(w.p, w.root) }},
+			{"mount change", func(w *tw, mount string) error {
+				description := "changed"
+				_, err := w.p.App.Servers.UpdateMount(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, mount, infra.MountInput{Description: &description})
+				return err
+			}},
+		} {
+			t.Run(tc.name+" with the lost "+side+" of a transfer", func(t *testing.T) {
+				t.Parallel()
+				w := newTW(t)
+				subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+				lost, on, kept := w.src.NodeID, w.srv, 0
+				if side == "target" {
+					lost, on, kept = w.dst.NodeID, w.server(w.dst.NodeID, w.allocID(w.dst.NodeID, 30002)), 2
+				}
+				// The transferring server has the highest ID.
+				other := w.srv
+				w.srv = w.server(w.src.NodeID, w.allocID(w.src.NodeID, 25566))
+				if w.srv <= on || w.srv <= other {
+					t.Fatalf("server IDs are not in the order of their creation: %s, %s, %s", other, on, w.srv)
+				}
+				name, source, target := "shared", "/srv/halvo/mounts/shared", "/mnt/shared"
+				mount, err := w.p.App.Infra.CreateMount(t.Context(), subj, infra.MountInput{Name: &name, SourcePath: &source, TargetPath: &target})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range []string{on, w.srv} {
+					if _, err := w.p.App.Servers.SetServerMounts(t.Context(), subj, id, servers.MountsInput{MountIDs: []string{mount.ID}}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				id := w.mustStart()
+				lose(w.p)
+				// The cleanup command of the living node is inserted.
+				s, ready, release := pausedService(t, w.p, cleanupQueued)
+				errDecommission, errOther := raceNodeLock(t, w.p, ready, release,
+					func() error { _, err := s.DecommissionNode(context.Background(), subj, lost, side, true); return err },
+					func() error { return tc.run(w, mount.ID) })
+				if errDecommission != nil || errOther != nil {
+					t.Fatalf("decommission: %v, %s: %v (deadlock logged: %t)", errDecommission, tc.name, errOther, strings.Contains(w.p.Logs.String(), "deadlock detected"))
+				}
+				w.wantState("after the decommission", id, servers.TransferCanceling)
+				if n := w.n("SELECT count(*) FROM servers.servers WHERE node_id = $1 AND deletion_state IS NULL", w.src.NodeID); n != kept {
+					t.Errorf("%d servers of the source are kept, want %d", n, kept)
+				}
+			})
+		}
+	}
+}
+
+// updateServersEgg renames the egg of the panel's servers.
+func updateServersEgg(p *paneltest.Panel, root paneltest.User) error {
+	var egg string
+	if err := p.Pool.QueryRow(context.Background(), `SELECT DISTINCT egg_id FROM servers.servers`).Scan(&egg); err != nil {
+		return err
+	}
+	return updateEgg(p, root, egg)
+}
+
+// updateEgg renames an egg through the eggs service: the transaction locks
+// the egg row and then every server of the egg.
+func updateEgg(p *paneltest.Panel, root paneltest.User, eggID string) error {
+	var version int64
+	if err := p.Pool.QueryRow(context.Background(), `SELECT version FROM eggs.eggs WHERE id = $1`, eggID).Scan(&version); err != nil {
+		return err
+	}
+	def := paneltest.EggDefinition()
+	def.Name = "Renamed egg"
+	_, err := p.App.Eggs.Update(context.Background(), authz.Subject{UserID: root.ID, RootAdmin: true}, eggID, version, def)
+	return err
 }
 
 // An egg update reaches servers of several nodes in no order of the nodes. It
