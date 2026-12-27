@@ -404,6 +404,28 @@ describe("parseServerMessage (SPEC-0014 D2, D13, D57, D60)", () => {
     ).toEqual({ type: "install_output", lines: ["<b>step</b>"] });
   });
 
+  // Task: TASK-0590 AC-01
+  it("keeps the disk counters of a stats frame, and the frame without unusable ones", () => {
+    const block_io = { read_bytes: 0, write_bytes: Number.MAX_SAFE_INTEGER };
+    expect(parseServerMessage(JSON.stringify({ ...stats, block_io }))).toEqual({
+      ...stats,
+      block_io,
+    });
+    for (const bad of [
+      null,
+      7,
+      [],
+      {},
+      { read_bytes: 1 },
+      { read_bytes: 1, write_bytes: -1 },
+      { read_bytes: 1.5, write_bytes: 1 },
+      { read_bytes: "1", write_bytes: 1 },
+      { read_bytes: 1, write_bytes: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      expect(parseServerMessage(JSON.stringify({ ...stats, block_io: bad }))).toEqual(stats);
+    }
+  });
+
   it("drops stats and progress frames out of the contract's ranges", () => {
     for (const bad of [
       { ...stats, cpu_usage_permille: -1 },
