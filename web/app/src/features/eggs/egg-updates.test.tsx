@@ -123,6 +123,11 @@ describe("bulk update (TASK-0595)", () => {
     const { user, router } = renderApp("/admin/eggs");
     expect(await screen.findByText("Updates are available for 5 eggs")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Select all with an update" }));
+    // Nothing is left to select, but the keyboard focus stays where it was.
+    const selectAll = screen.getByRole("button", { name: "Select all with an update" });
+    expect(selectAll).toHaveFocus();
+    expect(selectAll).toBeEnabled();
+    expect(selectAll).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("checkbox", { name: "Select Velocity for the update" }));
     expect(screen.getByText("4 eggs selected")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Update 4 eggs" }));

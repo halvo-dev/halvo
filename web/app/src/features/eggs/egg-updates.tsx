@@ -210,7 +210,8 @@ export function EggUpdates({
             <Button
               ref={selectAllRef}
               variant="outline"
-              disabled={count === available}
+              // Not `disabled`: that would drop the keyboard focus on the press.
+              aria-disabled={count === available}
               onClick={() => {
                 setSelected(new Set(updatable.map((egg) => egg.id)));
               }}
