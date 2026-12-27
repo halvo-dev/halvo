@@ -15,7 +15,8 @@ import (
 
 // SPEC-0014 D46, D58, D75 (AC-06): an xml patch the editor refuses leaves
 // the file unchanged, logs config_patch_failed with the file and the key
-// path, and the start succeeds.
+// path, and the start succeeds. The refused edit wants a second root element;
+// a missing element below the root is created since TASK-0563.
 // AC: SPEC-0014 AC-06
 func TestRefusedXMLPatchIsAStartWarning(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -25,7 +26,7 @@ func TestRefusedXMLPatchIsAStartWarning(t *testing.T) {
 		e.o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 		e.restart(t)
 		e.spec.ConfigFiles = append(e.spec.ConfigFiles, &daemonv1.ConfigFile{Path: "config/server.xml", Parser: daemonv1.ConfigParser_CONFIG_PARSER_XML,
-			Edits: []*daemonv1.ConfigEdit{{Key: "server.missing", Value: "x", Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING}}})
+			Edits: []*daemonv1.ConfigEdit{{Key: "other.port", Value: "x", Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING}}})
 		e.installed(t)
 		dir := e.volumes.Mountpoint(e.spec.GetServerId())
 		if err := os.WriteFile(filepath.Join(dir, "server.properties"), []byte("level=a\n"), 0600); err != nil {
@@ -50,7 +51,7 @@ func TestRefusedXMLPatchIsAStartWarning(t *testing.T) {
 			t.Fatalf("other file not patched: %q", b)
 		}
 		out := logs.String()
-		if !strings.Contains(out, `"error_code":"config_patch_failed"`) || !strings.Contains(out, `"path":"config/server.xml"`) || !strings.Contains(out, `"key":"server.missing"`) {
+		if !strings.Contains(out, `"error_code":"config_patch_failed"`) || !strings.Contains(out, `"path":"config/server.xml"`) || !strings.Contains(out, `"key":"other.port"`) {
 			t.Fatalf("no config_patch_failed warning with file and key: %s", out)
 		}
 	})
