@@ -48,11 +48,14 @@ func (s *Service) NodePower(ctx context.Context, subj authz.Subject, nodeID, act
 		if err := s.Infra.LockNodeShare(ctx, tx, nodeID); err != nil {
 			return err
 		}
-		if err := adminDecision(s.lockedCheck(ctx, tx).adminOnNode(subj, permissions.AdminNodesPower, nodeID)); err != nil {
-			return err
-		}
 		targets, err := s.lockPowerTargets(ctx, tx, nodeID)
 		if err != nil {
+			return err
+		}
+		// Decided after the last wait for a lock, so a permission removed
+		// meanwhile refuses the action.
+		check := s.lockedCheck(ctx, tx)
+		if err := adminDecision(check.adminOnNode(subj, permissions.AdminNodesPower, nodeID)); err != nil {
 			return err
 		}
 		if len(targets) > MaxNodePowerTargets {
@@ -68,16 +71,25 @@ func (s *Service) NodePower(ctx context.Context, subj authz.Subject, nodeID, act
 		if len(targets) == 0 {
 			return nil
 		}
+		// The creator's grants say nothing about what the key may see: it
+		// learns a server's ID only with admin.servers.read.
 		var grants *authz.Subject
+		named := true
 		if creator, ok := subj.Creator(); ok {
 			grants = &creator
+			switch err := check.adminOnNode(subj, permissions.AdminServersRead, nodeID); {
+			case errors.Is(err, authz.ErrDenied), errors.Is(err, authz.ErrOtherNode):
+				named = false
+			case err != nil:
+				return err
+			}
 		}
 		for _, id := range targets {
 			// D76: a root admin's stop and kill reach suspended servers.
 			c := powerCall{serverID: id, nodeID: nodeID, action: action, cmdID: ids.New(ids.Command), perm: perm, application: true, grants: grants,
 				suspendedStop: (action == ActionStop || action == ActionKill) && subj.RootAdmin}
 			if err := s.powerTx(ctx, tx, subj, c); err != nil {
-				return refusedTarget(id, err)
+				return refusedTarget(id, named, err)
 			}
 		}
 		queued = len(targets)
@@ -117,15 +129,18 @@ func (s *Service) lockPowerTargets(ctx context.Context, tx pgx.Tx, nodeID string
 	return list, nil
 }
 
-// refusedTarget names the server that refused a node power action. A server
-// the caller may not see is a missing grant, and stays unnamed.
-func refusedTarget(serverID string, err error) error {
+// refusedTarget names the server that refused a node power action if the
+// caller may see it (named). A missing grant never names one.
+func refusedTarget(serverID string, named bool, err error) error {
 	if errors.Is(err, errNotFound) || problem.CodeOf(err) == apierrors.Forbidden {
 		return problem.New(apierrors.Forbidden, "You lack the power permission for at least one server of the node.")
 	}
 	var pe *problem.Error
 	if !errors.As(err, &pe) || pe.Code == apierrors.Internal {
 		return err
+	}
+	if !named {
+		serverID = "A server of the node"
 	}
 	out := *pe
 	out.Detail = serverID + ": " + pe.Detail

@@ -1,6 +1,7 @@
 package servers_test
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -201,7 +202,17 @@ func TestNodePowerApplicationKey(t *testing.T) {
 	activitytest.AssertOne(t, w.p.Pool, genactivity.AdminNodePower, activitytest.After(before), activitytest.Actor(genactivity.APIKeyActor, id))
 
 	w.exec("UPDATE servers.servers SET suspended_at = now() WHERE id = $1", srv[0])
-	wantStatus(t, "a suspended server", power("stop"), http.StatusConflict, "server_suspended")
+	_, reader := key(permissions.AdminNodesPower, permissions.AdminServersRead)
+	for what, c := range map[string]struct {
+		power func(string) paneltest.Response
+		named bool
+	}{"a key without admin.servers.read": {power, false}, "a key with admin.servers.read": {reader, true}} {
+		res := c.power("stop")
+		wantStatus(t, what, res, http.StatusConflict, "server_suspended")
+		if named := strings.Contains(string(res.Body), srv[0]); named != c.named {
+			t.Errorf("%s: the answer names the server: %v, want %v: %s", what, named, c.named, res.Body)
+		}
+	}
 	w.exec("UPDATE servers.servers SET suspended_at = NULL WHERE id = $1", srv[0])
 
 	// The creator loses the root flag and keeps the node permission.
@@ -230,4 +241,55 @@ func TestNodePowerApplicationKey(t *testing.T) {
 	}
 	wantStatus(t, "a grant on every server", power("kill"), http.StatusAccepted, "")
 	wantStatus(t, "another action than granted", power("start"), http.StatusForbidden, "forbidden")
+}
+
+// TASK-0537: the node permission is decided after the wait for the servers'
+// rows; one removed meanwhile queues nothing, for a session and for a key.
+func TestNodePowerPermissionLostWhileWaiting(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"session", "key"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			w, owner, srv := powerWorld(t)
+			admin, cookie := w.roleUser("node-power", authz.AllNodes(), permissions.AdminNodesPower, permissions.AdminApiKeysManage)
+			for _, id := range srv {
+				res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/client/servers/" + id + "/subusers", Cookie: w.p.Login(owner),
+					Body: map[string]any{"email": admin.Email, "permissions": []permissions.Permission{permissions.ServerPowerStop}}})
+				wantStatus(t, "subuser", res, http.StatusCreated, "")
+			}
+			req := paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + w.d.NodeID + "/power", Cookie: cookie,
+				Body: map[string]any{"action": "stop"}}
+			if kind == "key" {
+				res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/api-keys", Cookie: w.p.SudoLogin(admin),
+					Body: map[string]any{"description": "power", "scopes": []permissions.Permission{permissions.AdminNodesPower}}})
+				wantStatus(t, "create key", res, http.StatusCreated, "")
+				var out struct {
+					Key string `json:"key"`
+				}
+				res.JSON(t, &out)
+				req.Cookie, req.Headers = "", map[string]string{"Authorization": "Bearer " + out.Key}
+			}
+			tx, err := w.p.Pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+			if _, err := tx.Exec(t.Context(), "SELECT 1 FROM servers.servers WHERE id = $1 FOR UPDATE", srv[1]); err != nil {
+				t.Fatal(err)
+			}
+			answer := make(chan paneltest.Response, 1)
+			go func() { answer <- w.p.Do(req) }()
+			w.p.WaitReadyOrBlocked(t, nil) // the action waits for the held server row
+			if _, err := w.p.App.Roles.AssignRoles(t.Context(), paneltest.Subject(w.p.CreateUser("root2", true)), admin.ID, []string{}); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			wantStatus(t, "permission removed while waiting", <-answer, http.StatusForbidden, "forbidden")
+			if n := w.commands("stop"); n != 0 {
+				t.Fatalf("%d commands queued", n)
+			}
+		})
+	}
 }
