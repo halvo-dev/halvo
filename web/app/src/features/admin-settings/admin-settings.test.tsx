@@ -102,6 +102,7 @@ function expectNoSaveBar() {
 
 const configuredMail = {
   "mail.host": { value: "smtp.example.com", source: "database" as const },
+  "mail.from_address": { value: "noreply@example.com", source: "database" as const },
   "mail.password": { has_value: true, source: "database" as const },
 };
 
@@ -155,9 +156,13 @@ describe("/admin/settings captcha (SPEC-0009 D15, D49, D59; TASK-0154)", () => {
     await user.click(within(captcha).getByText("What the choices mean"));
     expect(within(captcha).getByText(/no third party is involved/)).toBeVisible();
     expect(within(captcha).getByText(/Cloudflare receives data about every visitor/)).toBeVisible();
-    expect(within(captcha).getByText("No secret key is stored.")).toBeVisible();
     expect(captcha.querySelector("[data-warning=captcha-turnstile]")).toBeNull();
+    // Task: TASK-0598 AC-03
+    // Keys that do not count wait behind one line until their kind is chosen.
+    expect(within(captcha).getByLabelText("Turnstile secret key")).not.toBeVisible();
     await user.selectOptions(select, "turnstile");
+    expect(within(captcha).getByLabelText("Turnstile secret key")).toBeVisible();
+    expect(within(captcha).getByText("No value is stored.")).toBeVisible();
     expect(captcha.querySelector("[data-warning=captcha-turnstile]")).toHaveTextContent(
       /Mention this in your privacy policy/,
     );
@@ -305,6 +310,7 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
       "General",
       "Appearance",
       "Sign-in and security",
+      "Servers",
       "Network and API",
       "Backups and logs",
       "Mail",
@@ -933,7 +939,9 @@ describe("/admin/settings/mail (D11, D14, D19)", () => {
       await user.click(saveButton());
       await waitFor(() => expect(domain).toHaveFocus());
       expect(other).toHaveAttribute("open");
-      expect(domain).toHaveAccessibleDescription(problemMessage(i18n, "setting_invalid"));
+      expect(domain).toHaveAccessibleDescription(
+        expect.stringContaining(problemMessage(i18n, "setting_invalid")),
+      );
 
       await user.click(summary);
       expect(other).not.toHaveAttribute("open");

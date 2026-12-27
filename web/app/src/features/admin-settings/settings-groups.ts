@@ -9,30 +9,44 @@ import type { CatalogEntry } from "@/features/admin-settings/settings-model";
 
 export type SettingsSection =
   | "general"
+  | "updates"
   | "appearance"
   | "sign-in"
   | "captcha"
+  | "servers"
+  | "databases"
   | "proxies"
   | "backups"
+  | "logs"
   | "activity"
   | "webhooks"
   | "api"
   | "daemon"
+  | "avatars"
+  | "paste"
+  | "telemetry"
   | "mail-server"
   | "notifications";
 
 /** The sections of `/admin/settings`, in page order (the catalog groups of D16). */
 export const GENERAL_PAGE_SECTIONS: readonly SettingsSection[] = [
   "general",
+  "updates",
   "appearance",
   "sign-in",
   "captcha",
+  "servers",
+  "databases",
   "proxies",
   "backups",
+  "logs",
   "activity",
   "webhooks",
   "api",
   "daemon",
+  "avatars",
+  "paste",
+  "telemetry",
 ];
 
 /** The sections of `/admin/settings/mail`. */
@@ -44,38 +58,60 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
   ["mail.", "mail-server"],
   ["auth.captcha", "captcha"],
   ["auth.turnstile.", "captcha"],
+  ["auth.recaptcha.", "captcha"],
   ["auth.", "sign-in"],
   ["security.", "proxies"],
   ["app.units", "appearance"],
   ["app.default_", "appearance"],
+  ["app.avatars.", "avatars"],
   ["app.", "general"],
-  ["servers.", "general"],
-  ["logs.", "general"],
+  ["update.", "updates"],
+  // What applies to every game server of the instance, one place for all of it.
+  ["servers.", "servers"],
+  ["files.", "servers"],
+  ["schedules.", "servers"],
+  ["transfers.", "servers"],
+  ["databases.", "databases"],
+  ["logs.", "logs"],
   ["backups.", "backups"],
   ["activity.", "activity"],
   ["webhooks.", "webhooks"],
   ["api.", "api"],
   ["daemon.", "daemon"],
+  ["integrations.paste.", "paste"],
+  ["integrations.telemetry.", "telemetry"],
 ];
 
 /**
- * Settings of the catalog that no section shows, by prefix: nothing uses them
- * yet, and the panel refuses every value for them (TASK-0512, TASK-0514).
- * TASK-0598 removes this when it adds the integrations section.
+ * Settings of the catalog that no section shows, by prefix, because the panel
+ * does not act on them yet. Their sections are complete: the task that
+ * implements a setting removes its line here (and in the test), and the
+ * section, its area and the captcha kind appear. Only tests and the mock panel
+ * change the list at run time.
  */
-const NOT_SHOWN_YET = ["integrations.", "app.avatars.", "auth.recaptcha."] as const;
+export const NOT_SHOWN_YET: string[] = [
+  "integrations.paste.", // TASK-0543
+  "integrations.telemetry.", // TASK-0543
+  "app.avatars.", // TASK-0548
+  "auth.recaptcha.", // TASK-0548, with the captcha kind recaptcha
+  "files.editor_max_bytes", // TASK-0578: stored, but the nodes use a fixed limit
+];
 
-/**
- * The choices of an enum setting that the form offers. The panel refuses the
- * captcha kind recaptcha until TASK-0548; TASK-0598 removes the exception.
- */
+function isHidden(key: string): boolean {
+  return NOT_SHOWN_YET.some((prefix) => key.startsWith(prefix));
+}
+
+/** The choices of an enum setting that the form offers: a kind without its keys is no choice. */
 export function offeredValues(entry: CatalogEntry): readonly string[] {
   const values = entry.values ?? [];
-  return entry.key === "auth.captcha" ? values.filter((value) => value !== "recaptcha") : values;
+  return entry.key === "auth.captcha" && isHidden("auth.recaptcha.site_key")
+    ? values.filter((value) => value !== "recaptcha")
+    : values;
 }
 
 const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
-  general: ["app.name", "servers.description_editable", "logs.retention_days", "app.debug"],
+  general: ["app.name", "app.public_url", "app.debug"],
+  updates: ["update.channel", "update.base_url"],
   appearance: ["app.units", "app.default_navigation", "app.default_console_font"],
   "sign-in": ["auth.password_login", "auth.mfa_required"],
   captcha: [
@@ -83,7 +119,17 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
     "auth.captcha.pow_difficulty",
     "auth.turnstile.site_key",
     "auth.turnstile.secret_key",
+    "auth.recaptcha.site_key",
+    "auth.recaptcha.secret_key",
   ],
+  servers: [
+    "servers.description_editable",
+    "files.pull_enabled",
+    "files.editor_max_bytes",
+    "schedules.task_limit",
+    "transfers.concurrency",
+  ],
+  databases: ["databases.client_creation_enabled", "databases.prefer_local_hosts"],
   proxies: ["security.trusted_proxies", "security.edge"],
   "mail-server": [
     // The way mails go out comes first: it decides which fields below count.
@@ -107,6 +153,18 @@ const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   api: ["api.rate_limit.session", "api.rate_limit.client", "api.rate_limit.application"],
   daemon: ["daemon.connect_timeout", "daemon.request_timeout"],
   backups: ["backups.throttle_limit", "backups.throttle_period"],
+  avatars: ["app.avatars.provider", "app.avatars.upload"],
+  paste: [
+    "integrations.paste.enabled",
+    "integrations.paste.url",
+    "integrations.paste.token",
+    "integrations.paste.allow_private_network",
+  ],
+  telemetry: [
+    "integrations.telemetry.enabled",
+    "integrations.telemetry.url",
+    "integrations.telemetry.allow_private_network",
+  ],
 };
 
 /**
@@ -128,30 +186,60 @@ const TRANSPORT_KEYS: Readonly<Record<string, readonly SettingKey[]>> = {
   mandrill: ["mail.mandrill_api_key"],
 };
 
-/** The mail server keys split by the chosen transport: those that count, and those of the other services. */
-export function mailServerKeys(transport: string): { used: SettingKey[]; other: SettingKey[] } {
+/** The keys that count only for one captcha kind. */
+const CAPTCHA_KIND_KEYS: Readonly<Record<string, readonly SettingKey[]>> = {
+  pow: ["auth.captcha.pow_difficulty"],
+  turnstile: ["auth.turnstile.site_key", "auth.turnstile.secret_key"],
+  recaptcha: ["auth.recaptcha.site_key", "auth.recaptcha.secret_key"],
+};
+
+interface SplitKeys {
+  /** The keys that count for the choice. */
+  used: SettingKey[];
+  /** The keys that count only for another choice. */
+  other: SettingKey[];
+}
+
+function splitKeys(
+  section: SettingsSection,
+  byChoice: Readonly<Record<string, readonly SettingKey[]>>,
+  choice: string,
+): SplitKeys {
   const elsewhere = new Set(
-    Object.entries(TRANSPORT_KEYS).flatMap(([name, keys]) => (name === transport ? [] : keys)),
+    Object.entries(byChoice).flatMap(([name, keys]) => (name === choice ? [] : keys)),
   );
-  const keys = sectionKeys("mail-server");
+  const keys = sectionKeys(section);
   return {
     used: keys.filter((key) => !elsewhere.has(key)),
     other: keys.filter((key) => elsewhere.has(key)),
   };
 }
 
+/** The mail server keys split by the chosen transport. */
+export function mailServerKeys(transport: string): SplitKeys {
+  return splitKeys("mail-server", TRANSPORT_KEYS, transport);
+}
+
+/** The sign-in protection keys split by the chosen captcha kind. */
+export function captchaKeys(kind: string): SplitKeys {
+  return splitKeys("captcha", CAPTCHA_KIND_KEYS, kind);
+}
+
 export function sectionOf(key: string): SettingsSection {
   return RULES.find(([prefix]) => key.startsWith(prefix))?.[1] ?? "general";
+}
+
+/** An enum with one value (the preset "custom" of a paste target) asks nothing. */
+function hasChoice(entry: (typeof settingsCatalog)[number]): boolean {
+  return !("values" in entry) || entry.values.length > 1;
 }
 
 /** The keys of a section: the named order first, then the rest in catalog order. */
 export function sectionKeys(section: SettingsSection): SettingKey[] {
   const keys = settingsCatalog
+    .filter(hasChoice)
     .map((entry) => entry.key)
-    .filter(
-      (key) =>
-        !NOT_SHOWN_YET.some((prefix) => key.startsWith(prefix)) && sectionOf(key) === section,
-    );
+    .filter((key) => !isHidden(key) && sectionOf(key) === section);
   const named = (ORDER[section] ?? []).filter((key) => keys.includes(key));
   return [...named, ...keys.filter((key) => !named.includes(key))];
 }
@@ -163,24 +251,46 @@ export function sectionKeys(section: SettingsSection): SettingKey[] {
  * the deep links of the earlier one-page layout), so every area and section
  * can be linked.
  */
-export type SettingsArea = "general" | "appearance" | "sign-in" | "network" | "data";
+export type SettingsArea =
+  | "general"
+  | "appearance"
+  | "sign-in"
+  | "servers"
+  | "network"
+  | "data"
+  | "integrations";
 
-export const SETTINGS_AREAS: readonly {
+interface AreaEntry {
   id: SettingsArea;
   sections: readonly SettingsSection[];
-}[] = [
-  { id: "general", sections: ["general"] },
+}
+
+export const SETTINGS_AREAS: readonly AreaEntry[] = [
+  { id: "general", sections: ["general", "updates"] },
   { id: "appearance", sections: ["appearance"] },
   { id: "sign-in", sections: ["sign-in", "captcha"] },
+  { id: "servers", sections: ["servers", "databases"] },
   { id: "network", sections: ["proxies", "api", "daemon"] },
-  { id: "data", sections: ["backups", "activity", "webhooks"] },
+  { id: "data", sections: ["backups", "logs", "activity", "webhooks"] },
+  // Everything that sends data to a service outside the instance and is not
+  // part of signing in or of mail.
+  { id: "integrations", sections: ["avatars", "paste", "telemetry"] },
 ];
+
+/** The areas with something to show, each with its non-empty sections. */
+export function shownAreas(): AreaEntry[] {
+  return SETTINGS_AREAS.map(({ id, sections }) => ({
+    id,
+    sections: sections.filter((section) => sectionKeys(section).length > 0),
+  })).filter((area) => area.sections.length > 0);
+}
 
 /** The area a URL hash (without `#`) opens; unknown hashes open General. */
 export function areaOfHash(hash: string): SettingsArea {
-  const area = SETTINGS_AREAS.find((entry) => entry.id === hash);
+  const areas = shownAreas();
+  const area = areas.find((entry) => entry.id === hash);
   if (area !== undefined) return area.id;
   if (hash === "settings-branding") return "appearance";
   const section = hash.startsWith("settings-") ? hash.slice("settings-".length) : "";
-  return SETTINGS_AREAS.find((entry) => entry.sections.some((s) => s === section))?.id ?? "general";
+  return areas.find((entry) => entry.sections.some((s) => s === section))?.id ?? "general";
 }

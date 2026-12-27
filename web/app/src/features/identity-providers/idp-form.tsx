@@ -1,6 +1,7 @@
 // The identity provider form (SPEC-0009 D13, D43, D44, D49, D78, D89; AC-15).
 // Fields follow the kind: OIDC has issuer, discovery URL, scopes, algorithms,
-// `azp`, private networks and a CA; Discord and GitHub a client; Steam none.
+// `azp`, private networks and a CA; Steam nothing; the others a client. Every
+// kind says what leaves the panel before it is switched on (SPEC-0010 D56).
 // The client secret is write-only: empty keeps the stored one. Changes that
 // widen trust need a root admin in sudo mode (the panel decides; the sudo
 // dialog opens on `sudo_required`, `root_session_required` is explained).
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { changeFailureText, SectionCard } from "@/features/account/account-ui";
+import { DataNotice } from "@/features/admin-settings/setting-notices";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { useSaveRowInView } from "@/lib/action-focus";
 import {
@@ -25,8 +27,27 @@ import {
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
-/** The kinds the form offers. The panel refuses facebook, x and bitbucket until TASK-0547. */
-export const IDP_KINDS: readonly IdentityProviderKind[] = ["oidc", "discord", "github", "steam"];
+/**
+ * The kinds the form offers. The panel refuses "facebook", "x" and "bitbucket"
+ * until TASK-0547, which adds them here (and to the test); the form is ready for
+ * them. Only tests and the mock panel change the list at run time.
+ */
+export const IDP_KINDS: IdentityProviderKind[] = ["oidc", "discord", "github", "steam"];
+
+/** The kinds that never tell the panel a confirmed email address (SPEC-0009 D14, D104). */
+const WITHOUT_EMAIL: ReadonlySet<IdentityProviderKind> = new Set(["steam", "facebook", "x"]);
+
+/** Where a sign-in goes: the page the browser opens and the address the panel asks. */
+const HOSTS: Readonly<
+  Record<Exclude<IdentityProviderKind, "oidc">, { browser: string; panel: string }>
+> = {
+  discord: { browser: "discord.com", panel: "discord.com" },
+  github: { browser: "github.com", panel: "api.github.com" },
+  steam: { browser: "steamcommunity.com", panel: "steamcommunity.com" },
+  facebook: { browser: "www.facebook.com", panel: "graph.facebook.com" },
+  x: { browser: "x.com", panel: "api.x.com" },
+  bitbucket: { browser: "bitbucket.org", panel: "api.bitbucket.org" },
+};
 export const IDP_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA", "PS256"];
 const DEFAULT_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA"];
 const DEFAULT_SCOPES = "openid email profile";
@@ -114,10 +135,12 @@ export function useKindLabel() {
 
 /** The create body: only the fields of the kind. */
 function createBody(draft: Draft): IdentityProviderCreate {
+  const withEmail = !WITHOUT_EMAIL.has(draft.kind);
   const flags = {
-    create_users: draft.create_users,
+    // Ticked before another kind was chosen, the box is gone and must not count.
+    create_users: withEmail && draft.create_users,
     enabled: draft.enabled,
-    ...(draft.kind !== "steam" ? { link_by_email: draft.link_by_email } : {}),
+    ...(withEmail ? { link_by_email: draft.link_by_email } : {}),
   };
   if (draft.kind === "steam") return { kind: draft.kind, name: draft.name, ...flags };
   const client = {
@@ -147,7 +170,7 @@ function updateBody(draft: Draft, provider: IdentityProvider): IdentityProviderU
   if (draft.name !== before.name) body.name = draft.name;
   if (draft.enabled !== before.enabled) body.enabled = draft.enabled;
   if (draft.create_users !== before.create_users) body.create_users = draft.create_users;
-  if (draft.kind !== "steam" && draft.link_by_email !== before.link_by_email) {
+  if (!WITHOUT_EMAIL.has(draft.kind) && draft.link_by_email !== before.link_by_email) {
     body.link_by_email = draft.link_by_email;
   }
   if (draft.kind === "steam") return body;
@@ -174,6 +197,54 @@ function updateBody(draft: Draft, provider: IdentityProvider): IdentityProviderU
 
 function splitScopes(value: string): string[] {
   return value.split(/\s+/).filter((scope) => scope !== "");
+}
+
+/** What a sign-in through a provider sends, and to whom; right at the switch. */
+function ProviderDataNotice({ kind }: { kind: IdentityProviderKind }) {
+  if (kind === "oidc") {
+    return (
+      <DataNotice name="idp">
+        <Trans>
+          Nothing until a user clicks the button. Then the user's browser opens the provider's page,
+          and the panel asks the provider who signed in, with the client ID, the client secret and
+          the one-time code of this sign-in.
+        </Trans>
+      </DataNotice>
+    );
+  }
+  const { browser, panel } = HOSTS[kind];
+  return (
+    <DataNotice name="idp">
+      {kind === "steam" ? (
+        <Trans>
+          Nothing until a user clicks the button. Then the user's browser opens {browser}, and the
+          panel has {panel} confirm the answer.
+        </Trans>
+      ) : (
+        <Trans>
+          Nothing until a user clicks the button. Then the user's browser opens {browser}, and the
+          panel asks {panel} who signed in, with the client ID, the client secret and the one-time
+          code of this sign-in.
+        </Trans>
+      )}
+    </DataNotice>
+  );
+}
+
+/** Where the client ID and the secret of a kind come from. */
+function ClientSource({ kind }: { kind: IdentityProviderKind }) {
+  switch (kind) {
+    case "facebook":
+      return <Trans>The app ID from your app at Meta for Developers.</Trans>;
+    case "x":
+      return <Trans>The OAuth 2.0 client ID from the X developer portal, not the API key.</Trans>;
+    case "bitbucket":
+      return (
+        <Trans>The key of an OAuth consumer in the settings of your Bitbucket workspace.</Trans>
+      );
+    default:
+      return <Trans>From the application you registered at the provider.</Trans>;
+  }
 }
 
 export function IdentityProviderForm({
@@ -386,7 +457,7 @@ export function IdentityProviderForm({
               }}
               aria-describedby={`${id}-kind-hint`}
             >
-              {IDP_KINDS.map((kind) => (
+              {(editing ? [draft.kind] : IDP_KINDS).map((kind) => (
                 <option key={kind} value={kind}>
                   {kindLabel(kind)}
                 </option>
@@ -397,7 +468,8 @@ export function IdentityProviderForm({
                 <Trans>The kind cannot change. Create a new provider instead.</Trans>
               ) : (
                 <Trans>
-                  OpenID Connect covers most providers; Discord, GitHub and Steam have their own.
+                  OpenID Connect covers most providers. The services listed by name have a kind of
+                  their own.
                 </Trans>
               )}
             </p>
@@ -410,7 +482,12 @@ export function IdentityProviderForm({
           )}
           {draft.kind !== "steam" && (
             <>
-              {textField("client_id", t`Client ID`, draft.client_id)}
+              {textField(
+                "client_id",
+                t`Client ID`,
+                draft.client_id,
+                <ClientSource kind={draft.kind} />,
+              )}
               {textField(
                 "client_secret",
                 t`Client secret`,
@@ -550,34 +627,48 @@ export function IdentityProviderForm({
         }
       >
         <div className="grid min-w-0 gap-5 xl:grid-cols-2 xl:gap-x-8">
-          {flag(
-            "create_users",
-            t`Create an account for new users`,
-            <Trans>
-              Without it, only users who linked the provider in their account settings can sign in.
-            </Trans>,
-          )}
-          {draft.kind !== "steam" &&
-            flag(
-              "link_by_email",
-              t`Link by confirmed email address`,
+          {WITHOUT_EMAIL.has(draft.kind) ? (
+            <p className="text-sm break-words text-muted-foreground" data-idp-no-email="">
               <Trans>
-                Links to an existing account when both sides confirmed the same address. Never for
-                administrators.
-              </Trans>,
-            )}
-          {flag(
-            "enabled",
-            t`Show on the sign-in page`,
-            editing ? (
-              <Trans>Users can sign in with the provider.</Trans>
-            ) : (
-              <Trans>
-                Leave it off until the redirect address, shown after saving, is registered at the
-                provider.
+                This provider tells the panel no confirmed email address. Users link it in their
+                account settings first; it cannot create accounts or link them by email.
               </Trans>
-            ),
+            </p>
+          ) : (
+            <>
+              {flag(
+                "create_users",
+                t`Create an account for new users`,
+                <Trans>
+                  Without it, only users who linked the provider in their account settings can sign
+                  in.
+                </Trans>,
+              )}
+              {flag(
+                "link_by_email",
+                t`Link by confirmed email address`,
+                <Trans>
+                  Links to an existing account when both sides confirmed the same address. Never for
+                  administrators.
+                </Trans>,
+              )}
+            </>
           )}
+          <div className="flex min-w-0 flex-col gap-3">
+            {flag(
+              "enabled",
+              t`Show on the sign-in page`,
+              editing ? (
+                <Trans>Off by default. While it is on, users can sign in with the provider.</Trans>
+              ) : (
+                <Trans>
+                  Off by default. Leave it off until the redirect address, shown after saving, is
+                  registered at the provider.
+                </Trans>
+              ),
+            )}
+            <ProviderDataNotice kind={draft.kind} />
+          </div>
         </div>
       </SectionCard>
       {!readOnly && (

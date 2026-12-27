@@ -121,7 +121,7 @@ export function MailDeliveryStatusSection({ bare = false }: { bare?: boolean }) 
     <SettingsSection
       id="settings-delivery"
       title={t`Delivery status`}
-      description={<Trans>Whether Halvo could hand its mails to the mail server.</Trans>}
+      description={<Trans>Whether Halvo could hand its mails over.</Trans>}
     >
       <div className="px-4 py-3.5 sm:px-[1.4375rem]">{body}</div>
     </SettingsSection>

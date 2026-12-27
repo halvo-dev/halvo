@@ -2,16 +2,19 @@
 // the catalog — every key of contracts/settings.yaml is on exactly one page,
 // in exactly one section, except the settings nothing uses yet.
 import { type SettingKey, settingsCatalog } from "@halvo/api-client";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   areaOfHash,
+  captchaKeys,
   GENERAL_PAGE_SECTIONS,
+  NOT_SHOWN_YET as HIDDEN_PREFIXES,
   MAIL_PAGE_SECTIONS,
   mailServerKeys,
   offeredValues,
   SETTINGS_AREAS,
   sectionKeys,
   sectionOf,
+  shownAreas,
 } from "@/features/admin-settings/settings-groups";
 import { catalogEntry } from "@/features/admin-settings/settings-model";
 
@@ -21,6 +24,7 @@ const NOT_SHOWN_YET: readonly SettingKey[] = [
   "app.avatars.upload",
   "auth.recaptcha.secret_key",
   "auth.recaptcha.site_key",
+  "files.editor_max_bytes",
   "integrations.paste.allow_private_network",
   "integrations.paste.enabled",
   "integrations.paste.preset",
@@ -43,13 +47,60 @@ describe("settings sections", () => {
     );
   });
 
-  // Task: TASK-0512 AC-03, TASK-0514 AC-03. TASK-0598 removes this test with the exception.
+  // Task: TASK-0512 AC-03, TASK-0514 AC-03, TASK-0598 AC-03
+  // The task that implements a setting removes it from both lists.
   it("show no setting that nothing uses yet", () => {
     const shown = shownKeys();
     expect(NOT_SHOWN_YET.filter((key) => shown.includes(key))).toEqual([]);
+    expect(shownAreas().map((area) => area.id)).toEqual([
+      "general",
+      "appearance",
+      "sign-in",
+      "servers",
+      "network",
+      "data",
+    ]);
+    expect(areaOfHash("integrations")).toBe("general");
+    expect(areaOfHash("settings-telemetry")).toBe("general");
   });
 
-  // Task: TASK-0514 AC-03. TASK-0598 removes this test with the exception.
+  describe("once the panel implements them", () => {
+    const hidden = [...HIDDEN_PREFIXES];
+    afterEach(() => {
+      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, ...hidden);
+    });
+
+    // Task: TASK-0598 AC-03
+    it("show every setting; only an enum with a single value is no question", () => {
+      HIDDEN_PREFIXES.length = 0;
+      const shown = shownKeys();
+      expect(new Set(shown).size).toBe(shown.length);
+      expect(
+        settingsCatalog.map((entry) => entry.key).filter((key) => !shown.includes(key)),
+      ).toEqual(["integrations.paste.preset", "integrations.telemetry.preset"]);
+      expect(shownAreas().at(-1)).toEqual({
+        id: "integrations",
+        sections: ["avatars", "paste", "telemetry"],
+      });
+      expect(areaOfHash("settings-telemetry")).toBe("integrations");
+    });
+
+    // Task: TASK-0598 AC-03
+    it("offer the captcha kind recaptcha together with its keys, not before", () => {
+      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "integrations.");
+      expect(offeredValues(catalogEntry("auth.captcha"))).toContain("recaptcha");
+      expect(captchaKeys("recaptcha")).toEqual({
+        used: ["auth.captcha", "auth.recaptcha.site_key", "auth.recaptcha.secret_key"],
+        other: [
+          "auth.captcha.pow_difficulty",
+          "auth.turnstile.site_key",
+          "auth.turnstile.secret_key",
+        ],
+      });
+    });
+  });
+
+  // Task: TASK-0514 AC-03
   it("offer every captcha kind but recaptcha, and every choice of another setting", () => {
     const values = (key: SettingKey) => offeredValues(catalogEntry(key));
     expect(values("auth.captcha")).toEqual(["off", "pow", "turnstile"]);
@@ -72,6 +123,7 @@ describe("settings sections", () => {
     expect(areaOfHash("settings-branding")).toBe("appearance");
     expect(areaOfHash("settings-daemon")).toBe("network");
     expect(areaOfHash("settings-proxies")).toBe("network");
+    expect(areaOfHash("settings-databases")).toBe("servers");
     expect(areaOfHash("nonsense")).toBe("general");
   });
 
@@ -85,6 +137,35 @@ describe("settings sections", () => {
     expect(sectionOf("app.name")).toBe("general");
     expect(sectionOf("daemon.request_timeout")).toBe("daemon");
     expect(sectionOf("something.new")).toBe("general");
+  });
+
+  // Task: TASK-0598 AC-03
+  it("keep General to the panel itself; what applies to every game server is one area", () => {
+    expect(sectionKeys("general")).toEqual(["app.name", "app.public_url", "app.debug"]);
+    expect(sectionKeys("updates")).toEqual(["update.channel", "update.base_url"]);
+    expect(sectionKeys("servers")).toEqual([
+      "servers.description_editable",
+      "files.pull_enabled",
+      "schedules.task_limit",
+      "transfers.concurrency",
+    ]);
+    expect(sectionKeys("databases")).toEqual([
+      "databases.client_creation_enabled",
+      "databases.prefer_local_hosts",
+    ]);
+    expect(sectionKeys("logs")).toEqual(["logs.retention_days"]);
+  });
+
+  it("split the captcha keys by kind", () => {
+    expect(captchaKeys("off")).toEqual({
+      used: ["auth.captcha"],
+      other: [
+        "auth.captcha.pow_difficulty",
+        "auth.turnstile.site_key",
+        "auth.turnstile.secret_key",
+      ],
+    });
+    expect(captchaKeys("pow").used).toEqual(["auth.captcha", "auth.captcha.pow_difficulty"]);
   });
 
   it("split the mail server keys by transport without losing one", () => {

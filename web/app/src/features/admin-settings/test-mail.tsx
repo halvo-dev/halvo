@@ -1,6 +1,7 @@
-// The test mail (SPEC-0008 D19): sent synchronously through the saved SMTP
-// settings within 15 s. A failed send is a 200 with `ok: false`, a problem
-// type and the SMTP reply as `detail` (never credentials), rendered as text
+// The test mail (SPEC-0008 D19): sent synchronously through the saved mail
+// transport within 15 s. A failed send is a 200 with `ok: false`, a problem
+// type and the answer of the mail server or service as `detail` (never
+// credentials), rendered as text
 // (T-B07). Not configured is the 409 `mail_not_configured`.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CircleAlertIcon, CircleCheckIcon, SendIcon } from "lucide-react";
@@ -10,7 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useDirtyForms } from "@/features/admin-settings/settings-frame";
-import type { MailTestResult } from "@/features/admin-settings/settings-model";
+import {
+  type MailTestResult,
+  mailConfigured,
+  type SettingsList,
+  savedTransport,
+} from "@/features/admin-settings/settings-model";
+import { useSettingText } from "@/features/admin-settings/settings-text";
 import { ApiError, api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -22,12 +29,15 @@ const ADDRESS_MAX = 254;
 type TestState =
   | { state: "idle" }
   | { state: "sending" }
-  | { state: "done"; to: string; result: MailTestResult }
+  | { state: "done"; to: string; transport: string; result: MailTestResult }
   | { state: "error"; message: string };
 
-export function TestMailSection({ configured }: { configured: boolean }) {
+export function TestMailSection({ settings }: { settings: SettingsList }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
+  const settingText = useSettingText();
+  const configured = mailConfigured(settings);
+  const transport = savedTransport(settings);
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const { dirty } = useDirtyForms();
@@ -55,7 +65,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
       const result = await unwrap(
         api.POST("/api/application/settings/mail/test", { body: { to: address } }),
       );
-      setTest({ state: "done", to: address, result });
+      setTest({ state: "done", to: address, transport, result });
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors.some((f) => f.pointer === "/to")) {
         setTest({ state: "idle" });
@@ -67,10 +77,22 @@ export function TestMailSection({ configured }: { configured: boolean }) {
         state: "error",
         message:
           error instanceof ApiError && error.code === "mail_not_configured"
-            ? t`Mail is not set up yet. Enter an SMTP server above and save it first.`
+            ? t`Mail is not set up yet. Fill in the mail server settings and save them first.`
             : failureText(i18n, error, t`The test mail could not be sent. Try again.`),
       });
     }
+  }
+
+  // Who took the mail over: the SMTP server, a mail service, or only the log.
+  function accepted(by: string, address: string): string {
+    if (by === "log") {
+      return t`No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach ${address}.`;
+    }
+    if (by === "smtp") {
+      return t`The mail server accepted the test mail for ${address}. Check the inbox and the spam folder.`;
+    }
+    const service = settingText.enumLabel("mail.transport", by);
+    return t`${service} accepted the test mail for ${address}. Check the inbox and the spam folder.`;
   }
 
   const inputId = `${id}-to`;
@@ -85,8 +107,8 @@ export function TestMailSection({ configured }: { configured: boolean }) {
       title={t`Test mail`}
       description={
         <Trans>
-          Sends a short mail through the saved settings and shows the mail server's answer. It can
-          take up to 15 seconds.
+          Sends a short mail through the saved settings and shows the answer it gets. It can take up
+          to 15 seconds.
         </Trans>
       }
     >
@@ -104,7 +126,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
         )}
         {!configured && (
           <p className="text-sm break-words text-muted-foreground" data-hint="mail-not-configured">
-            <Trans>No SMTP server is saved yet, so the test cannot send anything.</Trans>
+            <Trans>The mail settings are not complete yet, so the test cannot send anything.</Trans>
           </p>
         )}
         <form
@@ -154,9 +176,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
                   aria-hidden="true"
                   className="mt-0.5 size-4 shrink-0 text-success"
                 />
-                <span className="min-w-0 break-words">
-                  {t`The mail server accepted the test mail for ${test.to}. Check the inbox and the spam folder.`}
-                </span>
+                <span className="min-w-0 break-words">{accepted(test.transport, test.to)}</span>
               </p>
             ) : (
               <div className="flex flex-col gap-2 text-destructive" data-test-result="failed">
@@ -171,7 +191,7 @@ export function TestMailSection({ configured }: { configured: boolean }) {
                 {test.result.detail !== "" && (
                   <div className="flex flex-col gap-1 text-foreground">
                     <p className="text-muted-foreground">
-                      <Trans>Answer of the mail server:</Trans>
+                      <Trans>Answer it got:</Trans>
                     </p>
                     <pre
                       translate="no"

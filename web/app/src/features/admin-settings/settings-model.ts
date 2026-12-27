@@ -125,10 +125,38 @@ export function findSetting(list: SettingsList, key: SettingKey): Setting | unde
   return list.data.find((setting) => setting.key === key);
 }
 
-/** Mail can be sent once an SMTP server is saved (D11). */
+/** What each mail transport needs besides a sender address (internal/panel/mail, Config.Configured). */
+const TRANSPORT_NEEDS: Readonly<Record<string, readonly SettingKey[]>> = {
+  smtp: ["mail.host"],
+  mailgun: ["mail.mailgun_domain", "mail.mailgun_api_key"],
+  postmark: ["mail.postmark_token"],
+  mandrill: ["mail.mandrill_api_key"],
+  sendmail: [],
+  log: [],
+};
+
+/** The saved way mails go out. */
+export function savedTransport(settings: SettingsList): string {
+  return String(currentValue(findSetting(settings, "mail.transport")) ?? "smtp");
+}
+
+/**
+ * The settings the saved mail transport still needs before the panel sends any
+ * mail. A key the panel did not list is not reported: nobody could fill it in.
+ */
+export function missingMailKeys(settings: SettingsList): SettingKey[] {
+  const needed = TRANSPORT_NEEDS[savedTransport(settings)] ?? [];
+  return [...needed, "mail.from_address" as const].filter((key) => {
+    const setting = findSetting(settings, key);
+    if (setting === undefined) return false;
+    if (catalogEntry(key).secret) return !setting.has_value;
+    return String(currentValue(setting) ?? "").trim() === "";
+  });
+}
+
+/** Whether the saved transport has everything it needs (D11); the same rule as the panel's. */
 export function mailConfigured(settings: SettingsList): boolean {
-  const host = currentValue(findSetting(settings, "mail.host"));
-  return typeof host === "string" && host.trim() !== "";
+  return missingMailKeys(settings).length === 0;
 }
 
 /**
