@@ -60,6 +60,11 @@ func (s *Service) SetSuspension(ctx context.Context, subj authz.Subject, serverI
 		if out, err = s.writeSuspension(ctx, tx, subj, cur, suspended); err != nil {
 			return err
 		}
+		if suspended {
+			if err := s.revoke(ctx, tx, serverID); err != nil {
+				return err
+			}
+		}
 		return s.runBeforeCommit(ctx, tx)
 	})
 	return out, err
@@ -89,7 +94,9 @@ func (s *Service) checkSuspension(ctx context.Context, tx pgx.Tx, cur Server, su
 }
 
 // writeSuspension writes the state that checkSuspension allowed for the locked
-// server cur: the revocation, the stop command and the event of the server.
+// server cur, with the stop command and the event of the server. The caller
+// revokes the access to a suspended server (S-03) as its last write, because
+// that takes the revocation head.
 func (s *Service) writeSuspension(ctx context.Context, tx pgx.Tx, subj authz.Subject, cur Server, suspended bool) (SuspensionResult, error) {
 	now := s.Clock.Now()
 	var at *time.Time
@@ -104,9 +111,6 @@ func (s *Service) writeSuspension(ctx context.Context, tx pgx.Tx, subj authz.Sub
 	out := SuspensionResult{Suspended: suspended, Generation: gen}
 	if !suspended {
 		return out, s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerUnsuspend, map[string]any{}, serverSubject(cur.ID))
-	}
-	if err := s.revoke(ctx, tx, cur.ID); err != nil {
-		return SuspensionResult{}, err
 	}
 	if cur.RuntimeState != "offline" {
 		cmdID := ids.New(ids.Command)
@@ -128,7 +132,7 @@ func (s *Service) writeSuspension(ctx context.Context, tx pgx.Tx, subj authz.Sub
 }
 
 // MaxOwnerSuspension bounds one suspension of all servers of a user: its
-// transaction holds the revocation head until it commits.
+// transaction holds the revocation head while it revokes each of them.
 const MaxOwnerSuspension = 1000
 
 // errOwnedChanged: the servers of the user changed between the read that named
@@ -241,6 +245,15 @@ func (s *Service) setOwnerSuspension(ctx context.Context, tx pgx.Tx, subj authz.
 	}
 	if err := s.recordAdmin(ctx, tx, subj, "", genactivity.AdminUserServersSuspension, p, subject("user", ownerID)); err != nil {
 		return err
+	}
+	if suspended {
+		// After every other write: each sign-out and password change of the
+		// panel waits for the head from the first revocation to the commit.
+		for _, cur := range list {
+			if err := s.revoke(ctx, tx, cur.ID); err != nil {
+				return err
+			}
+		}
 	}
 	return s.runBeforeCommit(ctx, tx)
 }

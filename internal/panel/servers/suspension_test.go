@@ -3,6 +3,7 @@ package servers_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -929,6 +930,44 @@ func TestSuspendAllVersusOtherWriters(t *testing.T) {
 			}
 			activitytest.AssertOne(t, w.p.Pool, genactivity.AdminUserServersSuspension, activitytest.Props(map[string]any{"suspended": true, "count": 2}))
 		})
+	}
+}
+
+// Every session change of the panel waits for the revocation head, so the
+// suspension takes it when everything else is written: with 1000 servers that
+// is less than half of the call.
+//
+// Task: TASK-0545 AC-03
+func TestSuspendAllRevokesLast(t *testing.T) {
+	t.Parallel()
+	w := newLW(t)
+	srvs := []string{w.ownedServer(nil), w.ownedServer(nil), w.ownedServer(nil)}
+	w.exec("UPDATE servers.servers SET runtime_state = 'running' WHERE id = ANY ($1)", srvs)
+	writes := map[string]int{"-- name: SetSuspended ": 3, insertCommand: 3, "-- name: SetLastCommand ": 3, "-- name: InsertEvent ": 4}
+	seen, heads := map[string]int{}, 0
+	deps := w.p.App.Servers.Deps
+	deps.Pool = w.p.TracedPool(func(sql string) {
+		if strings.Contains(sql, lockRevocationHead) {
+			heads++
+		}
+		for name := range writes {
+			if strings.Contains(sql, name) {
+				seen[name]++
+				if heads > 0 {
+					t.Errorf("%q while the revocation head is held", name)
+				}
+			}
+		}
+	})
+	s, err := servers.NewService(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOwnerSuspension(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.owner.ID, true, lockOwner(w.owner.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(seen, writes) || heads != len(srvs) {
+		t.Errorf("writes %v and %d revocations, want %v and %d", seen, heads, writes, len(srvs))
 	}
 }
 
