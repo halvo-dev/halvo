@@ -25,6 +25,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/restic"
 	"golang.org/x/sys/unix"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // SPEC-0006 D124: a resumable download is served from an export, the bytes of
@@ -56,6 +57,8 @@ const (
 	// exportUseEvery is how often the journal follows the uses of an export: a
 	// session may send many small requests.
 	exportUseEvery = time.Minute
+	// exportDropWindow bounds the expires_at of a DropBackupExport.
+	exportDropWindow = 10 * time.Minute
 )
 
 // SupportsExports reports whether a daemon with this NodeLink contract offers
@@ -270,6 +273,36 @@ func (s *Service) removeExports(match func(store.BackupExport) bool) error {
 	return failed
 }
 
+// dropExport deletes the export of a deleted backup (DropBackupExport): a
+// session that reads it ends at the next read, and downloads of the backup
+// that are still prepared are canceled first, so none publishes a new export.
+// It has no journal because it is idempotent, works in every lifecycle state
+// of the server, and refuses a server that is not on this node (S-04).
+func (s *Service) dropExport(ctx context.Context, c *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
+	d, now, deadline := c.GetDropBackupExport(), time.Now(), c.GetExpiresAt().AsTime()
+	if !deadline.After(now) || deadline.After(now.Add(exportDropWindow)) {
+		return nil, invalid()
+	}
+	server := d.GetServerId()
+	record, err := s.o.Store.Server(ctx, server)
+	if err != nil {
+		return nil, err
+	}
+	if record == nil || !record.VolumeReady || !record.DataDir {
+		return nil, runtime.Failure("backup_wrong_node")
+	}
+	if err := s.cancelGrants(ctx, func(g *downloadGrant) bool {
+		return g.command.ServerID == server && g.prepare.GetBackupId() == d.GetBackupId()
+	}); err != nil {
+		return nil, runtime.Failure("operation_interrupted")
+	}
+	if err := s.removeExports(func(e store.BackupExport) bool { return e.ServerID == server && e.BackupID == d.GetBackupId() }); err != nil {
+		return nil, runtime.Failure("backup_failed")
+	}
+	return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
+		CommandId: c.GetCommandId(), Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, CompletedAt: timestamppb.Now()}}}, nil
+}
+
 // exportBudget is backup_export_max_bytes, or min(100 GiB, 20 % of the
 // backups filesystem) while the panel sends none, and never more than that
 // filesystem has. 0 turns exports off.
@@ -345,17 +378,17 @@ func (s *Service) evictExport() bool {
 }
 
 // evictableExports is what evicting every unused export would free.
-func (s *Service) evictableExports() int64 {
+func (s *Service) evictableExports() uint64 {
 	s.exports.mu.Lock()
 	defer s.exports.mu.Unlock()
 	return s.evictableLocked()
 }
 
-func (s *Service) evictableLocked() int64 {
-	var free int64
+func (s *Service) evictableLocked() uint64 {
+	var free uint64
 	for _, e := range s.exports.files {
 		if e.evictable() {
-			free += max(e.Size, 0)
+			free += uint64(max(e.Size, 0))
 		}
 	}
 	return free
@@ -380,7 +413,7 @@ func (s *Service) takeBudget(ctx context.Context, n uint64) error {
 			a.reserved += n
 			return nil
 		}
-		if kept := used - uint64(s.evictableLocked()); kept > budget || n > budget-kept || !s.evictExportLocked() {
+		if kept := used - s.evictableLocked(); kept > budget || n > budget-kept || !s.evictExportLocked() {
 			return runtime.Failure("backup_storage_limit")
 		}
 	}
@@ -651,7 +684,7 @@ func (s *Service) exportSize(ctx context.Context, g *downloadGrant) (uint64, err
 	if err != nil {
 		return 0, err
 	}
-	if size > budget || size > 1<<50 {
+	if size > budget {
 		return 0, runtime.Failure("backup_storage_limit")
 	}
 	return size, nil
@@ -829,7 +862,7 @@ func (w *exportWriter) admit(ctx context.Context, size uint64) error {
 	if err != nil {
 		return err
 	}
-	if size > room {
+	if size > room || size > 1<<50 {
 		return runtime.Failure("backup_storage_limit")
 	}
 	w.limit = int64(size + size/100 + 16<<20)
@@ -866,7 +899,7 @@ func (w *exportWriter) reserve(ctx context.Context, bytes int64) error {
 // every unused export is gone: what they free lowers first the reserve that
 // must stay free and then the bytes to admit.
 func (w *exportWriter) fitsAfterEviction(ctx context.Context, grow int64) bool {
-	free := w.s.evictableExports()
+	free := int64(min(w.s.evictableExports(), math.MaxInt64))
 	reserve := max(w.s.o.Reserve-free, 0)
 	probe, err := w.s.o.Ledger.Reserve(ctx, w.s.o.BackupsDir, reserve, max(grow-(free-(w.s.o.Reserve-reserve)), 1))
 	if err != nil {

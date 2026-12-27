@@ -36,6 +36,9 @@ func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemo
 	if action != "backup-management" {
 		return nil, invalid()
 	}
+	if command.GetDropBackupExport() != nil {
+		return s.dropExport(ctx, command)
+	}
 	if isProfileCommand(command) {
 		return s.submitProfile(ctx, command)
 	}

@@ -48,6 +48,7 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.CrashPolicy.lock_seconds", "halvo.daemon.v1.CrashPolicy.excerpt_lines", "halvo.daemon.v1.ServerSpec.autostart",
 	"halvo.daemon.v1.HelloRequest.supports_backup_exports", "halvo.daemon.v1.PrepareBackupDownload.resumable_export",
 	"halvo.daemon.v1.OperationEvent.export_progress", "halvo.daemon.v1.OperationEvent.export_ready",
+	"halvo.daemon.v1.Command.drop_backup_export",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
@@ -115,7 +116,7 @@ func TestTASK0622HelloKeepsTheOutcomeOnlyForV113(t *testing.T) {
 
 // v113Built lists only fields that are otherwise refused or dropped.
 func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
-	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48}, "halvo.daemon.v1.CommandResult": {20},
+	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48, 55}, "halvo.daemon.v1.CommandResult": {20},
 		"halvo.daemon.v1.BackupOutcome": {11}, "halvo.daemon.v1.SnapshotInfo": {5},
 		"halvo.daemon.v1.NodeRuntimeReport": {12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},

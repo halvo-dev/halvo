@@ -903,14 +903,14 @@ func leaveFree(t *testing.T, f *fixture, export string, free int64) {
 	t.Helper()
 	dir := filepath.Join(f.dir, "backups")
 	f.s.o.Ledger.SetCommitments(dir, func(context.Context) (int64, error) {
-		if _, err := os.Stat(filepath.Join(dir, exportPath(export))); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, exportPath(export))); errors.Is(err, os.ErrNotExist) {
 			return 0, nil
 		}
 		var st unix.Statfs_t
 		if err := unix.Statfs(dir, &st); err != nil {
 			return 0, err
 		}
-		return int64(min(st.Bavail*uint64(st.Bsize), 1<<62)) - free, nil
+		return int64(min(st.Bavail*uint64(max(st.Bsize, 0)), 1<<62)) - free, nil
 	})
 }
 
@@ -929,6 +929,26 @@ func TestExportIsDeletedWithItsBackup(t *testing.T) {
 				t.Fatal(row.ErrorCode)
 			}
 		},
+		"gateway backup": func(t *testing.T, f *fixture, b *daemonv1.PrepareBackupDownload) {
+			if b.Repository.Kind != daemonv1.RepositoryKind_REPOSITORY_KIND_GATEWAY {
+				t.Fatal("not a gateway backup")
+			}
+			// Another server's or another backup's export stays, and a
+			// repeated command succeeds again.
+			neighbor := ids.New(ids.Server)
+			f.ownServer(t, b.ServerId)
+			f.ownServer(t, neighbor)
+			for _, id := range [][2]string{{neighbor, b.BackupId}, {b.ServerId, ids.New(ids.Backup)}} {
+				f.dropExport(t, id[0], id[1])
+				if left := f.exportNames(t); len(left) != 2 {
+					t.Fatal("a foreign command dropped an export", left)
+				}
+			}
+			c := f.dropExport(t, b.ServerId, b.BackupId)
+			if _, err := f.s.Submit(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"server": func(t *testing.T, f *fixture, b *daemonv1.PrepareBackupDownload) {
 			if err := f.s.CancelDownloads(t.Context(), b.ServerId); err != nil {
 				t.Fatal(err)
@@ -937,7 +957,11 @@ func TestExportIsDeletedWithItsBackup(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, _ := newExportFixture(t)
-			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable, func(b *daemonv1.PrepareBackupDownload) {
+				if name == "gateway backup" {
+					b.Repository = gatewayAccess(f.repo)
+				}
+			}).GetPrepareBackupDownload()
 			other := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable, func(b *daemonv1.PrepareBackupDownload) { b.SnapshotId = strings.Repeat("d", 64) }).GetPrepareBackupDownload()
 			f.joinDownloads(t)
 			_, ready, _ := f.downloadEvents(t, b)
@@ -966,6 +990,61 @@ func TestExportIsDeletedWithItsBackup(t *testing.T) {
 			}
 		})
 	}
+}
+
+func gatewayAccess(r *daemonv1.RepositoryAccess) *daemonv1.RepositoryAccess {
+	return &daemonv1.RepositoryAccess{RepositoryId: r.RepositoryId, Kind: daemonv1.RepositoryKind_REPOSITORY_KIND_GATEWAY, Url: "https://10.20.30.40:8000/" + r.RepositoryId + "/", User: r.RepositoryId, Credential: "public-gateway-fixture", Password: r.Password}
+}
+
+// ownServer makes server one of this node.
+func (f *fixture) ownServer(t *testing.T, server string) {
+	t.Helper()
+	if err := f.db.Commit(t.Context(), &store.Server{ID: server, VolumeReady: true, DataDir: true}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) dropExport(t *testing.T, server, backup string) *daemonv1.Command {
+	t.Helper()
+	c := &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)), Action: &daemonv1.Command_DropBackupExport{DropBackupExport: &daemonv1.DropBackupExport{ServerId: server, BackupId: backup}}}
+	if report, err := f.s.Submit(t.Context(), c); err != nil || report.GetCommandResult().GetCommandId() != c.CommandId || report.GetCommandResult().GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		t.Fatal(report, err)
+	}
+	return c
+}
+
+// Dropping the export of a backup cancels its download that still builds one,
+// so nothing is published afterwards; the build of another backup goes on.
+//
+// Task: TASK-0551 AC-02 (SPEC-0006 AC-70)
+func TestDropExportCancelsTheBuild(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		release := make(chan struct{})
+		r.dump = func(ctx context.Context, w io.Writer) error {
+			select {
+			case <-release:
+				_, err := w.Write(r.tar)
+				return err
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		other := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		synctest.Wait()
+		f.ownServer(t, b.ServerId)
+		f.dropExport(t, b.ServerId, b.BackupId)
+		close(release)
+		f.joinDownloads(t)
+		if names, ready, code := f.downloadEvents(t, b); ready != nil || code == "" {
+			t.Error("the build was not canceled", names, code)
+		}
+		_, ready, _ := f.downloadEvents(t, other)
+		if left := f.exportNames(t); ready == nil || !slices.Equal(left, []string{ready.GetExportId() + ".tar.gz"}) {
+			t.Error(left, ready)
+		}
+	})
 }
 
 // Exports have a budget of their own and never count against the one of the

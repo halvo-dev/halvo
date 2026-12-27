@@ -412,16 +412,27 @@ func (s *Service) dropDownload(g *downloadGrant) {
 func (s *Service) CancelDownloads(ctx context.Context, server string) error {
 	s.mu.Lock()
 	s.downloadFenced[server] = true
-	var grants []*downloadGrant
-	for _, g := range s.downloads {
-		if g.command.ServerID == server {
-			grants = append(grants, g)
-		}
-	}
 	s.mu.Unlock()
 	if err := s.hook("download:deletion-fenced"); err != nil {
 		return err
 	}
+	if err := s.cancelGrants(ctx, func(g *downloadGrant) bool { return g.command.ServerID == server }); err != nil {
+		return err
+	}
+	return s.removeExports(func(e store.BackupExport) bool { return e.ServerID == server })
+}
+
+// cancelGrants cancels the matching downloads and joins them. match runs under
+// Service.mu.
+func (s *Service) cancelGrants(ctx context.Context, match func(*downloadGrant) bool) error {
+	s.mu.Lock()
+	var grants []*downloadGrant
+	for _, g := range s.downloads {
+		if match(g) {
+			grants = append(grants, g)
+		}
+	}
+	s.mu.Unlock()
 	for _, g := range grants {
 		g.cancel()
 	}
@@ -432,5 +443,5 @@ func (s *Service) CancelDownloads(ctx context.Context, server string) error {
 			return ctx.Err()
 		}
 	}
-	return s.removeExports(func(e store.BackupExport) bool { return e.ServerID == server })
+	return nil
 }

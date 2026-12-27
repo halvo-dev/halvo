@@ -81,6 +81,7 @@ func TestBackupExportsMigration(t *testing.T) {
 	}
 	exec(`UPDATE backups.downloads SET resumable=true,progress_bytes=0,size_bytes=1,sha256='` + hex + `'`)
 	exec(`UPDATE infra.nodes SET supports_backup_exports=true`)
+	exec(`INSERT INTO backups.export_drops(command_id,node_id,epoch,server_id,backup_id,created_at) VALUES('cmd_1','node_1',1,'srv_1','bkp_1',now())`)
 	kept := text(rows)
 	if _, err := p.DownTo(ctx, 127); err != nil {
 		t.Fatal(err)
