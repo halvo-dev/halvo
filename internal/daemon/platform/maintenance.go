@@ -209,8 +209,19 @@ func (p imagePruner) unused(ctx context.Context, img docker.Image) (bool, error)
 		refs = append(refs, ref)
 	}
 	named, err := specImages(ctx, p.db)
-	return err == nil && !slices.ContainsFunc(refs, named.has), err
+	if err != nil {
+		return false, storageError{err}
+	}
+	return !slices.ContainsFunc(refs, named.has), nil
 }
+
+// storageError is an error of the daemon store.
+type storageError struct{ error }
+
+func (e storageError) Unwrap() error { return e.error }
+
+// Code is the code that the panel gets (runtime.Code).
+func (storageError) Code() string { return "storage_failed" }
 
 // imageNames are references in use: repository:tag and the bare digest,
 // which names the same content in every repository.

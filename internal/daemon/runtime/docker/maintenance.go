@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -111,4 +112,58 @@ func (r *Runtime) RemoveImage(ctx context.Context, id string, unused func(contex
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// DiskUsage is what Docker uses on the host, counted like docker system df.
+type DiskUsage struct {
+	Containers                int64 // the writable layers of all containers
+	Images                    int64 // shared layers count once
+	BuildCache                int64
+	ImagesTotal, ImagesActive int64 // active: used by a container
+}
+
+// DiskUsage asks Docker for its disk usage. Docker walks every layer and
+// container for it, so it can take a while.
+func (r *Runtime) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	res, err := r.client.DiskUsage(ctx, client.DiskUsageOptions{Containers: true, Images: true, BuildCache: true})
+	if err != nil {
+		return DiskUsage{}, fmt.Errorf("docker: disk usage: %w", err)
+	}
+	return DiskUsage{
+		Containers: res.Containers.TotalSize, Images: res.Images.TotalSize, BuildCache: res.BuildCache.TotalSize,
+		ImagesTotal: res.Images.TotalCount, ImagesActive: res.Images.ActiveCount,
+	}, nil
+}
+
+// ContainerSummary is a container of Halvo as docker ps shows it: a server, an
+// installer or the holder of a macvlan address.
+type ContainerSummary struct {
+	ID, Name, Image, State string
+	Created                time.Time
+}
+
+// Containers lists the containers that carry a label of Halvo, by name, and
+// counts the others. Of the labels it returns nothing.
+func (r *Runtime) Containers(ctx context.Context) (halvo []ContainerSummary, others int, err error) {
+	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return nil, 0, fmt.Errorf("docker: containers: %w", err)
+	}
+	for _, c := range res.Items {
+		own := false
+		for key := range c.Labels {
+			own = own || strings.HasPrefix(key, "halvo.")
+		}
+		if !own {
+			others++
+			continue
+		}
+		s := ContainerSummary{ID: c.ID, Image: c.Image, State: string(c.State), Created: time.Unix(c.Created, 0)}
+		if len(c.Names) > 0 {
+			s.Name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		halvo = append(halvo, s)
+	}
+	slices.SortFunc(halvo, func(a, b ContainerSummary) int { return strings.Compare(a.Name, b.Name) })
+	return halvo, others, nil
 }

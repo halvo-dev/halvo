@@ -161,7 +161,7 @@ func TestImagePruneStopsAtAnUnreadableSpec(t *testing.T) {
 	for _, dryRun := range []bool{true, false} {
 		rt := &fakePrune{images: []docker.Image{{ID: "sha256:old", Tags: []string{"ghcr.io/pterodactyl/yolks:java_8"}, Size: 1}}}
 		res, err := imagePrune(context.Background(), rt, set, db, dryRun)
-		if err == nil || !strings.Contains(err.Error(), server) || res.removed != 0 || len(rt.removed) != 0 {
+		if err == nil || !strings.Contains(err.Error(), server) || runtime.Code(err) != "storage_failed" || res.removed != 0 || len(rt.removed) != 0 {
 			t.Errorf("dry run %v: removed %d %v, error %v", dryRun, res.removed, rt.removed, err)
 		}
 	}
@@ -293,7 +293,7 @@ func TestImagePruneEndsWithItsBudget(t *testing.T) {
 	db := maintenanceStore(t)
 	synctest.Test(t, func(t *testing.T) {
 		rt := &fakePrune{images: []docker.Image{{ID: "sha256:1", Tags: []string{yolks + ":1"}}, {ID: "sha256:2", Tags: []string{yolks + ":2"}}, {ID: "sha256:3", Tags: []string{yolks + ":3"}}},
-			between: func(string) { time.Sleep(time.Minute) }}
+			between: func(string) { synctest.Sleep(time.Minute) }}
 		res, err := imagePruner{rt: rt, set: pullSet(t), db: db}.run(t.Context(), false, 2*time.Minute)
 		if err != nil || res.removed != 2 || len(rt.removed) != 2 {
 			t.Fatalf("removed %v, %+v, %v", rt.removed, res, err)
