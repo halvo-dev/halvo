@@ -35,7 +35,9 @@ sudo halvo server power --node NODE_ID --action stop --all
 
 This also works while maintenance mode is on. Wait until the servers are offline, then reboot. Afterwards start the ones you want; the command with `--action start --all` starts every server of the node, also those that were stopped before.
 
-If the host is already down, suspend the servers that must not start; `halvod` sees that before it starts them. The panel refuses a stop while the node is offline. Once the node is online again, a stop or a kill also cancels a start that is still waiting, although the server already shows as offline:
+If the host is already down, suspend the servers that must not start; `halvod` sees that before it starts them. The panel refuses a stop while the node is offline. Once the node is online again, a stop or a kill also cancels a start that is still waiting, although the server already shows as offline.
+
+In the web app, open the server: its page says that the node was restarted and that the server starts again, and **Stop** cancels that. The entry **Stop** is also in the menu of the server's row in the server list. This needs NodeLink v1.13 on the node. With an older `halvod` the page does not show the waiting start; use the command instead, which works with every version:
 
 ```sh
 sudo halvo server power --node NODE_ID --action stop SERVER_ID

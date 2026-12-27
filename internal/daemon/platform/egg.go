@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/halvo/halvo/internal/shared/atomicfile"
@@ -37,6 +38,7 @@ func device(path string) (uint64, bool) {
 type diskAdmissions struct {
 	base    *runtime.Admission
 	reserve uint64
+	mu      sync.Mutex
 	byDev   map[uint64]*runtime.Admission
 	// ledger puts every further filesystem's admission on the shared
 	// fs.Ledger (SPEC-0003 S1); nil keeps free-space admissions (tests).
@@ -55,6 +57,8 @@ func newDiskAdmissions(base *runtime.Admission, basePath string, reserve uint64)
 // cannot be read gets its own Admission (it is probed when it reserves).
 func (d *diskAdmissions) For(path string) *runtime.Admission {
 	dev, ok := device(path)
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if ok {
 		if a := d.byDev[dev]; a != nil {
 			return a

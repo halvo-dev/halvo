@@ -74,7 +74,7 @@ func obtainFromPebble(t *testing.T, ln net.Listener, p *acmetest.Pebble, cfg acm
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = srv.Serve(connlimit.HTTP(ln, 64, tlsConfig)) }()
+	go func() { _ = srv.Serve(connlimit.HTTP(ln, 64, tlsConfig, nil)) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()

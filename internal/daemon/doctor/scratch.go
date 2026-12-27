@@ -53,6 +53,6 @@ func InstallerScratch(record []byte) Check {
 	c.Detail = "limited to " + limit + " by measurement: " + s.Reason + "; watched: " + strings.Join(s.Paths, ", ")
 	c.Fix = "put Docker's data-root on an XFS filesystem mounted with pquota, use the overlay2 storage driver, not the containerd image store, and turn on userns-remap; " +
 		"until then a package-mode installer can exceed the limit, or fill the disk, until halvod stops it: seconds while halvod runs, and as long as halvod is stopped. " +
-		"If containerd keeps its data in another directory than the watched ones, set root in /etc/containerd/config.toml"
+		"If the check image_storage warns as well, the watched directories may be the wrong ones"
 	return c
 }

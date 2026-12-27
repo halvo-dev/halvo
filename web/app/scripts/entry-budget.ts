@@ -115,6 +115,12 @@ export function checkEntryBudget(chunks: Chunk[]) {
     .flatMap(moduleIds)
     .find((id) => /\/src\/mocks\/|\/node_modules\/(?:msw|@mswjs)\//.test(id));
   if (mock !== undefined) throw new Error(`Production bundle contains mock code: ${mock}`);
+  // Task: TASK-0602 AC-02
+  // The pseudo-locales of the mock build (src/mocks/pseudo-text.ts).
+  const pseudo = chunks.find((chunk) => /\b(?:en-XA|ar-XB)\b/.test(chunk.code));
+  if (pseudo !== undefined) {
+    throw new Error(`Production bundle contains a pseudo-locale: ${pseudo.fileName}`);
+  }
   return {
     entry: entry.fileName,
     entryBytes,

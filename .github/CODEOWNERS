@@ -8,6 +8,7 @@
 /internal/panel/authz/          @fackelmeyer
 /internal/shared/tokens/        @fackelmeyer
 /internal/shared/safehttp/      @fackelmeyer
+/internal/shared/clientip/      @fackelmeyer
 /internal/shared/release/       @fackelmeyer
 /internal/daemon/selfupdate/    @fackelmeyer
 /internal/panel/platform/updates/ @fackelmeyer

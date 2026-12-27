@@ -434,7 +434,11 @@ func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
 		if err != nil {
 			return nil, err
 		}
-		if s.Kernel {
+		st, err := s.storage(a.ctx())
+		if err != nil {
+			return nil, err
+		}
+		if st.Kernel {
 			req.ScratchBytes = s.Limit
 		}
 	}
@@ -546,7 +550,7 @@ func (a *actor) follow(c *store.Command, st *runtime.TaskState, exited bool) {
 		var watch *scratchWatch
 		if st.Writable && !exited {
 			var err error
-			if watch, err = a.watchScratch(ctx, tasks, id, st.ScratchBytes); err != nil {
+			if watch, err = a.watchScratch(ctx, tasks, c.ID, id, st.ScratchBytes); err != nil {
 				return nil, err
 			}
 			defer watch.stop()

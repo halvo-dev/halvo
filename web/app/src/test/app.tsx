@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { WritingDirection } from "@/components/writing-direction";
 import { installServerAccessRefresh } from "@/features/servers/server-access-refresh";
 import { type AdminGrants, installAdminGrantsRefresh } from "@/lib/admin-grants";
 import type { User } from "@/lib/api";
@@ -46,7 +47,9 @@ export function renderApp(path: string, { locale = "en" }: { locale?: Locale } =
   const result = render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <WritingDirection>
+          <RouterProvider router={router} />
+        </WritingDirection>
       </QueryClientProvider>
     </I18nProvider>,
   );

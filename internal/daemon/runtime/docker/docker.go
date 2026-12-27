@@ -131,6 +131,7 @@ func (r *Runtime) ComponentVersions(ctx context.Context) (engine, containerd, ru
 // maxInspections bounds the concurrent container inspections of one List.
 const maxInspections = 8
 
+// List observes the servers' containers.
 func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.server_id")})
 	if err != nil {
@@ -141,8 +142,8 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 	var inspections sync.WaitGroup
 	slots := make(chan struct{}, maxInspections)
 	for _, c := range res.Items {
-		if c.Labels["halvo.task"] == "true" {
-			continue // installer and fixup containers are not servers
+		if !isServer(c) {
+			continue // an installer, a fixup or a container of somebody else
 		}
 		// Admission needs every known container, including one Docker cannot
 		// currently inspect. Bound those observations independently at startup,
@@ -160,10 +161,8 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			if e != nil {
-				if ids.Valid(ids.Server, c.Labels["halvo.server_id"]) {
-					generation, _ := strconv.ParseUint(c.Labels["halvo.generation"], 10, 64)
-					out = append(out, runtime.Container{ID: c.ID, ServerID: c.Labels["halvo.server_id"], Generation: generation, ObservationFailed: true})
-				}
+				generation, _ := strconv.ParseUint(c.Labels["halvo.generation"], 10, 64)
+				out = append(out, runtime.Container{ID: c.ID, ServerID: c.Labels["halvo.server_id"], Generation: generation, ObservationFailed: true})
 				return
 			}
 			if observed != nil {
@@ -178,7 +177,8 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 // Labeled lists every container with the halvo.server_id label except
 // installer and fixup containers (SPEC-0014 D2 orphan report); it reads the
 // list only, no inspection, so a container Docker cannot inspect is listed
-// too.
+// too. So is one with a name that Halvo does not give: nothing acts on the
+// report.
 func (r *Runtime) Labeled(ctx context.Context) ([]runtime.Labeled, error) {
 	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.server_id")})
 	if err != nil {
@@ -186,7 +186,7 @@ func (r *Runtime) Labeled(ctx context.Context) ([]runtime.Labeled, error) {
 	}
 	out := make([]runtime.Labeled, 0, len(res.Items))
 	for _, c := range res.Items {
-		if c.Labels["halvo.task"] == "true" {
+		if c.Labels["halvo.task"] == "true" && !isServer(c) {
 			continue
 		}
 		name := ""
@@ -294,6 +294,9 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	if err != nil {
 		return nil, err
 	}
+	if err = restrictImage(ctx, image, options.Config, options.HostConfig); err != nil {
+		return nil, err
+	}
 	if !r.SwapAccountingSupported() {
 		slog.WarnContext(ctx, "Docker host lacks swap accounting", "server_id", spec.GetServerId(), "swap_mib", spec.GetLimits().GetSwapMib())
 	}
@@ -321,8 +324,8 @@ func ambiguousCreate(err error) bool {
 // an ambiguous create (SPEC-0014 D68): one whose generation and command
 // labels match this create is adopted; any other one that is not running is
 // removed, so no container stays behind for a failed create. Without a
-// match the create fails with its original error. Only containers of this
-// server are listed; nothing else is touched.
+// match the create fails with its original error. Only a container with this
+// server's name and label is touched.
 func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec, l runtime.Launch, cause error) (*runtime.Container, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reobserveTimeout)
 	defer cancel()
@@ -332,7 +335,7 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 	}
 	generation := strconv.FormatUint(spec.GetGeneration(), 10)
 	for _, c := range res.Items {
-		if c.Labels["halvo.server_id"] != spec.GetServerId() || c.Labels["halvo.task"] == "true" {
+		if c.Labels["halvo.server_id"] != spec.GetServerId() || !isServer(c) {
 			continue
 		}
 		if c.Labels["halvo.generation"] == generation && c.Labels["halvo.command_id"] == l.Command {
@@ -352,6 +355,9 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 // egg variables, the volume at /home/container, /tmp tmpfs, the Halvo
 // bridge, and the M1 hardening (non-root, CapDrop ALL, no-new-privileges,
 // read-only rootfs, limits, local log driver).
+//
+// User, working directory and health check are always set, so the image's own
+// have no effect; Create adds what depends on the image (D71).
 //
 // An egg in shell mode gets the same container (D64). It differs only where
 // the process starts: the image's own entrypoint and command run, and the
@@ -426,7 +432,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": values.LogMaxSize, "max-file": strconv.Itoa(values.LogMaxFile)}},
 	}
 	config := &container.Config{
-		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
+		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), WorkingDir: "/home/container", Healthcheck: noHealthcheck(), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 		Labels: map[string]string{"halvo.server_id": s.GetServerId(), "halvo.generation": strconv.FormatUint(s.GetGeneration(), 10), "halvo.command_id": l.Command, "halvo.cpu_mode": cpuMode(l.Dedicated)},
 	}
 	if shell {
@@ -440,7 +446,6 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		}
 	}
 	if l.Volume != "" {
-		config.WorkingDir = "/home/container"
 		host.Mounts = []mount.Mount{{Type: mount.TypeBind, Source: l.Volume, Target: "/home/container", BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate}}}
 	}
 	// SPEC-0014 D9: the daemon's passwd, group and the server's own

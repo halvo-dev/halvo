@@ -300,13 +300,13 @@ func New(t testing.TB, o Options) *Panel {
 	go func() { _ = srv.Serve(p.listener) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	if o.Workers > 0 {
-		if err := p.App.River.Start(ctx); err != nil {
+		if err := p.App.Jobs.Start(ctx); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
 			stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			_ = p.App.River.Stop(stop)
+			_ = p.App.Jobs.Stop(stop)
 		})
 	}
 	p.HTTP = &http.Client{Timeout: 30 * time.Second}

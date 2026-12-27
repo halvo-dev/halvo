@@ -1,7 +1,7 @@
-// Package clientip is the panel's one client-IP resolver (SPEC-0010 D28,
-// D39; SPEC-0009 D66, D84, D91; S-09). It is a security-critical path
-// (S-16): every per-IP limit, lockout, session record, activity IP, API-key
-// allowlist and PoW issuance sees the address it resolves.
+// Package clientip is the one client-IP resolver of the panel and the daemon
+// (SPEC-0010 D28, D39; SPEC-0009 D66, D84, D91; SPEC-0017 D10; S-09). It is a
+// security-critical path (S-16): every per-IP limit, lockout, session record,
+// activity IP, API-key allowlist and PoW issuance sees the address it resolves.
 //
 // Rules:
 //
@@ -33,14 +33,11 @@ package clientip
 
 import (
 	"context"
-	"log/slog"
+	"errors"
 	"net/http"
 	"net/netip"
 	"slices"
 	"strings"
-
-	apierrors "github.com/halvo/halvo/gen/errors"
-	"github.com/halvo/halvo/internal/panel/platform/problem"
 )
 
 // Bounds of the forwarding headers (SPEC-0010 D28).
@@ -85,9 +82,9 @@ type ClientIP struct {
 	Chain []netip.Addr
 }
 
-// ErrForwarding answers a request behind a trusted proxy whose forwarding
+// ErrForwarding refuses a request behind a trusted proxy whose forwarding
 // headers are malformed, oversized, duplicated or name no client (D91).
-var ErrForwarding = problem.New(apierrors.BadRequest, "The forwarding headers of the request are invalid.")
+var ErrForwarding = errors.New("the forwarding headers of the request are invalid")
 
 // Peer returns the socket peer of r (the unmapped address of RemoteAddr).
 func Peer(r *http.Request) netip.Addr {
@@ -195,16 +192,13 @@ func FromContext(ctx context.Context) (ClientIP, bool) {
 
 // Middleware resolves every request's origin with cfg and stores it in the
 // request context (installed for every consumer by TASK-0092); a request
-// the resolver refuses is answered 400 bad_request and goes no further
-// (D91).
-func Middleware(cfg Config, logger *slog.Logger, next http.Handler) http.Handler {
-	if logger == nil {
-		logger = slog.Default()
-	}
+// the resolver refuses goes no further than refuse, which answers it 400
+// bad_request (D91).
+func Middleware(cfg Config, refuse http.HandlerFunc, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := Resolve(r, cfg)
 		if err != nil {
-			problem.Write(w, r, logger, err)
+			refuse(w, r)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(WithClientIP(r.Context(), c)))

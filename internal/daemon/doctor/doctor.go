@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/resources"
@@ -46,8 +47,11 @@ type Facts struct {
 
 	MemoryBytes uint64 // 0 = unknown
 
-	DockerReachable    bool
-	DockerRootSeparate *bool
+	DockerReachable bool
+	// ImageDirs are the directories with images and container layers. ImageDoubt
+	// says why these may be the wrong ones, empty if they are certain.
+	ImageDirs  []ImageDir
+	ImageDoubt string
 
 	Userland resources.Userland
 	THP      resources.THP
@@ -59,6 +63,13 @@ type Facts struct {
 	// Migrations maps a server to its loop-volume migration phase and,
 	// when failed, its error code.
 	Migrations map[string]Migration
+}
+
+// ImageDir is a directory with images or container layers. Separate: its
+// filesystem is not the one of /. Unreadable: nobody can say.
+type ImageDir struct {
+	Path                 string
+	Separate, Unreadable bool
 }
 
 // Migration is one migration's phase for the legacy_volumes check.
@@ -102,13 +113,42 @@ func memory(f Facts) Check {
 }
 
 func dockerRoot(f Facts) Check {
-	switch {
-	case !f.DockerReachable:
-		return Check{ID: "docker_data_root", Status: Failed, Detail: "Docker unreachable", Fix: "start Docker and check the socket"}
-	case f.DockerRootSeparate != nil && *f.DockerRootSeparate:
-		return Check{ID: "docker_data_root", Status: OK}
+	c := Check{ID: "docker_data_root", Status: Warning}
+	if !f.DockerReachable {
+		c.Status, c.Detail, c.Fix = Failed, "Docker unreachable", "start Docker and check the socket"
+		return c
 	}
-	return Check{ID: "docker_data_root", Status: Warning, Fix: "put /var/lib/docker on its own filesystem (ADR-0040 item 3)"}
+	var shared, unreadable []string
+	for _, d := range f.ImageDirs {
+		switch {
+		case d.Unreadable:
+			unreadable = append(unreadable, d.Path)
+		case !d.Separate:
+			shared = append(shared, d.Path)
+		}
+	}
+	doubt := f.ImageDoubt
+	if len(f.ImageDirs) == 0 && doubt == "" {
+		doubt = "no directory is known"
+	}
+	var details, fixes []string
+	if len(shared) != 0 {
+		details = append(details, "not on a filesystem of its own: "+strings.Join(shared, ", "))
+		fixes = append(fixes, "put "+strings.Join(shared, " and ")+" on another filesystem than / (ADR-0040 item 3)")
+	}
+	if len(unreadable) != 0 {
+		details = append(details, "cannot read which filesystem this is on: "+strings.Join(unreadable, ", "))
+		fixes = append(fixes, "run halvod doctor as root on the host of Docker")
+	}
+	if doubt != "" {
+		details = append(details, "it is not certain that the images are there: "+doubt)
+		fixes = append(fixes, "see the check image_storage")
+	}
+	if len(details) == 0 {
+		c.Status = OK
+	}
+	c.Detail, c.Fix = strings.Join(details, "; "), strings.Join(fixes, "; ")
+	return c
 }
 
 func userland(f Facts) Check {

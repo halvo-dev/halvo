@@ -14,10 +14,13 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/halvo/halvo/internal/panel/i18n"
 )
 
 //go:embed all:dist
@@ -32,12 +35,12 @@ const (
 	// every other file is revalidated by its ETag on each use.
 	immutableCache = "public, max-age=31536000, immutable"
 	revalidate     = "no-cache"
-
-	// maxPageLanguages bounds the cached page variants per HTML file (one
-	// per document language, SPEC-0013 D16); further languages are served
-	// rewritten but uncompressed and uncached.
-	maxPageLanguages = 16
 )
+
+// maxPageLanguages bounds the cached page variants per HTML file (one per
+// document language, SPEC-0013 D16): room for every language of Halvo. Further
+// ones are served rewritten but uncompressed and uncached.
+var maxPageLanguages = len(i18n.Locales)
 
 // FS returns the embedded dist directory.
 func FS() fs.FS {
@@ -331,10 +334,14 @@ func weight(params string) float64 {
 // langAttr is the document language of a page as the build writes it.
 var langAttr = []byte(`<html lang="`)
 
+// languageTag is a language with at most two more subtags (region, script):
+// "de", "pt-BR", "zh-Hant-TW". Nothing in it can end an attribute.
+var languageTag = regexp.MustCompile(`^[A-Za-z]{2,8}(-[A-Za-z0-9]{2,8}){0,2}$`)
+
 // withLang replaces the value of the first <html lang="…"> with lang, a
-// bare language subtag; anything else leaves the page unchanged.
+// language tag; anything else leaves the page unchanged.
 func withLang(page []byte, lang string) []byte {
-	if lang == "" || len(lang) > 8 || strings.Trim(lang, "abcdefghijklmnopqrstuvwxyz") != "" {
+	if !languageTag.MatchString(lang) {
 		return page
 	}
 	i := bytes.Index(page, langAttr)

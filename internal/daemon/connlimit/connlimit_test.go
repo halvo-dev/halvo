@@ -58,6 +58,10 @@ func TestFromNoFile(t *testing.T) {
 	if HTTPPerKey(1638) != 64 || HTTPPerKey(26214) != 262 {
 		t.Fatal(HTTPPerKey(1638), HTTPPerKey(26214))
 	}
+	// Half of the cap for a trusted proxy, never less than for a client.
+	if HTTPPerProxy(1) != 64 || HTTPPerProxy(409) != 204 || HTTPPerProxy(26214) != 13107 {
+		t.Fatal(HTTPPerProxy(1), HTTPPerProxy(409), HTTPPerProxy(26214))
+	}
 }
 
 // SPEC-0014 AC-12, D3 (S-09): over the HTTP cap a connection waits 1 s
@@ -66,7 +70,7 @@ func TestFromNoFile(t *testing.T) {
 func TestHTTPOverCapWaitsThen503(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		inner := newPipeListener()
-		l := HTTP(inner, 1, nil)
+		l := HTTP(inner, 1, nil, nil)
 		defer func() { _ = l.Close() }()
 		go func() { _, _ = l.Accept() }()
 		held := inner.dial()
@@ -92,7 +96,7 @@ func TestHTTPOverCapWaitsThen503(t *testing.T) {
 func TestHTTPReapsIdleUnderPressure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		inner := newPipeListener()
-		l := HTTP(inner, 1, nil)
+		l := HTTP(inner, 1, nil, nil)
 		defer func() { _ = l.Close() }()
 		accepted := make(chan net.Conn, 2)
 		go func() {

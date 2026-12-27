@@ -472,10 +472,7 @@ func TestBackupSessionLimits(t *testing.T) {
 		for _, release := range held {
 			release()
 		}
-		ip, err := clientIP((addressedConn{}).RemoteAddr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
+		const ip = "127.0.0.1" // of an addressedConn
 		h.files.mu.Lock()
 		h.files.ipActive[ip] = RequestsPerIP
 		h.files.mu.Unlock()

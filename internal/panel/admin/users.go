@@ -350,17 +350,20 @@ type Update struct {
 }
 
 // Update serves updateAdminUser. Each field is one service of its owner
-// with its own transaction, applied in this order: roles, username,
-// identity, email (with email_verified), password, suspension. Every refusal that
-// the state at the start of the request decides is checked first
-// (precheck: formats, self-edit, the target, the root session and sudo of
-// email_verified, dominance per mutated class, the role grant rule and
-// bounds, taken identifiers, the last active root), so a request the
-// services would refuse changes nothing; the services decide again under
-// their locks. Only a concurrent change between the precheck and a later
-// service (or a root that is active but has no usable login method) can
-// still leave earlier fields committed (each one complete and recorded on
-// its own; TASK-0092 review L1).
+// with its own transaction, applied in this order: password, email (with
+// email_verified), roles, username, identity, suspension. The two that can
+// need sudo mode come first, so a ticket that ends during the request leaves
+// the other fields unchanged, and the notice of a new password goes to the
+// address the user had before. Every refusal that the state at the start of
+// the request decides is checked first (precheck: formats, self-edit, the
+// target, the root session and sudo of email_verified, the sudo of a
+// password, dominance per mutated class, the role grant rule and bounds,
+// taken identifiers, the last active root), so a request the services would
+// refuse changes nothing; the services decide again under their locks. Only
+// a concurrent change between the precheck and a later service (or a root
+// that is active but has no usable login method) can still leave earlier
+// fields committed (each one complete and recorded on its own; TASK-0092
+// review L1).
 func (u *Users) Update(ctx context.Context, actor auth.AdminActor, subj authz.Subject, userID string, in Update) (User, error) {
 	if err := u.requireManage(ctx, subj); err != nil {
 		return User{}, err
@@ -378,18 +381,8 @@ func (u *Users) Update(ctx context.Context, actor auth.AdminActor, subj authz.Su
 		return User{}, err
 	}
 	admin := u.Auth.Admin()
-	if in.RoleIDs != nil {
-		if err := u.SetRoles(ctx, subj, userID, *in.RoleIDs); err != nil {
-			return User{}, err
-		}
-	}
-	if in.Username != nil {
-		if err := u.Accounts.SetUsername(ctx, actor, userID, *in.Username); err != nil {
-			return User{}, err
-		}
-	}
-	if in.Present() {
-		if err := admin.SetIdentity(ctx, actor, userID, in.AdminIdentityUpdate); err != nil {
+	if in.Password != nil {
+		if err := admin.SetPassword(ctx, actor, userID, *in.Password); err != nil {
 			return User{}, err
 		}
 	}
@@ -408,8 +401,18 @@ func (u *Users) Update(ctx context.Context, actor auth.AdminActor, subj authz.Su
 			return User{}, err
 		}
 	}
-	if in.Password != nil {
-		if err := admin.SetPassword(ctx, actor, userID, *in.Password); err != nil {
+	if in.RoleIDs != nil {
+		if err := u.SetRoles(ctx, subj, userID, *in.RoleIDs); err != nil {
+			return User{}, err
+		}
+	}
+	if in.Username != nil {
+		if err := u.Accounts.SetUsername(ctx, actor, userID, *in.Username); err != nil {
+			return User{}, err
+		}
+	}
+	if in.Present() {
+		if err := admin.SetIdentity(ctx, actor, userID, in.AdminIdentityUpdate); err != nil {
 			return User{}, err
 		}
 	}
@@ -479,6 +482,10 @@ func (u *Users) precheckUpdate(ctx context.Context, actor auth.AdminActor, subj 
 		case !actor.Session.SudoUntil.After(u.Auth.Now()):
 			return auth.ErrSudoRequired
 		}
+	}
+	// An application key has no session and no sudo ticket (SPEC-0016 D34).
+	if in.Password != nil && actor.Session != nil && !actor.Session.SudoUntil.After(u.Auth.Now()) {
+		return auth.ErrSudoRequired
 	}
 	g, err := u.Authz.AdminGrants(ctx, subj)
 	if err != nil {

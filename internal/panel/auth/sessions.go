@@ -41,13 +41,16 @@ const (
 // Login methods: the first factor that created a session (Session.Method,
 // the auth:login method of D28).
 const (
-	MethodPassword = "password"
-	MethodPasskey  = "passkey"
-	MethodOIDC     = "oidc"
-	MethodDiscord  = "discord"
-	MethodGitHub   = "github"
-	MethodSteam    = "steam"
-	MethodRecovery = "recovery"
+	MethodPassword  = "password"
+	MethodPasskey   = "passkey"
+	MethodOIDC      = "oidc"
+	MethodDiscord   = "discord"
+	MethodGitHub    = "github"
+	MethodSteam     = "steam"
+	MethodFacebook  = "facebook"
+	MethodX         = "x"
+	MethodBitbucket = "bitbucket"
+	MethodRecovery  = "recovery"
 )
 
 // Satisfied factors as stored in authenticated_factors. SatisfiedIdentity
