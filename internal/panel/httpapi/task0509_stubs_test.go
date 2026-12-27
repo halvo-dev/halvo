@@ -19,7 +19,6 @@ var task0509StubbedOperations = map[string]bool{
 	"getAdminUserByExternalID":      false,
 	"listAdminUserApiKeys":          true,
 	"listAdminUserSshKeys":          true,
-	"listDeployableNodes":           true,
 	"sendAdminUserPasswordReset":    true,
 	"sendNodePowerAction":           true,
 	"setAdminUserServersSuspension": true,
