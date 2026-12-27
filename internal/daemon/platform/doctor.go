@@ -58,7 +58,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
 		// SPEC-0002 D33: read now, like the daemon does at every pull.
-		imageChecks = append(imageChecks, imageStorageCheck(ctx, imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), containerdConfig: docker.ContainerdConfig}))
+		imageChecks = append(imageChecks, imageStorageCheck(ctx, &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), proc: procRoot, containerdConfig: docker.ContainerdConfig}))
 		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 		remapped, mappingErr = mapping.Remapped, err
 		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))

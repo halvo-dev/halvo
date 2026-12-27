@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,11 +21,17 @@ import (
 type fakeScratchDocker struct {
 	support docker.ScratchSupport
 	err     error
+	hang    bool
 	size    uint64
+	probes  int
 }
 
-func (f *fakeScratchDocker) ProbeScratch(_ context.Context, size uint64) (docker.ScratchSupport, error) {
+func (f *fakeScratchDocker) ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error) {
 	f.size = size
+	f.probes++
+	if f.hang {
+		<-ctx.Done()
+	}
 	return f.support, f.err
 }
 
@@ -45,38 +52,37 @@ func TestAttackInstallerScratchDisks(t *testing.T) {
 	free := func(bytes uint64) func(context.Context) (uint64, error) {
 		return func(context.Context) (uint64, error) { return bytes, nil }
 	}
-	other, config := containerdRoot(t)
-	same := t.TempDir()
-	missing := filepath.Join(t.TempDir(), "missing.toml") // no root there
-	graph, containerd, elsewhere := docker.ImageStore{Driver: "overlay2"}, docker.ImageStore{Driver: testSnapshotter, Containerd: true}, docker.ImageStore{Driver: "elsewhere", Containerd: true}
+	host := newContainerdHost(t)
+	other, same := host.layers(), t.TempDir()
+	graph, elsewhere := docker.ImageStore{Driver: "overlay2"}, docker.ImageStore{Driver: "elsewhere", Containerd: true}
 	for name, tc := range map[string]struct {
 		support  docker.ScratchSupport
 		remapped bool
 		dataRoot string
-		config   string
 		paths    []string
 		disks    int
 		kernel   bool
 		reason   string
 	}{
-		"kernel quota": {docker.ScratchSupport{Quota: true, Store: graph}, true, otherFilesystem, config, []string{otherFilesystem}, 1, true, ""},
+		"kernel quota": {docker.ScratchSupport{Quota: true, Store: graph}, true, otherFilesystem, []string{otherFilesystem}, 1, true, ""},
 		// Root in the container can take its files out of the quota (T-D08).
-		"kernel quota that can be left": {docker.ScratchSupport{Quota: true, Store: graph}, false, otherFilesystem, config, []string{otherFilesystem}, 1, false, "userns-remap"},
-		"no quota":                      {docker.ScratchSupport{Store: graph, Reason: "no quota"}, true, otherFilesystem, config, []string{otherFilesystem}, 1, false, "no quota"},
-		"neither of them":               {docker.ScratchSupport{Store: graph, Reason: "no quota"}, false, otherFilesystem, config, []string{otherFilesystem}, 1, false, "no quota"},
-		"image store elsewhere":         {docker.ScratchSupport{Store: containerd, Reason: "no quota"}, true, otherFilesystem, config, []string{otherFilesystem, other}, 2, false, "no quota"},
-		"image store on the same one":   {docker.ScratchSupport{Store: containerd, Reason: "no quota"}, true, same, config, []string{same, other}, 1, false, "no quota"},
-		"image store of dockerd":        {docker.ScratchSupport{Store: docker.ImageStore{Driver: testSnapshotter, Containerd: true, Embedded: true}, Reason: "no quota"}, true, otherFilesystem, config, []string{otherFilesystem}, 1, false, "no quota"},
-		"image store not found":         {docker.ScratchSupport{Store: elsewhere, Reason: "no quota"}, true, otherFilesystem, missing, []string{otherFilesystem}, 1, false, "no quota"},
+		"kernel quota that can be left": {docker.ScratchSupport{Quota: true, Store: graph}, false, otherFilesystem, []string{otherFilesystem}, 1, false, "userns-remap"},
+		"no quota":                      {docker.ScratchSupport{Store: graph, Reason: "no quota"}, true, otherFilesystem, []string{otherFilesystem}, 1, false, "no quota"},
+		"neither of them":               {docker.ScratchSupport{Store: graph, Reason: "no quota"}, false, otherFilesystem, []string{otherFilesystem}, 1, false, "no quota"},
+		"image store elsewhere":         {docker.ScratchSupport{Store: containerd, Reason: "no quota"}, true, otherFilesystem, []string{otherFilesystem, other}, 2, false, "no quota"},
+		"image store on the same one":   {docker.ScratchSupport{Store: containerd, Reason: "no quota"}, true, same, []string{same, other}, 1, false, "no quota"},
+		"image store not found":         {docker.ScratchSupport{Store: elsewhere, Reason: "no quota"}, true, otherFilesystem, []string{otherFilesystem}, 1, false, "no quota"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			base := runtime.NewAdmission(free(100<<30), c.DiskReserve, 0)
 			disks := newDiskAdmissions(base, tc.dataRoot, c.DiskReserve)
 			fake := &fakeScratchDocker{support: tc.support}
-			s, state, err := installerScratch(t.Context(), c, fake, tc.remapped, imageStorage{docker: fake, dataRoot: tc.dataRoot, containerdConfig: tc.config}, disks)
+			c.StateDir = t.TempDir()
+			limit, err := newInstallerScratch(t.Context(), c, fake, tc.remapped, host.storage(fake, tc.dataRoot, nil), slog.New(slog.DiscardHandler))
 			if err != nil {
 				t.Fatal(err)
 			}
+			s, state := limit.budget(disks), limit.current(t.Context())
 			if fake.size != c.InstallerScratch || s.Limit != c.InstallerScratch || s.Reserve != c.DiskReserve || s.LayerBytes == nil {
 				t.Fatalf("%+v", s)
 			}
@@ -112,8 +118,17 @@ func TestAttackInstallerScratchDisks(t *testing.T) {
 		})
 	}
 	down := errors.New("no answer")
-	if _, _, err := installerScratch(t.Context(), c, &fakeScratchDocker{err: down}, true, imageStorage{}, nil); !errors.Is(err, down) {
-		t.Errorf("the daemon starts without knowing its storage: %v", err)
+	for name, storage := range map[string]*imageStorage{
+		"no store": host.storage(&fakeScratchDocker{err: down}, same, nil),
+		"no probe": host.storage(&fakeScratchDocker{support: docker.ScratchSupport{Store: graph}}, same, nil),
+	} {
+		c.StateDir = t.TempDir()
+		if _, err := newInstallerScratch(t.Context(), c, &fakeScratchDocker{err: down}, true, storage, slog.New(slog.DiscardHandler)); !errors.Is(err, down) {
+			t.Errorf("%s: the daemon starts without knowing its storage: %v", name, err)
+		}
+		if left, err := os.ReadDir(c.StateDir); err != nil || len(left) != 0 {
+			t.Errorf("%s: recorded without an answer: %v, %v", name, left, err)
+		}
 	}
 }
 

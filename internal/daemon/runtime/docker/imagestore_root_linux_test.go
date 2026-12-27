@@ -3,13 +3,17 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -31,10 +35,10 @@ func TestRootPulledImageIsInTheImageStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, known := store.Dir(r.RootDir, ContainerdConfig)
-	t.Logf("the host's Docker: %+v, images in %s, data-root %s", store, dir, r.RootDir)
-	if !known || (dir == r.RootDir) != (!store.Containerd || store.Embedded) {
-		t.Fatalf("the image store was not found: %q, %v", dir, known)
+	dirs := store.Dirs(r.RootDir, os.DirFS("/proc"), ContainerdConfig)
+	t.Logf("the host's Docker: %+v, images in %q, layers in %q, data-root %s", store, dirs.Pull, dirs.Layers, r.RootDir)
+	if dirs.Doubt != nil || len(dirs.Layers) != 1 || store.Containerd == slices.Contains(dirs.Pull, r.RootDir) {
+		t.Fatalf("the image store was not found: %+v", dirs)
 	}
 
 	// An image with a file that no other one has, which leaves the engine after
@@ -46,18 +50,16 @@ func TestRootPulledImageIsInTheImageStore(t *testing.T) {
 	if err := os.WriteFile(file, content, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// The layers of the graph driver, and those of a snapshotter of containerd.
+	pattern := filepath.Join(dirs.Layers[0], "overlay2", "*", "diff", name)
+	if store.Containerd {
+		pattern = filepath.Join(dirs.Layers[0], "snapshots", "*", "fs", name)
+	}
 	find := func() string {
-		for _, pattern := range []string{filepath.Join("overlay2", "*", "diff", name), filepath.Join("io.containerd.snapshotter.v1."+store.Driver, "snapshots", "*", "fs", name)} {
-			for _, root := range []string{dir, filepath.Join(dir, "containerd", "daemon")} {
-				if found, err := filepath.Glob(filepath.Join(root, pattern)); err != nil {
-					t.Fatal(err)
-				} else if len(found) != 0 {
-					return found[0]
-				}
-			}
+		found, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return ""
+		return strings.Join(found, "\n")
 	}
 	const registry, source, ref = "halvo-it-registry", "halvo-it-image-store", "localhost:5000/eggs/image-store:v1"
 	clean := func() {
@@ -89,16 +91,16 @@ func TestRootPulledImageIsInTheImageStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &image.Puller{Set: set, Engine: r, Registry: image.Registry{Client: http.DefaultClient, Scheme: "http", Platform: image.HostPlatform()},
-		Disk: runtime.NewLedgerAdmission(&sync.Mutex{}, fs.NewLedger(), dir, 1<<20, 0)}
+		Disk: runtime.NewLedgerAdmission(&sync.Mutex{}, fs.NewLedger(), dirs.Layers[0], 1<<20, 0)}
 	if _, _, err := p.Ensure(t.Context(), "k", ref); err != nil {
 		t.Fatal(err)
 	}
 	layer := find()
 	if layer == "" {
-		t.Fatalf("the pulled image is not below %s", dir)
+		t.Fatalf("the pulled image is not in %s", dirs.Layers[0])
 	}
 	var admitted, received syscall.Stat_t
-	if err := syscall.Stat(dir, &admitted); err != nil {
+	if err := syscall.Stat(dirs.Layers[0], &admitted); err != nil {
 		t.Fatal(err)
 	}
 	if err := syscall.Stat(layer, &received); err != nil {
@@ -106,6 +108,52 @@ func TestRootPulledImageIsInTheImageStore(t *testing.T) {
 	}
 	if admitted.Dev != received.Dev || received.Size != int64(len(content)) {
 		t.Fatalf("%s is on device %d with %d bytes, the admission looks at device %d", layer, received.Dev, received.Size, admitted.Dev)
+	}
+}
+
+// D33: a real containerd is found by its socket, with a root that is given as a
+// flag while its configuration names another directory, which still exists.
+//
+// Task: TASK-0642 AC-01
+func TestRootContainerdIsFoundByItsSocket(t *testing.T) {
+	// A socket's path has to be short.
+	dir, err := os.MkdirTemp("/run", "halvo-it-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	const plugin = "io.containerd.snapshotter.v1.overlayfs"
+	root, old, config, socket := filepath.Join(dir, "root"), filepath.Join(dir, "old"), filepath.Join(dir, "config.toml"), filepath.Join(dir, "c.sock")
+	if err := errors.Join(os.MkdirAll(filepath.Join(old, plugin), 0o700),
+		os.WriteFile(config, []byte("version = 2\nroot = \""+old+"\"\ndisabled_plugins = [\"io.containerd.grpc.v1.cri\"]\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cmd := exec.CommandContext(ctx, "containerd", "--config", config, "--root", root, "--state", filepath.Join(dir, "state"), "--address", socket) //nolint:gosec // paths of the test
+	var log bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &log, &log
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stop := func() {
+		cancel()
+		_ = cmd.Wait()
+	}
+	defer stop()
+	store := ImageStore{Driver: "overlayfs", Containerd: true, Socket: socket}
+	var dirs ImageDirs
+	find := func() ImageDirs { return store.Dirs("/data-root", os.DirFS("/proc"), config) }
+	waitFor(t, "containerd", func() bool { dirs = find(); return dirs.Doubt == nil })
+	if layers := filepath.Join(root, plugin); !slices.Equal(dirs.Layers, []string{layers}) || !slices.Equal(dirs.Pull, []string{root, filepath.Join(root, contentDir), layers}) {
+		t.Errorf("%+v", dirs)
+	}
+	stop()
+	// Without containerd it is the guess, and it says so.
+	if dirs = find(); dirs.Doubt == nil || !slices.Equal(dirs.Layers, []string{filepath.Join(old, plugin)}) {
+		t.Errorf("without containerd: %+v", dirs)
+	}
+	if t.Failed() {
+		t.Logf("containerd: %s", &log)
 	}
 }
 

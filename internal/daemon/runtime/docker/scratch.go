@@ -65,10 +65,9 @@ func (r *Runtime) ProbeScratch(ctx context.Context, size uint64) (ScratchSupport
 // ContainerdConfig is the configuration of the system's containerd.
 const ContainerdConfig = "/etc/containerd/config.toml"
 
-// ContainerdRoot is where containerd keeps the layers of its image store: root
-// in its configuration, or its default. Docker does not report the directory,
-// and its data-root does not move it. A root given as a flag or in an imported
-// file is not seen.
+// ContainerdRoot is where containerd keeps the layers of its image store as far
+// as its configuration says it: root in that file, or the default. A root given
+// as a flag or in an imported file is not seen, see ImageStore.Dirs.
 func ContainerdRoot(config string) string {
 	const fallback = "/var/lib/containerd"
 	// Without O_NONBLOCK, opening a FIFO in its place would wait for a writer.

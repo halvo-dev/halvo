@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -14,98 +16,152 @@ import (
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 )
 
-// imageStorage finds the filesystem that receives images and the layers of
+// imageStorage finds the filesystems that receive images and the layers of
 // containers, for image pulls (SPEC-0002 D33) and for writable installers
-// (D69). It asks Docker every time: an upgrade of Docker can change the store
-// while the daemon runs.
+// (D69). It asks every time: an upgrade of Docker can change the store while
+// the daemon runs.
 type imageStorage struct {
 	docker interface {
 		ImageStore(ctx context.Context) (docker.ImageStore, error)
 	}
 	// dataRoot is Docker's data-root, or the path that stands for it.
 	dataRoot string
-	// containerdConfig is docker.ContainerdConfig, or a test's file.
-	containerdConfig string
+	// proc is /proc and containerdConfig is docker.ContainerdConfig, or those of
+	// a test.
+	proc, containerdConfig string
+	// logger gets a doubt about the directories; nil in the doctor, which shows
+	// it.
+	logger *slog.Logger
+
+	mu sync.Mutex
+	// doubt is the last one, which is logged once.
+	doubt string
 }
 
-// find returns the store and the directory on its filesystem. known is false
-// if the store is not in the data-root and nobody knows where it is; then dir
-// is the data-root.
-func (s imageStorage) find(ctx context.Context) (store docker.ImageStore, dir string, known bool, err error) {
-	if store, err = s.docker.ImageStore(ctx); err != nil {
-		return store, "", false, fmt.Errorf("cannot read where Docker stores images: %w", err)
+// find returns the store and its directories.
+func (s *imageStorage) find(ctx context.Context) (docker.ImageStore, docker.ImageDirs, error) {
+	store, err := s.docker.ImageStore(ctx)
+	if err != nil {
+		return store, docker.ImageDirs{}, fmt.Errorf("cannot read where Docker stores images: %w", err)
 	}
-	dir, known = store.Dir(s.dataRoot, s.containerdConfig)
-	return store, dir, known, nil
+	dirs := store.Dirs(s.dataRoot, os.DirFS(s.proc), s.containerdConfig)
+	doubt := ""
+	if dirs.Doubt != nil {
+		doubt = fmt.Sprint(dirs.Doubt, dirs.Pull)
+	}
+	s.mu.Lock()
+	news := doubt != "" && doubt != s.doubt
+	s.doubt = doubt
+	s.mu.Unlock()
+	if news && s.logger != nil {
+		s.logger.Warn("Docker's image storage may be in another place than the one whose free space is checked", "paths", dirs.Pull, "reason", dirs.Doubt.Error())
+	}
+	return store, dirs, nil
 }
 
-// pullAdmission reserves the space of an image pull on the filesystem that
-// receives the image, and on no other one: free space that the pull does not
-// need is no reason to refuse it. All reservations of the daemon on that
+// filesystems leaves out the directories on a filesystem that an earlier one is
+// on already.
+func filesystems(dirs []string) []string {
+	var (
+		seen []uint64
+		out  []string
+	)
+	for _, dir := range dirs {
+		dev, ok := device(dir)
+		if ok && slices.Contains(seen, dev) || slices.Contains(out, dir) {
+			continue
+		}
+		if ok {
+			seen = append(seen, dev)
+		}
+		out = append(out, dir)
+	}
+	return out
+}
+
+// pullAdmission reserves the space of an image pull on the filesystems that
+// receive the image, and on no other one: free space that the pull does not
+// need is no reason to refuse it. All reservations of the daemon on such a
 // filesystem count, whatever they are for.
+//
+// With two of them, one receives the download and one the unpacked image. How
+// much that is each is not known before, so each has to have room for both.
 type pullAdmission struct {
-	storage imageStorage
+	storage *imageStorage
 	disks   *diskAdmissions
 	logger  *slog.Logger
 
 	mu sync.Mutex
-	// held is the Admission with the reservation of a key: the store may have
+	// held are the Admissions with the reservation of a key: the store may have
 	// changed when the pull ends.
-	held map[string]*runtime.Admission
+	held map[string][]*runtime.Admission
 }
 
-func newPuller(c config.Config, set *image.Set, engine image.Engine, registry image.Checker, storage imageStorage, disks *diskAdmissions, logger *slog.Logger) *image.Puller {
+func newPuller(c config.Config, set *image.Set, engine image.Engine, registry image.Checker, storage *imageStorage, disks *diskAdmissions, logger *slog.Logger) *image.Puller {
 	return &image.Puller{Set: set, Engine: engine, Registry: registry, Disk: &pullAdmission{storage: storage, disks: disks, logger: logger}, MaxCompressed: int64(c.ImageMaxCompressed)} //nolint:gosec // config bounds it to 1 TiB
 }
 
 func (p *pullAdmission) Hold(ctx context.Context, key string, bytes uint64) error {
-	_, dir, _, err := p.storage.find(ctx)
+	_, dirs, err := p.storage.find(ctx)
 	if err != nil {
 		return err
 	}
-	a := p.disks.For(dir)
-	if err := a.Hold(ctx, key, bytes); err != nil {
-		// The panel shows only the code, so the operator finds the filesystem
-		// in the log.
-		p.logger.Warn("image pull refused: not enough free space", "server_id", strings.TrimPrefix(key, "pull:"), "path", dir, "needed_bytes", bytes, "reserve_bytes", p.disks.reserve, "error_code", runtime.Code(err))
-		return fmt.Errorf("image pull: %d bytes on the filesystem of %s: %w", bytes, dir, err)
+	var held []*runtime.Admission
+	for _, dir := range filesystems(dirs.Pull) {
+		a := p.disks.For(dir)
+		if err := a.Hold(ctx, key, bytes); err != nil {
+			for _, other := range held {
+				other.Unhold(key)
+			}
+			// The panel shows only the code, so the operator finds the filesystem
+			// in the log.
+			p.logger.Warn("image pull refused: not enough free space", "server_id", strings.TrimPrefix(key, "pull:"), "path", dir, "needed_bytes", bytes, "reserve_bytes", p.disks.reserve, "error_code", runtime.Code(err))
+			return fmt.Errorf("image pull: %d bytes on the filesystem of %s: %w", bytes, dir, err)
+		}
+		held = append(held, a)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if old := p.held[key]; old != nil && old != a {
-		old.Unhold(key)
+	for _, old := range p.held[key] {
+		if !slices.Contains(held, old) {
+			old.Unhold(key)
+		}
 	}
 	if p.held == nil {
-		p.held = map[string]*runtime.Admission{}
+		p.held = map[string][]*runtime.Admission{}
 	}
-	p.held[key] = a
+	p.held[key] = held
 	return nil
 }
 
 func (p *pullAdmission) Unhold(key string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if a := p.held[key]; a != nil {
+	for _, a := range p.held[key] {
 		a.Unhold(key)
-		delete(p.held, key)
 	}
+	delete(p.held, key)
 }
 
-// imageStorageCheck names the filesystem whose free space decides about image
-// pulls, as the running daemon finds it.
-func imageStorageCheck(ctx context.Context, s imageStorage) doctor.Check {
+// imageStorageCheck names the filesystems whose free space decides about image
+// pulls, as the running daemon finds them. It is ok only if they are certain.
+func imageStorageCheck(ctx context.Context, s *imageStorage) doctor.Check {
 	c := doctor.Check{ID: "image_storage", Status: doctor.Warning}
-	store, dir, known, err := s.find(ctx)
-	switch {
-	case err != nil:
+	store, dirs, err := s.find(ctx)
+	if err != nil {
 		c.Detail, c.Fix = err.Error(), "check that Docker answers: docker info"
-	case !known:
-		c.Detail = "Docker uses the containerd image store, but containerd's directory was not found; image pulls are checked against the free space of " + dir + " instead"
-		c.Fix = "set root in " + s.containerdConfig + " to the directory in which containerd keeps its data"
-	case store.Containerd:
-		c.Status, c.Detail = doctor.OK, "image pulls are checked against the free space of "+dir+" (containerd image store)"
-	default:
-		c.Status, c.Detail = doctor.OK, "image pulls are checked against the free space of "+dir+" (storage driver "+store.Driver+")"
+		return c
 	}
+	kind := "storage driver " + store.Driver
+	if store.Containerd {
+		kind = "containerd image store"
+	}
+	c.Detail = "image pulls are checked against the free space of " + strings.Join(filesystems(dirs.Pull), " and ") + " (" + kind + ")"
+	if dirs.Doubt == nil {
+		c.Status = doctor.OK
+		return c
+	}
+	c.Detail += ", but it is not certain that the images are there: " + dirs.Doubt.Error()
+	c.Fix = "run docker images and then halvod doctor again, as root; if the warning stays, set root in " + s.containerdConfig + " to the directory in which containerd keeps its data"
 	return c
 }

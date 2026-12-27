@@ -174,17 +174,14 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0002 D69: the installers that outlived the last daemon keep the
 	// reservation of their layers, too.
-	images := imageStorage{docker: rt, dataRoot: probePath, containerdConfig: docker.ContainerdConfig}
-	scratch, scratchState, err := installerScratch(ctx, c, rt, mapping.Remapped, images, disks)
+	images := &imageStorage{docker: rt, dataRoot: probePath, proc: procRoot, containerdConfig: docker.ContainerdConfig, logger: logger}
+	scratch, err := newInstallerScratch(ctx, c, rt, mapping.Remapped, images, logger)
 	if err != nil {
 		return err
 	}
-	if err = scratch.Restore(ctx, rt); err != nil {
+	installers := scratch.budget(disks)
+	if err = installers.Restore(ctx, rt); err != nil {
 		return err
-	}
-	logger.Info("installer scratch", "kernel_limit", scratchState.Kernel, "limit_bytes", scratchState.LimitBytes, "reason", scratchState.Reason, "paths", scratchState.Paths)
-	if err := persistStateFile(c.StateDir, doctor.ScratchStateFile, scratchState.Record()); err != nil {
-		logger.Warn("installer scratch not recorded for halvod doctor", "error", err.Error())
 	}
 	public, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3})
 	if err != nil {
@@ -348,7 +345,7 @@ func Run(ctx context.Context, c config.Config) error {
 	installStream := &install.Stream{}
 	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
-		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: scratch, StateDisk: stateAdmission, LogDisk: logAdmission,
+		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: installers, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})
 	if err != nil {
@@ -385,7 +382,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
-		s.InstallerScratch = reportedScratch(contractVersion, scratchState)
+		s.InstallerScratch = reportedScratch(contractVersion, scratch.current(ctx))
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -706,49 +703,6 @@ func Run(ctx context.Context, c config.Config) error {
 		return nil
 	}
 	return err
-}
-
-// installerScratch is the budget of writable installers (SPEC-0002 D69). Their
-// layers are on Docker's storage, which admission guards at the data-root. With
-// the containerd image store they are in containerd's directory instead; if
-// that is on another filesystem, the budget is reserved and watched there as
-// well.
-//
-// A quota of the kernel is a limit only with userns-remap: without it, the
-// installer's root may change the quota's project of its own files (T-D08).
-// And it is one only in the store that was probed: another one may accept the
-// size and ignore it.
-func installerScratch(ctx context.Context, c config.Config, rt interface {
-	ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error)
-	LayerBytes(ctx context.Context, id string) (uint64, error)
-}, remapped bool, images imageStorage, disks *diskAdmissions) (*server.Scratch, doctor.ScratchState, error) {
-	support, err := rt.ProbeScratch(ctx, c.InstallerScratch)
-	if err != nil {
-		return nil, doctor.ScratchState{}, err
-	}
-	if support.Quota && !remapped {
-		support.Quota, support.Reason = false, "Docker runs without userns-remap, so an installer can leave its quota"
-	}
-	disk := func(path string) server.ScratchDisk {
-		return server.ScratchDisk{Admission: disks.For(path), Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
-	}
-	s := &server.Scratch{Limit: c.InstallerScratch, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes}
-	s.Storage = func(ctx context.Context) (server.ScratchStorage, error) {
-		store, dir, _, err := images.find(ctx)
-		if err != nil {
-			return server.ScratchStorage{}, err
-		}
-		st := server.ScratchStorage{Kernel: support.Quota && store == support.Store, Disks: []server.ScratchDisk{disk(images.dataRoot)}}
-		if d := disk(dir); d.Admission != st.Disks[0].Admission {
-			st.Disks = append(st.Disks, d)
-		}
-		return st, nil
-	}
-	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{images.dataRoot}}
-	if dir, _ := support.Store.Dir(images.dataRoot, images.containerdConfig); dir != images.dataRoot {
-		state.Paths = append(state.Paths, dir)
-	}
-	return s, state, nil
 }
 
 // scratchSpace is what is left for container layers on path's filesystem.
