@@ -229,6 +229,73 @@ func (q *Queries) EggStartupModes(ctx context.Context, eggIds []string) ([]EggSt
 	return items, nil
 }
 
+const eggUpdateChecks = `-- name: EggUpdateChecks :many
+SELECT id, update_checked_at::timestamptz AS checked_at, update_available FROM eggs.eggs
+WHERE id = ANY ($1::text[]) AND source_update_url IS NOT NULL AND update_checked_at IS NOT NULL
+`
+
+type EggUpdateChecksRow struct {
+	ID              string
+	CheckedAt       time.Time
+	UpdateAvailable *bool
+}
+
+// TASK-0570
+// The update marker of a page of eggs; an egg without a source URL or before
+// its first check has no row.
+func (q *Queries) EggUpdateChecks(ctx context.Context, eggIds []string) ([]EggUpdateChecksRow, error) {
+	rows, err := q.db.Query(ctx, eggUpdateChecks, eggIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EggUpdateChecksRow{}
+	for rows.Next() {
+		var i EggUpdateChecksRow
+		if err := rows.Scan(&i.ID, &i.CheckedAt, &i.UpdateAvailable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const eggsDueForUpdateCheck = `-- name: EggsDueForUpdateCheck :many
+SELECT id FROM eggs.eggs
+WHERE source_update_url IS NOT NULL
+  AND (update_checked_at IS NULL OR update_checked_at <= $1::timestamptz)
+ORDER BY update_checked_at NULLS FIRST, id
+LIMIT $2
+`
+
+type EggsDueForUpdateCheckParams struct {
+	CheckedBefore time.Time
+	Max           int32
+}
+
+func (q *Queries) EggsDueForUpdateCheck(ctx context.Context, arg EggsDueForUpdateCheckParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, eggsDueForUpdateCheck, arg.CheckedBefore, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ensureQuotaRow = `-- name: EnsureQuotaRow :exec
 INSERT INTO eggs.import_quota (user_id) VALUES ($1) ON CONFLICT DO NOTHING
 `
@@ -724,6 +791,16 @@ func (q *Queries) PrunePreviews(ctx context.Context, expiresAt time.Time) (int64
 	return result.RowsAffected(), nil
 }
 
+const resetEggUpdateCheck = `-- name: ResetEggUpdateCheck :exec
+UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id = $1
+`
+
+// A new source has not been checked yet.
+func (q *Queries) ResetEggUpdateCheck(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, resetEggUpdateCheck, id)
+	return err
+}
+
 const setEggExportUUID = `-- name: SetEggExportUUID :exec
 UPDATE eggs.eggs SET export_uuid = $1::text WHERE id = $2
 `
@@ -737,6 +814,50 @@ type SetEggExportUUIDParams struct {
 // egg's version and updated_at do not change.
 func (q *Queries) SetEggExportUUID(ctx context.Context, arg SetEggExportUUIDParams) error {
 	_, err := q.db.Exec(ctx, setEggExportUUID, arg.ExportUuid, arg.ID)
+	return err
+}
+
+const setEggUpdateCheck = `-- name: SetEggUpdateCheck :execrows
+UPDATE eggs.eggs SET update_checked_at = $1::timestamptz, update_available = $2::boolean
+WHERE id = $3 AND version = $4 AND source_update_url IS NOT NULL
+`
+
+type SetEggUpdateCheckParams struct {
+	Now       time.Time
+	Available bool
+	ID        string
+	Version   int64
+}
+
+// What a check found, for the version it compared: an egg that was changed
+// meanwhile keeps its marker and stays due.
+func (q *Queries) SetEggUpdateCheck(ctx context.Context, arg SetEggUpdateCheckParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEggUpdateCheck,
+		arg.Now,
+		arg.Available,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setEggUpdateCheckFailed = `-- name: SetEggUpdateCheckFailed :exec
+UPDATE eggs.eggs SET update_checked_at = $1::timestamptz
+WHERE id = $2 AND version = $3 AND source_update_url IS NOT NULL
+`
+
+type SetEggUpdateCheckFailedParams struct {
+	Now     time.Time
+	ID      string
+	Version int64
+}
+
+// A check without a result keeps what the last one found.
+func (q *Queries) SetEggUpdateCheckFailed(ctx context.Context, arg SetEggUpdateCheckFailedParams) error {
+	_, err := q.db.Exec(ctx, setEggUpdateCheckFailed, arg.Now, arg.ID, arg.Version)
 	return err
 }
 

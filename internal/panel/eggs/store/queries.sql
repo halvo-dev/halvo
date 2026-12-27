@@ -169,3 +169,32 @@ FROM eggs.egg_icons o WHERE o.egg_id = sqlc.arg(original_id)::text;
 -- One statement for a page of eggs; an egg in argv mode has no row.
 SELECT id, (definition ->> 'startup_mode')::text AS startup_mode FROM eggs.eggs
 WHERE id = ANY (sqlc.arg(egg_ids)::text[]) AND definition ? 'startup_mode';
+
+-- TASK-0570
+-- name: EggUpdateChecks :many
+-- The update marker of a page of eggs; an egg without a source URL or before
+-- its first check has no row.
+SELECT id, update_checked_at::timestamptz AS checked_at, update_available FROM eggs.eggs
+WHERE id = ANY (sqlc.arg(egg_ids)::text[]) AND source_update_url IS NOT NULL AND update_checked_at IS NOT NULL;
+
+-- name: EggsDueForUpdateCheck :many
+SELECT id FROM eggs.eggs
+WHERE source_update_url IS NOT NULL
+  AND (update_checked_at IS NULL OR update_checked_at <= sqlc.arg(checked_before)::timestamptz)
+ORDER BY update_checked_at NULLS FIRST, id
+LIMIT sqlc.arg(max);
+
+-- name: SetEggUpdateCheck :execrows
+-- What a check found, for the version it compared: an egg that was changed
+-- meanwhile keeps its marker and stays due.
+UPDATE eggs.eggs SET update_checked_at = sqlc.arg(now)::timestamptz, update_available = sqlc.arg(available)::boolean
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(version) AND source_update_url IS NOT NULL;
+
+-- name: SetEggUpdateCheckFailed :exec
+-- A check without a result keeps what the last one found.
+UPDATE eggs.eggs SET update_checked_at = sqlc.arg(now)::timestamptz
+WHERE id = sqlc.arg(id) AND version = sqlc.arg(version) AND source_update_url IS NOT NULL;
+
+-- name: ResetEggUpdateCheck :exec
+-- A new source has not been checked yet.
+UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id = $1;
