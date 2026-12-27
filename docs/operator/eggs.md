@@ -10,6 +10,35 @@ The preview adds one informational `field_ignored` issue for each converted non-
 
 An object with any non-canonical key is dropped as a whole with `field_invalid`. Duplicate keys in JSON or YAML reject the entire source with `egg_source_invalid`. Native `halvo.egg/v1` definitions require a denylist array.
 
+## What Halvo takes from an image
+
+Halvo uses the files and the environment variables of a Docker image and, for an egg in shell mode, its entrypoint and command. User, working directory, hostname, ports and network always come from Halvo. The rest of the image's configuration has no effect, for servers and for installers:
+
+- **Volumes** (`VOLUME`): each volume path of the image is an empty directory in memory of at most 64 MiB. It counts towards the server's memory, programs in it cannot be run, and its content is gone after a stop. Files that the image has there are not visible. Only the server's own directory `/home/container` is kept, so an egg for a database must put its data there, as the usual ones do.
+- **Health checks** (`HEALTHCHECK`) do not run.
+- **Labels**: an image with a label that begins with `halvo.` is refused with `image_not_allowed`, because Halvo finds its own containers by these labels. The daemon log names the label (`image refused`, field `reason`).
+
+`docker image inspect --format '{{json .Config.Volumes}}' <image>` shows the volume paths of an image.
+
+### Volumes that earlier versions left behind
+
+Up to the update that brought these rules, Docker created an anonymous volume for each volume path of an image. It was outside the server's disk limit, and it stayed on the node when the container was removed. Halvo does not delete these volumes, because it cannot tell whose they are and a program may have written data to them. Only nodes that ran such images have them; mostly these are images of databases.
+
+A server that was created or started before the update has its old container until its next start. Start those servers once, then list the anonymous volumes that no container uses:
+
+```sh
+sudo docker volume ls --filter dangling=true --filter label=com.docker.volume.anonymous
+```
+
+Look into a volume before you remove it. `docker system df -v` shows the sizes.
+
+```sh
+sudo ls -la "$(sudo docker volume inspect --format '{{.Mountpoint}}' <name>)"
+sudo docker volume rm <name>
+```
+
+Other software that uses Docker on the same host can have anonymous volumes, too. If the node runs only Halvo and you need none of the data, `sudo docker volume prune` removes all anonymous volumes that no container uses, after a confirmation.
+
 ## Halvo's egg catalog
 
 The source **Halvo index** (**Halvo-Index**) under **Egg index sources** (**Quellen des Egg-Index**) is the default source: Halvo's own signed egg catalog. It lists Halvo's bundled eggs and curated community eggs, all as `halvo.egg/v1`. Every egg still goes through the normal import preview before anything is installed.

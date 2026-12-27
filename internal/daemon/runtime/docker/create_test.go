@@ -68,6 +68,8 @@ func TestAmbiguousCreateIsReobserved(t *testing.T) {
 	}{
 		{"adopt", `"halvo.generation":"1","halvo.command_id":"cmd-1"`, true},
 		{"remove", `"halvo.generation":"1","halvo.command_id":"other-command"`, false},
+		// A label of its image does not make a server's container a task (TASK-0651).
+		{"adopt with a label of the image", `"halvo.generation":"1","halvo.command_id":"cmd-1","halvo.task":"true"`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

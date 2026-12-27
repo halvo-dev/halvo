@@ -141,7 +141,7 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 	var inspections sync.WaitGroup
 	slots := make(chan struct{}, maxInspections)
 	for _, c := range res.Items {
-		if c.Labels["halvo.task"] == "true" {
+		if isTask(c) {
 			continue // installer and fixup containers are not servers
 		}
 		// Admission needs every known container, including one Docker cannot
@@ -186,7 +186,7 @@ func (r *Runtime) Labeled(ctx context.Context) ([]runtime.Labeled, error) {
 	}
 	out := make([]runtime.Labeled, 0, len(res.Items))
 	for _, c := range res.Items {
-		if c.Labels["halvo.task"] == "true" {
+		if isTask(c) {
 			continue
 		}
 		name := ""
@@ -294,6 +294,9 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	if err != nil {
 		return nil, err
 	}
+	if err = restrictImage(ctx, l.Image, image, options.HostConfig); err != nil {
+		return nil, err
+	}
 	if !r.SwapAccountingSupported() {
 		slog.WarnContext(ctx, "Docker host lacks swap accounting", "server_id", spec.GetServerId(), "swap_mib", spec.GetLimits().GetSwapMib())
 	}
@@ -332,7 +335,7 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 	}
 	generation := strconv.FormatUint(spec.GetGeneration(), 10)
 	for _, c := range res.Items {
-		if c.Labels["halvo.server_id"] != spec.GetServerId() || c.Labels["halvo.task"] == "true" {
+		if c.Labels["halvo.server_id"] != spec.GetServerId() || isTask(c) {
 			continue
 		}
 		if c.Labels["halvo.generation"] == generation && c.Labels["halvo.command_id"] == l.Command {
@@ -352,6 +355,9 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 // egg variables, the volume at /home/container, /tmp tmpfs, the Halvo
 // bridge, and the M1 hardening (non-root, CapDrop ALL, no-new-privileges,
 // read-only rootfs, limits, local log driver).
+//
+// User, working directory and health check are always set, so the image's own
+// have no effect; Create adds what depends on the image (D71).
 //
 // An egg in shell mode gets the same container (D64). It differs only where
 // the process starts: the image's own entrypoint and command run, and the
@@ -426,7 +432,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": values.LogMaxSize, "max-file": strconv.Itoa(values.LogMaxFile)}},
 	}
 	config := &container.Config{
-		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
+		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), WorkingDir: "/home/container", Healthcheck: noHealthcheck(), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 		Labels: map[string]string{"halvo.server_id": s.GetServerId(), "halvo.generation": strconv.FormatUint(s.GetGeneration(), 10), "halvo.command_id": l.Command, "halvo.cpu_mode": cpuMode(l.Dedicated)},
 	}
 	if shell {
@@ -440,7 +446,6 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		}
 	}
 	if l.Volume != "" {
-		config.WorkingDir = "/home/container"
 		host.Mounts = []mount.Mount{{Type: mount.TypeBind, Source: l.Volume, Target: "/home/container", BindOptions: &mount.BindOptions{Propagation: mount.PropagationRPrivate}}}
 	}
 	// SPEC-0014 D9: the daemon's passwd, group and the server's own

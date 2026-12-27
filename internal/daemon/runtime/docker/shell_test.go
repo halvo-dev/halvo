@@ -36,7 +36,7 @@ func inShellMode(s *daemonv1.ServerSpec, l runtime.Launch) (*daemonv1.ServerSpec
 // recordingDocker answers a create and keeps the body of its request.
 type recordingDocker struct {
 	server      string
-	imageConfig string // the "Config" object of the image
+	imageConfig string // the "Config" object of the image, "" without the image
 	creates     []map[string]any
 	raw         []string
 	headers     []string
@@ -46,7 +46,9 @@ func (d *recordingDocker) roundTrip(r *http.Request) (*http.Response, error) {
 	body, status := `{"message":"No such container"}`, http.StatusNotFound
 	switch path := r.URL.Path; {
 	case strings.Contains(path, "/images/") && strings.HasSuffix(path, "/json"):
-		status, body = http.StatusOK, `{"Id":"sha256:abc","Config":`+d.imageConfig+`}`
+		if d.imageConfig != "" {
+			status, body = http.StatusOK, `{"Id":"sha256:abc","Config":`+d.imageConfig+`}`
+		}
 	case strings.HasSuffix(path, "/containers/create"):
 		b, err := io.ReadAll(r.Body)
 		if err != nil {
