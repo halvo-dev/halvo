@@ -154,15 +154,18 @@ const ownedAttempts = 3
 // (auth.Admin.ServersSuspension); it locks both accounts. admin.servers.suspend
 // is checked here, on the locked node of every server.
 //
-// Lock order (internal/panel/doc.go): the nodes, the install and last commands
-// and the primary allocations of the servers FOR KEY SHARE, the servers FOR
-// UPDATE, each kind in ID order, then the accounts, and the revocation head
-// last. The first three are the rows that the second update of a server reaches
-// through its foreign keys; the holder of such a row can wait for one of these
-// servers (Hello and a command result hold the command, a node power action the
-// allocations), and two servers can be on different nodes. It reaches the eggs
-// too, but an egg update does not exclude that key share, and an egg must not
-// be locked before its servers. A server is created
+// Lock order (internal/panel/doc.go): the nodes FOR SHARE, the install and last
+// commands and the primary allocations of the servers FOR KEY SHARE, the
+// servers FOR UPDATE, each kind in ID order, then the accounts, and the
+// revocation head last. The commands and the allocations are rows that the
+// second update of a server reaches through its foreign keys, and their holder
+// can wait for one of these servers (a command result, a node power action).
+// Who holds a server and then waits for a command or an allocation (Hello, a
+// transfer step, a client's new allocation) holds the node with LockNode, so
+// the shared node rows keep it out: those of the servers and those of their
+// commands, because a server keeps the install command of a node it has left.
+// The update reaches the eggs too, but an egg update does not exclude that key
+// share, and an egg must not be locked before its servers. A server is created
 // for the owner, or given to them, only with their user row FOR KEY SHARE: one
 // that committed before the lock is found by the second read and starts the
 // transaction again, a later one waits and keeps its own state.
@@ -188,7 +191,7 @@ func (s *Service) setOwnerSuspension(ctx context.Context, tx pgx.Tx, subj authz.
 	}
 	tooMany := len(owned) > MaxOwnerSuspension
 	if !tooMany {
-		if err := lockOwnedServers(ctx, tx, owned); err != nil {
+		if err := s.lockOwnedServers(ctx, tx, owned); err != nil {
 			return err
 		}
 	}
@@ -243,12 +246,17 @@ func (s *Service) setOwnerSuspension(ctx context.Context, tx pgx.Tx, subj authz.
 }
 
 // ownedServer is a server of a user with the rows that its second update
-// reaches through foreign keys ("" for none).
-type ownedServer struct{ ID, NodeID, InstallCommandID, LastCommandID, AllocationID string }
+// reaches through foreign keys, and the nodes of its commands ("" for none).
+type ownedServer struct {
+	ID, NodeID, InstallCommandID, InstallNodeID, LastCommandID, LastNodeID, AllocationID string
+}
 
 func ownedServers(ctx context.Context, tx pgx.Tx, ownerID string) ([]ownedServer, error) {
-	rows, err := tx.Query(ctx, `SELECT id, node_id, coalesce(install_command_id, ''), coalesce(last_command_id, ''), coalesce(primary_allocation_id, '')
- FROM servers.servers WHERE owner_id = $1 ORDER BY id LIMIT $2`, ownerID, MaxOwnerSuspension+1)
+	rows, err := tx.Query(ctx, `SELECT s.id, s.node_id, coalesce(i.id, ''), coalesce(i.node_id, ''), coalesce(l.id, ''), coalesce(l.node_id, ''), coalesce(s.primary_allocation_id, '')
+ FROM servers.servers s
+ LEFT JOIN servers.commands i ON i.id = s.install_command_id
+ LEFT JOIN servers.commands l ON l.id = s.last_command_id
+ WHERE s.owner_id = $1 ORDER BY s.id LIMIT $2`, ownerID, MaxOwnerSuspension+1)
 	if err != nil {
 		return nil, dbErr("servers of owner", err)
 	}
@@ -259,12 +267,22 @@ func ownedServers(ctx context.Context, tx pgx.Tx, ownerID string) ([]ownedServer
 	return list, nil
 }
 
-func lockOwnedServers(ctx context.Context, tx pgx.Tx, list []ownedServer) error {
+func (s *Service) lockOwnedServers(ctx context.Context, tx pgx.Tx, list []ownedServer) error {
+	nodes := make([]string, 0, len(list))
+	for _, o := range list {
+		for _, id := range []string{o.NodeID, o.InstallNodeID, o.LastNodeID} {
+			if id != "" {
+				nodes = append(nodes, id)
+			}
+		}
+	}
+	if err := s.Infra.LockNodesShare(ctx, tx, nodes); err != nil {
+		return dbErr("lock nodes of owner", err)
+	}
 	for _, l := range []struct {
 		sql string
 		ids func(o ownedServer) []string
 	}{
-		{`SELECT id FROM infra.nodes WHERE id = ANY ($1) ORDER BY id FOR KEY SHARE`, func(o ownedServer) []string { return []string{o.NodeID} }},
 		{`SELECT id FROM servers.commands WHERE id = ANY ($1) ORDER BY id FOR KEY SHARE`, func(o ownedServer) []string { return []string{o.InstallCommandID, o.LastCommandID} }},
 		{`SELECT id FROM infra.allocations WHERE id = ANY ($1) ORDER BY id FOR KEY SHARE`, func(o ownedServer) []string { return []string{o.AllocationID} }},
 		{`SELECT id FROM servers.servers WHERE id = ANY ($1) ORDER BY id FOR UPDATE`, func(o ownedServer) []string { return []string{o.ID} }},

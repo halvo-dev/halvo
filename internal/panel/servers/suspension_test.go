@@ -670,8 +670,12 @@ func TestAttackSuspendAllNeedsEveryNode(t *testing.T) {
 	}
 }
 
-// ownedLock is the first lock after the read that names the servers.
-const ownedLock = "SELECT id FROM infra.nodes WHERE id = ANY"
+// The first lock of the suspension of all servers of a user, after the read that
+// names them, and its last one before the accounts.
+const (
+	lockOwnedNodes   = "-- name: NodeEpochForShare "
+	lockOwnedServers = "FROM servers.servers WHERE id = ANY ($1) ORDER BY id FOR UPDATE"
+)
 
 // A server that reached the user before the account is locked belongs to the
 // call, one that left them does not; one that comes later waits and is not
@@ -690,7 +694,7 @@ func TestSuspendAllVersusOwnerChanges(t *testing.T) {
 	}
 	t.Run("before the account is locked", func(t *testing.T) {
 		t.Parallel()
-		w, run, ready, release := setup(t, ownedLock)
+		w, run, ready, release := setup(t, lockOwnedNodes)
 		stays, leaves := w.ownedServer(nil), w.ownedServer(nil)
 		done := make(chan error, 1)
 		go func() { done <- run() }()
@@ -723,10 +727,11 @@ func TestSuspendAllVersusOwnerChanges(t *testing.T) {
 	t.Run("changing at every attempt", func(t *testing.T) {
 		t.Parallel()
 		w := newLW(t)
-		srv := w.ownedServer(nil)
+		// The second server keeps the user's node locked at every attempt.
+		srv, stays := w.ownedServer(nil), w.ownedServer(nil)
 		deps, attempts := w.p.App.Servers.Deps, 0
 		deps.Pool = w.p.TracedPool(func(sql string) {
-			if strings.Contains(sql, ownedLock) {
+			if strings.Contains(sql, lockOwnedNodes) {
 				attempts++
 				w.exec("UPDATE servers.servers SET owner_id = CASE owner_id WHEN $2 THEN $3 ELSE $2 END WHERE id = $1", srv, w.owner.ID, w.root.ID)
 			}
@@ -736,15 +741,15 @@ func TestSuspendAllVersusOwnerChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		err = s.SetOwnerSuspension(ctx, authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.owner.ID, true, lockOwner(w.owner.ID))
-		if problem.CodeOf(err) != apierrors.Conflict || attempts != 3 || w.suspended(srv) {
-			t.Fatalf("%v after %d attempts, suspended %v; want conflict after 3", err, attempts, w.suspended(srv))
+		if problem.CodeOf(err) != apierrors.Conflict || attempts != 3 || w.suspended(srv) || w.suspended(stays) {
+			t.Fatalf("%v after %d attempts, suspended %v and %v; want conflict after 3", err, attempts, w.suspended(srv), w.suspended(stays))
 		}
 	})
 }
 
 // The suspension waits for every row it needs before it holds a server, so
-// whoever holds such a row can still lock a server of the user: the node, the
-// install and the last command (Hello, a command result) and the primary
+// whoever holds such a row can still lock a server of the user: the node
+// (Hello), the install and the last command (a command result) and the primary
 // allocation (a power start). Its own writes reach them through foreign keys,
 // the last command only at the commit.
 //
@@ -789,6 +794,60 @@ func TestSuspendAllLockOrder(t *testing.T) {
 			}
 			if err := paneltest.Outcome(t, done); err != nil {
 				t.Fatal(err)
+			}
+			if !w.suspended(srvs[0]) || !w.suspended(srvs[1]) {
+				t.Fatal("not suspended")
+			}
+		})
+	}
+}
+
+// A Hello holds every server of its node, and every server that left it with
+// something open, when it locks the commands it lists (TASK-0641). The
+// suspension locks the commands first, so it keeps a Hello out with the node
+// rows: those of the servers and those of the commands they name.
+//
+// Task: TASK-0545 AC-03
+func TestSuspendAllVersusHelloLockOrder(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		// prepare returns the transaction that locks a server of the user first.
+		prepare func(w *lw, srvs []string) func() error
+	}{
+		{"Hello", func(w *lw, srvs []string) func() error {
+			start := w.start(srvs[1])
+			return func() error {
+				_, err := w.d.Hello(nil, []*daemonv1.CommandStatus{{CommandId: start, Open: true}})
+				return err
+			}
+		}},
+		{"Hello of a node the server has left", func(w *lw, srvs []string) func() error {
+			start, other, transfer := w.start(srvs[1]), w.p.EnrollNode("suspend-target"), ids.New(ids.Transfer)
+			other.MustHello(t)
+			w.exec(`INSERT INTO servers.transfers(id,server_id,source_node_id,target_node_id,state,take_node_local_repository,start_on_completion,created_at)
+ VALUES($1,$2,$3,$4,'committed',false,false,now())`, transfer, srvs[1], w.d.NodeID, other.NodeID)
+			w.exec(`INSERT INTO servers.transfer_cleanups(transfer_id,node_id,server_id,kind,created_at) VALUES($1,$2,$3,'pending_transfer_cleanup',now())`, transfer, w.d.NodeID, srvs[1])
+			w.exec("UPDATE servers.servers SET node_id = $2 WHERE id = ANY ($1)", srvs, other.NodeID)
+			return func() error {
+				_, err := w.d.Hello(nil, []*daemonv1.CommandStatus{{CommandId: start, Open: true}})
+				return err
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			w := newLW(t)
+			srvs := []string{w.ownedServer(nil), w.ownedServer(nil)}
+			slices.Sort(srvs)
+			second := c.prepare(w, srvs)
+			s, ready, release := pausedService(t, w.p, lockOwnedServers)
+			errAll, errOther := raceNodeLock(t, w.p, ready, release, func() error {
+				return s.SetOwnerSuspension(ctx, authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.owner.ID, true, lockOwner(w.owner.ID))
+			}, second)
+			if errAll != nil || errOther != nil {
+				t.Fatalf("suspend all: %v, %s: %v", errAll, c.name, errOther)
 			}
 			if !w.suspended(srvs[0]) || !w.suspended(srvs[1]) {
 				t.Fatal("not suspended")
