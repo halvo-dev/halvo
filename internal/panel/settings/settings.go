@@ -156,6 +156,9 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 		if d.Env == "" || raw == "" {
 			continue
 		}
+		if NotImplemented(k, raw) {
+			return nil, fmt.Errorf("settings: %s: this version of Halvo cannot use this setting or value yet; remove the variable", d.Env)
+		}
 		if d.Secret {
 			s.envSecret[k] = secret.New(raw)
 			continue
@@ -167,6 +170,19 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 		s.env[k] = v
 	}
 	return s, nil
+}
+
+// NotImplemented reports whether this version cannot act on value for k, or on
+// any value of k (SPEC-0009 D101, D102): the avatar settings and reCAPTCHA are
+// in the catalog before TASK-0548 implements them. Nothing may store such a
+// value, the environment may not set it, and a stored one, left by a newer
+// version, reads as the default: with an unknown captcha kind no password login
+// would pass.
+func NotImplemented(k gensettings.Key, value any) bool {
+	if k == gensettings.AuthCaptcha {
+		return value == "recaptcha"
+	}
+	return strings.HasPrefix(string(k), "app.avatars.") || strings.HasPrefix(string(k), "auth.recaptcha.")
 }
 
 func parseEnv(d gensettings.Definition, raw string) (any, error) {
@@ -278,7 +294,7 @@ func decodeStored(d gensettings.Definition, raw []byte) (any, bool) {
 		return nil, false
 	}
 	typed, ok := fromJSON(d, v)
-	return typed, ok && valid(d, typed)
+	return typed, ok && valid(d, typed) && !NotImplemented(d.Key, typed)
 }
 
 // fromJSON converts a decoded JSON value (json.Number, bool, string).

@@ -214,16 +214,17 @@ func (h *Handlers) checkRootOnly(r *http.Request, changes map[string]settings.Ch
 	return auth.Admit(permissions.ClassAuthTrust, sess, now)
 }
 
-// checkIntegrations refuses every change of an integrations.* key, set or
-// cleared, with one field error per key (SPEC-0010 D56 to D60). Nothing checks
-// the target URLs before TASK-0543 implements the integrations, so no value may
-// be stored earlier. integrations.telemetry.enabled stays refused after it:
-// only enableTelemetry turns telemetry on, with the SHA-256 of the payload
-// preview the admin saw, and only disableTelemetry turns it off.
+// checkIntegrations refuses every change the panel cannot act on yet, with one
+// field error per key: settings.NotImplemented, and every integrations.* key,
+// set or cleared (SPEC-0010 D56 to D60). Nothing checks the target URLs before
+// TASK-0543 implements the integrations, so no value may be stored earlier.
+// integrations.telemetry.enabled stays refused after it: only enableTelemetry
+// turns telemetry on, with the SHA-256 of the payload preview the admin saw,
+// and only disableTelemetry turns it off.
 func checkIntegrations(changes map[string]settings.Change) error {
 	var refused []problem.FieldError
 	for _, key := range slices.Sorted(maps.Keys(changes)) {
-		if strings.HasPrefix(key, "integrations.") {
+		if strings.HasPrefix(key, "integrations.") || settings.NotImplemented(gensettings.Key(key), changes[key].Value) {
 			refused = append(refused, problem.Field("/values/"+key, apierrors.ValidationFailed))
 		}
 	}
