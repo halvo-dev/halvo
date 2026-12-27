@@ -690,8 +690,9 @@ func (c *Client) session(ctx context.Context) error {
 
 // Bounds of NodeRuntimeReport (node_link.proto, S-07).
 const (
-	maxOrphans      = 100
-	maxLockedFields = 16
+	maxOrphans            = 100
+	maxLockedFields       = 16
+	maxInterfaceAddresses = 64
 )
 
 // sendNodeRuntime queues one bounded NodeRuntimeReport sample.
@@ -708,6 +709,9 @@ func (c *Client) sendNodeRuntime(ctx context.Context, outgoing chan<- *daemonv1.
 	}
 	if len(r.LockedFields) > maxLockedFields {
 		r.LockedFields = r.LockedFields[:maxLockedFields]
+	}
+	if len(r.InterfaceAddresses) > maxInterfaceAddresses {
+		r.InterfaceAddresses = r.InterfaceAddresses[:maxInterfaceAddresses]
 	}
 	select {
 	case outgoing <- &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_NodeRuntime{NodeRuntime: r}}:
