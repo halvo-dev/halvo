@@ -1,0 +1,23 @@
+{
+  "case": "start",
+  "dialect": "pelican-1.0.0",
+  "id": "C23",
+  "request": {
+    "body": {
+      "signal": "start"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/power"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

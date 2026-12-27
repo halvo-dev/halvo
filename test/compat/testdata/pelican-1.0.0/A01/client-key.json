@@ -1,0 +1,29 @@
+{
+  "case": "client-key",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-wrong-key-kind",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "AccessDeniedHttpException",
+          "detail": "This account does not have permission to access the API.",
+          "status": "403"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  }
+}

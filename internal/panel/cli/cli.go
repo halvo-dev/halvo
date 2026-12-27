@@ -691,12 +691,12 @@ func runServe(ctx context.Context, args []string, std IO, _ *slog.Logger) error 
 	if err != nil {
 		return err
 	}
-	if err := a.River.Start(ctx); err != nil {
+	if err := a.Jobs.Start(ctx); err != nil {
 		return fmt.Errorf("serve: start jobs: %w", err)
 	}
 	defer func() {
 		start := time.Now()
-		if err := stopJobs(ctx, a.River, 10*time.Second, 15*time.Second); err != nil {
+		if err := stopJobs(ctx, a.Jobs, 10*time.Second, 15*time.Second); err != nil {
 			logger.Error("job shutdown did not complete", "error", err)
 		}
 		logger.Info("panel jobs stopped", "duration", time.Since(start).Round(time.Millisecond).String())

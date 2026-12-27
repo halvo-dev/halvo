@@ -1,0 +1,31 @@
+{
+  "case": "malformed-json",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-malformed-json",
+  "id": "C22",
+  "request": {
+    "body_text": "{\"command\"",
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/command"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "BadRequestHttpException",
+          "detail": "The JSON data passed in the request appears to be malformed: Syntax error",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400
+  }
+}

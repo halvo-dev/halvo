@@ -107,14 +107,17 @@ const maxFields = 100
 // and cron_invalid (422), plus the field pointers of a 403 or 409 (the
 // subuser granting rule, SPEC-0005 D16: /permissions/<i>; a client startup
 // change of a read or hidden variable, D27: /variables/<NAME>; a taken
-// external ID, D24: /external_id). This is the one place that decides it
+// external ID, D24: /external_id; a node setting the node keeps at its local
+// value or a listener port in use, SPEC-0017 D9: /<field>). This is the one place that decides it
 // (GA-07); a contract-driven rule from contracts/errors.yaml needs a
 // contract task.
 var fieldCodes = map[apierrors.Code]bool{
-	apierrors.ValidationFailed: true,
-	apierrors.CronInvalid:      true,
-	apierrors.Forbidden:        true,
-	apierrors.Conflict:         true,
+	apierrors.ValidationFailed:       true,
+	apierrors.CronInvalid:            true,
+	apierrors.Forbidden:              true,
+	apierrors.Conflict:               true,
+	apierrors.RemoteSettingsDisabled: true,
+	apierrors.DaemonPortInUse:        true,
 }
 
 // Write answers with the problem for err. Errors that are not *Error become

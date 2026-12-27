@@ -1,0 +1,24 @@
+{
+  "case": "transfer",
+  "dialect": "pelican-1.0.0",
+  "id": "A34",
+  "request": {
+    "body": {
+      "allocation_id": 13,
+      "node_id": 2
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/servers/2/transfer"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

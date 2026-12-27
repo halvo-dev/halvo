@@ -1,0 +1,29 @@
+{
+  "case": "application",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-not-found-route",
+  "id": "E-not-found-route",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/does-not-exist"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NotFoundHttpException",
+          "detail": "The route api/application/does-not-exist could not be found.",
+          "status": "404"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

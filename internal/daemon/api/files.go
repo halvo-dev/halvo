@@ -133,9 +133,10 @@ type Files struct {
 	PullHTTP bool
 	// InstallLogDir is --install-log-dir (SPEC-0014 D19: getInstallLog).
 	InstallLogDir string
-	// SearchSkip is --search-skip (SPEC-0014 D11); nil is
+	// SearchSkip returns --search-skip (SPEC-0014 D11) or the value of the
+	// panel (SPEC-0017 D9). A nil function or list is
 	// fs.DefaultSearchSkip().
-	SearchSkip []string
+	SearchSkip func() []string
 	// PreParseTimeout and DeleteDeadline override the § Limits values (tests).
 	PreParseTimeout time.Duration
 	DeleteDeadline  time.Duration

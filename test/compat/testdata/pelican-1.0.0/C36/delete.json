@@ -1,0 +1,28 @@
+{
+  "case": "delete",
+  "dialect": "pelican-1.0.0",
+  "id": "C36",
+  "request": {
+    "body": {
+      "files": [
+        "renamed.txt",
+        "pulled.txt",
+        "archive-2026-12-27T173716Z.tar.gz"
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/delete"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

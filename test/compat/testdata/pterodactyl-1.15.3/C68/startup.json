@@ -1,0 +1,57 @@
+{
+  "case": "startup",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C68",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/startup"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "default_value": "hello",
+            "description": "A variable of the recording.",
+            "env_variable": "GREETING",
+            "is_editable": true,
+            "name": "Greeting",
+            "rules": "required|string|max:20",
+            "server_value": "hello"
+          },
+          "object": "egg_variable"
+        },
+        {
+          "attributes": {
+            "default_value": "7",
+            "description": "A variable of the recording.",
+            "env_variable": "BUILD_NUMBER",
+            "is_editable": false,
+            "name": "Build number",
+            "rules": "required|string|max:20",
+            "server_value": "7"
+          },
+          "object": "egg_variable"
+        }
+      ],
+      "meta": {
+        "docker_images": {
+          "Alpine": "ghcr.io/pterodactyl/yolks:alpine",
+          "Debian": "ghcr.io/pterodactyl/yolks:debian"
+        },
+        "raw_startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "startup_command": "sh ./serve.sh 25565 hello"
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

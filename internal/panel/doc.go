@@ -17,8 +17,9 @@
 //     UPDATE, which is also the mode of the UPDATE of Hello and Enroll, or
 //     FOR SHARE for message processing, GetServer and the command sweep; a
 //     message that updates the node row itself, i.e. a resource report, the
-//     node runtime and the backup directory usage, takes LockNode; node rows
-//     of several nodes in ID order);
+//     node runtime, an answer to the node settings and the backup directory
+//     usage, takes LockNode; node rows of several nodes in ID order;
+//     infra.node_daemon_settings is only written under LockNode);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
 //  4. eggs.eggs (FOR SHARE after the node row in server create, GetServer,
@@ -273,6 +274,12 @@
 //     is commit order);
 //  5. authz.revocation_log and authz.revocation_commands (inserts).
 //
+// The revocation also notifies authz.RevocationChannel. PostgreSQL delivers
+// that at the commit, and authz.DirectDelivery then makes the first delivery
+// attempt outside any transaction; the job in authz.RevocationQueue makes the
+// others. Two attempts for one command may overlap: they take no row lock
+// besides the single-statement update that marks the command sent.
+//
 // Against the node-ordered transactions: a transaction that inserts a server
 // row, or updates one a second time, takes FOR KEY SHARE on the owner's user
 // row through its foreign key, which conflicts only with the FOR UPDATE of a
@@ -354,7 +361,8 @@
 // that is not its own, takes the advisory lock shared before the first of them,
 // and the settings wait for all of it: a Hello, whose entries reach
 // repositories with the result of a backup operation, a resource update, a
-// deletion or a create from a backup; the result of a backup operation, because
+// deletion or a create from a backup (it also locks all of them before its first
+// entry, see below); the result of a backup operation, because
 // the end of a safety backup starts a restore from another repository; and the
 // rotation of a node's credentials (an enrollment or a decommission).
 //
@@ -363,6 +371,24 @@
 // restored from them, in no order. It locks these servers in ID order FOR NO KEY
 // UPDATE and then the repositories. A decommission locks them together with the
 // servers of its node, since they may be on another node by now.
+//
+// A repository job (a check, a prune, a forget, a measurement, a rotation of a
+// credential) locks the repository, after the node if it sends a command, and
+// holds no server. It must not reach the server through a foreign key either,
+// because a step of a transfer holds the server and then takes its
+// repositories. It therefore writes a repository row, and every other row that
+// names a server, only once per transaction: with the second update of a row
+// PostgreSQL checks its foreign keys again (recordMaintenanceTx ends an
+// exclusive operation with the UPDATE that stores its result).
+//
+// Jobs come after the repository: a unique job that another transaction has
+// just added is waited for like a row. The maintenance sweep adds jobs for many
+// repositories, so it waits for none of them: it takes the free ones FOR KEY
+// SHARE SKIP LOCKED and leaves the others to its next run. A transaction that
+// settles several operations adds jobs with each of them, so it needs all of its
+// repositories before the first one: a Hello locks those that its entries can
+// reach in ID order (LockReportedRepositoriesTx). The measurement of a target
+// and an enrollment store several repositories in ID order, too.
 //
 // A finished safety backup settles its waiting restore: the restore row, then
 // its server. Every transaction that finishes a backup does so itself, while it
@@ -374,7 +400,11 @@
 // TestRecoverySettingsVersusSafetyBackupResultLockOrder,
 // TestRecoverySettingsVersusRepositoryWritesLockOrder,
 // TestHelloVersusRecoverySettingsLockOrder,
-// TestRepositoryDeletionVersusEggUpdateLockOrder.
+// TestRepositoryDeletionVersusEggUpdateLockOrder,
+// TestRepositoryJobVersusTransferStepLockOrder,
+// TestSweepVersusBackupResultLockOrder,
+// TestHelloWithTwoBackupResultsLockOrder,
+// TestEnrollmentVersusMeasurementLockOrder.
 //
 // # Known limit: command sweep size
 //
@@ -388,3 +418,4 @@
 package panel
 
 //go:generate go tool -modfile=../../tools/gen/toolchain.mod sqlc generate -f sqlc.yaml
+//go:generate go run ./webui/apidocs/gen ../..

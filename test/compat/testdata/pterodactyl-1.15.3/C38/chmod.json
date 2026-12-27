@@ -1,0 +1,29 @@
+{
+  "case": "chmod",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C38",
+  "request": {
+    "body": {
+      "files": [
+        {
+          "file": "renamed.txt",
+          "mode": "600"
+        }
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/files/chmod"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

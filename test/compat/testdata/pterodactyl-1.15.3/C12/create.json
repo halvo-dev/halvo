@@ -1,0 +1,42 @@
+{
+  "case": "create",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C12",
+  "request": {
+    "body": {
+      "allowed_ips": [
+        "192.0.2.0/24"
+      ],
+      "description": "A recorded key"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/account/api-keys"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allowed_ips": [
+          "192.0.2.0/24"
+        ],
+        "created_at": "2026-12-27T17:38:06+00:00",
+        "description": "A recorded key",
+        "identifier": "REDACTED_KEY",
+        "last_used_at": null
+      },
+      "meta": {
+        "secret_token": "REDACTED_TOKEN"
+      },
+      "object": "api_key"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

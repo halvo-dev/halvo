@@ -281,6 +281,7 @@ func FuzzServerSpecPolicy(f *testing.F) {
 	f.Add(seed, "/bin/sh", "{{var.HALVO_TEST_GREETING}}", "LD_PRELOAD", "x")
 	f.Add(seed, "java", "{{server.id}}", "A", "{{")
 	f.Add(seed, "env", "-S", "SERVER_PORT", "busybox")
+	f.Add(seed, "exec ./start {{var.A}} && id", "", "BASH_ENV", "$(id)")
 	f.Fuzz(func(t *testing.T, raw []byte, argv0, argv1, key, value string) {
 		var s daemonv1.ServerSpec
 		if proto.Unmarshal(raw, &s) != nil {
@@ -291,6 +292,7 @@ func FuzzServerSpecPolicy(f *testing.F) {
 			s.Environment = map[string]string{}
 		}
 		s.Environment[key] = value
+		checkShellSpec(t, policy, &s, argv0) // SPEC-0002 AC-56
 		if policy.Validate(&s) != nil {
 			return
 		}

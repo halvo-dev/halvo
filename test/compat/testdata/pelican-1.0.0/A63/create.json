@@ -1,0 +1,45 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "A63",
+  "request": {
+    "body": {
+      "description": "Shared maps",
+      "name": "Maps",
+      "read_only": true,
+      "source": "/srv/compat/maps",
+      "target": "/maps",
+      "user_mountable": false
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/mounts"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "description": "Shared maps",
+        "id": 1,
+        "name": "Maps",
+        "read_only": true,
+        "source": "/srv/compat/maps",
+        "target": "/maps",
+        "user_mountable": false,
+        "uuid": "c3235756-4d1c-49fb-81ae-605b06ff7132"
+      },
+      "meta": {
+        "resource": "http://pelican.example.com/api/application/mounts/1"
+      },
+      "object": "mount"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

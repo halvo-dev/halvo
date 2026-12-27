@@ -1,0 +1,115 @@
+{
+  "case": "transferring",
+  "dialect": "pelican-1.0.0",
+  "id": "C18",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/731e6753"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "description": "Changed",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "egg_features": [
+          "eula"
+        ],
+        "feature_limits": {
+          "allocations": 1,
+          "backups": 1,
+          "databases": 1
+        },
+        "identifier": "731e6753",
+        "internal_id": 2,
+        "invocation": "sh ./serve.sh 25567 hi",
+        "is_installing": false,
+        "is_node_under_maintenance": false,
+        "is_suspended": false,
+        "is_transferring": true,
+        "limits": {
+          "cpu": 40,
+          "disk": 1200,
+          "io": 500,
+          "memory": 160,
+          "oom_disabled": true,
+          "oom_killer": false,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Beta renamed",
+        "node": "node1",
+        "relationships": {
+          "allocations": {
+            "data": [
+              {
+                "attributes": {
+                  "id": 3,
+                  "ip": "192.0.2.20",
+                  "ip_alias": "play.example.com",
+                  "is_default": true,
+                  "notes": null,
+                  "port": 25567
+                },
+                "object": "allocation"
+              }
+            ],
+            "object": "list"
+          },
+          "variables": {
+            "data": [
+              {
+                "attributes": {
+                  "default_value": "7",
+                  "description": "A variable of the recording.",
+                  "env_variable": "BUILD_NUMBER",
+                  "is_editable": false,
+                  "name": "Build number",
+                  "rules": "required|string|max:20",
+                  "server_value": "9"
+                },
+                "object": "egg_variable"
+              },
+              {
+                "attributes": {
+                  "default_value": "hello",
+                  "description": "A variable of the recording.",
+                  "env_variable": "GREETING",
+                  "is_editable": true,
+                  "name": "Greeting",
+                  "rules": "required|string|max:20",
+                  "server_value": "hi"
+                },
+                "object": "egg_variable"
+              }
+            ],
+            "object": "list"
+          }
+        },
+        "server_owner": true,
+        "sftp_details": {
+          "alias": null,
+          "ip": "node1.pelican.example.com",
+          "port": 2022
+        },
+        "status": null,
+        "uuid": "731e6753-a355-4bfe-9945-9eedf342243e"
+      },
+      "meta": {
+        "is_server_owner": true,
+        "user_permissions": [
+          "*"
+        ]
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

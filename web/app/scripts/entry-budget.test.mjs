@@ -101,6 +101,12 @@ test("rejects production mocks, missing split boundaries and eager catalogs", ()
   const mocks = bundle();
   mocks.push(chunk("mock.js", ["/src/mocks/browser.ts"]));
   assert.throws(() => checkEntryBudget(mocks), /contains mock code/);
+  // Task: TASK-0602 AC-02
+  for (const locale of ["en-XA", "ar-XB"]) {
+    const pseudo = bundle();
+    pseudo[1].code = `const locale=${JSON.stringify(locale)};`;
+    assert.throws(() => checkEntryBudget(pseudo), /contains a pseudo-locale: shared.js/);
+  }
   assert.throws(
     () => checkEntryBudget(bundle().filter((item) => item.fileName !== "login.js")),
     /lazy login component missing/,

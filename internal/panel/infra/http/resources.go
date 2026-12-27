@@ -26,6 +26,9 @@ type NodeResources interface {
 	UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP) ([]openapi.UnappliedNodeSetting, error)
 	DeployableNodes(ctx context.Context, scope authz.NodeScope, f servers.DeployableFilter) ([]infra.Node, error)
 	UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd servers.SettingsUpdate) (servers.NodeView, error)
+	// TASK-0539: the daemon settings (SPEC-0017 D9).
+	NodeDaemonSettings(ctx context.Context, nodeID string) (nodesettings.DaemonView, error)
+	UpdateNodeDaemonSettings(ctx context.Context, subj authz.Subject, nodeID string, update nodesettings.DaemonUpdate) (nodesettings.DaemonView, error)
 	// SPEC-0005 node allocations (§ Behavior 1).
 	ListNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, f infra.AllocationFilter) ([]servers.NodeAllocationView, error)
 	CreateNodeAllocations(ctx context.Context, subj authz.Subject, nodeID string, in servers.NodeAllocationInput, idemKey *string) (servers.CreateResult, error)

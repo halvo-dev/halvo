@@ -7783,7 +7783,7 @@ type AdminUserUpdate struct {
 	IsManagedExternally *bool   `json:"is_managed_externally,omitempty"`
 	LastName            *string `json:"last_name,omitempty"`
 
-	// Password Sets the password and ends every session of the user (SPEC-0001 rules).
+	// Password Sets the password and ends every session of the user (SPEC-0001 rules). A session needs sudo mode.
 	Password *string `json:"password,omitempty"`
 
 	// RoleIds Replaces the user's roles.

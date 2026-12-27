@@ -1,0 +1,53 @@
+{
+  "case": "filter-email",
+  "dialect": "pelican-1.0.0",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users",
+    "query": "filter[email]=owner@example.com"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "2fa": false,
+            "2fa_enabled": false,
+            "created_at": "2026-12-27T17:35:30+00:00",
+            "email": "owner@example.com",
+            "external_id": "crm-1001",
+            "id": 2,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:30+00:00",
+            "username": "owner",
+            "uuid": "3f537f9f-6d60-4988-a28e-fdebc909fddb"
+          },
+          "object": "user"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 1,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

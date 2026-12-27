@@ -1,0 +1,23 @@
+{
+  "case": "restore",
+  "dialect": "pelican-1.0.0",
+  "id": "C66",
+  "request": {
+    "body": {
+      "truncate": false
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/backups/f4a78712-f914-43f0-b0cd-470732e100fd/restore"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "3"
+    },
+    "status": 204
+  }
+}

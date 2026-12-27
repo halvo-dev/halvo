@@ -1,0 +1,29 @@
+{
+  "case": "api-created-role",
+  "dialect": "pelican-1.0.0",
+  "id": "A76",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/roles/3"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "Error",
+          "detail": "An unexpected error was encountered while processing this request, please try again.",
+          "status": "500"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 500
+  }
+}

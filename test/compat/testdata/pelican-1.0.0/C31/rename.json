@@ -1,0 +1,29 @@
+{
+  "case": "rename",
+  "dialect": "pelican-1.0.0",
+  "id": "C31",
+  "request": {
+    "body": {
+      "files": [
+        {
+          "from": "notes copy.txt",
+          "to": "renamed.txt"
+        }
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PUT",
+    "path": "/api/client/servers/d6c1afa9/files/rename"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

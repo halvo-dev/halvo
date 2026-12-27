@@ -1,0 +1,30 @@
+{
+  "case": "daemon-offline",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-daemon-offline",
+  "id": "A36",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/servers/4"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "DaemonConnectionException",
+          "detail": "Could not establish a connection to the machine running this server. Please try again.",
+          "status": "504"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 504
+  }
+}
