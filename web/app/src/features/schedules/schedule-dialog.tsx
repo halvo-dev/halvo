@@ -812,8 +812,8 @@ function TaskRow({
               </p>
               <p data-note="delete-files-node">
                 <Trans>
-                  Not every node can do this yet. If this server's node cannot, the panel refuses to
-                  save the schedule.
+                  This server's node must support it. If it does not, the panel refuses to save the
+                  schedule.
                 </Trans>
               </p>
             </div>
