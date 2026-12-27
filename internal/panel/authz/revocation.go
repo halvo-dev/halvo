@@ -37,6 +37,8 @@ import (
 //     per affected node with its delivery job (the transactional outbox; no
 //     network call in the transaction). The head lock is held until commit,
 //     so seq order is commit order and a rollback consumes no seq.
+//   - The commit also announces the commands to DirectDelivery, which delivers
+//     them at once (revocation_direct.go); the job delivers what is left.
 //   - Nodes receive entries by push while connected and by catch-up on every
 //     Hello (entries and head from one REPEATABLE READ snapshot), or through
 //     a paged version snapshot when the gap cannot be served.
@@ -69,7 +71,7 @@ type Inserter interface {
 }
 
 // CommandSender hands a command to a node's NodeLink stream; only the
-// delivery job calls it, never inside a transaction.
+// delivery calls it, never inside a transaction.
 type CommandSender interface {
 	Send(ctx context.Context, nodeID string, cmd *daemonv1.Command) error
 }
@@ -220,16 +222,21 @@ func (r *Revoker) record(ctx context.Context, tx pgx.Tx, nodes []string, insert 
 	if err := q.SetHead(ctx, seq); err != nil {
 		return 0, fmt.Errorf("authz: set revocation head: %w", err)
 	}
+	commands := make([]string, 0, len(nodes))
 	for _, nodeID := range nodes {
 		id := ids.New(ids.Command)
+		commands = append(commands, id)
 		if err := q.InsertRevocationCommand(ctx, store.InsertRevocationCommandParams{
 			ID: id, NodeID: nodeID, Seq: seq, ExpiresAt: now.Add(RevocationCommandExpiry), CreatedAt: now,
 		}); err != nil {
 			return 0, fmt.Errorf("authz: insert revocation command: %w", err)
 		}
-		if err := r.Inserter.InsertTx(ctx, tx, DeliverRevocationArgs{CommandID: id}, nil); err != nil {
+		if err := r.Inserter.InsertTx(ctx, tx, DeliverRevocationArgs{CommandID: id}, &river.InsertOpts{Queue: RevocationQueue}); err != nil {
 			return 0, fmt.Errorf("authz: enqueue revocation delivery: %w", err)
 		}
+	}
+	if err := notifyCommands(ctx, tx, commands); err != nil {
+		return 0, err
 	}
 	r.Hooks.Run(ctx, hook.RevocationWritten)
 	return seq, nil
@@ -452,7 +459,20 @@ type DeliveryOutcome struct {
 // Deliver runs one delivery attempt of a RevokeSessions command, outside any
 // transaction: it expires the command at expires_at, sends it otherwise and
 // asks to be run again after RevocationResendAfter until it is accepted.
+// Attempts may overlap: the node applies a command once and answers a second
+// one from its journal.
 func (r *Revoker) Deliver(ctx context.Context, cmdID string) (DeliveryOutcome, error) {
+	return r.deliver(ctx, cmdID, r.send)
+}
+
+// send hands a command to the node's stream within revocationSendTimeout.
+func (r *Revoker) send(ctx context.Context, nodeID string, cmd *daemonv1.Command) error {
+	ctx, cancel := context.WithTimeout(ctx, revocationSendTimeout)
+	defer cancel()
+	return r.Sender.Send(ctx, nodeID, cmd)
+}
+
+func (r *Revoker) deliver(ctx context.Context, cmdID string, send func(context.Context, string, *daemonv1.Command) error) (DeliveryOutcome, error) {
 	q := store.New(r.Pool)
 	cmd, err := q.GetRevocationCommand(ctx, cmdID)
 	if db.IsNoRows(err) {
@@ -472,6 +492,12 @@ func (r *Revoker) Deliver(ctx context.Context, cmdID string) (DeliveryOutcome, e
 		return DeliveryOutcome{Done: true}, nil
 	}
 	remaining := cmd.ExpiresAt.Sub(now)
+	if cmd.Status == statusSent && cmd.SentAt != nil {
+		// The direct attempt or the job was first: give the node its time.
+		if left := cmd.SentAt.Add(RevocationResendAfter).Sub(now); left > 0 {
+			return DeliveryOutcome{Retry: min(left, remaining)}, nil
+		}
+	}
 	backoff := min(min(max(now.Sub(cmd.CreatedAt)/10, time.Second), RevocationResendAfter), remaining)
 	msg := &daemonv1.Command{CommandId: cmd.ID, ExpiresAt: timestamppb.New(cmd.ExpiresAt), Action: &daemonv1.Command_RevokeSessions{
 		RevokeSessions: &daemonv1.RevokeSessions{Revocation: entryProto(cmd.Seq, cmd.Kind, cmd.UserID, cmd.AuthVersion, cmd.ServerID, cmd.GrantGeneration)},
@@ -479,7 +505,7 @@ func (r *Revoker) Deliver(ctx context.Context, cmdID string) (DeliveryOutcome, e
 	if r.Sender == nil {
 		return DeliveryOutcome{Retry: backoff}, nil
 	}
-	if sendErr := r.Sender.Send(ctx, cmd.NodeID, msg); sendErr != nil {
+	if sendErr := send(ctx, cmd.NodeID, msg); sendErr != nil {
 		r.Logger.DebugContext(ctx, "revocation not delivered yet", "command_id", cmd.ID, "node_id", cmd.NodeID, "reason", sendErr.Error())
 		return DeliveryOutcome{Retry: backoff}, nil
 	}
