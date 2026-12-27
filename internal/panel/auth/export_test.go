@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -35,6 +36,20 @@ func SetAdapterEndpoints(s *Service, base string) {
 		githubExchange: base + "/github/login/oauth/access_token", githubUser: base + "/github/user",
 		githubEmails: base + "/github/user/emails", steamLogin: base + "/steam/openid/login",
 	}
+}
+
+// SetSocialEndpoints points the Facebook, X and Bitbucket endpoints at the
+// command test/e2e/tools/fakeidp: "https://" becomes "<issuer>/", so the host and
+// the path of every production constant are the ones the fake answers
+// (TASK-0547).
+func SetSocialEndpoints(s *Service, issuer string) {
+	at := func(u string) string { return strings.Replace(u, "https://", issuer+"/", 1) }
+	f := fixedEndpoints
+	e := &s.endpoints
+	e.facebookAuth, e.facebookExchange, e.facebookUser = at(f.facebookAuth), at(f.facebookExchange), at(f.facebookUser)
+	e.xAuth, e.xExchange, e.xUser = at(f.xAuth), at(f.xExchange), at(f.xUser)
+	e.bitbucketAuth, e.bitbucketExchange = at(f.bitbucketAuth), at(f.bitbucketExchange)
+	e.bitbucketUser, e.bitbucketEmails = at(f.bitbucketUser), at(f.bitbucketEmails)
 }
 
 // FixedSteamEndpoint is the production Steam OP endpoint (D44).

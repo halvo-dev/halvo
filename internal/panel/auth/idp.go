@@ -23,11 +23,12 @@ import (
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
-// Identity providers (SPEC-0009 D13, D14, D43, D49, D78, D89; TASK-0083;
-// T-A01, S-13).
+// Identity providers (SPEC-0009 D13, D14, D43, D49, D78, D89, D99, D104;
+// TASK-0083, TASK-0547; T-A01, S-13).
 //
 // A provider is a row of auth.identity_providers: one generic OIDC kind
-// (go-oidc) and three fixed adapters (Discord, GitHub, Steam). The client
+// (go-oidc) and six fixed adapters (Discord, GitHub, Steam, Facebook, X and
+// Bitbucket Cloud). The client
 // secret is envelope-encrypted with the master key and never leaves the
 // service. Creating a provider and every trust-widening change need a
 // human root admin's session in sudo mode (D43, D49, D89); a provider with
@@ -35,10 +36,13 @@ import (
 
 // Provider kinds (IdentityProviderKind).
 const (
-	KindOIDC    = "oidc"
-	KindDiscord = "discord"
-	KindGitHub  = "github"
-	KindSteam   = "steam"
+	KindOIDC      = "oidc"
+	KindDiscord   = "discord"
+	KindGitHub    = "github"
+	KindSteam     = "steam"
+	KindFacebook  = "facebook"
+	KindX         = "x"
+	KindBitbucket = "bitbucket"
 )
 
 // Provider limits (SPEC-0009 § Limits, the contract).
@@ -54,9 +58,12 @@ const (
 
 // Adapter domains: the issuer of a fixed adapter's identities (D43).
 const (
-	DomainDiscord = "discord.com"
-	DomainGitHub  = "github.com"
-	DomainSteam   = "steamcommunity.com"
+	DomainDiscord   = "discord.com"
+	DomainGitHub    = "github.com"
+	DomainSteam     = "steamcommunity.com"
+	DomainFacebook  = "facebook.com"
+	DomainX         = "x.com"
+	DomainBitbucket = "bitbucket.org"
 )
 
 // Allowed ID token algorithms (D44): never none or HMAC.
@@ -198,13 +205,35 @@ func defaultScopes(kind string) []string {
 		return []string{"identify", "email"}
 	case KindGitHub:
 		return []string{"read:user", "user:email"}
+	case KindFacebook:
+		return []string{"public_profile"}
+	case KindX:
+		return []string{"users.read", "tweet.read"}
+	case KindBitbucket:
+		return []string{"account", "email"}
 	default:
 		return []string{}
 	}
 }
 
 func validKind(k string) bool {
-	return k == KindOIDC || k == KindDiscord || k == KindGitHub || k == KindSteam
+	return k == KindOIDC || k == KindSteam || oauthKind(k)
+}
+
+// oauthKind reports whether k is an OAuth 2.0 adapter with fixed endpoints
+// (oauthAdapter).
+func oauthKind(k string) bool {
+	switch k {
+	case KindDiscord, KindGitHub, KindFacebook, KindX, KindBitbucket:
+		return true
+	}
+	return false
+}
+
+// withoutEmail reports whether k never gives Halvo a verified email, so it can
+// neither link by email nor create users (D14, D104).
+func withoutEmail(k string) bool {
+	return k == KindSteam || k == KindFacebook || k == KindX
 }
 
 // httpsURL checks an issuer or discovery URL: https, a host, no user info
@@ -320,13 +349,27 @@ func (in ProviderInput) apply(p providerRow, master secret.Secret, creating bool
 	setBool(in.CreateUsers, "create_users", &p.createUsers)
 	setBool(in.LinkByEmail, "link_by_email", &p.linkByEmail)
 	setBool(in.Enabled, "enabled", &p.enabled)
-	if p.kind == KindSteam && (p.createUsers || p.linkByEmail) {
-		// Steam never asserts an email (D14).
-		if in.CreateUsers.Set && in.CreateUsers.V {
+	if withoutEmail(p.kind) {
+		if in.CreateUsers.V {
 			bad("create_users")
 		}
-		if in.LinkByEmail.Set && in.LinkByEmail.V {
+		if in.LinkByEmail.V {
 			bad("link_by_email")
+		}
+	}
+	if oauthKind(p.kind) {
+		// D99: public endpoints with the system's roots and no ID token.
+		if in.AllowedAlgs.Set {
+			bad("allowed_algs")
+		}
+		if in.AzpRequired.Set {
+			bad("azp_required")
+		}
+		if in.AllowPrivateNetwork.V {
+			bad("allow_private_network")
+		}
+		if in.CAPEM.V != nil {
+			bad("ca_pem")
 		}
 	}
 	if in.CAPEM.Set {
@@ -348,15 +391,15 @@ func (in ProviderInput) apply(p providerRow, master secret.Secret, creating bool
 	}
 	if p.enabled {
 		// An enabled provider is complete (D13).
-		switch p.kind {
-		case KindOIDC:
+		switch {
+		case p.kind == KindOIDC:
 			if p.issuer == nil {
 				bad("issuer")
 			}
 			if p.clientID == "" {
 				bad("client_id")
 			}
-		case KindDiscord, KindGitHub:
+		case oauthKind(p.kind):
 			if p.clientID == "" {
 				bad("client_id")
 			}

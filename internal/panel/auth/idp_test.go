@@ -66,12 +66,15 @@ func (w *idpWorld) client() auth.Client {
 }
 
 // provider creates an enabled provider of kind for the test server as the
-// root admin in sudo, with mod applied to the input.
+// root admin in sudo, with mod applied to the input. The kinds with fixed
+// endpoints refuse a private network and a CA (D99), so for them the row gets
+// both afterwards.
 func (w *idpWorld) provider(kind string, mod func(*auth.ProviderInput)) string {
 	w.t.Helper()
-	in := auth.ProviderInput{
-		Kind: kind, Name: auth.Some("Test " + kind), Enabled: auth.Some(true),
-		AllowPrivateNetwork: auth.Some(true), CAPEM: auth.Some(&w.idp.CAPEM),
+	in := auth.ProviderInput{Kind: kind, Name: auth.Some("Test " + kind), Enabled: auth.Some(true)}
+	fixed := kind != auth.KindOIDC && kind != auth.KindSteam
+	if !fixed {
+		in.AllowPrivateNetwork, in.CAPEM = auth.Some(true), auth.Some(&w.idp.CAPEM)
 	}
 	if kind != auth.KindSteam {
 		in.ClientID = auth.Some(w.idp.ClientID)
@@ -86,6 +89,11 @@ func (w *idpWorld) provider(kind string, mod func(*auth.ProviderInput)) string {
 	p, err := w.p.App.Auth.CreateIdentityProvider(context.Background(), w.sudo(w.root), true, in, testClient)
 	if err != nil {
 		w.t.Fatalf("create %s provider: %v", kind, err)
+	}
+	if fixed {
+		if _, err := w.p.Pool.Exec(context.Background(), "UPDATE auth.identity_providers SET allow_private_network = true, ca_pem = $2 WHERE id = $1", p.ID, w.idp.CAPEM); err != nil {
+			w.t.Fatal(err)
+		}
 	}
 	return p.ID
 }

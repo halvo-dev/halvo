@@ -23,8 +23,8 @@ import (
 
 // The IdP HTTP client (SPEC-0009 D57, D78; T-B12).
 //
-// Every outbound call of a flow (discovery, JWKS, token, UserInfo, the
-// Discord and GitHub user APIs, Steam's check_authentication) goes through
+// Every outbound call of a flow (discovery, JWKS, token, UserInfo, the user
+// APIs of the fixed kinds, Steam's check_authentication) goes through
 // a safehttp policy client built for that one request from the protection
 // snapshot taken at that request (TASK-0175 review L1: never a cached
 // client, so a changed protection view or a re-resolved issuer host takes
