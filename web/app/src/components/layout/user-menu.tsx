@@ -161,10 +161,9 @@ export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
   const { t } = useLingui();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className={buttonVariants({ variant: "ghost", size: "icon-lg" })}
-        aria-label={t`User menu`}
-      >
+      <DropdownMenuTrigger className={buttonVariants({ variant: "ghost", size: "icon-lg" })}>
+        {/* Named by its content like the account block: the initials are decoration. */}
+        <span className="sr-only">{t`User menu`}</span>
         <OwnAvatar size="sm" />
       </DropdownMenuTrigger>
       <UserMenuContent onSignOut={onSignOut} align="end" className="min-w-56" />
