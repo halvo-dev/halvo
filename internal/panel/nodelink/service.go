@@ -366,7 +366,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		epoch = id.Epoch
 		session, err := h.Infra.RecordHello(ctx, tx, infra.HelloInput{
 			NodeID: nodeID, Epoch: epoch, Version: req.GetVersion(), ContractVersion: req.GetContractVersion(),
-			System: systemInfo(req.GetSystem()), Sftp: sftp, Facts: nodeFacts, DataTLSSPKI: req.GetDataTlsSpkiSha256(), SupportsPanelOrigins: req.GetSupportsPanelOrigins(),
+			System: systemInfo(req.GetSystem()), Sftp: sftp, Facts: nodeFacts, DataTLSSPKI: req.GetDataTlsSpkiSha256(), SupportsPanelOrigins: req.GetSupportsPanelOrigins(), SupportsBackupExports: req.GetSupportsBackupExports(),
 		})
 		if err != nil {
 			return err
@@ -527,7 +527,7 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 					}
 				}
 			}
-			if err := h.Backups.FenceAttemptTx(ctx, tx, nodeID, epoch, st.GetAttemptId()); err != nil {
+			if err := h.Backups.FenceAttemptTx(ctx, tx, nodeID, epoch, st.GetCommandId(), st.GetAttemptId()); err != nil {
 				return err
 			}
 			return h.Backups.ReconcileFencedTx(ctx, tx, nodeID, epoch, st.GetAttemptId())

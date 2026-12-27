@@ -87,15 +87,20 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // restart.
 // TASK-0580: the swap accounting and the interface addresses of the runtime
 // report, the load, the swap and the disks of the resource report.
+// TASK-0551: resumable backup downloads (supports_backup_exports,
+// resumable_export, export_progress and export_ready).
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.Command":           {48},
-	"halvo.daemon.v1.CommandResult":     {20},
-	"halvo.daemon.v1.BackupOutcome":     {11},
-	"halvo.daemon.v1.SnapshotInfo":      {5},
-	"halvo.daemon.v1.NodeRuntimeReport": {12, 13},
-	"halvo.daemon.v1.NodeResources":     {10, 11, 12, 13, 14, 15},
-	"halvo.daemon.v1.CrashPolicy":       {3, 4},
-	"halvo.daemon.v1.ServerSpec":        {36},
+	"halvo.daemon.v1.Command":               {48},
+	"halvo.daemon.v1.CommandResult":         {20},
+	"halvo.daemon.v1.BackupOutcome":         {11},
+	"halvo.daemon.v1.SnapshotInfo":          {5},
+	"halvo.daemon.v1.NodeRuntimeReport":     {12, 13},
+	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
+	"halvo.daemon.v1.HelloRequest":          {17},
+	"halvo.daemon.v1.PrepareBackupDownload": {10},
+	"halvo.daemon.v1.OperationEvent":        {5, 6},
+	"halvo.daemon.v1.CrashPolicy":           {3, 4},
+	"halvo.daemon.v1.ServerSpec":            {36},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract

@@ -22,9 +22,10 @@ import (
 
 func (s *Service) queueOperationTx(ctx context.Context, tx pgx.Tx, v serverRow, repo, kind, op, attempt string, expires time.Time) error {
 	id := ids.New(ids.Command)
-	if kind == "compare" {
+	if kind == "compare" || attempt == "" {
 		// Older daemons/panels understand cmd_ attempt identities during
 		// rollback; the public bcm_ ID belongs only to the comparison row.
+		// The second Prepare of a download has no attempt of its own either.
 		attempt = id
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO backups.operation_commands(id,repository_id,server_id,node_id,epoch,operation,operation_id,attempt_id,expires_at,created_at,generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, repo, v.id, v.node, v.epoch, kind, op, attempt, expires, s.Clock.Now(), v.generation); err != nil {
@@ -59,6 +60,18 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	// this admission, so its exclusive lease cannot deadlock the first backup.
 	if r.State != "ready" {
 		return nil, river.JobSnooze(time.Second)
+	}
+	var resumable *bool
+	var exported bool // the export is ready, this Prepare brings its token
+	var snapshotBytes int64
+	if c.kind == "download" {
+		var preparing bool
+		if err := tx.QueryRow(ctx, `SELECT d.state='preparing',d.resumable,d.size_bytes IS NOT NULL,coalesce(b.total_bytes,0) FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&preparing, &resumable, &exported, &snapshotBytes); err != nil {
+			return nil, err
+		}
+		if !preparing {
+			return nil, problem.New(apierrors.OperationCanceled, "The download was canceled.")
+		}
 	}
 	var comparisonBackup, comparisonSnapshot string
 	if c.kind == "compare" {
@@ -105,6 +118,19 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 		c.expires = s.Clock.Now().Add(5 * time.Minute)
 	case "download":
 		duration = 6*time.Hour + 10*time.Minute
+		if resumable == nil {
+			// D124: the window of the build and D65's tail.
+			duration = backupDuration(snapshotBytes) + 6*time.Hour
+		}
+		if exported {
+			// The token of an export reads no repository: it names the lease
+			// that ended with the build.
+			var seconds int64
+			if err := tx.QueryRow(ctx, `SELECT l.id,l.max_duration_seconds FROM backups.operation_commands c JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.operation='download' AND c.operation_id=$1 AND c.attempt_id=$1`, c.op).Scan(&c.lease, &seconds); err != nil {
+				return nil, err
+			}
+			duration = time.Duration(seconds) * time.Second
+		}
 	case "compare":
 		duration = time.Minute
 	}
@@ -116,7 +142,11 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 		if kind == "compare" {
 			kind = "check"
 		}
-		lease, err = s.AcquireLeaseTx(ctx, tx, Lease{RepositoryID: r.ID, NodeID: v.node, Epoch: c.epoch, Kind: kind, AttemptID: c.attempt, Duration: duration, CommandExpiresAt: c.expires})
+		attempt := c.attempt
+		if kind == "download" {
+			attempt = c.op // the node names the download, for a second Prepare too
+		}
+		lease, err = s.AcquireLeaseTx(ctx, tx, Lease{RepositoryID: r.ID, NodeID: v.node, Epoch: c.epoch, Kind: kind, AttemptID: attempt, Duration: duration, CommandExpiresAt: c.expires})
 		if err != nil {
 			return nil, err
 		}
@@ -153,7 +183,7 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 		if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id,d.token_jti,d.expires_at FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&backup, &snapshot, &jti, &expiry); err != nil {
 			return nil, err
 		}
-		cmd.Action = &daemonv1.Command_PrepareBackupDownload{PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: c.op, ServerId: v.id, BackupId: backup, SnapshotId: snapshot, Repository: access, ExpiresAt: timestamppb.New(expiry), DownloadLimitKib: uint32(v.download), TokenJti: jti, Lease: l}}
+		cmd.Action = &daemonv1.Command_PrepareBackupDownload{PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: c.op, ServerId: v.id, BackupId: backup, SnapshotId: snapshot, Repository: access, ExpiresAt: timestamppb.New(expiry), DownloadLimitKib: uint32(v.download), TokenJti: jti, Lease: l, ResumableExport: resumable == nil || *resumable}}
 	}
 	payload, err := proto.Marshal(cmd)
 	if err != nil {
@@ -274,7 +304,7 @@ func (s *Service) DeliverOperation(ctx context.Context, id string) error {
 			}
 			built, err := s.buildOperationTx(ctx, tx, fresh, v, r)
 			if err != nil {
-				if problem.CodeOf(err) == apierrors.BackupRepositoryBusy || fresh.kind == "compare" && (problem.CodeOf(err) == apierrors.BackupNotReady || problem.CodeOf(err) == apierrors.BackupWrongNode) {
+				if problem.CodeOf(err) == apierrors.BackupRepositoryBusy || fresh.kind == "compare" && (problem.CodeOf(err) == apierrors.BackupNotReady || problem.CodeOf(err) == apierrors.BackupWrongNode) || fresh.kind == "download" && problem.CodeOf(err) == apierrors.OperationCanceled {
 					return s.failOperationTx(ctx, tx, fresh, string(problem.CodeOf(err)), false)
 				}
 				return err
