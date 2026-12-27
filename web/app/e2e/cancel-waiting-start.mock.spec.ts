@@ -2,6 +2,8 @@
 // Stop while it is offline, on its page and in the row menu of the server list
 // (mock scenario `crash-restart`): by keyboard, with the focus kept, with the
 // German text at 320 CSS px, axe in both colour schemes, no CSP violation.
+// TASK-0653: where the node reports its waiting start (`crash-waiting`,
+// `host-restart`), the page also says why the server starts again.
 import { expect, type Page, test } from "@playwright/test";
 import {
   expectNoAxeViolations,
@@ -33,6 +35,27 @@ test("the server page offers Stop beside Start and keeps the focus", async ({ pa
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeFocused();
   expect(unexpectedCspViolations(await violations())).toEqual([]);
 });
+
+// Task: TASK-0653 AC-02
+for (const [scenario, text] of [
+  ["crash-waiting", /^The server crashed and starts again at .+\. Stop cancels this start\.$/],
+  [
+    "host-restart",
+    "The node was restarted. The server starts again by itself. Stop cancels this start.",
+  ],
+] as const) {
+  test(`the server page names the reason of a waiting start (${scenario})`, async ({ page }) => {
+    await page.goto(`${SERVER.split("?")[0]}?mock=${scenario}`);
+    const stop = page.getByRole("button", { name: "Stop", exact: true });
+    await expect(note(page)).toHaveText(text);
+    await expect(note(page)).toBeVisible();
+    await stop.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("The server is stopped.")).toBeVisible();
+    await expect(note(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start", exact: true })).toBeFocused();
+  });
+}
 
 // Task: TASK-0643 AC-02
 test("the row menu of the server list offers Stop by keyboard", async ({ page }) => {
@@ -95,6 +118,23 @@ test.describe("German at 320 px", () => {
         "„Stoppen“ bricht einen noch ausstehenden automatischen Neustart ab.",
       );
       // Nothing of the sentence is cut off.
+      expect(
+        await note(page).evaluate(
+          (line) => line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight,
+        ),
+      ).toBe(true);
+      await expectNoHorizontalScroll(page);
+      await waitForAnimations(page);
+      await expectNoAxeViolations(page);
+    });
+
+    // Task: TASK-0653 AC-02
+    test(`the reason wraps, axe (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(SERVER.replace("crash-restart", "crash-waiting"));
+      await expect(note(page)).toHaveText(
+        /^Der Server ist abgestürzt und startet am .+ wieder\. „Stoppen“ bricht diesen Start ab\.$/,
+      );
       expect(
         await note(page).evaluate(
           (line) => line.scrollWidth <= line.clientWidth && line.scrollHeight <= line.clientHeight,

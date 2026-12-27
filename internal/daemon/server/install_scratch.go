@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -33,15 +35,32 @@ const (
 	// scratchInodes is the share of a filesystem's inodes that installers never
 	// take: one in 20.
 	scratchInodes = 20
+	// scratchAsk bounds the question where Docker keeps layers.
+	scratchAsk = 10 * time.Second
 )
 
 // Scratch is the budget of the writable layers of package-mode installers.
 type Scratch struct {
 	// Limit is --installer-scratch, the most one installer may write.
 	Limit uint64
-	// Kernel: Docker enforces Limit on every layer it creates with a size.
-	// With and without it the daemon measures and kills the installer: a
-	// container also writes to files that are outside its layer.
+	// Reserve is the free space that writes never take (--disk-reserve).
+	Reserve uint64
+	// Storage is what Docker offers now. An upgrade of Docker can change it
+	// while the daemon runs, so every installer asks again.
+	Storage func(ctx context.Context) (ScratchStorage, error)
+	// LayerBytes is what a container wrote outside its mounts.
+	LayerBytes func(ctx context.Context, id string) (uint64, error)
+
+	mu sync.Mutex
+	// held are the disks with a reservation, by command.
+	held map[string][]ScratchDisk
+}
+
+// ScratchStorage is where Docker creates the layers of containers.
+type ScratchStorage struct {
+	// Kernel: Docker enforces the size that a layer was created with. With and
+	// without it the daemon measures and kills the installer: a container also
+	// writes to files that are outside its layer.
 	//
 	// Without it Limit has a gap: the measurement does not see what an
 	// installer writes to a file that it has deleted and keeps open. Only
@@ -50,16 +69,9 @@ type Scratch struct {
 	// A node whose tenants do not trust each other needs the kernel's limit:
 	// Docker's data-root on xfs with pquota, and userns-remap.
 	Kernel bool
-	// Reserve is the free space that writes never take (--disk-reserve).
-	Reserve uint64
 	// Disks are the filesystems that can hold the layers. Each one reserves
 	// the whole Limit for as long as an installer's container exists.
 	Disks []ScratchDisk
-	// LayerBytes is what a container wrote outside its mounts.
-	LayerBytes func(ctx context.Context, id string) (uint64, error)
-
-	mu   sync.Mutex
-	held map[string]bool
 }
 
 // ScratchDisk is one filesystem that container layers are on.
@@ -91,24 +103,45 @@ func (s ScratchSpace) lowInodes() string {
 
 func scratchKey(commandID string) string { return "scratch:" + commandID }
 
-// hold reserves the budget of one install, if there are enough free inodes as
-// well. A reservation that exists already, from before a restart, is kept as it
-// is.
-func (s *Scratch) hold(ctx context.Context, commandID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.held[commandID] {
-		return nil
+// storage asks Docker where it keeps layers. A budget without a disk is none.
+func (s *Scratch) storage(ctx context.Context) (ScratchStorage, error) {
+	ctx, cancel := context.WithTimeout(ctx, scratchAsk)
+	defer cancel()
+	st, err := s.Storage(ctx)
+	if err == nil && len(st.Disks) == 0 {
+		err = errNoScratch
 	}
-	for i, d := range s.Disks {
+	return st, err
+}
+
+// hold reserves the budget of one install, if there are enough free inodes as
+// well. Only the actor of its server does. A reservation that exists already is
+// kept as it is, unless Docker stores layers elsewhere by now.
+func (s *Scratch) hold(ctx context.Context, log *slog.Logger, commandID string) error {
+	held := s.disks(commandID)
+	st, err := s.storage(ctx)
+	if err != nil {
+		if len(held) != 0 {
+			log.Warn("Docker does not say where it stores layers, the reservation of the installer stays as it is", "command_id", commandID, "error", err.Error())
+			return nil
+		}
+		return err
+	}
+	if len(held) != 0 {
+		if slices.EqualFunc(held, st.Disks, func(a, b ScratchDisk) bool { return a.Admission == b.Admission }) {
+			return nil
+		}
+		s.release(commandID)
+	}
+	for i, d := range st.Disks {
 		if err := d.hold(ctx, scratchKey(commandID), s.Limit); err != nil {
-			for _, taken := range s.Disks[:i] {
+			for _, taken := range st.Disks[:i] {
 				taken.Admission.Unhold(scratchKey(commandID))
 			}
 			return err
 		}
 	}
-	s.mark(commandID)
+	s.mark(commandID, st.Disks)
 	return nil
 }
 
@@ -123,12 +156,13 @@ func (d ScratchDisk) hold(ctx context.Context, key string, bytes uint64) error {
 	return d.Admission.Hold(ctx, key, bytes)
 }
 
-// mark records a hold; the caller holds the lock.
-func (s *Scratch) mark(commandID string) {
+func (s *Scratch) mark(commandID string, disks []ScratchDisk) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.held == nil {
-		s.held = map[string]bool{}
+		s.held = map[string][]ScratchDisk{}
 	}
-	s.held[commandID] = true
+	s.held[commandID] = disks
 }
 
 func (s *Scratch) release(commandID string) {
@@ -137,10 +171,7 @@ func (s *Scratch) release(commandID string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.held[commandID] {
-		return
-	}
-	for _, d := range s.Disks {
+	for _, d := range s.held[commandID] {
 		d.Admission.Unhold(scratchKey(commandID))
 	}
 	delete(s.held, commandID)
@@ -150,6 +181,11 @@ func (s *Scratch) holds(commandID string) bool {
 	if s == nil {
 		return false
 	}
+	return len(s.disks(commandID)) != 0
+}
+
+// disks are the filesystems that hold the reservation of an install.
+func (s *Scratch) disks(commandID string) []ScratchDisk {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.held[commandID]
@@ -161,6 +197,10 @@ func (s *Scratch) holds(commandID string) bool {
 // whose state cannot be read counts as writable.
 func (s *Scratch) Restore(ctx context.Context, tasks runtime.Tasks) error {
 	list, err := tasks.ListTasks(ctx)
+	if err != nil {
+		return err
+	}
+	storage, err := s.storage(ctx)
 	if err != nil {
 		return err
 	}
@@ -177,22 +217,22 @@ func (s *Scratch) Restore(ctx context.Context, tasks runtime.Tasks) error {
 		if err == nil && st.ScratchBytes != 0 {
 			limit = st.ScratchBytes
 		}
-		s.mu.Lock()
-		for _, d := range s.Disks {
+		for _, d := range storage.Disks {
 			d.Admission.Restore(scratchKey(id), limit)
 		}
-		s.mark(id)
-		s.mu.Unlock()
+		s.mark(id, storage.Disks)
 	}
 	return nil
 }
+
+var errNoScratch = errors.New("install: no scratch budget for a writable installer")
 
 // scratch is the budget for a spec whose installer has a writable layer. A
 // daemon that has none runs no such installer.
 func (a *actor) scratch() (*Scratch, error) {
 	s := a.manager.options.Egg.Scratch
-	if s == nil || s.Limit == 0 || len(s.Disks) == 0 || s.LayerBytes == nil {
-		return nil, errors.New("install: no scratch budget for a writable installer")
+	if s == nil || s.Limit == 0 || s.Storage == nil || s.LayerBytes == nil {
+		return nil, errNoScratch
 	}
 	return s, nil
 }
@@ -208,7 +248,7 @@ func (a *actor) holdScratch(c *store.Command) error {
 	if err != nil {
 		return err
 	}
-	err = s.hold(a.ctx(), c.ID)
+	err = s.hold(a.ctx(), a.manager.options.Logger, c.ID)
 	if errors.Is(err, runtime.Failure("disk_reserve_exceeded")) { // failInstall logs any other error
 		a.manager.options.Logger.Warn("install refused: no room for the scratch limit", "server_id", a.record.ID, "command_id", c.ID, "reason", err.Error())
 	}
@@ -254,6 +294,7 @@ func (s *Scratch) budget(bounded uint64) uint64 {
 // scratchWatch measures one running installer.
 type scratchWatch struct {
 	s      *Scratch
+	disks  []ScratchDisk
 	id     string
 	budget uint64
 	kill   func() error
@@ -268,9 +309,9 @@ type scratchWatch struct {
 // Free space and layer size are read independently: adding up a large layer
 // takes a while, and the free space must not wait for it. Going over the
 // budget kills the installer.
-func (s *Scratch) watch(ctx context.Context, id string, budget uint64, kill func() error) *scratchWatch {
+func (s *Scratch) watch(ctx context.Context, disks []ScratchDisk, id string, budget uint64, kill func() error) *scratchWatch {
 	ctx, cancel := context.WithCancel(ctx)
-	w := &scratchWatch{s: s, id: id, budget: budget, kill: kill, end: cancel}
+	w := &scratchWatch{s: s, disks: disks, id: id, budget: budget, kill: kill, end: cancel}
 	var first sync.WaitGroup
 	first.Add(2)
 	w.wg.Go(func() { w.loop(ctx, scratchFreeInterval, first.Done, w.checkFree) })
@@ -325,7 +366,7 @@ func (w *scratchWatch) exceeded(ctx context.Context, reason string) {
 }
 
 func (w *scratchWatch) checkFree(ctx context.Context) string {
-	for _, d := range w.s.Disks {
+	for _, d := range w.disks {
 		free, err := d.Free(ctx)
 		if ctx.Err() != nil {
 			return ""
@@ -361,14 +402,14 @@ func (w *scratchWatch) checkSize(ctx context.Context, known *time.Time) string {
 	return ""
 }
 
-// watchScratch measures a writable installer; bounded is the size that Docker
-// limits its layer to.
-func (a *actor) watchScratch(ctx context.Context, tasks runtime.Tasks, id string, bounded uint64) (*scratchWatch, error) {
+// watchScratch measures a writable installer on the filesystems that hold its
+// reservation; bounded is the size that Docker limits its layer to.
+func (a *actor) watchScratch(ctx context.Context, tasks runtime.Tasks, commandID, id string, bounded uint64) (*scratchWatch, error) {
 	s, err := a.scratch()
 	if err != nil {
 		return nil, err
 	}
-	return s.watch(ctx, id, s.budget(bounded), func() error {
+	return s.watch(ctx, s.disks(commandID), id, s.budget(bounded), func() error {
 		kill, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		return tasks.KillTask(kill, id)

@@ -28,8 +28,9 @@ type Login interface {
 	Login(ref Reference) (Credential, bool)
 }
 
-// Reserver holds disk on Docker's data-root filesystem under the daemon-wide
-// admission lock (runtime.Admission implements it).
+// Reserver holds disk on the filesystems that receive an image, under the
+// daemon-wide admission lock: the one of Docker's data-root, or the ones of
+// containerd's directories with the containerd image store.
 type Reserver interface {
 	Hold(ctx context.Context, key string, bytes uint64) error
 	Unhold(key string)

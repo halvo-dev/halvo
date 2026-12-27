@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"sync"
 	"time"
 
@@ -175,16 +174,14 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0002 D69: the installers that outlived the last daemon keep the
 	// reservation of their layers, too.
-	scratch, scratchState, err := installerScratch(ctx, c, rt, mapping.Remapped, admission, disks, probePath, docker.ContainerdRoot(docker.ContainerdConfig))
+	images := &imageStorage{docker: rt, dataRoot: probePath, host: localHost(), logger: logger}
+	scratch, err := newInstallerScratch(ctx, c, rt, mapping.Remapped, images, logger)
 	if err != nil {
 		return err
 	}
-	if err = scratch.Restore(ctx, rt); err != nil {
+	installers := scratch.budget(disks)
+	if err = installers.Restore(ctx, rt); err != nil {
 		return err
-	}
-	logger.Info("installer scratch", "kernel_limit", scratchState.Kernel, "limit_bytes", scratchState.LimitBytes, "reason", scratchState.Reason, "paths", scratchState.Paths)
-	if err := persistStateFile(c.StateDir, doctor.ScratchStateFile, scratchState.Record()); err != nil {
-		logger.Warn("installer scratch not recorded for halvod doctor", "error", err.Error())
 	}
 	public, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3})
 	if err != nil {
@@ -192,7 +189,7 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	defer public.CloseIdleConnections()
 	// SPEC-0014 D53: the node's registry credentials, for checks and pulls.
-	puller := &image.Puller{Set: policy.Images, Engine: rt, Registry: image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, Disk: admission, MaxCompressed: int64(c.ImageMaxCompressed)} //nolint:gosec // config bounds it to 1 TiB
+	puller := newPuller(c, policy.Images, rt, image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, images, disks, logger)
 	panelHost, panelPort, err := panelEndpoint(state.Panel)
 	if err != nil {
 		return err
@@ -348,7 +345,7 @@ func Run(ctx context.Context, c config.Config) error {
 	installStream := &install.Stream{}
 	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
-		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: scratch, StateDisk: stateAdmission, LogDisk: logAdmission,
+		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: installers, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})
 	if err != nil {
@@ -376,7 +373,8 @@ func Run(ctx context.Context, c config.Config) error {
 	// and GetServer (D48), AppliedResources and MigrationStatus in Hello
 	// (D74) and the resource report (D15).
 	client.System = func() *daemonv1.SystemInfo {
-		checks := runChecks(ctx, facts, storage, db)
+		limit, imageDirs := scratch.current(ctx)
+		checks := runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db)
 		if speaksRuntimeReports(contractVersion) {
 			checks = append(checks, advisories.Result(ctx).Check())
 		}
@@ -385,7 +383,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
-		s.InstallerScratch = reportedScratch(contractVersion, scratch)
+		s.InstallerScratch = reportedScratch(contractVersion, limit)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -528,6 +526,7 @@ func Run(ctx context.Context, c config.Config) error {
 	console.Authority = authority
 	console.Activity = recorder
 	console.InstallLogDir, console.Installs = c.InstallLogDir, installStream
+	origins.Extra = remote.extraOrigins
 	files := &api.Files{Verifier: verifier, Authority: authority, Roots: registry, Ops: operations, Origin: state.PanelOrigin, Origins: origins, SingleUse: db.SingleUse(), Logger: logger}
 	files.Backups, files.Exports = manager, manager
 	files.Console = manager
@@ -545,7 +544,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s, e := db.NodeSettings(ctx)
 		return e != nil || s.GetPullDisabled()
 	}
-	httpServer, err := httpserver.New(httpserver.Config{Handler: api.Handler(console, files), TLSConfig: tlsConfig, Dev: c.Dev})
+	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
 	if err != nil {
 		return err
 	}
@@ -576,14 +575,15 @@ func Run(ctx context.Context, c config.Config) error {
 	slog.Info("halvod running", "node_id", state.NodeID, "panel", state.Panel, "listen", remote.config().Listen, "sftp_listen", remote.config().SftpListen, "dev", c.Dev, "disk_probe_path", probePath)
 	// SPEC-0014 D3: the data path takes 40 % of the descriptor limit; over
 	// it a connection waits up to 1 s, then gets 503.
-	apiListener := connlimit.HTTP(remote.data.listener, rp.limits.HTTP, tlsConfig)
+	apiListener := remote.limitedData(rp.limits.HTTP, tlsConfig)
 	go func() { defer close(done); errs <- httpServer.Serve(apiListener) }()
 	// TASK-0581: disk usage, image prune and diagnostics for the panel. Closed
 	// before the store, and after the link that submits to it.
 	client.Operations = link.NewNodeOperations(ctx, nodeOperator{
 		usage: rt.DiskUsage, pruner: imagePruner{rt: rt, set: policy.Images, db: db}, logger: logger,
 		bundle: newDiagnostics(remote.config, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
-			checks := append(runChecks(ctx, facts, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
+			_, imageDirs := scratch.current(ctx)
+			checks := append(runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
 			return append(append(checks, runtimeChecks(remote.config().Config)...), lifecycleChecks(c)...)
 		}, tail),
 	}, db, logger)
@@ -708,40 +708,6 @@ func Run(ctx context.Context, c config.Config) error {
 	return err
 }
 
-// installerScratch is the budget of writable installers (SPEC-0002 D69). Their
-// layers are on Docker's storage, which admission guards at dataRoot. With the
-// containerd image store they are in containerd's directory instead; if that is
-// on another filesystem, the budget is reserved and watched there as well.
-//
-// A quota of the kernel is a limit only with userns-remap: without it, the
-// installer's root may change the quota's project of its own files (T-D08).
-func installerScratch(ctx context.Context, c config.Config, rt interface {
-	ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error)
-	LayerBytes(ctx context.Context, id string) (uint64, error)
-}, remapped bool, admission *runtime.Admission, disks *diskAdmissions, dataRoot, containerdRoot string) (*server.Scratch, doctor.ScratchState, error) {
-	support, err := rt.ProbeScratch(ctx, c.InstallerScratch)
-	if err != nil {
-		return nil, doctor.ScratchState{}, err
-	}
-	if support.Quota && !remapped {
-		support.Quota, support.Reason = false, "Docker runs without userns-remap, so an installer can leave its quota"
-	}
-	disk := func(a *runtime.Admission, path string) server.ScratchDisk {
-		return server.ScratchDisk{Admission: a, Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
-	}
-	s := &server.Scratch{Limit: c.InstallerScratch, Kernel: support.Quota, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes, Disks: []server.ScratchDisk{disk(admission, dataRoot)}}
-	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{dataRoot}}
-	if support.Containerd {
-		if _, err := os.Stat(containerdRoot); !errors.Is(err, os.ErrNotExist) {
-			state.Paths = append(state.Paths, containerdRoot)
-			if a := disks.For(containerdRoot); a != admission {
-				s.Disks = append(s.Disks, disk(a, containerdRoot))
-			}
-		}
-	}
-	return s, state, nil
-}
-
 // scratchSpace is what is left for container layers on path's filesystem.
 func scratchSpace(path string) (server.ScratchSpace, error) {
 	free, err := FreeSpace(path)
@@ -757,7 +723,7 @@ func scratchSpace(path string) (server.ScratchSpace, error) {
 
 // reportedScratch is SystemInfo.installer_scratch, which exists from NodeLink
 // v1.13 on.
-func reportedScratch(contract string, s *server.Scratch) *daemonv1.InstallerScratch {
+func reportedScratch(contract string, s doctor.ScratchState) *daemonv1.InstallerScratch {
 	var major, minor int
 	if n, err := fmt.Sscanf(contract, "v%d.%d", &major, &minor); n != 2 || err != nil || major < 1 || major == 1 && minor < 13 {
 		return nil
@@ -766,5 +732,5 @@ func reportedScratch(contract string, s *server.Scratch) *daemonv1.InstallerScra
 	if s.Kernel {
 		mode = daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL
 	}
-	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.Limit}
+	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.LimitBytes}
 }

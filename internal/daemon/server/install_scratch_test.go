@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"reflect"
 	"slices"
@@ -39,6 +41,9 @@ type scratchNode struct {
 	sizeErr  error
 	measured []string
 	looks    int // at the free space
+
+	storage    ScratchStorage
+	storageErr error
 }
 
 func newScratchNode(t *testing.T) *scratchNode {
@@ -72,6 +77,13 @@ func (n *scratchNode) set(free, size uint64, err error) {
 	n.free, n.size, n.sizeErr = free, size, err
 }
 
+// store is what Docker offers from now on.
+func (n *scratchNode) store(s ScratchStorage, err error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.storage, n.storageErr = s, err
+}
+
 func (n *scratchNode) measurements() int {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -84,7 +96,12 @@ func (n *scratchNode) boot(t *testing.T, kernel bool) {
 	t.Helper()
 	n.m.Close()
 	n.admission = runtime.NewAdmission(n.freeSpace, testReserve, 0)
-	s := &Scratch{Limit: testScratch, Kernel: kernel, Reserve: testReserve, Disks: []ScratchDisk{{Admission: n.admission, Free: n.space}}, LayerBytes: func(_ context.Context, id string) (uint64, error) {
+	n.store(ScratchStorage{Kernel: kernel, Disks: []ScratchDisk{{Admission: n.admission, Free: n.space}}}, nil)
+	s := &Scratch{Limit: testScratch, Reserve: testReserve, Storage: func(context.Context) (ScratchStorage, error) {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return n.storage, n.storageErr
+	}, LayerBytes: func(_ context.Context, id string) (uint64, error) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
 		n.measured = append(n.measured, id)
@@ -257,13 +274,44 @@ func TestScratchHoldsAllDisksOrNone(t *testing.T) {
 			}
 		}
 		first, second := account(testReserve+testScratch), account(c.free)
-		s := &Scratch{Limit: testScratch, Disks: []ScratchDisk{{Admission: first, Free: space(testInodes, nil)}, {Admission: second, Free: space(c.inodes, c.err)}}}
-		if err := s.hold(t.Context(), "cmd_x"); !errors.Is(err, c.want) || s.holds("cmd_x") != (c.want == nil) {
+		s := &Scratch{Limit: testScratch, Storage: func(context.Context) (ScratchStorage, error) {
+			return ScratchStorage{Disks: []ScratchDisk{{Admission: first, Free: space(testInodes, nil)}, {Admission: second, Free: space(c.inodes, c.err)}}}, nil
+		}}
+		if err := s.hold(t.Context(), slog.New(slog.DiscardHandler), "cmd_x"); !errors.Is(err, c.want) || s.holds("cmd_x") != (c.want == nil) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 		if err := first.Hold(t.Context(), "probe", testScratch); (err == nil) != (c.want != nil) {
 			t.Errorf("%s: then on the first filesystem: %v", name, err)
 		}
+	}
+}
+
+// D69, S-06: a reservation outlives a Docker that does not answer when the
+// daemon resumes the install. Without one, no answer means no install.
+//
+// Task: TASK-0642 AC-01
+// AC: SPEC-0002 AC-61
+func TestScratchHoldWithoutAnAnswer(t *testing.T) {
+	a := runtime.NewAdmission(func(context.Context) (uint64, error) { return testReserve + testScratch, nil }, testReserve, 0)
+	down := errors.New("docker restarts")
+	var answer error
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, nil))
+	s := &Scratch{Limit: testScratch, Storage: func(context.Context) (ScratchStorage, error) {
+		return ScratchStorage{Disks: []ScratchDisk{{Admission: a, Free: func(context.Context) (ScratchSpace, error) { return ScratchSpace{}, nil }}}}, answer
+	}}
+	if err := s.hold(t.Context(), log, "cmd_x"); err != nil {
+		t.Fatal(err)
+	}
+	answer = down
+	if err := s.hold(t.Context(), log, "cmd_x"); err != nil || !s.holds("cmd_x") || a.Hold(t.Context(), "probe", 1) == nil {
+		t.Fatalf("the reservation is lost: %v", err)
+	}
+	if !strings.Contains(out.String(), "command_id=cmd_x") || !strings.Contains(out.String(), down.Error()) {
+		t.Fatalf("nobody is told: %q", out.String())
+	}
+	if err := s.hold(t.Context(), log, "cmd_y"); !errors.Is(err, down) || s.holds("cmd_y") {
+		t.Fatalf("reserved nowhere: %v", err)
 	}
 }
 
@@ -456,6 +504,94 @@ func TestAttackScratchKernelMode(t *testing.T) {
 	})
 }
 
+// D69, S-06: Docker's store can change with an upgrade while the daemon runs.
+// A limit that the old store enforced means nothing to the new one, which may
+// accept the size and ignore it, so the next installer is measured. The
+// reservation of an installer ends on the filesystem where it was made.
+//
+// Task: TASK-0642 AC-01
+// AC: SPEC-0002 AC-61
+func TestAttackScratchAfterADockerUpgrade(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := newScratchNode(t)
+		defer n.close()
+		n.boot(t, true)
+		n.set(testReserve+2*testScratch, 0, nil)
+		old := n.install(t, false)
+		oldName := InstallerName(n.spec.GetServerId(), old.GetCommandId())
+		if n.tasks.tasks[oldName].req.ScratchBytes != testScratch {
+			t.Fatal("the kernel does not limit the first installer")
+		}
+		other := runtime.NewAdmission(n.freeSpace, testReserve, 0)
+		if err := other.Hold(t.Context(), scratchKey(old.GetCommandId()), 2*testScratch); err != nil {
+			t.Fatal(err)
+		}
+		n.store(ScratchStorage{Disks: []ScratchDisk{{Admission: other, Free: n.space}}}, nil)
+		n.tasks.finish(oldName, 0)
+		synctest.Wait()
+		if got := n.result(t, old); got.Phase != "done" || got.ErrorCode != "" {
+			t.Fatalf("%+v", got)
+		}
+		if !n.room(t, 2*testScratch) || other.Hold(t.Context(), "probe", 1) == nil {
+			t.Fatal("the reservation was not released where it was made")
+		}
+		other.Unhold(scratchKey(old.GetCommandId()))
+
+		c := n.install(t, true)
+		task := n.tasks.tasks[InstallerName(n.spec.GetServerId(), c.GetCommandId())]
+		if task == nil || task.req.ScratchBytes != 0 || n.measurements() == 0 {
+			t.Fatalf("not measured in the new store: %+v, %d measurements", task, n.measurements())
+		}
+		if !n.room(t, 2*testScratch) || other.Hold(t.Context(), "probe", testScratch+1) == nil {
+			t.Fatal("the budget is not reserved on the new filesystem")
+		}
+		n.set(100<<30, testScratch+1, nil)
+		synctest.Sleep(ScratchInterval)
+		if got := n.result(t, c); got.ErrorCode != "install_failed" || !slices.Contains(got.Install.LogTail, install.ScratchMarker) {
+			t.Fatalf("%+v", got)
+		}
+	})
+	// The layer is created in the store of that moment, so the reservation of
+	// the admission moves there, or the installer is not created.
+	for name, full := range map[string]bool{"during the pull": false, "during the pull, to a full disk": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := newScratchNode(t)
+				defer n.close()
+				n.set(testReserve+testScratch, 0, nil)
+				n.images.mu.Lock()
+				n.images.delay = 10 * time.Second
+				n.images.mu.Unlock()
+				c := n.install(t, false)
+				if n.room(t, 1) {
+					t.Fatal("no reservation at the admission")
+				}
+				space := uint64(testReserve + testScratch)
+				if full {
+					space--
+				}
+				free := func(context.Context) (uint64, error) { return space, nil }
+				other := runtime.NewAdmission(free, testReserve, 0)
+				n.store(ScratchStorage{Disks: []ScratchDisk{{Admission: other, Free: func(context.Context) (ScratchSpace, error) { return ScratchSpace{Bytes: space}, nil }}}}, nil)
+				synctest.Sleep(11 * time.Second)
+				got := n.result(t, c)
+				if !n.room(t, testScratch) {
+					t.Fatalf("still reserved in the old store: %+v", got)
+				}
+				if full {
+					if got.ErrorCode != "disk_reserve_exceeded" || len(n.tasks.creates) != 0 {
+						t.Fatalf("%+v, created %v", got, n.tasks.creates)
+					}
+					return
+				}
+				if got.Phase != "installing" || other.Hold(t.Context(), "probe", 1) == nil {
+					t.Fatalf("not reserved in the new store: %+v", got)
+				}
+			})
+		})
+	}
+}
+
 // D69, D38: neither the reservation nor the measurement ends with the daemon.
 // Its container decides about the budget: one that Docker does not bound has
 // that of the daemon, even if that came back in kernel mode, and one with a
@@ -539,7 +675,9 @@ func TestAttackScratchAcrossADaemonRestart(t *testing.T) {
 				c := n.install(t, false)
 				n.m.Close()
 				a := runtime.NewAdmission(n.freeSpace, testReserve, 0)
-				s := &Scratch{Limit: testScratch, Disks: []ScratchDisk{{Admission: a}}}
+				s := &Scratch{Limit: testScratch, Storage: func(context.Context) (ScratchStorage, error) {
+					return ScratchStorage{Disks: []ScratchDisk{{Admission: a}}}, nil
+				}}
 				if err := s.Restore(t.Context(), blindTasks{n.tasks, st}); err != nil || !s.holds(c.GetCommandId()) {
 					t.Fatalf("no reservation, %v", err)
 				}
@@ -595,7 +733,14 @@ func TestAttackNoScratchNoWritableInstaller(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n := newScratchNode(t)
 		defer n.close()
-		for name, s := range map[string]*Scratch{"none": nil, "no limit": {Disks: n.o.Egg.Scratch.Disks, LayerBytes: n.o.Egg.Scratch.LayerBytes}, "no disk": {Limit: 1, LayerBytes: n.o.Egg.Scratch.LayerBytes}, "no measurement": {Limit: 1, Disks: n.o.Egg.Scratch.Disks}} {
+		for name, s := range map[string]*Scratch{
+			"none":           nil,
+			"no limit":       {Storage: n.o.Egg.Scratch.Storage, LayerBytes: n.o.Egg.Scratch.LayerBytes},
+			"no storage":     {Limit: 1, LayerBytes: n.o.Egg.Scratch.LayerBytes},
+			"no disk":        {Limit: 1, Storage: func(context.Context) (ScratchStorage, error) { return ScratchStorage{Kernel: true}, nil }, LayerBytes: n.o.Egg.Scratch.LayerBytes},
+			"no measurement": {Limit: 1, Storage: n.o.Egg.Scratch.Storage},
+			"no answer":      {Limit: 1, Storage: func(context.Context) (ScratchStorage, error) { return n.storage, errors.New("docker restarts") }, LayerBytes: n.o.Egg.Scratch.LayerBytes},
+		} {
 			n.m.options.Egg.Scratch = s
 			if got := n.result(t, n.install(t, false)); got.ErrorCode != "runtime_failed" || len(n.tasks.creates) != 0 {
 				t.Errorf("%s: %+v, created %v", name, got, n.tasks.creates)

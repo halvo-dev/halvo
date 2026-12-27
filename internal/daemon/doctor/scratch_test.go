@@ -21,7 +21,7 @@ func TestInstallerScratch(t *testing.T) {
 	}{
 		"before the first start": {"", OK, []string{"not known"}, nil},
 		"kernel":                 {kernel.Record(), OK, []string{"512 MiB", "kernel"}, nil},
-		"measured":               {measured.Record(), Warning, []string{"4 GiB", "measurement", "overlayfs", "/var/lib/docker, /var/lib/containerd"}, []string{"pquota", "overlay2", "containerd image store", "/etc/containerd/config.toml"}},
+		"measured":               {measured.Record(), Warning, []string{"4 GiB", "measurement", "overlayfs", "/var/lib/docker, /var/lib/containerd"}, []string{"pquota", "overlay2", "containerd image store", "image_storage"}},
 		"not a record":           {"{", Warning, []string{"unreadable"}, []string{"restart"}},
 		"without a limit":        {"{}", Warning, []string{"unreadable"}, []string{"restart"}},
 		"impossible limit":       {`{"limit_bytes":18446744073709551615}`, Warning, []string{"unreadable"}, []string{"restart"}},

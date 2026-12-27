@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"time"
 
@@ -32,11 +31,11 @@ const (
 
 // ScratchSupport is what Docker offers for the layers of containers.
 type ScratchSupport struct {
-	// Quota: Docker enforces the size that a container was created with.
+	// Quota: Docker enforces the size that a container was created with, as
+	// long as it uses Store.
 	Quota bool
-	// Containerd: layers are kept by the containerd image store, in
-	// containerd's own directory instead of Docker's data-root.
-	Containerd bool
+	// Store is the image store that was asked.
+	Store ImageStore
 	// Reason says why there is no quota.
 	Reason string
 }
@@ -47,13 +46,13 @@ type ScratchSupport struct {
 func (r *Runtime) ProbeScratch(ctx context.Context, size uint64) (ScratchSupport, error) {
 	ctx, cancel := context.WithTimeout(ctx, scratchProbeTimeout)
 	defer cancel()
-	res, err := r.client.Info(ctx, client.InfoOptions{})
+	store, err := r.ImageStore(ctx)
 	if err != nil {
 		return ScratchSupport{}, err
 	}
-	s := ScratchSupport{Containerd: slices.Contains(res.Info.DriverStatus, [2]string{"driver-type", "io.containerd.snapshotter.v1"})}
-	if s.Containerd || res.Info.Driver != quotaDriver {
-		s.Reason = "the storage driver " + res.Info.Driver + " has no size limit for containers"
+	s := ScratchSupport{Store: store}
+	if store.Containerd || store.Driver != quotaDriver {
+		s.Reason = "the storage driver " + store.Driver + " has no size limit for containers"
 		return s, nil
 	}
 	if err = r.createScratchProbe(ctx, size); err != nil {
@@ -66,10 +65,9 @@ func (r *Runtime) ProbeScratch(ctx context.Context, size uint64) (ScratchSupport
 // ContainerdConfig is the configuration of the system's containerd.
 const ContainerdConfig = "/etc/containerd/config.toml"
 
-// ContainerdRoot is where containerd keeps the layers of its image store: root
-// in its configuration, or its default. Docker does not report the directory,
-// and its data-root does not move it. A root given as a flag or in an imported
-// file is not seen.
+// ContainerdRoot is where containerd keeps the layers of its image store as far
+// as its configuration says it: root in that file, or the default. A root given
+// as a flag or in an imported file is not seen, see ImageStore.Dirs.
 func ContainerdRoot(config string) string {
 	const fallback = "/var/lib/containerd"
 	// Without O_NONBLOCK, opening a FIFO in its place would wait for a writer.

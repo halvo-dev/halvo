@@ -1,55 +1,25 @@
 package admin
 
 import (
-	"bufio"
 	"context"
-	_ "embed"
-	"fmt"
 	"log/slog"
 	"net/netip"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	gensettings "github.com/halvo/halvo/gen/settings"
-	"github.com/halvo/halvo/internal/panel/auth/clientip"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/settings"
+	"github.com/halvo/halvo/internal/shared/clientip"
 )
 
 // The settings-backed proxy configuration of the one client-IP resolver
 // (SPEC-0010 D18, D28, D39, D44; S-09, T-B11, T-B13). The resolver itself
-// is TASK-0081's internal/panel/auth/clientip; this file only supplies its
-// Config: security.trusted_proxies, security.edge (both root-only keys of
-// the settings store, read on every request, so a change applies to the
-// next request without a restart) and the Cloudflare ranges bundled with
-// the release (cloudflare_ranges.txt; never fetched at runtime, ADR-0002).
-
-//go:embed cloudflare_ranges.txt
-var cloudflareRanges string
-
-// CloudflareRanges returns the bundled Cloudflare edge ranges.
-func CloudflareRanges() []netip.Prefix { return bundledRanges }
-
-var bundledRanges = mustRanges(cloudflareRanges)
-
-func mustRanges(s string) []netip.Prefix {
-	var out []netip.Prefix
-	sc := bufio.NewScanner(strings.NewReader(s))
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		p, err := netip.ParsePrefix(line)
-		if err != nil {
-			panic(fmt.Sprintf("admin: bundled Cloudflare range %q: %v", line, err))
-		}
-		out = append(out, p.Masked())
-	}
-	return out
-}
+// is internal/shared/clientip, with the Cloudflare ranges bundled with the
+// release; this file only supplies its Config: security.trusted_proxies and
+// security.edge (both root-only keys of the settings store, read on every
+// request, so a change applies to the next request without a restart).
 
 // The proxy settings are read once into a snapshot that every request
 // uses (TASK-0092 review L2: no database query per request before any
@@ -180,4 +150,6 @@ func (c *ProxyConfig) TrustedProxies(ctx context.Context) []netip.Prefix {
 func (c *ProxyConfig) Edge(ctx context.Context) string { return c.current(ctx).edge }
 
 // CloudflareRanges implements clientip.Config (the bundled ranges).
-func (*ProxyConfig) CloudflareRanges(context.Context) []netip.Prefix { return bundledRanges }
+func (*ProxyConfig) CloudflareRanges(context.Context) []netip.Prefix {
+	return clientip.CloudflareRanges()
+}

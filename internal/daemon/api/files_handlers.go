@@ -21,7 +21,6 @@ import (
 	gen "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/gen/daemonapi"
 	apierrors "github.com/halvo/halvo/gen/errors"
-	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/revocation"
@@ -55,7 +54,7 @@ func (f *Files) acquire(req *request) (*fs.Root, func(), bool) {
 			if f.ended(req) {
 				return nil, nil, false
 			}
-			f.logger().Error("server root not acquired", "server_id", req.serverID, "error_code", runtime.Code(err))
+			f.requestLogger(req.r).Error("server root not acquired", "server_id", req.serverID, "error_code", runtime.Code(err))
 			f.problem(req.w, req.r, apierrors.Internal, nil, true)
 		}
 		return nil, nil, false
@@ -83,7 +82,7 @@ func (f *Files) fsError(req *request, err error) {
 	}
 	code, retry := fsCode(err)
 	if code == apierrors.Internal {
-		f.logger().Error("file operation failed", "server_id", req.serverID, "operation", req.ep.OperationID, "error", err.Error())
+		f.requestLogger(req.r).Error("file operation failed", "server_id", req.serverID, "operation", req.ep.OperationID, "error", err.Error())
 	}
 	if retry != "" {
 		req.w.Header().Set("Retry-After", retry)
@@ -484,7 +483,7 @@ func (f *Files) downloadFile(req *request) {
 	out := &firstByte{w: req.w, sent: func() { f.record(req, gen.ServerFileDownload, p) }}
 	if _, err = io.CopyN(out, ctxReader{ctx: req.ctx, r: reader}, st.Size); err != nil {
 		if cause := context.Cause(req.ctx); cause != nil {
-			f.logger().Info("download stopped", "server_id", req.serverID, "reason", cause.Error())
+			f.requestLogger(req.r).Info("download stopped", "server_id", req.serverID, "reason", cause.Error())
 		}
 		panic(http.ErrAbortHandler) // reset the stream: never a short "complete" file
 	}
@@ -843,7 +842,7 @@ func (f *Files) submit(req *request, kind string, inputs []string, dest, format 
 			f.problem(req.w, req.r, apierrors.ServerDeleting, nil, false)
 			return
 		}
-		f.logger().Error("file operation not journaled", "server_id", req.serverID, "error", err.Error())
+		f.requestLogger(req.r).Error("file operation not journaled", "server_id", req.serverID, "error", err.Error())
 		f.problem(req.w, req.r, apierrors.Internal, nil, false)
 		return
 	}
@@ -863,7 +862,7 @@ func (f *Files) record(req *request, name gen.Name, paths ...string) {
 }
 
 // clientAddr is the request's event IP.
-func clientAddr(req *request) string { return activity.ClientIP(req.r.RemoteAddr) }
+func clientAddr(req *request) string { return eventIP(req.r) }
 
 // --- 3.11 Operations ---
 
