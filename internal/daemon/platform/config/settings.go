@@ -44,12 +44,15 @@ func given(f *flag.FlagSet) map[string]bool {
 	return names
 }
 
-// settingsOf lists every flag in the order of the names. cli are those of the
+// settingsOf lists the flags in the order of the names. cli are those of the
 // command line; every other flag that is set has its value from the environment.
 func settingsOf(f *flag.FlagSet, cli map[string]bool) []Setting {
 	set := given(f)
 	var out []Setting
 	f.VisitAll(func(fl *flag.Flag) {
+		if fl.Name == "env-file" {
+			return // the run loop does not learn the path of the operator's file
+		}
 		s := Setting{Flag: fl.Name, Value: fl.Value.String()}
 		switch {
 		case cli[fl.Name]:

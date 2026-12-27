@@ -185,7 +185,7 @@ func withStoredRemote(contract string, c config.Config) config.Config {
 	if err != nil {
 		return c
 	}
-	return withRemote(c, stored.Applied.With(daemonsettings.Settings{}, lockedDaemonSettings(c)))
+	return withRemote(c, stored.Applied.Merge(daemonsettings.Settings{}, lockedDaemonSettings(c)))
 }
 
 // lockedDaemonSettings are the settings the panel cannot change on this node:
@@ -203,10 +203,10 @@ func lockedDaemonSettings(c config.Config) []string {
 
 // unlocked takes the fields that were locked since from the stored blocks.
 func (r *remoteSettings) unlocked(s remoteState) remoteState {
-	s.Applied = s.Applied.With(daemonsettings.Settings{}, r.locked)
+	s.Applied = s.Applied.Merge(daemonsettings.Settings{}, r.locked)
 	for _, block := range []*daemonsettings.Settings{s.Previous, s.RolledBack} {
 		if block != nil {
-			*block = block.With(daemonsettings.Settings{}, r.locked)
+			*block = block.Merge(daemonsettings.Settings{}, r.locked)
 		}
 	}
 	return s
@@ -466,7 +466,7 @@ func (r *remoteSettings) apply(ctx context.Context, s *daemonv1.NodeSettings) er
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	want := daemonsettings.FromProto(s.GetDaemon()).With(daemonsettings.Settings{}, r.locked)
+	want := daemonsettings.FromProto(s.GetDaemon()).Merge(daemonsettings.Settings{}, r.locked)
 	next := r.state
 	if next.RolledBack != nil && !same(want, *next.RolledBack) {
 		next.RolledBack = nil
@@ -602,7 +602,7 @@ func (r *remoteSettings) checkListener(ctx context.Context, service, other *serv
 	if service == r.data {
 		// The rules of the command line: cleartext only on loopback, and a
 		// certificate that is ordered on port 443 needs that port.
-		if a, err := netip.ParseAddr(host); r.local.Dev && (err != nil || !a.IsLoopback()) {
+		if a, _ := netip.ParseAddr(host); r.local.Dev && !a.IsLoopback() {
 			return apierrors.DaemonAddressUnavailable, nil
 		}
 		if r.local.TLSACMEDomain != "" && port != 443 {
@@ -614,7 +614,7 @@ func (r *remoteSettings) checkListener(ctx context.Context, service, other *serv
 		taken = append(taken, o.port)
 	}
 	for _, a := range s.GetContainerAccess() {
-		taken = append(taken, uint16(min(a.GetPort(), 65535))) //nolint:gosec // bounded
+		taken = append(taken, uint16(min(a.GetPort(), 65535)))
 	}
 	allocated, err := r.host.allocated(ctx)
 	if err != nil {
@@ -762,15 +762,19 @@ func (r *remoteSettings) confirm() {
 // after which the NodeLink stayed away.
 func (r *remoteSettings) run(ctx context.Context) {
 	for {
-		var due <-chan time.Time
-		if next := r.tick(ctx); !next.IsZero() {
-			due = time.After(time.Until(next))
+		next := r.tick(ctx)
+		due := time.NewTimer(time.Until(next))
+		if next.IsZero() {
+			due.Stop()
 		}
 		select {
 		case <-ctx.Done():
-			return
-		case <-due:
+		case <-due.C:
 		case <-r.wake:
+		}
+		due.Stop()
+		if ctx.Err() != nil {
+			return
 		}
 	}
 }

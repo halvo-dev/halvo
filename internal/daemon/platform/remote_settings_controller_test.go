@@ -208,7 +208,7 @@ func TestDoctorKnowsTheRemoteSettings(t *testing.T) {
 			t.Errorf("after a refusal %+v", got)
 		}
 		h.want("change", h.deliver(`{"listen":":9444"}`), statusApplied)
-		time.Sleep(linkReturn)
+		synctest.Sleep(linkReturn)
 		h.tick(t.Context())
 		if got := check(); got.Status != doctor.Warning || !strings.Contains(got.Detail, "taken back") {
 			t.Errorf("after a rollback %+v", got)
@@ -227,7 +227,7 @@ func TestDoctorKnowsTheRemoteSettings(t *testing.T) {
 // Task: TASK-0582 AC-01
 func TestEveryRowIsReportedWithItsSource(t *testing.T) {
 	h := newRemoteTest(t, "--no-remote-download", "--log-max-file=4")
-	h.local.Settings = append(slices.Clone(h.local.Settings), config.Setting{Flag: "token", Value: "halvo_secret", Secret: true})
+	h.local.Settings = append(slices.Clone(h.local.Settings), config.Setting{Flag: "token", Value: "halvo_secret", Secret: true}, config.Setting{Flag: "zz-two-lines", Value: "a\nb"})
 	h.want("change", h.deliver(`{"listen":":9443"}`), statusApplied)
 	stored := &daemonv1.NodeSettings{Pids: 100, DnsServers: []string{"9.9.9.9", "1.1.1.1"}, UploadLimitMib: new(uint32(0)), Macvlan: &daemonv1.MacvlanPool{Subnet: "192.0.2.0/24", Gateway: "192.0.2.1", IpRange: "192.0.2.128/25"},
 		PullPrivateAllowlist: []*daemonv1.PullAllowEntry{{Host: "10.0.0.5", Ports: []uint32{80, 443}}}, PullPlainHttp: daemonv1.PullPlainHttp_PULL_PLAIN_HTTP_PRIVATE}
@@ -262,6 +262,9 @@ func TestEveryRowIsReportedWithItsSource(t *testing.T) {
 		if _, ok := got[name]; !ok {
 			t.Errorf("%s has no row; there are %v", name, slices.Sorted(maps.Keys(got)))
 		}
+	}
+	if _, ok := got["zz_two_lines"]; ok {
+		t.Error("a value the panel would refuse the whole report for")
 	}
 	for _, flag := range slices.Collect(maps.Keys(got)) {
 		if strings.Contains(got[flag], "secret") {
@@ -305,14 +308,12 @@ func TestDiskCheckIntervalChangesLive(t *testing.T) {
 		defer cancel()
 		rounds := 0
 		go h.everyDiskCheck(ctx, func() { rounds++ })
-		time.Sleep(3 * time.Minute)
-		synctest.Wait()
+		synctest.Sleep(3 * time.Minute)
 		if rounds != 3 {
 			t.Fatalf("%d rounds in 3 minutes", rounds)
 		}
 		h.want("change", h.deliver(`{"disk_check_interval_seconds":10}`), statusApplied)
-		time.Sleep(time.Minute)
-		synctest.Wait()
+		synctest.Sleep(time.Minute)
 		if rounds != 9 {
 			t.Fatalf("%d rounds after a minute of 10 seconds each", rounds)
 		}

@@ -485,7 +485,7 @@ func TestLocalOnlySettingsInAMessage(t *testing.T) {
 			}
 			before := h.config()
 			p := block(parseSettings(t, `{"log_max_file":5}`))
-			p.ProtoReflect().SetUnknown(protowire.AppendString(protowire.AppendTag(nil, protowire.Number(100+number), protowire.BytesType), "/etc"))
+			p.ProtoReflect().SetUnknown(protowire.AppendString(protowire.AppendTag(nil, protowire.Number(100+number), protowire.BytesType), "/etc")) //nolint:gosec // a small number
 			// It arrives like from a newer panel.
 			raw, err := proto.Marshal(p)
 			if err != nil {
@@ -624,11 +624,9 @@ func TestListenerMovesWithAnOverlap(t *testing.T) {
 		h.connected()
 		// The Hello delivers the same block again.
 		h.want("the same block", h.deliver(`{"listen":":9443","sftp_listen":""}`), statusApplied)
-		time.Sleep(listenerOverlap - time.Second)
-		synctest.Wait()
+		synctest.Sleep(listenerOverlap - time.Second)
 		h.wantOpen("before the overlap ends", ":2022", ":8443", ":9443")
-		time.Sleep(time.Second)
-		synctest.Wait()
+		synctest.Sleep(time.Second)
 		h.wantOpen("after the overlap", ":9443")
 		if got := h.ownPorts(); !slices.Equal(got, []uint16{9443}) || h.hellos != 1 {
 			t.Errorf("own ports %v and %d new Hellos", got, h.hellos)
@@ -643,7 +641,7 @@ func TestPreviousListenersAreBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newRemoteTest(t)
 		for i := range 6 {
-			time.Sleep(time.Second)
+			synctest.Sleep(time.Second)
 			port := string(rune('0' + i))
 			h.want("change", h.deliver(`{"listen":":944`+port+`","sftp_listen":":222`+port+`"}`), statusApplied)
 		}
@@ -663,12 +661,72 @@ func TestListenerKeepsItsPort(t *testing.T) {
 	h.want("all addresses", h.deliver(`{}`), statusRejected, "listen=internal")
 	h.wantOpen("not all addresses", "203.0.113.5:8443", ":2022")
 	if c := h.dial("203.0.113.5:8443"); c == nil {
+		t.Fatal("the listener takes no connection")
+	}
+	// Now its own socket has to make way before the bind fails.
+	h.net.fail[":8443"] = syscall.EADDRINUSE
+	h.want("all addresses, a port in use", h.deliver(`{}`), statusRejected, "listen=daemon_port_in_use")
+	h.wantOpen("restored", "203.0.113.5:8443", ":2022")
+	if c := h.dial("203.0.113.5:8443"); c == nil {
 		t.Fatal("the restored listener takes no connection")
 	}
 	clear(h.net.fail)
 	h.want("another port", h.deliver(`{"listen":":9443"}`), statusApplied)
 	h.want("back", h.deliver(`{"listen":"203.0.113.5:8443"}`), statusApplied)
 	h.wantOpen("back", "203.0.113.5:8443", ":2022", ":9443")
+}
+
+// A change that fails halfway leaves both listeners as they were.
+//
+// Task: TASK-0582 AC-02
+func TestAFailedChangeLeavesTheListeners(t *testing.T) {
+	const both = `{"listen":":9443","sftp_listen":":2222"}`
+	for name, tc := range map[string]struct {
+		fail  func(h *remoteTest)
+		clear func(h *remoteTest)
+		check func(h *remoteTest)
+	}{
+		"the second bind": {
+			fail:  func(h *remoteTest) { h.net.fail[":2222"] = syscall.EADDRINUSE },
+			clear: func(h *remoteTest) { clear(h.net.fail) },
+			check: func(h *remoteTest) {
+				h.want("refused", h.deliver(both), statusRejected, "sftp_listen=daemon_port_in_use")
+			},
+		},
+		"the state file": {
+			fail: func(h *remoteTest) {
+				if err := os.MkdirAll(filepath.Join(h.dir, remoteStateFile, "in-the-way"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			},
+			clear: func(h *remoteTest) {
+				if err := os.RemoveAll(filepath.Join(h.dir, remoteStateFile)); err != nil {
+					t.Fatal(err)
+				}
+			},
+			check: func(h *remoteTest) {
+				h.revision++
+				if err := h.apply(h.t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(h.t, both))}); err == nil {
+					h.t.Fatal("a change that is not stored is no change")
+				}
+				// The panel keeps the change as pending.
+				h.want("no answer", h.answer(h.revision), daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED)
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newRemoteTest(t)
+			tc.fail(h)
+			tc.check(h)
+			h.wantOpen("after the failure", ":2022", ":8443")
+			if got := h.ownPorts(); !slices.Equal(got, []uint16{8443, 2022}) || h.config().Listen != ":8443" {
+				t.Errorf("own ports %v, in force %s", got, h.config().Listen)
+			}
+			tc.clear(h)
+			h.want("tried again", h.deliver(both), statusApplied)
+			h.wantOpen("tried again", ":2022", ":2222", ":8443", ":9443")
+		})
+	}
 }
 
 // dial connects through the listener of the data path.
@@ -725,13 +783,11 @@ func TestChangeWithoutTheLinkIsRolledBack(t *testing.T) {
 		h.want("change", h.deliver(bad), statusApplied)
 		synctest.Wait()
 		h.disconnected() // for the new Hello, which never succeeds
-		time.Sleep(linkReturn - time.Second)
-		synctest.Wait()
+		synctest.Sleep(linkReturn - time.Second)
 		if h.config().LogMaxFile != 5 {
 			t.Fatal("rolled back too early")
 		}
-		time.Sleep(time.Second)
-		synctest.Wait()
+		synctest.Sleep(time.Second)
 		h.want("after 5 minutes", h.answer(h.revision), statusRolledBack)
 		h.wantOpen("rolled back", ":2022", ":8443")
 		if c := h.config(); c.LogMaxFile != 3 || c.Listen != ":8443" {
@@ -765,20 +821,18 @@ func TestReturningLinkConfirmsAChange(t *testing.T) {
 		go h.run(ctx)
 		h.connected()
 		h.want("change", h.deliver(`{"log_max_file":5}`), statusApplied)
-		time.Sleep(linkReturn - time.Second)
+		synctest.Sleep(linkReturn - time.Second)
 		h.disconnected() // unrelated, it has 5 minutes from here
-		time.Sleep(linkReturn - time.Second)
+		synctest.Sleep(linkReturn - time.Second)
 		h.connected()
 		h.disconnected()
-		time.Sleep(time.Hour)
-		synctest.Wait()
+		synctest.Sleep(time.Hour)
 		if h.answer(h.revision).GetStatus() != statusApplied || h.config().LogMaxFile != 5 || h.state.Previous != nil {
 			t.Fatalf("a confirmed change was taken back: %+v", h.state)
 		}
 		h.connected()
 		h.want("the next change", h.deliver(`{"log_max_file":6}`), statusApplied)
-		time.Sleep(linkReturn)
-		synctest.Wait()
+		synctest.Sleep(linkReturn)
 		if h.state.Previous != nil || h.config().LogMaxFile != 6 {
 			t.Fatalf("a change with a standing link is not confirmed: %+v", h.state)
 		}
@@ -795,8 +849,7 @@ func TestUnconfirmedChangeSurvivesARestart(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go h.run(ctx)
-		time.Sleep(linkReturn)
-		synctest.Wait()
+		synctest.Sleep(linkReturn)
 		h.want("without a link", h.answer(h.revision), statusRolledBack)
 		h.wantOpen("rolled back", ":2022", ":8443")
 	})
@@ -832,6 +885,41 @@ func TestStartFallsBackToAnAddressThatWorks(t *testing.T) {
 	}
 }
 
+// Before the panel was reached with a change, the values from before it are the
+// better ones for a start: the panel knows them.
+//
+// Task: TASK-0582 AC-02
+func TestStartFallsBackToTheValuesBeforeAnUnconfirmedChange(t *testing.T) {
+	h := newRemoteTest(t)
+	h.want("first change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+	h.connected() // confirms it
+	h.disconnected()
+	h.want("second change", h.deliver(`{"listen":":9444","log_max_file":6}`), statusApplied)
+	h.net.fail[":9444"] = syscall.EADDRINUSE
+	h.start(h.local, "v1.13", "node_a", 1)
+	h.wantOpen("fallback", ":2022", ":9443")
+	h.want("fallback", h.answer(h.revision), statusRejected, "listen=daemon_port_in_use")
+	if got := h.config().LogMaxFile; got != 5 {
+		t.Errorf("%d files", got)
+	}
+}
+
+// What the operator sets on the node after the panel changed it wins from the
+// next start on.
+//
+// Task: TASK-0582 AC-01
+func TestALocalValueWinsOverAStoredOne(t *testing.T) {
+	h := newRemoteTest(t)
+	h.want("change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+	h.start(daemonConfig(t, h.dir, nil, "--listen=:7443"), "v1.13", "node_a", 1)
+	h.wantOpen("after the restart", ":2022", ":7443")
+	if c := h.config(); c.Listen != ":7443" || c.LogMaxFile != 5 {
+		t.Errorf("in force %s and %d files", c.Listen, c.LogMaxFile)
+	}
+	h.want("the same block", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+	h.wantOpen("the same block", ":2022", ":7443")
+}
+
 // The block belongs to one enrollment (S-04), and damage never stops a start.
 //
 // Task: TASK-0582
@@ -856,7 +944,7 @@ func TestStoredSettingsOfAnotherNodeAreDropped(t *testing.T) {
 	}
 }
 
-// Before v1.13 the daemon keeps its behaviour: no value, no lock, no answer.
+// Before v1.13 the daemon keeps its behavior: no value, no lock, no answer.
 //
 // Task: TASK-0582
 func TestRemoteSettingsNeedTheirContract(t *testing.T) {
@@ -932,7 +1020,9 @@ func TestListenerLimitsHoldOnTheNewPort(t *testing.T) {
 		}
 		_ = server.Close()
 		_ = limited.Close()
-		<-served
+		if err := <-served; !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+			t.Error(err)
+		}
 	})
 }
 

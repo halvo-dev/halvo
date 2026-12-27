@@ -81,7 +81,7 @@ func TestFieldsAreTheContract(t *testing.T) {
 // Task: TASK-0539 AC-01
 func TestWithReplacesOnlyTheNamedFields(t *testing.T) {
 	old := parse(t, `{"listen":":9443","timezone":"UTC","search_skip":["logs"]}`)
-	next := old.With(parse(t, `{"timezone":"Europe/Berlin","edge":"cloudflare"}`), []string{"timezone", "listen"})
+	next := old.Merge(parse(t, `{"timezone":"Europe/Berlin","edge":"cloudflare"}`), []string{"timezone", "listen"})
 	want := parse(t, `{"timezone":"Europe/Berlin","search_skip":["logs"]}`)
 	if changed := next.Changed(want); changed != nil {
 		t.Fatalf("%v differ", changed)

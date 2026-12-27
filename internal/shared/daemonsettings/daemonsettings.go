@@ -131,9 +131,9 @@ func (s Settings) Changed(old Settings) []string {
 	return changed
 }
 
-// With returns s with the named fields of v; a field that is nil in v is no
+// Merge returns s with the named fields of v; a field that is nil in v is no
 // longer set.
-func (s Settings) With(v Settings, names []string) Settings {
+func (s Settings) Merge(v Settings, names []string) Settings {
 	dst, src := reflect.ValueOf(&s).Elem(), reflect.ValueOf(v)
 	for i, name := range fields {
 		if slices.Contains(names, name) {
@@ -352,7 +352,7 @@ func FromProto(p *daemonv1.DaemonSettings) Settings {
 		s.SearchSkip = &names
 	}
 	if p.PullMaxBytes != nil {
-		n := int64(min(p.GetPullMaxBytes(), math.MaxInt64)) //nolint:gosec // bounded
+		n := int64(min(p.GetPullMaxBytes(), math.MaxInt64))
 		s.PullMaxBytes = &n
 	}
 	if len(p.GetTrustedProxies()) > 0 {
