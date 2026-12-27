@@ -2,6 +2,7 @@ package servers_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -249,5 +250,71 @@ func TestTransferBatchVersusAccountDeletionLockOrder(t *testing.T) {
 	}
 	if n := w.n("SELECT count(*) FROM servers.transfers WHERE batch_id = $1 AND state = 'canceling' AND requested_by IS NULL", batch); n != 2 {
 		t.Errorf("%d canceled transfers without a requester, want 2", n)
+	}
+}
+
+// startBatch moves every server to the target; the IDs are in descending order.
+func startBatch(ctx context.Context, w *tw, s *servers.Service, subj authz.Subject, key *string) (servers.CreateResult, error) {
+	in := servers.BatchInput{TargetNodeID: w.dst.NodeID}
+	rows, err := w.p.Pool.Query(ctx, "SELECT id FROM servers.servers ORDER BY id DESC")
+	if err != nil {
+		return servers.CreateResult{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return servers.CreateResult{}, err
+		}
+		in.ServerIDs = append(in.ServerIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return servers.CreateResult{}, err
+	}
+	res, err := s.CreateBatch(ctx, subj, in, key, func(b servers.Batch) ([]byte, error) { return json.Marshal(b.ID) })
+	return servers.CreateResult(res), err
+}
+
+// The rows of a batch name the requester, so its creation locks the user. The
+// requester is a member of one of the servers.
+// Task: TASK-0641 AC-01
+func TestTransferBatchCreateVersusAccountDeletionLockOrder(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, pause string
+		nth         int64
+		gone        bool // the deletion is first, so there is no requester to refer to
+	}{
+		{"before the servers", lockServer, 1, true},
+		{"before the second server", lockServer, 2, true},
+		{"with the transfers", "INSERT INTO servers.transfers ", 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newTW(t)
+			second := w.server(w.src.NodeID, w.allocID(w.src.NodeID, 25566))
+			user := w.p.CreateUser("second", true)
+			w.member(second, user)
+			s, ready, release := pausedServiceAt(t, w.p, tc.pause, tc.nth)
+			errBatch, errDelete := raceNodeLock(t, w.p, ready, release,
+				func() error {
+					_, err := startBatch(context.Background(), w, s, authz.Subject{UserID: user.ID, RootAdmin: true}, nil)
+					return err
+				},
+				func() error { return deleteAccount(w.p, user) })
+			if errDelete != nil {
+				t.Fatalf("account deletion: %v (batch: %v)", errDelete, errBatch)
+			}
+			want := 2
+			if tc.gone {
+				want = 0
+			}
+			if (errBatch != nil) != tc.gone {
+				t.Errorf("batch: %v", errBatch)
+			}
+			if n := w.n("SELECT count(*) FROM servers.transfers WHERE requested_by IS NULL"); n != want {
+				t.Errorf("%d transfers without a requester, want %d", n, want)
+			}
+		})
 	}
 }

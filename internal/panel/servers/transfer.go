@@ -440,6 +440,19 @@ func (s *Service) lockTransferNodes(ctx context.Context, tx pgx.Tx, target strin
 	return nil
 }
 
+// lockServers locks servers in ID order. One that is gone is skipped: the
+// caller finds that out when it reads the server.
+func lockServers(ctx context.Context, tx pgx.Tx, serverIDs ...string) error {
+	order := slices.Clone(serverIDs)
+	slices.Sort(order)
+	for _, id := range order {
+		if _, err := store.New(tx).LockServer(ctx, id); err != nil && !db.IsNoRows(err) {
+			return dbErr("lock server", err)
+		}
+	}
+	return nil
+}
+
 // StartTransfer starts a transfer of a server (startServerTransfer, D2):
 // in one transaction under the node rows (lockTransferNodes) the target
 // admission, the pending target holds, the transfer row and, when a stream
@@ -928,6 +941,11 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
 			return err
 		}
+		// Every server before the batch and the transfers, which name the
+		// requester (doc.go).
+		if err := lockServers(ctx, tx, in.ServerIDs...); err != nil {
+			return err
+		}
 		b := Batch{TargetNodeID: in.TargetNodeID, CreatedAt: s.Clock.Now()}
 		if subj.UserID != "" {
 			b.RequestedBy = &subj.UserID
@@ -936,8 +954,6 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 		if b.ID, err = s.insertBatch(ctx, tx, subj, in.TargetNodeID); err != nil {
 			return err
 		}
-		// Lock order: the servers in ID order, each with its target
-		// allocations first (admitTransfer).
 		order := slices.Clone(in.ServerIDs)
 		slices.Sort(order)
 		for _, id := range order {
