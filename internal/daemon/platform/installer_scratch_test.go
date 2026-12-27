@@ -83,8 +83,10 @@ func TestAttackInstallerScratchDisks(t *testing.T) {
 				if err := unix.Statfs(state.Paths[i], &stat); err != nil {
 					t.Fatal(err)
 				}
-				// The free inodes change while the test runs, their number does not.
-				if got, err := d.Free(t.Context()); err != nil || i > 0 && (got.Bytes == 0 || got.Inodes == 0) || got.TotalInodes != stat.Files || got.Inodes > stat.Files {
+				// Some filesystems derive the number of inodes from the free space, so
+				// it can be another one a moment later.
+				fixed := stat.Files != 0
+				if got, err := d.Free(t.Context()); err != nil || i > 0 && (got.Bytes == 0 || fixed && got.Inodes == 0) || (got.TotalInodes != 0) != fixed || got.Inodes > got.TotalInodes {
 					t.Errorf("disk %d: %+v, %v", i, got, err)
 				}
 			}
