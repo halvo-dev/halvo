@@ -43,7 +43,8 @@ func (s *Service) UpdateNodeIdentity(ctx context.Context, nodeID string, in Node
 	var node Node
 	var changed []string
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.LockNode(ctx, tx, nodeID); err != nil {
+		// The name is a unique key of the node row.
+		if err := s.LockNodeExclusive(ctx, tx, nodeID); err != nil {
 			return err
 		}
 		cur, err := s.GetNode(ctx, tx, nodeID)

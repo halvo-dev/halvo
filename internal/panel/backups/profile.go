@@ -123,10 +123,14 @@ func (s *Service) syncProfileLocations(ctx context.Context) error {
 		SELECT id,id,$1 FROM backups.targets WHERE kind<>'node_local' ON CONFLICT DO NOTHING`, now); err != nil {
 		return err
 	}
+	// The nodes of new locations are locked in ID order and before the
+	// target, whose foreign key would otherwise come first (doc.go).
 	_, err := s.Pool.Exec(ctx, `INSERT INTO backups.profile_locations(location,target_id,node_id,created_at)
 		SELECT t.id||'/'||n.id,t.id,n.id,$1 FROM infra.nodes n
 		JOIN backups.targets t ON t.id=coalesce((SELECT b.target_id FROM backups.target_nodes b WHERE b.node_id=n.id),(SELECT d.id FROM backups.targets d WHERE d.is_default))
 		WHERE t.kind='node_local' AND n.enrollment_epoch>0 AND n.decommissioned_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM backups.profile_locations l WHERE l.location=t.id||'/'||n.id)
+		ORDER BY n.id FOR KEY SHARE OF n
 		ON CONFLICT DO NOTHING`, now)
 	if err != nil {
 		return err
@@ -468,6 +472,12 @@ func (s *Service) driveProfileNode(ctx context.Context, l profileLocation) {
 		var file []byte
 		var offset *int64
 		var expires *time.Time
+		// The node before its location: the deletion of a node cascades to
+		// its locations.
+		var decommissioned bool
+		if err := tx.QueryRow(ctx, `SELECT enrollment_epoch,decommissioned_at IS NOT NULL FROM infra.nodes WHERE id=$1 FOR SHARE`, *l.nodeID).Scan(&epoch, &decommissioned); err != nil {
+			return err
+		}
 		err := tx.QueryRow(ctx, `SELECT pending_name,pending_file,pending_offset,pending_remove,pending_command,pending_expires_at FROM backups.profile_locations WHERE location=$1 FOR UPDATE`, l.location).
 			Scan(&name, &file, &offset, &remove, &command, &expires)
 		if err != nil {
@@ -479,8 +489,8 @@ func (s *Service) driveProfileNode(ctx context.Context, l profileLocation) {
 			}
 			return nil
 		}
-		if err := tx.QueryRow(ctx, `SELECT enrollment_epoch FROM infra.nodes WHERE id=$1 AND decommissioned_at IS NULL FOR SHARE`, *l.nodeID).Scan(&epoch); err != nil {
-			return err
+		if decommissioned {
+			return errors.New("backups: the node of the profile location is decommissioned")
 		}
 		id := ids.New(ids.Command)
 		cmd = &daemonv1.Command{CommandId: id, ExpiresAt: timestamppb.New(now.Add(profileCommandLifetime).Truncate(time.Microsecond))}

@@ -195,7 +195,7 @@ func (s *Service) MacvlanPoolOf(ctx context.Context, dbtx db.DBTX, nodeID string
 }
 
 // SetMacvlanPool stores or (nil) removes a node's pool; the caller holds the
-// node row FOR UPDATE and bumps settings_revision in the same transaction.
+// node row (LockNode) and bumps settings_revision in the same transaction.
 func (s *Service) SetMacvlanPool(ctx context.Context, tx pgx.Tx, nodeID string, p *MacvlanPool) error {
 	var subnet, gw, rng *string
 	if p != nil {
@@ -230,7 +230,7 @@ func (s *Service) PortAddresses(ctx context.Context, dbtx db.DBTX, nodeID string
 
 // InsertMacvlan creates a macvlan allocation of nodeID at ip; port is the
 // server's container port (informational, D31(1)). The caller holds the
-// node row FOR UPDATE and checked that ip is a free pool address; the
+// node row (LockNode) and checked that ip is a free pool address; the
 // partial unique index refuses a duplicate anyway.
 func (s *Service) InsertMacvlan(ctx context.Context, tx pgx.Tx, nodeID, ip string, port int32, now time.Time) (Allocation, error) {
 	id := ids.New(ids.Alloc)

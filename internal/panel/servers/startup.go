@@ -444,7 +444,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 	var out AdminStartupResult
 	// SPEC-0013 D1, D3, D32(3): a network-mode switch changes the server's
 	// desired allocation set and the node's macvlan addresses, so it holds
-	// the node row FOR UPDATE (S-11) and locks the allocations before the
+	// the node row (LockNode, S-11) and locks the allocations before the
 	// server row (lock order, allocations.go).
 	modeChange := in.NetworkMode != nil && *in.NetworkMode != ref.NetworkMode
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {

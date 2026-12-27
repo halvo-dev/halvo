@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -49,25 +51,15 @@ func start() {
 	if image == "" {
 		image = DefaultImage
 	}
-	c, err := tcpostgres.Run(ctx, image,
-		tcpostgres.WithDatabase("postgres"),
-		tcpostgres.WithUsername("halvo"),
-		tcpostgres.WithPassword("halvo-test"),
-		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(90*time.Second)),
-		testcontainers.WithCmd("postgres", "-c", "fsync=off", "-c", "max_connections=500"),
-		// Publish only on loopback: the test database has a fixed password and
-		// must not be reachable from the network.
-		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
-			// testcontainers fills in default bindings only for ports that
-			// have none, so an explicit loopback binding is kept.
-			if hc.PortBindings == nil {
-				hc.PortBindings = network.PortMap{}
-			}
-			hc.PortBindings[network.MustParsePort("5432/tcp")] = []network.PortBinding{
-				{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: "0"},
-			}
-		}),
-	)
+	var c *tcpostgres.PostgresContainer
+	err := pastDyingReaper(func() (err error) {
+		c, err = runPostgres(ctx, image)
+		return err
+	}, func(id string) {
+		if err := removal(ctx, id)(); err != nil {
+			slog.Info("paneltest: waited for the cleanup container", "container", id, "error", err)
+		}
+	})
 	if err != nil {
 		setupErr = fmt.Errorf("paneltest: cannot start PostgreSQL with testcontainers (is Docker running?): %w", err)
 		return
@@ -95,6 +87,76 @@ func start() {
 	defer tpl.Close()
 	if err := migrations.Apply(ctx, tpl, slog.New(slog.DiscardHandler)); err != nil {
 		setupErr = fmt.Errorf("paneltest: migrate template: %w", err)
+	}
+}
+
+func runPostgres(ctx context.Context, image string) (*tcpostgres.PostgresContainer, error) {
+	return tcpostgres.Run(ctx, image,
+		tcpostgres.WithDatabase("postgres"),
+		tcpostgres.WithUsername("halvo"),
+		tcpostgres.WithPassword("halvo-test"),
+		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(90*time.Second)),
+		testcontainers.WithCmd("postgres", "-c", "fsync=off", "-c", "max_connections=500"),
+		// Publish only on loopback: the test database has a fixed password and
+		// must not be reachable from the network.
+		testcontainers.WithHostConfigModifier(func(hc *container.HostConfig) {
+			// testcontainers fills in default bindings only for ports that
+			// have none, so an explicit loopback binding is kept.
+			if hc.PortBindings == nil {
+				hc.PortBindings = network.PortMap{}
+			}
+			hc.PortBindings[network.MustParsePort("5432/tcp")] = []network.PortBinding{
+				{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: "0"},
+			}
+		}),
+	)
+}
+
+// dyingReaper finds the ID of testcontainers' shared cleanup container in the
+// error of a start that failed because that container is stopping or stopped.
+var dyingReaper = regexp.MustCompile(`wait for reaper ([0-9a-f]+): .*(?:unexpected container status|container exited with code)`)
+
+// pastDyingReaper calls run again, at most twice, while it fails because of
+// testcontainers' shared cleanup container: a test binary that starts just
+// when the last one ended still finds that container, which is on its way out
+// ("unexpected container status \"removing\"", TASK-0634). gone waits until
+// the container with that ID is removed. Every other error is final.
+func pastDyingReaper(run func() error, gone func(id string)) error {
+	err := run()
+	for range 2 {
+		if err == nil {
+			return nil
+		}
+		m := dyingReaper.FindStringSubmatch(err.Error())
+		if m == nil {
+			return err
+		}
+		gone(m[1])
+		err = run()
+	}
+	return err
+}
+
+// removal starts to watch for the removal of a container and returns a function
+// that waits until Docker has removed it. That function returns an error when
+// Docker does not know the container or 30 s have passed.
+func removal(ctx context.Context, id string) func() error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	docker, err := testcontainers.NewDockerClientWithOpts(ctx)
+	if err != nil {
+		cancel()
+		return func() error { return err }
+	}
+	removed := docker.ContainerWait(ctx, id, client.ContainerWaitOptions{Condition: container.WaitConditionRemoved})
+	return func() error {
+		defer cancel()
+		defer func() { _ = docker.Close() }()
+		select {
+		case <-removed.Result:
+			return nil
+		case err := <-removed.Error:
+			return err
+		}
 	}
 }
 

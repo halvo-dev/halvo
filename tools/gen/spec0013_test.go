@@ -177,10 +177,11 @@ func TestSPEC0013NodeLinkNumbers(t *testing.T) {
 			t.Errorf("%s highest field %d, want at least %d", name, top, want)
 		}
 	}
-	// T-P04: only the mode and literal IPv4 pool addresses cross; D32(2):
+	// T-P04: only the mode, literal IPv4 addresses and the name of a network
+	// that the daemon looks up in its own list cross; D32(2):
 	// macvlan is IPv4 only in v1.
 	for name, want := range map[string][]string{
-		"ServerNetwork": {"mode", "address_v4", "gateway"},
+		"ServerNetwork": {"mode", "address_v4", "gateway", "network_name"}, // TASK-0513 adds network_name
 		"MacvlanPool":   {"subnet", "gateway", "ip_range"},
 	} {
 		if got := fieldNames(message(name)); !slices.Equal(got, want) {
@@ -188,7 +189,7 @@ func TestSPEC0013NodeLinkNumbers(t *testing.T) {
 		}
 	}
 	for enum, want := range map[string][]protoreflect.Name{
-		"NetworkMode": {"NETWORK_MODE_UNSPECIFIED", "NETWORK_MODE_BRIDGE", "NETWORK_MODE_MACVLAN"},
+		"NetworkMode": {"NETWORK_MODE_UNSPECIFIED", "NETWORK_MODE_BRIDGE", "NETWORK_MODE_MACVLAN", "NETWORK_MODE_HOST", "NETWORK_MODE_CUSTOM"},                                                                   // TASK-0513 adds host and custom
 		"EggFeature":  {"EGG_FEATURE_UNSPECIFIED", "EGG_FEATURE_EULA", "EGG_FEATURE_JAVA_VERSION", "EGG_FEATURE_GSL_TOKEN", "EGG_FEATURE_PID_LIMIT", "EGG_FEATURE_STEAM_DISK_SPACE", "EGG_FEATURE_HYTALE_OAUTH"}, // TASK-0510 adds hytale_oauth
 	} {
 		values := file.Enums().ByName(protoreflect.Name(enum)).Values()
@@ -410,7 +411,7 @@ func TestSPEC0013Schemas(t *testing.T) {
 		}
 	}
 	for name, want := range map[string][]string{
-		"NetworkMode":      {"bridge", "macvlan"},
+		"NetworkMode":      {"bridge", "macvlan", "host", "custom"}, // TASK-0513 adds host and custom
 		"AllocationKind":   {"port", "macvlan"},
 		"BannerSeverity":   {"info", "warning", "critical"},
 		"BannerAudience":   {"all", "admins"},

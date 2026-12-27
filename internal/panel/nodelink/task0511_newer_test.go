@@ -107,8 +107,8 @@ func TestTASK0511DropWarningsAreThrottled(t *testing.T) {
 	flood := func(count int) {
 		t.Helper()
 		for range count {
-			if err := s.Send(operationEvent(&daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportProgress{
-				ExportProgress: &daemonv1.BackupExportProgress{DownloadId: "bdl_x"}}}, d.Epoch)); err != nil {
+			if err := s.Send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
+				CommandId: "cmd_x", AdoptSharedServer: &daemonv1.AdoptSharedServerOutcome{Attempt: 1}}}}); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -416,8 +416,10 @@ func TestSPEC0011SchemaBounds(t *testing.T) {
 				"/srv/a\u0085b", "/srv/a\u009fb", "/srv/" + seg256, "/srv/." + seg256[1:]},
 		},
 		"MountTargetPath": {
-			accept: []string{"/mnt/maps", "/mnt/shared data", "/mnt/.cache", "/mnt/données", "/mnt/" + long, "/mnt/" + seg255},
-			refuse: []string{"/mnt", "/mnt/", "/mnt/..", "/mnt/../etc", "/home/container/x", "/mntx/a", "/mnt//a", "/mnt/a/", "/mnt/a\u0085", "/mnt/" + seg256},
+			// SPEC-0017 D6 (TASK-0513): targets outside /mnt/ are valid paths; the
+			// denylist is a rule of the panel and the daemon (TestTASK0513MountTargets).
+			accept: []string{"/mnt/maps", "/mnt/shared data", "/mnt/.cache", "/mnt/données", "/mnt/" + long, "/mnt/" + seg255, "/mnt", "/home/container/x", "/data/maps"},
+			refuse: []string{"mnt/maps", "/", "/mnt/", "/mnt/..", "/mnt/../etc", "/mnt//a", "/mnt/a/", "/mnt/a\u0085", "/mnt/" + seg256},
 		},
 	} {
 		s := lookup(schemas, name)

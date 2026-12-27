@@ -27,7 +27,7 @@ const (
 // It reports whether the value changed.
 func SetSftpReadOnlyTx(ctx context.Context, tx pgx.Tx, node string, v bool) (bool, error) {
 	var cur bool
-	if err := tx.QueryRow(ctx, `SELECT sftp_read_only FROM infra.nodes WHERE id=$1 FOR UPDATE`, node).Scan(&cur); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT sftp_read_only FROM infra.nodes WHERE id=$1 FOR NO KEY UPDATE`, node).Scan(&cur); err != nil {
 		return false, fmt.Errorf("node settings: sftp read-only: %w", err)
 	}
 	if cur == v {

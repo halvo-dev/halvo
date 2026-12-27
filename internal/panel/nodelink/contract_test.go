@@ -118,6 +118,8 @@ func TestNewerFieldsMatchTheV110Baseline(t *testing.T) {
 	cur := protoFields(t, filepath.Join(repoRoot(t), "contracts", "proto", "halvo", "daemon", "v1", "node_link.proto"))
 	// NodeRuntimeReport itself first appeared in v1.10.
 	base["halvo.daemon.v1.NodeRuntimeReport"] = []protoreflect.FieldNumber{1, 2, 3, 4, 5, 6, 7, 8}
+	// So did CrashPolicy, with its first two fields.
+	base["halvo.daemon.v1.CrashPolicy"] = []protoreflect.FieldNumber{1, 2}
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{}
 	for msg, fields := range base {
 		desc, err := protoregistry.GlobalFiles.FindDescriptorByName(msg)
@@ -530,8 +532,6 @@ func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
 		"pool project ID":         &daemonv1.GetServerResponse{Server: &daemonv1.ServerSpec{ServerId: "srv_x", PoolProjectId: 7}},
 		"storage pool report":     &daemonv1.HelloRequest{StoragePool: &daemonv1.StoragePoolReport{PoolId: "p"}},
 		"supports backup exports": &daemonv1.HelloRequest{SupportsBackupExports: true},
-		"export progress":         &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportProgress{ExportProgress: &daemonv1.BackupExportProgress{DownloadId: "bdl_x"}}},
-		"export ready":            &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: "bdl_x"}}},
 	} {
 		original := proto.Clone(msg)
 		for _, version := range SupportedContractVersions {
@@ -552,8 +552,9 @@ func TestTASK0511V113MessagesNeverReachOlderNodes(t *testing.T) {
 
 // A new node setting never refuses the snapshot that carries it, and a
 // resumable download falls back to the stream. The tree_id of a daemon rolled
-// back from v1.13 never costs the result that carries it. All of them are
-// stripped, with any value, and everything else stays.
+// back from v1.13 never costs the result that carries it, and its export
+// events keep their place in the sequence. All of them are stripped, with any
+// value, and everything else stays.
 //
 // Task: TASK-0511 AC-01 AC-03 (SPEC-0014 D78, SPEC-0006 D124 and D125)
 func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
@@ -585,6 +586,10 @@ func TestTASK0511V113SettingsAreStrippedForOlderNodes(t *testing.T) {
 		"hello response":  {&daemonv1.HelloResponse{NodeSettings: settings}, &daemonv1.HelloResponse{NodeSettings: legacy}},
 		"apply settings":  {apply(settings), apply(legacy)},
 		"backup download": {prepare(true), prepare(false)},
+		"export progress": {&daemonv1.OperationEvent{Seq: 4, Epoch: 2, Event: &daemonv1.OperationEvent_ExportProgress{
+			ExportProgress: &daemonv1.BackupExportProgress{DownloadId: "bdl_x"}}}, &daemonv1.OperationEvent{Seq: 4, Epoch: 2}},
+		"export ready": {&daemonv1.OperationEvent{Seq: 5, Epoch: 2, Event: &daemonv1.OperationEvent_ExportReady{
+			ExportReady: &daemonv1.BackupExportReady{DownloadId: "bdl_x"}}}, &daemonv1.OperationEvent{Seq: 5, Epoch: 2}},
 	} {
 		original := proto.Clone(c.sent)
 		for _, version := range SupportedContractVersions {
@@ -654,13 +659,18 @@ func TestTASK0511GateIsComplete(t *testing.T) {
 	}
 }
 
+// v113NewValues are the values v1.13 adds to enum, refused or cleared.
+func v113NewValues(enum protoreflect.EnumDescriptor) []protoreflect.EnumNumber {
+	return append(slices.Clone(v113Values[enum.FullName()]), v113ClearedValues[enum.FullName()]...)
+}
+
 // newShape returns the first v1.13 field or enum value in m, or "".
 func newShape(m protoreflect.Message, shapes map[protoreflect.FullName]bool) string {
 	found := ""
 	check := func(fd protoreflect.FieldDescriptor, v protoreflect.Value) {
 		if fd.Message() != nil {
 			found = newShape(v.Message(), shapes)
-		} else if fd.Enum() != nil && slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+		} else if fd.Enum() != nil && slices.Contains(v113NewValues(fd.Enum()), v.Enum()) {
 			found = fmt.Sprintf("%s = %d", fd.FullName(), v.Enum())
 		}
 	}
@@ -707,7 +717,7 @@ func eachNewShape(root proto.Message, shapes map[protoreflect.FullName]bool, pro
 					hit(p)
 				}
 			case fd.Enum() != nil:
-				for _, n := range v113Values[fd.Enum().FullName()] {
+				for _, n := range v113NewValues(fd.Enum()) {
 					if fd.IsList() {
 						l := m.Mutable(fd).List()
 						l.Append(protoreflect.ValueOfEnum(1))

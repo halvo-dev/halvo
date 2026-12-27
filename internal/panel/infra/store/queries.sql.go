@@ -962,7 +962,7 @@ type ListAllocationsRow struct {
 }
 
 // Allocations (SPEC-0005 § Behavior 1, 2; D1–D8, D44, D59). Every writer
-// holds the node row (FOR UPDATE when the desired set or the node's count
+// holds the node row (LockNode when the desired set or the node's count
 // can change, FOR SHARE otherwise) and locks allocation rows in ID order.
 // Ordered by (ip as an address, port); keyset after (after_ip, after_port).
 func (q *Queries) ListAllocations(ctx context.Context, arg ListAllocationsParams) ([]ListAllocationsRow, error) {
@@ -1239,7 +1239,7 @@ func (q *Queries) LockEnrollmentToken(ctx context.Context, tokenSha256 []byte) (
 }
 
 const lockNode = `-- name: LockNode :one
-SELECT id, enrollment_epoch FROM infra.nodes WHERE id = $1 FOR UPDATE
+SELECT id, enrollment_epoch FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockNodeRow struct {
@@ -1247,10 +1247,31 @@ type LockNodeRow struct {
 	EnrollmentEpoch int64
 }
 
-// S-11: server create holds this row lock while it counts and inserts.
+// S-11: server create holds this row lock while it counts and inserts. It
+// excludes every other LockNode and every FOR SHARE, but not the FOR KEY
+// SHARE of a foreign key: a stop that holds its server row can still insert
+// its command (Service.LockNode, internal/panel/doc.go).
 func (q *Queries) LockNode(ctx context.Context, id string) (LockNodeRow, error) {
 	row := q.db.QueryRow(ctx, lockNode, id)
 	var i LockNodeRow
+	err := row.Scan(&i.ID, &i.EnrollmentEpoch)
+	return i, err
+}
+
+const lockNodeExclusive = `-- name: LockNodeExclusive :one
+SELECT id, enrollment_epoch FROM infra.nodes WHERE id = $1 FOR UPDATE
+`
+
+type LockNodeExclusiveRow struct {
+	ID              string
+	EnrollmentEpoch int64
+}
+
+// Only to delete the node or change its name, a unique key
+// (Service.LockNodeExclusive).
+func (q *Queries) LockNodeExclusive(ctx context.Context, id string) (LockNodeExclusiveRow, error) {
+	row := q.db.QueryRow(ctx, lockNodeExclusive, id)
+	var i LockNodeExclusiveRow
 	err := row.Scan(&i.ID, &i.EnrollmentEpoch)
 	return i, err
 }
@@ -1323,7 +1344,7 @@ type MoveAllocationsIPParams struct {
 	OldIp  string
 }
 
-// The caller holds the node row FOR UPDATE and the rows on old_ip.
+// The caller holds the node row (LockNode) and the rows on old_ip.
 func (q *Queries) MoveAllocationsIP(ctx context.Context, arg MoveAllocationsIPParams) (int64, error) {
 	result, err := q.db.Exec(ctx, moveAllocationsIP, arg.NewIp, arg.NodeID, arg.OldIp)
 	if err != nil {

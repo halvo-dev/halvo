@@ -111,6 +111,9 @@ var spec0014AddedErrors = func() map[string][]apierrors.Code {
 	for id, codes := range task0511AddedErrors {
 		added[id] = append(added[id], codes...)
 	}
+	for id, codes := range task0513AddedErrors {
+		added[id] = append(added[id], codes...)
+	}
 	for _, id := range spec0014NodeMaintenanceOperations {
 		added[id] = append(added[id], "node_maintenance")
 	}
@@ -168,7 +171,7 @@ var spec0014AddedProperties = map[string][]string{
 // withoutSpec0014Properties drops the SPEC-0014 additions from a schema's
 // property list, so the earlier exact-property tests keep pinning the rest.
 func withoutSpec0014Properties(schema string, properties []string) []string {
-	added := spec0014AddedProperties[schema]
+	added := append(slices.Clone(spec0014AddedProperties[schema]), task0513AddedProperties[schema]...)
 	return slices.DeleteFunc(slices.Clone(properties), func(p string) bool { return slices.Contains(added, p) })
 }
 

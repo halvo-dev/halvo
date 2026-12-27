@@ -163,6 +163,10 @@ function useRejectionText() {
         return t`not enough free CPU cores`;
       case "allocation_unavailable":
         return t`no free port or address that matches`;
+      case "macvlan_unavailable":
+        return t`no macvlan pool`;
+      case "network_mode_unavailable":
+        return t`network mode not allowed on this node`;
     }
   };
 }

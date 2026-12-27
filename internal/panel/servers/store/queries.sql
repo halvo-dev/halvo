@@ -199,11 +199,12 @@ SELECT count(*)::bigint FROM servers.servers WHERE egg_id = $1;
 SELECT egg_id::text AS egg_id, count(*)::bigint AS n FROM servers.servers
 WHERE egg_id = ANY (sqlc.arg(egg_ids)::text[]) GROUP BY egg_id;
 
--- name: BumpGenerationOfEgg :exec
-UPDATE servers.servers SET generation = generation + 1 WHERE egg_id = $1;
+-- name: BumpGenerations :exec
+UPDATE servers.servers SET generation = generation + 1 WHERE id = ANY (sqlc.arg(ids)::text[]);
 
 -- name: SetServerLabels :exec
-UPDATE servers.servers SET image_label = sqlc.arg(image_label), startup_label = sqlc.arg(startup_label)
+UPDATE servers.servers SET image_label = sqlc.arg(image_label), startup_label = sqlc.arg(startup_label),
+    generation = generation + 1
 WHERE id = sqlc.arg(id);
 
 -- name: SetInstallAttempt :exec

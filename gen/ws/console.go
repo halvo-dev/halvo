@@ -424,6 +424,76 @@ func (v ServerConsoleStateState) Valid() bool {
 	return false
 }
 
+// UTF-8 byte bounds of ServerCrashReport.crashed_at.
+const (
+	ServerCrashReportCrashedAtMinBytes = 20
+	ServerCrashReportCrashedAtMaxBytes = 30
+)
+
+// ServerCrashReportCrashedAtPattern is the anchored pattern of ServerCrashReport.crashed_at.
+const ServerCrashReportCrashedAtPattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+
+var patternServerCrashReportCrashedAt = regexp.MustCompile(ServerCrashReportCrashedAtPattern)
+
+// Bounds of ServerCrashReport.exit_code.
+const (
+	ServerCrashReportExitCodeMinimum = -2147483648
+	ServerCrashReportExitCodeMaximum = 2147483647
+)
+
+// ServerCrashReportReason is a value of ServerCrashReport.reason.
+type ServerCrashReportReason string
+
+const (
+	ServerCrashReportReasonExited      ServerCrashReportReason = "exited"
+	ServerCrashReportReasonOutOfMemory ServerCrashReportReason = "out_of_memory"
+)
+
+// Valid reports whether v is a value of the schema enum.
+func (v ServerCrashReportReason) Valid() bool {
+	switch v {
+	case ServerCrashReportReasonExited:
+		return true
+	case ServerCrashReportReasonOutOfMemory:
+		return true
+	}
+	return false
+}
+
+// ServerCrashReportRestartDecision is a value of ServerCrashReport.restart_decision.
+type ServerCrashReportRestartDecision string
+
+const (
+	ServerCrashReportRestartDecisionRestarted      ServerCrashReportRestartDecision = "restarted"
+	ServerCrashReportRestartDecisionCrashLocked    ServerCrashReportRestartDecision = "crash_locked"
+	ServerCrashReportRestartDecisionPolicyDisabled ServerCrashReportRestartDecision = "policy_disabled"
+)
+
+// Valid reports whether v is a value of the schema enum.
+func (v ServerCrashReportRestartDecision) Valid() bool {
+	switch v {
+	case ServerCrashReportRestartDecisionRestarted:
+		return true
+	case ServerCrashReportRestartDecisionCrashLocked:
+		return true
+	case ServerCrashReportRestartDecisionPolicyDisabled:
+		return true
+	}
+	return false
+}
+
+// Item bounds of ServerCrashReport.lines.
+const (
+	ServerCrashReportLinesMinItems = 0
+	ServerCrashReportLinesMaxItems = 50
+)
+
+// UTF-8 byte bounds of ServerCrashReport.lines items.
+const (
+	ServerCrashReportLinesMinBytes = 0
+	ServerCrashReportLinesMaxBytes = 1024
+)
+
 // UTF-8 byte bounds of ServerPullProgress.operation_id.
 const (
 	ServerPullProgressOperationIdMinBytes = 30
@@ -1281,6 +1351,120 @@ func decodeServerConsoleState(fields map[string]json.RawMessage) (ServerConsoleS
 	return m, m.Validate()
 }
 
+// ServerCrashReport is the "crash_report" message. SPEC-0017 D2 (TASK-0513, implemented by TASK-0557): the server's last crash with the console lines before it. Sent only on this console stream (scope console, which the panel issues after checking server.console.read) and never on the install stream: once after the first successful auth while the crash is the server's latest exit, and live at a crash. The lines are the last CrashPolicy.excerpt_lines lines of the console backlog, so the same text the same audience already saw. They stay on the node, never reach the panel, activity, webhooks or mail (SPEC-0008 D39), and a client must show them as text. The next crash replaces them; reinstall and deletion remove them. An older daemon never sends this message.
+type ServerCrashReport struct {
+	// CrashedAt Time of the crash, RFC 3339 in UTC. 20–30 bytes
+	CrashedAt string `json:"crashed_at"`
+	// ExitCode 0 for a clean exit that counts as a crash. -2147483648–2147483647
+	ExitCode int64 `json:"exit_code"`
+	// Reason out_of_memory: the kernel killed the server at its memory limit (the WebSocket subset has no boolean; ServerCrash.oom is the same information).
+	Reason ServerCrashReportReason `json:"reason"`
+	// RestartDecision As ServerCrash.decision.
+	RestartDecision ServerCrashReportRestartDecision `json:"restart_decision"`
+	// Lines Oldest first, each cut at 1 KiB, at most 8 KiB in total; empty with excerpt_lines 0. 0–50 items, 0–1024 bytes
+	Lines []string `json:"lines"`
+}
+
+// MessageType returns the type discriminator "crash_report".
+func (ServerCrashReport) MessageType() string { return "crash_report" }
+
+func (ServerCrashReport) isServerMessage() {}
+
+// Validate checks every schema constraint of m.
+func (m ServerCrashReport) Validate() error {
+	if err := checkString("crash_report", "crashed_at", m.CrashedAt, ServerCrashReportCrashedAtMinBytes, ServerCrashReportCrashedAtMaxBytes, patternServerCrashReportCrashedAt); err != nil {
+		return err
+	}
+	if err := checkInteger("crash_report", "exit_code", m.ExitCode, ServerCrashReportExitCodeMinimum, ServerCrashReportExitCodeMaximum); err != nil {
+		return err
+	}
+	if !m.Reason.Valid() {
+		return &ValidationError{Message: "crash_report", Field: "reason", Reason: "not an allowed value"}
+	}
+	if !m.RestartDecision.Valid() {
+		return &ValidationError{Message: "crash_report", Field: "restart_decision", Reason: "not an allowed value"}
+	}
+	if err := checkItems("crash_report", "lines", len(m.Lines), ServerCrashReportLinesMinItems, ServerCrashReportLinesMaxItems); err != nil {
+		return err
+	}
+	for _, item := range m.Lines {
+		if err := checkString("crash_report", "lines", item, ServerCrashReportLinesMinBytes, ServerCrashReportLinesMaxBytes, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MarshalJSON encodes m with its type discriminator; nil lists encode as [].
+func (m ServerCrashReport) MarshalJSON() ([]byte, error) {
+	type fields ServerCrashReport
+	f := fields(m)
+	if f.Lines == nil {
+		f.Lines = []string{}
+	}
+	return json.Marshal(struct {
+		Type string `json:"type"`
+		fields
+	}{"crash_report", f})
+}
+
+// UnmarshalJSON decodes m as strictly as DecodeServerMessage.
+func (m *ServerCrashReport) UnmarshalJSON(data []byte) error {
+	fields, kind, err := decodeEnvelope(data)
+	if err != nil {
+		return err
+	}
+	if kind != "crash_report" {
+		return malformed("unexpected message type")
+	}
+	decoded, err := decodeServerCrashReport(fields)
+	if err != nil {
+		return err
+	}
+	*m = decoded
+	return nil
+}
+
+func decodeServerCrashReport(fields map[string]json.RawMessage) (ServerCrashReport, error) {
+	var m ServerCrashReport
+	if err := exactFields(fields, "crashed_at", "exit_code", "reason", "restart_decision", "lines"); err != nil {
+		return m, err
+	}
+	if err := decodeString(fields["crashed_at"], &m.CrashedAt); err != nil {
+		return m, err
+	}
+	if err := decodeInteger(fields["exit_code"], &m.ExitCode); err != nil {
+		return m, err
+	}
+	{
+		var value string
+		if err := decodeString(fields["reason"], &value); err != nil {
+			return m, err
+		}
+		*(&m.Reason) = ServerCrashReportReason(value)
+	}
+	{
+		var value string
+		if err := decodeString(fields["restart_decision"], &value); err != nil {
+			return m, err
+		}
+		*(&m.RestartDecision) = ServerCrashReportRestartDecision(value)
+	}
+	{
+		items, err := decodeArray(fields["lines"])
+		if err != nil {
+			return m, err
+		}
+		m.Lines = make([]string, len(items))
+		for i, item := range items {
+			if err := decodeString(item, &m.Lines[i]); err != nil {
+				return m, err
+			}
+		}
+	}
+	return m, m.Validate()
+}
+
 // ServerPullProgress is the "pull_progress" message. SPEC-0014 D13 (TASK-0133): progress of a pull from a URL (createPull), at most 1 per second per pull and once at its end, to every console client. It carries no URL.
 type ServerPullProgress struct {
 	// OperationId The pull's file operation ID. 30–30 bytes
@@ -1655,6 +1839,12 @@ func DecodeServerMessage(data []byte) (ServerMessage, error) {
 		return m, nil
 	case "console_state":
 		m, err := decodeServerConsoleState(fields)
+		if err != nil {
+			return nil, err
+		}
+		return m, nil
+	case "crash_report":
+		m, err := decodeServerCrashReport(fields)
 		if err != nil {
 			return nil, err
 		}

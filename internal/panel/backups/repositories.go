@@ -41,6 +41,8 @@ func (s *Service) Repository(ctx context.Context, q db.DBTX, id string) (Reposit
 
 // EnsureRepositoryTx is the lazy repository factory used by TASK-0057. Its
 // caller holds the node then server row; no network call occurs in this method.
+// A caller that already holds a repository row called shareRecoveryTx before
+// it locked that row (lock order, internal/panel/doc.go).
 func (s *Service) EnsureRepositoryTx(ctx context.Context, tx pgx.Tx, server string) (Repository, error) {
 	var node, name string
 	var limit, disk, epoch int64
@@ -79,7 +81,7 @@ func (s *Service) EnsureRepositoryTx(ctx context.Context, tx pgx.Tx, server stri
 	if err != nil {
 		return Repository{}, err
 	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.recovery',0))`); err != nil {
+	if err := shareRecoveryTx(ctx, tx); err != nil {
 		return Repository{}, err
 	}
 	var public []byte

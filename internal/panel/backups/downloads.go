@@ -62,7 +62,7 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		if err := tx.QueryRow(ctx, `SELECT node_id FROM servers.servers WHERE id=$1`, server).Scan(&node); err != nil {
 			return domainError(err)
 		}
-		if err := tx.QueryRow(ctx, `SELECT id FROM infra.nodes WHERE id=$1 FOR UPDATE`, node).Scan(&node); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT id FROM infra.nodes WHERE id=$1 FOR NO KEY UPDATE`, node).Scan(&node); err != nil {
 			return err
 		}
 		v, err := loadServer(ctx, tx, server, true)

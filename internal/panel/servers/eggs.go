@@ -273,6 +273,10 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 		}
 		stored[v.ServerID][v.EnvName] = v.Value
 	}
+	// Each server is written once: a second update would check its foreign
+	// keys again and lock the nodes of all servers of the egg in no order
+	// (doc.go).
+	same := make([]string, 0, len(rows))
 	for _, r := range rows {
 		for env, value := range stored[r.ID] {
 			if decl, ok := def.Variable(env); ok && format.CheckValue(decl.Rules, value) != nil {
@@ -292,13 +296,13 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 		}
 		img, start := deref(r.ImageLabel), deref(r.StartupLabel)
 		newImg, newStart := imageOf(def, img).Label, startupOf(def, start).Label
-		if newImg != img || newStart != start {
-			if err := q.SetServerLabels(ctx, store.SetServerLabelsParams{ID: r.ID, ImageLabel: &newImg, StartupLabel: &newStart}); err != nil {
-				return dbErr("set labels", err)
-			}
+		if newImg == img && newStart == start {
+			same = append(same, r.ID)
+		} else if err := q.SetServerLabels(ctx, store.SetServerLabelsParams{ID: r.ID, ImageLabel: &newImg, StartupLabel: &newStart}); err != nil {
+			return dbErr("set labels", err)
 		}
 	}
-	return dbErr2("bump generation", q.BumpGenerationOfEgg(ctx, &eggID))
+	return dbErr2("bump generation", q.BumpGenerations(ctx, same))
 }
 
 func deref(p *string) string {

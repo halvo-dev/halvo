@@ -123,6 +123,7 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `mount_shares_filesystem` | 422 | Writable mount shares a Halvo filesystem |
 | `name_exhausted` | 409 | No free copy name |
 | `network_guard_failed` | 503 | Server network guard could not be verified |
+| `network_mode_unavailable` | 422 | Network mode not allowed on this node |
 | `network_unavailable` | 503 | Server network unavailable |
 | `no_deployable_node` | 422 | No node can take the server |
 | `node_auth_failed` | 401 | Node authentication failed |
@@ -233,4 +234,4 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `webhook_limit_reached` | 409 | Webhook limit reached |
 | `webhook_template_invalid` | 422 | Webhook template invalid |
 
-224 codes.
+225 codes.

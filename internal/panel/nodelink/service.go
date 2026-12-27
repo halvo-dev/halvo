@@ -1084,13 +1084,13 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 			return nil, nil
 		}
 		// Audit follow-up of TASK-0033 (F11): a result whose processing needs
-		// the node row exclusively (a late resource-update success runs
+		// the node row lock (a late resource-update success runs
 		// admission; a delete result releases allocations) takes it first,
 		// before any command, server or core row; never an upgrade from
 		// FOR SHARE after the command row is locked.
 		in := h.inEpoch
 		if h.Servers.ResultNeedsExclusiveNode(ctx, nodeID, m.CommandResult.GetCommandId()) {
-			in = h.inEpochExclusive
+			in = h.inEpochNodeWrite
 		}
 		var unknownID string
 		err := in(ctx, nodeID, epoch, func(tx pgx.Tx) error {
@@ -1207,24 +1207,11 @@ func (h *Handler) inEpoch(ctx context.Context, nodeID string, epoch int64, fn fu
 	return h.inEpochAfter(ctx, nodeID, epoch, nil, fn)
 }
 
-// inEpochNodeWrite is inEpoch for a message that updates the node row: it
-// takes the row in the mode of that UPDATE from the start (lock order,
-// internal/panel/doc.go). FOR NO KEY UPDATE, not FOR UPDATE: a transaction
-// holding a server row may still insert a row that references the node
-// (a stop's command).
-func (h *Handler) inEpochNodeWrite(ctx context.Context, nodeID string, epoch int64, fn func(tx pgx.Tx) error) error {
-	return h.inEpochAfter(ctx, nodeID, epoch, func(tx pgx.Tx) error {
-		// A missing node is reported by LockLiveness.
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE`, nodeID); err != nil {
-			return fmt.Errorf("lock node: %w", err)
-		}
-		return nil
-	}, fn)
-}
-
-// inEpochExclusive is inEpoch with the node row FOR UPDATE from the start
+// inEpochNodeWrite is inEpoch for a message that updates the node row or
+// that no other transaction of the node may run beside: it takes the node
+// row lock (infra.Service.LockNode, the mode of that UPDATE) from the start
 // (lock order, internal/panel/doc.go).
-func (h *Handler) inEpochExclusive(ctx context.Context, nodeID string, epoch int64, fn func(tx pgx.Tx) error) error {
+func (h *Handler) inEpochNodeWrite(ctx context.Context, nodeID string, epoch int64, fn func(tx pgx.Tx) error) error {
 	return h.inEpochAfter(ctx, nodeID, epoch, func(tx pgx.Tx) error { return h.Infra.LockNode(ctx, tx, nodeID) }, fn)
 }
 

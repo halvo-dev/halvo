@@ -156,6 +156,10 @@ func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, err
 // (committing or commit_failed) is reverted to the source; every open
 // cleanup record of the node is done with result node_lost; every affected
 // transfer is woken.
+//
+// It locks every server of the node and of these transfers first
+// (lockForPurge): a cleanup command reaches the transferring server through a
+// foreign key, out of ID order and before its egg.
 func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID string, res *DecommissionResult) error {
 	rows, err := tx.Query(ctx, `SELECT `+transferColumns+` FROM servers.transfers
  WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted') ORDER BY id FOR UPDATE`, nodeID)
@@ -164,6 +168,21 @@ func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID str
 	}
 	list, err := scanTransfers(rows)
 	if err != nil {
+		return err
+	}
+	moving := make([]string, 0, len(list))
+	for _, t := range list {
+		moving = append(moving, t.ServerID)
+	}
+	rows, err = tx.Query(ctx, `SELECT id FROM servers.servers WHERE node_id=$1 OR id = ANY($2) ORDER BY id`, nodeID, moving)
+	if err != nil {
+		return err
+	}
+	affected, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if err := s.lockForPurge(ctx, tx, affected); err != nil {
 		return err
 	}
 	now := s.Clock.Now()
@@ -213,7 +232,8 @@ func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID str
 }
 
 // purgeNodeServers purges every server of the node panel-side (D45 order,
-// purgeServer), except one that a revert moves back to its source.
+// purgeServer), except one that a revert moves back to its source. The caller
+// holds the locks of lockForPurge for all of them (finishNodeTransfers).
 func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string, keepBackups bool, res *DecommissionResult) error {
 	rows, err := tx.Query(ctx, `SELECT s.id, EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id=s.id AND t.state='reverting' AND t.target_node_id=$1)
  FROM servers.servers s WHERE s.node_id=$1 ORDER BY s.id`, nodeID)
@@ -249,29 +269,60 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 	return nil
 }
 
+// lockForPurge locks everything a decommission waits for on the given servers
+// (in ID order), each kind in ID order (D37): their eggs, their allocations
+// (desired and held), the server rows, then their owners. All of it comes
+// before the first write that reaches a server through a foreign key, and
+// before the first purge, because that one takes the global revocation head,
+// for which other holders of these rows wait: a suspension with its server
+// row, a password change with its user row. The purge needs the eggs and
+// owners FOR KEY SHARE (it updates a server row twice, doc.go). The eggs come
+// first, because an egg update locks its servers after the egg; the owners
+// come last, because an account deletion locks the servers of its memberships
+// before the user.
+func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []string) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM eggs.eggs WHERE id IN (SELECT egg_id FROM servers.servers WHERE id = ANY($1))
+ ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
+		return dbErr("lock eggs", err)
+	}
+	var allocs []string
+	for _, id := range serverIDs {
+		desired, err := s.Infra.ServerAllocations(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		held, err := s.Infra.HeldBy(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		for _, a := range slices.Concat(desired, held) {
+			allocs = append(allocs, a.ID)
+		}
+	}
+	if _, err := s.Infra.LockAllocations(ctx, tx, allocs); err != nil {
+		return err
+	}
+	q := store.New(tx)
+	for _, id := range serverIDs {
+		if _, err := q.LockServer(ctx, id); err != nil {
+			return dbErr("lock server", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id IN (SELECT owner_id FROM servers.servers WHERE id = ANY($1))
+ ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
+		return dbErr("lock owners", err)
+	}
+	return nil
+}
+
 // purgeLostServer marks one server of a decommissioned node forced (its
 // first deletion state revokes every session, S-03, and stores
 // keepBackups; a server already deleting keeps its choice), queues its
-// database drops and purges it at once. The caller holds the node row; the
-// server's allocations are locked before its row (D37). gone is false when
-// the purge waits for another node's transfer cleanup.
+// database drops and purges it at once. The caller holds the node row, the
+// server's allocations and its row (lockForPurge). gone is false when the
+// purge waits for another node's transfer cleanup.
 func (s *Service) purgeLostServer(ctx context.Context, tx pgx.Tx, nodeID, serverID string, keepBackups bool) (bool, error) {
-	desired, err := s.Infra.ServerAllocations(ctx, tx, serverID)
-	if err != nil {
-		return false, err
-	}
-	held, err := s.Infra.HeldBy(ctx, tx, serverID)
-	if err != nil {
-		return false, err
-	}
-	lockIDs := make([]string, 0, len(desired)+len(held))
-	for _, a := range slices.Concat(desired, held) {
-		lockIDs = append(lockIDs, a.ID)
-	}
-	if _, err := s.Infra.LockAllocations(ctx, tx, lockIDs); err != nil {
-		return false, err
-	}
-	cur, err := s.lockAndLoad(ctx, tx, serverID)
+	cur, err := s.load(ctx, tx, serverID)
 	if err != nil {
 		return false, err
 	}
