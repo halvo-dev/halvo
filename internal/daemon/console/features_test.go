@@ -29,6 +29,9 @@ type featureVector struct {
 	Progress string   `yaml:"progress"`
 	PadBytes int      `yaml:"pad_bytes"`
 	Matches  []string `yaml:"matches"`
+	Params   struct {
+		UserCode string `yaml:"user_code"`
+	} `yaml:"params"`
 }
 
 // raw builds the console line of a vector as the contract describes it.
@@ -76,6 +79,9 @@ func detected(t *testing.T, queue <-chan ws.ServerMessage) []ws.ServerFeatureDet
 		case ws.ServerFeatureDetected:
 			if err := m.Validate(); err != nil {
 				t.Fatal(err)
+			}
+			if (m.Params != nil) != (m.Feature == ws.ServerFeatureDetectedFeatureHytaleOauth) {
+				t.Fatalf("params of %s: %v", m.Feature, m.Params)
 			}
 			got = append(got, m.Feature)
 		case ws.ServerOutput:
@@ -138,7 +144,11 @@ func TestFeatureMatchEqualsGenEgg(t *testing.T) {
 		for _, id := range allFeatures {
 			p := NewPipeline(nil)
 			p.Features("start", []ws.ServerFeatureDetectedFeature{id})
-			got := len(p.detectFeatures(line, time.Now())) == 1
+			now := time.Now()
+			got := len(p.detectFeatures(line, now)) == 1
+			if _, _, captures := egg.FeatureCapture(string(id), line); captures {
+				_, got = p.features.codes.due(now)
+			}
 			if want := egg.MatchFeature(string(id), line); got != want {
 				t.Errorf("%s on %q: pipeline %v, gen/egg %v", id, line, got, want)
 			}

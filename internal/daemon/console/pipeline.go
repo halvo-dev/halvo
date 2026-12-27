@@ -121,7 +121,8 @@ func (p *Pipeline) trim() {
 // The live queue starts with one feature_detected per feature the current
 // start already detected (SPEC-0013 D34), so a client that writes the
 // backlog and then drains the queue sends them right after the backlog; a
-// feature detected later arrives live, never twice.
+// feature detected later arrives live, never twice. Of a capture feature it
+// gets only the latest code, for 15 minutes (D35).
 // If control state cannot fit, the live channel closes; consumers must
 // reconnect and snapshot state instead of keeping a silently stale session.
 func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.ServerMessage, func()) {
@@ -130,8 +131,9 @@ func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.Server
 	now := p.now()
 	p.applyLimits(now)
 	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: now}
-	for _, id := range p.features.detected { // ≤ 5 of 256 slots
-		s.queue <- ws.ServerFeatureDetected{Feature: id}
+	p.publishDueCode(now)
+	for _, event := range p.detectedEvents(now) { // ≤ 6 of 256 slots
+		s.queue <- event
 	}
 	p.clients[s] = true
 	return p.state, append([]string{}, p.lines...), s.queue, func() { p.mu.Lock(); defer p.mu.Unlock(); delete(p.clients, s) }
@@ -216,7 +218,9 @@ func (p *Pipeline) Stats(m ws.ServerStats) {
 	if len(p.clients) == 0 {
 		return
 	}
-	p.publish(m, p.now())
+	now := p.now()
+	p.publishDueCode(now)
+	p.publish(m, now)
 }
 
 // PullProgress sends one pull_progress message (SPEC-0014 D13) to every
@@ -257,11 +261,13 @@ func (p *Pipeline) Status(state ws.ServerStatusState) {
 // Line appends one console line (without its line terminator) and fans it
 // out. Egg feature detection runs on the raw line before the throttle, so a
 // throttled line is still detected; each match emits feature_detected after
-// the line, once per feature per start, and nothing else (T-E01).
+// the line, once per feature per start (a capture feature once per code,
+// D35), and nothing else (T-E01).
 func (p *Pipeline) Line(line string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
+	defer p.publishDueCode(now)
 	if matched := p.detectFeatures(line, now); matched != nil {
 		defer func() {
 			for _, id := range matched {
