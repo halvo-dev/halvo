@@ -58,7 +58,7 @@ type hostCollector struct {
 	interfaces func() ([]hostInterface, error)
 
 	mu        sync.Mutex
-	collected bool // the interfaces were asked at least once
+	collected bool // the interfaces were listed at least once
 	addresses []*daemonv1.InterfaceAddress
 	disks     []*daemonv1.NodeDisk
 }
@@ -130,8 +130,8 @@ func (h *hostCollector) run(ctx context.Context) {
 }
 
 // nodeRuntime adds the interface addresses and the swap accounting to the
-// reports of next. Before the first round neither is set: the panel then
-// shows "not reported" instead of a node without addresses.
+// reports of next. Until the interfaces were listed once neither is set: the
+// panel then shows "not reported" instead of a node without addresses.
 func (h *hostCollector) nodeRuntime(next func(context.Context) *daemonv1.NodeRuntimeReport) func(context.Context) *daemonv1.NodeRuntimeReport {
 	return func(ctx context.Context) *daemonv1.NodeRuntimeReport {
 		r := next(ctx)
@@ -169,24 +169,21 @@ func (h *hostCollector) nodeResources(next func(context.Context) (*daemonv1.Node
 	}
 }
 
-// refreshInterfaces lists the addresses; a changed list is a new
-// NodeRuntimeReport. A failed listing keeps the last one.
+// refreshInterfaces lists the addresses; the first list and a changed one are
+// a new NodeRuntimeReport. A failed listing keeps the last list, or that
+// there is none yet.
 func (h *hostCollector) refreshInterfaces() {
 	list, err := h.interfaces()
-	h.mu.Lock()
-	first := !h.collected
-	h.collected = true
-	changed := false
-	if err == nil {
-		addresses := interfaceAddresses(list)
-		changed = !slices.EqualFunc(addresses, h.addresses, func(a, b *daemonv1.InterfaceAddress) bool { return proto.Equal(a, b) })
-		h.addresses = addresses
-	}
-	h.mu.Unlock()
 	if err != nil {
 		h.logger.Warn("addresses of the network interfaces not listed", "error", err.Error())
+		return
 	}
-	if first || changed {
+	addresses := interfaceAddresses(list)
+	h.mu.Lock()
+	changed := !h.collected || !slices.EqualFunc(addresses, h.addresses, func(a, b *daemonv1.InterfaceAddress) bool { return proto.Equal(a, b) })
+	h.collected, h.addresses = true, addresses
+	h.mu.Unlock()
+	if changed {
 		h.changed()
 	}
 }
@@ -197,7 +194,11 @@ var dockerBridge = regexp.MustCompile(`^br-[0-9a-f]{12}$`)
 
 // interfaceAddresses are the addresses the node reports: sorted by interface
 // and address, without loopback, link-local and multicast addresses and
-// without the bridges of Docker and Halvo.
+// without the bridges of Halvo and of Docker under the names Docker gives
+// them. A Docker network with an interface name of its own
+// (com.docker.network.bridge.name) looks like a bridge of the operator and
+// is reported: only Docker knows the difference, and the daemon does not ask
+// it for every network. The list only suggests addresses for allocations.
 func interfaceAddresses(list []hostInterface) []*daemonv1.InterfaceAddress {
 	type entry struct {
 		name string

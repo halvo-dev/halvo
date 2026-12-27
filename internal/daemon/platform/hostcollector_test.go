@@ -229,7 +229,7 @@ func TestInterfaceAddresses(t *testing.T) {
 		{"eth1", addrs("10.0.0.10", "10.0.0.9", "10.0.0.9")},
 		{"eth0", addrs("2001:DB8::0:7", "fe80::1%eth0", "fe80::2", "169.254.3.4", "198.51.100.7", "::ffff:192.0.2.1", "224.0.0.1", "0.0.0.0", "::")},
 		{"docker0", addrs("172.17.0.1")}, {"docker_gwbridge", addrs("172.18.0.1")}, {"br-0123456789ab", addrs("172.19.0.1")}, {"halvo0", addrs("172.29.0.1")},
-		{"br-lan", addrs("192.168.1.2")}, // a bridge of the operator
+		{"br-lan", addrs("192.168.1.2")}, // a bridge of the operator, or a Docker network with a name of its own
 		{"", addrs("10.1.0.1")}, {"abcdefghijklmnop", addrs("10.1.0.2")}, {"eth\x1b", addrs("10.1.0.3")}, {"ethü", addrs("10.1.0.4")},
 	})
 	var lines []string
@@ -250,18 +250,25 @@ func TestInterfaceAddresses(t *testing.T) {
 }
 
 // The addresses and the swap accounting are "not reported" until the first
-// round; only a change queues a new report, and a failed listing keeps the
-// last addresses.
+// listing worked, never an empty list; only a change queues a new report, and
+// a failed listing keeps the last addresses.
 //
 // Task: TASK-0580 AC-01
 func TestInterfaceChangesAreReported(t *testing.T) {
 	f := newFakeHost(t)
 	list := []hostInterface{{"eth0", addrs("198.51.100.7")}}
-	var failure error
+	failure := errors.New("netlink")
 	f.interfaces = func() ([]hostInterface, error) { return list, failure }
-	if r := f.runtime(t); r.GetSwapAccounting() != daemonv1.SwapAccounting_SWAP_ACCOUNTING_UNSPECIFIED || r.GetInterfaceAddresses() != nil {
-		t.Fatalf("before the first round: %v", r)
+	notReported := func(when string) {
+		t.Helper()
+		if r := f.runtime(t); !proto.Equal(r, &daemonv1.NodeRuntimeReport{IoWeightSupported: true}) || f.signals != 0 {
+			t.Fatalf("%s: %v with %d signals", when, r, f.signals)
+		}
 	}
+	notReported("before the first round")
+	f.refreshInterfaces()
+	notReported("the first listing failed")
+	failure = nil
 	expect := func(when string, signals int, addresses ...string) {
 		t.Helper()
 		f.refreshInterfaces()
@@ -273,7 +280,7 @@ func TestInterfaceChangesAreReported(t *testing.T) {
 			t.Errorf("%s: %v with %d signals, want %v with %d", when, r, f.signals, want, signals)
 		}
 	}
-	expect("first round", 1, "198.51.100.7")
+	expect("first listing", 1, "198.51.100.7")
 	expect("unchanged", 1, "198.51.100.7")
 	list = []hostInterface{{"eth0", addrs("198.51.100.8")}}
 	expect("changed", 2, "198.51.100.8")
