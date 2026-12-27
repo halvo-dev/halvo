@@ -203,9 +203,9 @@ func lockTransfers(ctx context.Context, tx pgx.Tx, where string, args ...any) ([
 
 // LockCommandTransfers locks the transfers of the given commands of the node
 // (lockTransfers), for a message that applies several of them in the daemon's
-// order. Commands of other nodes are ignored (S-04).
+// order. Commands of other nodes and final ones are ignored (S-04).
 func (s *Service) LockCommandTransfers(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
-	_, err := lockTransfers(ctx, tx, `id IN (SELECT transfer_id FROM servers.commands WHERE node_id=$1 AND id = ANY($2))`, nodeID, commandIDs)
+	_, err := lockTransfers(ctx, tx, `id IN (SELECT transfer_id FROM servers.commands WHERE node_id=$1 AND id = ANY($2) AND `+commandOpen+`)`, nodeID, commandIDs)
 	return err
 }
 

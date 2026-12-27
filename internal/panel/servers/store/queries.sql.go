@@ -1839,7 +1839,14 @@ const lockNodeServers = `-- name: LockNodeServers :exec
 SELECT s.id FROM servers.servers s
 WHERE s.node_id = $1
    OR s.id IN (SELECT c.server_id FROM servers.transfer_cleanups c WHERE c.node_id = $1 AND c.done_at IS NULL)
-   OR s.id IN (SELECT m.server_id FROM servers.commands m WHERE m.node_id = $1 AND m.id = ANY ($2::text[]))
+   OR s.id IN (SELECT u.server_id FROM servers.resource_updates u WHERE u.node_id = $1 AND u.state = 'uncertain')
+   OR s.id IN (SELECT m.server_id FROM servers.commands m
+               WHERE m.node_id = $1 AND m.id = ANY ($2::text[])
+                 AND (m.status IN ('pending', 'sent', 'accepted', 'expired')
+                      OR (m.status = 'failed' AND m.error_code IN ('command_lost', 'console_write_uncertain'))))
+   OR s.id IN (SELECT o.server_id FROM backups.operation_commands o
+               WHERE o.node_id = $1 AND o.id = ANY ($2::text[])
+                 AND o.state NOT IN ('succeeded', 'failed', 'fenced'))
 ORDER BY s.id FOR NO KEY UPDATE OF s
 `
 
@@ -1850,8 +1857,11 @@ type LockNodeServersParams struct {
 
 // Every server of a node, and each server on another node that the node's
 // records still reach: one with an open transfer cleanup of this node (the
-// cleanup command refers to it) and one with a listed command of this node.
-// In ID order; the mode is that of the updates that follow.
+// cleanup command refers to it), one with an uncertain resource update of
+// this node (a Hello settles it) and one with a listed command or backup
+// operation of this node that is not final (lockOwnCommand, commandOpen;
+// backups lockReportedTx). In ID order; the mode is that of the updates that
+// follow.
 func (q *Queries) LockNodeServers(ctx context.Context, arg LockNodeServersParams) error {
 	_, err := q.db.Exec(ctx, lockNodeServers, arg.NodeID, arg.CommandIds)
 	return err

@@ -2,6 +2,8 @@ package nodelink_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -9,8 +11,10 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
@@ -202,5 +206,159 @@ func TestResourceReportVersusEggUpdateLockOrder(t *testing.T) {
 	}, w.updateEgg)
 	if n := w.count(t, `SELECT count(*) FROM servers.servers WHERE id = ANY($1) AND quota_repair_pending`, w.srvs); n != 2 {
 		t.Errorf("%d servers with the reported flag, want 2", n)
+	}
+}
+
+// fullLink is the panel with its complete NodeLink handler behind hook.
+func (w *orderWorld) fullLink(t *testing.T, hook func(string)) *paneltest.Panel {
+	t.Helper()
+	mux := http.NewServeMux()
+	w.link(t, hook).Mount(mux)
+	ts := httptest.NewUnstartedServer(mux)
+	ts.EnableHTTP2 = true
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	cp := *w.p
+	cp.URL, cp.H2C = ts.URL, ts.Client()
+	return &cp
+}
+
+func (w *orderWorld) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	if _, err := w.p.Pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// operation adds a backup operation that node ran for srv.
+func (w *orderWorld) operation(t *testing.T, srv, node, state string) (command, attempt string) {
+	t.Helper()
+	target, err := w.p.App.Backups.SaveTarget(t.Context(), w.subj, "", backups.TargetInput{Name: "target of " + node, Kind: openapi.NodeLocal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, now := ids.New(ids.BackupRepository), w.p.Clock.Now()
+	command, attempt = ids.New(ids.Command), ids.New(ids.BackupAttempt)
+	w.exec(t, `INSERT INTO backups.repositories(id,server_id,origin_server_id,origin_server_name,target_id,node_id,path,server_key,credential_user,credential_password,state,bound_bytes,created_at)
+ VALUES($1,$2,$2,'x',$3,$4,$1,'fixture',$1,'fixture','ready',1024,$5)`, repo, srv, target.Id, node, now)
+	w.exec(t, `INSERT INTO backups.operation_commands(id,repository_id,server_id,node_id,epoch,operation,operation_id,attempt_id,state,expires_at,created_at)
+ VALUES($1,$2,$3,$4,1,'compare',$5,$6,$7,$8,$8)`, command, repo, srv, node, ids.New(ids.Backup), attempt, state, now)
+	return command, attempt
+}
+
+// The lower server has left the node, but a backup operation or a resource
+// update of it is still open there. A Hello settles it, whatever the daemon
+// lists.
+// Task: TASK-0641 AC-01
+func TestHelloWithOpenWorkOfAMovedServerLockOrder(t *testing.T) {
+	t.Parallel()
+	const lockSubject = "SELECT id FROM servers.servers WHERE id=$1 FOR UPDATE"
+	state := func(t *testing.T, w *orderWorld, id, want string) {
+		t.Helper()
+		if n := w.count(t, `SELECT count(*) FROM backups.operation_commands WHERE id = $1 AND state = $2`, id, want); n != 1 {
+			t.Errorf("operation %s is not %s", id, want)
+		}
+	}
+	for _, tc := range []struct {
+		name, pause string
+		prepare     func(t *testing.T, w *orderWorld) (entries []*daemonv1.CommandStatus, second func() error, check func())
+	}{
+		{"backup operation versus an egg update", lockSubject, func(t *testing.T, w *orderWorld) ([]*daemonv1.CommandStatus, func() error, func()) {
+			id, _ := w.operation(t, w.srvs[0], w.d.NodeID, "uncertain")
+			return []*daemonv1.CommandStatus{{CommandId: id, Result: paneltest.ResultMsg(id, "backup_failed")}}, w.updateEgg,
+				func() { state(t, w, id, "failed") }
+		}},
+		{"backup operations versus the other node", lockSubject, func(t *testing.T, w *orderWorld) ([]*daemonv1.CommandStatus, func() error, func()) {
+			here, _ := w.operation(t, w.srvs[0], w.d.NodeID, "uncertain")
+			there, _ := w.operation(t, w.srvs[1], w.other.NodeID, "uncertain")
+			return []*daemonv1.CommandStatus{{CommandId: here, Result: paneltest.ResultMsg(here, "backup_failed")}}, func() error {
+				_, err := w.other.Hello(nil, []*daemonv1.CommandStatus{{CommandId: there, Result: paneltest.ResultMsg(there, "backup_failed")}})
+				return err
+			}, func() { state(t, w, here, "failed"); state(t, w, there, "failed") }
+		}},
+		// The entry names another command than the one of its attempt.
+		{"fenced attempt versus an egg update", lockSubject, func(t *testing.T, w *orderWorld) ([]*daemonv1.CommandStatus, func() error, func()) {
+			id, attempt := w.operation(t, w.srvs[0], w.d.NodeID, "uncertain")
+			return []*daemonv1.CommandStatus{{CommandId: ids.New(ids.Command), AttemptId: attempt, Fenced: true}}, w.updateEgg,
+				func() { state(t, w, id, "failed") }
+		}},
+		{"uncertain resource update versus an egg update", "-- name: LockServer ", func(t *testing.T, w *orderWorld) ([]*daemonv1.CommandStatus, func() error, func()) {
+			w.exec(t, `UPDATE servers.commands SET action = 'update_resources', status = 'accepted' WHERE id = $1`, w.creates[0])
+			w.exec(t, `INSERT INTO servers.resource_updates(command_id,server_id,node_id,state,base_generation,new_generation,memory_mib,cpu_percent,disk_mib,unlimited_disk,unlimited_cpu,cpu_mode,jvm_mode,jvm_extra_flags,requested_at)
+ VALUES($1,$2,$3,'uncertain',1,2,1024,100,2048,false,false,'shared','off','[]',now())`, w.creates[0], w.srvs[0], w.d.NodeID)
+			return nil, w.updateEgg, func() {
+				if n := w.count(t, `SELECT count(*) FROM servers.resource_updates WHERE command_id = $1 AND state = 'failed'`, w.creates[0]); n != 1 {
+					t.Error("the update the node does not know any more has not failed")
+				}
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newOrderWorld(t)
+			w.exec(t, `UPDATE servers.servers SET node_id = $2 WHERE id = $1`, w.srvs[0], w.other.NodeID)
+			entries, second, check := tc.prepare(t, w)
+			ready, release := make(chan struct{}), make(chan struct{})
+			d := *w.d
+			d.P = w.fullLink(t, pauseNth(tc.pause, 1, ready, release))
+			w.race(t, ready, release, func() error { _, err := d.Hello(nil, entries); return err }, second)
+			check()
+		})
+	}
+}
+
+// A daemon lists what it has finished for days. A server that has left the node
+// and has nothing open there is not locked for such an entry, and neither is its
+// transfer: a node must not hold up a server of another node (S-04).
+// Task: TASK-0641 AC-01
+func TestHelloLeavesAServerThatLeftAlone(t *testing.T) {
+	t.Parallel()
+	w := newOrderWorld(t)
+	moved, transfer, out := w.srvs[0], ids.New(ids.Transfer), ids.New(ids.Command)
+	w.exec(t, `UPDATE servers.servers SET node_id = $2 WHERE id = $1`, moved, w.other.NodeID)
+	w.exec(t, `UPDATE servers.commands SET status = 'succeeded' WHERE id = $1`, w.creates[0])
+	w.exec(t, `INSERT INTO servers.transfers(id,server_id,source_node_id,target_node_id,out_command_id,state,take_node_local_repository,start_on_completion,created_at,finished_at)
+ VALUES($1,$2,$3,$4,$5,'done',false,false,now(),now())`, transfer, moved, w.d.NodeID, w.other.NodeID, out)
+	w.exec(t, `INSERT INTO servers.commands(id,server_id,node_id,action,generation,status,transfer_id,expires_at,created_at)
+ VALUES($1,$2,$3,'transfer_out',1,'succeeded',$4,now(),now())`, out, moved, w.d.NodeID, transfer)
+	backup, attempt := w.operation(t, moved, w.d.NodeID, "succeeded")
+	sent := paneltest.ResultMsg(out, "")
+	sent.TransferOut = &daemonv1.TransferOutOutcome{Attempt: 1, DataBytes: 100}
+	for _, tc := range []struct {
+		name  string
+		entry *daemonv1.CommandStatus
+	}{
+		{"create", &daemonv1.CommandStatus{CommandId: w.creates[0], Result: paneltest.ResultMsg(w.creates[0], "")}},
+		{"transfer", &daemonv1.CommandStatus{CommandId: out, Result: sent}},
+		{"backup result", &daemonv1.CommandStatus{CommandId: backup, Result: paneltest.ResultMsg(backup, "")}},
+		{"backup still open", &daemonv1.CommandStatus{CommandId: backup, Open: true}},
+		{"backup fenced", &daemonv1.CommandStatus{CommandId: backup, AttemptId: attempt, Fenced: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx, err := w.p.Pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			for _, q := range []string{`SELECT id FROM servers.transfers WHERE server_id = $1 FOR UPDATE`, `SELECT id FROM servers.servers WHERE id = $1 FOR UPDATE`} {
+				if _, err := tx.Exec(t.Context(), q, moved); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, done := make(chan error, 1), make(chan struct{})
+			go func() { _, err := w.d.Hello(nil, []*daemonv1.CommandStatus{tc.entry}); out <- err; close(done) }()
+			w.p.WaitReadyOrBlocked(t, done)
+			select {
+			case <-done:
+			default:
+				t.Error("the Hello waits for a server of another node")
+			}
+			if err := tx.Rollback(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := paneltest.Outcome(t, out); err != nil {
+				t.Errorf("Hello: %v", err)
+			}
+		})
 	}
 }

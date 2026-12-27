@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -352,10 +353,14 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		return nil, invalidArgument("invalid data_tls_spki_sha256")
 	}
 	commandIDs := make([]string, 0, len(commands))
+	var attempts []string
 	for _, st := range commands {
 		// A malformed ID is dropped with its entry alone.
 		if ids.Valid(ids.Command, st.GetCommandId()) {
 			commandIDs = append(commandIDs, st.GetCommandId())
+		}
+		if st.GetFenced() {
+			attempts = append(attempts, st.GetAttemptId())
 		}
 	}
 	var acked, epoch int64
@@ -395,7 +400,15 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		// each in ID order and before the first entry (doc.go): the entries
 		// and the observations name them in the daemon's order, and that order
 		// counts for the effects.
-		if err := h.Servers.LockNodeServers(ctx, tx, nodeID, commandIDs); err != nil {
+		reached := commandIDs
+		if h.Backups != nil && len(attempts) > 0 {
+			fenced, err := h.Backups.AttemptCommandsTx(ctx, tx, nodeID, attempts)
+			if err != nil {
+				return err
+			}
+			reached = slices.Concat(commandIDs, fenced)
+		}
+		if err := h.Servers.LockNodeServers(ctx, tx, nodeID, reached); err != nil {
 			return err
 		}
 		if err := h.Servers.LockCommandTransfers(ctx, tx, nodeID, commandIDs); err != nil {
