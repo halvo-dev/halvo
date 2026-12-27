@@ -61,6 +61,11 @@ type fakeRunner struct {
 	pages      []restic.SnapshotPage
 	cursors    []string
 	limits     []int
+	garbage    bool // restic cannot describe a snapshot although it lists it
+}
+
+func (r *fakeRunner) Undescribed(context.Context, restic.Repo, string) (bool, error) {
+	return r.garbage, nil
 }
 
 func (r *fakeRunner) Init(context.Context, restic.Repo) error {

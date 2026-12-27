@@ -105,9 +105,10 @@ func TestPinnedGatewayScanWithADamagedSnapshot(t *testing.T) {
 	}
 }
 
-// Two damaged snapshot files keep every prune from working, and forget has no
-// effect on them. After an admin deleted the one as a backup and the other as a
-// suspicious snapshot, prune works again and the good snapshot is restorable.
+// Three damaged snapshot files keep every prune from working, and forget has no
+// effect on them; the last one has the name of its content. After an admin deleted
+// one as a backup and the others as suspicious snapshots, prune works again and
+// the good snapshot is restorable.
 //
 // Task: TASK-0663 AC-01, AC-02
 func TestPinnedPruneAfterDeletingDamagedSnapshots(t *testing.T) {
@@ -161,6 +162,15 @@ func TestPinnedPruneAfterDeletingDamagedSnapshots(t *testing.T) {
 			t.Fatalf("this restic removes a damaged snapshot itself: %v", err)
 		}
 	}
+	garbage := "content that is no snapshot"
+	id, err := restic.SnapshotDigest(strings.NewReader(garbage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.WriteFile(id, []byte(garbage), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snapshots = append(snapshots, id)
 	if err := native.Prune(ctx, repo); err == nil {
 		t.Fatal("this restic prunes in spite of a damaged snapshot")
 	}
@@ -173,7 +183,7 @@ func TestPinnedPruneAfterDeletingDamagedSnapshots(t *testing.T) {
 		return log.String()
 	}
 	// The error that names the snapshots, and the refusal.
-	if got := prune(); strings.Count(got, `"code":"snapshot_damaged"`) != 2 || !strings.Contains(got, snapshots[1]) || !strings.Contains(got, snapshots[2]) || strings.Contains(got, snapshots[0]) {
+	if got := prune(); strings.Count(got, `"code":"snapshot_damaged"`) != 2 || !strings.Contains(got, snapshots[1]) || !strings.Contains(got, snapshots[2]) || !strings.Contains(got, snapshots[3]) || strings.Contains(got, snapshots[0]) {
 		t.Fatalf("logged %s", got)
 	}
 
@@ -187,15 +197,17 @@ func TestPinnedPruneAfterDeletingDamagedSnapshots(t *testing.T) {
 	if err := w.s.ScanSnapshots(ctx, r.ID); err != nil {
 		t.Fatal(err)
 	}
-	var suspicious int64
-	if err := w.p.Pool.QueryRow(ctx, `SELECT id FROM backups.suspicious_snapshots WHERE repository_id=$1 AND snapshot_id=$2`, r.ID, snapshots[2]).Scan(&suspicious); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.s.ReviewSuspicious(ctx, w.subj, suspicious, "delete"); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.s.Work(ctx, backups.JobArgs{Operation: "suspicious_delete", RepositoryID: r.ID, SuspiciousID: suspicious}); err != nil {
-		t.Fatal(err)
+	for _, id := range snapshots[2:] {
+		var suspicious int64
+		if err := w.p.Pool.QueryRow(ctx, `SELECT id FROM backups.suspicious_snapshots WHERE repository_id=$1 AND snapshot_id=$2`, r.ID, id).Scan(&suspicious); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.s.ReviewSuspicious(ctx, w.subj, suspicious, "delete"); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.s.Work(ctx, backups.JobArgs{Operation: "suspicious_delete", RepositoryID: r.ID, SuspiciousID: suspicious}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if got := prune(); strings.Contains(got, "snapshot_damaged") || strings.Contains(got, "prune refused") {

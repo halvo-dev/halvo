@@ -112,7 +112,9 @@ func (s *Service) queueBackupDeletion(ctx context.Context, tx pgx.Tx, b backupDe
 		_, err := tx.Exec(ctx, `UPDATE backups.backups SET deleted_at=$2 WHERE id=$1`, b.id, s.Clock.Now())
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE backups.backups SET deletion_state='pending',deletion_reason=coalesce(deletion_reason,$2) WHERE id=$1`, b.id, reason); err != nil {
+	// A failed rotation gave up its slot (markDeletionFailed) and does not take
+	// it again: the next attempt may be days away.
+	if _, err := tx.Exec(ctx, `UPDATE backups.backups SET deletion_state=CASE WHEN deletion_reason='rotation' AND deletion_state='failed' THEN 'failed' ELSE 'pending' END,deletion_reason=coalesce(deletion_reason,$2) WHERE id=$1`, b.id, reason); err != nil {
 		return err
 	}
 	return s.enqueue(ctx, tx, JobArgs{Operation: "forget_backup", CommandID: b.id})
@@ -213,6 +215,9 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 			return nil
 		})
 		if err != nil {
+			if errors.Is(err, errNodeRefused) {
+				err = errors.Join(err, s.markDeletionFailed(ctx, id))
+			}
 			return err
 		}
 	} else {
@@ -238,7 +243,14 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 		defer stop()
 		endErr := s.endExclusive(finish, r.ID, lease, "forget", err == nil)
 		if err != nil {
-			_, updateErr := s.Pool.Exec(finish, `UPDATE backups.backups SET deletion_state='failed' WHERE id=$1 AND deleted_at IS NULL`, id)
+			// A rotation keeps its slot while only the repository was in the way
+			// (D89); the retries of the job go on.
+			var updateErr error
+			if errors.Is(err, errSnapshotStays) {
+				updateErr = s.markDeletionFailed(finish, id)
+			} else {
+				_, updateErr = s.Pool.Exec(finish, `UPDATE backups.backups SET deletion_state='failed' WHERE id=$1 AND deleted_at IS NULL AND deletion_reason IS DISTINCT FROM 'rotation'`, id)
+			}
 			return errors.Join(unavailable(), endErr, updateErr)
 		}
 		if endErr != nil {
@@ -267,6 +279,14 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 		}
 		return s.queueExportDropTx(ctx, tx, id)
 	})
+}
+
+// markDeletionFailed records that the snapshot of a backup could not be deleted.
+// The backup stays. A rotation gives up its slot with it, so that createTx takes
+// the next backup instead of waiting for this one; its job still tries again.
+func (s *Service) markDeletionFailed(ctx context.Context, id string) error {
+	_, err := s.Pool.Exec(ctx, `UPDATE backups.backups SET deletion_state='failed' WHERE id=$1 AND deleted_at IS NULL AND deletion_state IN ('pending','failed')`, id)
+	return err
 }
 
 // DeleteServerBackupsTx is part of the confirmed server-delete transaction.
@@ -357,7 +377,9 @@ func (s *Service) DeleteRepository(ctx context.Context, id string) error {
 		if _, err := s.Pool.Exec(ctx, `UPDATE backups.backups SET locked=false,deletion_state='pending',deletion_reason='admin' WHERE id=$1 AND snapshot_id IS NOT NULL`, b); err != nil {
 			return err
 		}
-		if err := s.ForgetBackup(ctx, b); err != nil {
+		// The node removes a node-local repository as a whole, with the
+		// snapshot that it could not forget.
+		if err := s.ForgetBackup(ctx, b); err != nil && !errors.Is(err, errNodeRefused) {
 			return err
 		}
 	}

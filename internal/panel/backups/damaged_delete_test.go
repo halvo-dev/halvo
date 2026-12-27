@@ -25,6 +25,11 @@ type diskRunner struct {
 	*runner
 	root    string
 	forgets int
+	cat     error
+}
+
+func (r *diskRunner) CatSnapshot(_ context.Context, _ backups.Repo, id string) (backups.Snapshot, error) {
+	return backups.Snapshot{ID: id}, r.cat
 }
 
 func (r *diskRunner) Forget(context.Context, backups.Repo, []string) error { r.forgets++; return nil }
@@ -78,9 +83,10 @@ func (b *faultyBackend) DeletePath(ctx context.Context, t backups.Target, r back
 }
 
 // Deleting a backup, or a suspicious snapshot, also removes a damaged file that
-// restic forget left behind, under the lease of the forget. A snapshot that is
-// not proven to be damaged stays, and so does one that the storage does not let
-// go: then the deletion fails and the backup does not count as deleted.
+// restic forget left behind, under the lease of the forget, and one whose content
+// matches its name although restic cannot read it. A snapshot that is not proven
+// to be damaged stays, and so does one that the storage does not let go: then the
+// deletion fails and the backup does not count as deleted.
 //
 // Task: TASK-0663 AC-01
 func TestDeletingADamagedSnapshot(t *testing.T) {
@@ -92,6 +98,7 @@ func TestDeletingADamagedSnapshot(t *testing.T) {
 	fault := errors.New("storage fault")
 	for _, tc := range []struct {
 		name, id        string
+		cat             error
 		digest          func(int, string) (string, error)
 		remove          func() (bool, error)
 		reads, removals int
@@ -106,6 +113,8 @@ func TestDeletingADamagedSnapshot(t *testing.T) {
 		}, reads: 2},
 		{name: "read fails", id: damaged, digest: func(int, string) (string, error) { return "", fault }, reads: 1},
 		{name: "intact", id: intact, reads: 2},
+		{name: "intact but no snapshot", id: intact, cat: restic.ErrSnapshot, reads: 2, removals: 1, deleted: true},
+		{name: "intact and the repository fails", id: intact, cat: fault, reads: 2},
 		{name: "removal refused", id: damaged, remove: func() (bool, error) { return false, fault }, reads: 2, removals: 1},
 		{name: "removal without effect", id: damaged, remove: func() (bool, error) { return true, nil }, reads: 2, removals: 1},
 	} {
@@ -125,7 +134,7 @@ func TestDeletingADamagedSnapshot(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				run := &diskRunner{runner: w.runner, root: dir}
+				run := &diskRunner{runner: w.runner, root: dir, cat: tc.cat}
 				back := &faultyBackend{digest: tc.digest, remove: tc.remove, held: func() bool {
 					var held bool
 					if err := w.p.Pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM backups.repositories r JOIN backups.repository_leases l ON l.id=r.exclusive_op WHERE r.id=$1 AND l.kind='exclusive' AND l.state<>'ended')`, repository).Scan(&held); err != nil {

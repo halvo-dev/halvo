@@ -61,22 +61,25 @@ func (w *world) cursors(t *testing.T, repository string) (n int) {
 }
 
 // One damaged snapshot between two good ones does not end the scan. It is
-// evidence by its ID alone, and a later scan that can read it completes it.
+// evidence by its ID alone, and a later scan that can read it completes it. One
+// that is readable but has too many or too long tags is evidence without them,
+// and is not reported as damaged.
 //
-// Task: TASK-0644 AC-01
+// Task: TASK-0644 AC-01, TASK-0663 AC-03
 func TestGatewayScanGoesOnAfterADamagedSnapshot(t *testing.T) {
 	const damaged = "|none|0001-01-01T00:00:00Z"
 	for _, tc := range []struct {
-		name   string
-		damage func(w *world, r *brokenRunner)
+		name     string
+		readable bool
+		damage   func(w *world, r *brokenRunner)
 	}{
-		{"unreadable", func(_ *world, r *brokenRunner) {
+		{"unreadable", false, func(_ *world, r *brokenRunner) {
 			r.cat[untaggedSnapshot] = errors.Join(restic.ErrSnapshot, restic.ErrJSON)
 		}},
-		{"too-many-tags", func(w *world, _ *brokenRunner) {
+		{"too-many-tags", true, func(w *world, _ *brokenRunner) {
 			w.runner.snapshots[untaggedSnapshot] = backups.Snapshot{ID: untaggedSnapshot, Time: w.p.Clock.Now(), Tags: slices.Repeat([]string{"secret-tag"}, 33)}
 		}},
-		{"long-tag", func(w *world, _ *brokenRunner) {
+		{"long-tag", true, func(w *world, _ *brokenRunner) {
 			w.runner.snapshots[untaggedSnapshot] = backups.Snapshot{ID: untaggedSnapshot, Time: w.p.Clock.Now(), Tags: []string{"secret-tag" + strings.Repeat("x", 512)}}
 		}},
 	} {
@@ -90,12 +93,20 @@ func TestGatewayScanGoesOnAfterADamagedSnapshot(t *testing.T) {
 			if err := w.s.ScanSnapshots(t.Context(), id); err != nil {
 				t.Fatalf("the damaged snapshot failed the scan: %v", err)
 			}
-			w.wantEvidence(t, id, map[string]string{taggedSnapshot: good, untaggedSnapshot: damaged, attemptSnapshot: good})
+			untagged := strings.TrimPrefix(good, "nightly")
+			first, reports := damaged, 1
+			if tc.readable {
+				first, reports = untagged, 0
+			}
+			w.wantEvidence(t, id, map[string]string{taggedSnapshot: good, untaggedSnapshot: first, attemptSnapshot: good})
 			if w.cursors(t, id) != 1 {
 				t.Error("the scan stored no cursor")
 			}
-			if got := log.String(); strings.Count(got, "snapshots that cannot be read") != 1 || !strings.Contains(got, `"count":1`) || strings.Contains(got, "secret-tag") {
+			if got := log.String(); strings.Count(got, "snapshots that cannot be read") != reports || strings.Count(got, `"count":1`) != reports || strings.Contains(got, "secret-tag") {
 				t.Errorf("logged %s", got)
+			}
+			if tc.readable {
+				return
 			}
 
 			broken.cat = nil

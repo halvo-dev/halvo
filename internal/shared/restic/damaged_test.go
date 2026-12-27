@@ -29,6 +29,8 @@ func TestRemoveDamagedNeedsTwoReadsThatAgree(t *testing.T) {
 		name    string
 		reads   []string
 		fail    int // the read that fails, from 1
+		garbage bool
+		proof   error // of the second proof, which only an intact content needs
 		remove  error
 		want    error
 		removed bool
@@ -41,6 +43,9 @@ func TestRemoveDamagedNeedsTwoReadsThatAgree(t *testing.T) {
 		{name: "first read fails", reads: []string{bad, bad}, fail: 1, want: fault},
 		{name: "second read fails", reads: []string{bad, bad}, fail: 2, want: fault},
 		{name: "removal refused", reads: []string{bad, bad}, remove: refused, want: refused, removed: true},
+		{name: "intact but no snapshot", reads: []string{id, id}, garbage: true, removed: true},
+		{name: "intact and the proof fails", reads: []string{id, id}, garbage: true, proof: fault, want: fault},
+		{name: "reads differ and no snapshot", reads: []string{id, bad}, garbage: true, want: ErrNotForgotten},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n, removed := 0, false
@@ -49,7 +54,7 @@ func TestRemoveDamagedNeedsTwoReadsThatAgree(t *testing.T) {
 					return "", fault
 				}
 				return tc.reads[n-1], nil
-			}, func() error { removed = true; return tc.remove })
+			}, func() (bool, error) { return tc.garbage, tc.proof }, func() error { removed = true; return tc.remove })
 			if !errors.Is(err, tc.want) || removed != tc.removed {
 				t.Fatalf("error %v, removed %v", err, removed)
 			}
@@ -156,5 +161,41 @@ func TestDamagedSnapshotsAreConfirmedOneByOne(t *testing.T) {
 	fault := errors.New("unreachable")
 	if got, err := damagedSnapshots(list, readable, func(string) (Snapshot, error) { return Snapshot{}, fault }); !errors.Is(err, fault) || got != nil {
 		t.Fatalf("%v %v", got, err)
+	}
+}
+
+// A snapshot counts as one that restic cannot describe only when the repository
+// answers beside it, with the snapshot still in it.
+//
+// Task: TASK-0663 AC-01
+func TestUndescribedNeedsARepositoryThatAnswers(t *testing.T) {
+	const id, other = "damaged", "other"
+	fault := errors.New("unreachable")
+	for _, tc := range []struct {
+		name      string
+		cat, list error
+		listed    []string
+		want      bool
+		err       error
+	}{
+		{name: "damaged", cat: errors.Join(ErrSnapshot, ErrJSON), listed: []string{other, id}, want: true},
+		{name: "readable", listed: []string{id}},
+		{name: "wrong password", cat: fault, listed: []string{id}, err: fault},
+		{name: "repository gone", cat: ErrSnapshot, listed: []string{id}, list: fault, err: fault},
+		{name: "snapshot gone", cat: ErrSnapshot, listed: []string{other}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Undescribed(id, func() error { return tc.cat }, func(fn func(string) error) error {
+				for _, x := range tc.listed {
+					if err := fn(x); err != nil {
+						return err
+					}
+				}
+				return tc.list
+			})
+			if got != tc.want || !errors.Is(err, tc.err) {
+				t.Fatalf("%v %v", got, err)
+			}
+		})
 	}
 }

@@ -26,11 +26,13 @@ func SnapshotDigest(r io.Reader) (string, error) {
 
 // RemoveDamaged removes the file of a snapshot that restic forget left behind.
 // forget skips a snapshot that it cannot read and succeeds, and prune fails as
-// long as the file is there. The file is only removed when two reads agree on a
-// content that is not the one its name stands for: one bad read may be a fault
-// of the backend. Otherwise it stays, and the snapshot counts as not deleted.
+// long as the file is there. The file is only removed when two reads agree on
+// its content, since one bad read may be a fault of the backend, and when that
+// content is not the one its name stands for or, for a file whose content does
+// match its name, when undescribed (Undescribed) says that restic cannot make a
+// snapshot of it. Otherwise it stays, and the snapshot counts as not deleted.
 // The caller was asked to delete this snapshot and holds the repository.
-func RemoveDamaged(id string, digest func() (string, error), remove func() error) error {
+func RemoveDamaged(id string, digest func() (string, error), undescribed func() (bool, error), remove func() error) error {
 	first, err := digest()
 	if err != nil {
 		return err
@@ -39,10 +41,37 @@ func RemoveDamaged(id string, digest func() (string, error), remove func() error
 	if err != nil {
 		return err
 	}
-	if first == id || second != first {
+	if second != first {
 		return ErrNotForgotten
 	}
+	if first == id {
+		if damaged, err := undescribed(); err != nil {
+			return err
+		} else if !damaged {
+			return ErrNotForgotten
+		}
+	}
 	return remove()
+}
+
+// Undescribed reports whether restic cannot describe a snapshot although the
+// repository and its key work: cat fails for this snapshot alone, and a listing
+// after it opens the repository with the same key and still has the snapshot.
+func (r *Runner) Undescribed(ctx context.Context, repo Repo, id string) (bool, error) {
+	return Undescribed(id, func() error { _, err := r.CatSnapshot(ctx, repo, id); return err },
+		func(fn func(string) error) error { return r.ListSnapshotIDs(ctx, repo, fn) })
+}
+
+// Undescribed is Runner.Undescribed for a caller with its own runner.
+func Undescribed(id string, cat func() error, list func(func(string) error) error) (bool, error) {
+	if err := cat(); err == nil {
+		return false, nil
+	} else if !errors.Is(err, ErrSnapshot) {
+		return false, err
+	}
+	listed := false
+	err := list(func(got string) error { listed = listed || got == id; return nil })
+	return listed && err == nil, err
 }
 
 // maxDamaged bounds the snapshots that DamagedSnapshots reads one by one.

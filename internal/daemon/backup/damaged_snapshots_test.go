@@ -43,6 +43,10 @@ func TestForgetRemovesADamagedSnapshot(t *testing.T) {
 		{"empty", damaged, func(f *fixture, name string) error { return f.s.root.WriteFile(name, nil, 0o600) }, daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, false},
 		{"gone", damaged, func(*fixture, string) error { return nil }, daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, false},
 		{"intact", intact, func(f *fixture, name string) error { return f.s.root.WriteFile(name, []byte("content"), 0o600) }, daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, true},
+		{"intact but no snapshot", intact, func(f *fixture, name string) error {
+			f.r.garbage = true
+			return f.s.root.WriteFile(name, []byte("content"), 0o600)
+		}, daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, false},
 		{"unreadable", damaged, func(f *fixture, name string) error { return f.s.root.Mkdir(name, 0o700) }, daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,14 +74,15 @@ func TestForgetRemovesADamagedSnapshot(t *testing.T) {
 	}
 }
 
-// A damaged snapshot, and one that is not usable as evidence, is in the listing
-// by its ID alone and does not end it. A listing by tag leaves it out.
+// A damaged snapshot is in the listing by its ID alone and does not end it. A
+// readable one with tags that the panel refuses comes without them, but with its
+// time and its tree. A listing by tag leaves both out.
 //
 // Task: TASK-0663 AC-03
 func TestListingNamesADamagedSnapshot(t *testing.T) {
 	tree, tags := strings.Repeat("d", 64), []string{"nightly"}
-	ids := []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("e", 64)}
-	for tag, want := range map[string]int{"": 4, "nightly": 1} {
+	ids := []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64), strings.Repeat("e", 64), strings.Repeat("f", 64)}
+	for tag, want := range map[string]int{"": 5, "nightly": 1} {
 		f := newFixture(t)
 		f.repository(t)
 		f.r.page = restic.SnapshotPage{Snapshots: []restic.Snapshot{
@@ -85,6 +90,7 @@ func TestListingNamesADamagedSnapshot(t *testing.T) {
 			{ID: ids[1], Tree: tree, Time: time.Now(), Tags: []string{strings.Repeat("x", 513)}},
 			{ID: ids[2], Tree: tree, Time: time.Now(), Tags: make([]string, 33)},
 			{ID: ids[3], Tree: tree, Time: time.Now(), Tags: tags},
+			{ID: ids[4], Tree: tree, Time: time.Now(), Tags: []string{"two\nlines"}},
 		}}
 		res := f.run(t, f.command(t, &daemonv1.ListSnapshots{Repository: f.repo, Limit: 1000, Tag: tag})).Result()
 		list := res.GetSnapshots().GetSnapshots()
@@ -92,8 +98,8 @@ func TestListingNamesADamagedSnapshot(t *testing.T) {
 			t.Fatalf("tag %q: %v", tag, res)
 		}
 		for i, info := range list {
-			good := info.GetId() == ids[3]
-			if tag == "" && info.GetId() != ids[i] || good != (info.GetTime() != nil) || good != (info.GetTreeId() == tree) || good != (len(info.GetTags()) == 1) {
+			readable, tagged := info.GetId() != ids[0], info.GetId() == ids[3]
+			if tag == "" && info.GetId() != ids[i] || readable != (info.GetTime() != nil) || readable != (info.GetTreeId() == tree) || tagged != (len(info.GetTags()) == 1) {
 				t.Errorf("tag %q: listed %v", tag, info)
 			}
 		}

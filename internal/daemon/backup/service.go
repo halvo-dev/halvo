@@ -38,6 +38,7 @@ type Runner interface {
 	Prune(context.Context, restic.Repo) error
 	Unlock(context.Context, restic.Repo) error
 	EnumerateUnknown(context.Context, restic.Repo, map[string]bool, string, int) (restic.SnapshotPage, error)
+	Undescribed(context.Context, restic.Repo, string) (bool, error)
 	VerifySample(context.Context, restic.Repo, string, restic.SampleSelection) (restic.SampleReport, error)
 }
 type Options struct {

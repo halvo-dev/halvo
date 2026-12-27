@@ -178,7 +178,7 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 			err = r.Forget(ctx, repo, x.GetSnapshotIds())
 		}
 		if err == nil {
-			err = s.removeForgotten(x.GetRepository().GetRepositoryId(), x.GetSnapshotIds())
+			err = s.removeForgotten(ctx, r, repo, x.GetRepository().GetRepositoryId(), x.GetSnapshotIds())
 		}
 	case *daemonv1.Command_RepositoryStats:
 		x := v.RepositoryStats
@@ -452,7 +452,7 @@ func (s *Service) removeSidecars(ctx context.Context, id string) error {
 // removeForgotten completes a forget: restic skips a snapshot that it cannot
 // read and succeeds (TASK-0663). The panel asked to delete exactly these
 // snapshots, whose IDs are validated hashes, and execute holds the repository.
-func (s *Service) removeForgotten(repository string, snapshots []string) error {
+func (s *Service) removeForgotten(ctx context.Context, r Runner, repo restic.Repo, repository string, snapshots []string) error {
 	for _, id := range snapshots {
 		name := path.Join(repository, "snapshots", id)
 		if _, err := s.root.Lstat(name); errors.Is(err, os.ErrNotExist) {
@@ -467,7 +467,8 @@ func (s *Service) removeForgotten(repository string, snapshots []string) error {
 			}
 			defer func() { _ = f.Close() }()
 			return restic.SnapshotDigest(f)
-		}, func() error { return s.root.Remove(name) }); err != nil {
+		}, func() (bool, error) { return r.Undescribed(ctx, repo, id) },
+			func() error { return s.root.Remove(name) }); err != nil {
 			return err
 		}
 		slog.Warn("Removed a damaged backup snapshot", "repository_id", repository, "snapshot_id", id)
@@ -500,12 +501,16 @@ func listSnapshots(ctx context.Context, r Runner, repo restic.Repo, x *daemonv1.
 			if x.GetTag() != "" && !slices.Contains(snap.Tags, x.GetTag()) {
 				continue
 			}
-			if snap.Tree == "" || len(snap.Tags) > 32 || slices.ContainsFunc(snap.Tags, func(tag string) bool { return len(tag) > 512 }) {
-				// Damaged, or not usable as evidence: the ID alone, without a time.
+			if snap.Tree == "" {
+				// Damaged: the ID alone, without a time.
 				list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID})
 				continue
 			}
-			list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID, Time: timestamppb.New(snap.Time), Tags: snap.Tags, TreeId: treeID(snap.Tree)})
+			tags := snap.Tags
+			if len(tags) > 32 || slices.ContainsFunc(tags, func(tag string) bool { return len(tag) > 512 || strings.ContainsAny(tag, "\x00\r\n") }) {
+				tags = nil // The panel refuses them, but the snapshot is readable.
+			}
+			list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID, Time: timestamppb.New(snap.Time), Tags: tags, TreeId: treeID(snap.Tree)})
 		}
 		result := &daemonv1.CommandResult{Snapshots: list}
 		if proto.Size(result) <= 384<<10 {

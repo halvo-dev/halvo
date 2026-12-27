@@ -45,7 +45,15 @@ func (w *Worker) Timeout(job *river.Job[JobArgs]) time.Duration {
 // Work implements river.Worker; a repository conflict is retried, never treated
 // as a completed operation. Errors never include external command output.
 func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
-	return w.Service.Work(ctx, job.Args)
+	err := w.Service.Work(ctx, job.Args)
+	var snooze *river.JobSnoozeError
+	if err != nil && job.Args.Operation == "forget_backup" && job.Attempt >= job.MaxAttempts && !errors.As(err, &snooze) {
+		// No retry is left, so nothing else would end the deletion.
+		finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer stop()
+		err = errors.Join(err, w.Service.markDeletionFailed(finish, job.Args.CommandID))
+	}
+	return err
 }
 
 // Work performs an infrastructure job after transactional outbox commit.
@@ -205,6 +213,9 @@ func (s *Service) Work(ctx context.Context, args JobArgs) error {
 		}); err != nil {
 			return err
 		}
+	}
+	if args.Operation == "suspicious_delete" {
+		return s.pruneAfterSuspicious(ctx, r.ID, args.SuspiciousID)
 	}
 	if args.Operation == "prune" || args.Operation == "check" || args.Operation == "sample" {
 		if err := s.ScanSnapshots(ctx, r.ID); err != nil {

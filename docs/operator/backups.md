@@ -60,9 +60,11 @@ sudo journalctl -u halvo | grep snapshot_damaged
 
 1. Check the storage first. If the target was only unreachable or the disk returns errors, repair that; the snapshot may be readable again.
 2. Delete the backup named in `backup_ids` as usual. If the line names no backup, open **Backups → Suspicious data** and delete the entry with this snapshot ID.
-3. The next cleanup frees the space. Nothing else in the repository changes.
+3. The next cleanup frees the space; after an entry under **Suspicious data** it starts at once. Nothing else in the repository changes.
 
-Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too), and only if two reads show that its content does not match its name. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again; the backup stays in the list.
+For backups on a node's own disk, update the daemon of that node as well as the panel. An older daemon reports the deletion as done but leaves the damaged file, and it cannot list the repository. After the update, a snapshot whose backup was already deleted that way appears under **Suspicious data**.
+
+Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too). Two reads have to show that its content does not match its name, or that it does match while restic still cannot use it although it opens the repository with its key. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again. The backup then stays in the list and is marked as **Deletion failed, retrying**. If a rotation chose it, it no longer counts towards the backup limit, and the next scheduled backup rotates the next one.
 
 ## Recovery words
 
