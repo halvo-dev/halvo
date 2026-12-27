@@ -510,6 +510,7 @@ func Run(ctx context.Context, c config.Config) error {
 	console.Authority = authority
 	console.Activity = recorder
 	console.InstallLogDir, console.Installs = c.InstallLogDir, installStream
+	origins.Extra = remote.extraOrigins
 	files := &api.Files{Verifier: verifier, Authority: authority, Roots: registry, Ops: operations, Origin: state.PanelOrigin, Origins: origins, SingleUse: db.SingleUse(), Logger: logger}
 	files.Backups, files.Exports = manager, manager
 	files.Console = manager
@@ -527,7 +528,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s, e := db.NodeSettings(ctx)
 		return e != nil || s.GetPullDisabled()
 	}
-	httpServer, err := httpserver.New(httpserver.Config{Handler: api.Handler(console, files), TLSConfig: tlsConfig, Dev: c.Dev})
+	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
 	if err != nil {
 		return err
 	}

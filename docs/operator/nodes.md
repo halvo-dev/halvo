@@ -154,6 +154,21 @@ The panel accepts nodes on its own contract version and the previous minor one, 
 
 The panel pushes node settings (overallocation, reserved cores, memory reserve, backup limits, the macvlan pool). `--no-remote-settings` (`HALVOD_NO_REMOTE_SETTINGS=true`) keeps these operator-tunable fields at the node's local values; the panel then answers changes to them with 409 `remote_settings_disabled`, and `halvod doctor` lists the locked fields (`remote_settings`). Security-relevant settings (database host protection, protected addresses, SFTP read-only) are always applied.
 
+## Behind a reverse proxy
+
+Browsers connect to a node directly for the console and the files. If a reverse proxy or a CDN stands in front of the node's data path (port `8443` by default), the node sees the address of the proxy as the client, and the limits per address then count all visitors as one. A root admin sets three values for the node under **Proxies and browser access** (**Proxys und Browserzugriff**). They have no flag, apply to the next request and need no restart:
+
+- **Trusted proxies** (**Vertrauenswürdige Proxys**): up to 64 networks of your proxies. Only a connection from one of them may name the client in `X-Forwarded-For`. The node reads that header from right to left and takes the first address that is not a trusted proxy. From any other address it ignores the header.
+- **Provider in front of the node** (**Anbieter vor dem Knoten**): with **Cloudflare**, the node takes the client from `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. The Cloudflare networks come with the release and do not belong in the list of trusted proxies.
+- **Additional browser addresses** (**Weitere Browser-Adressen**): up to 16 addresses such as `https://games.example.com` whose pages may use the console and the files next to the panel, with a token of the panel. They get no cookies, so download sessions and backup downloads work only from the panel. A path, a wildcard or `http://` is refused.
+
+The client address is what the limits per address of the console and the files count, and what the activity shows. The log has both, `client_ip` and `peer_ip`. The limits per token stay as they are, whatever the proxy sends.
+
+- List only proxies you control. A network that visitors can connect from lets them choose their own address.
+- The proxy must send exactly one `X-Forwarded-For` header with addresses only, at most 20 entries and 2048 bytes. Otherwise the node answers 400 `bad_request`, and its log names the proxy at most once a minute.
+- The number of open connections per address is counted before the node can read a header, so all visitors behind one proxy share it.
+- SFTP does not go through an HTTP proxy and always uses the address of the connection.
+
 ## Pulling files from a URL
 
 Users can let the node download a file into a server from a URL.

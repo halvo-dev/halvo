@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -27,10 +28,12 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/api"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/clientip"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
 	"github.com/halvo/halvo/internal/shared/daemonsettings/daemonsettingstest"
 	"github.com/halvo/halvo/internal/shared/httpserver"
@@ -365,16 +368,13 @@ func TestRemoteSettingsVectors(t *testing.T) {
 			h.t = t
 			h.want("nothing set", h.deliver(`{}`), statusApplied)
 			before := h.config()
-			s := parseSettings(t, string(v.Settings))
 			got := h.deliver(string(v.Settings))
 			refused := map[string]string{}
 			for _, f := range got.GetRejectedFields() {
 				refused[f.GetField()] = f.GetCode()
 			}
 			for _, name := range daemonsettings.Fields() {
-				set := slices.Contains(daemonsettings.FromProto(block(s)).Changed(daemonsettings.Settings{}), name)
-				// The daemon has no trusted proxies and extra origins yet.
-				want := slices.Contains(v.Invalid, name) || set && daemonsettings.RootOnly(name)
+				want := slices.Contains(v.Invalid, name)
 				if outOfRange := refused[name] == "daemon_setting_out_of_range"; outOfRange != want {
 					t.Errorf("%s refused as %q, want out of range %t", name, refused[name], want)
 				}
@@ -455,10 +455,66 @@ func TestEachRemoteSettingAppliesLive(t *testing.T) {
 		})
 	}
 	for _, name := range daemonsettings.Fields() {
-		if !slices.Contains(covered, name) && !daemonsettings.RootOnly(name) {
+		if !slices.Contains(covered, name) && !daemonsettings.RootOnly(name) { // TestProxiesAndExtraOriginsApplyLive
 			t.Errorf("%s has no sample", name)
 		}
 	}
+}
+
+// The settings that only the panel has reach the data path with the next
+// request, stay after a restart and end without a value.
+//
+// Task: TASK-0583 AC-01, AC-02
+func TestProxiesAndExtraOriginsApplyLive(t *testing.T) {
+	h := newRemoteTest(t)
+	client := func(forwarded, cloudflare string) (got string) {
+		handler := api.RealIP(proxyConfig{h.remoteSettings}, slog.New(slog.DiscardHandler), http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			c, _ := clientip.FromContext(r.Context())
+			got = c.Client.String()
+		}))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		r.RemoteAddr = "10.0.0.2:4000"
+		r.Header.Set(clientip.HeaderForwardedFor, forwarded)
+		r.Header.Set(clientip.HeaderCFConnectingIP, cloudflare)
+		handler.ServeHTTP(httptest.NewRecorder(), r)
+		return got
+	}
+	origins, err := api.NewOriginSet("https://panel.example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origins.Extra = func() []string { return h.extraOrigins() }
+	const edge = "173.245.48.5" // of Cloudflare
+	check := func(what, wantClient, wantEdgeClient string, extra bool, rows ...string) {
+		t.Helper()
+		if a, b := client("198.51.100.7", "192.0.2.1"), client(edge, "192.0.2.1"); a != wantClient || b != wantEdgeClient {
+			t.Errorf("%s: clients %s and %s, want %s and %s", what, a, b, wantClient, wantEdgeClient)
+		}
+		if got := origins.Allows("https://games.example.com"); got != extra || !origins.Allows("https://panel.example") {
+			t.Errorf("%s: the extra origin is allowed: %t, want %t", what, got, extra)
+		}
+		reported := h.rows()
+		for i, name := range []string{daemonsettings.TrustedProxies, daemonsettings.Edge, daemonsettings.ExtraOrigins} {
+			source := daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_DEFAULT
+			if len(rows) > 0 && rows[i] != "" && rows[i] != daemonsettings.EdgeNone {
+				source = daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE
+			}
+			if got := reported[name]; got.GetValue() != rows[i] || got.GetSource() != source {
+				t.Errorf("%s: %s is reported as %v, want %q from %v", what, name, got, rows[i], source)
+			}
+		}
+	}
+	check("nothing set", "10.0.0.2", "10.0.0.2", false, "", "none", "")
+	h.want("proxies and origins", h.deliver(`{"trusted_proxies":["10.0.0.0/8","2001:db8::/32"],"extra_origins":["https://games.example.com","https://a.example.com"]}`), statusApplied)
+	check("proxies and origins", "198.51.100.7", edge, true, "10.0.0.0/8,2001:db8::/32", "none", "https://games.example.com,https://a.example.com")
+	h.want("Cloudflare", h.deliver(`{"trusted_proxies":["10.0.0.0/8"],"edge":"cloudflare","extra_origins":["https://games.example.com"]}`), statusApplied)
+	check("Cloudflare", "198.51.100.7", "192.0.2.1", true, "10.0.0.0/8", "cloudflare", "https://games.example.com")
+	h.start(h.local, "v1.13", "node_a", 1)
+	check("after a restart", "198.51.100.7", "192.0.2.1", true, "10.0.0.0/8", "cloudflare", "https://games.example.com")
+	h.want("invalid", h.deliver(`{"trusted_proxies":["0.0.0.0/0"],"extra_origins":["*"]}`), statusRejected, "trusted_proxies=daemon_setting_out_of_range", "extra_origins=daemon_setting_out_of_range")
+	check("after invalid values", "198.51.100.7", "192.0.2.1", true, "10.0.0.0/8", "cloudflare", "https://games.example.com")
+	h.want("removed", h.deliver(`{}`), statusApplied)
+	check("removed", "10.0.0.2", "10.0.0.2", false, "", "none", "")
 }
 
 // What the values are for: containers, installers, pulls, the search, the disk
