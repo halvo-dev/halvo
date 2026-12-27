@@ -15,12 +15,14 @@ const PAGES = {
   servers: "/servers?mock=servers",
   table: "/admin/servers?mock=servers",
   form: "/account/preferences?mock=empty",
+  // With the console.
   overview: `${LOBBY}?mock=servers`,
   files: `${LOBBY}/files?mock=servers`,
   backups: `${LOBBY}/backups?mock=servers`,
   node: `${NODE}?mock=servers`,
   ports: `${NODE}?tab=ports&mock=servers`,
   dashboard: "/admin?mock=servers",
+  "admin-tabs": "/admin/eggs/egg_01jd0000000000000000000003?tab=files&mock=servers",
 };
 
 async function box(locator: Locator) {
@@ -280,6 +282,8 @@ for (const [name, path] of Object.entries(PAGES)) {
       ] as const) {
         await page.setViewportSize({ width, height });
         await open(page, path);
+        if (name === "overview") await expect(page.locator(".xterm").first()).toBeVisible();
+        if (name === "admin-tabs") await expect(page.getByRole("tablist").first()).toBeVisible();
         await expectNoAxeViolations(page);
         await expectNoHorizontalScroll(page);
         await shot(page, `rtl-${name}-${size}-${colorScheme}`);
