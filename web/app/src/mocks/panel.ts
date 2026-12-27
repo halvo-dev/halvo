@@ -16,6 +16,7 @@ import {
 import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
+import { createNodeOpsHandlers } from "@/mocks/admin-node-ops";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
 import { createIntegrationsHandlers } from "@/mocks/admin-settings-integrations";
 import {
@@ -25,6 +26,7 @@ import {
   loginStateFor,
 } from "@/mocks/auth-account";
 import { createAuthFlowHandlers } from "@/mocks/auth-flows";
+import { createAvatarProviderHandlers } from "@/mocks/avatars-login-providers";
 import { type BackupMockState, createBackupHandlers, initialBackups } from "@/mocks/backups";
 import { createCaptchaMock } from "@/mocks/captcha";
 import { replyWithConsoleExtras } from "@/mocks/console-extras";
@@ -34,6 +36,7 @@ import {
   CONSOLE_SAMPLE_SCENARIO,
   consoleSampleFrames,
 } from "@/mocks/console-sample";
+import { CONSOLE_LIVE_SCENARIO, startLiveConsole } from "@/mocks/console-stats";
 import {
   adminExtras,
   advanceDeletion,
@@ -129,6 +132,9 @@ export type MockScenario =
   | "captcha-pow"
   | "captcha-limited"
   | "captcha-turnstile"
+  | "captcha-recaptcha"
+  | "avatars"
+  | "login-providers"
   | "settings-admin"
   | "users-export"
   | "node-admin"
@@ -155,6 +161,7 @@ export type MockScenario =
   | "hytale"
   | "hytale-viewer"
   | typeof CONSOLE_SAMPLE_SCENARIO
+  | typeof CONSOLE_LIVE_SCENARIO
   | "parity"
   | "crash-restart"
   | "parity-remote"
@@ -185,10 +192,15 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "mfa",
   "mfa-setup",
   // SPEC-0009 (TASK-0154): signed out with auth.captcha = pow (the first challenge
-  // request rate-limited in `captcha-limited`) or turnstile.
+  // request rate-limited in `captcha-limited`), turnstile or recaptcha.
   "captcha-pow",
   "captcha-limited",
   "captcha-turnstile",
+  "captcha-recaptcha",
+  // TASK-0601: the `servers` seed with pictures of accounts, and signed out with
+  // Facebook, X and Bitbucket on the login page (avatars-login-providers.ts).
+  "avatars",
+  "login-providers",
   // SPEC-0010 (TASK-0095): the `servers` seed, signed in as a role holder who is
   // not root, with only the admin keys of SETTINGS_ADMIN_GRANTS.
   "settings-admin",
@@ -258,6 +270,8 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "hytale-viewer",
   // The `servers` seed with a Paper log in the console of Lobby (console-sample.ts).
   CONSOLE_SAMPLE_SCENARIO,
+  // TASK-0590: Lobby sends a sample every second, with block I/O (console-stats.ts).
+  CONSOLE_LIVE_SCENARIO,
   // SPEC-0014 (TASK-0137): the `servers` seed with every parity-remainder state:
   // Lobby crash-locked with a detached console, live stats and a denied
   // "logs" folder; Survival on an outdated node; node-1 with tags, orphan
@@ -491,7 +505,11 @@ function initialState(scenario: MockScenario): MockState {
     case "captcha-pow":
     case "captcha-limited":
     case "captcha-turnstile":
+    case "captcha-recaptcha":
+    case "login-providers":
       return { ...base, signedIn: false };
+    case "avatars":
+      return { ...initialState("servers"), scenario };
     case "subuser":
     case "suspended": {
       const servers = initialState("servers");
@@ -738,6 +756,8 @@ function initialState(scenario: MockScenario): MockState {
       seeded.updates.eggs = [];
       return { ...seeded, scenario };
     }
+    case CONSOLE_LIVE_SCENARIO:
+      return { ...initialState("servers"), scenario };
     case "databases-unset":
       return { ...initialState("servers"), scenario, scheduleDb: initialScheduleDb(true, true) };
     case "parity-remote":
@@ -1556,10 +1576,17 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
   const captcha = createCaptchaMock({
     kind: () => {
       const kind = settings.value("auth.captcha");
-      return kind === "pow" || kind === "turnstile" ? kind : "off";
+      return kind === "pow" || kind === "turnstile" || kind === "recaptcha" ? kind : "off";
     },
     difficulty: () => Number(settings.value("auth.captcha.pow_difficulty")),
-    siteKey: () => String(settings.value("auth.turnstile.site_key")),
+    siteKey: () =>
+      String(
+        settings.value(
+          settings.value("auth.captcha") === "recaptcha"
+            ? "auth.recaptcha.site_key"
+            : "auth.turnstile.site_key",
+        ),
+      ),
     limitFirst: () => state.scenario === "captcha-limited",
   });
 
@@ -1632,6 +1659,10 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       () => state.signedIn,
       () => handlers,
     ),
+    ...createAvatarProviderHandlers(
+      () => state.scenario,
+      () => handlers,
+    ),
     onGet("/api/client/account/admin-grants", () =>
       state.auth.pending !== null
         ? problem("mfa_required")
@@ -1651,6 +1682,11 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
           : unauthorized(),
     ),
 
+    ...createNodeOpsHandlers(
+      core,
+      () => handlers,
+      () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
+    ),
     ...createBuildKnobHandlers(core, () => handlers),
     ...createEggParityHandlers(core),
     ...createAdminNodeHandlers(core, () => state.scheduleDb),
@@ -2099,6 +2135,8 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
               send({ type: "console_state", state: "detached" });
               for (const frame of statsFrames()) send(frame);
             }
+            if (state.scenario === CONSOLE_LIVE_SCENARIO && server.id === FEATURE_SERVER)
+              startLiveConsole(client);
             // TASK-0342: ten minutes of samples for the `usage-*` scenarios.
             const usage = usageProfileOf(state.scenario);
             if (usage !== undefined && server.id === FEATURE_SERVER) {

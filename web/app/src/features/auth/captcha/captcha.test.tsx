@@ -5,6 +5,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSolver } from "@/features/auth/captcha/pow";
+import type { RecaptchaApi, RecaptchaOptions } from "@/features/auth/captcha/recaptcha";
 import {
   TURNSTILE_SCRIPT_URL,
   type TurnstileApi,
@@ -44,7 +45,7 @@ vi.mock("@/features/auth/captcha/pow-solver", () => ({
 const PASSWORD = "correct horse battery staple";
 
 /** The mock panel's captcha (real v1 challenges, real proof check) with a low difficulty. */
-function serveCaptcha(kind: "pow" | "turnstile" = "pow") {
+function serveCaptcha(kind: "pow" | "turnstile" | "recaptcha" = "pow") {
   const mock = createCaptchaMock({
     kind: () => kind,
     difficulty: () => 10,
@@ -71,14 +72,20 @@ function turnstileScripts() {
   );
 }
 
+function googleScripts() {
+  return [...document.querySelectorAll("script")].filter(
+    (script) => new URL(script.src).hostname === "www.google.com",
+  );
+}
+
 afterEach(() => {
   solver.fail = false;
-  for (const script of turnstileScripts()) script.remove();
+  for (const script of [...turnstileScripts(), ...googleScripts()]) script.remove();
 });
 
 describe("captcha off (D59)", () => {
   // AC: SPEC-0009 AC-15
-  it("shows no check, sends no captcha and loads nothing from Cloudflare", async () => {
+  it("shows no check, sends no captcha and loads nothing from a third party", async () => {
     const bodies: Schemas["LoginRequest"][] = [];
     server.use(
       onPost("/api/client/auth/login", async ({ request }) => {
@@ -328,5 +335,75 @@ describe("Turnstile (D59)", () => {
     const check = await screen.findByRole("group", { name: "Sicherheitsprüfung" });
     expect(await within(check).findByText(/Cloudflare Turnstile/)).toBeVisible();
     expect(check.textContent ?? "").not.toMatch(/\b(du|dein|deine|dich|dir)\b/i);
+  });
+});
+
+// Task: TASK-0601 AC-02
+describe("reCAPTCHA (D101)", () => {
+  /** jsdom loads no scripts: this stands for the network's answer. */
+  async function googleScript() {
+    await waitFor(() => expect(googleScripts()).toHaveLength(1));
+    return googleScripts()[0] as HTMLScriptElement;
+  }
+
+  it("says it could not be loaded, also to screen readers, and loads it again on Try again", async () => {
+    serveCaptcha("recaptcha");
+    const { user } = renderApp("/login");
+    const check = await screen.findByRole("group", { name: "Security check" });
+    expect(await within(check).findByText(/provided by Google reCAPTCHA/)).toBeVisible();
+    expect(within(check).getByRole("link", { name: "Google's privacy policy" })).toHaveAttribute(
+      "href",
+      "https://policies.google.com/privacy",
+    );
+    const script = await googleScript();
+    expect(script.src).toBe("https://www.google.com/recaptcha/api.js?render=explicit&hl=en");
+    expect(turnstileScripts()).toEqual([]);
+    act(() => script.dispatchEvent(new Event("error")));
+    await waitFor(() =>
+      expect(within(check).getByRole("status")).toHaveTextContent(
+        /The Google security check could not be loaded/,
+      ),
+    );
+    await user.click(within(check).getByRole("button", { name: "Try the security check again" }));
+    expect(await googleScript()).not.toBe(script);
+    act(() => googleScripts()[0]?.dispatchEvent(new Event("error")));
+  });
+
+  it("runs when the form is sent and sends the token", async () => {
+    serveCaptcha("recaptcha");
+    const widgets: RecaptchaOptions[] = [];
+    const fake: RecaptchaApi = {
+      ready: (callback) => callback(),
+      render: (_element, options) => widgets.push(options) - 1,
+      execute: vi.fn(),
+      reset: vi.fn(),
+    };
+    const bodies: Schemas["LoginRequest"][] = [];
+    server.use(
+      onPost("/api/client/auth/login", async ({ request }) => {
+        bodies.push(await request.json());
+        return problem("invalid_credentials");
+      }),
+    );
+    const { user } = renderApp("/login");
+    const check = await screen.findByRole("group", { name: "Security check" });
+    const script = await googleScript();
+    vi.stubGlobal("grecaptcha", fake);
+    act(() => script.dispatchEvent(new Event("load")));
+    expect(
+      await within(check).findByText("The security check runs when you continue."),
+    ).toBeVisible();
+    // The routine state is not announced.
+    expect(within(check).getByRole("status")).toBeEmptyDOMElement();
+    await user.type(screen.getByLabelText("Username or email address"), "admin");
+    await user.type(screen.getByLabelText("Password"), PASSWORD);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(fake.execute).toHaveBeenCalledWith(0));
+    expect(bodies).toEqual([]);
+    act(() => widgets[0]?.callback("google-token-1"));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.captcha).toEqual({ kind: "recaptcha", token: "google-token-1" });
+    await waitFor(() => expect(fake.reset).toHaveBeenCalledWith(0));
+    vi.unstubAllGlobals();
   });
 });

@@ -16,7 +16,8 @@ export const settingsFormClass = "flex min-w-0 flex-col divide-y";
 export const plainRowClass = "min-w-0 px-4 py-3.5 sm:px-[1.4375rem]";
 
 /** The width of a number; a full row would promise a longer value. */
-export const numberFieldClass = "h-10 max-w-60 tabular-nums read-only:bg-muted";
+export const numberFieldClass =
+  "h-10 max-w-60 tabular-nums read-only:bg-muted dark:read-only:bg-muted";
 
 /**
  * One field: its label and help on the left, the control with its notes and
@@ -42,7 +43,7 @@ export function FieldRow({
   return (
     <SettingsRow
       label={
-        <Label htmlFor={fieldId} className="leading-snug">
+        <Label id={`${fieldId}-label`} htmlFor={fieldId} className="leading-snug">
           {label}
         </Label>
       }
