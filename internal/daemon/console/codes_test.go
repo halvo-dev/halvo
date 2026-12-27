@@ -2,6 +2,7 @@ package console
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -261,4 +262,43 @@ func TestCodeOrderAndThrottle(t *testing.T) {
 	if h.BufferedLines() != lines {
 		t.Fatal("the line was not throttled")
 	}
+}
+
+// Codes and the backlog limits do not affect each other: a code is replayed,
+// and a held one still sent, after changed limits dropped its line, and
+// neither keeps the dropped line (up to 64 KiB) in memory.
+// Task: TASK-0572 AC-01
+func TestCodeOutlivesItsDroppedLine(t *testing.T) {
+	h := newCodeHarness(t)
+	limits := &Limits{}
+	h.Pipeline = NewLimitedPipeline(func() time.Time { return h.now }, limits)
+	h.Features("c1@t1", []ws.ServerFeatureDetectedFeature{hytale})
+	printLong := func(code string) { h.Line(hytaleURL + code + strings.Repeat(" ", 60000)) }
+	before := heapInUse()
+	for i := range maxCodes - 1 { // without a client, so each one is sent
+		printLong(fmt.Sprintf("CODE-%d", i))
+	}
+	latest := fmt.Sprintf("CODE-%d", maxCodes-2)
+	_, _, queue, release := h.Subscribe()
+	defer release()
+	printLong("HELD-1111")
+	h.expect("live", userCodes(t, queue), latest)
+
+	limits.Set(10, 1)
+	h.Line("fill")
+	if got := h.Tail(10); !slices.Equal(got, []string{"fill"}) {
+		t.Fatalf("backlog = %d lines", len(got))
+	}
+	h.expect("replayed without its line", h.late(), latest)
+	h.expect("held", userCodes(t, queue))
+	// The dropped lines are 1.2 MB; the rest is room for the runtime.
+	if held := heapInUse() - before; held > 400_000 {
+		t.Errorf("the pipeline holds %d bytes for one short line", held)
+	}
+
+	limits.Set(20, 2)
+	h.now = h.now.Add(codeInterval)
+	h.expect("late after the interval", h.late(), "HELD-1111")
+	h.expect("live after the interval", userCodes(t, queue), "HELD-1111")
+	runtime.KeepAlive(h)
 }
