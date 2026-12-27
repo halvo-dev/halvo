@@ -261,11 +261,15 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 		return nil, runtime.Failure("server_busy")
 	}
 	// Inspect only; pulls happen before, by the checked digest (D33).
-	if _, err = r.client.ImageInspect(ctx, l.Image); err != nil {
+	image, err := r.client.ImageInspect(ctx, l.Image)
+	if err != nil {
 		if isNotFound(err) {
 			return nil, runtime.Failure("image_unavailable")
 		}
 		return nil, err
+	}
+	if runtime.ShellMode(spec) && (image.Config == nil || len(image.Config.Entrypoint)+len(image.Config.Cmd) == 0) {
+		return nil, fmt.Errorf("the egg runs in shell mode, but its image has neither an entrypoint nor a command: %w", runtime.Failure("runtime_failed"))
 	}
 	var defaults *daemonv1.NodeSettings
 	if r.config.NodeSettings != nil {
@@ -336,8 +340,13 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 // egg variables, the volume at /home/container, /tmp tmpfs, the Halvo
 // bridge, and the M1 hardening (non-root, CapDrop ALL, no-new-privileges,
 // read-only rootfs, limits, local log driver).
+//
+// An egg in shell mode gets the same container (D64). It differs only where
+// the process starts: the image's own entrypoint and command run, and the
+// rendered line is in STARTUP. Nothing else here may look at the mode.
 func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaults *daemonv1.NodeSettings) (client.ContainerCreateOptions, error) {
-	if len(l.Argv) == 0 || !runtime.ProgramAllowed(l.Argv) {
+	shell := runtime.ShellMode(s)
+	if shell && !runtime.ShellLineAllowed(l.Argv) || !shell && (len(l.Argv) == 0 || !runtime.ProgramAllowed(l.Argv)) {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
 	if l.HeapMiB == 0 {
@@ -406,6 +415,11 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	config := &container.Config{
 		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
 		Labels: map[string]string{"halvo.server_id": s.GetServerId(), "halvo.generation": strconv.FormatUint(s.GetGeneration(), 10), "halvo.command_id": l.Command, "halvo.cpu_mode": cpuMode(l.Dedicated)},
+	}
+	if shell {
+		// No value enters the line (D65), and no variable can be named STARTUP.
+		config.Entrypoint, config.Cmd = nil, nil
+		config.Env = append(config.Env, "STARTUP="+l.Argv[0])
 	}
 	for key, value := range s.GetDockerLabels() {
 		if _, reserved := config.Labels[key]; !reserved {

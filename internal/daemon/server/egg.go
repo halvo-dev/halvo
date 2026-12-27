@@ -692,9 +692,22 @@ func (a *actor) startPre(c *store.Command) error {
 }
 
 // renderStartup renders the startup argv with the plan (single pass, the
-// splice replaced by the planner flags) and runs D59 on the result.
+// splice replaced by the planner flags) and runs D59 on the result. In shell
+// mode the result is one element, the startup line without a variable value in
+// it (SPEC-0002 D65); it goes into the container's STARTUP and to no process
+// of the host.
 func renderStartup(spec *daemonv1.ServerSpec, gateway string, plan resources.Plan) ([]string, error) {
 	c := template.NewContext(spec, gateway, int64(plan.HeapMiB))
+	if runtime.ShellMode(spec) {
+		if !runtime.ShellLineAllowed(spec.GetStartupArgv()) || plan.JVM != nil {
+			return nil, runtime.Failure("validation_failed")
+		}
+		line, err := template.RenderShell(spec.GetStartupArgv()[0], c)
+		if err != nil {
+			return nil, runtime.Failure(template.Code)
+		}
+		return []string{line}, nil
+	}
 	if plan.JVM != nil {
 		c = c.WithSplice("JVM_OPTS", plan.JVM.Flags)
 	}

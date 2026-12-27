@@ -85,7 +85,9 @@ type Runtime interface {
 type Launch struct {
 	Command string
 	Image   string
-	Argv    []string
+	// Argv is the rendered argv; for a spec in shell mode it holds exactly the
+	// rendered startup line (SPEC-0002 D65).
+	Argv []string
 	// Volume is the host mountpoint mounted at /home/container; empty only
 	// in tests without volumes.
 	Volume string
