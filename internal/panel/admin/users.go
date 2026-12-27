@@ -465,6 +465,9 @@ func (u *Users) precheckUpdate(ctx context.Context, actor auth.AdminActor, subj 
 	if err != nil {
 		return err
 	}
+	if fields := in.ValidateNames(target.FirstName, target.LastName); len(fields) > 0 {
+		return problem.Validation(fields...)
+	}
 	if in.EmailVerified != nil {
 		switch {
 		case actor.Session == nil || !actor.Session.User.RootAdmin:

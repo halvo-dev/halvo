@@ -2975,7 +2975,7 @@ func (q *Queries) ListUserSshKeys(ctx context.Context, userID string) ([]ListUse
 }
 
 const lockAccountForUpdate = `-- name: LockAccountForUpdate :one
-SELECT id, username, email, root_admin, auth_version, password_hash, is_managed_externally
+SELECT id, username, email, root_admin, auth_version, password_hash, is_managed_externally, first_name, last_name
 FROM auth.users WHERE id = $1 FOR UPDATE
 `
 
@@ -2987,6 +2987,8 @@ type LockAccountForUpdateRow struct {
 	AuthVersion         int64
 	PasswordHash        *string
 	IsManagedExternally bool
+	FirstName           string
+	LastName            string
 }
 
 // The account row of a profile, email or deletion change, exclusively.
@@ -3001,6 +3003,8 @@ func (q *Queries) LockAccountForUpdate(ctx context.Context, id string) (LockAcco
 		&i.AuthVersion,
 		&i.PasswordHash,
 		&i.IsManagedExternally,
+		&i.FirstName,
+		&i.LastName,
 	)
 	return i, err
 }
