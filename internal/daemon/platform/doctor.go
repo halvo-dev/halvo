@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -53,9 +54,11 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	dockerRoot, remapped := "", false
 	var mappingErr error
 	var components componentVersions
-	var cgroupChecks []doctor.Check
+	var cgroupChecks, imageChecks []doctor.Check
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
+		// SPEC-0002 D33: read now, like the daemon does at every pull.
+		imageChecks = append(imageChecks, imageStorageCheck(ctx, imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), containerdConfig: docker.ContainerdConfig}))
 		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 		remapped, mappingErr = mapping.Remapped, err
 		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))
@@ -70,7 +73,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		f.QuotaMode = mountMode(c.ServersDir, remapped)
 	}
 	f.Migrations = legacyImages(c.VolumeDir)
-	checks := doctor.Checks(f)
+	checks := append(doctor.Checks(f), imageChecks...)
 	if f.DockerReachable && !remapped {
 		if _, err := os.Stat(filepath.Join(c.StateDir, dockerConfiguredMarker)); err == nil {
 			check := doctor.Check{
@@ -118,6 +121,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 type doctorRuntime interface {
 	idmap.DockerInfo
 	componentVersions
+	ImageStore(ctx context.Context) (docker.ImageStore, error)
 	Root() string
 	Version() string
 	// Unsealed counts the running containers whose cgroup is not root's.

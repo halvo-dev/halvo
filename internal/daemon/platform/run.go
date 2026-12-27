@@ -192,7 +192,8 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	defer public.CloseIdleConnections()
 	// SPEC-0014 D53: the node's registry credentials, for checks and pulls.
-	puller := &image.Puller{Set: policy.Images, Engine: rt, Registry: image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, Disk: admission, MaxCompressed: int64(c.ImageMaxCompressed)} //nolint:gosec // config bounds it to 1 TiB
+	images := imageStorage{docker: rt, dataRoot: probePath, containerdConfig: docker.ContainerdConfig}
+	puller := newPuller(c, policy.Images, rt, image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, images, disks, logger)
 	panelHost, panelPort, err := panelEndpoint(state.Panel)
 	if err != nil {
 		return err
