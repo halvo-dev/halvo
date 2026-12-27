@@ -15,12 +15,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	openapi "github.com/halvo/halvo/gen/openapi"
+	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // pausedPool is a pool on the panel's database that holds back the nth query
@@ -264,5 +267,42 @@ func TestProfileChunkVersusNodeDeleteLockOrder(t *testing.T) {
 	}
 	if sender.cmd.GetWriteProfileChunk() == nil || sender.node != node {
 		t.Errorf("no chunk was sent to the node: %v", sender.cmd)
+	}
+}
+
+// The deletion of an account locks the servers of its memberships and then
+// the user row, so a backup download takes the user after the server.
+// Task: TASK-0635 AC-01
+func TestBackupDownloadVersusAccountDeletionLockOrder(t *testing.T) {
+	w := opsWorld(t, 5)
+	b := w.createBackup(t, false)
+	w.succeedBackup(t, b, w.deliverBackup(t, b), false)
+	user := w.p.CreateUser("member", false)
+	if _, err := w.p.Pool.Exec(t.Context(), `INSERT INTO authz.subusers (id, server_id, user_id, permissions, created_at, updated_at) VALUES ($1, $2, $3, $4, now(), now())`,
+		ids.New(ids.Subuser), w.server, user.ID, []string{"server.backups.read", "server.backups.download"}); err != nil {
+		t.Fatal(err)
+	}
+	sess, _, err := w.p.App.Auth.Authenticate(t.Context(), secret.New(w.p.Login(user)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The second of the two rows is about to be locked.
+	pool, ready, release := pausedPool(w.p, 2, func(sql string) bool {
+		return strings.Contains(sql, "FOR UPDATE OF s") || strings.Contains(sql, "-- name: LockUserForShare ")
+	})
+	deps := w.s.Deps
+	deps.Pool = pool
+	s, err := backups.NewService(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errDownload, errDelete := raceLocks(t, w.p, ready, release,
+		func() error {
+			_, err := s.CreateDownload(auth.WithSession(context.Background(), sess), authz.Subject{UserID: user.ID}, w.server, b.Id)
+			return err
+		},
+		func() error { return w.p.App.Auth.Admin().Delete(context.Background(), auth.SystemAdmin(), user.ID) })
+	if errDownload != nil || errDelete != nil {
+		t.Errorf("download: %v, account deletion: %v", errDownload, errDelete)
 	}
 }

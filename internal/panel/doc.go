@@ -164,12 +164,14 @@
 //     epoch fence binds the transaction to the epoch of the asserting key,
 //     so a re-enrollment (node row, LockNode) waits for it or the
 //     transaction sees the new epoch and fails with node_auth_failed;
-//  1. auth.users (FOR SHARE for issuing: login, files and console tokens,
-//     SFTP grants; FOR UPDATE for the password change);
-//  2. auth.sessions (re-validated by a plain read; the password change
-//     deletes and inserts them);
-//  3. servers.servers (FOR SHARE for issuing; FOR UPDATE in
-//     authz.RevokeServer before its grant_generation bump);
+//  1. servers.servers (FOR SHARE for issuing: files, console and install
+//     tokens, SFTP grants; FOR UPDATE for a backup download, for the
+//     memberships of an account deletion and in authz.RevokeServer before its
+//     grant_generation bump);
+//  2. auth.users (FOR SHARE for issuing, also for a login; FOR UPDATE for the
+//     password change and the account deletion);
+//  3. auth.sessions (re-validated by a plain read; the password change
+//     deletes and inserts them) and auth.api_keys;
 //  4. authz.revocation_log_head (FOR UPDATE, held until commit: seq order
 //     is commit order);
 //  5. authz.revocation_log and authz.revocation_commands (inserts).
@@ -183,18 +185,19 @@
 // row. A transaction therefore takes its key shares on owners before the
 // head, also when it revokes several servers (a decommission); an account
 // deletion locks the servers of its memberships before the user, so the
-// decommission takes the owners after the server rows. An SFTP grant holds
-// the node row FOR SHARE and then waits for user and server rows. A backup
-// download holds the user row FOR SHARE when it takes the node row; that
-// blocks neither the grant's FOR SHARE nor a foreign key's FOR KEY SHARE on
-// the user row. No other transaction holding a user or server row waits for a
-// node row in a conflicting mode (server create's LockNode comes before its
-// key share on the user row). Hello writes the runtime
+// decommission takes the owners after the server rows, and so does every
+// issue of a credential for a server. An SFTP grant (FOR SHARE) and a backup
+// download (LockNode) hold the node row and then wait for the server and the
+// user row. No transaction holding a user or server row waits for a node row
+// in a conflicting mode (server create's LockNode comes before its key share
+// on the user row). Hello writes the runtime
 // state of its node's servers and may wait for a RevokeServer that holds a
 // server row; RevokeServer takes the node row at most FOR KEY SHARE, which
 // only LockNodeExclusive blocks.
 //
-// Tests: TestTokenIssuanceRaces, TestRevokeServerWaitsForIssuance,
+// Tests: TestTokenIssuanceVersusAccountDeletionLockOrder,
+// TestBackupDownloadVersusAccountDeletionLockOrder,
+// TestTokenIssuanceRaces, TestRevokeServerWaitsForIssuance,
 // TestRevocationLogCommitOrder, TestRevocationRollbackConsumesNoSeq,
 // TestSlowPasswordCommitVersusLogin, TestChangePasswordConcurrent,
 // TestSftpGrantFencedByReenrollment, TestSftpRenewalAndSnapshotFenced.

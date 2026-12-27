@@ -39,7 +39,8 @@ func (s *Service) lockIssuer(ctx context.Context, tx pgx.Tx, userID string) (int
 	return s.Auth.LockForIssue(ctx, tx, sess)
 }
 
-// CreateDownload signs once under the user/session and server locks. Only an
+// CreateDownload signs once under the server and user/session locks, taken in
+// this order after the node (lock order, internal/panel/doc.go). Only an
 // encrypted token is stored; exp and jti come from the unchanged signer.
 func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server, backup string) (openapi.BackupDownloadGrant, error) {
 	var out openapi.BackupDownloadGrant
@@ -54,10 +55,6 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		return out, unavailable()
 	}
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		av, err := s.lockIssuer(ctx, tx, sub.UserID)
-		if err != nil {
-			return err
-		}
 		var node string
 		if err := tx.QueryRow(ctx, `SELECT node_id FROM servers.servers WHERE id=$1`, server).Scan(&node); err != nil {
 			return domainError(err)
@@ -66,6 +63,10 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 			return err
 		}
 		v, err := loadServer(ctx, tx, server, true)
+		if err != nil {
+			return err
+		}
+		av, err := s.lockIssuer(ctx, tx, sub.UserID)
 		if err != nil {
 			return err
 		}

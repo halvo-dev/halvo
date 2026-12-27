@@ -21,6 +21,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // Task: TASK-0632. A stop, a kill, a reinstall and a suspension lock their
@@ -729,5 +730,46 @@ func TestResourceUpdateRefusesAnotherEgg(t *testing.T) {
 	}
 	if problem.CodeOf(errUpdate) != apierrors.Conflict {
 		t.Errorf("resource update: %v, want %s", errUpdate, apierrors.Conflict)
+	}
+}
+
+// The deletion of an account locks the servers of its memberships and then
+// the user row, so the issue of a data-path token takes them in that order.
+// Task: TASK-0635 AC-01
+func TestTokenIssuanceVersusAccountDeletionLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newLW(t)
+	srv := w.ownedServer(nil)
+	user, cookie := w.user("member")
+	w.member(srv, user, "server.files.read")
+	sess, _, err := w.p.App.Auth.Authenticate(t.Context(), secret.New(cookie))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := auth.WithSession(context.Background(), sess)
+	// The second of the two rows is about to be locked.
+	at, open := make(chan struct{}), make(chan struct{})
+	var seen atomic.Int64
+	deps := w.p.App.Servers.Deps
+	deps.Pool = w.p.TracedPool(func(sql string) {
+		if (strings.Contains(sql, "-- name: LockServerForShare ") || strings.Contains(sql, "-- name: LockUserForShare ")) && seen.Add(1) == 2 {
+			close(at)
+			<-open
+		}
+	})
+	s, err := servers.NewService(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errToken, errDelete := raceNodeLock(t, w.p, at, open,
+		func() error {
+			_, err := s.IssueFilesToken(ctx, authz.Subject{UserID: user.ID}, srv, servers.AccessRead)
+			return err
+		},
+		func() error {
+			return w.p.App.Auth.Admin().Delete(context.Background(), auth.SystemAdmin(), user.ID)
+		})
+	if errToken != nil || errDelete != nil {
+		t.Fatalf("token: %v, account deletion: %v", errToken, errDelete)
 	}
 }
