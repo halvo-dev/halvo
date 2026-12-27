@@ -65,6 +65,9 @@ export function createLifecycleParityHandlers(
   ctx: CoreOpsContext,
   state: () => { backups: BackupMockState; scheduleDb: ScheduleDbMockState },
 ): HttpHandler[] {
+  // Before the app starts: a redirect of the router drops the switch from the address.
+  lifecycle();
+
   function client(serverId: string, permission: string) {
     if (!ctx.signedIn()) return { error: problem("unauthorized") } as const;
     const server = reachable(ctx, serverId);
