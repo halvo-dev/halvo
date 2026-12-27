@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
-	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/authz"
@@ -15,7 +14,6 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra/nodemaint"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/db"
-	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/store"
 )
 
@@ -171,9 +169,10 @@ type SettingsUpdate struct {
 	Profile infra.NodeProfileUpdate
 }
 
-// lockedChange reports the first operator-tunable field (SPEC-0014 D59)
-// that upd changes from the node's current values r, or "".
-func lockedChange(upd SettingsUpdate, r infra.Resources, macvlan *infra.MacvlanPool, locked []string) string {
+// tunableChanges returns the operator-tunable fields (SPEC-0014 D59) that upd
+// changes from the node's current values r, without those of upd.Container and
+// upd.UploadSFTP.
+func tunableChanges(upd SettingsUpdate, r infra.Resources, macvlan *infra.MacvlanPool) []string {
 	st := r.Settings
 	diff := func(v *int32, cur int32) bool { return v != nil && *v != cur }
 	diff64 := func(v *int64, cur int64) bool { return v != nil && *v != cur }
@@ -187,12 +186,13 @@ func lockedChange(upd SettingsUpdate, r infra.Resources, macvlan *infra.MacvlanP
 		"backup_local_max_bytes":        diff64(upd.BackupLocalMaxBytes, st.BackupLocalMaxBytes),
 		"macvlan":                       upd.Macvlan != nil && !samePool(upd.Macvlan.Pool, macvlan),
 	}
+	var changed []string
 	for _, f := range infra.LockedFields {
-		if changes[f] && slices.Contains(locked, f) {
-			return f
+		if changes[f] {
+			changed = append(changed, f)
 		}
 	}
-	return ""
+	return changed
 }
 
 // onlyMaintenance reports whether upd changes nothing but panel-only
@@ -243,18 +243,19 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 		if err != nil {
 			return err
 		}
-		// SPEC-0014 D59 (TASK-0136): a node with --no-remote-settings keeps
-		// its local values for the locked fields, so a change of one is
-		// refused before anything is written.
+		// SPEC-0014 D59 (TASK-0136), SPEC-0017 D9.2: a node keeps its local
+		// values for the locked fields, all of them with --no-remote-settings
+		// and single ones without it, so a change of one is refused and
+		// nothing of the update is saved.
 		if rt, err := s.Infra.NodeRuntimeOf(ctx, tx, nodeID); err != nil {
 			return err
-		} else if rt.RemoteSettingsDisabled {
+		} else if len(rt.LockedFields) > 0 {
 			pool, err := s.Infra.MacvlanPoolOf(ctx, tx, nodeID)
 			if err != nil {
 				return err
 			}
-			if f := lockedChange(upd, r, pool, rt.LockedFields); f != "" {
-				return problem.New(apierrors.RemoteSettingsDisabled, "The node keeps its local value for "+f+" (--no-remote-settings); change it on the node.")
+			if err := nodesettings.RefuseLocked(append(tunableChanges(upd, r, pool), moreChanged...), rt.LockedFields); err != nil {
+				return err
 			}
 		}
 		st := r.Settings

@@ -118,7 +118,8 @@ type world struct {
 	roleID string
 	roleN  int
 	// powerNodeID is the node sendNodePowerAction acts on (TASK-0537): every
-	// server of it must be ready and needs the caller's power grant.
+	// server of it must be ready and needs the caller's power grant. It speaks
+	// v1.13 for the daemon settings (TASK-0539).
 	powerNodeID string
 }
 
@@ -226,6 +227,7 @@ func (w *world) movableAlloc(from, to string) {
 // one ready server.
 func (w *world) powerNode(rootCookie, owner string) {
 	d := w.p.EnrollNode("matrix-power")
+	d.Contract = infra.DaemonSettingsContractVersion
 	d.MustHello(w.p.T)
 	w.powerNodeID = d.NodeID
 	if owner == "" {
@@ -458,6 +460,14 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 			w.movableAlloc("127.0.0.250", "127.0.0.251")
 			return paneltest.Request{Method: http.MethodPatch, Path: node + "/allocations/ip", Cookie: c,
 				Body: map[string]any{"old_ip": "127.0.0.250", "new_ip": "127.0.0.251"}}
+		},
+		"getNodeDaemonSettings": func(c string, _ paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: http.MethodGet, Path: "/api/application/nodes/" + w.powerNodeID + "/daemon-settings", Cookie: c}
+		},
+		"updateNodeDaemonSettings": func(c string, _ paneltest.User) paneltest.Request {
+			w.n++
+			return paneltest.Request{Method: http.MethodPatch, Path: "/api/application/nodes/" + w.powerNodeID + "/daemon-settings", Cookie: c,
+				Body: map[string]any{"log_max_file": w.n%10 + 1}}
 		},
 		"sendNodePowerAction": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + w.powerNodeID + "/power", Cookie: c, Body: map[string]any{"action": "stop"}}
