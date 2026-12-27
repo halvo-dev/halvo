@@ -636,6 +636,8 @@ flags:
         install logs (0700, files 0600) (default "/var/lib/halvod/install-logs")
   -installer-memory string
         minimum installer memory (default "1024m")
+  -installer-scratch string
+        what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs (default "4GiB")
   -listen string
         data-path listener (console and File API) (default ":8443")
   -log-file string
@@ -722,6 +724,7 @@ flags:
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
 | `--install-log-dir` | string | `/var/lib/halvod/install-logs` | install logs (0700, files 0600) |
 | `--installer-memory` | string | `1024m` | minimum installer memory |
+| `--installer-scratch` | string | `4GiB` | what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs |
 | `--listen` | string | `:8443` | data-path listener (console and File API) |
 | `--log-file` | string | – | write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald) |
 | `--log-level` | string | `info` | log verbosity: debug, info, warn or error |
@@ -795,6 +798,8 @@ flags:
         install logs (0700, files 0600) (default "/var/lib/halvod/install-logs")
   -installer-memory string
         minimum installer memory (default "1024m")
+  -installer-scratch string
+        what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs (default "4GiB")
   -json
         print the checks as JSON
   -listen string
@@ -887,6 +892,7 @@ flags:
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
 | `--install-log-dir` | string | `/var/lib/halvod/install-logs` | install logs (0700, files 0600) |
 | `--installer-memory` | string | `1024m` | minimum installer memory |
+| `--installer-scratch` | string | `4GiB` | what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs |
 | `--json` | bool | `false` | print the checks as JSON |
 | `--listen` | string | `:8443` | data-path listener (console and File API) |
 | `--log-file` | string | – | write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald) |
@@ -966,6 +972,8 @@ flags:
         install logs (0700, files 0600) (default "/var/lib/halvod/install-logs")
   -installer-memory string
         minimum installer memory (default "1024m")
+  -installer-scratch string
+        what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs (default "4GiB")
   -listen string
         data-path listener (console and File API) (default ":8443")
   -log-file string
@@ -1053,6 +1061,7 @@ flags:
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
 | `--install-log-dir` | string | `/var/lib/halvod/install-logs` | install logs (0700, files 0600) |
 | `--installer-memory` | string | `1024m` | minimum installer memory |
+| `--installer-scratch` | string | `4GiB` | what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs |
 | `--listen` | string | `:8443` | data-path listener (console and File API) |
 | `--log-file` | string | – | write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald) |
 | `--log-level` | string | `info` | log verbosity: debug, info, warn or error |
@@ -1127,6 +1136,8 @@ flags:
         install logs (0700, files 0600) (default "/var/lib/halvod/install-logs")
   -installer-memory string
         minimum installer memory (default "1024m")
+  -installer-scratch string
+        what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs (default "4GiB")
   -listen string
         data-path listener (console and File API) (default ":8443")
   -log-file string
@@ -1213,6 +1224,7 @@ flags:
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
 | `--install-log-dir` | string | `/var/lib/halvod/install-logs` | install logs (0700, files 0600) |
 | `--installer-memory` | string | `1024m` | minimum installer memory |
+| `--installer-scratch` | string | `4GiB` | what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs |
 | `--listen` | string | `:8443` | data-path listener (console and File API) |
 | `--log-file` | string | – | write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald) |
 | `--log-level` | string | `info` | log verbosity: debug, info, warn or error |
@@ -1325,6 +1337,8 @@ flags:
         install logs (0700, files 0600) (default "/var/lib/halvod/install-logs")
   -installer-memory string
         minimum installer memory (default "1024m")
+  -installer-scratch string
+        what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs (default "4GiB")
   -listen string
         data-path listener (console and File API) (default ":8443")
   -log-file string
@@ -1413,6 +1427,7 @@ flags:
 | `--image-max-compressed` | string | `4GiB` | largest declared compressed image size |
 | `--install-log-dir` | string | `/var/lib/halvod/install-logs` | install logs (0700, files 0600) |
 | `--installer-memory` | string | `1024m` | minimum installer memory |
+| `--installer-scratch` | string | `4GiB` | what an installer with a writable root filesystem (package mode) may write outside the server's directory; reserved on Docker's storage while it runs |
 | `--listen` | string | `:8443` | data-path listener (console and File API) |
 | `--log-file` | string | – | write the daemon log as JSON lines to this file with size rotation (50 MiB x 5) instead of standard error (journald) |
 | `--log-level` | string | `info` | log verbosity: debug, info, warn or error |

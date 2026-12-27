@@ -1,8 +1,12 @@
 package i18n
 
 import (
+	"encoding/json"
+	"os"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestFromAcceptLanguage(t *testing.T) {
@@ -82,6 +86,108 @@ func TestResolve(t *testing.T) {
 		if got := Resolve(c.in...); got != c.want {
 			t.Errorf("Resolve(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// Task: TASK-0602 AC-03
+func TestLocalesMatchTheWebApp(t *testing.T) {
+	const web = "../../../web/app/src/locales"
+	data, err := os.ReadFile(web + "/locales.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names map[string]json.RawMessage
+	if err := json.Unmarshal(data, &names); err != nil {
+		t.Fatal(err)
+	}
+	if len(Locales) != 32 || len(names) != len(Locales) {
+		t.Fatalf("%d locales here, %d in the web app, want 32", len(Locales), len(names))
+	}
+	for _, l := range Locales {
+		if _, ok := names[l]; !ok {
+			t.Errorf("%s is not in the web app's list", l)
+		}
+	}
+}
+
+// A page or a mail in a language needs both translations: the web app's
+// catalog and the panel's templates arrive together.
+//
+// Task: TASK-0602 AC-03
+func TestSupportedMatchesTheWebApp(t *testing.T) {
+	var translated []string
+	for _, l := range Locales {
+		if _, err := os.Stat("../../../web/app/src/locales/" + Directory(l) + "/messages.po"); err == nil {
+			translated = append(translated, l)
+		}
+	}
+	if !slices.Equal(Supported, translated) {
+		t.Errorf("mail templates for %v, web catalogs for %v", Supported, translated)
+	}
+}
+
+// Task: TASK-0602 AC-03
+func TestDirectory(t *testing.T) {
+	regional := map[string]string{"pt-BR": "pt_BR", "zh-CN": "zh_CN", "zh-TW": "zh_TW"}
+	for _, l := range Locales {
+		want := l
+		if d, ok := regional[l]; ok {
+			want = d
+		}
+		if got := Directory(l); got != want {
+			t.Errorf("Directory(%q) = %q, want %q", l, got, want)
+		}
+		if got, ok := Match(want); !ok || got != l {
+			t.Errorf("Match(%q) = %q, want %q", want, got, l)
+		}
+	}
+}
+
+// Task: TASK-0602 AC-03
+func TestMatch(t *testing.T) {
+	for _, l := range Locales {
+		if got, ok := Match(l); !ok || got != l {
+			t.Errorf("Match(%q) = %q, %v", l, got, ok)
+		}
+		if got := Resolve(l); got != l && got != Default {
+			t.Errorf("Resolve(%q) = %q", l, got)
+		}
+	}
+	for tag, want := range map[string]string{
+		"fr-CA": "fr", "PT-br": "pt-BR", "pt-PT": "pt", "nb-NO": "no", "nn": "no",
+		"zh": "zh-CN", "zh-Hans-HK": "zh-CN", "zh-SG": "zh-CN", "zh-HK": "zh-TW", "zh-Hant": "zh-TW",
+		"xx": "", "": "", "-": "", "toolongprimary": "",
+	} {
+		if got, ok := Match(tag); got != want || ok != (want != "") {
+			t.Errorf("Match(%q) = %q, %v, want %q", tag, got, ok, want)
+		}
+	}
+}
+
+// Files alone make a locale supported, so a translation needs no code change.
+//
+// Task: TASK-0602 AC-03
+func TestSupportedFollowsTheFiles(t *testing.T) {
+	fsys := fstest.MapFS{
+		"en/mail.txt.tmpl": {}, "en/mail.html.tmpl": {},
+		"pt_BR/mail.txt.tmpl": {}, "pt_BR/mail.html.tmpl": {},
+		"fr/mail.txt.tmpl": {}, // half a translation
+		"xx/mail.txt.tmpl": {}, "xx/mail.html.tmpl": {},
+	}
+	if got := supported(fsys); !slices.Equal(got, []string{"en", "pt-BR"}) {
+		t.Errorf("supported: %v", got)
+	}
+	if !slices.Contains(Supported, Default) {
+		t.Errorf("no English templates: %v", Supported)
+	}
+	defer func(old []string) { Supported = old }(Supported)
+	Supported = []string{"en", "de", "pt"}
+	if got := Resolve("pt-BR"); got != "pt" {
+		t.Errorf("pt-BR without its own texts: %q", got)
+	}
+	Supported = append(Supported, "pt-BR")
+	if got := FromAcceptLanguage("pt-BR,de;q=0.5"); got != "pt-BR" {
+		t.Errorf("pt-BR: %q", got)
 	}
 }
 

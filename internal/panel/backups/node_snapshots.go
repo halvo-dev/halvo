@@ -18,13 +18,18 @@ func (s *Service) recordMaintenance(ctx context.Context, repository, operation s
 		if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repository).Scan(&id); err != nil {
 			return domainError(err)
 		}
-		return s.recordMaintenanceTx(ctx, tx, repository, operation, ok)
+		return s.recordMaintenanceTx(ctx, tx, repository, operation, ok, "")
 	})
 }
 
-func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository, operation string, ok bool) error {
+// recordMaintenanceTx stores the outcome of an operation and, with a lease, ends
+// the exclusive operation of that lease. Both are one UPDATE: PostgreSQL checks
+// the foreign keys of a row again when a transaction updates it a second time,
+// and the caller must not reach the server row behind the repository row
+// (lock order, internal/panel/doc.go).
+func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository, operation string, ok bool, lease string) error {
 	_, err := q.Exec(ctx, `WITH recorded AS (INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,$4) ON CONFLICT(repository_id,operation) DO UPDATE SET checked_at=excluded.checked_at,ok=excluded.ok,event_seq=excluded.event_seq RETURNING repository_id)
- UPDATE backups.repositories SET last_prune_at=CASE WHEN $2='prune' AND $4 THEN $3 ELSE last_prune_at END,forgets_since_prune=CASE WHEN $2='prune' AND $4 THEN 0 ELSE forgets_since_prune END,last_check_at=CASE WHEN $2='check' THEN $3 ELSE last_check_at END,last_check_ok=CASE WHEN $2='check' THEN $4 ELSE last_check_ok END,last_sample_at=CASE WHEN $2='sample' THEN $3 ELSE last_sample_at END,last_sample_ok=CASE WHEN $2='sample' THEN $4 ELSE last_sample_ok END WHERE id IN (SELECT repository_id FROM recorded)`, repository, operation, s.Clock.Now(), ok)
+ UPDATE backups.repositories SET last_prune_at=CASE WHEN $2='prune' AND $4 THEN $3 ELSE last_prune_at END,forgets_since_prune=CASE WHEN $2='prune' AND $4 THEN 0 ELSE forgets_since_prune END,last_check_at=CASE WHEN $2='check' THEN $3 ELSE last_check_at END,last_check_ok=CASE WHEN $2='check' THEN $4 ELSE last_check_ok END,last_sample_at=CASE WHEN $2='sample' THEN $3 ELSE last_sample_at END,last_sample_ok=CASE WHEN $2='sample' THEN $4 ELSE last_sample_ok END,exclusive_op=nullif(exclusive_op,$5) WHERE id IN (SELECT repository_id FROM recorded)`, repository, operation, s.Clock.Now(), ok, lease)
 	return err
 }
 

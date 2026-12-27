@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,11 @@ const canary = "CANARY-7f3a9c1e-not-reachable"
 // the process environment and the journal hold a canary; no template — the
 // vectors, the hostile corpus, and templates naming every canary location —
 // renders it.
+// The startup line of a shell-mode egg reaches them just as little (D65).
+//
+// Task: TASK-0555 AC-02
 // AC: SPEC-0002 AC-22
+// AC: SPEC-0002 AC-58
 func TestCanaryUnreachable(t *testing.T) {
 	t.Setenv("HALVO_CANARY", canary)
 	t.Setenv("HOME", canary)
@@ -54,7 +59,7 @@ func TestCanaryUnreachable(t *testing.T) {
 	spec := &daemonv1.ServerSpec{ServerId: "srv_01jd5m3w9q8k7c6v5b4n3x2z1a", ContainerPort: 25565, Environment: map[string]string{"A": "a"}, Limits: &daemonv1.ServerLimits{MemoryBytes: 1 << 30, CpuPercent: 100, DiskBytes: 1 << 30}}
 	c := template.NewContext(spec, "172.29.0.1", 768)
 	templates := []string{"{{config.token}}", "{{env.HOME}}", "{{env.HALVO_CANARY}}", "{{node.key}}", "{{server.build.env.HALVO_CANARY}}", "${HALVO_CANARY}", "{{var.HALVO_CANARY}}", "{{env.{{var.A}}}}", "{{signing_keys}}", "{{journal}}"}
-	for _, v := range append(append(egg.Vectors(), egg.ResourceVectors()...), egg.NetworkVectors()...) {
+	for _, v := range slices.Concat(egg.Vectors(), egg.ResourceVectors(), egg.NetworkVectors(), egg.LocationVectors()) {
 		templates = append(templates, v.Template)
 	}
 	for _, name := range os.Environ() {
@@ -65,13 +70,15 @@ func TestCanaryUnreachable(t *testing.T) {
 		templates = append(templates, "{{config."+field+"}}", "{{."+field+"}}", "{{node."+field+"}}")
 	}
 	for _, tmpl := range templates {
-		out, err := template.Render(tmpl, c)
-		if err != nil {
-			continue
-		}
-		for _, s := range secrets {
-			if s != "" && strings.Contains(out, s) {
-				t.Fatalf("template %q rendered a canary", tmpl)
+		for _, render := range []func(string, template.Context) (string, error){template.Render, template.RenderShell} {
+			out, err := render(tmpl, c)
+			if err != nil {
+				continue
+			}
+			for _, s := range secrets {
+				if s != "" && strings.Contains(out, s) {
+					t.Fatalf("template %q rendered a canary", tmpl)
+				}
 			}
 		}
 	}

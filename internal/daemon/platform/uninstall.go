@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
@@ -60,7 +61,7 @@ var daemonStateEntries = []string{
 	"macvlan.json", "container-access.status", "firewall.state", "panel-addrs", mountNamespaceFile,
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.
-	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, "acme",
+	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, doctor.ScratchStateFile, "acme",
 	// The enrolment's pinned panel certificate and node.sh's Docker markers.
 	"panel.pem", ".docker-installed-by-halvo", dockerConfiguredMarker,
 }

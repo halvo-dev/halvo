@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -17,6 +19,9 @@ type Config struct {
 	// Locales are the shipped locales; the first is the source locale
 	// whose catalog text is the message ID (lingui).
 	Locales []string
+	// Community are the locales that hold only what is translated so far;
+	// `pnpm i18n:check` verifies their catalogs, this tool the rest.
+	Community []string
 	// Catalogs is the lingui PO catalog of each locale.
 	Catalogs map[string]string
 	// Errors and Permissions are the contract catalogs; OpenAPI holds the
@@ -29,7 +34,7 @@ type Config struct {
 	// NotificationParams and BannerParams are the placeholder names each
 	// kind may use (TASK-0123: NotificationParams per kind).
 	NotificationParams, BannerParams map[string][]string
-	// MailTemplates is the directory of <locale>.{txt,html}.tmpl;
+	// MailTemplates holds <directory of the locale>/mail.{txt,html}.tmpl;
 	// MailTemplateNames are the templates every locale must define.
 	MailTemplates     string
 	MailTemplateNames []string
@@ -90,6 +95,16 @@ func Check(cfg Config) ([]Finding, error) {
 	}
 	for _, loc := range cfg.Locales {
 		c, err := readPO(r.path(cfg.Catalogs[loc]))
+		if err != nil {
+			return nil, fmt.Errorf("i18ncheck: catalog %s: %w", loc, err)
+		}
+		r.catalogs[loc] = c
+	}
+	for _, loc := range cfg.Community {
+		c, err := readPO(r.path(cfg.Catalogs[loc]))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("i18ncheck: catalog %s: %w", loc, err)
 		}
@@ -217,6 +232,7 @@ func (r *run) checkKeyed(check string, k Keyed, keys []string, params map[string
 		}
 		if allowedArgs, ok := params[key]; params != nil {
 			for _, a := range srcArgs {
+				a = strings.TrimSuffix(a, " #")
 				if !ok || !slices.Contains(allowedArgs, a) {
 					r.add(check, k.File, e.Line, "%s uses the placeholder {%s}, which is not one of its params %v", key, a, allowedArgs)
 				}

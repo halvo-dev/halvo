@@ -81,10 +81,17 @@ func baseEnv(spec *daemonv1.ServerSpec, tz string) []string {
 }
 
 // InstallerRequest is the installer container of § Container (D12, D32);
-// tz is its TZ (SPEC-0014 D8).
+// tz is its TZ (SPEC-0014 D8). An installer in package mode differs in exactly
+// two points: it has a writable layer of its own instead of a read-only
+// rootfs, and SETUID and SETGID, which apt needs to leave root (D68).
 func InstallerRequest(spec *daemonv1.ServerSpec, commandID, image, volume, script string, installerMemory uint64, tz string) runtime.TaskRequest {
 	memory := max(spec.GetLimits().GetMemoryBytes(), installerMemory)
 	cpu := max(spec.GetLimits().GetCpuPercent(), 100)
+	capAdd := []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}
+	writable := runtime.WritableInstaller(spec.GetInstall())
+	if writable {
+		capAdd = append(capAdd, "SETUID", "SETGID")
+	}
 	return runtime.TaskRequest{
 		Name:           InstallerName(spec.GetServerId(), commandID),
 		Labels:         map[string]string{"halvo.server_id": spec.GetServerId(), "halvo.command_id": commandID, "halvo.role": "installer", "halvo.attempt": "0"},
@@ -92,14 +99,14 @@ func InstallerRequest(spec *daemonv1.ServerSpec, commandID, image, volume, scrip
 		Cmd:            []string{runtime.ShellPath(spec.GetInstall().GetShell()), installScriptPath},
 		Env:            baseEnv(spec, tz),
 		User:           "0:0",
-		CapAdd:         []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"},
+		CapAdd:         capAdd,
 		Network:        true,
 		Mounts:         []runtime.Mount{{Source: volume, Target: "/mnt/server"}, {Source: script, Target: installScriptPath, ReadOnly: true}},
 		Tmpfs:          map[string]string{"/tmp": installerTmpfs},
 		MemoryBytes:    memory,
 		CPUPercent:     cpu,
 		Pids:           installerPids,
-		ReadonlyRootfs: true,
+		ReadonlyRootfs: !writable,
 	}
 }
 
@@ -138,6 +145,9 @@ func (a *actor) installStart(c *store.Command) error {
 			return a.failInstall(c, runtime.Code(err), err)
 		}
 		if err := a.holdLog("install-log:"+c.ID, logHeadroom); err != nil {
+			return a.failInstall(c, runtime.Code(err), err)
+		}
+		if err := a.holdScratch(c); err != nil {
 			return a.failInstall(c, runtime.Code(err), err)
 		}
 	}
@@ -235,7 +245,22 @@ func (a *actor) installPull(c *store.Command) error {
 		a.installImage = a.spec.GetInstall().GetImage()
 		return a.installApply(c)
 	}
-	return a.pull(c, a.spec.GetInstall().GetImage())
+	a.installRef = a.spec.GetInstall().GetImage()
+	return a.pull(c, a.installRef)
+}
+
+// installPulled goes on with the image of the pull. The spec can have changed
+// meanwhile (a start brings a newer one), and everything that follows is taken
+// from the newest: then its image is pulled, within the same deadline.
+func (a *actor) installPulled(c *store.Command, resolved string) error {
+	switch in := a.spec.GetInstall(); {
+	case in == nil:
+		return a.finishInstall(c, "", nil)
+	case in.GetImage() != a.installRef:
+		return a.installPull(c)
+	}
+	a.installImage = resolved
+	return a.installApply(c)
 }
 
 // writeScript writes the literal script (never templated) root-owned into a
@@ -339,20 +364,20 @@ func (a *actor) installResume(c *store.Command) error {
 		if err = a.hook("before:create_installer", c); err != nil {
 			return err
 		}
-		id, err := a.createInstaller(c)
+		st, err := a.createInstaller(c)
 		if err != nil {
 			return a.failInstall(c, runtime.Code(err), err)
 		}
 		if err = a.hook("after:create_installer", c); err != nil {
 			return err
 		}
-		return a.startInstaller(c, id)
+		return a.startInstaller(c, st)
 	case st.Status == runtime.TaskCreated:
 		if expired {
 			a.removeTask(st.ID)
 			return a.finishInstall(c, "install_timeout", nil)
 		}
-		return a.startInstaller(c, st.ID)
+		return a.startInstaller(c, st)
 	case st.Status == runtime.TaskRunning:
 		c.InstallerContainerID = st.ID
 		if c.Phase != "installing" {
@@ -360,7 +385,7 @@ func (a *actor) installResume(c *store.Command) error {
 				return err
 			}
 		}
-		a.follow(c, st.ID, false)
+		a.follow(c, st, false)
 		return nil
 	case st.Status == runtime.TaskExited:
 		c.InstallerContainerID = st.ID
@@ -369,25 +394,30 @@ func (a *actor) installResume(c *store.Command) error {
 				return err
 			}
 		}
-		a.follow(c, st.ID, true)
+		a.follow(c, st, true)
 		return nil
 	default: // dead
 		return a.finishInstall(c, "install_failed", nil)
 	}
 }
 
-func (a *actor) createInstaller(c *store.Command) (string, error) {
+// createInstaller creates the installer, with a writable layer only within a
+// budget that is reserved (D69).
+func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
 	tasks, err := a.tasks()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	volume, err := a.volumePath()
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	if err = a.holdScratch(c); err != nil {
+		return nil, err
 	}
 	script, err := a.writeScript(c)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	image := a.installImage
 	if image == "" {
@@ -395,18 +425,28 @@ func (a *actor) createInstaller(c *store.Command) (string, error) {
 	}
 	memory, timezone := a.manager.options.Egg.installer()
 	req := InstallerRequest(a.spec, c.ID, image, volume, script, memory, timezone)
+	if !req.ReadonlyRootfs {
+		s, err := a.scratch()
+		if err != nil {
+			return nil, err
+		}
+		if s.Kernel {
+			req.ScratchBytes = s.Limit
+		}
+	}
 	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
 	defer cancel()
-	return tasks.CreateTask(ctx, req)
+	id, err := tasks.CreateTask(ctx, req)
+	return &runtime.TaskState{ID: id, Writable: !req.ReadonlyRootfs, ScratchBytes: req.ScratchBytes}, err
 }
 
-func (a *actor) startInstaller(c *store.Command, id string) error {
+func (a *actor) startInstaller(c *store.Command, st *runtime.TaskState) error {
 	tasks, err := a.tasks()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-	err = tasks.StartTask(ctx, id)
+	err = tasks.StartTask(ctx, st.ID)
 	cancel()
 	if err != nil {
 		return a.failInstall(c, runtime.Code(err), err)
@@ -414,11 +454,11 @@ func (a *actor) startInstaller(c *store.Command, id string) error {
 	if err = a.hook("after:start_installer", c); err != nil {
 		return err
 	}
-	c.InstallerContainerID = id
+	c.InstallerContainerID = st.ID
 	if err = a.phase(c, "installing"); err != nil {
 		return err
 	}
-	a.follow(c, id, false)
+	a.follow(c, st, false)
 	return nil
 }
 
@@ -427,6 +467,8 @@ type installerExit struct {
 	code     *int32
 	timedOut bool
 	dead     bool
+	// scratch: killed because of what it wrote outside the volume (D69).
+	scratch bool
 }
 
 func (a *actor) logHeader(c *store.Command) install.Header {
@@ -450,14 +492,24 @@ func (a *actor) redactor() *install.Redactor {
 
 // follow reads the installer's Docker log from log_offset through the
 // redactor into the install log and waits for the exit, at the original
-// install deadline killing it (§ Resume tables, D41).
-func (a *actor) follow(c *store.Command, id string, exited bool) {
+// install deadline killing it (§ Resume tables, D41). A writable installer is
+// under measurement from before the first wait until it has exited.
+func (a *actor) follow(c *store.Command, st *runtime.TaskState, exited bool) {
 	tasks, _ := a.tasks()
+	id := st.ID
 	header, redactor := a.logHeader(c), a.redactor()
 	logDir := a.manager.options.Egg.InstallLogDir
 	offset := c.LogOffset
 	stream, serverID := a.manager.options.Egg.InstallStream, a.record.ID
 	a.async(c, c.InstallDeadline, func(ctx context.Context) (any, error) {
+		var watch *scratchWatch
+		if st.Writable && !exited {
+			var err error
+			if watch, err = a.watchScratch(ctx, tasks, id, st.ScratchBytes); err != nil {
+				return nil, err
+			}
+			defer watch.stop()
+		}
 		log, err := install.OpenLog(logDir, header, redactor)
 		if err != nil {
 			return nil, err
@@ -478,17 +530,16 @@ func (a *actor) follow(c *store.Command, id string, exited bool) {
 			offset = written
 			err = cerr
 		}
-		// Only the phase deadline kills; a daemon shutdown leaves the
-		// installer running for the resume (§ Resume tables).
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			killTask(tasks, id)
-			return installerExit{timedOut: true}, nil
+		code, werr := int32(0), ctx.Err()
+		if werr == nil {
+			code, werr = tasks.WaitTask(ctx, id)
 		}
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+		if a.scratchExceeded(watch, log, serverID, c.ID) {
+			return installerExit{scratch: true}, nil
 		}
-		code, werr := tasks.WaitTask(ctx, id)
 		if werr != nil {
+			// Only the phase deadline kills; a daemon shutdown leaves the
+			// installer running for the resume (§ Resume tables).
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				killTask(tasks, id)
 				return installerExit{timedOut: true}, nil
@@ -551,7 +602,7 @@ func (a *actor) installerFinished(c *store.Command, r workResult) error {
 		return a.finishInstall(c, "network_unavailable", exit.code)
 	case exit.timedOut:
 		return a.finishInstall(c, "install_timeout", nil)
-	case exit.dead || exit.code == nil:
+	case exit.scratch, exit.dead, exit.code == nil:
 		return a.finishInstall(c, "install_failed", nil)
 	case *exit.code != 0:
 		return a.finishInstall(c, "install_failed", exit.code)
@@ -761,8 +812,10 @@ func (a *actor) finishInstall(c *store.Command, code string, exit *int32) error 
 }
 
 func (a *actor) cleanupInstall(c *store.Command) {
+	removed := true
 	if tasks, err := a.tasks(); err == nil {
-		names := []string{InstallerName(a.record.ID, c.ID)}
+		installer := InstallerName(a.record.ID, c.ID)
+		names := []string{installer}
 		for i := 1; i <= FixupAttempts; i++ {
 			names = append(names, FixupName(a.record.ID, c.ID, i))
 		}
@@ -778,11 +831,13 @@ func (a *actor) cleanupInstall(c *store.Command) {
 			}
 			cancel()
 			if err != nil {
+				removed = removed && n != installer
 				// Retried at the next daemon start (RemoveFinishedTasks).
 				a.manager.options.Logger.Warn("removing an installer container failed", "server_id", a.record.ID, "command_id", c.ID, "error_code", runtime.Code(err))
 			}
 		}
 	}
+	a.releaseScratch(c, removed)
 	if a.manager.options.Egg.StateDir != "" {
 		_ = os.RemoveAll(a.scriptDir(c.ID))
 	}
@@ -807,6 +862,9 @@ func (m *Manager) RemoveFinishedTasks(ctx context.Context) error {
 		if c == nil || c.Phase == "done" {
 			if err = tasks.RemoveTask(ctx, t.ID); err != nil {
 				return fmt.Errorf("remove finished installer: %w", err)
+			}
+			if t.Labels["halvo.role"] == "installer" {
+				m.options.Egg.Scratch.release(t.Labels["halvo.command_id"])
 			}
 		}
 	}

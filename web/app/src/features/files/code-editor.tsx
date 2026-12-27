@@ -388,6 +388,9 @@ export function CodeEditor(props: CodeEditorProps) {
       data-testid="code-editor-host"
       // TASK-0443: editor shortcuts (Ctrl/⌘ K) stay with the editor.
       data-shortcuts="local"
+      // TASK-0602: files read left-to-right in every language, and the styles
+      // of the page end at the shadow root.
+      dir="ltr"
       className="min-w-0"
     />
   );

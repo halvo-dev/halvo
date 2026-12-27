@@ -294,7 +294,7 @@ export function PanelHead({ id, children }: { id: string; children: ReactNode })
 }
 
 const rowClass =
-  "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none";
+  "grid min-w-0 gap-x-8 gap-y-2 px-4 py-3.5 transition-shadow duration-200 data-dirty:shadow-[inset_2px_0_0_var(--primary)] rtl:data-dirty:shadow-[inset_-2px_0_0_var(--primary)] sm:px-[1.4375rem] @2xl/settings:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] motion-reduce:transition-none";
 const rowDescriptionClass =
   "flex min-w-0 flex-col gap-1.5 text-sm break-words text-muted-foreground";
 
@@ -392,7 +392,7 @@ export function SettingsSwitch({
       checked={checked}
       aria-checked={checked}
       className={cn(
-        "relative h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full border border-input bg-track bg-[radial-gradient(circle_at_center,var(--muted-foreground)_0_6px,transparent_7px)] bg-size-[22px_22px] bg-position-[left_0px_center] bg-no-repeat transition-[background-color,background-position,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] outline-none checked:border-primary checked:bg-primary checked:bg-[radial-gradient(circle_at_center,var(--primary-foreground)_0_6px,transparent_7px)] checked:bg-position-[right_0px_center] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-60 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive motion-reduce:transition-none forced-colors:appearance-auto",
+        "relative h-6 w-10 shrink-0 cursor-pointer appearance-none rounded-full border border-input bg-track bg-[radial-gradient(circle_at_center,var(--muted-foreground)_0_6px,transparent_7px)] bg-size-[22px_22px] bg-position-[left_0px_center] rtl:bg-position-[right_0px_center] bg-no-repeat transition-[background-color,background-position,border-color] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] outline-none checked:border-primary checked:bg-primary checked:bg-[radial-gradient(circle_at_center,var(--primary-foreground)_0_6px,transparent_7px)] checked:bg-position-[right_0px_center] rtl:checked:bg-position-[left_0px_center] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-60 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive motion-reduce:transition-none forced-colors:appearance-auto",
         className,
       )}
       {...props}
