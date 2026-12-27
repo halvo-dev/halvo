@@ -314,7 +314,10 @@ func TestSystemdSelfUpdate(t *testing.T) {
 	n.exec("systemctl", "enable", "--now", "halvo-release.service", "halvod.service")
 
 	// A container on the node's Docker that must keep running.
-	keep := docker(t, ctx, nil, "run", "--detach", "--label", "halvo.selfupdate-test=1", "--name", n.name+"-keep", keepImage, "sleep", "infinity")
+	// Found by its name: the output of a run that first pulls the image is more
+	// than the container ID.
+	keep := n.name + "-keep"
+	docker(t, ctx, nil, "run", "--detach", "--label", "halvo.selfupdate-test=1", "--name", keep, keepImage, "sleep", "infinity")
 	t.Cleanup(func() { _, _ = dockerErr(context.Background(), nil, "rm", "--force", keep) })
 	started := docker(t, ctx, nil, "inspect", "--format", "{{.State.StartedAt}} {{.State.Running}}", keep)
 
