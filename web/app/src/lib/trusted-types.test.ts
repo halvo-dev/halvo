@@ -1,7 +1,8 @@
 // Audit WEB-07 (TASK-0230): the panel's CSP enforces Trusted Types with the
 // one policy "halvo". It creates script URLs only, for the panel's own origin
-// and the exact Turnstile script; it never creates HTML or script text.
+// and the exact Turnstile and reCAPTCHA scripts; it never creates HTML or script text.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { recaptchaScriptUrl } from "@/features/auth/captcha/recaptcha";
 import { TURNSTILE_SCRIPT_URL } from "@/features/auth/captcha/turnstile";
 
 interface Rules {
@@ -56,12 +57,24 @@ describe("trusted script URLs (audit WEB-07)", () => {
     expect(trustedScriptURL(TURNSTILE_SCRIPT_URL)).toEqual({ trusted: TURNSTILE_SCRIPT_URL });
   });
 
+  // Task: TASK-0601 AC-02
+  it.each(["en", "de"] as const)("allows the reCAPTCHA script in %s", async (locale) => {
+    installTrustedTypes();
+    const { trustedScriptURL } = await load();
+    const url = recaptchaScriptUrl(locale);
+    expect(trustedScriptURL(url)).toEqual({ trusted: url });
+  });
+
   it("refuses every other script URL", async () => {
     installTrustedTypes();
     const { trustedScriptURL } = await load();
     for (const url of [
       "https://challenges.cloudflare.com/turnstile/v0/api.js",
       "https://challenges.cloudflare.com/other.js?render=explicit",
+      "https://www.google.com/recaptcha/api.js",
+      "https://www.google.com/recaptcha/api.js?render=explicit&hl=de&onload=alert",
+      "https://www.google.com/recaptcha/enterprise.js?render=explicit&hl=de",
+      "https://www.gstatic.com/recaptcha/releases/x/recaptcha__de.js",
       "https://evil.example/assets/a.js",
       "//evil.example/a.js",
       "data:text/javascript,alert(1)",

@@ -22,6 +22,7 @@ import (
 	daemonnetwork "github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/runtime/cgroup"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -62,6 +63,13 @@ type Runtime struct {
 	// ServerVersion is the Docker version reported at startup (D47).
 	ServerVersion           string
 	swapAccountingSupported bool
+	// sealCgroup and ownCgroup are cgroup.Seal and cgroup.Own; tests replace
+	// them.
+	sealCgroup  func(ctx context.Context, pid int, containerID string) error
+	ownCgroup   func(ctx context.Context, pid int, containerID string) error
+	sealWarning sync.Once
+	// sealLeft has room for one value.
+	sealLeft chan struct{}
 	// kernelOOM finds the kernel's OOM-kill record of a container (D19,
 	// TASK-0227); nil consults only Docker's OOMKilled.
 	kernelOOM func(id string, started time.Time) oomVerdict
@@ -85,7 +93,7 @@ func New(ctx context.Context, cfg Config) (*Runtime, error) {
 		_ = c.Close()
 		return nil, errors.New("docker: cgroup v2 required; switch the host to the unified hierarchy")
 	}
-	return &Runtime{client: c, config: cfg, RootDir: info.Info.DockerRootDir, ServerVersion: info.Info.ServerVersion, swapAccountingSupported: info.Info.SwapLimit, kernelOOM: kernelOOM}, nil
+	return &Runtime{client: c, config: cfg, RootDir: info.Info.DockerRootDir, ServerVersion: info.Info.ServerVersion, swapAccountingSupported: info.Info.SwapLimit, kernelOOM: kernelOOM, sealCgroup: cgroup.Seal, ownCgroup: cgroup.Own, sealLeft: make(chan struct{}, 1)}, nil
 }
 
 func (r *Runtime) Close() error { return r.client.Close() }
@@ -400,7 +408,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
 	host := &container.HostConfig{
-		ShmSize: 64 << 20, NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Tmpfs: map[string]string{"/tmp": tmpOptions},
+		ShmSize: 64 << 20, NetworkMode: "none", ReadonlyRootfs: true, ReadonlyPaths: readonlyPaths(), CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Tmpfs: map[string]string{"/tmp": tmpOptions},
 		Resources: container.Resources{Memory: int64(memory), MemorySwap: swap, NanoCPUs: NanoCPUs(s, l.Dedicated), CpusetCpus: l.Cpuset, PidsLimit: &pids, BlkioWeight: uint16(weight)},
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": r.config.LogMaxSize, "max-file": strconv.Itoa(r.config.LogMaxFile)}},
 	}
@@ -560,7 +568,7 @@ func isNotFound(err error) bool {
 func (r *Runtime) Start(ctx context.Context, id string) error {
 	_, err := r.client.ContainerStart(ctx, id, client.ContainerStartOptions{})
 	if err == nil {
-		return nil
+		return r.sealStarted(ctx, id)
 	}
 	code := bindFailure(err)
 	if code == "" {
