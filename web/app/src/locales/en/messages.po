@@ -7780,6 +7780,10 @@ msgstr "Download the release"
 msgid "Download to the server"
 msgstr "Download to the server"
 
+#: src/features/transfers/transfer-model.ts
+msgid "Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted."
+msgstr "Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted."
+
 #: src/lib/problem-messages.ts
 msgid "Downloading files from a URL is turned off on this node."
 msgstr "Downloading files from a URL is turned off on this node."
@@ -14391,6 +14395,14 @@ msgstr "Nothing was sent so far."
 msgid "Nothing was sent: the security check did not work. Try it again below."
 msgstr "Nothing was sent: the security check did not work. Try it again below."
 
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: {name} has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Nothing was started: {name} has backups in more than one node-local backup target, and a transfer can take only one of these along."
+
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along."
+
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Notification mails"
 msgstr "Notification mails"
@@ -19503,6 +19515,7 @@ msgstr "Stop after this egg"
 msgid "Stop and start detection"
 msgstr "Stop and start detection"
 
+#: src/components/command-palette/command-palette.tsx
 #: src/features/servers/power-controls.tsx
 msgid "Stop cancels an automatic restart that is still waiting."
 msgstr "Stop cancels an automatic restart that is still waiting."
@@ -25779,6 +25792,10 @@ msgstr "until {0}"
 msgid "Until it has finished, the server cannot be started or stopped, files and startup settings cannot be changed and no backup can be created. The console stays readable."
 msgstr "Until it has finished, the server cannot be started or stopped, files and startup settings cannot be changed and no backup can be created. The console stays readable."
 
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "Until mail is set up, Halvo sends no password reset, setup or notification mails."
+msgstr "Until mail is set up, Halvo sends no password reset, setup or notification mails."
+
 #: src/features/account/profile-section.tsx
 msgid "Until the address is confirmed, codes by email are not offered. Opening a password reset link or the link of an email change confirms an address."
 msgstr "Until the address is confirmed, codes by email are not offered. Opening a password reset link or the link of an email change confirms an address."
@@ -26859,10 +26876,6 @@ msgstr "Without a node the panel cannot run any game server. If you skip this st
 #: src/features/webhooks/template-editor.tsx
 msgid "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 msgstr "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
-
-#: src/features/admin-dashboard/dashboard-notices.tsx
-msgid "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
-msgstr "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Without category"

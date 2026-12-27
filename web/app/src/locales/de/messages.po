@@ -7780,6 +7780,10 @@ msgstr "Release herunterladen"
 msgid "Download to the server"
 msgstr "Auf den Server herunterladen"
 
+#: src/features/transfers/transfer-model.ts
+msgid "Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted."
+msgstr "Laden Sie herunter, was Sie behalten möchten, und löschen Sie die Backups in allen Zielen bis auf eines. Oder nehmen Sie die Backups auf dem Knoten nicht mit: Dann werden sie alle gelöscht."
+
 #: src/lib/problem-messages.ts
 msgid "Downloading files from a URL is turned off on this node."
 msgstr "Das Herunterladen von Dateien über eine URL ist auf diesem Knoten ausgeschaltet."
@@ -14391,6 +14395,14 @@ msgstr "Bisher wurde nichts gesendet."
 msgid "Nothing was sent: the security check did not work. Try it again below."
 msgstr "Nichts gesendet: Die Sicherheitsprüfung hat nicht funktioniert. Versuchen Sie sie unten erneut."
 
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: {name} has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Es wurde nichts gestartet: {name} hat Backups in mehreren Backup-Zielen auf dem Knoten, und eine Übertragung kann nur eines dieser Ziele mitnehmen."
+
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Es wurde nichts gestartet: Einer der Server hat Backups in mehreren Backup-Zielen auf dem Knoten, und eine Übertragung kann nur eines dieser Ziele mitnehmen."
+
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Notification mails"
 msgstr "Benachrichtigungsmails"
@@ -19503,6 +19515,7 @@ msgstr "Nach diesem Egg anhalten"
 msgid "Stop and start detection"
 msgstr "Stoppen und Starterkennung"
 
+#: src/components/command-palette/command-palette.tsx
 #: src/features/servers/power-controls.tsx
 msgid "Stop cancels an automatic restart that is still waiting."
 msgstr "„Stoppen“ bricht einen noch ausstehenden automatischen Neustart ab."
@@ -25779,6 +25792,10 @@ msgstr "bis {0}"
 msgid "Until it has finished, the server cannot be started or stopped, files and startup settings cannot be changed and no backup can be created. The console stays readable."
 msgstr "Bis sie fertig ist, kann der Server nicht gestartet oder gestoppt werden, Dateien und Starteinstellungen lassen sich nicht ändern und es kann kein Backup erstellt werden. Die Konsole bleibt lesbar."
 
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "Until mail is set up, Halvo sends no password reset, setup or notification mails."
+msgstr "Solange Mail nicht eingerichtet ist, sendet Halvo keine Mails zum Zurücksetzen des Passworts, zur Einrichtung oder Benachrichtigungen."
+
 #: src/features/account/profile-section.tsx
 msgid "Until the address is confirmed, codes by email are not offered. Opening a password reset link or the link of an email change confirms an address."
 msgstr "Solange die Adresse nicht bestätigt ist, werden keine Codes per E-Mail angeboten. Das Öffnen eines Links zum Zurücksetzen des Passworts oder des Links einer E-Mail-Änderung bestätigt eine Adresse."
@@ -26859,10 +26876,6 @@ msgstr "Ohne Knoten kann das Panel keinen Gameserver betreiben. Wenn Sie diesen 
 #: src/features/webhooks/template-editor.tsx
 msgid "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 msgstr "Ohne Vorlage sendet Halvo sein Standard-JSON (oder eine Discord-Nachricht). Eine Vorlage ist ein JSON-Dokument, dessen Textwerte Platzhalter wie <0>{placeholderExample}</0> enthalten dürfen; jeder wird einmal durch den Wert des Ereignisses ersetzt, nie ausgewertet."
-
-#: src/features/admin-dashboard/dashboard-notices.tsx
-msgid "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
-msgstr "Ohne SMTP-Server sendet Halvo keine Mails zum Zurücksetzen des Passworts, zur Einrichtung oder Benachrichtigungen."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Without category"
