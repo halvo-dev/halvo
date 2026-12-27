@@ -89,6 +89,7 @@ type Deps struct {
 		ApplyResultTx(context.Context, pgx.Tx, string, int64, *daemonv1.CommandResult) (bool, error)
 		ApplyStatusTx(context.Context, pgx.Tx, string, int64, *daemonv1.CommandStatus) (bool, error)
 		ApplyOutcomeTx(context.Context, pgx.Tx, string, int64, *daemonv1.NodeSettingsOutcome) (bool, error)
+		HelloTx(ctx context.Context, tx pgx.Tx, nodeID string, apiPort int32, sftpPort *int32) (moved bool, err error)
 	}
 	Backups               *backups.Service
 	BackupDownloadOutcome func(context.Context, pgx.Tx, string, int64, *daemonv1.BackupDownloadOutcome) error
@@ -372,6 +373,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		dropped.add(commandID, false)
 	}
 	var nodeResults []*daemonv1.CommandResult
+	moved := false // the public URL of the node
 	err = db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		// The body must name the epoch of the key that authenticated this
 		// request; the UPDATE then locks the node row and matches only if
@@ -456,6 +458,18 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 				return err
 			}
 		}
+		// SPEC-0017 D9: after the entries, whose answers may move the address
+		// too; the ports of this Hello are the newest.
+		if h.NodeSettings != nil {
+			var sftpPort *int32
+			if sftp != nil {
+				sftpPort = &sftp.Port
+			}
+			moved, err = h.NodeSettings.HelloTx(ctx, tx, nodeID, int32(req.GetSystem().GetApiPort()), sftpPort) //nolint:gosec // checked above
+			if err != nil {
+				return err
+			}
+		}
 		// D74: an uncertain update the Hello knows nothing about failed —
 		// unless the command entries were cut (an unlisted entry may exist).
 		if !cut.GetCommandEntries() {
@@ -500,7 +514,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	for _, res := range nodeResults {
 		h.Infra.ApplyNodeResult(nodeID, epoch, res)
 	}
-	if slices.ContainsFunc(commands, func(st *daemonv1.CommandStatus) bool { return answersSettings(st.GetResult()) }) {
+	if moved || slices.ContainsFunc(commands, func(st *daemonv1.CommandStatus) bool { return answersSettings(st.GetResult()) }) {
 		h.Infra.NodeAddressChanged()
 	}
 	// The revocations the node missed, from one snapshot (D42); after the
@@ -539,12 +553,6 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 }
 
 var errEpoch = errors.New("nodelink: message of another enrollment epoch")
-
-// answersSettings reports whether res says what the node did with its settings.
-// Storing that may change the public URL of the node (SPEC-0017 D9).
-func answersSettings(res *daemonv1.CommandResult) bool {
-	return res.GetNodeSettings().GetStatus() != daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED
-}
 
 // applyHelloEntry applies one checked Hello command entry in the Hello
 // transaction: node settings, daemon updates and backup operations first,
@@ -610,6 +618,12 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 	}
 	_, err := h.Servers.ApplyCommandStatus(ctx, tx, nodeID, session, st, keepArgv, onUnrecognizedID)
 	return err
+}
+
+// answersSettings reports whether res says what the node did with its settings.
+// Storing that may change the public URL of the node (SPEC-0017 D9).
+func answersSettings(res *daemonv1.CommandResult) bool {
+	return res.GetNodeSettings().GetStatus() != daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED
 }
 
 // logNewerHello reports what helloForContract dropped, at most once per node

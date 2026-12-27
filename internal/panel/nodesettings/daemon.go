@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -211,6 +212,11 @@ func SetDaemonTx(ctx context.Context, tx pgx.Tx, nodeID string, update DaemonUpd
 		return nil, false, err
 	}
 	want := s.want(next, changed)
+	if slices.Contains(changed, daemonsettings.Listen) && s.hides(next.Listen) {
+		p := problem.New(apierrors.ValidationFailed, "Browsers reach the node on this listener. A loopback address needs a proxy with another port in the public address of the node.")
+		p.Fields = fieldErrors([]string{daemonsettings.Listen}, apierrors.ValidationFailed)
+		return nil, false, p
+	}
 	if err := s.refusePorts(ctx, tx, nodeID, changed, want, now); err != nil {
 		return nil, false, err
 	}
@@ -310,7 +316,8 @@ OR EXISTS (SELECT 1 FROM databases.hosts h CROSS JOIN LATERAL jsonb_array_elemen
 }
 
 // want returns the listeners with the settings next. The first change of a
-// listener also records which one the node had until then.
+// listener also records which one the node had until then, and every change
+// whether the public URL goes along with the data-path listener.
 func (s *daemonState) want(next daemonsettings.Settings, changed []string) listenerChange {
 	h := &s.listeners
 	if len(h.Changes) == 0 {
@@ -335,9 +342,6 @@ func (s *daemonState) want(next daemonsettings.Settings, changed []string) liste
 				h.Changes[i].Listen = &had
 			}
 		}
-		if h.Public == "" {
-			h.Public = had
-		}
 	}
 	if slices.Contains(changed, daemonsettings.SFTPListen) {
 		had := s.reportedSFTPListen()
@@ -345,6 +349,14 @@ func (s *daemonState) want(next daemonsettings.Settings, changed []string) liste
 			if h.Changes[i].SFTPListen == nil {
 				h.Changes[i].SFTPListen = &had
 			}
+		}
+	}
+	if port := publicPort(s.publicURL); port != listenPort(&h.Public) {
+		// The panel did not write this port. It goes along if it is that of
+		// the listener in use; an admin may have entered it by hand.
+		h.Public = ""
+		if now := h.Changes[h.InForce].Listen; now != nil && listenPort(now) == port {
+			h.Public = *now
 		}
 	}
 	return listenerChange{
@@ -392,20 +404,16 @@ func (s daemonState) address() nodeAddress {
 	return nodeAddress{publicURL: s.publicURL, apiPort: s.apiPort, sftpPort: s.sftpPort}
 }
 
-// move returns the node's address with the listeners of to and records it as
-// the public one. The port of the public URL follows only when it is the port
-// of the listener: behind a proxy or a port forwarding it is another one that
-// stays right. A listener the panel does not decide, because it never did or
-// because the node locks it, stays as the node reports it. So does SFTP that
-// goes on or off: its port only stands with the fingerprint of the host key,
-// which the next Hello brings or takes away.
+// move returns the node's address with the listeners of to. A listener the
+// panel does not decide, because it never did or because the node locks it,
+// stays as the node reports it. So does SFTP that goes on or off: its port only
+// stands with the fingerprint of the host key, which the next Hello brings or
+// takes away.
 func (s *daemonState) move(to listenerChange) nodeAddress {
 	out := s.address()
 	if to.Listen != nil && !slices.Contains(s.locked, daemonsettings.Listen) {
 		port := listenPort(to.Listen)
-		out.publicURL = withPort(s.publicURL, listenPort(&s.listeners.Public), port)
-		out.apiPort = &port
-		s.listeners.Public = *to.Listen
+		out.publicURL, out.apiPort = s.follow(*to.Listen), &port
 	}
 	if port := listenPort(to.SFTPListen); port != 0 && s.sftpPort != nil && !slices.Contains(s.locked, daemonsettings.SFTPListen) {
 		out.sftpPort = &port
@@ -413,27 +421,56 @@ func (s *daemonState) move(to listenerChange) nodeAddress {
 	return out
 }
 
-// withPort changes the port of a public URL from one to another; another port
-// stays.
-func withPort(raw string, from, to int32) string {
-	u, err := url.Parse(raw)
-	if err != nil || from == to {
-		return raw
+// follow returns the public URL with the port of the data-path listener. It
+// changes only while it has the port the panel last wrote for a listener:
+// behind a proxy or a port forwarding it is another one that stays right, even
+// when a listener gets the same port.
+func (s *daemonState) follow(listen string) string {
+	from, to := listenPort(&s.listeners.Public), listenPort(&listen)
+	u, err := url.Parse(s.publicURL)
+	if err != nil || from == 0 || from == to || publicPort(s.publicURL) != from {
+		return s.publicURL
 	}
-	port, def := u.Port(), map[string]string{"https": "443", "http": "80"}[u.Scheme]
-	if port == "" {
-		port = def
-	}
-	if port != strconv.Itoa(int(from)) {
-		return raw
-	}
+	s.listeners.Public = listen
 	host := u.Hostname()
-	if next := strconv.Itoa(int(to)); next != def {
-		u.Host = net.JoinHostPort(host, next)
+	if port := strconv.Itoa(int(to)); port != schemePorts[u.Scheme] {
+		u.Host = net.JoinHostPort(host, port)
 	} else if u.Host = host; strings.Contains(host, ":") {
 		u.Host = "[" + host + "]"
 	}
 	return u.String()
+}
+
+var schemePorts = map[string]string{"https": "443", "http": "80"}
+
+// publicPort is the port of a public URL, also that of its scheme; 0 for none.
+func publicPort(raw string) int32 {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return 0
+	}
+	port := u.Port()
+	if port == "" {
+		port = schemePorts[u.Scheme]
+	}
+	n, _ := strconv.ParseUint(port, 10, 16)
+	return int32(n) //nolint:gosec // 16 bits
+}
+
+// hides reports whether a data-path listener is out of reach for browsers: a
+// loopback address, while the public URL leads to the listener itself. A node
+// whose public URL is a loopback one too is a development setup.
+func (s daemonState) hides(listen *string) bool {
+	if listen == nil || s.listeners.Public == "" {
+		return false
+	}
+	address, _, _ := daemonsettings.ParseListen(*listen)
+	u, err := url.Parse(s.publicURL)
+	if err != nil || !address.Unmap().IsLoopback() {
+		return false
+	}
+	host, _ := netip.ParseAddr(u.Hostname())
+	return u.Hostname() != "localhost" && !host.Unmap().IsLoopback()
 }
 
 // listenPort is the port of a listener; 0 for none.
@@ -470,7 +507,8 @@ type listenerHistory struct {
 	Changes []listenerChange `json:"changes"`
 	// InForce is the index of the listeners the node uses.
 	InForce int `json:"in_force"`
-	// Public is the listener the node's public URL was last set for.
+	// Public is the listener whose port the panel last wrote into the public
+	// URL of the node, or found there. Empty: the URL does not go along.
 	Public string `json:"public"`
 }
 
@@ -490,6 +528,13 @@ func (h listenerHistory) inUse() []listenerChange {
 		return nil
 	}
 	return h.Changes[h.InForce:]
+}
+
+// moveTo records that the node uses now, which no answer explains. The changes
+// from the one in force on may still come.
+func (h *listenerHistory) moveTo(now listenerChange, epoch int64) {
+	left := slices.DeleteFunc(slices.Clone(h.inUse()), func(c listenerChange) bool { return c.Revision == 0 })
+	h.Epoch, h.InForce, h.Changes = epoch, 0, append([]listenerChange{now}, left...)
 }
 
 // answer records what the node did with a revision. from is the previous
@@ -555,6 +600,76 @@ func DaemonPorts(listeners, open []byte, now time.Time) ([]int32, error) {
 	return ports, nil
 }
 
+// ListenerPorts returns DaemonPorts of a node. The caller holds its row lock, so
+// that no change of the listeners is on its way.
+func ListenerPorts(ctx context.Context, q db.DBTX, nodeID string, now time.Time) ([]int32, error) {
+	var listeners, open []byte
+	err := q.QueryRow(ctx, `SELECT listeners, open_listeners FROM infra.node_daemon_settings WHERE node_id = $1`, nodeID).Scan(&listeners, &open)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("node settings: daemon ports: %w", err)
+	}
+	return DaemonPorts(listeners, open, now)
+}
+
+// HelloTx brings the address of a node in line with the ports of its Hello; the
+// one of SFTP is nil while that is off. The node knows best which listeners it
+// uses: its operator may have set one locally, a daemon before v1.13 ignores
+// those of the panel, one that cannot open them starts with others, and a new
+// enrollment begins with its own. The caller holds the node with
+// infra.Service.LockNode or an update of its row and has applied the answers
+// that came with the Hello. It reports whether the public URL changed.
+func (s *Service) HelloTx(ctx context.Context, tx pgx.Tx, nodeID string, apiPort int32, sftpPort *int32) (moved bool, err error) {
+	st, err := readDaemonState(ctx, tx, nodeID)
+	if err != nil || len(st.listeners.Changes) == 0 {
+		return false, err
+	}
+	st.apiPort, st.sftpPort = &apiPort, sftpPort
+	enrolled := st.listeners.Epoch != st.epoch
+	if enrolled {
+		st.open = []OpenListener{}
+	}
+	if enrolled || !st.explained() {
+		newest, now := st.listeners.Changes[len(st.listeners.Changes)-1], listenerChange{}
+		if newest.Listen != nil {
+			now.Listen = new(st.reportedListen())
+		}
+		if newest.SFTPListen != nil {
+			now.SFTPListen = new(st.reportedSFTPListen())
+		}
+		st.listeners.moveTo(now, st.epoch)
+	}
+	address := st.address()
+	address.publicURL = st.follow(st.reportedListen())
+	if _, err := tx.Exec(ctx, `UPDATE infra.node_daemon_settings SET listeners = $2, open_listeners = $3
+WHERE node_id = $1 AND (listeners, open_listeners) IS DISTINCT FROM ($2, $3)`, nodeID, st.listeners, st.open); err != nil {
+		return false, fmt.Errorf("node settings: Hello: %w", err)
+	}
+	return address.publicURL != st.publicURL, storeAddress(ctx, tx, nodeID, address)
+}
+
+// explained reports whether the node uses listeners the panel knows of: those in
+// force or those of a change it has not answered.
+func (s daemonState) explained() bool {
+	return slices.ContainsFunc(s.listeners.inUse(), func(c listenerChange) bool {
+		return (c.Listen == nil || listenPort(c.Listen) == listenPort(new(s.reportedListen()))) &&
+			(c.SFTPListen == nil || listenPort(c.SFTPListen) == listenPort(new(s.reportedSFTPListen())))
+	})
+}
+
+// storeAddress stores a changed address of a node. That raises its settings
+// revision, and the node answers the same values once more; then nothing
+// changes any more.
+func storeAddress(ctx context.Context, tx pgx.Tx, nodeID string, a nodeAddress) error {
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET public_url = $2, api_port = $3, sftp_port = $4
+WHERE id = $1 AND (public_url, api_port, sftp_port) IS DISTINCT FROM ($2, $3, $4)`, nodeID, a.publicURL, a.apiPort, a.sftpPort); err != nil {
+		return fmt.Errorf("node settings: node address: %w", err)
+	}
+	return nil
+}
+
 // ApplyOutcomeTx stores what a node did with a settings revision (a command
 // result or a runtime report) and gives it back its previous public address
 // when it refused the last change or went back after it. The caller holds the
@@ -587,18 +702,6 @@ func (s *Service) ApplyOutcomeTx(ctx context.Context, tx pgx.Tx, nodeID string, 
 	}
 	now := s.now()
 	open := stillOpen(st.open, now)
-	if len(st.listeners.Changes) > 0 && st.listeners.Epoch != epoch {
-		// Another daemon: it starts with its own listeners.
-		newest, first := st.listeners.Changes[len(st.listeners.Changes)-1], listenerChange{}
-		if newest.Listen != nil {
-			first.Listen = new(st.reportedListen())
-		}
-		if newest.SFTPListen != nil {
-			first.SFTPListen = new(st.reportedSFTPListen())
-		}
-		st.listeners.Epoch, st.listeners.InForce, st.listeners.Changes = epoch, 0, []listenerChange{first, newest}
-		open = []OpenListener{}
-	}
 	address := st.address()
 	// A repeated answer moves nothing: the node's Hello may know better by now.
 	news := !st.answered() || *st.status != status
@@ -606,8 +709,11 @@ func (s *Service) ApplyOutcomeTx(ctx context.Context, tx pgx.Tx, nodeID string, 
 	if last && news {
 		address = st.move(st.listeners.Changes[st.listeners.InForce])
 	}
+	if !news {
+		previous = nil // the node started with this listener, so it has no other
+	}
 	if len(st.listeners.Changes) > 0 {
-		open = closing(open, previous, st.listeners.Changes[st.listeners.InForce], now.Add(listenerOverlap))
+		open = closing(open, previous, st.listeners.Changes[st.listeners.InForce], st.locked, now.Add(listenerOverlap))
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO infra.node_daemon_settings (node_id, status, rejected_fields, outcome_revision, outcome_epoch, listeners, open_listeners)
 VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (node_id) DO UPDATE SET status = EXCLUDED.status, rejected_fields = EXCLUDED.rejected_fields,
@@ -615,19 +721,14 @@ outcome_revision = EXCLUDED.outcome_revision, outcome_epoch = EXCLUDED.outcome_e
 		nodeID, status, rejected, revision, epoch, st.listeners, open); err != nil {
 		return false, fmt.Errorf("node settings: outcome: %w", err)
 	}
-	// A new address raises the revision, and the node answers the same values
-	// once more; then nothing changes any more.
-	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET public_url = $2, api_port = $3, sftp_port = $4
-WHERE id = $1 AND (public_url, api_port, sftp_port) IS DISTINCT FROM ($2, $3, $4)`, nodeID, address.publicURL, address.apiPort, address.sftpPort); err != nil {
-		return false, fmt.Errorf("node settings: node address: %w", err)
-	}
-	return address.publicURL != st.publicURL, nil
+	return address.publicURL != st.publicURL, storeAddress(ctx, tx, nodeID, address)
 }
 
 // closing returns the previous listeners the node still serves while it uses
 // those of to: an address that is in force again is not one of them, and those
-// of from, unless nil, join them. The node closes the oldest above the bound.
-func closing(open []OpenListener, from *listenerChange, to listenerChange, at time.Time) []OpenListener {
+// of from, unless nil, join them. A locked listener did not move. The node
+// closes the oldest above the bound.
+func closing(open []OpenListener, from *listenerChange, to listenerChange, locked []string, at time.Time) []OpenListener {
 	out := slices.Clone(open)
 	for _, field := range []string{daemonsettings.Listen, daemonsettings.SFTPListen} {
 		now := to.of(field)
@@ -635,7 +736,7 @@ func closing(open []OpenListener, from *listenerChange, to listenerChange, at ti
 			continue
 		}
 		out = slices.DeleteFunc(out, func(o OpenListener) bool { return o.Field == field && o.Address == *now })
-		if from == nil {
+		if from == nil || slices.Contains(locked, field) {
 			continue
 		}
 		if old := from.of(field); old != nil && *old != "" && *old != *now {
