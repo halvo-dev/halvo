@@ -232,6 +232,7 @@ func (r *run) checkKeyed(check string, k Keyed, keys []string, params map[string
 		}
 		if allowedArgs, ok := params[key]; params != nil {
 			for _, a := range srcArgs {
+				a = strings.TrimSuffix(a, " #")
 				if !ok || !slices.Contains(allowedArgs, a) {
 					r.add(check, k.File, e.Line, "%s uses the placeholder {%s}, which is not one of its params %v", key, a, allowedArgs)
 				}

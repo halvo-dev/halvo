@@ -11,9 +11,13 @@ import {
   missingMessages,
   parseCatalog,
   pruned,
+  repeatedMessages,
 } from "../../scripts/i18n-catalogs.ts";
 
 const FILES = "{count, plural, one {# file} other {# files}}";
+const HOSTS = "{count, plural, one {# host on {node}} other {# hosts on <0>{node}</0>}}";
+const GUARD = "{n, plural, =0 {Lost on {node}.} other {Lost on # nodes.}}";
+const RANK = "{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}";
 const ENGLISH = `msgid ""
 msgstr ""
 "Language: en\\n"
@@ -36,6 +40,15 @@ msgstr "{0, plural, other {# changed}}"
 msgid "{kind, select, a {Apple} other {Fruit}}"
 msgstr "{kind, select, a {Apple} other {Fruit}}"
 
+msgid "${HOSTS}"
+msgstr "${HOSTS}"
+
+msgid "${GUARD}"
+msgstr "${GUARD}"
+
+msgid "${RANK}"
+msgstr "${RANK}"
+
 msgctxt "verb"
 msgid "Open"
 msgstr "Open"
@@ -44,12 +57,15 @@ msgstr "Open"
 const entry = (id: string, text: string) => `msgid "${id}"\nmsgstr "${text}"\n`;
 
 async function problems(locale: string, po: string) {
-  return catalogProblems(locale, await parseCatalog(locale, po), await parseCatalog("en", ENGLISH));
+  const catalog = await parseCatalog(locale, po);
+  return [
+    ...repeatedMessages(po),
+    ...catalogProblems(locale, catalog, await parseCatalog("en", ENGLISH)),
+  ];
 }
 
 describe("catalogProblems", () => {
   it("accepts messages that are missing", async () => {
-    expect(await problems("fr", "")).toEqual([]);
     expect(await problems("fr", entry("Save", "Enregistrer"))).toEqual([]);
   });
 
@@ -71,6 +87,19 @@ describe("catalogProblems", () => {
       '"Save": this message no',
     ],
     ["an empty translation", entry("Save", ""), '"Save": no translation'],
+    ["a translation of spaces", entry("Save", "  "), '"Save": no translation'],
+    ["a fuzzy translation", `#, fuzzy\n${entry("Save", "Sauver")}`, '"Save": marked as fuzzy'],
+    ["a catalog without a translation", "", "the catalog holds no translation"],
+    [
+      "a message listed twice",
+      [entry("Save", "Enregistrer"), entry("Save", "Sauver")].join("\n"),
+      '"Save": listed more than once',
+    ],
+    [
+      "a message listed twice, split over lines",
+      `${entry("Delete {name}", "Supprimer {name}")}\nmsgid ""\n"Delete "\n"{name}"\nmsgstr "Effacer {name}"\n`,
+      '"Delete {name}": listed more than once',
+    ],
     [
       "another placeholder",
       entry("Delete {name}", "Supprimer {nom}"),
@@ -103,6 +132,77 @@ describe("catalogProblems", () => {
     expect(found[0]).toContain(problem);
   });
 
+  it("tells the same text in two contexts apart", async () => {
+    const po = `msgctxt "verb"\n${entry("Open", "Ouvrir")}\nmsgctxt "state"\n${entry("Open", "Ouvert")}`;
+    expect(repeatedMessages(po)).toEqual([]);
+  });
+
+  // Every form of a plural is measured by the English "other".
+  it.each([
+    [
+      "fr",
+      "the number of every form",
+      FILES,
+      "{count, plural, one {fichier} other {fichiers}}",
+      "none, in English count",
+    ],
+    [
+      "ru",
+      "the number of a form for 1, 21 and 31",
+      FILES,
+      "{count, plural, one {один файл} few {# файла} many {# файлов} other {# файла}}",
+      "none, in English count (for count one)",
+    ],
+    [
+      "fr",
+      "a placeholder of one form",
+      HOSTS,
+      "{count, plural, one {# hôte} other {# hôtes sur <0>{node}</0>}}",
+      "count, in English count, node (for count one)",
+    ],
+    [
+      "fr",
+      "a tag of one form",
+      HOSTS,
+      "{count, plural, one {# hôte sur {node}} other {# hôtes sur <0>{node}</0>}}",
+      "tags none, in English <0> (for count one)",
+    ],
+    [
+      "fr",
+      "a placeholder too many in one form",
+      FILES,
+      "{count, plural, one {# fichier} other {# fichiers sur {node}}}",
+      "count, node, in English count (for count other)",
+    ],
+  ])("%s: refuses a plural without %s", async (locale, _, id, text, problem) => {
+    const found = await problems(locale, entry(id, text));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain(problem);
+  });
+
+  it.each([
+    ["es", FILES, "{count, plural, one {un archivo} other {# archivos}}"],
+    ["ar", FILES, "{count, plural, zero {لا} one {ملف} two {ملفان} few {#} many {#} other {#}}"],
+    // The number may be written as the argument, and the sentence may move into the forms.
+    ["fr", FILES, "{count, plural, one {{count} fichier} other {{count} fichiers}}"],
+    ["de", HOSTS, "{count, plural, one {Ein Host auf {node}} other {# Hosts auf <0>{node}</0>}}"],
+    ["de", GUARD, "{n, plural, =0 {Ausfall auf {node}.} other {Ausfall auf # Knoten.}}"],
+    // "=1" is the only number of the Polish "one".
+    ["pl", FILES, "{count, plural, =1 {plik} few {# pliki} many {# plików} other {# pliku}}"],
+  ])("%s: accepts %s as %s", async (locale, id, text) => {
+    expect(await problems(locale, entry(id, text))).toEqual([]);
+  });
+
+  it("asks an ordinal for the forms of ordinals", async () => {
+    // Italian has a form for the 8th, the 11th and the 80th, and for no such number of files.
+    expect(
+      await problems("it", entry(RANK, "{n, selectordinal, many {l’#º} other {il #º}}")),
+    ).toEqual([]);
+    expect(await problems("it", entry(RANK, "{n, selectordinal, other {il #º}}"))).toEqual([
+      `"${RANK}": the plural of n lacks many`,
+    ]);
+  });
+
   // Task: TASK-0602 AC-01
   it("asks for the plural forms of the language", async () => {
     const two = entry(FILES, "{count, plural, one {# plik} other {# plików}}");
@@ -116,13 +216,12 @@ describe("catalogProblems", () => {
       await problems("cs", entry(FILES, "{count, plural, one {#} few {#} other {#}}")),
     ).toEqual([]);
     expect(await problems("fr", entry(FILES, "{count, plural, one {#} other {#}}"))).toEqual([]);
-    // English has one form only, so the word may not change here either.
-    expect(
-      await problems(
-        "pl",
-        entry("{0, plural, other {# changed}}", "{0, plural, other {Zmiany: #}}"),
-      ),
-    ).toEqual([]);
+    // English has one form only: enough for a language with no more forms than English.
+    const changed = "{0, plural, other {# changed}}";
+    expect(await problems("fr", entry(changed, "{0, plural, other {Modifiés : #}}"))).toEqual([]);
+    expect(await problems("pl", entry(changed, "{0, plural, other {Zmiany: #}}"))).toEqual([
+      `"${changed}": the plural of 0 lacks many, one, few`,
+    ]);
   });
 });
 
@@ -130,13 +229,13 @@ describe("missingMessages", () => {
   it("lists what a catalog lacks as entries to fill in", async () => {
     const english = await parseCatalog("en", ENGLISH);
     const none = await missingMessages("pt-BR", {}, english);
-    expect(none.count).toBe(7);
+    expect(none.count).toBe(10);
     const some = await missingMessages(
       "pt-BR",
       await parseCatalog("pt-BR", entry("Save", "Salvar")),
       english,
     );
-    expect(some.count).toBe(6);
+    expect(some.count).toBe(9);
     expect(some.po).toContain('msgid "Delete {name}"\nmsgstr ""');
     expect(some.po).toContain('msgctxt "verb"\nmsgid "Open"\nmsgstr ""');
     expect(some.po).not.toContain('msgid "Save"');

@@ -70,4 +70,19 @@ func TestMustParseNeedsEnglish(t *testing.T) {
 	if got := render("password_changed", "de"); got == render("password_changed", "en") {
 		t.Error("a German mail without a gap is English")
 	}
+
+	// One missing part is enough for an English mail, never half of each.
+	for _, gap := range []struct{ kind, part string }{{"txt", "subject"}, {"txt", "text"}, {"html", "html"}} {
+		files := templatesWithout(t, "", "")
+		file := files["de/mail."+gap.kind+".tmpl"]
+		cut := strings.Replace(string(file.Data), `{{define "test.`+gap.part+`"`, `{{define "gone"`, 1)
+		if cut == string(file.Data) {
+			t.Fatalf("no define test.%s", gap.part)
+		}
+		file.Data = []byte(cut)
+		builtin = mustParse(files, Locales)
+		if got := render("test", "de"); got != render("test", "en") {
+			t.Errorf("without test.%s: %+v", gap.part, got)
+		}
+	}
 }
