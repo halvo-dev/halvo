@@ -1344,7 +1344,7 @@ type MoveAllocationsIPParams struct {
 	OldIp  string
 }
 
-// The caller holds the node row FOR UPDATE and the rows on old_ip.
+// The caller holds the node row (LockNode) and the rows on old_ip.
 func (q *Queries) MoveAllocationsIP(ctx context.Context, arg MoveAllocationsIPParams) (int64, error) {
 	result, err := q.db.Exec(ctx, moveAllocationsIP, arg.NewIp, arg.NodeID, arg.OldIp)
 	if err != nil {

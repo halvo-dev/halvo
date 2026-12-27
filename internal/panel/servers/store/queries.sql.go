@@ -207,15 +207,6 @@ func (q *Queries) BumpGeneration(ctx context.Context, id string) (int64, error) 
 	return generation, err
 }
 
-const bumpGenerationOfEgg = `-- name: BumpGenerationOfEgg :exec
-UPDATE servers.servers SET generation = generation + 1 WHERE egg_id = $1
-`
-
-func (q *Queries) BumpGenerationOfEgg(ctx context.Context, eggID *string) error {
-	_, err := q.db.Exec(ctx, bumpGenerationOfEgg, eggID)
-	return err
-}
-
 const bumpGenerationOfInheritedPids = `-- name: BumpGenerationOfInheritedPids :exec
 WITH inheriting AS (
     SELECT l.id FROM servers.servers l
@@ -237,6 +228,15 @@ WHERE s.id = i.id
 // failure from the next restart.
 func (q *Queries) BumpGenerationOfInheritedPids(ctx context.Context, nodeID string) error {
 	_, err := q.db.Exec(ctx, bumpGenerationOfInheritedPids, nodeID)
+	return err
+}
+
+const bumpGenerations = `-- name: BumpGenerations :exec
+UPDATE servers.servers SET generation = generation + 1 WHERE id = ANY ($1::text[])
+`
+
+func (q *Queries) BumpGenerations(ctx context.Context, ids []string) error {
+	_, err := q.db.Exec(ctx, bumpGenerations, ids)
 	return err
 }
 
@@ -3139,7 +3139,8 @@ func (q *Queries) SetServerDetails(ctx context.Context, arg SetServerDetailsPara
 }
 
 const setServerLabels = `-- name: SetServerLabels :exec
-UPDATE servers.servers SET image_label = $1, startup_label = $2
+UPDATE servers.servers SET image_label = $1, startup_label = $2,
+    generation = generation + 1
 WHERE id = $3
 `
 

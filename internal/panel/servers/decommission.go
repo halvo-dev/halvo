@@ -258,12 +258,20 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 	return nil
 }
 
-// lockForPurge locks the allocations (desired and held) of the given
-// servers in ID order, then the server rows in ID order (D37). It locks all
-// of them before the first purge, because that one takes the global
-// revocation head: a suspension of a later server holds its server row and
-// waits for the head.
+// lockForPurge locks everything the purge of the given servers waits for,
+// each kind in ID order (D37): their eggs, their allocations (desired and
+// held), the server rows, then their owners. All of it comes before the first
+// purge, because that one takes the global revocation head, for which other
+// holders of these rows wait: a suspension with its server row, a password
+// change with its user row. The purge needs the eggs and owners FOR KEY SHARE
+// (it updates a server row twice, doc.go). The eggs come first, because an
+// egg update locks its servers after the egg; the owners come last, because
+// an account deletion locks the servers of its memberships before the user.
 func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []string) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM eggs.eggs WHERE id IN (SELECT egg_id FROM servers.servers WHERE id = ANY($1))
+ ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
+		return dbErr("lock eggs", err)
+	}
 	var allocs []string
 	for _, id := range serverIDs {
 		desired, err := s.Infra.ServerAllocations(ctx, tx, id)
@@ -286,6 +294,10 @@ func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []strin
 		if _, err := q.LockServer(ctx, id); err != nil {
 			return dbErr("lock server", err)
 		}
+	}
+	if _, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id IN (SELECT owner_id FROM servers.servers WHERE id = ANY($1))
+ ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
+		return dbErr("lock owners", err)
 	}
 	return nil
 }

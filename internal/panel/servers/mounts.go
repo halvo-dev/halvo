@@ -561,9 +561,11 @@ func (s *Service) pruneMounts(ctx context.Context, tx pgx.Tx, serverID, nodeID, 
 
 // pruneAfterTransfer prunes the server's mount rows once its transfer left
 // the conflict state (review F3): on the target after committed, on the
-// source after a cancel, failure or revert.
+// source after a cancel, failure or revert. The server row is locked before
+// the mounts are read: a change of a mount decides under the same lock
+// whether it removes the row itself or leaves it to this prune.
 func (s *Service) pruneAfterTransfer(ctx context.Context, tx pgx.Tx, serverID string) error {
-	srv, err := s.load(ctx, tx, serverID)
+	srv, err := s.lockAndLoad(ctx, tx, serverID)
 	if err != nil {
 		if problem.CodeOf(err) == apierrors.NotFound {
 			return nil

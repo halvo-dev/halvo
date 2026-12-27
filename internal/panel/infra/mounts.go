@@ -26,13 +26,14 @@ import (
 // every daemon re-validates it against its own --mount-root allowlist at
 // each start and skips a failing mount (D16, D33, D34).
 //
-// Lock order of the mount transactions (internal/panel/doc.go): the mount
-// rows (FOR UPDATE to delete, FOR NO KEY UPDATE to change, FOR SHARE to
-// enable, in ID order), the restricted nodes (FOR KEY SHARE through the
-// foreign key) and eggs (FOR SHARE), the conflict-state transfer rows of
-// the affected servers (deletion only), the server rows (FOR UPDATE, in ID
+// Lock order of the mount transactions (internal/panel/doc.go): the nodes a
+// mount is being restricted to (FOR SHARE, in ID order), the mount rows (FOR
+// UPDATE to delete, FOR NO KEY UPDATE to change, FOR SHARE to enable, in ID
+// order), the restricted eggs (FOR SHARE), the conflict-state transfer rows
+// of the affected servers (deletion only), the server rows (FOR UPDATE, in ID
 // order), then servers.server_mounts. No mount transaction waits for a
-// mount row while it holds a server row.
+// mount row while it holds a server row. The node comes first because its
+// deletion deletes the mounts restricted to it.
 
 // Mount limits (SPEC-0011 D15, D19, D47(5); panel.yaml).
 const (
@@ -333,6 +334,9 @@ func (s *Service) CreateMount(ctx context.Context, subj authz.Subject, in MountI
 		m.EggIDs = sortedIDs(*in.EggIDs)
 	}
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockMountNodes(ctx, tx, m.NodeIDs); err != nil {
+			return err
+		}
 		// S-11: the count and the insert under one lock.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('infra.mounts.create', 0))`); err != nil {
 			return mountErr("lock", err)
@@ -380,6 +384,11 @@ func (s *Service) UpdateMount(ctx context.Context, subj authz.Subject, id string
 	}
 	var out Mount
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if in.NodeIDs != nil {
+			if err := lockMountNodes(ctx, tx, *in.NodeIDs); err != nil {
+				return err
+			}
+		}
 		cur, err := s.GetMount(ctx, tx, id, "FOR NO KEY UPDATE")
 		if err != nil {
 			return err
@@ -478,16 +487,18 @@ func (s *Service) DeleteMount(ctx context.Context, subj authz.Subject, id string
 	})
 }
 
-// writeRestrictions replaces the node and egg restrictions of a mount; the
-// nodes must exist (FOR KEY SHARE through the foreign key) and the eggs
-// too (FOR SHARE), else 422 on the list. keptEggs are the egg IDs the mount
-// already holds: they may name deleted eggs and stay allowed.
+// lockMountNodes locks the nodes of a restriction, which must exist, else 422
+// on the list. FOR SHARE, not the FOR KEY SHARE of the foreign key: the end of
+// a transfer reads the restrictions while it holds the node with LockNode.
+func lockMountNodes(ctx context.Context, tx pgx.Tx, nodeIDs []string) error {
+	return known(ctx, tx, `SELECT id FROM infra.nodes WHERE id = ANY($1) ORDER BY id FOR SHARE`, "/node_ids", nodeIDs)
+}
+
+// writeRestrictions replaces the node and egg restrictions of a mount. The
+// caller holds the nodes (lockMountNodes); the eggs must exist (FOR SHARE),
+// else 422 on the list. keptEggs are the egg IDs the mount already holds:
+// they may name deleted eggs and stay allowed.
 func writeRestrictions(ctx context.Context, tx pgx.Tx, mountID string, nodeIDs, eggIDs, keptEggs []string, nodes, eggs bool) error {
-	if nodes {
-		if err := known(ctx, tx, `SELECT id FROM infra.nodes WHERE id = ANY($1) ORDER BY id FOR KEY SHARE`, "/node_ids", nodeIDs); err != nil {
-			return err
-		}
-	}
 	if eggs {
 		fresh := slices.DeleteFunc(slices.Clone(eggIDs), func(id string) bool { return slices.Contains(keptEggs, id) })
 		if err := known(ctx, tx, `SELECT id FROM eggs.eggs WHERE id = ANY($1) ORDER BY id FOR SHARE`, "/egg_ids", fresh); err != nil {

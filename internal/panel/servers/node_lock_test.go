@@ -3,15 +3,17 @@ package servers_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
@@ -32,6 +34,7 @@ const (
 	insertCommand       = "-- name: InsertCommand "
 	bumpGrantGeneration = "-- name: BumpGrantGeneration "
 	lockRevocationHead  = "-- name: LockHead "
+	lockServer          = "-- name: LockServer "
 )
 
 // pausedService is the panel's servers service with its first query that
@@ -39,12 +42,19 @@ const (
 // transaction got there.
 func pausedService(t *testing.T, p *paneltest.Panel, part string) (s *servers.Service, ready <-chan struct{}, release chan<- struct{}) {
 	t.Helper()
+	return pausedServiceAt(t, p, part, 1)
+}
+
+// pausedServiceAt is pausedService for the nth query that contains part.
+func pausedServiceAt(t *testing.T, p *paneltest.Panel, part string, nth int64) (s *servers.Service, ready <-chan struct{}, release chan<- struct{}) {
+	t.Helper()
 	at, open := make(chan struct{}), make(chan struct{})
-	var once sync.Once
+	var seen atomic.Int64
 	deps := p.App.Servers.Deps
 	deps.Pool = p.TracedPool(func(sql string) {
-		if strings.Contains(sql, part) {
-			once.Do(func() { close(at); <-open })
+		if strings.Contains(sql, part) && seen.Add(1) == nth {
+			close(at)
+			<-open
 		}
 	})
 	s, err := servers.NewService(deps)
@@ -283,5 +293,213 @@ func TestNodeSettingsVersusMountRestrictionLockOrder(t *testing.T) {
 		})
 	if errSettings != nil || errMount != nil {
 		t.Fatalf("settings: %v, mount: %v", errSettings, errMount)
+	}
+}
+
+// The end of a transfer removes the mounts that do not apply on the node the
+// server stays on. A mount that is being restricted meanwhile keeps the row of
+// a transferring server for exactly that cleanup, so one of the two must see
+// the other: the restriction waits for the transfer or the cleanup reads the
+// new restriction.
+// Task: TASK-0632 AC-02
+func TestMountRestrictionVersusTransferEnd(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		node func(*tw) string
+	}{
+		{"to the target node", func(w *tw) string { return w.dst.NodeID }},
+		{"to a third node", func(w *tw) string { id, _ := w.p.CreateNode("third"); return id }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newTW(t)
+			subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			name, source, target := "shared", "/srv/halvo/mounts/shared", "/mnt/shared"
+			mount, err := w.p.App.Infra.CreateMount(t.Context(), subj, infra.MountInput{Name: &name, SourcePath: &source, TargetPath: &target})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.p.App.Servers.SetServerMounts(t.Context(), subj, w.srv, servers.MountsInput{MountIDs: []string{mount.ID}}); err != nil {
+				t.Fatal(err)
+			}
+			node := tc.node(w)
+			id := w.mustStart()
+			if _, err := w.p.App.Servers.CancelTransfer(t.Context(), subj, w.srv); err != nil {
+				t.Fatal(err)
+			}
+			w.advance(id)
+			w.exec(`UPDATE servers.transfer_cleanups SET done_at=now(), result='staging' WHERE transfer_id=$1`, id)
+			w.wantState("before the end", id, servers.TransferCanceling)
+			// The transfer ends: the engine read the mounts and is about to
+			// read the server's rows.
+			s, ready, release := pausedService(t, w.p, "SELECT mount_id, enabled_by FROM servers.server_mounts")
+			errAdvance, errMount := raceNodeLock(t, w.p, ready, release,
+				func() error { return s.Advance(context.Background(), id) },
+				func() error {
+					_, err := w.p.App.Servers.UpdateMount(context.Background(), subj, mount.ID, infra.MountInput{NodeIDs: &[]string{node}})
+					return err
+				})
+			if errAdvance != nil || errMount != nil {
+				t.Fatalf("transfer: %v, mount: %v", errAdvance, errMount)
+			}
+			w.wantState("after the end", id, servers.TransferCanceled)
+			if n := w.n(`SELECT count(*) FROM servers.server_mounts WHERE server_id=$1`, w.srv); n != 0 {
+				t.Errorf("%d mounts left on a server whose node the mount excludes, want 0", n)
+			}
+		})
+	}
+}
+
+// The deletion of a node takes the node row and then deletes the mounts that
+// are restricted to it, so a change of the mount's nodes takes the node rows
+// before the mount row.
+// Task: TASK-0632 AC-02
+func TestMountRestrictionVersusNodeDeleteLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newMW(t)
+	mount := w.mount(map[string]any{"name": "shared", "target_path": "/mnt/shared", "node_ids": []string{w.otherNode}})
+	subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+	s, ready, release := pausedService(t, w.p, "DELETE FROM infra.mounts ")
+	errDelete, errMount := raceNodeLock(t, w.p, ready, release,
+		func() error { return s.DeleteNode(context.Background(), subj, w.otherNode) },
+		func() error {
+			_, err := w.p.App.Servers.UpdateMount(context.Background(), subj, mount, infra.MountInput{NodeIDs: &[]string{w.otherNode, w.d.NodeID}})
+			return err
+		})
+	if errDelete != nil {
+		t.Errorf("node deletion: %v", errDelete)
+	}
+	if problem.CodeOf(errMount) != apierrors.ValidationFailed {
+		t.Errorf("mount: %v, want %s for the deleted node", errMount, apierrors.ValidationFailed)
+	}
+}
+
+// A decommission writes every server of the node several times, and
+// PostgreSQL then checks the unchanged keys to its owner and its egg again.
+// It therefore holds the owners and the eggs before the first revocation, and
+// in the order of their other writers: an egg update locks the egg and then
+// its servers; a password change locks the user and then waits for the global
+// revocation head; an account deletion locks the servers the user is a member
+// of and then the user.
+// Task: TASK-0632 AC-01
+func TestDecommissionVersusOwnerAndEggLockOrder(t *testing.T) {
+	t.Parallel()
+	const password = "a new long password 123"
+	for _, tc := range []struct {
+		name  string
+		pause string
+		nth   int64
+		run   func(w *lw, user paneltest.User, sudo string) error
+	}{
+		// The first revocation holds the head, the second server is next.
+		{"password change", bumpGrantGeneration, 2, func(w *lw, user paneltest.User, sudo string) error {
+			res := w.do(sudo, http.MethodPost, "/api/client/account/password", map[string]any{"current_password": user.Password, "new_password": password})
+			if res.Status != http.StatusNoContent {
+				return fmt.Errorf("%d %s", res.Status, res.Body)
+			}
+			return nil
+		}},
+		{"egg update", bumpGrantGeneration, 1, func(w *lw, _ paneltest.User, _ string) error {
+			var egg string
+			var version int64
+			if err := w.p.Pool.QueryRow(context.Background(), `SELECT e.id, e.version FROM eggs.eggs e JOIN servers.servers s ON s.egg_id = e.id LIMIT 1`).Scan(&egg, &version); err != nil {
+				return err
+			}
+			def := paneltest.EggDefinition()
+			def.Name = "Renamed egg"
+			_, err := w.p.App.Eggs.Update(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, egg, version, def)
+			return err
+		}},
+		// The user is a member of the first server and owns the second one,
+		// so the deletion is refused, but only under all of its locks.
+		{"account deletion", lockServer, 1, func(w *lw, user paneltest.User, _ string) error {
+			err := w.p.App.Auth.Admin().Delete(context.Background(), auth.SystemAdmin(), user.ID)
+			if problem.CodeOf(err) != apierrors.AccountOwnsServers {
+				return fmt.Errorf("%w, want %s", err, apierrors.AccountOwnsServers)
+			}
+			return nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newLW(t)
+			srvs := []string{w.ownedServer(nil), w.ownedServer(nil)}
+			slices.Sort(srvs)
+			user := w.p.CreateUser("second", false)
+			w.exec("UPDATE servers.servers SET owner_id = $2 WHERE id = $1", srvs[1], user.ID)
+			w.member(srvs[0], user)
+			lose(w.p)
+			sudo := w.p.SudoLogin(user)
+			s, ready, release := pausedServiceAt(t, w.p, tc.pause, tc.nth)
+			var res servers.DecommissionResult
+			errDecommission, errOther := raceNodeLock(t, w.p, ready, release,
+				func() (err error) {
+					res, err = s.DecommissionNode(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.d.NodeID, "res", true)
+					return err
+				},
+				func() error { return tc.run(w, user, sudo) })
+			if errDecommission != nil || errOther != nil {
+				t.Fatalf("decommission: %v, %s: %v (deadlock logged: %t)", errDecommission, tc.name, errOther, strings.Contains(w.p.Logs.String(), "deadlock detected"))
+			}
+			if res.Purged != 2 {
+				t.Errorf("%d servers purged, want 2", res.Purged)
+			}
+		})
+	}
+}
+
+// An egg update reaches servers of several nodes in no order of the nodes. It
+// writes every server once, so it takes no node row: a transaction that locks
+// several nodes in ID order (a change of the public address) would otherwise
+// close a cycle with it.
+// Task: TASK-0632 AC-02
+func TestEggUpdateTakesNoNodeRow(t *testing.T) {
+	t.Parallel()
+	w := newMW(t)
+	srv := w.newServer()
+	same := w.newServer()
+	w.exec("UPDATE servers.servers SET image_label = 'Renamed' WHERE id = $1", same)
+	subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+	def := paneltest.EggDefinition()
+	def.Name = "Mount egg A"
+	def.Images[0].Label = "Renamed"
+	generation := w.count("SELECT generation FROM servers.servers WHERE id = $1", srv)
+	generationSame := w.count("SELECT generation FROM servers.servers WHERE id = $1", same)
+
+	tx, err := w.p.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), "SELECT id FROM infra.nodes ORDER BY id FOR UPDATE"); err != nil {
+		t.Fatal(err)
+	}
+	updated, done := make(chan error, 1), make(chan struct{})
+	go func() {
+		_, err := w.p.App.Eggs.Update(context.Background(), subj, w.eggA, 1, def)
+		updated <- err
+		close(done)
+	}()
+	w.p.WaitReadyOrBlocked(t, done)
+	select {
+	case <-done:
+	default:
+		t.Error("the egg update waits for a node row")
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := paneltest.Outcome(t, updated); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count("SELECT count(*) FROM servers.servers WHERE id = ANY($1) AND image_label = 'Renamed'", []string{srv, same}); n != 2 {
+		t.Errorf("%d servers with the new label, want 2", n)
+	}
+	if n := w.count("SELECT generation FROM servers.servers WHERE id = $1", srv); n != generation+1 {
+		t.Errorf("generation of the relabeled server %d, want %d", n, generation+1)
+	}
+	if n := w.count("SELECT generation FROM servers.servers WHERE id = $1", same); n != generationSame+1 {
+		t.Errorf("generation of the unchanged server %d, want %d", n, generationSame+1)
 	}
 }

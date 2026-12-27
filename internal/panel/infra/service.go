@@ -618,7 +618,7 @@ func (s *Service) GetNodes(ctx context.Context, nodeIDs []string) (map[string]No
 // its server row before it reaches the node that way; a caller of LockNode
 // that waits for that server row would otherwise deadlock with it. Under
 // LockNode such a row can therefore still appear: a caller that must not
-// miss it locks the server rows, too.
+// miss it locks the server rows (or the repository row of a lease), too.
 func (s *Service) LockNode(ctx context.Context, tx pgx.Tx, nodeID string) error {
 	if !ids.Valid(ids.Node, nodeID) {
 		return ErrNodeNotFound

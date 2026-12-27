@@ -262,7 +262,8 @@ func (s *Service) Advance(ctx context.Context, transferID string) error {
 		wakeNodes = (before != t.State && !beforeCommitting(t.State)) || (hadAttempt && t.PrepareCommandID == nil)
 		// SPEC-0011 D49 (TASK-0106 review F3): when the conflict state ends,
 		// the mount rows the server kept that do not apply on its node now
-		// are pruned (last in the transaction: no row lock follows).
+		// are pruned (last in the transaction: no row lock follows the
+		// server's).
 		if transferConflict(before) && !transferConflict(t.State) {
 			return s.pruneAfterTransfer(ctx, tx, t.ServerID)
 		}

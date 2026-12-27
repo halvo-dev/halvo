@@ -697,8 +697,8 @@ func (s *Service) SetDisplay(ctx context.Context, tx pgx.Tx, nodeID, id string, 
 }
 
 // MoveFree moves every port allocation of the node from one address to
-// another (canonical, allowed, different). The caller holds the node row FOR
-// UPDATE, has locked the rows on oldIP and checked that they are free and
+// another (canonical, allowed, different). The caller holds the node row
+// (LockNode), has locked the rows on oldIP and checked that they are free and
 // that newIP is outside the macvlan pool.
 func (s *Service) MoveFree(ctx context.Context, tx pgx.Tx, nodeID, oldIP, newIP string) (int, error) {
 	q := store.New(tx)
@@ -812,7 +812,7 @@ func (s *Service) DedicatedAddresses(ctx context.Context, tx pgx.Tx, nodeID stri
 // CreateAt inserts one allocation at the lowest port in [lo, hi] on ip that
 // is unused on ip, not taken by the other kind of the family (D4) and not a
 // daemon port; ok is false when there is none. The caller holds the node
-// row FOR UPDATE.
+// row (LockNode).
 func (s *Service) CreateAt(ctx context.Context, tx pgx.Tx, nodeID, ip string, lo, hi int32, skip []int32) (Allocation, bool, error) {
 	q := store.New(tx)
 	v6 := strings.Contains(ip, ":")

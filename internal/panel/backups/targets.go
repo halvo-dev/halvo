@@ -430,7 +430,7 @@ func (s *Service) BindTarget(ctx context.Context, subj authz.Subject, node strin
 	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		var locked string
-		if err := tx.QueryRow(ctx, `SELECT id FROM infra.nodes WHERE id=$1 FOR UPDATE`, node).Scan(&locked); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT id FROM infra.nodes WHERE id=$1 FOR NO KEY UPDATE`, node).Scan(&locked); err != nil {
 			return domainError(err)
 		}
 		if target == nil {

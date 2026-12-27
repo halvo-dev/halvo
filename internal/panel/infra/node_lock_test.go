@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -67,5 +68,58 @@ func TestNodeLockModes(t *testing.T) {
 	err := db.InTx(t.Context(), p.Pool, func(tx pgx.Tx) error { return s.LockNodeExclusive(t.Context(), tx, "node_missing") })
 	if !errors.Is(err, infra.ErrNodeNotFound) {
 		t.Errorf("a missing node: %v, want ErrNodeNotFound", err)
+	}
+}
+
+// The end of a transfer reads the nodes of the mounts while it holds the node
+// with LockNode, so a mount that is being restricted to that node waits for
+// it; the FOR KEY SHARE of the foreign key alone would not.
+// Task: TASK-0632 AC-02
+func TestMountRestrictionWaitsForItsNodes(t *testing.T) {
+	t.Parallel()
+	p := paneltest.New(t, paneltest.Options{})
+	node, _ := p.CreateNode("restricted")
+	subj := authz.Subject{UserID: p.CreateUser("root", true).ID, RootAdmin: true}
+	s := p.App.Infra
+	input := func(name string, nodes ...string) infra.MountInput {
+		source, target := "/srv/halvo/mounts/"+name, "/mnt/"+name
+		return infra.MountInput{Name: &name, SourcePath: &source, TargetPath: &target, NodeIDs: &nodes}
+	}
+	open, err := s.CreateMount(t.Context(), subj, input("open"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(context.Context) error{
+		"create": func(ctx context.Context) error {
+			_, err := s.CreateMount(ctx, subj, input("created", node))
+			return err
+		},
+		"update": func(ctx context.Context) error {
+			_, err := s.UpdateMount(ctx, subj, open.ID, infra.MountInput{NodeIDs: &[]string{node}}, nil)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed, done := make(chan error, 1), make(chan struct{})
+			err := db.InTx(t.Context(), p.Pool, func(tx pgx.Tx) error {
+				if err := s.LockNode(t.Context(), tx, node); err != nil {
+					return err
+				}
+				go func() { changed <- change(context.Background()); close(done) }()
+				p.WaitReadyOrBlocked(t, done)
+				select {
+				case <-done:
+					t.Error("the restriction did not wait for the node row")
+				default:
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := paneltest.Outcome(t, changed); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

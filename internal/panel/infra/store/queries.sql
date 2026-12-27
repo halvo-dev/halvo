@@ -427,7 +427,7 @@ SELECT EXISTS (
 );
 
 -- name: MoveAllocationsIP :execrows
--- The caller holds the node row FOR UPDATE and the rows on old_ip.
+-- The caller holds the node row (LockNode) and the rows on old_ip.
 UPDATE infra.allocations SET ip = sqlc.arg(new_ip)
 WHERE node_id = sqlc.arg(node_id) AND ip = sqlc.arg(old_ip)
   AND server_id IS NULL AND hold_state IS NULL AND kind = 'port';
