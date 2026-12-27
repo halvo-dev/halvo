@@ -188,7 +188,7 @@ func (h *Handler) resourceReport(ctx context.Context, nodeID string, epoch int64
 		return nil
 	}
 	recorded := false
-	err := h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+	err := h.inEpochNodeWrite(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 		recorded = false
 		n := r.GetNode()
 		ok, err := h.Infra.RecordUsage(ctx, tx, nodeID, infra.Usage{

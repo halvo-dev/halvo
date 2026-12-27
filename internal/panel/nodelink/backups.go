@@ -117,7 +117,7 @@ func (h *Handler) backupsDir(ctx context.Context, node string, epoch int64, u *d
 	if err != nil {
 		return err
 	}
-	return h.inEpoch(ctx, node, epoch, func(tx pgx.Tx) error {
+	return h.inEpochNodeWrite(ctx, node, epoch, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE infra.nodes SET backups_dir=$2 WHERE id=$1`, node, data)
 		return err
 	})

@@ -1153,7 +1153,7 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 	case *daemonv1.ConnectRequest_NodeRuntime:
 		// SPEC-0014 D2, D37, D59: the asserted node's own state.
-		err := h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		err := h.inEpochNodeWrite(ctx, nodeID, epoch, func(tx pgx.Tx) error {
 			return h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
 		})
 		if err == nil && onRuntime != nil {
@@ -1201,27 +1201,41 @@ func (h *Handler) ProcessActivity(ctx context.Context, nodeID string, epoch int6
 
 // inEpoch runs fn in a transaction bound to the node's current epoch; a
 // message from a stream of an older epoch is dropped and closes the stream
-// (D27).
+// (D27). fn must not write the node row: that would upgrade the share lock
+// after other rows are locked (inEpochNodeWrite takes it first).
 func (h *Handler) inEpoch(ctx context.Context, nodeID string, epoch int64, fn func(tx pgx.Tx) error) error {
-	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
-		live, err := h.Infra.LockLiveness(ctx, tx, nodeID)
-		if err != nil {
-			return err
+	return h.inEpochAfter(ctx, nodeID, epoch, nil, fn)
+}
+
+// inEpochNodeWrite is inEpoch for a message that updates the node row: it
+// takes the row in the mode of that UPDATE from the start (lock order,
+// internal/panel/doc.go). FOR NO KEY UPDATE, not FOR UPDATE: a transaction
+// holding a server row may still insert a row that references the node
+// (a stop's command).
+func (h *Handler) inEpochNodeWrite(ctx context.Context, nodeID string, epoch int64, fn func(tx pgx.Tx) error) error {
+	return h.inEpochAfter(ctx, nodeID, epoch, func(tx pgx.Tx) error {
+		// A missing node is reported by LockLiveness.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE`, nodeID); err != nil {
+			return fmt.Errorf("lock node: %w", err)
 		}
-		if live.Epoch != epoch {
-			return errEpoch
-		}
-		return fn(tx)
-	})
-	return h.streamErr(ctx, nodeID, err)
+		return nil
+	}, fn)
 }
 
 // inEpochExclusive is inEpoch with the node row FOR UPDATE from the start
 // (lock order, internal/panel/doc.go).
 func (h *Handler) inEpochExclusive(ctx context.Context, nodeID string, epoch int64, fn func(tx pgx.Tx) error) error {
+	return h.inEpochAfter(ctx, nodeID, epoch, func(tx pgx.Tx) error { return h.Infra.LockNode(ctx, tx, nodeID) }, fn)
+}
+
+// inEpochAfter is inEpoch after lock, which takes the node row in a stronger
+// mode than FOR SHARE; nil takes none.
+func (h *Handler) inEpochAfter(ctx context.Context, nodeID string, epoch int64, lock, fn func(tx pgx.Tx) error) error {
 	err := db.InTx(ctx, h.Pool, func(tx pgx.Tx) error {
-		if err := h.Infra.LockNode(ctx, tx, nodeID); err != nil {
-			return err
+		if lock != nil {
+			if err := lock(tx); err != nil {
+				return err
+			}
 		}
 		live, err := h.Infra.LockLiveness(ctx, tx, nodeID)
 		if err != nil {
