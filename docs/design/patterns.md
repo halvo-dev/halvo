@@ -41,11 +41,12 @@ Paths are relative to `web/app/src/`.
 18. [Usage meter](#usage-meter)
 19. [Times and actors in lists](#times-and-actors-in-lists)
 20. [Toolbar menus](#toolbar-menus)
-21. [Keyboard and focus](#keyboard-and-focus)
+21. [Button style "Icon only"](#button-style-icon-only)
+22. [Keyboard and focus](#keyboard-and-focus)
     - [Wegweiser palette (Ctrl/⌘ K)](#wegweiser-palette-ctrl-k)
-22. [Words: action verbs and the German glossary](#words-action-verbs-and-the-german-glossary)
-23. [Justified deviations](#justified-deviations)
-24. [Guards](#guards)
+23. [Words: action verbs and the German glossary](#words-action-verbs-and-the-german-glossary)
+24. [Justified deviations](#justified-deviations)
+25. [Guards](#guards)
 
 ## Page header and meta
 
@@ -777,8 +778,30 @@ menu button instead of standing side by side.
   (WCAG 2.4.11). The disk quota is a `UsageMeter` in the filter's row from `xl`,
   below it on narrower screens.
 
+## Button style "Icon only"
+
+TASK-0600. The account may choose buttons that show only their icon. Pages do
+nothing for it: `Button` and `buttonVariants` mark every size with a label
+(`labelled-button`), `styles.css` hides the label of a button with a leading
+icon, and one popup in the shell (`components/layout/button-labels.tsx`) shows
+it on hover and on keyboard focus. The text stays the accessible name.
+
+- These keep their label: buttons without an icon, everything in dialogs and
+  side sheets, a button at work (`aria-busy`), devices without a hover, the
+  `destructive` variants, and icons that only say "opens" or "leads elsewhere".
+- Add `keeps-label` to a button (or to the group around it) that ends, cancels,
+  revokes, resets, rotates or stops something, and to a button whose text is
+  information ("12 new lines"). Add it to the list in `button.test.tsx` too.
+- An icon must say what the button does without its text. If two states of a
+  button share one icon, the button needs `keeps-label`.
+- Reference: `features/transfers/transfer-section.tsx`,
+  `features/servers/power-controls.tsx` (group).
+
 ## Keyboard and focus
 
+- Mixed navigation (TASK-0600): the everyday entries sit in the top bar and the
+  admin groups in the sidebar, each entry in one place; below `md` all of them
+  are in the one drawer.
 - One focus ring (2 px `--ring`, 2 px offset); headings that take focus after
   navigation are underlined in the same colour (`headingFocusClass`), regions
   keep the ring (`regionFocusClass`, `lib/focus.ts`).

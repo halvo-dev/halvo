@@ -258,7 +258,7 @@ export function ConsolePanel({
                 <Button
                   variant="outline"
                   size="sm"
-                  className="pointer-events-auto h-8 shadow-md"
+                  className="keeps-label pointer-events-auto h-8 shadow-md"
                   onClick={() => view.setFollow(true)}
                   data-new-lines={view.newLines}
                 >

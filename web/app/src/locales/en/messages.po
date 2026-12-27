@@ -3388,6 +3388,10 @@ msgstr "Admin account"
 msgid "Admin actions"
 msgstr "Admin actions"
 
+#: src/components/layout/app-shell.tsx
+msgid "Admin area"
+msgstr "Admin area"
+
 #: src/features/activity/admin-activity-page.tsx
 msgid "Admin changes, server activity and sign-ins appear here as they happen."
 msgstr "Admin changes, server activity and sign-ins appear here as they happen."
@@ -9702,8 +9706,8 @@ msgid "How many servers the list loads at once, from {0} to {1}."
 msgstr "How many servers the list loads at once, from {0} to {1}."
 
 #: src/features/account/preferences-page.tsx
-msgid "How much of a wide screen the pages fill. Small screens always use the full width."
-msgstr "How much of a wide screen the pages fill. Small screens always use the full width."
+msgid "How much of a wide screen the pages fill. The wider choices differ from the default only on very large screens."
+msgstr "How much of a wide screen the pages fill. The wider choices differ from the default only on very large screens."
 
 #: src/features/webhooks/secret-panel.tsx
 msgid "How receivers check the signature"
@@ -13555,10 +13559,6 @@ msgstr "Not trusted"
 #: src/features/resources/server-resources.tsx
 msgid "Not used"
 msgstr "Not used"
-
-#: src/features/account/preferences-page.tsx
-msgid "Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar until a later version applies it."
-msgstr "Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar until a later version applies it."
 
 #: src/features/account/preferences-page.tsx
 msgid "Not used yet: the console shows the font from the list until a later version applies yours."
@@ -25192,6 +25192,14 @@ msgstr "Where the backups of each node are stored."
 msgid "Where the main navigation sits on wide screens."
 msgstr "Where the main navigation sits on wide screens."
 
+#: src/features/account/preferences-page.tsx
+msgid "Where the main navigation sits on wide screens. “Top bar and sidebar” keeps the everyday pages at the top and the admin pages at the side."
+msgstr "Where the main navigation sits on wide screens. “Top bar and sidebar” keeps the everyday pages at the top and the admin pages at the side."
+
+#: src/features/account/preferences-page.tsx
+msgid "Where the main navigation sits on wide screens. “Top bar and sidebar” shows you only the bar, because your account has no admin pages."
+msgstr "Where the main navigation sits on wide screens. “Top bar and sidebar” shows you only the bar, because your account has no admin pages."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 msgstr "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
@@ -25201,8 +25209,8 @@ msgid "Where your account is signed in right now."
 msgstr "Where your account is signed in right now."
 
 #: src/features/account/preferences-page.tsx
-msgid "Whether buttons with an icon also show their label."
-msgstr "Whether buttons with an icon also show their label."
+msgid "Whether buttons with an icon also show their label. With “Icon only” it appears when you point at the button or reach it with the keyboard. Dangerous actions, dialogs and touch screens always show it."
+msgstr "Whether buttons with an icon also show their label. With “Icon only” it appears when you point at the button or reach it with the keyboard. Dangerous actions, dialogs and touch screens always show it."
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "Whether Halvo could hand its mails to the mail server."

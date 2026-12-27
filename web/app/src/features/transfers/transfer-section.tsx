@@ -214,6 +214,7 @@ function TransferActions({
         {cancel !== "ended" && (
           <Button
             variant="outline"
+            className="keeps-label"
             disabled={cancel !== "available"}
             aria-describedby={cancel !== "available" ? reasonId : undefined}
             onClick={() => setConfirm("cancel")}
@@ -223,7 +224,7 @@ function TransferActions({
           </Button>
         )}
         {revert && (
-          <Button variant="outline" onClick={() => setConfirm("revert")}>
+          <Button variant="outline" className="keeps-label" onClick={() => setConfirm("revert")}>
             <Undo2Icon aria-hidden="true" />
             <Trans>Revert to the source node</Trans>
           </Button>

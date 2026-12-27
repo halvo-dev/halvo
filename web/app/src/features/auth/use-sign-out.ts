@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { takeSignInMark } from "@/features/account/applied-preferences";
 import { clearConsoleHistory } from "@/features/console/console-history";
 import { clearFileDrafts } from "@/features/files/draft-session";
 import { api, isApiError, unwrap } from "@/lib/api";
@@ -38,6 +39,7 @@ export function useSignOut() {
     // TASK-0588 (AC-02): at once, because the person may still cancel the
     // navigation below ("Discard your unsaved changes?") and stay on the page.
     clearFileDrafts();
+    takeSignInMark();
     // Leave the signed-in pages first: their mounted queries would refetch a cleared cache.
     await navigate({ to: "/login", replace: true });
     queryClient.clear();

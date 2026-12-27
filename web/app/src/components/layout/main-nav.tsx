@@ -452,9 +452,11 @@ function useCurrentEntryInView(
 /** The top entries and the groups; the foot is `NavPanel`'s. */
 function GroupedNav({
   sections,
+  topInBar,
   onNavigate,
 }: {
   sections: NavSection<NavEntry>[];
+  topInBar: boolean | undefined;
   onNavigate?: (() => void) | undefined;
 }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -475,7 +477,10 @@ function GroupedNav({
         if (id === "foot") return null;
         if (id === undefined) {
           return (
-            <div key="top" className="mb-5 [@media(max-height:56.1875rem)]:mb-3">
+            <div
+              key="top"
+              className={cn("mb-5 [@media(max-height:56.1875rem)]:mb-3", topInBar && "md:hidden")}
+            >
               <NavList entries={entries} onNavigate={onNavigate} />
             </div>
           );
@@ -589,11 +594,17 @@ function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefine
 function NavPanel({
   brand,
   sections,
+  label,
+  topInBar,
   account,
   onNavigate,
 }: {
   brand: ReactNode;
   sections: NavSection<NavEntry>[];
+  /** Names the navigation when the bar is the main one beside it. */
+  label?: string | undefined;
+  /** The everyday entries stand in the bar from 768 px on, so not here too. */
+  topInBar?: boolean | undefined;
   account?: ReactNode;
   onNavigate?: () => void;
 }) {
@@ -613,7 +624,7 @@ function NavPanel({
         {brand}
       </div>
       <nav
-        aria-label={t`Main`}
+        aria-label={label ?? t`Main`}
         data-shell="sidebar"
         className="flex min-h-0 flex-1 flex-col [@media(max-height:24rem)]:flex-none"
       >
@@ -623,7 +634,7 @@ function NavPanel({
             data-nav-scroll=""
             className="min-h-0 flex-1 scroll-py-7 overflow-y-auto overscroll-contain pt-4 pb-2 pl-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]"
           >
-            <GroupedNav sections={sections} onNavigate={onNavigate} />
+            <GroupedNav sections={sections} topInBar={topInBar} onNavigate={onNavigate} />
           </div>
           <ScrollFade edge="top" shown={more.above} />
           <ScrollFade edge="bottom" shown={more.below} />
@@ -650,9 +661,12 @@ function NavPanel({
  */
 export function Sidebar({
   sections,
+  label,
   account,
 }: {
   sections: NavSection<NavEntry>[];
+  /** Names its navigation when the bar is the main one. */
+  label?: string | undefined;
   account: ReactNode;
 }) {
   const { t } = useLingui();
@@ -664,7 +678,7 @@ export function Sidebar({
       className="sticky top-0 z-35 hidden h-dvh w-[12.875rem] shrink-0 self-start border-r border-sidebar-border bg-sidebar min-[67.5625rem]:block min-[78.1875rem]:w-[14.625rem] min-[103.125rem]:w-[16.125rem]"
     >
       <PortalContainerContext value={portal}>
-        <NavPanel brand={<BrandMark />} sections={sections} account={account} />
+        <NavPanel brand={<BrandMark />} sections={sections} label={label} account={account} />
         <div ref={portal} className="contents" />
       </PortalContainerContext>
     </aside>
@@ -734,10 +748,13 @@ const DRAWER_UNTIL = {
 export function NavDrawer({
   sections,
   layout,
+  topInBar,
   account,
 }: {
   sections: NavSection<NavEntry>[];
   layout: keyof typeof DRAWER_UNTIL;
+  /** The everyday entries stand in the bar from 768 px on, so not here too. */
+  topInBar?: boolean | undefined;
   /** The account block; `close` closes the drawer. */
   account?: (close: () => void) => ReactNode;
 }) {
@@ -820,6 +837,7 @@ export function NavDrawer({
                   </>
                 }
                 sections={sections}
+                topInBar={topInBar}
                 account={account?.(() => setOpen(false))}
                 onNavigate={() => setOpen(false)}
               />

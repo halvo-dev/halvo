@@ -40,11 +40,9 @@ test("saves every new preference by keyboard and keeps them after a reload", asy
     "6 unsaved changes",
   );
   await save(page);
-  await expect(page.locator("[data-save-status]")).toContainText(
-    "Settings marked “Not used yet” take effect with a later version of the panel.",
-  );
-  // The shell does not know both bars yet and keeps the sidebar, as the page says.
-  await expect(page.locator("[data-navigation]")).toHaveAttribute("data-navigation", "sidebar");
+  // The shell follows at once (TASK-0600), so nothing is left to announce.
+  await expect(page.locator("[data-save-status]")).not.toContainText("Not used yet");
+  await expect(page.locator("[data-navigation]")).toHaveAttribute("data-navigation", "mixed");
 
   await page.goto("/account/preferences");
   await expect(display.getByRole("radio", { name: "Top bar and sidebar" })).toBeChecked();
