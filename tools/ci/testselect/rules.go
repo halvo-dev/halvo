@@ -58,7 +58,7 @@ var fullRunRules = []rule{
 	{Why: "security-critical path (AGENTS.md §6)", Paths: globs{
 		"internal/daemon/fs/**", "internal/daemon/sftp/**", "internal/daemon/archive/**",
 		"internal/daemon/egg/template/**", "internal/panel/auth/**", "internal/panel/authz/**",
-		"internal/shared/tokens/**", "internal/shared/safehttp/**", "internal/shared/release/**",
+		"internal/shared/tokens/**", "internal/shared/safehttp/**", "internal/shared/clientip/**", "internal/shared/release/**",
 		"internal/daemon/selfupdate/**", "internal/panel/platform/updates/**",
 		"deploy/install/**", "tools/gen/**", "gen/**", "contracts/**",
 	}},
