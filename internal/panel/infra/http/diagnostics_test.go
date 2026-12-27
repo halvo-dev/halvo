@@ -13,8 +13,10 @@ import (
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/gen/permissions"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
@@ -360,5 +362,89 @@ func TestNodeOperationsNeedAConnectedNode(t *testing.T) {
 	}
 	if msg, err := oldLink.NextIgnoringNodeSettings(t); err != nil || msg.GetOperationEventAck() == nil {
 		t.Errorf("the outdated node gets %v %v", msg, err)
+	}
+}
+
+// complete runs every operation on w.node and returns the runs by path.
+func (w *runsWorld) complete(text string) map[string]map[string]any {
+	w.t.Helper()
+	w.start(diskUsagePath, nil)
+	res := success(w.command())
+	res.ReadDockerDiskUsage = &daemonv1.ReadDockerDiskUsageOutcome{ImagesBytes: uint64(len(text)), MeasuredAt: timestamppb.New(w.p.Clock.Now())}
+	w.answer(res)
+	w.start(imagePrunePath, map[string]any{"dry_run": true})
+	res = success(w.command())
+	res.PruneImages = &daemonv1.PruneImagesOutcome{DryRun: true, ImagesRemoved: 1, Images: []string{text}}
+	w.answer(res)
+	w.start(diagnosticsPath, map[string]any{})
+	w.sendBundle(w.command(), text)
+	return map[string]map[string]any{diskUsagePath: w.ended(diskUsagePath), imagePrunePath: w.ended(imagePrunePath), diagnosticsPath: w.ended(diagnosticsPath)}
+}
+
+// A role for one node gets each of the seven operations there and none of them
+// on another node, where the same operations have runs: that node does not
+// exist for it (S-01). A refused start changes and records nothing.
+//
+// Task: TASK-0581 AC-01, AC-02
+func TestNodeOperationsStayWithinTheNodesOfARole(t *testing.T) {
+	w := newRunsWorld(t)
+	foreign := *w
+	foreign.node, foreign.link = w.connect("foreign", infra.NodeOperationsContractVersion)
+	own, others := w.complete("own"), foreign.complete("foreign")
+
+	root := authz.Subject{UserID: w.p.CreateUser("root", true).ID, RootAdmin: true}
+	member := func(name string, keys ...string) string {
+		scope := authz.OnNodes(w.node.NodeID)
+		role, err := w.p.App.Roles.Create(t.Context(), root, authz.RoleInput{Name: &name, Permissions: &keys, Nodes: &scope})
+		if err != nil {
+			t.Fatal(err)
+		}
+		user := w.p.CreateUser(name, false)
+		if _, err := w.p.App.Roles.AssignRoles(t.Context(), root, user.ID, []string{role.ID}); err != nil {
+			t.Fatal(err)
+		}
+		return w.p.SudoLogin(user)
+	}
+	manager := member("manager", string(permissions.AdminNodesRead), string(permissions.AdminNodesManage))
+	reader := member("reader", string(permissions.AdminNodesRead))
+	do := func(cookie, method, nodeID, path string) paneltest.Response {
+		var body any
+		if method == http.MethodPost {
+			body = map[string]any{}
+		}
+		return w.p.Do(paneltest.Request{Method: method, Path: "/api/application/nodes/" + nodeID + path, Cookie: cookie, Body: body})
+	}
+
+	before := activitytest.LastID(t, w.p.Pool)
+	for _, path := range []string{diskUsagePath, imagePrunePath, diagnosticsPath, downloadPath} {
+		t.Log(path)
+		if path != downloadPath {
+			equal(t, "the run on the own node", w.run(do(manager, http.MethodGet, w.node.NodeID, path), http.StatusOK), own[path])
+			w.want(do(manager, http.MethodPost, foreign.node.NodeID, path), http.StatusNotFound, apierrors.NotFound)
+		}
+		w.want(do(manager, http.MethodGet, foreign.node.NodeID, path), http.StatusNotFound, apierrors.NotFound)
+	}
+	for _, path := range []string{diskUsagePath, imagePrunePath} {
+		equal(t, "the run for a reader", w.run(do(reader, http.MethodGet, w.node.NodeID, path), http.StatusOK), own[path])
+		w.want(do(reader, http.MethodGet, foreign.node.NodeID, path), http.StatusNotFound, apierrors.NotFound)
+	}
+	for _, path := range []string{diagnosticsPath, downloadPath} { // the reader manages no node at all
+		w.want(do(reader, http.MethodGet, w.node.NodeID, path), http.StatusForbidden, apierrors.Forbidden)
+		w.want(do(reader, http.MethodGet, foreign.node.NodeID, path), http.StatusForbidden, apierrors.Forbidden)
+	}
+	for _, path := range []string{diskUsagePath, imagePrunePath, diagnosticsPath} {
+		equal(t, "the run on the foreign node", foreign.get(path), others[path])
+	}
+	if after := activitytest.LastID(t, w.p.Pool); after != before {
+		t.Errorf("%d events were recorded", after-before)
+	}
+
+	if file := do(manager, http.MethodGet, w.node.NodeID, downloadPath); file.Status != http.StatusOK || string(file.Body) != "own" {
+		t.Errorf("the download: %d %q", file.Status, file.Body)
+	}
+	for _, path := range []string{diskUsagePath, imagePrunePath, diagnosticsPath} {
+		if run := w.run(do(manager, http.MethodPost, w.node.NodeID, path), http.StatusAccepted); run["state"] != "pending" {
+			t.Errorf("%s: %v", path, run)
+		}
 	}
 }
