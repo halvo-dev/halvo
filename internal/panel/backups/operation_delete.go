@@ -266,6 +266,9 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 // DeleteServerBackupsTx is part of the confirmed server-delete transaction.
 // Kept repositories become orphans; destructive cleanup runs after commit.
 func (s *Service) DeleteServerBackupsTx(ctx context.Context, tx pgx.Tx, server string, keep bool) error {
+	if _, err := s.serverRepositories(ctx, tx, server); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories SET server_id=NULL,delete_requested=$2 WHERE server_id=$1 RETURNING id`, server, !keep)
 	if err != nil {
 		return err
@@ -406,24 +409,8 @@ func (s *Service) DeleteRepository(ctx context.Context, id string) error {
 		}
 	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		for _, query := range []string{
-			`DELETE FROM backups.downloads WHERE backup_id IN (SELECT id FROM backups.backups WHERE repository_id=$1)`,
-			`DELETE FROM backups.restores WHERE backup_id IN (SELECT id FROM backups.backups WHERE repository_id=$1)`,
-			`DELETE FROM backups.backups WHERE repository_id=$1`,
-			`DELETE FROM backups.operation_commands WHERE repository_id=$1`,
-			`DELETE FROM backups.management_commands WHERE repository_id=$1`,
-			`DELETE FROM backups.repository_lease_events WHERE lease_id IN (SELECT id FROM backups.repository_leases WHERE repository_id=$1)`,
-			`DELETE FROM backups.repository_leases WHERE repository_id=$1`,
-			`DELETE FROM backups.recovery_rotations WHERE repository_id=$1`,
-			`DELETE FROM backups.suspicious_snapshots WHERE repository_id=$1`,
-			`DELETE FROM backups.suspicious_paths WHERE repository_id=$1`,
-			`DELETE FROM backups.snapshot_cursors WHERE repository_id=$1`,
-			`DELETE FROM backups.maintenance_results WHERE repository_id=$1`,
-			`DELETE FROM backups.repositories WHERE id=$1`,
-		} {
-			if _, err := tx.Exec(ctx, query, id); err != nil {
-				return err
-			}
+		if err := forgetRepositoriesTx(ctx, tx, []string{id}); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE backups.targets SET gateway_config_version=gateway_config_version+1 WHERE id=$1`, r.TargetID); err != nil {
 			return err

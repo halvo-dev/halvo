@@ -31,6 +31,7 @@ import (
 // NodeBackups is the backup module's side of a decommission and a node
 // deletion (backups.Service); without it nothing of the backups is touched.
 type NodeBackups interface {
+	NodeLocalRestoredServersTx(ctx context.Context, tx pgx.Tx, node string) ([]string, error)
 	ForgetNodeLocalRepositoriesTx(ctx context.Context, tx pgx.Tx, node string) (int, error)
 	NodeRepositoryCountTx(ctx context.Context, tx pgx.Tx, node string) (int, error)
 	ForgetNodeTx(ctx context.Context, tx pgx.Tx, node string) error
@@ -63,11 +64,12 @@ func (s *Service) nodeBackups() NodeBackups {
 // DecommissionNode decommissions nodeID (decommissionNode; the route needs
 // a human root admin in sudo mode, the service admin.nodes.manage on every
 // node, S-01). confirmName must equal the node's name. In one transaction,
-// with every node row it touches locked in ID order: the fence
-// (infra.FenceNodeTx: refused while online), the node's transfers, then
-// every server of the node purged in the deletion order of D45 (revocation,
-// databases orphaned, repositories kept or deleted per keepBackups), the
-// node-local repositories forgotten, and admin:node.decommission.
+// with every node row it touches locked in ID order and then every server
+// (lockForPurge): the fence (infra.FenceNodeTx: refused while online), the
+// node's transfers, then every server of the node purged in the deletion
+// order of D45 (revocation, databases orphaned, repositories kept or deleted
+// per keepBackups), the node-local repositories forgotten, and
+// admin:node.decommission.
 func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, nodeID, confirmName string, keepBackups bool) (DecommissionResult, error) {
 	if err := adminDecision(nodescope.Independent(ctx, s.Authz, subj, permissions.AdminNodesManage)); err != nil {
 		return DecommissionResult{}, err
@@ -95,13 +97,6 @@ func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, node
 				return err
 			}
 		}
-		fenced, err := s.Infra.FenceNodeTx(ctx, tx, nodeID)
-		if err != nil {
-			return err
-		}
-		if fenced.Name != confirmName {
-			return errDecommissionConfirm
-		}
 		peers, err := transferPeers(ctx, tx, nodeID)
 		if err != nil {
 			return err
@@ -110,6 +105,18 @@ func (s *Service) DecommissionNode(ctx context.Context, subj authz.Subject, node
 			if !slices.Contains(locks, p) {
 				return errNodeChanged
 			}
+		}
+		// The fence rotates the credentials of the node's repositories, and
+		// these rows come after the servers.
+		if err := s.lockForPurge(ctx, tx, nodeID); err != nil {
+			return err
+		}
+		fenced, err := s.Infra.FenceNodeTx(ctx, tx, nodeID)
+		if err != nil {
+			return err
+		}
+		if fenced.Name != confirmName {
+			return errDecommissionConfirm
 		}
 		if err := s.finishNodeTransfers(ctx, tx, nodeID, &res); err != nil {
 			return err
@@ -149,6 +156,9 @@ func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, err
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// openNodeTransfers selects the transfers of the node $1 that are not terminal.
+const openNodeTransfers = `(source_node_id=$1 OR target_node_id=$1) AND state NOT IN ` + transferstate.Terminal
+
 // finishNodeTransfers is SPEC-0011 D50 inside the decommission (the node is
 // fenced and decommissioned already, so every cleanup record of it created
 // from now on is done at once, ensureCleanup): a transfer before its commit
@@ -158,26 +168,13 @@ func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, err
 // cleanup record of the node is done with result node_lost; every affected
 // transfer is woken.
 //
-// It locks every server of the node and of these transfers first
-// (lockForPurge): a cleanup command reaches the transferring server through a
-// foreign key, out of ID order. The transfer rows follow, because the deletion
-// of a requester's account holds the servers of its memberships when it
-// reaches them. No transfer of the node starts or ends meanwhile: both need
-// the node row.
+// The caller holds the servers of the node and of these transfers
+// (lockForPurge). The transfer rows come after them, because the deletion of a
+// requester's account holds the servers of its memberships when it reaches
+// them. No transfer of the node starts or ends meanwhile: both need the node
+// row.
 func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID string, res *DecommissionResult) error {
-	const open = `(source_node_id=$1 OR target_node_id=$1) AND state NOT IN ` + transferstate.Terminal
-	rows, err := tx.Query(ctx, `SELECT id FROM servers.servers WHERE node_id=$1 OR id IN (SELECT server_id FROM servers.transfers WHERE `+open+`) ORDER BY id`, nodeID)
-	if err != nil {
-		return err
-	}
-	affected, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
-	}
-	if err := s.lockForPurge(ctx, tx, affected); err != nil {
-		return err
-	}
-	list, err := lockTransfers(ctx, tx, open, nodeID)
+	list, err := lockTransfers(ctx, tx, openNodeTransfers, nodeID)
 	if err != nil {
 		return err
 	}
@@ -229,7 +226,7 @@ func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID str
 
 // purgeNodeServers purges every server of the node panel-side (D45 order,
 // purgeServer), except one that a revert moves back to its source. The caller
-// holds the locks of lockForPurge for all of them (finishNodeTransfers).
+// holds the locks of lockForPurge for all of them.
 func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string, keepBackups bool, res *DecommissionResult) error {
 	rows, err := tx.Query(ctx, `SELECT s.id, EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id=s.id AND t.state='reverting' AND t.target_node_id=$1)
  FROM servers.servers s WHERE s.node_id=$1 ORDER BY s.id`, nodeID)
@@ -265,20 +262,38 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 	return nil
 }
 
-// lockForPurge locks everything a decommission waits for on the given servers
-// (in ID order), each kind in ID order (D37): their allocations (desired and
-// held), the server rows, then their owners together with the requesters of
-// their open transfers (lockTransfers). All of it comes before the first
-// write that reaches a server through a foreign key, and before the first
-// purge, because that one takes the global revocation head, for which other
-// holders of these rows wait: a suspension with its server row, a password
-// change with its user row. The purge needs the owners FOR KEY SHARE (it
+// lockForPurge locks everything a decommission waits for on the servers of the
+// node and of its open transfers, each kind in ID order (D37): their
+// allocations (desired and held), the server rows, then their owners together
+// with the requesters of the open transfers (lockTransfers). Among the server
+// rows are those that were restored from a node-local repository of the node
+// and are on another node by now: forgetting the repository writes them.
+//
+// All of it comes before the first repository (the fence), before the first
+// write that reaches a server through a foreign key (a cleanup command), and
+// before the first purge, because that one takes the global revocation head,
+// for which other holders of these rows wait: a suspension with its server
+// row, a password change with its user row. The purge needs the owners FOR KEY SHARE (it
 // updates a server row twice, doc.go). They come last, because an account
 // deletion locks the servers of its memberships before the user. The purge
 // reaches the eggs the same way, but nobody holds an egg against a foreign key
 // and waits for a server; an egg locked here, before the servers, would close
 // a cycle with an import that changes the egg's source UUID.
-func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []string) error {
+func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, nodeID string) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM servers.servers WHERE node_id=$1 OR id IN (SELECT server_id FROM servers.transfers WHERE `+openNodeTransfers+`) ORDER BY id`, nodeID)
+	if err != nil {
+		return err
+	}
+	serverIDs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	var restored []string
+	if nb := s.nodeBackups(); nb != nil {
+		if restored, err = nb.NodeLocalRestoredServersTx(ctx, tx, nodeID); err != nil {
+			return err
+		}
+	}
 	var allocs []string
 	for _, id := range serverIDs {
 		desired, err := s.Infra.ServerAllocations(ctx, tx, id)
@@ -297,7 +312,16 @@ func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []strin
 		return err
 	}
 	q := store.New(tx)
-	for _, id := range serverIDs {
+	locks := slices.Concat(serverIDs, restored)
+	slices.Sort(locks)
+	for _, id := range slices.Compact(locks) {
+		if !slices.Contains(serverIDs, id) {
+			// Its node row is not held, so it may be gone by now.
+			if _, err := tx.Exec(ctx, `SELECT id FROM servers.servers WHERE id=$1 FOR NO KEY UPDATE`, id); err != nil {
+				return dbErr("lock restored server", err)
+			}
+			continue
+		}
 		if _, err := q.LockServer(ctx, id); err != nil {
 			return dbErr("lock server", err)
 		}
