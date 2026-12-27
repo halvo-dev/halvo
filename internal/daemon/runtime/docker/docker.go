@@ -37,6 +37,8 @@ type Config struct {
 	// Timezone is TZ of server containers, the validated --timezone or
 	// host zone (SPEC-0014 D8); "" is UTC.
 	Timezone string
+	// Values replaces the three above for every new container; nil keeps them.
+	Values func() ContainerValues
 	// Identity is the account files and machine IDs mounted read-only into
 	// server containers (D9); nil mounts none (unit tests).
 	Identity Identity
@@ -347,12 +349,13 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	if l.HeapMiB == 0 || !validCpuset(l.Cpuset) || (l.Dedicated && l.Cpuset == "") {
 		return client.ContainerCreateOptions{}, runtime.Failure("validation_failed")
 	}
+	values := r.values()
 	env := []string{
 		// SPEC-0004 D18: SERVER_MEMORY is the planner heap, not the limit.
 		"SERVER_MEMORY=" + strconv.FormatUint(uint64(l.HeapMiB), 10),
 		"SERVER_IP=0.0.0.0",
 		"SERVER_PORT=" + strconv.FormatUint(uint64(s.GetContainerPort()), 10),
-		"TZ=" + timezone(r.config.Timezone),
+		"TZ=" + timezone(values.Timezone),
 	}
 	vars := make([]string, 0, len(s.GetEnvironment()))
 	for k, v := range s.GetEnvironment() {
@@ -402,7 +405,7 @@ func (r *Runtime) createOptions(s *daemonv1.ServerSpec, l runtime.Launch, defaul
 	host := &container.HostConfig{
 		ShmSize: 64 << 20, NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, Tmpfs: map[string]string{"/tmp": tmpOptions},
 		Resources: container.Resources{Memory: int64(memory), MemorySwap: swap, NanoCPUs: NanoCPUs(s, l.Dedicated), CpusetCpus: l.Cpuset, PidsLimit: &pids, BlkioWeight: uint16(weight)},
-		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": r.config.LogMaxSize, "max-file": strconv.Itoa(r.config.LogMaxFile)}},
+		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": values.LogMaxSize, "max-file": strconv.Itoa(values.LogMaxFile)}},
 	}
 	config := &container.Config{
 		Image: l.Image, Entrypoint: append([]string{}, l.Argv...), Cmd: []string{}, Env: env, User: fmt.Sprintf("%d:%d", r.config.UID, r.config.GID), Tty: false, OpenStdin: true, StdinOnce: false, AttachStdin: true, AttachStdout: true, AttachStderr: true,
