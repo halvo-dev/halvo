@@ -20,6 +20,14 @@ An index is valid for at most 30 days. Halvo re-signs its catalog before then; i
 
 Your own index sources are fetched the same way. They show as **Unsigned** (**Unsigniert**) unless they are a copy of Halvo's catalog signed with the catalog key.
 
+## Updates of imported eggs
+
+Once a day the panel fetches the update URL of every egg that has one and marks eggs with a newer version with **Update available** (**Update verfügbar**). It never changes an egg by itself. You update an egg with **Update from source** (**Aus der Quelle aktualisieren**) on its page, or select several marked eggs in the egg list. An update replaces changes you made to the egg by hand.
+
+A newer version means that the source has changed since the last import and that its definition differs from yours. An egg you only edited yourself is not marked. Eggs without an update URL are not checked, and neither are eggs from Halvo's egg catalog. After an import or an update, the egg is checked again within the next runs; the panel looks for due eggs every 10 minutes and takes up to 10 at a time.
+
+If a source cannot be reached or no longer contains an egg, the egg and its marker stay as they are, and the panel tries again a day later. The egg list does not show this. The panel log has the line `egg update check failed` with the egg's ID and an error code, for example `egg_fetch_failed`. To see the problem at once, open the egg and update it from its source: the failed fetch is reported there.
+
 ## Server and egg pictures
 
 An egg can have a picture. Every server of that egg shows it, also to users who cannot open the eggs themselves. A server can have its own picture instead: the owner sets it, or a subuser with the permission `server.settings.change_icon`. Removing it shows the egg's picture again. Halvo ships no game pictures.
