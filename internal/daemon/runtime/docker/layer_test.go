@@ -90,6 +90,29 @@ func TestAttackLayerBytes(t *testing.T) {
 	}
 }
 
+// D69, S-06: a layer within its limit takes no larger share of a filesystem's
+// inodes than of its space, unless it has very few of them.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackEntryBytes(t *testing.T) {
+	const blocks, blockSize = 100 << 30 / 4096, 4096
+	for name, c := range map[string]struct{ inodes, want uint64 }{
+		"ext4 by default":  {100 << 30 / (16 << 10), 16 << 10},
+		"xfs by default":   {100 << 30 / (2 << 10), 2 << 10},
+		"no fixed number":  {0, 512},
+		"more than needed": {1 << 40, 512},
+		"very few":         {1000, 64 << 10},
+	} {
+		if got := entryBytes(blocks, blockSize, c.inodes); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+	if got := entryBytes(0, 0, 0); got == 0 {
+		t.Error("an entry costs nothing")
+	}
+}
+
 // S-07: the measurement of a hostile layer is bounded in depth, memory and
 // time, and an entry that disappears during it is none of its errors.
 //
@@ -124,6 +147,26 @@ func TestAttackDiskUsage(t *testing.T) {
 	}
 	if got, err := diskUsage(t.Context(), many, 1, 0); err != nil || got != 640*64<<10 {
 		t.Errorf("many entries: %d, %v", got, err)
+	}
+
+	// Entries without content count as well, whatever they are.
+	empty := t.TempDir()
+	for i := range 300 {
+		name := filepath.Join(empty, fmt.Sprint(i))
+		if err := errors.Join(os.WriteFile(name, nil, 0o600), os.Symlink("x", name+"-link"), os.Mkdir(name+"-dir", 0o700)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := diskUsage(t.Context(), empty, 2, 0); err != nil || got < 900*minEntryBytes {
+		t.Errorf("empty entries: %d, %v", got, err)
+	}
+	e, err := os.Open(empty) //nolint:gosec // in the test's directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	costly := usage{least: 1 << 20}
+	if err := costly.add(t.Context(), e, 2); err != nil || costly.bytes != 900<<20 {
+		t.Errorf("900 empty entries of 1 MiB: %d, %v", costly.bytes, err)
 	}
 
 	d, err := os.Open(filepath.Join(dir, "a", "b")) //nolint:gosec // in the test's directory

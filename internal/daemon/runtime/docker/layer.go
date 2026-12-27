@@ -20,13 +20,19 @@ const (
 	// maxLayerLinks bounds the files with several names that a measurement
 	// remembers; beyond it every name counts.
 	maxLayerLinks = 1 << 20
+	// minEntryBytes and maxEntryBytes are the limits of entryBytes.
+	minEntryBytes = 512
+	maxEntryBytes = 64 << 10
 )
 
 // LayerBytes is the disk space of what a container wrote outside its mounts:
 // its own layer, and the three files that Docker keeps next to the layer and
 // mounts over /etc, writable like the root filesystem. No quota covers those
-// three, and Docker's own layer size leaves them out. Files that are deleted
-// but still open, or moved during the measurement, can be missing.
+// three, and Docker's own layer size leaves them out.
+//
+// What a container writes to a file that it has deleted and keeps open is
+// missing, without any limit: such a file has no name to be found by. A file
+// that is moved during the measurement can be missing, too.
 func (r *Runtime) LayerBytes(ctx context.Context, id string) (uint64, error) {
 	res, err := r.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
 	if err != nil {
@@ -55,7 +61,7 @@ func (r *Runtime) LayerBytes(ctx context.Context, id string) (uint64, error) {
 // overlays, and then has no answer for a layer that is full (it cannot create
 // a mount point in it) or whose directories come and go. Every other storage
 // has no directory to look at, or not one on this machine; there Docker adds
-// up the blocks.
+// up the blocks, and an empty file counts nothing.
 func (r *Runtime) layerSize(ctx context.Context, c container.InspectResponse) (uint64, error) {
 	if c.GraphDriver != nil && c.GraphDriver.Name == quotaDriver && c.GraphDriver.Data["UpperDir"] != "" {
 		size, err := diskUsage(ctx, c.GraphDriver.Data["UpperDir"], maxLayerDepth, maxLayerLinks)
@@ -78,6 +84,19 @@ func diskBytes(st *unix.Stat_t) uint64 {
 	return uint64(max(st.Blocks, 0)) * 512
 }
 
+// entryBytes is what an entry counts at least on a filesystem with this many
+// blocks and inodes. Even an empty file takes an inode, and ext4 has a fixed
+// number of them, one for 16 KiB unless it was created with another ratio. So
+// an entry counts at least the space per inode: a layer within its limit has no
+// larger share of the inodes than of the space. The upper limit is for a
+// filesystem with very few inodes, where a package has to fit all the same.
+func entryBytes(blocks, blockSize, inodes uint64) uint64 {
+	if inodes == 0 { // no fixed number
+		return minEntryBytes
+	}
+	return min(max(blocks*blockSize/inodes, minEntryBytes), maxEntryBytes)
+}
+
 // diskUsage adds up the space that everything under dir takes. It only reads,
 // follows no link, and passes over what disappears meanwhile: the container
 // goes on writing. The error for a dir that does not exist is fs.ErrNotExist.
@@ -86,13 +105,20 @@ func diskUsage(ctx context.Context, dir string, depth, links int) (uint64, error
 	if err != nil {
 		return 0, &os.PathError{Op: "open", Path: dir, Err: err}
 	}
-	u := usage{links: links, seen: map[uint64]struct{}{}}
-	err = u.add(ctx, os.NewFile(uintptr(fd), dir), depth)
+	d := os.NewFile(uintptr(fd), dir)
+	var st unix.Statfs_t
+	if err := unix.Fstatfs(fd, &st); err != nil {
+		_ = d.Close()
+		return 0, &os.PathError{Op: "statfs", Path: dir, Err: err}
+	}
+	u := usage{least: entryBytes(st.Blocks, uint64(max(st.Bsize, 0)), st.Files), links: links, seen: map[uint64]struct{}{}}
+	err = u.add(ctx, d, depth)
 	return u.bytes, err
 }
 
 type usage struct {
 	bytes uint64
+	least uint64 // of an entry
 	links int
 	seen  map[uint64]struct{} // inodes with several names, all on one filesystem
 }
@@ -128,7 +154,7 @@ func (u *usage) entry(ctx context.Context, dir int, name string, depth int) erro
 		return gone(err)
 	}
 	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
-		u.bytes += diskBytes(&st)
+		u.count(&st)
 		fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return gone(err)
@@ -143,9 +169,11 @@ func (u *usage) entry(ctx context.Context, dir int, name string, depth int) erro
 			u.seen[st.Ino] = struct{}{}
 		}
 	}
-	u.bytes += diskBytes(&st)
+	u.count(&st)
 	return nil
 }
+
+func (u *usage) count(st *unix.Stat_t) { u.bytes += max(diskBytes(st), u.least) }
 
 // gone drops the error for an entry that was removed or replaced since its
 // name was read.
