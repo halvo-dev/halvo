@@ -216,6 +216,7 @@ func done(c *store.Command, code string) {
 		}
 	}
 	c.Phase = "done"
+	c.InstallerSpec = nil
 	c.CompletedAt = time.Now()
 	c.ErrorCode = code
 	c.Outcome = daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED
