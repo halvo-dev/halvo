@@ -22391,8 +22391,8 @@ msgid "The node has no free server slots."
 msgstr "The node has no free server slots."
 
 #: src/features/admin-servers/network-mode.tsx
-msgid "the node has no macvlan pool. Set it up in the node's settings."
-msgstr "the node has no macvlan pool. Set it up in the node's settings."
+msgid "the node has no macvlan pool. Set it up on the node's Ports tab."
+msgstr "the node has no macvlan pool. Set it up on the node's Ports tab."
 
 #: src/features/nodes/node-advisories.tsx
 msgid "The node has no verified vulnerability list yet. Check that it can reach its release source."

@@ -73,9 +73,10 @@ test("the create form offers only what the panel accepts", async ({ page }) => {
 
 // Task: TASK-0597 AC-01, AC-02
 test("the startup tab offers no own command, host or custom network", async ({ page }) => {
-  await page.goto(`/servers/${SERVER.id}/startup`);
-  await expect(page.getByRole("button", { name: "Save startup settings" })).toBeVisible();
+  await page.goto(`/admin/servers/${SERVER.id}?tab=startup`);
+  await expect(page.getByLabel("Egg", { exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: /^Bridge/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save crash policy" })).toBeVisible();
   await expect(page.getByRole("radio", { name: /^(Host|Custom)/ })).toHaveCount(0);
   await expect(page.locator("[data-own-command], [data-runtime-settings]")).toHaveCount(0);
   await expect(page.getByLabel("Skip install scripts on this server")).toHaveCount(0);

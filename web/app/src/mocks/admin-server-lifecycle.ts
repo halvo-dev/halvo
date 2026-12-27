@@ -2,7 +2,7 @@
 // treats them once TASK-0535 is in, and the switch that shows their fields in
 // a mock build. Registered before the handlers it completes: the server and
 // node operations run the remaining handlers and complete their answer. The
-// values live in this module only and are gone after a reload.
+// values last for the visit that `mock` in the address starts.
 //
 // Only with `?mock=<scenario>&mock-lifecycle=on`, which also adds an egg in
 // shell mode and lets node-1 allow the host network and two custom networks.
@@ -43,6 +43,7 @@ interface NodeOwn {
 }
 
 const FLAG = "halvo-mock-lifecycle";
+const VALUES = "halvo-mock-lifecycle-values";
 /**
  * Marks a request these handlers pass on. The handlers of the build limits
  * (admin-build-knobs.ts) also run all the others and would come back here.
@@ -61,6 +62,15 @@ function seeded(): boolean {
   return on;
 }
 
+/** The values of this visit; `mock` in the address starts a new one. */
+function storedValues(): { servers: Record<string, Own>; nodes: Record<string, NodeOwn> } {
+  if (new URLSearchParams(window.location.search).has("mock")) {
+    window.sessionStorage.removeItem(VALUES);
+  }
+  const stored = window.sessionStorage.getItem(VALUES);
+  return stored === null ? { servers: {}, nodes: {} } : JSON.parse(stored);
+}
+
 function refused(pointer: string) {
   return problem("validation_failed", { errors: [{ pointer, code: "validation_failed" }] });
 }
@@ -73,8 +83,8 @@ export function createServerLifecycleHandlers(
   mockLifecycleSupport(open);
   // The scenarios without the switch stay as a panel without these settings.
   if (!lifecycleSupported()) return [];
-  const servers: Record<string, Own> = {};
-  const nodes: Record<string, NodeOwn> = {};
+  const { servers, nodes } = storedValues();
+  const save = () => window.sessionStorage.setItem(VALUES, JSON.stringify({ servers, nodes }));
   const root = () => ctx.signedIn() && ctx.user().root_admin;
   const findServer = (id: string) => ctx.servers().find((server) => server.id === id);
   function ownOf(id: string): Own {
@@ -306,6 +316,7 @@ export function createServerLifecycleHandlers(
         ...(crash != null ? { crash } : {}),
         ...(network != null ? { network } : {}),
       };
+      save();
       if (Object.keys(rest).length === 0) return json(completeNode(node));
       const response = await answer(new Request(request, { body: JSON.stringify(rest) }));
       return response.ok ? json(completeNode((await response.json()) as Node)) : response;
@@ -331,6 +342,7 @@ export function createServerLifecycleHandlers(
       storeCrash(server.id, crash_overrides);
       if (autostart !== undefined) ownOf(server.id).autostart = autostart;
       if (timezone !== undefined) ownOf(server.id).timezone = timezone;
+      save();
       return json({ ...((await response.json()) as DetailsBody), ...detailsOf(server) });
     }),
     onPatch("/api/application/servers/{server_id}/startup", async ({ params, request }) => {
@@ -357,6 +369,7 @@ export function createServerLifecycleHandlers(
       else if (eggChanged) stored.startup_command = null;
       if (skip !== undefined) stored.skip_install = skip;
       if (name !== undefined) stored.network_name = name;
+      save();
       return json({ ...((await response.json()) as StartupBody), ...startupOf(server) });
     }),
 
@@ -401,6 +414,7 @@ export function createServerLifecycleHandlers(
       if (body.skip_install !== undefined) stored.skip_install = body.skip_install;
       if (name !== undefined) stored.network_name = name;
       ctx.save();
+      save();
       return json({ ...created, ...(mode !== undefined ? { network_mode: mode } : {}) }, 201);
     }),
   ];

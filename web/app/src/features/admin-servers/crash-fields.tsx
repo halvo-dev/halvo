@@ -151,6 +151,7 @@ export function CrashFields({
       <Button
         type="button"
         variant="outline"
+        size="wrap"
         className="self-start"
         aria-disabled={followsNode(draft)}
         onClick={() => {

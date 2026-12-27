@@ -112,6 +112,7 @@ export function ServerTimezoneField({
           <Button
             type="button"
             variant="outline"
+            size="wrap"
             onClick={() => {
               onChange("");
               setResets((count) => count + 1);

@@ -7,8 +7,10 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 
 const MOCK = "mock=servers&mock-lifecycle=on";
-const SERVER = "/servers/srv_01jd0000000000000000000001";
-const STARTUP = `${SERVER}/startup?${MOCK}`;
+// Offline, so that its egg and its network mode can change. The admin link
+// opens the admin sections of the server page.
+const SERVER = "/admin/servers/srv_01jd0000000000000000000002?tab=startup";
+const STARTUP = `${SERVER}&${MOCK}`;
 const NODE = `/admin/nodes/node_01jd0000000000000000000001`;
 const CREATE = `/admin/servers/new?${MOCK}`;
 const SHOTS = process.env.HALVO_SHOTS_DIR;
@@ -73,7 +75,7 @@ test.describe("keyboard and flows", () => {
     await form.getByRole("button", { name: "Save runtime settings" }).click();
     await expect(form.getByRole("status")).toContainText("saved");
 
-    await page.goto(`${SERVER}/startup`);
+    await page.goto(SERVER);
     await expect(lock).toHaveValue("120");
     await form.getByRole("button", { name: "Use the node's crash settings" }).click();
     await expect(lock).toHaveValue("");
@@ -113,7 +115,7 @@ test.describe("keyboard and flows", () => {
     await form.getByRole("button", { name: "Save server defaults" }).click();
     await expect(form.getByText("The settings were saved.")).toBeVisible();
 
-    await page.goto(`${SERVER}/startup`);
+    await page.goto(SERVER);
     await expect(page.locator("[data-runtime-settings]").getByText(/240/).first()).toBeVisible();
   });
 
@@ -137,18 +139,18 @@ test.describe("keyboard and flows", () => {
   });
 
   // Task: TASK-0597 AC-02
-  test("a node that is too old offers no host and no custom network", async ({ page }) => {
+  test("a node whose operator allows neither offers no host and no custom network", async ({
+    page,
+  }) => {
     await page.goto(CREATE);
     const node = page.getByLabel("Node", { exact: true });
-    await expect(node.locator("option", { hasText: /legacy/i }).first()).toBeAttached();
-    const legacy = await node
-      .locator("option", { hasText: /legacy/i })
-      .first()
-      .getAttribute("value");
-    await node.selectOption(legacy ?? "");
+    await expect(node.locator("option").nth(2)).toBeAttached();
+    await node.selectOption({ index: 2 });
     await more(page).locator("summary").click();
-    await expect(more(page).getByRole("radio", { name: /^Host/ })).toHaveCount(0);
-    await expect(more(page).locator("[data-refused-modes]")).toContainText("Update its daemon");
+    const mode = more(page).getByRole("group", { name: "Network mode" });
+    await expect(mode.locator("[data-refused-modes]")).toContainText("--allow-host-network");
+    await expect(mode.locator("[data-refused-modes]")).toContainText("--custom-network");
+    await expect(mode.getByRole("radio", { name: /^(Host|Custom)/ })).toHaveCount(0);
   });
 });
 
@@ -208,7 +210,7 @@ const STATES: { name: string; path: string; ready: (page: Page) => Promise<void>
   },
   {
     name: "node-overview",
-    path: `${SERVER}/startup?${MOCK}`,
+    path: STARTUP,
     ready: async (page) => {
       await page.getByRole("radio", { name: /^Host/ }).check();
       await page.getByRole("button", { name: "Starteinstellungen speichern" }).click();

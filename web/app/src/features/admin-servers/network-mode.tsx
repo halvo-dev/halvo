@@ -69,7 +69,7 @@ function useRefusalText() {
       case "rootless":
         return t`Docker runs without root rights on this node.`;
       case "no_macvlan_pool":
-        return t`the node has no macvlan pool. Set it up in the node's settings.`;
+        return t`the node has no macvlan pool. Set it up on the node's Ports tab.`;
       case "host_not_allowed":
         return t`the operator of the node has to allow it with ${HOST_FLAG}.`;
       case "no_custom_network":
