@@ -9802,6 +9802,29 @@ paths:
           description: Completed.
         default:
           $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/identities:
+    get:
+      operationId: listAdminUserIdentities
+      tags: [application]
+      security:
+        - session: []
+      summary: "List a user\u2019s external identities"
+      description: "TASK-0666: the sign-in providers linked to the user, oldest link first, for unlinkAdminUserIdentity, whose permission it shares. Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Excludes the name, user ID and address at the provider. Records nothing."
+      x-halvo-permission: admin.users.identity_unlink
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, rate_limited, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserIdentityList'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/application/users/{user_id}/identities/{idp_id}:
     delete:
       operationId: unlinkAdminUserIdentity
@@ -9830,12 +9853,12 @@ paths:
       security:
         - session: []
       summary: "Send a user a password reset email"
-      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send."
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. 409 conflict while the account setup is not finished; resend the account setup mail instead. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send."
       x-halvo-permission: admin.users.password_reset
       x-halvo-access: account_mutation
       x-halvo-transfer: allowed
       x-halvo-dominance: true
-      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mail_not_configured, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mail_not_configured, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/AdminUserID'
       responses:
@@ -10502,6 +10525,36 @@ components:
             $ref: '#/components/schemas/AdminUserApiKey'
         next_cursor:
           $ref: '#/components/schemas/NullableString'
+    AdminUserIdentity:
+      description: "TASK-0666: a link of the user to a sign-in provider, without what the provider says about the user."
+      type: object
+      additionalProperties: false
+      required: [id, idp_id, idp_name, kind, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/IdentityID'
+        idp_id:
+          description: The provider, by which unlinkAdminUserIdentity takes the link. A user has at most one per provider.
+          $ref: '#/components/schemas/IdentityProviderID'
+        idp_name:
+          type: string
+          maxLength: 64
+        kind:
+          $ref: '#/components/schemas/IdentityProviderKind'
+        created_at:
+          description: When the identity was linked.
+          type: string
+          format: date-time
+    AdminUserIdentityList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/AdminUserIdentity'
     AdminUserApiKey:
       description: "Metadata only. Access to an API key value, its hash and IP policy is excluded."
       type: object
@@ -15751,6 +15804,8 @@ components:
       additionalProperties: false
       required: [id, username, email, root_admin, setup_pending, created_at]
       properties:
+        avatar_url:
+          $ref: '#/components/schemas/AvatarUrl'
         id:
           $ref: '#/components/schemas/UserID'
         username:
@@ -20337,6 +20392,12 @@ components:
       properties:
         avatar_url:
           $ref: '#/components/schemas/AvatarUrl'
+        avatar_upload_enabled:
+          description: "TASK-0666: app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent before TASK-0548."
+          type: boolean
+        has_uploaded_avatar:
+          description: "TASK-0666: the user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548."
+          type: boolean
         first_name:
           type: "string"
           maxLength: 64
@@ -20560,13 +20621,12 @@ components:
           type: boolean
     IdentityProviderKind:
       description: >-
-        SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by
-        TASK-0547; until then a provider of these kinds is refused with 422
-        validation_failed at /kind). Every kind but oidc has fixed endpoints:
-        facebook talks to www.facebook.com and graph.facebook.com, x to x.com and
-        api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket
-        Cloud). Nothing contacts a provider before a user clicks its button, and
-        only enabled providers have one.
+        SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed
+        at /kind. Every kind but oidc has fixed endpoints: facebook talks to
+        www.facebook.com and graph.facebook.com, x to x.com and api.x.com,
+        bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud).
+        Nothing contacts a provider before a user clicks its button, and only
+        enabled providers have one.
       type: string
       enum: [oidc, discord, github, steam, facebook, x, bitbucket]
     Identity:
@@ -21385,6 +21445,9 @@ components:
       properties:
         avatar_url:
           $ref: '#/components/schemas/AvatarUrl'
+        has_uploaded_avatar:
+          description: "TASK-0666: the user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548."
+          type: boolean
         timezone:
           $ref: "#/components/schemas/ScheduleTimezone"
         language:

@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations, task0666Operations) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.
@@ -508,6 +508,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"PrepareBackupDownload.resumable_export": "asks for an export file in the daemon's own export area (SPEC-0006 D124), no port",
 		"OperationEvent.export_progress":         "a report on a backup export (SPEC-0006 D124), no port",
 		"OperationEvent.export_ready":            "a report on a backup export (SPEC-0006 D124), no port",
+		"Command.drop_backup_export":             "deletes the backup export of a deleted backup in the daemon's own export area (SPEC-0006 D124), no port",
 		"BackupExportReady.export_id":            "a generated ID of a backup export (SPEC-0006 D124), no port",
 		"SharedDirectoryIdentity.device":         "st_dev of a pool directory, compared for equality and never opened (SPEC-0011 D52)",
 		// TASK-0512 (v1.13): reports only; the panel shows them and has no

@@ -13,7 +13,11 @@ import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isForbidden } from "@/features/admin/admin-ui";
-import { areaOfHash, type SettingsArea } from "@/features/admin-settings/settings-groups";
+import {
+  areaOfHash,
+  type SettingsArea,
+  shownAreas,
+} from "@/features/admin-settings/settings-groups";
 import { type SettingsList, useInstanceSettings } from "@/features/admin-settings/settings-model";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
@@ -46,7 +50,7 @@ export function SettingsFrame({
 }
 
 /**
- * One tab row for the settings areas and pages (TASK-0305 round 2): the four
+ * One tab row for the settings areas and pages (TASK-0305 round 2): the
  * areas of `/admin/settings` (hash links, so each is a deep link and the
  * unsaved-changes guard asks before switching), then Mail and Banners. The
  * router marks only an exact hash as current, so the current area is set
@@ -57,16 +61,18 @@ function SettingsTabs() {
   const location = useLocation();
   const onGeneralPage = location.pathname.replace(/\/$/, "") === "/admin/settings";
   const area = areaOfHash(location.hash);
-  const areas: { id: SettingsArea; label: string }[] = [
-    { id: "general", label: t`General` },
-    { id: "appearance", label: t`Appearance` },
-    { id: "sign-in", label: t`Sign-in and security` },
-    { id: "network", label: t`Network and API` },
-    { id: "data", label: t`Backups and logs` },
-  ];
+  const labels: Record<SettingsArea, string> = {
+    general: t`General`,
+    appearance: t`Appearance`,
+    "sign-in": t`Sign-in and security`,
+    servers: t`Servers`,
+    network: t`Network and API`,
+    data: t`Backups and logs`,
+    integrations: t`Integrations`,
+  };
   return (
     <SectionTabs label={t`Settings sections`}>
-      {areas.map((entry) => {
+      {shownAreas().map((entry) => {
         const current = onGeneralPage && area === entry.id;
         return (
           <li key={entry.id}>
@@ -79,7 +85,7 @@ function SettingsTabs() {
               className={sectionTabClass}
               data-settings-area={entry.id}
             >
-              {entry.label}
+              {labels[entry.id]}
             </Link>
           </li>
         );

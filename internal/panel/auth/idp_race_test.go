@@ -18,6 +18,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // The TASK-0083 fix round (cross-review rv0083 R1–R4): deterministic
@@ -397,6 +398,95 @@ func TestAttackProviderChangeDuringCallback(t *testing.T) {
 	}
 	if err := paneltest.Outcome(t, changed); err != nil {
 		t.Fatalf("the waiting update: %v", err)
+	}
+}
+
+// A sign-in and a sudo re-authentication read the identity before they wait for
+// the user row, and a removal of the identity holds that row. After the wait
+// the identity is gone, disabled or somebody else's, so the flow fails: no
+// session and no sudo mode come from it (S-03).
+//
+// Task: TASK-0545 AC-02
+func TestAttackSignInDuringIdentityRemoval(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		// prepare returns the removal; it pauses at HookLoginMethodsChecked
+		// while it holds the user row.
+		prepare func(w *idpWorld, u, other paneltest.User, idpID string) func() error
+	}{
+		{"an admin's unlink", func(w *idpWorld, u, _ paneltest.User, idpID string) func() error {
+			admin := auth.HumanAdmin(w.sudo(w.root), testClient)
+			return func() error { return w.p.App.Auth.Admin().UnlinkIdentity(ctx, admin, u.ID, idpID) }
+		}},
+		{"the user's own unlink", func(w *idpWorld, u, _ paneltest.User, idpID string) func() error {
+			s, id := w.sudo(u), w.identityOf(u.ID, idpID)
+			return func() error { return w.p.App.Auth.UnlinkIdentity(ctx, s, id, testClient) }
+		}},
+		{"the deletion of the provider", func(w *idpWorld, _, _ paneltest.User, idpID string) func() error {
+			root := w.sudo(w.root)
+			return func() error { return w.p.App.Auth.DeleteIdentityProvider(ctx, root, true, idpID, testClient) }
+		}},
+		{"the disabling of the provider", func(w *idpWorld, _, _ paneltest.User, idpID string) func() error {
+			root := w.sudo(w.root)
+			return func() error {
+				_, err := w.p.App.Auth.UpdateIdentityProvider(ctx, root, true, idpID, auth.ProviderInput{Enabled: auth.Some(false)}, testClient)
+				return err
+			}
+		}},
+		{"a move to another account", func(w *idpWorld, u, other paneltest.User, idpID string) func() error {
+			return func() error {
+				return db.InTx(ctx, w.p.Pool, func(tx pgx.Tx) error {
+					if _, err := tx.Exec(ctx, "SELECT 1 FROM auth.users WHERE id = $1 FOR UPDATE", u.ID); err != nil {
+						return err
+					}
+					w.p.App.Auth.Hooks.Run(ctx, auth.HookLoginMethodsChecked)
+					_, err := tx.Exec(ctx, "UPDATE auth.identities SET user_id = $2 WHERE user_id = $1 AND idp_id = $3", u.ID, other.ID, idpID)
+					return err
+				})
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, purpose := range []string{"sign-in", "sudo"} {
+				t.Run(purpose, func(t *testing.T) {
+					w := newIdpWorld(t)
+					idp := w.provider(auth.KindOIDC, nil)
+					u, other := w.p.CreateUser("removal-user", false), w.p.CreateUser("removal-other", false)
+					w.linkVia(u, idp)
+					page, token, loc := "/login", secret.Secret{}, ""
+					if purpose == "sudo" {
+						s, tok := w.session(u)
+						var err error
+						if loc, err = w.p.App.Auth.StartSudoOAuth(ctx, s, idp, w.browser, w.client()); err != nil {
+							t.Fatal(err)
+						}
+						page = "/account/security"
+						token = tok
+					} else {
+						loc = w.start(idp)
+					}
+					q, remove := w.approve(loc), c.prepare(w, u, other, idp)
+					logins, sudos := len(w.rec.Events(t, activity.AuthLogin)), len(w.rec.Events(t, activity.AuthSudo))
+					var res auth.CallbackResult
+					removed, err := w.race(remove, func() error {
+						var err error
+						res, err = w.callback(idp, q, token)
+						return err
+					})
+					if removed != nil {
+						t.Fatal(removed)
+					}
+					w.wantFail(res, err, page)
+					if n := countRows(t, w.p, "SELECT count(*) FROM auth.sessions WHERE auth_method = 'oidc'"); n != 0 {
+						t.Errorf("%d sessions through the removed identity", n)
+					}
+					if l, s := len(w.rec.Events(t, activity.AuthLogin)), len(w.rec.Events(t, activity.AuthSudo)); l != logins || s != sudos {
+						t.Errorf("%d sign-ins and %d sudo grants recorded", l-logins, s-sudos)
+					}
+				})
+			}
+		})
 	}
 }
 

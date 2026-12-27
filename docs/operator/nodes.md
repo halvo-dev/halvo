@@ -81,7 +81,7 @@ history. There is no new operator setting or service to configure.
 | `/etc/halvo/halvod.env` | `root 0600` | the daemon settings ([Configuration](configuration.md)) |
 | `/etc/halvo/halvod-tls/` | `root 0700` | the self-signed data-path certificate, if `node.sh` made one |
 
-The panel keeps its own `/var/lib/halvo`, so one host can run the panel and a node. `halvod` never changes the mode or owner of a directory it did not create. It refuses a group- or world-writable state or servers directory, or a parent it would create one in, and names it; fix it with `chown root` and `chmod go-w`.
+The panel keeps its own `/var/lib/halvo`, so one host can run the panel and a node. `halvod` never changes the mode or owner of a directory it did not create. It refuses a group- or world-writable state or servers directory, or a parent it would create one in, and names it; fix it with `chown root` and `chmod go-w`. Any of these directories may be a [symlink to another disk](configuration.md#directories-behind-a-symlink).
 
 The servers directory must be on a **case-sensitive** filesystem (server files may differ only in case); `node.sh` refuses a case-insensitive one. A separate filesystem for `/var/lib/docker` is recommended, not required (`halvod doctor` check `docker_data_root`).
 

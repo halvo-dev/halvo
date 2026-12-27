@@ -2,11 +2,12 @@ package backups
 
 import (
 	"context"
+	"math"
 
 	"github.com/jackc/pgx/v5"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
-	"github.com/halvo/halvo/internal/panel/platform/db"
 )
 
 // Backup digests (SPEC-0006 D125). They are metadata for people and API
@@ -131,19 +132,22 @@ func (s *Service) readDigests(ctx context.Context, repo Repo, repository string,
 // ApplyExportReadyTx stores the SHA-256 of a finished export as the backup's
 // archive digest. The event names a download; only the node and epoch that
 // download was prepared on may report it (S-04). An export with the same bytes
-// keeps the time of the first one; other bytes replace both.
+// keeps the time of the first one; other bytes replace both. A grant that waits
+// for this export gets its token now (SPEC-0006 D124); one that was canceled or
+// ended otherwise stays as it is.
 func (s *Service) ApplyExportReadyTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, ready *daemonv1.BackupExportReady) error {
 	if !snapshotID(ready.GetSha256()) {
 		return validation("/export_ready/sha256")
 	}
-	var backup string
-	err := tx.QueryRow(ctx, `SELECT d.backup_id FROM backups.downloads d JOIN backups.operation_commands c ON c.operation_id=d.id AND c.operation='download' WHERE d.id=$1 AND c.node_id=$2 AND c.epoch=$3`, ready.GetDownloadId(), node, epoch).Scan(&backup)
-	if db.IsNoRows(err) {
-		return missing()
-	}
+	c, waiting, err := s.exportingTx(ctx, tx, node, epoch, ready.GetDownloadId())
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE backups.backups SET archive_sha256=$2,archive_sha256_at=$3 WHERE id=$1 AND state='succeeded' AND deleted_at IS NULL AND archive_sha256 IS DISTINCT FROM $2`, backup, ready.GetSha256(), s.Clock.Now())
-	return err
+	if _, err = tx.Exec(ctx, `UPDATE backups.backups b SET archive_sha256=$2,archive_sha256_at=$3 FROM backups.downloads d WHERE d.id=$1 AND b.id=d.backup_id AND b.state='succeeded' AND b.deleted_at IS NULL AND b.archive_sha256 IS DISTINCT FROM $2`, c.op, ready.GetSha256(), s.Clock.Now()); err != nil || !waiting {
+		return err
+	}
+	if id := ready.GetExportId(); id == "" || len(id) > 64 || ready.GetSizeBytes() > math.MaxInt64 {
+		return s.failDownloadTx(ctx, tx, c.op, apierrors.BackupFailed)
+	}
+	return s.prepareAgainTx(ctx, tx, c, ready)
 }

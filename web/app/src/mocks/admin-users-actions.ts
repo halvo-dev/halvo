@@ -108,9 +108,11 @@ export function createUserActionHandlers(
 
   /** The answer of the handlers after these. */
   async function answer(request: Request): Promise<HttpResponse<never>> {
-    const rest = all().filter(
-      (handler): handler is HttpHandler => handler instanceof HttpHandler && !own.includes(handler),
-    );
+    const handlers = all();
+    const last = own.at(-1);
+    const rest = handlers
+      .slice(last === undefined ? 0 : handlers.indexOf(last) + 1)
+      .filter((handler): handler is HttpHandler => handler instanceof HttpHandler);
     // msw types the answer of a handler list without its body; it is the later handler's own.
     return ((await getResponse(rest, request)) ?? problem("not_found")) as HttpResponse<never>;
   }

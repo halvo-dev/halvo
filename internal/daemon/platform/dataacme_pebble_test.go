@@ -5,13 +5,16 @@ package platform
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/halvo/halvo/internal/daemon/connlimit"
+	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/shared/acmecert/acmetest"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 )
@@ -22,10 +25,45 @@ import (
 // verifies against Pebble's root, and the first certificate triggers a new
 // Hello (onChange).
 func TestACMEDataCertAgainstPebble(t *testing.T) {
-	const domain = "node.halvo.test"
 	ln, port := acmetest.Listen(t)
-	p := acmetest.Start(t, domain, port, 1) // TLS-ALPN-01 only: port 1 is closed
-	a, err := newACMEDataCert(acmeDataConfig{Dir: filepath.Join(t.TempDir(), "acme"), Domain: domain, DirectoryURL: p.Directory, HTTPClient: p.Client, Logger: slog.New(slog.DiscardHandler)})
+	p := acmetest.Start(t, pebbleDomain, port, 1) // TLS-ALPN-01 only: port 1 is closed
+	obtainFromPebble(t, ln, p, acmeDataConfig{})
+}
+
+// SPEC-0017 D12: the same on a data path that is not on port 443. The CA
+// validates by HTTP-01 on the issuer's own listener, which is closed again
+// when the certificate is served; Pebble cannot reach the data path (its
+// TLS-ALPN-01 port is closed).
+// Task: TASK-0583 AC-03
+func TestACMEDataCertHTTP01AgainstPebble(t *testing.T) {
+	ln, _ := acmetest.Listen(t)
+	plain, port := acmetest.Listen(t)
+	p := acmetest.Start(t, pebbleDomain, 1, port)
+	c, err := config.Parse([]string{"run", "--listen", ln.Addr().String(), "--tls-acme-domain", pebbleDomain})
+	if err != nil || c.TLSACMEChallenge != config.ChallengeHTTP01 {
+		t.Fatalf("auto on %s: %q %v", ln.Addr(), c.TLSACMEChallenge, err)
+	}
+	obtainFromPebble(t, ln, p, acmeDataConfig{Challenge: c.TLSACMEChallenge, HTTPListen: c.TLSACMEHTTPListen,
+		Listen: func(_ context.Context, _, address string) (net.Listener, error) {
+			if address != ":80" {
+				t.Errorf("HTTP-01 on %q", address)
+			}
+			return plain, nil // the port Pebble asks instead of 80
+		}})
+	if conn, err := plain.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("the HTTP-01 listener is open after the order: %v %v", conn, err)
+	}
+}
+
+const pebbleDomain = "node.halvo.test"
+
+// obtainFromPebble runs a data path on ln until it serves a certificate
+// issued by p.
+func obtainFromPebble(t *testing.T, ln net.Listener, p *acmetest.Pebble, cfg acmeDataConfig) {
+	t.Helper()
+	const domain = pebbleDomain
+	cfg.Dir, cfg.Domain, cfg.DirectoryURL, cfg.HTTPClient, cfg.Logger = filepath.Join(t.TempDir(), "acme"), domain, p.Directory, p.Client, slog.New(slog.DiscardHandler)
+	a, err := newACMEDataCert(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

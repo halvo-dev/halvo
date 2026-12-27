@@ -17,7 +17,6 @@ export function useSettingText() {
   const { t, i18n } = useLingui();
   const n = (value: number | undefined) =>
     value === undefined ? "" : new Intl.NumberFormat(i18n.locale).format(value);
-  const localized = (en: string, de: string) => (i18n.locale === "de" ? de : en);
   const texts: Record<SettingKey, SettingText> = {
     "activity.retention_days": {
       label: t`Keep activity for (days)`,
@@ -28,8 +27,8 @@ export function useSettingText() {
       hint: t`When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log.`,
     },
     "app.avatars.provider": {
-      label: t`Profile pictures`,
-      hint: t`Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does.`,
+      label: t`Source of the pictures`,
+      hint: t`Where a picture comes from when the user has not uploaded one. Initials send nothing. With an external service the panel fetches the pictures; the browser never does.`,
     },
     "app.avatars.upload": {
       label: t`Users can upload a profile picture`,
@@ -124,7 +123,8 @@ export function useSettingText() {
       hint: t`How long the panel waits for a node to answer a request.`,
     },
     "files.editor_max_bytes": {
-      label: localized("Maximum file editor size (bytes)", "Maximale Dateigröße im Editor (Byte)"),
+      label: t`Maximum file editor size (bytes)`,
+      hint: t`Larger files cannot be opened or saved in the editor. Download them instead.`,
     },
     "files.pull_enabled": {
       label: t`Allow pulling files from a URL`,
@@ -156,7 +156,7 @@ export function useSettingText() {
     },
     "integrations.telemetry.enabled": {
       label: t`Send telemetry`,
-      hint: t`Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent.`,
+      hint: t`Once a day, at a random minute. Off until a root admin turns it on after seeing exactly what would be sent.`,
     },
     "integrations.telemetry.preset": {
       label: t`Telemetry target`,
@@ -170,13 +170,28 @@ export function useSettingText() {
       label: t`Keep panel logs for (days)`,
       hint: t`Older daily log files are deleted.`,
     },
-    "mail.mandrill_api_key": { label: localized("Mandrill API key", "Mandrill-API-Schlüssel") },
-    "mail.postmark_token": { label: localized("Postmark server token", "Postmark-Server-Token") },
-    "mail.mailgun_api_key": { label: localized("Mailgun API key", "Mailgun-API-Schlüssel") },
-    "mail.mailgun_region": { label: localized("Mailgun region", "Mailgun-Region") },
-    "mail.mailgun_domain": { label: localized("Mailgun sending domain", "Mailgun-Versanddomain") },
+    "mail.mandrill_api_key": {
+      label: t`Mandrill API key`,
+      hint: t`From the Mandrill settings of your Mailchimp account.`,
+    },
+    "mail.postmark_token": {
+      label: t`Postmark server token`,
+      hint: t`From the API tokens of your server at Postmark, not the account token.`,
+    },
+    "mail.mailgun_api_key": {
+      label: t`Mailgun API key`,
+      hint: t`A sending key of the domain is enough.`,
+    },
+    "mail.mailgun_region": {
+      label: t`Mailgun region`,
+      hint: t`The region the domain was created in; the other one does not know it.`,
+    },
+    "mail.mailgun_domain": {
+      label: t`Mailgun sending domain`,
+      hint: t`As it is listed at Mailgun, for example mg.example.com. The sender address should belong to it.`,
+    },
     "mail.transport": {
-      label: localized("Mail transport", "E-Mail-Transport"),
+      label: t`Mail transport`,
       hint: t`How Halvo hands over its mails. The fields of a service count only while it is chosen here.`,
     },
     "mail.allow_private_network": {
@@ -217,19 +232,16 @@ export function useSettingText() {
       hint: t`Leave it empty if the mail server needs no login.`,
     },
     "databases.prefer_local_hosts": {
-      label: localized(
-        "Prefer database hosts assigned to the node",
-        "Dem Knoten zugewiesene Datenbank-Hosts bevorzugen",
-      ),
+      label: t`Prefer database hosts assigned to the node`,
+      hint: t`A new database goes to a host assigned to the server's node, if one has room. When off, the host with the fewest databases is used.`,
     },
     "databases.client_creation_enabled": {
-      label: localized(
-        "Allow users to create databases",
-        "Datenbankerstellung durch Benutzer zulassen",
-      ),
+      label: t`Allow users to create databases`,
+      hint: t`When off, only admins create databases. Existing ones stay and keep working.`,
     },
     "schedules.task_limit": {
-      label: localized("Maximum tasks per schedule", "Maximale Aufgaben pro Zeitplan"),
+      label: t`Maximum tasks per schedule`,
+      hint: t`Schedules that already have more keep their tasks.`,
     },
     "security.edge": {
       label: t`Edge proxy`,
@@ -321,16 +333,13 @@ export function useSettingText() {
           mandrill: "Mandrill",
           postmark: "Postmark",
           sendmail: "sendmail",
-          log: localized(
-            "Panel log only (sends nothing)",
-            "Nur ins Panel-Protokoll (versendet nichts)",
-          ),
+          log: t`Panel log only (sends nothing)`,
         };
         return names[value] ?? value;
       }
       if (key === "mail.mailgun_region") {
-        if (value === "us") return localized("United States (us)", "USA (us)");
-        if (value === "eu") return localized("European Union (eu)", "Europäische Union (eu)");
+        if (value === "us") return t`United States (us)`;
+        if (value === "eu") return t`European Union (eu)`;
       }
       if (key === "app.units") {
         if (value === "binary") return t`Binary (MiB, GiB)`;

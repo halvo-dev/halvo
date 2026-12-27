@@ -182,3 +182,64 @@ describe("ServerMeters broken numbers (Task: TASK-0342 AC-05)", () => {
     expect(screen.queryAllByRole("meter")).toHaveLength(0);
   });
 });
+
+// Task: TASK-0590 AC-01
+describe("ServerMeters disk access", () => {
+  const withIo = (samples: StatsSample[], step: number) =>
+    samples.map((sample, index) => ({
+      ...sample,
+      block_io: { read_bytes: index * step, write_bytes: index * 3 * step },
+    }));
+  const samples = samplesOf([GIB, GIB, GIB], 8 * GIB);
+
+  it.each([
+    ["en", ["Read", "Written"], "Disk access"],
+    ["de", ["Gelesen", "Geschrieben"], "Datenträgerzugriff"],
+  ] as const)("shows what is read and written with units (%s)", (locale, labels, name) => {
+    const { container } = renderWithProviders(
+      <ServerMeters samples={withIo(samples, 15 * 1024 * 1024)} windowMs={600_000} />,
+      { locale },
+    );
+    const disk = row(container, '[data-usage="block-io"]');
+    expect(disk.textContent).toContain(name);
+    const decimal = locale === "de" ? "1,5" : "1.5";
+    const written = locale === "de" ? "4,5" : "4.5";
+    expect(row(disk, '[data-rate="read"]').textContent).toBe(`${labels[0]}${decimal} MiB/s`);
+    expect(row(disk, '[data-rate="write"]').textContent).toBe(`${labels[1]}${written} MiB/s`);
+  });
+
+  it("shows nothing, and no zero, for a node that does not send it", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters samples={samples} windowMs={600_000} />,
+    );
+    expect(container.querySelector('[data-usage="block-io"]')).toBeNull();
+    expect(container.textContent).not.toContain("Disk access");
+    // The page still works at the old cadence.
+    expect(row(container, '[data-rate="rx"]').textContent).toContain("2 KiB/s");
+  });
+
+  it("keeps its place with dashes until there is a rate", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters samples={withIo(samples, 1).slice(0, 1)} windowMs={600_000} />,
+    );
+    const disk = row(container, '[data-usage="block-io"]');
+    expect(row(disk, '[data-rate="read"]').textContent).toBe("Read—No data");
+  });
+
+  it("gives its place to the note when the values are no longer current", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters samples={withIo(samples, 1)} windowMs={600_000} stale />,
+    );
+    expect(container.querySelector('[data-usage="block-io"]')).toBeNull();
+    expect(container.querySelector("[data-meters-note]")).not.toBeNull();
+  });
+
+  it("does not announce the values: no live region around the meters", () => {
+    const { container } = renderWithProviders(
+      <ServerMeters samples={withIo(samples, 1)} windowMs={600_000} />,
+    );
+    expect(
+      container.querySelector("[aria-live], [role=status], [role=log], [role=alert], output"),
+    ).toBeNull();
+  });
+});
