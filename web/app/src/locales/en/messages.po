@@ -15,6 +15,10 @@ msgstr ", continues on failure"
 msgid ": label {position}"
 msgstr ": label {position}"
 
+#: src/features/servers/deploy-fields.tsx
+msgid ": range {position}"
+msgstr ": range {position}"
+
 #: src/features/files/file-dialogs.tsx
 msgid "\".\" and \"..\" cannot be used as names."
 msgstr "\".\" and \"..\" cannot be used as names."
@@ -2045,6 +2049,14 @@ msgstr "{name}: {reason}"
 msgid "{name}: {text}"
 msgstr "{name}: {text}"
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "{name}: {why}"
+msgstr "{name}: {why}"
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "{networkName} (no longer allowed by the node)"
+msgstr "{networkName} (no longer allowed by the node)"
+
 #: src/features/eggs/import-page.tsx
 msgid "{newMode} (before: {oldMode})"
 msgstr "{newMode} (before: {oldMode})"
@@ -2625,6 +2637,14 @@ msgstr "A CIDR block inside the subnet, for example 192.168.10.128/25. Keep it o
 msgid "A cleanup is running right now."
 msgstr "A cleanup is running right now."
 
+#: src/features/startup/own-command.tsx
+msgid "A command for this server only"
+msgstr "A command for this server only"
+
+#: src/features/startup/own-command.tsx
+msgid "A command of the egg"
+msgstr "A command of the egg"
+
 #: src/lib/problem-messages.ts
 msgid "A config file of the server could not be updated before the start."
 msgstr "A config file of the server could not be updated before the start."
@@ -2846,6 +2866,10 @@ msgstr "A path is not valid"
 msgid "A paused schedule does not run on its own; you can still run it now."
 msgstr "A paused schedule does not run on its own; you can still run it now."
 
+#: src/features/startup/own-command.tsx
+msgid "A placeholder is not complete. It starts with two opening braces and ends with two closing ones."
+msgstr "A placeholder is not complete. It starts with two opening braces and ends with two closing ones."
+
 #: src/features/eggs/egg-preview.tsx
 msgid "A placeholder is unknown"
 msgstr "A placeholder is unknown"
@@ -2956,6 +2980,11 @@ msgstr "A schedule can have at most 10 tasks."
 #: src/features/schedules/schedules-page.tsx
 msgid "A schedule runs its tasks at the times of its cron expression: console commands, power actions, backups and deleting files."
 msgstr "A schedule runs its tasks at the times of its cron expression: console commands, power actions, backups and deleting files."
+
+#: src/features/admin-servers/crash-fields.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds."
+msgstr "A second crash within this time ends the restarts until someone starts the server. 0: Halvo always restarts, after a pause of up to 60 seconds."
 
 #: src/lib/problem-messages.ts
 msgid "A second factor is required for this. Please complete the sign-in or set up a second factor."
@@ -3502,6 +3531,10 @@ msgstr "Add passkey"
 msgid "Add pattern"
 msgstr "Add pattern"
 
+#: src/features/servers/deploy-fields.tsx
+msgid "Add port range"
+msgstr "Add port range"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Add regular expression"
 msgstr "Add regular expression"
@@ -3974,6 +4007,7 @@ msgid "Allocation"
 msgstr "Allocation"
 
 #: src/features/admin-servers/allocations-editor.tsx
+#: src/features/servers/create-server-page.tsx
 msgid "Allocation limit for the owner"
 msgstr "Allocation limit for the owner"
 
@@ -4236,6 +4270,10 @@ msgstr "An install is pending or running. Wait until it has finished."
 #: src/features/admin-servers/install-output.tsx
 msgid "An install is running. New lines appear as they are written."
 msgstr "An install is running. New lines appear as they are written."
+
+#: src/features/startup/startup-page.tsx
+msgid "An installation or reinstallation then runs no script and leaves the files as they are. Changing this starts nothing."
+msgstr "An installation or reinstallation then runs no script and leaves the files as they are. Changing this starts nothing."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "An interrupted download can be continued."
@@ -4555,6 +4593,10 @@ msgstr "At least {PASSWORD_MIN_CODE_POINTS} characters. A passphrase of several 
 #: src/components/incident-callout.tsx
 msgid "At least {total} servers affected:"
 msgstr "At least {total} servers affected:"
+
+#: src/features/nodes/node-isolation.tsx
+msgid "At least one server uses the network of this node itself. It sees the network connections of the node and can take any of its free ports."
+msgstr "At least one server uses the network of this node itself. It sees the network connections of the node and can take any of its free ports."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "At least one text or regular expression in total."
@@ -5070,11 +5112,15 @@ msgstr "Bound nodes"
 msgid "Breadcrumb"
 msgstr "Breadcrumb"
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "Bridge"
+msgstr "Bridge"
+
 #: src/features/resources/server-resources.tsx
 msgid "Bridge address"
 msgstr "Bridge address"
 
-#: src/features/startup/startup-page.tsx
+#: src/features/admin-servers/network-mode.tsx
 msgid "Bridge: ports on the node's address (default)"
 msgstr "Bridge: ports on the node's address (default)"
 
@@ -5271,6 +5317,10 @@ msgstr "Cards"
 msgid "cgroup v2"
 msgstr "cgroup v2"
 
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "cgroup v2 cannot turn the OOM killer off. A server that reaches its memory limit is ended, and that counts as a crash."
+msgstr "cgroup v2 cannot turn the OOM killer off. A server that reaches its memory limit is ended, and that counts as a crash."
+
 #: src/features/nodes/node-overview.tsx
 msgid "cgroup v2 with the cpu and memory controllers is required."
 msgstr "cgroup v2 with the cpu and memory controllers is required."
@@ -5409,6 +5459,10 @@ msgstr "Changing a server's mounts needs the permission to manage mounts."
 #: src/features/startup/startup-page.tsx
 msgid "Changing the egg keeps variable values with the same name when they are valid under the new egg."
 msgstr "Changing the egg keeps variable values with the same name when they are valid under the new egg."
+
+#: src/features/startup/startup-page.tsx
+msgid "Changing the network mode needs the permission to change the allocations of servers."
+msgstr "Changing the network mode needs the permission to change the allocations of servers."
 
 #: src/features/databases/database-ui.tsx
 msgid "Changing the password"
@@ -5659,6 +5713,8 @@ msgid "Choose a PNG, JPEG, WebP or GIF file."
 msgstr "Choose a PNG, JPEG, WebP or GIF file."
 
 #: src/features/account/preferences-page.tsx
+#: src/features/admin-servers/runtime-settings.tsx
+#: src/features/servers/create-server-page.tsx
 msgid "Choose a time zone from the list."
 msgstr "Choose a time zone from the list."
 
@@ -5978,9 +6034,17 @@ msgstr "comes back"
 msgid "Comma-separated IP ranges (CIDR) of reverse proxies whose forwarded client address is used."
 msgstr "Comma-separated IP ranges (CIDR) of reverse proxies whose forwarded client address is used."
 
+#: src/features/startup/startup-page.tsx
+msgid "Command"
+msgstr "Command"
+
 #: src/features/console/console-panel.tsx
 msgid "Command (↑ ↓ for earlier ones)"
 msgstr "Command (↑ ↓ for earlier ones)"
+
+#: src/features/startup/own-command.tsx
+msgid "Command line"
+msgstr "Command line"
 
 #: src/features/startup/startup-page.tsx
 msgid "Command template"
@@ -6264,6 +6328,12 @@ msgstr "Console height"
 #: src/features/nodes/node-settings.tsx
 msgid "Console limits"
 msgstr "Console limits"
+
+#: src/features/admin-servers/crash-fields.tsx
+#: src/features/admin-servers/runtime-settings.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Console lines after a crash"
+msgstr "Console lines after a crash"
 
 #: src/features/nodes/node-container-form.tsx
 msgid "Console lines kept"
@@ -6669,6 +6739,10 @@ msgstr "CPU, last hour"
 msgid "CPUs"
 msgstr "CPUs"
 
+#: src/features/admin-servers/crash-fields.tsx
+msgid "Crash handling"
+msgstr "Crash handling"
+
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "Crash handling and IO weight"
 msgstr "Crash handling and IO weight"
@@ -6692,6 +6766,10 @@ msgstr "Crash policy"
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "Crash policy saved."
 msgstr "Crash policy saved."
+
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Crash settings apply to every server of this node without its own value. The network mode applies to servers created from now on."
+msgstr "Crash settings apply to every server of this node without its own value. The network mode applies to servers created from now on."
 
 #: src/features/servers/power-command-text.ts
 msgid "Create"
@@ -7033,6 +7111,14 @@ msgstr "Custom expression"
 msgid "Custom headers"
 msgstr "Custom headers"
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "Custom network"
+msgstr "Custom network"
+
+#: src/features/nodes/node-isolation.tsx
+msgid "Custom networks"
+msgstr "Custom networks"
+
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Custom template"
 msgstr "Custom template"
@@ -7040,6 +7126,10 @@ msgstr "Custom template"
 #: src/features/admin-settings/settings-text.ts
 msgid "Custom uses the address below. Halvo ships no address of its own."
 msgstr "Custom uses the address below. Halvo ships no address of its own."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "Custom: a Docker network of the node"
+msgstr "Custom: a Docker network of the node"
 
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/nodes/node-card.tsx
@@ -7690,6 +7780,7 @@ msgid "description"
 msgstr "description"
 
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-servers/create-settings.tsx
 #: src/features/admin-servers/details-form.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
@@ -7704,6 +7795,14 @@ msgstr "Description"
 #: src/features/webhooks/webhook-form.tsx
 msgid "Description (optional)"
 msgstr "Description (optional)"
+
+#: src/features/servers/create-server-page.tsx
+msgid "Description, external ID, first start and outgoing IP"
+msgstr "Description, external ID, first start and outgoing IP"
+
+#: src/features/servers/create-server-page.tsx
+msgid "Description, external ID, first start, crash handling, time zone and network mode"
+msgstr "Description, external ID, first start, crash handling, time zone and network mode"
 
 #: src/features/nodes/node-overview.tsx
 msgid "desired and running"
@@ -7973,6 +8072,10 @@ msgstr "Docker image"
 msgid "Docker labels"
 msgstr "Docker labels"
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "Docker runs without root rights on this node."
+msgstr "Docker runs without root rights on this node."
+
 #: src/features/nodes/node-docker-storage.tsx
 msgid "Docker storage"
 msgstr "Docker storage"
@@ -7986,8 +8089,8 @@ msgid "Docker, containerd, runc and the kernel match no known vulnerability."
 msgstr "Docker, containerd, runc and the kernel match no known vulnerability."
 
 #: src/features/nodes/node-overview.tsx
-msgid "Docker's data root shares a filesystem with the server data; images can take space from servers."
-msgstr "Docker's data root shares a filesystem with the server data; images can take space from servers."
+msgid "Docker's images share a filesystem with the system, or the node cannot tell where they are. Run halvod doctor on the node to see the directories."
+msgstr "Docker's images share a filesystem with the system, or the node cannot tell where they are. Run halvod doctor on the node to see the directories."
 
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-dashboard/dashboard-page.tsx
@@ -8404,7 +8507,9 @@ msgid "Empty: the issuer followed by /.well-known/openid-configuration."
 msgstr "Empty: the issuer followed by /.well-known/openid-configuration."
 
 #. placeholder {0}: n(defaults.tmpfs_size_mib)
+#. placeholder {0}: n(defaults[field])
 #: src/features/admin-servers/container-fields.tsx
+#: src/features/admin-servers/crash-fields.tsx
 msgid "Empty: the server follows its node, currently {0}."
 msgstr "Empty: the server follows its node, currently {0}."
 
@@ -8414,6 +8519,7 @@ msgid "Empty: the server follows its node, currently {0}. Once set, the limit ca
 msgstr "Empty: the server follows its node, currently {0}. Once set, the limit can be changed, but not removed."
 
 #: src/features/admin-servers/container-fields.tsx
+#: src/features/admin-servers/crash-fields.tsx
 msgid "Empty: the server follows its node."
 msgstr "Empty: the server follows its node."
 
@@ -8500,6 +8606,10 @@ msgstr "Enter 0 or a whole number of {gib}, at least 1."
 #: src/features/servers/create-server-page.tsx
 msgid "Enter 1 to 8 valid node tags."
 msgstr "Enter 1 to 8 valid node tags."
+
+#: src/features/startup/own-command.tsx
+msgid "Enter a command, or use the command of the egg."
+msgstr "Enter a command, or use the command of the egg."
 
 #: src/features/console/console-panel.tsx
 msgid "Enter a command."
@@ -8681,6 +8791,12 @@ msgstr "Enter a value; this variable is required."
 msgid "Enter a value."
 msgstr "Enter a value."
 
+#. placeholder {0}: n(min)
+#. placeholder {1}: n(max)
+#: src/features/admin-servers/crash-fields.tsx
+msgid "Enter a whole number from {0} to {1}, or leave the field empty."
+msgstr "Enter a whole number from {0} to {1}, or leave the field empty."
+
 #. placeholder {0}: LOG_LINES.min
 #. placeholder {0}: n(entry.min)
 #. placeholder {0}: n(min)
@@ -8692,6 +8808,7 @@ msgstr "Enter a value."
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-text.ts
 #: src/features/nodes/node-diagnostics.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-settings-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 #: src/features/resources/resource-fields.tsx
@@ -8717,6 +8834,7 @@ msgid "Enter a whole number from 0 to 1,000."
 msgstr "Enter a whole number from 0 to 1,000."
 
 #: src/features/admin-servers/allocations-editor.tsx
+#: src/features/servers/create-server-page.tsx
 msgid "Enter a whole number from 0 to 100, or leave it empty."
 msgstr "Enter a whole number from 0 to 100, or leave it empty."
 
@@ -9332,7 +9450,10 @@ msgstr "Exit code"
 msgid "Exit code {code}"
 msgstr "Exit code {code}"
 
+#: src/features/admin-servers/crash-fields.tsx
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
 msgid "Exit code 0 counts as a crash"
 msgstr "Exit code 0 counts as a crash"
 
@@ -9383,6 +9504,7 @@ msgid "Expressions that detect the start"
 msgstr "Expressions that detect the start"
 
 #: src/features/admin-servers/admin-server-overview.tsx
+#: src/features/admin-servers/create-settings.tsx
 #: src/features/admin-servers/details-form.tsx
 msgid "External ID"
 msgstr "External ID"
@@ -9831,6 +9953,7 @@ msgid "Follow the install output"
 msgstr "Follow the install output"
 
 #: src/features/admin-servers/container-fields.tsx
+#: src/features/admin-servers/crash-fields.tsx
 msgid "Follow the node"
 msgstr "Follow the node"
 
@@ -9841,6 +9964,14 @@ msgstr "Follow the node (currently allowed)"
 #: src/features/admin-servers/container-fields.tsx
 msgid "Follow the node (currently not allowed)"
 msgstr "Follow the node (currently not allowed)"
+
+#: src/features/admin-servers/crash-fields.tsx
+msgid "Follow the node (currently off)"
+msgstr "Follow the node (currently off)"
+
+#: src/features/admin-servers/crash-fields.tsx
+msgid "Follow the node (currently on)"
+msgstr "Follow the node (currently on)"
 
 #: src/features/account/preferences-page.tsx
 msgid "Font"
@@ -9874,9 +10005,14 @@ msgstr "For a user who lost their second factors. Needs a fresh confirmation of 
 msgid "For another Halvo panel or as a copy; it can hold every field."
 msgstr "For another Halvo panel or as a copy; it can hold every field."
 
+#: src/features/admin-servers/create-settings.tsx
 #: src/features/admin-servers/details-form.tsx
 msgid "For billing systems; unique across servers. Leave it empty for none."
 msgstr "For billing systems; unique across servers. Leave it empty for none."
+
+#: src/features/mounts/mount-editor.tsx
+msgid "For example /mnt/maps. Paths of the system such as /etc, /proc and /tmp are not possible. Below /home/container, the operator of the node has to allow it."
+msgstr "For example /mnt/maps. Paths of the system such as /etc, /proc and /tmp are not possible. Below /home/container, the operator of the node has to allow it."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "For example 0 or false."
@@ -9914,6 +10050,10 @@ msgstr "For hard limits, put the servers directory on an XFS volume, or an ext4 
 msgid "For hard limits, turn on user namespace remapping on a node without servers. Then restart the daemon and confirm with <0>{DOCTOR_PROBE}</0>."
 msgstr "For hard limits, turn on user namespace remapping on a node without servers. Then restart the daemon and confirm with <0>{DOCTOR_PROBE}</0>."
 
+#: src/features/nodes/node-settings.tsx
+msgid "For servers of this node without a value of their own."
+msgstr "For servers of this node without a value of their own."
+
 #: src/features/nodes/node-daemon-text.ts
 msgid "For the containers of servers and installations. Empty uses the time zone of the host."
 msgstr "For the containers of servers and installations. Empty uses the time zone of the host."
@@ -9947,6 +10087,7 @@ msgid "Force the deletion"
 msgstr "Force the deletion"
 
 #: src/features/admin-servers/allocations-editor.tsx
+#: src/features/admin-servers/create-settings.tsx
 msgid "Force the outgoing IP"
 msgstr "Force the outgoing IP"
 
@@ -9958,6 +10099,10 @@ msgstr "Force-deleted"
 #: src/features/servers/server-ui.tsx
 msgid "Force-deleted, node cleanup pending"
 msgstr "Force-deleted, node cleanup pending"
+
+#: src/features/servers/create-server-page.tsx
+msgid "Forcing the outgoing IP needs a host port on a concrete address that is not loopback."
+msgstr "Forcing the outgoing IP needs a host port on a concrete address that is not loopback."
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Forcing the outgoing IP needs a primary allocation on a concrete address that is not loopback."
@@ -10097,6 +10242,7 @@ msgid "From the next installation on, the install script of all servers of this 
 msgstr "From the next installation on, the install script of all servers of this egg may write to its whole container."
 
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 msgid "From the node"
 msgstr "From the node"
 
@@ -10344,6 +10490,11 @@ msgstr "Halvo no longer sets the Java options of this egg"
 msgid "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
 msgstr "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
 
+#: src/features/admin-servers/crash-fields.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Halvo repeats this many last lines in the server's console, 0 to 50."
+msgstr "Halvo repeats this many last lines in the server's console, 0 to 50."
+
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Halvo sends no mails yet: no password reset, no account setup and no notifications. Still missing: {list}."
 msgstr "Halvo sends no mails yet: no password reset, no account setup and no notifications. Still missing: {list}."
@@ -10497,6 +10648,7 @@ msgstr "History (24 h)"
 msgid "Holders can only change users who hold no right that the holder lacks. Server owners and subusers count too: changing them needs the admin server permissions on the nodes of their servers. In the same way, a role with holders can only be changed by an admin who holds at least the rights of every holder."
 msgstr "Holders can only change users who hold no right that the holder lacks. Server owners and subusers count too: changing them needs the admin server permissions on the nodes of their servers. In the same way, a role with holders can only be changed by an admin who holds at least the rights of every holder."
 
+#: src/features/admin-servers/network-mode.tsx
 #: src/features/console/server-overview-connect.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/nodes/node-overview.tsx
@@ -10535,6 +10687,10 @@ msgstr "Host port"
 msgid "Host ports could not be loaded. Try refreshing the ports."
 msgstr "Host ports could not be loaded. Try refreshing the ports."
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "Host: the network of the node itself"
+msgstr "Host: the network of the node itself"
+
 #: src/features/databases/database-admin-nav.tsx
 msgid "Hosts"
 msgstr "Hosts"
@@ -10558,6 +10714,10 @@ msgstr "How long the panel waits for a connection to a node."
 #: src/features/admin-settings/settings-text.ts
 msgid "How long the panel waits for a node to answer a request."
 msgstr "How long the panel waits for a node to answer a request."
+
+#: src/features/servers/create-server-page.tsx
+msgid "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves."
+msgstr "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves."
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "How many allocations the owner and subusers may have in total, the primary included (0 to 100). Empty: they cannot add any themselves. Admin additions are not limited."
@@ -11240,6 +11400,10 @@ msgstr "It contains tasks you do not have permission for (marked below). Only so
 msgid "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
 msgstr "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "it depends on the node, which is not chosen or which you may not see."
+msgstr "it depends on the node, which is not chosen or which you may not see."
+
 #: src/features/admin-health/health-model.ts
 msgid "It did not finish within 5 seconds."
 msgstr "It did not finish within 5 seconds."
@@ -11761,6 +11925,14 @@ msgstr "Leaving…"
 #: src/features/backups/server-backups-page.tsx
 msgid "Left out"
 msgstr "Left out"
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "Less separation: the server and every other container in this network reach each other."
+msgstr "Less separation: the server and every other container in this network reach each other."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "Less separation: the server sees the network connections of the node and can take any of its free ports."
+msgstr "Less separation: the server sees the network connections of the node and can take any of its free ports."
 
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Let owners add ports from this range"
@@ -12536,6 +12708,14 @@ msgstr "Lowest port (optional)"
 msgid "Machines that run game servers with the Halvo daemon."
 msgstr "Machines that run game servers with the Halvo daemon."
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "Macvlan"
+msgstr "Macvlan"
+
+#: src/features/startup/startup-page.tsx
+msgid "Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them."
+msgstr "Macvlan and custom networks with the driver macvlan or ipvlan give the server an address of its own and replace its allocations. The other modes keep them."
+
 #: src/features/nodes/macvlan-pool-form.tsx
 #: src/features/nodes/node-redactions.ts
 msgid "Macvlan network"
@@ -12549,7 +12729,7 @@ msgstr "Macvlan networking is not available on this node: it needs a macvlan poo
 msgid "Macvlan pool"
 msgstr "Macvlan pool"
 
-#: src/features/startup/startup-page.tsx
+#: src/features/admin-servers/network-mode.tsx
 msgid "Macvlan: an own IPv4 address on the node's LAN"
 msgstr "Macvlan: an own IPv4 address on the node's LAN"
 
@@ -13062,6 +13242,10 @@ msgstr "More server actions"
 msgid "More servers could not be loaded. Try again."
 msgstr "More servers could not be loaded. Try again."
 
+#: src/features/servers/create-server-page.tsx
+msgid "More settings"
+msgstr "More settings"
+
 #: src/features/eggs/egg-export.tsx
 msgid "More startup commands than the format holds"
 msgstr "More startup commands than the format holds"
@@ -13313,6 +13497,10 @@ msgstr "Needed when the provider runs in your own network. Metadata addresses ar
 msgid "Needed when this change puts dedicated cores next to a server with unlimited CPU. The confirmation stays with the current dedicated allocations."
 msgstr "Needed when this change puts dedicated cores next to a server with unlimited CPU. The confirmation stays with the current dedicated allocations."
 
+#: src/features/admin-servers/create-settings.tsx
+msgid "Needs a chosen node and a host port, because the address comes from that port."
+msgstr "Needs a chosen node and a host port, because the address comes from that port."
+
 #: src/features/account/factors-section.tsx
 msgid "Needs a confirmed email address. Ask an administrator to confirm it."
 msgstr "Needs a confirmed email address. Ask an administrator to confirm it."
@@ -13334,6 +13522,7 @@ msgid "Needs the program /usr/sbin/sendmail on the system the panel runs in. The
 msgstr "Needs the program /usr/sbin/sendmail on the system the panel runs in. The container image of Halvo does not include it."
 
 #: src/components/command-palette/command-palette.tsx
+#: src/features/admin-servers/network-mode.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
 #: src/features/servers/server-tabs.tsx
@@ -13349,13 +13538,17 @@ msgstr "Network and API"
 msgid "Network card of the macvlan network"
 msgstr "Network card of the macvlan network"
 
-#: src/features/startup/startup-page.tsx
+#: src/features/admin-servers/network-mode.tsx
 msgid "Network mode"
 msgstr "Network mode"
 
 #: src/features/servers/deploy-fields.tsx
 msgid "network mode not allowed on this node"
 msgstr "network mode not allowed on this node"
+
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Network mode of new servers"
+msgstr "Network mode of new servers"
 
 #: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "Network overview"
@@ -13576,6 +13769,7 @@ msgstr "Next run"
 
 #: src/features/activity/activity-model.ts
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "No"
@@ -14582,6 +14776,14 @@ msgstr "Not available"
 msgid "Not available right now"
 msgstr "Not available right now"
 
+#: src/features/admin-servers/allocations-editor.tsx
+msgid "Not available with the network mode of this server. The mode is on the Startup tab."
+msgstr "Not available with the network mode of this server. The mode is on the Startup tab."
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "Not available with this network mode."
+msgstr "Not available with this network mode."
+
 #: src/features/resources/server-resources.tsx
 msgid "Not available yet."
 msgstr "Not available yet."
@@ -14673,6 +14875,10 @@ msgstr "Not measured yet."
 #: src/features/nodes/node-docker-storage.tsx
 msgid "Not measured yet. A measurement can take up to a minute on a node with many images."
 msgstr "Not measured yet. A measurement can take up to a minute on a node with many images."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "Not offered here:"
+msgstr "Not offered here:"
 
 #: src/features/schedules/schedules-page.tsx
 msgid "Not planned"
@@ -14837,6 +15043,7 @@ msgstr "Nothing to save: no field was changed."
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-servers/details-form.tsx
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/backups/backup-notifications.tsx
 #: src/features/identity-providers/idp-form.tsx
@@ -14846,6 +15053,7 @@ msgstr "Nothing to save: no field was changed."
 #: src/features/nodes/node-daemon-form.tsx
 #: src/features/nodes/node-general-form.tsx
 #: src/features/nodes/node-remainder.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-sftp-form.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Nothing to save: nothing was changed."
@@ -14946,7 +15154,9 @@ msgstr "off"
 #: src/features/account/factors-section.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-servers/container-settings.tsx
+#: src/features/admin-servers/crash-fields.tsx
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/allocations/auto-allocation-form.tsx
 #: src/features/identity-providers/idp-pages.tsx
@@ -14989,6 +15199,11 @@ msgstr "Off by default. While it is on, users can sign in with the provider."
 #: src/features/account/ssh-keys-page.tsx
 msgid "Off: SFTP accepts only your SSH keys (key-only mode)."
 msgstr "Off: SFTP accepts only your SSH keys (key-only mode)."
+
+#: src/features/admin-servers/crash-fields.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Off: the server stays offline after a crash."
+msgstr "Off: the server stays offline after a crash."
 
 #: src/features/updates/updates-page.tsx
 msgid "Offer the update again"
@@ -15069,7 +15284,9 @@ msgstr "on"
 
 #: src/components/layout/settings-layout.tsx
 #: src/features/account/factors-section.tsx
+#: src/features/admin-servers/crash-fields.tsx
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-text.ts
 #: src/features/admin-settings/telemetry-section.tsx
 #: src/features/identity-providers/idp-pages.tsx
@@ -15160,6 +15377,10 @@ msgstr "One IPv4 or IPv6 address or range per line, for example 203.0.113.7 or 2
 msgid "One line of an authorized_keys file or a .pub file. Supported: Ed25519, ECDSA (P-256, P-384, P-521), RSA with 2048 to 16384 bits and security keys (FIDO) with Ed25519 or ECDSA P-256. A comment at the end of the line is not kept."
 msgstr "One line of an authorized_keys file or a .pub file. Supported: Ed25519, ECDSA (P-256, P-384, P-521), RSA with 2048 to 16384 bits and security keys (FIDO) with Ed25519 or ECDSA P-256. A comment at the end of the line is not kept."
 
+#: src/features/startup/own-command.tsx
+msgid "One line that the shell in the server's container runs. Placeholders such as <0>{PLACEHOLDER_EXAMPLE}</0> are filled in at the start."
+msgstr "One line that the shell in the server's container runs. Placeholders such as <0>{PLACEHOLDER_EXAMPLE}</0> are filled in at the start."
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "One line, up to 1,024 bytes, as typed in the console."
 msgstr "One line, up to 1,024 bytes, as typed in the console."
@@ -15212,6 +15433,10 @@ msgstr "One pattern per line, like in .gitignore; a line starting with ! keeps f
 #: src/features/schedules/schedule-dialog.tsx
 msgid "One pattern per line, like in .gitignore. At the backup limit the oldest unlocked backup is deleted."
 msgstr "One pattern per line, like in .gitignore. At the backup limit the oldest unlocked backup is deleted."
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "One start after a successful creation and installation. Without it, the server stays offline until someone starts it."
+msgstr "One start after a successful creation and installation. Without it, the server stays offline until someone starts it."
 
 #: src/features/nodes/nodes-page.tsx
 msgid "online"
@@ -15388,6 +15613,14 @@ msgstr "Only when the current value matches"
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "Only when the server is online"
 msgstr "Only when the server is online"
+
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "Only when the server was running before. A stopped, suspended or crash-locked server stays offline."
+msgstr "Only when the server was running before. A stopped, suspended or crash-locked server stays offline."
+
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "OOM killer"
+msgstr "OOM killer"
 
 #: src/features/setup/setup-page.tsx
 msgid "open"
@@ -16215,6 +16448,10 @@ msgstr "Port hidden"
 msgid "Port range (optional)"
 msgstr "Port range (optional)"
 
+#: src/features/servers/deploy-fields.tsx
+msgid "Port ranges (optional)"
+msgstr "Port ranges (optional)"
+
 #: src/features/nodes/node-daemon-text.ts
 msgid "Port with or without an address of the node, for example :8443 or 203.0.113.5:8443. Open the new port in the firewall first. The panel then uses the new port, and the old one stays open for 10 minutes."
 msgstr "Port with or without an address of the node, for example :8443 or 203.0.113.5:8443. Open the new port in the firewall first. The panel then uses the new port, and the old one stays open for 10 minutes."
@@ -16362,6 +16599,10 @@ msgstr "Preview of the selected eggs"
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "Preview the selected eggs"
 msgstr "Preview the selected eggs"
+
+#: src/features/startup/own-command.tsx
+msgid "Preview with the current values"
+msgstr "Preview with the current values"
 
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Preview: how users with English see it"
@@ -16750,6 +16991,10 @@ msgstr "Redeliver"
 msgid "Redirect address"
 msgstr "Redirect address"
 
+#: src/features/nodes/node-isolation.tsx
+msgid "Reduced isolation"
+msgstr "Reduced isolation"
+
 #: src/features/webhooks/delivery-log.tsx
 msgid "Refresh"
 msgstr "Refresh"
@@ -16872,6 +17117,7 @@ msgstr "Remote settings are turned off on this node"
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/network/network-page.tsx
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/servers/deploy-fields.tsx
 #: src/features/subusers/subusers-page.tsx
 #: src/features/webhooks/event-picker.tsx
 #: src/features/webhooks/header-editor.tsx
@@ -17235,6 +17481,10 @@ msgstr "Request a new setup link"
 msgid "Requested"
 msgstr "Requested"
 
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "Requested: off (has no effect on this system)."
+msgstr "Requested: off (has no effect on this system)."
+
 #: src/features/settings/settings-page.tsx
 msgid "Requesting…"
 msgstr "Requesting…"
@@ -17359,7 +17609,10 @@ msgctxt "palette action"
 msgid "Restart {name}"
 msgstr "Restart {name}"
 
+#: src/features/admin-servers/crash-fields.tsx
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
 msgid "Restart after a crash"
 msgstr "Restart after a crash"
 
@@ -17780,6 +18033,7 @@ msgstr "Runs the egg's install script again. A running server is stopped first. 
 msgid "Runs the install script of the egg again; a running server is stopped first."
 msgstr "Runs the install script of the egg again; a running server is stopped first."
 
+#: src/features/admin-servers/runtime-policy.tsx
 #: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Runtime"
@@ -17928,9 +18182,17 @@ msgstr "Save role"
 msgid "Save roles"
 msgstr "Save roles"
 
+#: src/features/admin-servers/runtime-settings.tsx
+msgid "Save runtime settings"
+msgstr "Save runtime settings"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Save schedule"
 msgstr "Save schedule"
+
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Save server defaults"
+msgstr "Save server defaults"
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "Save settings"
@@ -18034,6 +18296,7 @@ msgstr "Saving tests the connection and checks that the admin user may create us
 #: src/features/admin-servers/feature-limit-form.tsx
 #: src/features/admin-servers/lifecycle-section.tsx
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/allocations/auto-allocation-form.tsx
 #: src/features/allocations/ports-table.tsx
@@ -18191,6 +18454,12 @@ msgstr "Second factor set up"
 msgid "Second factors"
 msgstr "Second factors"
 
+#: src/features/admin-servers/crash-fields.tsx
+#: src/features/admin-servers/runtime-settings.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Seconds between two crashes"
+msgstr "Seconds between two crashes"
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "Secret (version {kid})"
 msgstr "Secret (version {kid})"
@@ -18336,6 +18605,7 @@ msgid "Select at least one egg."
 msgstr "Select at least one egg."
 
 #: src/features/admin-servers/container-fields.tsx
+#: src/features/admin-servers/crash-fields.tsx
 #: src/features/servers/create-server-page.tsx
 msgid "Select one of the listed values."
 msgstr "Select one of the listed values."
@@ -18551,6 +18821,10 @@ msgstr "Separate entries with commas or spaces, for example 25565, 25570-25580."
 msgid "Separated by spaces. openid is always needed; email allows linking by email."
 msgstr "Separated by spaces. openid is always needed; email allows linking by email."
 
+#: src/features/nodes/node-isolation.tsx
+msgid "Separation of the servers"
+msgstr "Separation of the servers"
+
 #: src/components/upload-tray/upload-tray.tsx
 #: src/features/activity/activity-model.ts
 #: src/features/activity/admin-activity-page.tsx
@@ -18584,6 +18858,10 @@ msgstr "Server data"
 #: src/features/nodes/node-overview.tsx
 msgid "Server data filesystem"
 msgstr "Server data filesystem"
+
+#: src/features/nodes/node-settings.tsx
+msgid "Server defaults"
+msgstr "Server defaults"
 
 #: src/features/settings/settings-page.tsx
 msgid "Server description"
@@ -18717,6 +18995,10 @@ msgstr "Servers could not be loaded"
 msgid "Servers could not be loaded."
 msgstr "Servers could not be loaded."
 
+#: src/features/nodes/node-isolation.tsx
+msgid "Servers in this network reach every other container in it."
+msgstr "Servers in this network reach every other container in it."
+
 #: src/features/nodes/node-advisories.tsx
 msgid "Servers keep running, but a container escape may be possible."
 msgstr "Servers keep running, but a container escape may be possible."
@@ -18841,6 +19123,10 @@ msgstr "Set by the environment"
 #: src/features/admin-settings/settings-form.tsx
 msgid "Set by the environment variable <0>{variable}</0>. Change or remove it there and restart the panel."
 msgstr "Set by the environment variable <0>{variable}</0>. Change or remove it there and restart the panel."
+
+#: src/features/admin-servers/runtime-settings.tsx
+msgid "Set for this server"
+msgstr "Set for this server"
 
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "Set on the node"
@@ -18971,10 +19257,15 @@ msgstr "Settings of the other captcha kinds"
 msgid "Settings of this node"
 msgstr "Settings of this node"
 
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-form.tsx
 #: src/features/settings/settings-page.tsx
 msgid "Settings saved."
 msgstr "Settings saved."
+
+#: src/features/admin-servers/runtime-settings.tsx
+msgid "Settings saved. The time zone applies at the next start of the server."
+msgstr "Settings saved. The time zone applies at the next start of the server."
 
 #: src/features/admin-settings/settings-frame.tsx
 msgid "Settings sections"
@@ -19090,10 +19381,6 @@ msgstr "Shared"
 #: src/features/servers/server-list-toolbar.tsx
 msgid "Shared with me"
 msgstr "Shared with me"
-
-#: src/features/nodes/node-overview.tsx
-msgid "Shares the filesystem with the server data"
-msgstr "Shares the filesystem with the server data"
 
 #: src/features/nodes/node-overview.tsx
 msgid "Shares the filesystem with the system"
@@ -19274,6 +19561,10 @@ msgstr "Shown in the browser tab and in mails."
 #: src/features/admin-settings/settings-text.ts
 msgid "Shown in the browser title, in mails and on the login page."
 msgstr "Shown in the browser title, in mails and on the login page."
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "Shown to everyone who can see the server."
+msgstr "Shown to everyone who can see the server."
 
 #: src/features/allocations/create-ports-dialog.tsx
 msgid "Shown to owners instead of the address, for example a hostname. A hostname above becomes the alias when this is empty."
@@ -19537,6 +19828,10 @@ msgstr "Skip {0}"
 #: src/features/setup/setup-steps.tsx
 msgid "Skip for now"
 msgstr "Skip for now"
+
+#: src/features/startup/startup-page.tsx
+msgid "Skip install scripts on this server"
+msgstr "Skip install scripts on this server"
 
 #: src/features/nodes/node-daemon-form.tsx
 #: src/features/nodes/node-daemon-text.ts
@@ -19821,6 +20116,11 @@ msgstr "Start {name}"
 msgid "Start a new import"
 msgstr "Start a new import"
 
+#: src/features/admin-servers/runtime-fields.tsx
+#: src/features/admin-servers/runtime-settings.tsx
+msgid "Start again after the node restarts"
+msgstr "Start again after the node restarts"
+
 #: src/features/backups/server-backups-page.tsx
 msgid "Start backup"
 msgstr "Start backup"
@@ -19876,6 +20176,10 @@ msgstr "Start the server on the target node when the transfer succeeded"
 #: src/features/console/console-panel.tsx
 msgid "Start the server to send commands."
 msgstr "Start the server to send commands."
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "Start the server when it is ready"
+msgstr "Start the server when it is ready"
 
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Start the servers on {name}?"
@@ -19996,6 +20300,7 @@ msgstr "Startup and images"
 #: src/features/eggs/egg-preview.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/servers/create-server-page.tsx
+#: src/features/startup/own-command.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Startup command"
 msgstr "Startup command"
@@ -20301,6 +20606,11 @@ msgstr "Stopping…"
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Stops all deliveries; the delivery log is kept until its retention ends."
 msgstr "Stops all deliveries; the delivery log is kept until its retention ends."
+
+#: src/features/admin-servers/crash-fields.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "Stops requested through Halvo are never crashes."
+msgstr "Stops requested through Halvo are never crashes."
 
 #: src/features/resources/server-resources.tsx
 msgid "Storage migration progress"
@@ -21183,6 +21493,10 @@ msgstr "The command line was cut off at {argvLimit}."
 msgid "The command may be at most 1,024 bytes long."
 msgstr "The command may be at most 1,024 bytes long."
 
+#: src/features/startup/own-command.tsx
+msgid "The command may be at most 4096 bytes long."
+msgstr "The command may be at most 4096 bytes long."
+
 #: src/features/schedules/task-texts.ts
 msgid "The command may not contain control characters or line breaks."
 msgstr "The command may not contain control characters or line breaks."
@@ -21379,6 +21693,10 @@ msgid "The daemon moves them to the new storage layout automatically. Run <0>{DO
 msgstr "The daemon moves them to the new storage layout automatically. Run <0>{DOCTOR_HINT}</0> on the node if a migration does not finish."
 
 #: src/features/servers/create-server-page.tsx
+msgid "The daemon of this node is too old for some of the settings under \"More settings\". Update the node, select another one, or leave them at the node's default."
+msgstr "The daemon of this node is too old for some of the settings under \"More settings\". Update the node, select another one, or leave them at the node's default."
+
+#: src/features/servers/create-server-page.tsx
 msgid "The daemon of this node is too old for the container limits. Update the node, select another one, or clear the container limits."
 msgstr "The daemon of this node is too old for the container limits. Update the node, select another one, or clear the container limits."
 
@@ -21538,6 +21856,14 @@ msgstr "The databases could not be loaded."
 #: src/features/backups/suspicious-page.tsx
 msgid "The decision could not be saved. Try again."
 msgstr "The decision could not be saved. Try again."
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "The default of the node"
+msgstr "The default of the node"
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "The default of the node (currently {standardName})"
+msgstr "The default of the node (currently {standardName})"
 
 #: src/features/backups/server-backups-page.tsx
 msgid "The deletion of “{name}” has started."
@@ -21738,6 +22064,11 @@ msgstr "The egg could not be updated and is unchanged."
 #: src/features/eggs/egg-updates.tsx
 msgid "The egg has no source URL."
 msgstr "The egg has no source URL."
+
+#. placeholder {0}: problem.key
+#: src/features/startup/own-command.tsx
+msgid "The egg has no variable \"{0}\"."
+msgstr "The egg has no variable \"{0}\"."
 
 #: src/features/eggs/egg-page.tsx
 msgid "The egg is deleted for good. This cannot be undone."
@@ -22018,6 +22349,18 @@ msgstr "The files may be incomplete. If the server cannot be started, restore a 
 msgid "The files of the server are unchanged."
 msgstr "The files of the server are unchanged."
 
+#: src/features/startup/startup-page.tsx
+msgid "The files of the server stay as they are, and the install script of the new egg does not run. Select \"Reinstall the server after saving\" to run it."
+msgstr "The files of the server stay as they are, and the install script of the new egg does not run. Select \"Reinstall the server after saving\" to run it."
+
+#: src/features/startup/startup-page.tsx
+msgid "The files of the server stay as they are. The new egg has no install script."
+msgstr "The files of the server stay as they are. The new egg has no install script."
+
+#: src/features/startup/startup-page.tsx
+msgid "The files of the server stay as they are. The reinstall runs no script, because install scripts are skipped on this server."
+msgstr "The files of the server stay as they are. The reinstall runs no script, because install scripts are skipped on this server."
+
 #: src/features/admin-logs/logs-page.tsx
 msgid "The filters only search the loaded lines. Reset them, or load more lines."
 msgstr "The filters only search the loaded lines. Reset them, or load more lines."
@@ -22243,6 +22586,10 @@ msgstr "The install script does not run: the files come from the backup."
 #: src/lib/problem-messages.ts
 msgid "The install script failed."
 msgstr "The install script failed."
+
+#: src/features/startup/startup-page.tsx
+msgid "The install script of the new egg runs after saving. Files it does not replace stay as they are."
+msgstr "The install script of the new egg runs after saving. Files it does not replace stay as they are."
 
 #: src/lib/problem-messages.ts
 msgid "The install script took too long."
@@ -22729,6 +23076,18 @@ msgstr "The node did not report a usable result."
 msgid "The node did not report the paths of the skipped links."
 msgstr "The node did not report the paths of the skipped links."
 
+#: src/features/nodes/node-server-defaults-form.tsx
+#: src/features/servers/create-server-page.tsx
+#: src/features/startup/startup-page.tsx
+msgid "The node does not allow this network mode."
+msgstr "The node does not allow this network mode."
+
+#: src/features/nodes/node-server-defaults-form.tsx
+#: src/features/servers/create-server-page.tsx
+#: src/features/startup/startup-page.tsx
+msgid "The node does not allow this network."
+msgstr "The node does not allow this network."
+
 #: src/lib/problem-messages.ts
 msgid "The node does not allow this server image."
 msgstr "The node does not allow this server image."
@@ -22806,6 +23165,10 @@ msgstr "The node has no free port in its automatic range, or adding ports is tur
 msgid "The node has no free server slots."
 msgstr "The node has no free server slots."
 
+#: src/features/admin-servers/network-mode.tsx
+msgid "the node has no macvlan pool. Set it up on the node's Ports tab."
+msgstr "the node has no macvlan pool. Set it up on the node's Ports tab."
+
 #: src/features/nodes/node-advisories.tsx
 msgid "The node has no verified vulnerability list yet. Check that it can reach its release source."
 msgstr "The node has no verified vulnerability list yet. Check that it can reach its release source."
@@ -22825,6 +23188,10 @@ msgstr "The node has not reported its containers yet."
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "The node has not reported its settings yet. They appear after it has connected with a current daemon."
 msgstr "The node has not reported its settings yet. They appear after it has connected with a current daemon."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "the node has not reported that it allows this. Update its daemon."
+msgstr "the node has not reported that it allows this. Update its daemon."
 
 #: src/features/backups/backup-ui.tsx
 msgid "The node has not reported the result yet. The backup is counted until the node confirms it or the panel proves it stopped; then it finishes, is retried once or fails."
@@ -23091,6 +23458,11 @@ msgstr "The node's daemon is too old for these limits. Update the node and try a
 msgid "The node's daemon is too old for these settings or does not support them. Only the default values can be saved until the node is updated; nothing was saved."
 msgstr "The node's daemon is too old for these settings or does not support them. Only the default values can be saved until the node is updated; nothing was saved."
 
+#: src/features/admin-servers/runtime-settings.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
+msgid "The node's daemon is too old for these settings. Update the node and try again; nothing was saved."
+msgstr "The node's daemon is too old for these settings. Update the node and try again; nothing was saved."
+
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "The node's data disk supports neither the BFQ scheduler nor iocost, so the value is stored but ignored."
 msgstr "The node's data disk supports neither the BFQ scheduler nor iocost, so the value is stored but ignored."
@@ -23154,6 +23526,14 @@ msgstr "The operation was canceled."
 #: src/lib/problem-messages.ts
 msgid "The operation was interrupted because the node restarted."
 msgstr "The operation was interrupted because the node restarted."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "the operator of the node has to allow a network with {CUSTOM_FLAG}."
+msgstr "the operator of the node has to allow a network with {CUSTOM_FLAG}."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "the operator of the node has to allow it with {HOST_FLAG}."
+msgstr "the operator of the node has to allow it with {HOST_FLAG}."
 
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "The orphaned databases could not be loaded"
@@ -23390,6 +23770,11 @@ msgstr "The panel refused an address. Enter addresses others can reach, each one
 msgid "The panel refused an address. Enter https addresses without a path and without a wildcard."
 msgstr "The panel refused an address. Enter https addresses without a path and without a wildcard."
 
+#: src/features/servers/create-server-page.tsx
+#: src/features/startup/startup-page.tsx
+msgid "The panel refused this command. Check its placeholders."
+msgstr "The panel refused this command. Check its placeholders."
+
 #: src/features/admin-servers/container-fields.tsx
 msgid "The panel refused this label. Check its name and value."
 msgstr "The panel refused this label. Check its name and value."
@@ -23534,6 +23919,11 @@ msgstr "The picture was removed."
 msgid "The picture was saved."
 msgstr "The picture was saved."
 
+#. placeholder {0}: problem.key
+#: src/features/startup/own-command.tsx
+msgid "The placeholder \"{0}\" does not exist."
+msgstr "The placeholder \"{0}\" does not exist."
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The pool could not be saved. Check your connection and try again."
 msgstr "The pool could not be saved. Check your connection and try again."
@@ -23648,6 +24038,10 @@ msgstr "The previous version could not be restored automatically. Run sudo halvo
 #: src/features/network/network-page.tsx
 msgid "The primary port cannot be removed. Make another port primary first."
 msgstr "The primary port cannot be removed. Make another port primary first."
+
+#: src/features/servers/deploy-fields.tsx
+msgid "The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave them empty for any free port."
+msgstr "The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave them empty for any free port."
 
 #: src/features/servers/deploy-fields.tsx
 msgid "The primary port is taken from this range. Leave both empty for any free port."
@@ -24131,6 +24525,10 @@ msgid "The server forces its outgoing IP, which macvlan does not allow. Turn it 
 msgstr "The server forces its outgoing IP, which macvlan does not allow. Turn it off in the allocations first."
 
 #: src/features/startup/startup-page.tsx
+msgid "The server forces its outgoing IP, which this network mode does not allow. Turn it off in the allocations first."
+msgstr "The server forces its outgoing IP, which this network mode does not allow. Turn it off in the allocations first."
+
+#: src/features/startup/startup-page.tsx
 msgid "The server forces its outgoing IP. Turn that off in the allocations first; a macvlan server has its own address."
 msgstr "The server forces its outgoing IP. Turn that off in the allocations first; a macvlan server has its own address."
 
@@ -24391,6 +24789,10 @@ msgstr "The server uses {usedText} and has no disk limit."
 msgid "The server uses {usedText} of its {limit} disk limit."
 msgstr "The server uses {usedText} of its {limit} disk limit."
 
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "The server uses the time zone of its node."
+msgstr "The server uses the time zone of its node."
+
 #: src/features/admin-servers/container-settings.tsx
 #: src/features/resources/resource-edit-dialog.tsx
 msgid "The server was changed in the meantime. Close the dialog, check the new values and try again."
@@ -24483,16 +24885,19 @@ msgstr "The settings could not be loaded"
 msgid "The settings could not be saved. Check your connection and try again."
 msgstr "The settings could not be saved. Check your connection and try again."
 
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/admin-settings/settings-form.tsx
 #: src/features/backups/node-backups.tsx
 #: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-form.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-settings-form.tsx
 #: src/features/settings/settings-page.tsx
 msgid "The settings could not be saved. Try again."
 msgstr "The settings could not be saved. Try again."
 
 #: src/features/nodes/node-container-form.tsx
+#: src/features/nodes/node-server-defaults-form.tsx
 #: src/features/nodes/node-settings-form.tsx
 msgid "The settings were saved."
 msgstr "The settings were saved."
@@ -25351,6 +25756,10 @@ msgstr "These eggs come with Halvo and need no egg index, so they work without i
 msgid "These nodes carry all of the tags but cannot take the server:"
 msgstr "These nodes carry all of the tags but cannot take the server:"
 
+#: src/features/mounts/mount-editor.tsx
+msgid "These nodes start their servers without the mount, because they do not allow this path: {skippingNames}"
+msgstr "These nodes start their servers without the mount, because they do not allow this path: {skippingNames}"
+
 #: src/components/upload-tray/leave-guard.tsx
 msgid "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
 msgstr "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
@@ -25452,6 +25861,7 @@ msgid "This cannot be undone. Your account, its keys and its sign-in methods are
 msgstr "This cannot be undone. Your account, its keys and its sign-in methods are removed, and every session ends. The activity log keeps your entries as those of a deleted user."
 
 #: src/features/servers/create-server-page.tsx
+#: src/features/startup/startup-page.tsx
 msgid "This choice is not accepted."
 msgstr "This choice is not accepted."
 
@@ -25768,6 +26178,10 @@ msgstr "This passkey or password is not known for an account here."
 msgid "This passkey was blocked because it may have been copied. Use another sign-in method and remove the passkey."
 msgstr "This passkey was blocked because it may have been copied. Use another sign-in method and remove the passkey."
 
+#: src/features/mounts/mount-editor.tsx
+msgid "This path belongs to the system or to Halvo. Choose another one, for example /mnt/maps."
+msgstr "This path belongs to the system or to Halvo. Choose another one, for example /mnt/maps."
+
 #: src/features/subusers/subusers-page.tsx
 msgid "This permission cannot be given to subusers."
 msgstr "This permission cannot be given to subusers."
@@ -25861,6 +26275,10 @@ msgstr "This server has its own limit. It can be changed, but not removed."
 #: src/features/icons/server-picture.tsx
 msgid "This server has its own picture."
 msgstr "This server has its own picture."
+
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "This server has its own time zone. It applies at the next start."
+msgstr "This server has its own time zone. It applies at the next start."
 
 #: src/features/transfers/backup-choice.tsx
 msgid "This server has more than {listedMax} backups. That is too many to choose single ones, so you can only move all node-local backups or none."
@@ -26034,6 +26452,8 @@ msgid "Time range"
 msgstr "Time range"
 
 #: src/features/account/preferences-page.tsx
+#: src/features/admin-servers/runtime-fields.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/schedules/cron-editor.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
@@ -26210,6 +26630,10 @@ msgstr "total {0}"
 #: src/features/backups/admin-backups-table.tsx
 msgid "Total size"
 msgstr "Total size"
+
+#: src/features/admin-servers/create-settings.tsx
+msgid "Traffic from the server leaves the node from the address of its host port. That has to be a concrete address, not loopback."
+msgstr "Traffic from the server leaves the node from the address of its host port. That has to be a concrete address, not loopback."
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "Traffic from the server leaves the node from the primary allocation's address. Needs a primary on a concrete address that is not loopback; only that address family is forced."
@@ -27074,6 +27498,10 @@ msgstr "Use 1 to 64 letters, digits and hyphens."
 msgid "Use 1 to 64 letters, digits, dots, underscores, colons or hyphens, or leave it empty."
 msgstr "Use 1 to 64 letters, digits, dots, underscores, colons or hyphens, or leave it empty."
 
+#: src/features/servers/create-server-page.tsx
+msgid "Use 1 to 64 letters, digits, dots, underscores, colons or hyphens. The ID must not be used by another server."
+msgstr "Use 1 to 64 letters, digits, dots, underscores, colons or hyphens. The ID must not be used by another server."
+
 #: src/features/account/profile-section.tsx
 msgid "Use 3 to 32 characters: lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit."
 msgstr "Use 3 to 32 characters: lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit."
@@ -27109,6 +27537,10 @@ msgstr "Use at most {0} characters."
 msgid "Use at most {API_KEY_DESCRIPTION_MAX} characters."
 msgstr "Use at most {API_KEY_DESCRIPTION_MAX} characters."
 
+#: src/features/startup/own-command.tsx
+msgid "Use at most {MAX_PLACEHOLDERS} placeholders."
+msgstr "Use at most {MAX_PLACEHOLDERS} placeholders."
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "Use at most {SSH_KEY_NAME_MAX} characters."
 msgstr "Use at most {SSH_KEY_NAME_MAX} characters."
@@ -27121,6 +27553,14 @@ msgstr "Use passkey"
 #: src/features/files/file-remainder.tsx
 msgid "Use the file name the web server sends, if it sends one"
 msgstr "Use the file name the web server sends, if it sends one"
+
+#: src/features/admin-servers/crash-fields.tsx
+msgid "Use the node's crash settings"
+msgstr "Use the node's crash settings"
+
+#: src/features/admin-servers/runtime-fields.tsx
+msgid "Use the node's time zone"
+msgstr "Use the node's time zone"
 
 #: src/features/icons/egg-picture.tsx
 msgid "Use the pictures"
@@ -27324,6 +27764,10 @@ msgstr "Value when on"
 #: src/features/nodes/node-redactions.ts
 msgid "Values in the log"
 msgstr "Values in the log"
+
+#: src/features/startup/own-command.tsx
+msgid "Values that only admins may see are replaced by [redacted]. The node fills in highlighted placeholders at the start."
+msgstr "Values that only admins may see are replaced by [redacted]. The node fills in highlighted placeholders at the start."
 
 #: src/features/eggs/shell-mode.tsx
 msgid "Values that server owners enter never become part of the line; the script reads them from the environment. The container keeps the same isolation and the same limits."
@@ -27825,6 +28269,10 @@ msgstr "with recovery code"
 msgid "with Steam"
 msgstr "with Steam"
 
+#: src/features/servers/create-server-page.tsx
+msgid "With the chosen network mode the server gets an address of its own and needs no host port."
+msgstr "With the chosen network mode the server gets an address of its own and needs no host port."
+
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Without a backup target, no server can be backed up."
 msgstr "Without a backup target, no server can be backed up."
@@ -27928,6 +28376,10 @@ msgstr "Writable lets the script install packages in its own container. Only the
 msgid "Write an egg in the Halvo format."
 msgstr "Write an egg in the Halvo format."
 
+#: src/features/startup/own-command.tsx
+msgid "Write the command on one line, without line breaks or other control characters."
+msgstr "Write the command on one line, without line breaks or other control characters."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Writes more detail to the panel log. Responses do not change."
 msgstr "Writes more detail to the panel log. Responses do not change."
@@ -27946,6 +28398,7 @@ msgstr "wrong credentials"
 
 #: src/features/activity/activity-model.ts
 #: src/features/admin-servers/runtime-policy.tsx
+#: src/features/admin-servers/runtime-settings.tsx
 #: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "Yes"
@@ -28490,6 +28943,10 @@ msgstr "You need the permission of every task in this schedule to change it."
 #: src/features/schedules/schedules-page.tsx
 msgid "You need the permission of every task in this schedule to run it."
 msgstr "You need the permission of every task in this schedule to run it."
+
+#: src/features/admin-servers/network-mode.tsx
+msgid "you need the permission to change the allocations of servers."
+msgstr "you need the permission to change the allocations of servers."
 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "You need the transfer permission on the server's node and on the target node."
