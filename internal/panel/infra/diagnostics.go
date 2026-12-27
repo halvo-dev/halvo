@@ -197,37 +197,27 @@ func (s *Service) startRun(ctx context.Context, nodeID string, op NodeOperation,
 	if err != nil {
 		return NodeRun{}, err
 	}
-	now := s.clock.Now()
 	switch {
-	case !node.Online(now) || !s.runs.connected(nodeID, node.Epoch):
+	case !node.Online(s.clock.Now()) || !s.runs.connected(nodeID, node.Epoch):
 		return NodeRun{}, errNodeOffline()
 	case !node.SupportsNodeOperations():
 		p := problem.New(apierrors.FeatureUnavailable, "The node needs a newer daemon for this (NodeLink "+NodeOperationsContractVersion+").")
 		p.Reason = "node_outdated"
 		return NodeRun{}, p
 	}
-	run := &nodeRun{NodeRun: want, operation: op, nodeID: nodeID, epoch: node.Epoch, command: ids.New(ids.Command), deadline: now.Add(runLifetime[op])}
-	run.State, run.CreatedAt = RunPending, now
-	pending, undo := s.runs.begin(run, now)
-	switch {
-	case pending != nil && (pending.DryRun != want.DryRun || !pending.Options.same(want.Options)):
-		return NodeRun{}, problem.New(apierrors.Conflict, "The node is still busy with a run that has other options.")
-	case pending != nil:
-		return *pending, nil
-	}
-	if record != nil {
-		if err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return record(ctx, tx) }); err != nil {
-			undo()
-			return NodeRun{}, err
+	run := &nodeRun{NodeRun: want, operation: op, nodeID: nodeID, epoch: node.Epoch, command: ids.New(ids.Command)}
+	return s.runs.start(ctx, run, func() error {
+		if record != nil {
+			if err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return record(ctx, tx) }); err != nil {
+				return err
+			}
 		}
-	}
-	started := run.NodeRun // the node may answer before this returns
-	if err := s.runs.deliver(ctx, run, now); err != nil {
-		undo()
-		s.logger.InfoContext(ctx, "node command not sent", "node_id", nodeID, "command_id", run.command, "error", err.Error())
-		return NodeRun{}, errNodeOffline()
-	}
-	return started, nil
+		if err := s.runs.deliver(ctx, run); err != nil {
+			s.logger.InfoContext(ctx, "node command not sent", "node_id", nodeID, "command_id", run.command, "error", err.Error())
+			return errNodeOffline()
+		}
+		return nil
+	})
 }
 
 func errNodeOffline() error { return problem.New(apierrors.NodeOffline, "The node is offline.") }
@@ -264,7 +254,8 @@ func (s *Service) DownloadDiagnostics(ctx context.Context, nodeID string) (Diagn
 }
 
 // OwnsNodeCommand reports whether commandID belongs to the latest run of an
-// operation that this panel started on the node in epoch (S-04).
+// operation that this panel started, or is about to have started, on the node
+// in epoch (S-04).
 func (s *Service) OwnsNodeCommand(nodeID string, epoch int64, commandID string) bool {
 	s.runs.mu.Lock()
 	defer s.runs.mu.Unlock()
@@ -348,7 +339,8 @@ type nodeRun struct {
 	epoch     int64
 	command   string
 	deadline  time.Time
-	text      []byte // the parts of the bundle so far
+	text      []byte        // the parts of the bundle so far
+	started   chan struct{} // closed when the run was sent or given up
 }
 
 func (r *nodeRun) fail(code apierrors.Code, at time.Time) {
@@ -444,6 +436,10 @@ type nodeRuns struct {
 
 type nodeRunSet struct {
 	latest [nodeOperationCount]*nodeRun
+	// starting are the runs whose command is not sent yet. Nobody sees them:
+	// one that is not sent has never been. The node may answer one before the
+	// sender returns, so results find it.
+	starting [nodeOperationCount]*nodeRun
 	// bundle is the latest succeeded diagnostics run: it stays available
 	// while a newer one is pending or after that one failed.
 	bundle *nodeRun
@@ -455,8 +451,8 @@ func newNodeRuns(clk clock.Clock) *nodeRuns {
 
 // all returns every run of the set once.
 func (n *nodeRunSet) all() []*nodeRun {
-	runs := make([]*nodeRun, 0, len(n.latest)+1)
-	for _, run := range append(n.latest[:], n.bundle) {
+	runs := make([]*nodeRun, 0, len(n.latest)+len(n.starting)+1)
+	for _, run := range slices.Concat(n.latest[:], n.starting[:], []*nodeRun{n.bundle}) {
 		if run != nil && !slices.Contains(runs, run) {
 			runs = append(runs, run)
 		}
@@ -464,9 +460,41 @@ func (n *nodeRunSet) all() []*nodeRun {
 	return runs
 }
 
-// begin makes run the latest one of its node and operation, or returns the
-// pending one of the same enrollment. undo puts the previous run back.
-func (r *nodeRuns) begin(run *nodeRun, now time.Time) (pending *NodeRun, undo func()) {
+// start sends run and makes it the latest one of its node and operation, or
+// returns the pending one that does the same. While another caller is starting
+// one it waits for the outcome: the run of that caller, or its own.
+func (r *nodeRuns) start(ctx context.Context, run *nodeRun, send func() error) (NodeRun, error) {
+	for {
+		pending, starting, end := r.begin(run, r.clock.Now())
+		switch {
+		case starting != nil:
+			select {
+			case <-starting:
+				continue
+			case <-ctx.Done():
+				return NodeRun{}, ctx.Err()
+			}
+		case pending != nil && (pending.DryRun != run.DryRun || !pending.Options.same(run.Options)):
+			return NodeRun{}, problem.New(apierrors.Conflict, "The node is still busy with a run that has other options.")
+		case pending != nil:
+			return *pending, nil
+		}
+		sent := false
+		defer func() { end(sent) }()
+		out := run.NodeRun // the node may answer before this returns
+		if err := send(); err != nil {
+			return NodeRun{}, err
+		}
+		sent = true
+		return out, nil
+	}
+}
+
+// begin takes the operation of the node for run, whose time starts now; end
+// makes run the latest one if its command was sent, and gives it up otherwise.
+// It returns the pending run of the same enrollment instead, or a channel that
+// closes when the run that another caller is starting is through.
+func (r *nodeRuns) begin(run *nodeRun, now time.Time) (pending *NodeRun, starting <-chan struct{}, end func(sent bool)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.settle(now)
@@ -475,29 +503,35 @@ func (r *nodeRuns) begin(run *nodeRun, now time.Time) (pending *NodeRun, undo fu
 		set = &nodeRunSet{}
 		r.nodes[run.nodeID] = set
 	}
+	if other := set.starting[run.operation]; other != nil {
+		return nil, other.started, nil
+	}
 	for _, old := range set.all() {
 		if old.epoch < run.epoch {
 			set.drop(old) // of an earlier enrollment
 		}
 	}
-	previous := set.latest[run.operation]
-	if previous != nil && previous.epoch == run.epoch && previous.State == RunPending {
-		return new(previous.NodeRun), nil
+	if latest := set.latest[run.operation]; latest != nil && latest.epoch == run.epoch && latest.State == RunPending {
+		return new(latest.NodeRun), nil, nil
 	}
-	set.latest[run.operation] = run
-	return nil, func() {
+	run.State, run.CreatedAt, run.deadline = RunPending, now, now.Add(runLifetime[run.operation])
+	run.started = make(chan struct{})
+	set.starting[run.operation] = run
+	return nil, nil, func(sent bool) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if set.latest[run.operation] == run {
-			set.latest[run.operation] = previous
+		set.starting[run.operation] = nil
+		if sent {
+			set.latest[run.operation] = run
 		}
+		close(run.started)
 		r.settle(r.clock.Now())
 	}
 }
 
 // deliver sends the command of run.
-func (r *nodeRuns) deliver(ctx context.Context, run *nodeRun, now time.Time) error {
-	cmd := &daemonv1.Command{CommandId: run.command, ExpiresAt: timestamppb.New(now.Add(commandDelivery))}
+func (r *nodeRuns) deliver(ctx context.Context, run *nodeRun) error {
+	cmd := &daemonv1.Command{CommandId: run.command, ExpiresAt: timestamppb.New(r.clock.Now().Add(commandDelivery))}
 	switch run.operation {
 	case OperationDiskUsage:
 		cmd.Action = &daemonv1.Command_ReadDockerDiskUsage{ReadDockerDiskUsage: &daemonv1.ReadDockerDiskUsage{}}
@@ -544,10 +578,11 @@ func (r *nodeRuns) bundle(nodeID string, epoch int64, now time.Time) (Diagnostic
 	return Diagnostics{}, false
 }
 
-// find returns the latest run of the node that was sent as command in epoch.
+// find returns the latest run of the node that was sent as command in epoch,
+// also while its sender is still at it.
 func (r *nodeRuns) find(nodeID string, epoch int64, command string) *nodeRun {
 	if set := r.nodes[nodeID]; set != nil {
-		for _, run := range set.latest {
+		for _, run := range slices.Concat(set.latest[:], set.starting[:]) {
 			if run != nil && run.epoch == epoch && run.command == command {
 				return run
 			}

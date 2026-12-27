@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -43,14 +44,13 @@ func (w *runWorld) SendEpoch(_ context.Context, _ string, _ int64, cmd *daemonv1
 // start begins a run and returns its command ID.
 func (w *runWorld) start(node string, epoch int64, op NodeOperation, want NodeRun) string {
 	w.t.Helper()
-	now := w.clock.Now()
-	want.State, want.CreatedAt = RunPending, now
-	run := &nodeRun{NodeRun: want, operation: op, nodeID: node, epoch: epoch, command: fmt.Sprintf("cmd_%d", len(w.sent)), deadline: now.Add(runLifetime[op])}
-	if pending, _ := w.runs.begin(run, now); pending != nil {
-		w.t.Fatal("a run is pending")
-	}
-	if err := w.runs.deliver(w.t.Context(), run, now); err != nil {
+	run := &nodeRun{NodeRun: want, operation: op, nodeID: node, epoch: epoch, command: fmt.Sprintf("cmd_%d", len(w.sent))}
+	n := len(w.sent)
+	if _, err := w.runs.start(w.t.Context(), run, func() error { return w.runs.deliver(w.t.Context(), run) }); err != nil {
 		w.t.Fatal(err)
+	}
+	if len(w.sent) == n {
+		w.t.Fatal("a run is pending")
 	}
 	return run.command
 }
@@ -348,27 +348,131 @@ func TestNodeRunsExpire(t *testing.T) {
 	}
 }
 
-// A start that fails leaves the latest run as it was, and the next one starts.
+// Until its command is sent nobody sees a run, and one that is not sent leaves
+// the latest run as it was. The node may answer before the sender returns.
 //
 // Task: TASK-0581 AC-01
-func TestNodeRunStartIsUndone(t *testing.T) {
+func TestNodeRunIsSeenOnceItIsSent(t *testing.T) {
 	w := newRunWorld(t, clock.NewManual(manualTime))
 	w.bundleOf("node_a", "text")
 	before := w.latest("node_a", 1, OperationDiagnostics)
-	run := &nodeRun{NodeRun: NodeRun{State: RunPending}, operation: OperationDiagnostics, nodeID: "node_a", epoch: 1, command: "cmd_x", deadline: manualTime.Add(time.Minute)}
-	_, undo := w.runs.begin(run, manualTime)
-	if got := w.latest("node_a", 1, OperationDiagnostics); got.State != RunPending {
-		t.Errorf("while it starts: %+v", got)
+	offline := errors.New("offline")
+	start := func(node string, send func(*nodeRun) error) error {
+		run := &nodeRun{operation: OperationDiagnostics, nodeID: node, epoch: 1, command: "cmd_x"}
+		_, err := w.runs.start(t.Context(), run, func() error { return send(run) })
+		return err
 	}
-	undo()
-	if got := w.latest("node_a", 1, OperationDiagnostics); got != before {
+	if err := start("node_a", func(*nodeRun) error {
+		if got := w.latest("node_a", 1, OperationDiagnostics); got != before {
+			t.Errorf("while it starts: %+v, want %+v", got, before)
+		}
+		return offline
+	}); !errors.Is(err, offline) {
+		t.Error(err)
+	}
+	if got := w.latest("node_a", 1, OperationDiagnostics); got != before || w.OwnsNodeCommand("node_a", 1, "cmd_x") {
 		t.Errorf("%+v, want %+v", got, before)
 	}
-	run.nodeID = "node_b"
-	_, undo = w.runs.begin(run, manualTime)
-	undo()
-	if len(w.runs.nodes) != 1 {
-		t.Errorf("runs of %d nodes are held", len(w.runs.nodes))
+	if err := start("node_b", func(*nodeRun) error {
+		if _, ok := w.runs.latest("node_b", 1, OperationDiagnostics, manualTime); ok {
+			t.Error("the first run of a node is seen before it is sent")
+		}
+		return offline
+	}); !errors.Is(err, offline) || len(w.runs.nodes) != 1 {
+		t.Errorf("%v, runs of %d nodes are held", err, len(w.runs.nodes))
+	}
+	if err := start("node_a", func(run *nodeRun) error {
+		if !w.OwnsNodeCommand("node_a", 1, run.command) {
+			t.Error("the result of a run that is being sent is refused")
+		}
+		w.chunks("node_a", 1, run.command, "newer", 5)
+		w.ApplyNodeResult("node_a", 1, bundleResult(run.command, "newer"))
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	if got := w.latest("node_a", 1, OperationDiagnostics); got.State != RunSucceeded || got.Diagnostics.Content != "newer" {
+		t.Errorf("answered at once: %+v", got)
+	}
+}
+
+// A second caller never gets a run that was not sent. It waits for the first
+// one and gets the run of that, or starts its own.
+//
+// Task: TASK-0581 AC-01
+func TestSecondCallerWaitsForTheStart(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		first      error
+		impatient  bool
+		wantRunOf  string
+		wantSecond bool // sends
+	}{
+		{name: "the first is sent", wantRunOf: "first"},
+		{name: "the first is not sent", first: errNodeOffline(), wantRunOf: "second", wantSecond: true},
+		{name: "the second gives up", impatient: true, wantRunOf: "first"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newRunWorld(t, clock.System{})
+				sent := map[string]bool{}
+				goOn := make(chan struct{})
+				start := func(ctx context.Context, name string, send func() error) (NodeRun, error) {
+					run := &nodeRun{operation: OperationImagePrune, nodeID: "node_a", epoch: 1, command: name}
+					return w.runs.start(ctx, run, send)
+				}
+				first := make(chan error, 1)
+				go func() {
+					_, err := start(t.Context(), "first", func() error {
+						<-goOn
+						sent["first"] = tc.first == nil
+						return tc.first
+					})
+					first <- err
+				}()
+				synctest.Wait()
+				began := time.Now()
+				synctest.Sleep(time.Second)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				type result struct {
+					run NodeRun
+					err error
+				}
+				second := make(chan result, 1)
+				go func() {
+					run, err := start(ctx, "second", func() error { sent["second"] = true; return nil })
+					second <- result{run, err}
+				}()
+				synctest.Wait()
+				if len(second) != 0 {
+					t.Fatalf("the second caller did not wait: %+v", <-second)
+				}
+				synctest.Sleep(time.Second)
+				if tc.impatient {
+					cancel()
+					if got := <-second; !errors.Is(got.err, context.Canceled) {
+						t.Errorf("%+v", got)
+					}
+				}
+				close(goOn)
+				if err := <-first; !errors.Is(err, tc.first) {
+					t.Errorf("the first: %v", err)
+				}
+				if !tc.impatient {
+					created := began
+					if tc.wantSecond {
+						created = began.Add(2 * time.Second)
+					}
+					if got := <-second; got.err != nil || got.run.State != RunPending || !got.run.CreatedAt.Equal(created) {
+						t.Errorf("the second: %+v, want a run of %s", got, created)
+					}
+				}
+				if sent["second"] != tc.wantSecond || !w.OwnsNodeCommand("node_a", 1, tc.wantRunOf) {
+					t.Errorf("sent %v, the run is not the one of the %s", sent, tc.wantRunOf)
+				}
+			})
+		})
 	}
 }
 
