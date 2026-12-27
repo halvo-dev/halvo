@@ -426,6 +426,82 @@ describe("F5–F7", () => {
     ).toBeVisible();
   });
 
+  // Task: TASK-0660 AC-01
+  describe("a server with backups in several node-local targets", () => {
+    const SURVIVAL = "srv_01jd0000000000000000000002";
+    const refusal = (detail?: string) =>
+      problem("validation_failed", {
+        errors: [{ pointer: "/take_node_local_repository", code: "validation_failed" }],
+        ...(detail !== undefined ? { detail } : {}),
+      });
+
+    async function moveBoth(answer: () => ReturnType<typeof problem>) {
+      signIn();
+      const listed = [
+        { id: SERVER_ID, name: "Lobby" },
+        { id: SURVIVAL, name: "Survival <b>EU</b>" },
+      ].map((server) => ({
+        ...server,
+        node_id: NODE_1,
+        owner_id: "usr_01jd0000000000000000000001",
+        external_id: null,
+        primary_allocation: null,
+        runtime_state: "offline" as const,
+        suspended: false,
+        deletion_state: null,
+      }));
+      network.use(
+        onGet("/api/application/nodes", () => json({ data: threeNodes(), next_cursor: null })),
+        onGet("/api/application/servers", () => json({ data: listed, next_cursor: null })),
+        onPost("/api/application/transfers/batch", answer),
+      );
+      const { user } = renderApp("/admin/transfers/new");
+      await user.click(await screen.findByRole("checkbox", { name: /^Lobby/ }));
+      await user.click(screen.getByRole("checkbox", { name: /^Survival/ }));
+      const target = screen.getByRole("combobox", { name: "Target node" });
+      await waitFor(() => expect(target).toBeEnabled());
+      await user.selectOptions(target, NODE_3);
+      const take = screen.getByRole("checkbox", { name: "Move the node-local backups along" });
+      await user.click(take);
+      await user.click(screen.getByRole("button", { name: "Start the transfers" }));
+      return take;
+    }
+
+    it("names the server of a refused batch and the ways out, at the switch", async () => {
+      const take = await moveBoth(() =>
+        refusal(`Server ${SURVIVAL} has backups in more than one node-local backup target.`),
+      );
+      await waitFor(() => expect(take).toHaveFocus());
+      expect(take).toHaveAccessibleDescription(
+        /Nothing was started: Survival <b>EU<\/b> has backups in more than one node-local backup target.*delete the backups in all but one target\. Or do not move the node-local backups along: then all of them are deleted/,
+      );
+      expect(take).toBeInvalid();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says what is wrong also when the answer does not name the server", async () => {
+      const take = await moveBoth(() => refusal());
+      await waitFor(() => expect(take).toHaveFocus());
+      expect(take).toHaveAccessibleDescription(/one of the servers has backups in more than one/);
+    });
+
+    it("says the same for a single transfer", async () => {
+      signIn();
+      servePage(null);
+      network.use(onPost("/api/application/servers/{server_id}/transfer", () => refusal()));
+      const { user, dialog } = await openDialog();
+      const target = within(dialog).getByRole("combobox", { name: "Target node" });
+      await user.selectOptions(
+        target,
+        await within(target).findByRole("option", { name: "node-3" }),
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Start transfer" }));
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        /Nothing was started: Lobby has backups in more than one node-local backup target/,
+      );
+    });
+  });
+
   it("refuses the automatic choice for more than 20 allocations (F7)", async () => {
     signIn();
     const allocations = Array.from({ length: 21 }, (_, i) =>

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,18 +16,18 @@ import (
 	"sync"
 	"time"
 
-	"github.com/halvo/halvo/internal/shared/backoff"
-
 	"golang.org/x/crypto/acme"
 
+	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/shared/acmecert"
+	"github.com/halvo/halvo/internal/shared/backoff"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
 // ACME timing of the data-path certificate (SPEC-0012 D52, as the panel's
 // D21): renew 30 days before expiry, check twice a day, retry a failed
-// order after a growing pause. Every order is one TLS-ALPN-01
-// authorization; Let's Encrypt allows 5 failed authorizations per account
+// order after a growing pause. Every order is one authorization, by
+// TLS-ALPN-01 or HTTP-01 (SPEC-0017 D12); Let's Encrypt allows 5 failed authorizations per account
 // and hostname per hour. The next allowed order is stored before each
 // order (acmeRetryState), so the schedule 0, 20, 60, 140 min … holds at
 // most 3 orders in any hour, across restarts of halvod too.
@@ -47,9 +48,11 @@ const (
 var errNoDataCert = errors.New("halvod: no data-path certificate yet (the ACME order is pending)")
 
 // acmeDataCert is the data-path certificate of --tls-acme-domain (SPEC-0012
-// D52): ordered for exactly that domain by TLS-ALPN-01 on the data-path
-// listener (port 443), cached in /var/lib/halvod/acme (Config.TLSACMEDir) and renewed by Run. Like
-// dataCert, Hello reports its SPKI and a new key triggers onChange.
+// D52): ordered for exactly that domain, by TLS-ALPN-01 on the data-path
+// listener (port 443) or by HTTP-01 on the issuer's own listener, which is
+// open only during an order (SPEC-0017 D12), cached in /var/lib/halvod/acme
+// (Config.TLSACMEDir) and renewed by Run. Like dataCert, Hello reports its
+// SPKI and a new key triggers onChange.
 type acmeDataCert struct {
 	issuer   acmeIssuer
 	dir      string
@@ -72,11 +75,16 @@ type acmeIssuer interface {
 	ChallengeConfig(hello *tls.ClientHelloInfo, name string) (*tls.Config, error)
 }
 
-// acmeDataConfig configures newACMEDataCert; DirectoryURL, HTTPClient and
-// Now are test hooks (production: Let's Encrypt, the public safehttp
-// client, time.Now).
+// acmeDataConfig configures newACMEDataCert; DirectoryURL, HTTPClient,
+// Listen and Now are test hooks (production: Let's Encrypt, the public
+// safehttp client, the net package, time.Now).
 type acmeDataConfig struct {
-	Dir, Domain  string
+	Dir, Domain string
+	// Challenge is config.ChallengeTLSALPN01 (also "") or ChallengeHTTP01,
+	// which is answered on HTTPListen.
+	Challenge    string
+	HTTPListen   string
+	Listen       func(ctx context.Context, network, address string) (net.Listener, error)
 	DirectoryURL string
 	HTTPClient   *http.Client
 	Now          func() time.Time
@@ -89,10 +97,14 @@ func newACMEDataCert(cfg acmeDataConfig) (*acmeDataCert, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	issuer, err := acmecert.New(acmecert.Config{
+	ac := acmecert.Config{
 		CacheDir: cfg.Dir, DirectoryURL: cfg.DirectoryURL, HTTPClient: cfg.HTTPClient,
 		UserAgent: "halvod", Challenges: []string{acmecert.TLSALPN01}, Now: cfg.Now,
-	})
+	}
+	if cfg.Challenge == config.ChallengeHTTP01 {
+		ac.Challenges, ac.HTTPListen, ac.Listen = []string{acmecert.HTTP01}, cfg.HTTPListen, cfg.Listen
+	}
+	issuer, err := acmecert.New(ac)
 	if err != nil {
 		return nil, err
 	}
@@ -193,13 +205,24 @@ func (a *acmeDataCert) obtain(ctx context.Context) error {
 
 // acmeRetryState is the stored order schedule of the domain
 // (<cache>/<domain>.retry, 0600): no order before NotBefore; Backoff is the
-// pause the last order reserved.
+// pause the last order reserved. Problem is why the last order failed, for
+// halvod doctor; a success removes the file.
 type acmeRetryState struct {
 	NotBefore time.Time     `json:"not_before"`
 	Backoff   time.Duration `json:"backoff_ns"`
+	Problem   string        `json:"problem,omitempty"`
 }
 
-func (a *acmeDataCert) retryPath() string { return filepath.Join(a.dir, a.domain+".retry") }
+// The values of acmeRetryState.Problem.
+const (
+	acmeOrderFailed = "order_failed"
+	acmeListenBusy  = "http_listen_busy"
+	acmeListenError = "http_listen_failed"
+)
+
+func (a *acmeDataCert) retryPath() string { return acmeRetryPath(a.dir, a.domain) }
+
+func acmeRetryPath(dir, domain string) string { return filepath.Join(dir, domain+".retry") }
 
 // loadRetry reads the stored schedule; none is the zero state. A file that
 // is unreadable, oversized or malformed counts as one failed order, and a
@@ -242,7 +265,9 @@ func rateLimit(err error) (time.Duration, bool) {
 // schedule allows it, and returns the time until the next step. Before an
 // order it stores the next allowed time, so neither a failure nor a crash
 // or restart during the order can order sooner; a success removes the
-// schedule. A failed renewal keeps the current certificate.
+// schedule. A failed renewal keeps the current certificate. When the
+// HTTP-01 address cannot be opened, the CA was not asked: the schedule goes
+// back to what it was, so a restart after the port is free orders at once.
 func (a *acmeDataCert) step(ctx context.Context) time.Duration {
 	if !a.due() {
 		return acmeCheck
@@ -256,7 +281,7 @@ func (a *acmeDataCert) step(ctx context.Context) time.Duration {
 	if st.Backoff > 0 {
 		next = backoff.Grow(st.Backoff, acmeRetryFirst, acmeRetryMax)
 	}
-	reserved := acmeRetryState{NotBefore: now.Add(next), Backoff: next}
+	reserved := acmeRetryState{NotBefore: now.Add(next), Backoff: next, Problem: st.Problem}
 	if err := a.saveRetry(reserved); err != nil {
 		// Without a stored schedule an order could repeat on every restart.
 		a.logger.Warn("data-path ACME order not started: its schedule cannot be stored", "domain", a.domain, "error", err.Error())
@@ -272,15 +297,31 @@ func (a *acmeDataCert) step(ctx context.Context) time.Duration {
 	if ctx.Err() != nil {
 		return 0
 	}
+	if listen, ok := errors.AsType[*acmecert.ListenError](err); ok {
+		st.Problem = acmeListenError
+		if listen.Busy() {
+			st.Problem = acmeListenBusy
+		}
+		a.storeProblem(st)
+		a.logger.Warn("data-path ACME order not started: the HTTP-01 address cannot be used; the current certificate stays", "domain", a.domain,
+			"listen", listen.Addr, "error", err.Error(), "fix", acmeListenFix, "retry_at", a.now().Add(acmeRetryFirst).UTC().Format(time.RFC3339))
+		return acmeRetryFirst
+	}
+	reserved.Problem = acmeOrderFailed
 	if d, ok := rateLimit(err); ok && now.Add(d).After(reserved.NotBefore) {
 		reserved.NotBefore = now.Add(d)
-		if e := a.saveRetry(reserved); e != nil {
-			a.logger.Warn("data-path ACME schedule not stored", "domain", a.domain, "error", e.Error())
-		}
 	}
+	a.storeProblem(reserved)
 	wait := max(reserved.NotBefore.Sub(a.now()), 0)
 	a.logger.Warn("data-path ACME order failed; retrying later", "domain", a.domain, "retry_at", reserved.NotBefore.UTC().Format(time.RFC3339), "error", err.Error())
 	return wait
+}
+
+// storeProblem stores the schedule after a failed order.
+func (a *acmeDataCert) storeProblem(st acmeRetryState) {
+	if err := a.saveRetry(st); err != nil {
+		a.logger.Warn("data-path ACME schedule not stored", "domain", a.domain, "error", err.Error())
+	}
 }
 
 // Run steps until ctx ends: it orders the certificate when it is missing or

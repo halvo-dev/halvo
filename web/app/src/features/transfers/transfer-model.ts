@@ -3,9 +3,9 @@
 // (before `committing`, D9) or reverted (`commit_failed` only, D24) — and the
 // progress numbers of one transfer. The panel decides every action (S-01);
 // these only decide what the UI offers and how it explains a disabled action.
-import type { MessageDescriptor } from "@lingui/core";
+import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
-import type { Schemas } from "@/lib/api";
+import { ApiError, type Schemas } from "@/lib/api";
 
 export type Transfer = Schemas["Transfer"];
 export type TransferState = Schemas["TransferState"];
@@ -118,6 +118,41 @@ export function progressPercent(transfer: Pick<Transfer, "bytes_done" | "bytes_t
 /** The node-local repository is deleted with the source cleanup unless it is taken (D7, D26). */
 export function deletesNodeLocalBackups(takeRepository: boolean): boolean {
   return !takeRepository;
+}
+
+/** The switch for the node-local repository in both transfer requests. */
+export const REPOSITORY_POINTER = "/take_node_local_repository";
+
+/**
+ * TASK-0654: the panel refuses to move a server whose node-local backups lie in
+ * several targets, because a transfer can take only one along and would delete
+ * the others. Names the server and the ways out; undefined for any other error.
+ *
+ * A batch is refused as a whole at the first such server, and only the detail
+ * says which one it is, by its ID.
+ */
+export function repositoryRefusal(
+  i18n: I18n,
+  error: unknown,
+  servers: readonly { id: string; name: string }[],
+): string | undefined {
+  if (!(error instanceof ApiError)) return undefined;
+  if (!error.fieldErrors.some((field) => field.pointer === REPOSITORY_POINTER)) return undefined;
+  const refused =
+    servers.length === 1 ? servers[0] : servers.find((server) => error.detail?.includes(server.id));
+  const name = refused?.name;
+  const why =
+    name === undefined
+      ? i18n._(
+          msg`Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along.`,
+        )
+      : i18n._(
+          msg`Nothing was started: ${name} has backups in more than one node-local backup target, and a transfer can take only one of these along.`,
+        );
+  const wayOut = i18n._(
+    msg`Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted.`,
+  );
+  return `${why} ${wayOut}`;
 }
 
 /** Ports as the auto strategy form edits them: empty means "no bound". */

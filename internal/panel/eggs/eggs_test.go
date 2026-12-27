@@ -2,7 +2,9 @@ package eggs_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -14,17 +16,21 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/eggs"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
+	eggsjobs "github.com/halvo/halvo/internal/panel/eggs/jobs"
 	"github.com/halvo/halvo/internal/panel/httpapi"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/httpserver"
+	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 )
 
@@ -54,15 +60,35 @@ type env struct {
 	// serve is what the fake web serves at /egg.json.
 	mu    sync.Mutex
 	serve string
+	// files is what it serves below /files/ (TASK-0570); hits
+	// counts the requests, onFile runs before an answer.
+	files  map[string]string
+	hits   map[string]int
+	onFile func(r *http.Request, name string)
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t}
+	e := &env{t: t, files: map[string]string{}, hits: map[string]int{}}
 	e.web = paneltest.NewFakeWeb(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.mu.Lock()
 		body := e.serve
 		e.mu.Unlock()
+		if name, ok := strings.CutPrefix(r.URL.Path, "/files/"); ok {
+			e.mu.Lock()
+			e.hits[name]++
+			file, found, hook := e.files[name], e.files[name] != "", e.onFile
+			e.mu.Unlock()
+			if hook != nil {
+				hook(r, name)
+			}
+			if !found {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write([]byte(file))
+			return
+		}
 		switch r.URL.Path {
 		case "/egg.json":
 			_, _ = w.Write([]byte(body))
@@ -1471,4 +1497,851 @@ func TestEggShellMode(t *testing.T) {
 // shellVariable renames the first variable of a definition.
 func shellVariable(d map[string]any, name string) {
 	d["variables"].([]any)[0].(map[string]any)["env_name"] = name //nolint:forcetypeassert // test fixture
+}
+
+// named is the definition of the update tests.
+func named(name string) format.Definition {
+	d := paneltest.EggDefinition()
+	d.Name = name
+	return d
+}
+
+// put serves def as the export file name, exported at a day of December: the
+// day changes the file, not the egg.
+func (e *env) put(name string, day int, def format.Definition) {
+	e.t.Helper()
+	canon, err := format.Canonical(def)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	id := sha256.Sum256([]byte(name))
+	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80
+	e.putRaw(name, fmt.Sprintf(`{"format":"halvo.egg-export/v1","exported_at":"2026-12-%02dT00:00:00Z","uuid":"%x-%x-%x-%x-%x",
+		"update_url":"https://example.com/files/%s","icon":null,"definition":%s}`, day, id[:4], id[4:6], id[6:8], id[8:10], id[10:16], name, canon))
+}
+
+func (e *env) putRaw(name, file string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.files[name] = file
+}
+
+func (e *env) fetches(name string) int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.hits[name]
+}
+
+// imported serves the egg name and imports it.
+func (e *env) imported(name string) string {
+	e.t.Helper()
+	e.put(name, 1, named(name))
+	e.mu.Lock()
+	file := e.files[name]
+	e.mu.Unlock()
+	res := e.confirm(e.previewOf(e.importContent(file)).ID, nil)
+	var r record
+	res.JSON(e.t, &r)
+	if res.Status != http.StatusCreated {
+		e.t.Fatalf("import %s: %d %s", name, res.Status, res.Body)
+	}
+	return r.ID
+}
+
+// service is an eggs service of its own on the panel of e; d sets what differs.
+func (e *env) service(d eggs.Deps) *eggs.Service {
+	e.t.Helper()
+	if d.Fetcher == nil {
+		client, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3, RootCAs: e.web.Config.RootCAs,
+			Resolver: e.web.Config.Resolver, Dialer: e.web.Config.Dialer})
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		d.Fetcher = client.Unary()
+	}
+	d.Pool, d.Clock, d.Authz = e.p.Pool, e.p.Clock, e.p.App.Authz
+	s, err := eggs.NewService(d)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	s.SetServers(e.p.App.Servers)
+	return s
+}
+
+// edit replaces the definition of an egg by hand.
+func (e *env) edit(id string, version int64, def format.Definition) {
+	e.t.Helper()
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+id, map[string]any{"expected_version": version, "definition": eggBody(def)}); res.Status != http.StatusOK {
+		e.t.Fatalf("edit: %d %s", res.Status, res.Body)
+	}
+}
+
+type marker struct {
+	Version         int64           `json:"version"`
+	Definition      json.RawMessage `json:"definition"`
+	UpdateAvailable *bool           `json:"update_available"`
+	UpdateCheckedAt *time.Time      `json:"update_checked_at"`
+}
+
+func (m marker) String() string {
+	switch {
+	case m.UpdateAvailable == nil:
+		return "unknown"
+	case *m.UpdateAvailable:
+		return "newer"
+	}
+	return "current"
+}
+
+// marker reads the egg and checks that the list shows the same marker.
+func (e *env) marker(id string) marker {
+	e.t.Helper()
+	res := e.do(http.MethodGet, "/api/application/eggs/"+id, nil)
+	if res.Status != http.StatusOK || !strings.Contains(string(res.Body), `"update_checked_at":`) {
+		e.t.Fatalf("get egg: %d %s", res.Status, res.Body)
+	}
+	var m marker
+	res.JSON(e.t, &m)
+	var list struct {
+		Data []struct {
+			ID              string `json:"id"`
+			UpdateAvailable *bool  `json:"update_available"`
+		} `json:"data"`
+	}
+	e.do(http.MethodGet, "/api/application/eggs?limit=100", nil).JSON(e.t, &list)
+	for _, l := range list.Data {
+		if l.ID == id {
+			if in := (marker{UpdateAvailable: l.UpdateAvailable}); in.String() != m.String() {
+				e.t.Errorf("the list shows %s, the egg %s", in, m)
+			}
+			return m
+		}
+	}
+	e.t.Fatalf("egg %s is not in the list", id)
+	return m
+}
+
+// check runs the daily job once.
+func (e *env) check() {
+	e.t.Helper()
+	w := &eggsjobs.CheckUpdatesWorker{Service: e.p.App.Eggs}
+	if err := w.Work(context.Background(), &river.Job[eggsjobs.CheckUpdatesArgs]{}); err != nil {
+		e.t.Fatalf("update check: %v", err)
+	}
+}
+
+// later moves the clock until every checked egg is due again.
+func (e *env) later() {
+	e.p.Clock.Advance(eggs.UpdateCheckAfter)
+	e.admin = e.p.Login(e.root)
+}
+
+// AC-01: the job marks an egg whose source serves another definition than the
+// one it was imported from, and changes nothing else. What an admin edited and
+// a source that is only exported again are no newer version, and a source that
+// fails keeps the last result.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheck(t *testing.T) {
+	e := newEnv(t)
+	newer, exported, edited, failing := e.imported("newer"), e.imported("exported"), e.imported("edited"), e.imported("failing")
+	plain := e.p.CreateEgg(e.root, named("plain")).ID
+	all := []string{newer, exported, edited, failing, plain}
+	want := func(step string, states ...string) {
+		t.Helper()
+		for i, id := range all {
+			if got := e.marker(id).String(); got != states[i] {
+				t.Errorf("%s: egg %d is %s, want %s", step, i, got, states[i])
+			}
+		}
+	}
+	want("before the first check", "unknown", "unknown", "unknown", "unknown", "unknown")
+	e.check()
+	want("first check", "current", "current", "current", "current", "unknown")
+	if m := e.marker(newer); m.UpdateCheckedAt == nil || !m.UpdateCheckedAt.Equal(e.p.Clock.Now()) {
+		t.Errorf("checked at %v, want %v", m.UpdateCheckedAt, e.p.Clock.Now())
+	}
+	if m := e.marker(plain); m.UpdateCheckedAt != nil {
+		t.Errorf("an egg without a source URL was checked at %v", m.UpdateCheckedAt)
+	}
+
+	mine := named("edited")
+	mine.Description = "changed by hand"
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+edited, map[string]any{"expected_version": 1, "definition": eggBody(mine)}); res.Status != http.StatusOK {
+		t.Fatalf("edit: %d %s", res.Status, res.Body)
+	}
+	next := named("newer")
+	next.Description = "version 2"
+	e.put("newer", 2, next)
+	e.put("exported", 2, named("exported"))
+	e.put("failing", 2, next)
+	before := e.marker(newer)
+	last := activitytest.LastID(t, e.p.Pool)
+	e.check()
+	if n := e.fetches("newer"); n != 1 {
+		t.Errorf("%d fetches within a day, want 1", n)
+	}
+	want("not due", "current", "current", "current", "current", "unknown")
+	e.later()
+	e.check()
+	want("sources changed", "newer", "current", "current", "newer", "unknown")
+	if after := e.marker(newer); after.Version != before.Version || string(after.Definition) != string(before.Definition) {
+		t.Error("the check changed the egg")
+	}
+	if now := activitytest.LastID(t, e.p.Pool); now != last+1 { // the login of later()
+		for _, name := range []genactivity.Name{genactivity.AdminEggUpdate, genactivity.AdminEggRefresh, genactivity.AdminEggImport} {
+			activitytest.AssertNotRecorded(t, e.p.Pool, name, activitytest.After(last))
+		}
+	}
+
+	// No result, whatever the reason: the marker stays, the time moves, and
+	// the job neither fails nor repeats the fetch before the next day.
+	for name, file := range map[string]string{"not found": "", "no egg": "<html>", "too large": strings.Repeat(" ", eggs.MaxFetchBytes+1),
+		"no valid definition": `{"format":"halvo.egg-export/v1","exported_at":null,"uuid":null,"update_url":null,"icon":null,"definition":{}}`} {
+		e.putRaw("failing", file)
+		e.putRaw("exported", file)
+		e.later()
+		n := e.fetches("failing")
+		e.check()
+		e.check()
+		want(name, "newer", "current", "current", "newer", "unknown")
+		if m := e.marker(failing); !m.UpdateCheckedAt.Equal(e.p.Clock.Now()) || e.fetches("failing") != n+1 {
+			t.Errorf("%s: checked at %v with %d fetches, want %v with 1", name, m.UpdateCheckedAt, e.fetches("failing")-n, e.p.Clock.Now())
+		}
+	}
+
+	// An import replaces the source, so its marker starts again.
+	p := e.previewOf(e.do(http.MethodPost, "/api/application/eggs/"+newer+"/refresh", nil))
+	kept := next.Clone()
+	kept.Description = "merged by hand"
+	if res := e.confirm(p.ID, map[string]any{"expected_version": 1, "definition": eggBody(kept)}); res.Status != http.StatusOK {
+		t.Fatalf("confirm: %d %s", res.Status, res.Body)
+	}
+	if m := e.marker(newer); m.String() != "unknown" || m.UpdateCheckedAt != nil {
+		t.Errorf("after an import: %s, checked at %v", m, m.UpdateCheckedAt)
+	}
+	e.check()
+	if m := e.marker(newer); m.String() != "current" {
+		t.Errorf("an egg confirmed with edits is %s, want current", m)
+	}
+}
+
+func described(name, description string) format.Definition {
+	d := named(name)
+	d.Description = description
+	return d
+}
+
+// AC-01: an egg that an admin edited, after or during the import, is newer
+// when its source gives another definition than at the import, not when the
+// source is only exported again. The first check after an edit by hand that
+// may be the newer version decides again.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheckEdited(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	want := func(step, id, state string) {
+		t.Helper()
+		if got := e.marker(id).String(); got != state {
+			t.Errorf("%s: %s, want %s", step, got, state)
+		}
+	}
+	daily := func() {
+		t.Helper()
+		e.later()
+		e.check()
+	}
+	baseline := func(id, sql string) {
+		t.Helper()
+		if _, err := e.p.Pool.Exec(ctx, "UPDATE eggs.eggs SET source_definition_sha256 = "+sql+" WHERE id = $1", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	after := e.imported("after")
+	e.edit(after, 1, described("after", "by hand"))
+	e.put("during", 1, named("during"))
+	p := e.previewOf(e.importContent(e.files["during"]))
+	var r record
+	e.confirm(p.ID, map[string]any{"definition": eggBody(described("during", "by hand"))}).JSON(t, &r)
+	during := r.ID
+	edited := map[string]string{"after": after, "during": during}
+	for name := range edited {
+		e.put(name, 2, named(name))
+	}
+	e.check()
+	for name, id := range edited {
+		want("exported again before the first check, edited "+name, id, "current")
+		e.put(name, 3, described(name, "version 2"))
+	}
+	daily()
+	for name, id := range edited {
+		want("a new version, edited "+name, id, "newer")
+	}
+
+	// The new version by hand ends the marker at once, another edit only
+	// until the next run.
+	e.edit(after, 2, described("after", "version 2"))
+	want("after an edit", after, "unknown")
+	e.edit(during, 1, described("during", "version 2, by hand"))
+	e.check()
+	want("the new version by hand", after, "current")
+	want("another edit", during, "newer")
+	e.edit(after, 3, described("after", "mine again"))
+	want("an edit of a current egg", after, "current")
+	e.put("after", 4, described("after", "version 2"))
+	daily()
+	want("exported again after the new version by hand", after, "current")
+
+	// An egg from before the migration has no hash. As long as it equals its
+	// source, or the file is the imported one, the check stores it.
+	for _, c := range []struct {
+		name  string
+		edit  bool
+		day   int
+		first string
+	}{{"equal", false, 2, "current"}, {"samefile", true, 1, "current"}, {"unknown", true, 2, "newer"}} {
+		id := e.imported(c.name)
+		baseline(id, "NULL")
+		if c.edit {
+			e.edit(id, 1, described(c.name, "by hand"))
+		}
+		e.put(c.name, c.day, named(c.name))
+		e.check()
+		want(c.name+" without a hash", id, c.first)
+		if c.first == "newer" {
+			continue
+		}
+		if !c.edit {
+			e.edit(id, 1, described(c.name, "by hand"))
+		}
+		e.put(c.name, 5, named(c.name))
+		daily()
+		want(c.name+", exported again", id, "current")
+		e.put(c.name, 6, described(c.name, "version 2"))
+		daily()
+		want(c.name+", a new version", id, "newer")
+	}
+
+	// A later panel version whose canonical form differs finds a hash that is
+	// not its own. That alone makes no egg newer, and the check renews it.
+	for _, edited := range []bool{false, true} {
+		name := fmt.Sprintf("canonical-%v", edited)
+		id := e.imported(name)
+		day := 2
+		if edited {
+			e.edit(id, 1, described(name, "by hand"))
+			day = 1
+		}
+		e.put(name, day, named(name))
+		baseline(id, "repeat('0', 64)")
+		e.check()
+		want("another canonical form, "+name, id, "current")
+		if !edited {
+			e.edit(id, 1, described(name, "by hand"))
+		}
+		e.put(name, 3, named(name))
+		daily()
+		want("the renewed hash, "+name, id, "current")
+	}
+}
+
+type panicking struct {
+	eggs.Fetcher
+	path string
+}
+
+func (f panicking) Do(r *http.Request) (*http.Response, error) {
+	if strings.HasPrefix(r.URL.Path, f.path) {
+		panic("broken")
+	}
+	return nil, errors.New("not reached")
+}
+
+// AC-01: an egg whose check panics or that cannot be read counts as checked,
+// so a full batch of them does not keep the others from their turn. An egg
+// checked in the future, by a clock that was corrected, is due.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheckStuck(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	const n = eggs.UpdateCheckBatch
+	var stuck []string
+	for i := range n {
+		stuck = append(stuck, e.imported(fmt.Sprintf("stuck%d", i)))
+	}
+	if _, err := e.p.Pool.Exec(ctx, `UPDATE eggs.eggs SET definition = '{"unknown":1}' WHERE id = ANY ($1)`, stuck[:n/2]); err != nil {
+		t.Fatal(err)
+	}
+	s := e.service(eggs.Deps{Fetcher: panicking{path: "/files/stuck"}})
+	last := e.imported("last")
+	checked := func() (count int) {
+		t.Helper()
+		if err := e.p.Pool.QueryRow(ctx, "SELECT count(*) FROM eggs.eggs WHERE update_checked_at = $1", e.p.Clock.Now()).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	if err := s.CheckUpdates(ctx); err == nil || strings.Count(err.Error(), "eggs: update check of") != n {
+		t.Errorf("the run reports %v, want %d eggs", err, n)
+	}
+	if got := checked(); got != n {
+		t.Fatalf("%d eggs checked, want %d", got, n)
+	}
+	e.check()
+	if m := e.fetches("last"); m != 1 || checked() != n+1 {
+		t.Errorf("the egg behind them was fetched %d times, %d eggs checked", m, checked())
+	}
+	for ahead, want := range map[time.Duration]int{0: 0, time.Hour: 1} {
+		if _, err := e.p.Pool.Exec(ctx, "UPDATE eggs.eggs SET update_checked_at = $2 WHERE id = $1", last, e.p.Clock.Now().Add(ahead)); err != nil {
+			t.Fatal(err)
+		}
+		before := e.fetches("last")
+		e.check()
+		if got := e.fetches("last") - before; got != want {
+			t.Errorf("checked %v ahead: %d fetches, want %d", ahead, got, want)
+		}
+	}
+}
+
+// AC-01: a check whose egg changes meanwhile stores nothing, and one that the
+// panel's shutdown ends is not a failure of the source.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheckInterrupted(t *testing.T) {
+	e := newEnv(t)
+	id := e.imported("a")
+	e.mu.Lock()
+	e.onFile = func(*http.Request, string) {
+		if _, err := e.p.Pool.Exec(context.Background(), "UPDATE eggs.eggs SET version = version + 1 WHERE id = $1", id); err != nil {
+			t.Error(err)
+		}
+	}
+	e.mu.Unlock()
+	e.check()
+	if m := e.marker(id); m.UpdateCheckedAt != nil || m.String() != "unknown" {
+		t.Errorf("a changed egg got the marker %s, checked at %v", m, m.UpdateCheckedAt)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	e.mu.Lock()
+	e.onFile = func(r *http.Request, _ string) {
+		cancel()
+		<-r.Context().Done()
+	}
+	e.mu.Unlock()
+	if err := e.p.App.Eggs.CheckUpdates(ctx); err == nil {
+		t.Error("a check without a context reports success")
+	}
+	if m := e.marker(id); m.UpdateCheckedAt != nil {
+		t.Errorf("the shutdown counts as a check at %v", m.UpdateCheckedAt)
+	}
+}
+
+// AC-01: a run takes a few eggs, the longest unchecked first, so the checks
+// spread over the day; every egg is due again within 24 h.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheckSpread(t *testing.T) {
+	e := newEnv(t)
+	const n = eggs.UpdateCheckBatch + 2
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = e.imported(fmt.Sprintf("egg%d", i))
+	}
+	checked := func() (out int) {
+		for i := range ids {
+			out += e.fetches(fmt.Sprintf("egg%d", i))
+		}
+		return out
+	}
+	for run, want := range []int{eggs.UpdateCheckBatch, n, n} {
+		e.check()
+		if got := checked(); got != want {
+			t.Fatalf("after run %d: %d eggs checked, want %d", run+1, got, want)
+		}
+		e.p.Clock.Advance(time.Minute)
+	}
+	// The first batch is due again before the second.
+	e.p.Clock.Advance(eggs.UpdateCheckAfter - 3*time.Minute)
+	e.check()
+	if got := checked(); got != n+eggs.UpdateCheckBatch {
+		t.Errorf("a day later: %d checks, want %d", got, n+eggs.UpdateCheckBatch)
+	}
+	if eggs.UpdateCheckAfter+eggs.UpdateCheckInterval > 24*time.Hour {
+		t.Error("an egg is checked less than once a day")
+	}
+	workers := river.NewWorkers()
+	eggsjobs.Register(workers, e.p.App.Eggs)
+	if err := river.AddWorkerSafely(workers, &eggsjobs.CheckUpdatesWorker{}); err == nil {
+		t.Error("the update check has no worker")
+	}
+	if len(eggsjobs.Periodic()) != 2 {
+		t.Error("the update check is not scheduled")
+	}
+	if to := (&eggsjobs.CheckUpdatesWorker{}).Timeout(nil); to <= eggs.UpdateCheckBatch*eggs.FetchTimeout || to >= eggs.UpdateCheckInterval {
+		t.Errorf("a run may take %v", to)
+	}
+}
+
+type bulkItem struct {
+	EggID     string  `json:"egg_id"`
+	Outcome   string  `json:"outcome"`
+	Version   *int64  `json:"version"`
+	ErrorCode *string `json:"error_code"`
+}
+
+func (i bulkItem) String() string {
+	out := i.Outcome
+	if i.ErrorCode != nil {
+		out += " " + *i.ErrorCode
+	}
+	if i.Version != nil {
+		out += fmt.Sprintf(" v%d", *i.Version)
+	}
+	return out
+}
+
+func (e *env) bulk(ids ...string) []bulkItem {
+	e.t.Helper()
+	res := e.do(http.MethodPost, "/api/application/egg-updates", map[string]any{"egg_ids": ids})
+	var out struct {
+		Results []bulkItem `json:"results"`
+	}
+	res.JSON(e.t, &out)
+	if res.Status != http.StatusOK || len(out.Results) != len(ids) {
+		e.t.Fatalf("bulk update: %d %s", res.Status, res.Body)
+	}
+	for i, id := range ids {
+		if got := out.Results[i].EggID; got != id {
+			e.t.Fatalf("result %d is of %s, want %s", i, got, id)
+		}
+	}
+	return out.Results
+}
+
+// AC-02: one request, one result and one transaction per egg. An egg that
+// cannot be updated keeps its definition and does not stop the others.
+// Task: TASK-0570 AC-02
+func TestEggBulkUpdate(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.p.EnrollNode("bulk")
+	d.MustHello(t)
+	names := []string{"broken", "good", "same", "writable", "shell", "invalid", "strict", "missing", "noegg", "racing", "last"}
+	id := map[string]string{}
+	for _, n := range names {
+		id[n] = e.imported(n)
+	}
+	id["plain"] = e.p.CreateEgg(e.root, named("plain")).ID
+	id["unknown"] = "egg_01m834d12we2e8b2v8d8353hcz"
+	good, strict := e.server(d.NodeID, id["good"], "a"), e.server(d.NodeID, id["strict"], "a")
+	generation := func(server string) (g int64) {
+		t.Helper()
+		if err := e.p.Pool.QueryRow(ctx, "SELECT generation FROM servers.servers WHERE id = $1", server).Scan(&g); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	goodBefore, strictBefore := generation(good), generation(strict)
+	next := func(name string, change func(d *format.Definition)) {
+		d := named(name)
+		d.Description = "version 2"
+		if change != nil {
+			change(&d)
+		}
+		e.put(name, 2, d)
+	}
+	for _, n := range []string{"broken", "good", "racing", "last"} {
+		next(n, nil)
+	}
+	e.put("same", 2, named("same"))
+	writable := format.RootfsWritable
+	next("writable", func(d *format.Definition) { d.Install.Rootfs = &writable })
+	shell := format.StartupModeShell
+	next("shell", func(d *format.Definition) {
+		d.StartupMode = &shell
+		d.Startup = []format.StartupCommand{{Label: "Default", Argv: []string{"./start.sh && exec ./server"}}}
+		if errs := format.Validate(*d); len(errs) > 0 {
+			t.Fatalf("the shell egg is invalid: %v", errs)
+		}
+	})
+	next("invalid", func(d *format.Definition) { d.Images = nil })
+	next("strict", func(d *format.Definition) { d.Variables[0].Rules.Patterns = []string{"^Halvo"} })
+	e.putRaw("missing", "")
+	e.putRaw("noegg", "<html>")
+	e.mu.Lock()
+	e.onFile = func(_ *http.Request, name string) {
+		if name == "racing" {
+			if _, err := e.p.Pool.Exec(ctx, "UPDATE eggs.eggs SET version = 7 WHERE id = $1", id["racing"]); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	e.mu.Unlock()
+	// The first egg's transaction fails after all of its changes.
+	e.p.App.Eggs.SetBeforeCommit(func(ctx context.Context, tx pgx.Tx) error {
+		var broken bool
+		if err := tx.QueryRow(ctx, "SELECT version = 2 FROM eggs.eggs WHERE id = $1", id["broken"]).Scan(&broken); err != nil {
+			return err
+		}
+		if broken {
+			return errors.New("broken")
+		}
+		return nil
+	})
+	order := []string{"broken", "good", "same", "writable", "shell", "invalid", "strict", "missing", "noegg", "racing", "plain", "unknown", "last"}
+	request := make([]string, len(order))
+	for i, n := range order {
+		request[i] = id[n]
+	}
+	got := e.bulk(request...)
+	e.p.App.Eggs.SetBeforeCommit(nil)
+	for i, want := range []string{
+		"failed server_busy v1", "updated v2", "unchanged v1", "needs_review v1", "needs_review v1", "needs_review v1", "failed egg_update_incompatible v1",
+		"failed egg_fetch_failed v1", "failed egg_source_invalid v1", "failed conflict v7", "failed validation_failed v1", "failed not_found", "updated v2",
+	} {
+		if got[i].String() != want {
+			t.Errorf("%s: %s, want %s", order[i], got[i], want)
+		}
+	}
+	// Every outcome sets the marker; "unknown" is an egg without a result.
+	for n, want := range map[string]string{"broken": "newer", "good": "current", "same": "current", "writable": "newer", "shell": "newer", "strict": "newer",
+		"invalid": "newer", "missing": "unknown", "noegg": "unknown", "racing": "unknown", "plain": "unknown", "last": "current"} {
+		m := e.marker(id[n])
+		if m.String() != want || (m.UpdateCheckedAt == nil) != (n == "racing" || n == "plain") {
+			t.Errorf("%s: marker %s checked at %v, want %s", n, m, m.UpdateCheckedAt, want)
+		}
+		if updated := strings.Contains(string(m.Definition), "version 2"); updated != (n == "good" || n == "last") {
+			t.Errorf("%s: updated is %v", n, updated)
+		}
+		count := 0
+		if n == "good" || n == "last" {
+			count = 1
+		}
+		if c := activitytest.Count(t, e.p.Pool, genactivity.AdminEggUpdate, activitytest.HasSubject("egg", id[n])); c != count {
+			t.Errorf("%s: %d admin:egg.update events, want %d", n, c, count)
+		}
+	}
+	activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggUpdate, activitytest.HasSubject("egg", id["good"]),
+		activitytest.Actor(genactivity.UserActor, e.root.ID), activitytest.Props(map[string]any{"changed": []string{"definition", "source"}}))
+	if g := generation(good); g != goodBefore+1 {
+		t.Errorf("generation of the updated server: %d, want %d", g, goodBefore+1)
+	}
+	if g := generation(strict); g != strictBefore {
+		t.Errorf("generation of the server that refused the update: %d, want %d", g, strictBefore)
+	}
+	// The source is the new one: a second run finds nothing to do.
+	if again := e.bulk(id["good"]); again[0].String() != "unchanged v2" {
+		t.Errorf("second update: %s", again[0])
+	}
+}
+
+// AC-02: a bulk update saves what a refresh and its confirmation save.
+// Task: TASK-0570 AC-02
+func TestEggBulkUpdateEqualsRefresh(t *testing.T) {
+	e := newEnv(t)
+	stored := func(id string) string {
+		t.Helper()
+		var s string
+		if err := e.p.Pool.QueryRow(context.Background(), `SELECT (to_jsonb(e) - 'id' - 'update_checked_at' - 'update_available')::text || (SELECT string_agg(env_name, ',' ORDER BY env_name)
+			FROM eggs.egg_variables v WHERE v.egg_id = e.id) FROM eggs.eggs e WHERE id = $1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	next := named("one")
+	next.Variables = append(next.Variables[:1], format.Variable{EnvName: "ADDED", Name: "Added", Default: "x", UserAccess: "read",
+		Rules: format.Rules{Type: "string", Patterns: []string{}, Values: []string{}}})
+	id := e.imported("one")
+	e.put("one", 2, next)
+	if got := e.bulk(id); got[0].String() != "updated v2" {
+		t.Fatalf("bulk: %s", got[0])
+	}
+	bulk := stored(id)
+	if res := e.do(http.MethodDelete, "/api/application/eggs/"+id, nil); res.Status != http.StatusNoContent {
+		t.Fatalf("delete: %d", res.Status)
+	}
+	id = e.imported("one")
+	e.put("one", 2, next)
+	p := e.previewOf(e.do(http.MethodPost, "/api/application/eggs/"+id+"/refresh", nil))
+	if res := e.confirm(p.ID, map[string]any{"expected_version": 1}); res.Status != http.StatusOK {
+		t.Fatalf("confirm: %d %s", res.Status, res.Body)
+	}
+	if refresh := stored(id); refresh != bulk {
+		t.Errorf("bulk update stored\n%s\na refresh\n%s", bulk, refresh)
+	}
+}
+
+// AC-02: the request takes 1 to 50 unique egg IDs from an admin with
+// admin.eggs.manage, and a user can update 300 eggs a minute.
+// Task: TASK-0570 AC-02
+func TestEggBulkUpdateRequest(t *testing.T) {
+	e := newEnv(t)
+	id := e.imported("a")
+	many := make([]string, eggs.MaxBulkUpdates+1)
+	for i := range many {
+		many[i] = ids.New(ids.Egg)
+	}
+	for name, body := range map[string]map[string]any{
+		"missing": {}, "null": {"egg_ids": nil}, "empty": {"egg_ids": []string{}}, "too many": {"egg_ids": many}, "duplicate": {"egg_ids": []string{id, id}},
+		"no ID": {"egg_ids": []string{"x"}}, "a number": {"egg_ids": []any{1}}, "extra member": {"egg_ids": []string{id}, "x": 1},
+	} {
+		if res := e.do(http.MethodPost, "/api/application/egg-updates", body); res.Status != http.StatusUnprocessableEntity || res.Code() != "validation_failed" {
+			t.Errorf("%s: %d %s", name, res.Status, res.Body)
+		}
+	}
+	reader := e.delegate("reader", "admin.eggs.read")
+	if res := e.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/egg-updates", Cookie: reader, Body: map[string]any{"egg_ids": []string{id}}}); res.Status != http.StatusForbidden {
+		t.Errorf("without admin.eggs.manage: %d", res.Status)
+	}
+	if n := e.fetches("a"); n != 0 {
+		t.Errorf("refused requests fetched the source %d times", n)
+	}
+	for range eggs.BulkUpdatesPerMinute / eggs.MaxBulkUpdates {
+		e.bulk(many[:eggs.MaxBulkUpdates]...)
+	}
+	if res := e.do(http.MethodPost, "/api/application/egg-updates", map[string]any{"egg_ids": []string{id}}); res.Status != http.StatusTooManyRequests || res.Code() != "rate_limited" {
+		t.Errorf("egg 301 of a minute: %d %s", res.Status, res.Body)
+	}
+	if n := e.fetches("a"); n != 0 {
+		t.Errorf("the refused egg was fetched %d times", n)
+	}
+	// The limit is one of each user (S-09).
+	other := e.delegate("manager", "admin.eggs.read", "admin.eggs.manage")
+	if res := e.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/egg-updates", Cookie: other, Body: map[string]any{"egg_ids": []string{id}}}); res.Status != http.StatusOK {
+		t.Errorf("another user in the same minute: %d %s", res.Status, res.Body)
+	}
+}
+
+// AC-02: a bulk update has its result before the request ends: it fetches the
+// sources side by side, those that do not answer leave time for the others,
+// and an egg that waits for a locked server ends as server_busy.
+// Task: TASK-0570 AC-02
+func TestEggBulkUpdateDeadline(t *testing.T) {
+	if eggs.FetchTimeout+2*time.Second >= eggs.BulkTimeout || eggs.BulkTimeout+2*time.Second >= httpserver.DefaultDeadline {
+		t.Fatal("a bulk update can outlive its request")
+	}
+	e := newEnv(t)
+	ctx := context.Background()
+	svc := func(fetch, bulk time.Duration) *eggs.Service {
+		return e.service(eggs.Deps{FetchTimeout: fetch, BulkTimeout: bulk})
+	}
+	update := func(s *eggs.Service, ids ...string) (out []string) {
+		t.Helper()
+		res, err := s.UpdateFromSources(ctx, paneltest.Subject(e.root), ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range res {
+			i := bulkItem{Outcome: string(r.Outcome), Version: r.Version, ErrorCode: (*string)(r.ErrorCode)}
+			out = append(out, i.String())
+		}
+		return out
+	}
+	changed := func(names ...string) (ids []string) {
+		for _, n := range names {
+			ids = append(ids, e.imported(n))
+			d := named(n)
+			d.Description = "version 2"
+			e.put(n, 2, d)
+		}
+		return ids
+	}
+
+	// Each of three sources answers only while the other two are asked.
+	var together sync.WaitGroup
+	together.Add(3)
+	e.mu.Lock()
+	e.onFile = func(r *http.Request, name string) {
+		if strings.HasPrefix(name, "side") {
+			together.Done()
+			all := make(chan struct{})
+			go func() { together.Wait(); close(all) }()
+			select {
+			case <-all:
+			case <-r.Context().Done():
+			}
+		}
+		if strings.HasPrefix(name, "slow") {
+			<-r.Context().Done()
+		}
+	}
+	e.mu.Unlock()
+	if got := update(svc(0, 0), changed("side1", "side2", "side3")...); strings.Join(got, ",") != "updated v2,updated v2,updated v2" {
+		t.Errorf("side by side: %q", got)
+	}
+
+	// Twenty sources that never answer, and one behind them: at 6 s for each
+	// it would have no turn before the end.
+	var names []string
+	for i := range 20 {
+		names = append(names, fmt.Sprintf("slow%d", i))
+	}
+	got := update(svc(6*time.Second, 9*time.Second), changed(append(names, "behind")...)...)
+	if got[0] != "failed egg_fetch_failed v1" || got[19] != "failed egg_fetch_failed v1" || got[20] != "updated v2" {
+		t.Errorf("behind slow sources: %q", got)
+	}
+
+	// A locked server of the first egg.
+	d := e.p.EnrollNode("busy")
+	d.MustHello(t)
+	pair := changed("locked", "free")
+	server := e.server(d.NodeID, pair[0], "a")
+	tx, err := e.p.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM servers.servers WHERE id = $1 FOR UPDATE", server); err != nil {
+		t.Fatal(err)
+	}
+	if got := update(svc(0, 6*time.Second), pair...); strings.Join(got, ",") != "failed server_busy v1,updated v2" {
+		t.Errorf("a locked server: %q", got)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Six locked eggs do not use up the time of the last one, and get what it
+	// leaves: its transaction releases their servers.
+	e.p.Clock.Advance(time.Minute) // the limit of imports
+	many := changed("busy1", "busy2", "busy3", "busy4", "busy5", "busy6", "last")
+	var servers []string
+	for _, id := range many[:6] {
+		servers = append(servers, e.server(d.NodeID, id, "a"))
+	}
+	if tx, err = e.p.Pool.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM servers.servers WHERE id = ANY ($1) FOR UPDATE", servers); err != nil {
+		t.Fatal(err)
+	}
+	fair := svc(0, 5*time.Second)
+	fair.SetBeforeCommit(func(ctx context.Context, own pgx.Tx) error {
+		var last bool
+		if err := own.QueryRow(ctx, "SELECT version = 2 FROM eggs.eggs WHERE id = $1", many[6]).Scan(&last); err != nil || !last {
+			return err
+		}
+		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			return err
+		}
+		return nil
+	})
+	if got := update(fair, many...); strings.Join(got, ",") != strings.TrimSuffix(strings.Repeat("updated v2,", 7), ",") {
+		t.Errorf("six locked eggs: %q", got)
+	}
+
+	// The time runs out while the commit is on its way: it counts if it did.
+	for committed, want := range map[bool]string{true: "updated v2", false: "failed server_busy v1"} {
+		s := svc(0, 2*time.Second)
+		s.SetBeforeCommit(func(ctx context.Context, tx pgx.Tx) error {
+			if committed {
+				if err := tx.Commit(ctx); err != nil {
+					return err
+				}
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		if got := update(s, changed(fmt.Sprintf("commit-%v", committed))...); got[0] != want {
+			t.Errorf("time ran out, committed %v: %s, want %s", committed, got[0], want)
+		}
+	}
 }

@@ -113,7 +113,7 @@ function NoticeList({ data }: { data: AdminDashboard }) {
       title: t`Mail is not set up`,
       body: (
         <Trans>
-          Without an SMTP server, Halvo sends no password reset, setup or notification mails.
+          Until mail is set up, Halvo sends no password reset, setup or notification mails.
         </Trans>
       ),
       action: step(

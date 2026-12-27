@@ -20,10 +20,17 @@ type dirProblem struct {
 	Fatal bool
 }
 
-// checkedDirs are the directories of D9 with their flags.
+// checkedDirs are the directories of D9 and the ones a symlink may lead to
+// (SPEC-0017 D13), with their flags.
 func checkedDirs(c config.Config) [][2]string {
-	return [][2]string{{"--state-dir", c.StateDir}, {"--servers-dir", c.ServersDir}, {"--backups-dir", c.BackupsDir}}
+	return [][2]string{{"--state-dir", c.StateDir}, {"--servers-dir", c.ServersDir}, {"--backups-dir", c.BackupsDir},
+		{"--install-log-dir", c.InstallLogDir}, {"--update-dir", c.UpdateDir}, {"the ACME cache", c.TLSACMEDir}}
 }
+
+// startDir reports the directories D9 checks at every start. An unsafe other
+// one stops the start only behind a symlink; configured directly it is a
+// warning, since halvod always started with it.
+func startDir(flag string) bool { return strictDir(flag) || flag == "--backups-dir" }
 
 // strictDir reports the directories SPEC-0012 D53 refuses when they are
 // group-writable too: the state root and the servers directory.
@@ -32,7 +39,7 @@ func strictDir(flag string) bool { return flag == "--state-dir" || flag == "--se
 // euid is the daemon's effective UID; tests replace it.
 var euid = os.Geteuid
 
-// checkDirs checks owner and mode of every configured directory. halvod
+// check checks owner and mode of every configured directory. halvod
 // never changes the mode or owner of a directory it did not create
 // (SPEC-0012 D53), so the check refuses instead: a world-writable
 // directory, one owned by a user other than root or the daemon's user, a
@@ -40,20 +47,25 @@ var euid = os.Geteuid
 // group-writable directory fails closed for --state-dir and --servers-dir
 // (D53) and is a warning otherwise. A missing --state-dir or --servers-dir
 // is created by the daemon (0700) in its nearest existing parent, so that
-// parent is checked the same way and named.
-func checkDirs(dirs [][2]string) []dirProblem {
+// parent is checked the same way and named. A directory d holds open is
+// checked through its descriptor. The install log, update and ACME
+// directories follow startDir; one that is the same as an earlier directory is
+// not checked again.
+func (d *Dirs) check(dirs [][2]string) []dirProblem {
 	var out []dirProblem
-	for _, d := range dirs {
-		flag, dir := d[0], d[1]
-		if dir == "" {
+	seen := map[string]bool{"": true}
+	for _, entry := range dirs {
+		flag, dir := entry[0], entry[1]
+		if seen[dir] {
 			continue
 		}
+		seen[dir] = true
 		strict := strictDir(flag)
 		link, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {
 			if strict {
 				if parent, ok := existingParent(dir); ok {
-					if p, bad := dirFinding(flag, parent, true); bad {
+					if p, bad := d.finding(flag, parent, true); bad {
 						p.Problem += " (halvod would create " + dir + " in it)"
 						out = append(out, p)
 					}
@@ -62,23 +74,27 @@ func checkDirs(dirs [][2]string) []dirProblem {
 			continue
 		}
 		if err != nil {
-			out = append(out, dirProblem{flag, dir, "cannot be read", true})
+			out = append(out, dirProblem{flag, dir, "cannot be read", d.stops(flag)})
 			continue
 		}
 		if link.Mode()&os.ModeSymlink != 0 && !trustedOwner(link) {
-			out = append(out, dirProblem{flag, dir, "is a symlink owned by another user", true})
+			out = append(out, dirProblem{flag, dir, "is a symlink owned by another user", d.stops(flag)})
 			continue
 		}
-		if p, bad := dirFinding(flag, dir, strict); bad {
+		if p, bad := d.finding(flag, dir, strict); bad {
+			p.Fatal = p.Fatal && d.stops(flag)
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-// dirFinding is the finding for the existing directory dir, if any.
-func dirFinding(flag, dir string, strict bool) (dirProblem, bool) {
-	info, err := os.Stat(dir)
+// stops reports whether an unsafe directory of the setting stops the start.
+func (d *Dirs) stops(flag string) bool { return startDir(flag) || d.linked(flag) }
+
+// finding is the finding for the existing directory dir, if any.
+func (d *Dirs) finding(flag, dir string, strict bool) (dirProblem, bool) {
+	info, err := d.stat(dir)
 	switch {
 	case err != nil:
 		return dirProblem{flag, dir, "cannot be read", true}, true
@@ -130,19 +146,28 @@ func ensureDirs(dirs ...string) error {
 
 func trustedOwner(info os.FileInfo) bool {
 	st, ok := info.Sys().(*syscall.Stat_t)
-	return ok && (st.Uid == 0 || int(st.Uid) == euid())
+	return ok && trustedUID(st.Uid)
 }
 
-// requireDirs is the start check: any fatal finding stops the daemon.
-func requireDirs(c config.Config) error { return refuseDirs(checkedDirs(c)) }
+// requireDirs is the start check on resolved directories (ResolveDirs): any
+// fatal finding stops the daemon.
+func requireDirs(c config.Config, dirs *Dirs) error { return dirs.refuse(checkedDirs(c)) }
 
 // RequireStateDir is the check of `halvod enroll`, which writes only the
-// state directory (SPEC-0012 D53).
-func RequireStateDir(dir string) error { return refuseDirs([][2]string{{"--state-dir", dir}}) }
+// state directory (SPEC-0012 D53). It returns the directory without
+// symlinks (SPEC-0017 D13).
+func RequireStateDir(dir string) (string, error) {
+	c, dirs, err := ResolveDirs(config.Config{StateDir: dir})
+	if err != nil {
+		return "", err
+	}
+	defer dirs.Close()
+	return c.StateDir, dirs.refuse([][2]string{{"--state-dir", c.StateDir}})
+}
 
-func refuseDirs(dirs [][2]string) error {
+func (d *Dirs) refuse(dirs [][2]string) error {
 	var fatal []string
-	for _, p := range checkDirs(dirs) {
+	for _, p := range d.check(dirs) {
 		if p.Fatal {
 			fatal = append(fatal, p.Flag+" "+p.Dir+" "+p.Problem)
 		}
@@ -153,11 +178,22 @@ func refuseDirs(dirs [][2]string) error {
 	return nil
 }
 
-// directoryCheck is the doctor's view of D9.
+// directoryCheck is the doctor's view of D9 and of the symlinks to the
+// directories (SPEC-0017 D13): it resolves them as the next start will,
+// shows both paths, and asks systemd whether halvod.service may write there,
+// which the doctor cannot see from its own shell.
 func directoryCheck(c config.Config) doctor.Check {
 	check := doctor.Check{ID: "directories", Status: doctor.OK}
-	var details []string
-	for _, p := range checkDirs(checkedDirs(c)) {
+	resolved, dirs, err := ResolveDirs(c)
+	if err != nil {
+		check.Status = doctor.Failed
+		check.Detail = strings.TrimPrefix(err.Error(), "halvod: unsafe directories: ")
+		check.Fix = "do what the detail says for each path (the symlinks, the directories they are in and all parents of the real directory belong to root and are writable by nobody else); then restart halvod.service"
+		return check
+	}
+	defer dirs.Close()
+	var details, fixes []string
+	for _, p := range dirs.check(checkedDirs(resolved)) {
 		details = append(details, p.Flag+" "+p.Dir+" "+p.Problem)
 		if p.Fatal {
 			check.Status = doctor.Failed
@@ -166,8 +202,26 @@ func directoryCheck(c config.Config) doctor.Check {
 		}
 	}
 	if check.Status != doctor.OK {
-		check.Detail = strings.Join(details, "; ")
-		check.Fix = "make the directories owned by root and writable by nobody else (chown root; chmod go-w)"
+		fixes = append(fixes, "make the directories owned by root and writable by nobody else (chown root; chmod go-w)")
 	}
+	if dirs.Overlap != "" {
+		details = append(details, dirs.Overlap)
+		if check.Status == doctor.OK {
+			check.Status = doctor.Warning
+		}
+	}
+	if len(dirs.Links) > 0 {
+		unit := unitSettings()
+		for _, l := range dirs.Links {
+			detail := l.String()
+			if setting, hidden := unitForbids(unit, l.Resolved); setting != "" {
+				check.Status = doctor.Failed
+				detail += ", which " + setting + " in halvod.service forbids"
+				fixes = append(fixes, unitFix(l.Resolved, hidden))
+			}
+			details = append(details, detail)
+		}
+	}
+	check.Detail, check.Fix = strings.Join(details, "; "), strings.Join(fixes, "; ")
 	return check
 }

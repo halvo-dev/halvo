@@ -249,10 +249,13 @@ var (
 type TransferBackups interface {
 	// TransferAdmissionTx refuses a transfer while a backup, restore,
 	// prune or download of the server runs or is admitted (server_busy) or
-	// an exclusive repository operation runs (backup_repository_busy). It
-	// returns the server's node-local repository (empty without one) and
-	// its size bound for the target admission.
-	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID string) (localRepository string, localBytes int64, err error)
+	// an exclusive repository operation runs (backup_repository_busy). With
+	// takeLocal it returns TransferRepository.
+	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, node string, takeLocal bool) (localRepository string, localBytes int64, err error)
+	// TransferRepository is the node-local repository on node that travels
+	// (empty without one) with its size bound for the target admission; an
+	// error if the server has backups in several (TASK-0654).
+	TransferRepository(ctx context.Context, q db.DBTX, serverID, node string) (localRepository string, localBytes int64, err error)
 	// TransferPrepareAccess is PrepareTransferIn.repository (D47(1)).
 	TransferPrepareAccess(ctx context.Context, repositoryID string) (*daemonv1.RepositoryAccess, error)
 	// TransferCommitTx rebinds the server's repositories to the target and
@@ -269,9 +272,9 @@ type TransferBackups interface {
 	TransferCredentialsReady(ctx context.Context, q db.DBTX, serverID string) (bool, error)
 	// TransferRevertTx binds the repositories back to the source with a
 	// fresh credential (D24).
-	TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
-	// TransferSourceCleanedTx deletes the records of a node-local
-	// repository that stayed on the source (D7, D26).
+	TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode, targetNode string) error
+	// TransferSourceCleanedTx deletes the records of the node-local
+	// repositories that stayed on the source (D7, D26).
 	TransferSourceCleanedTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
 }
 
@@ -662,11 +665,11 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	var localRepo string
 	var localBytes int64
 	if s.TransferBackups != nil {
-		if localRepo, localBytes, err = s.TransferBackups.TransferAdmissionTx(ctx, tx, srv.ID); err != nil {
+		if localRepo, localBytes, err = s.TransferBackups.TransferAdmissionTx(ctx, tx, srv.ID, srv.NodeID, in.TakeRepository); err != nil {
 			return Transfer{}, err
 		}
 	}
-	take := in.TakeRepository && localRepo != ""
+	take := localRepo != ""
 	if take && r.Settings.BackupLocalMaxBytes > 0 && localBytes > r.Settings.BackupLocalMaxBytes {
 		return Transfer{}, errRepositoryBudget
 	}

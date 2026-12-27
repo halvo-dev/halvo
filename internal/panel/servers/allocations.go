@@ -963,7 +963,9 @@ func (s *Service) RemoveAllocation(ctx context.Context, subj authz.Subject, serv
 // Idempotency-Key. The new key refers to the caller, so it locks the caller's
 // user row, which comes after the nodes, the eggs and the servers (doc.go).
 // lock takes every such row the request needs, and may refuse the request; the
-// caller decides on the locked state after the claim.
+// caller decides on the locked state after the claim. A request that reaches
+// another user later locks it at the end of lock, together with the caller
+// (lockUsers).
 //
 // The answer of the key comes first. A stored key answers without a lock and
 // whatever became of the server since. A parallel request that got the locks
@@ -986,6 +988,14 @@ func (s *Service) withIdempotencyKey(ctx context.Context, tx pgx.Tx, subj authz.
 		return replay, err
 	}
 	return nil, refused
+}
+
+// lockUsers locks the users that a request names or reaches through a foreign
+// key, in the mode of that key and in ID order (doc.go). A change of a role
+// locks all of its holders in this order.
+func lockUsers(ctx context.Context, tx pgx.Tx, userIDs ...string) error {
+	_, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id = ANY($1) ORDER BY id FOR KEY SHARE`, userIDs)
+	return dbErr2("lock users", err)
 }
 
 // claimIdempotency inserts the Idempotency-Key row of a request (SPEC-0001);

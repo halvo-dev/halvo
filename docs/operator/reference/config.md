@@ -180,7 +180,9 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_SFTP_LISTEN` | `--sftp-listen` | `:2022` | run, doctor, uninstall | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `HALVOD_STATE_DIR` | `--state-dir` | `/var/lib/halvod` | enroll, run, doctor, uninstall | daemon state directory (root 0700; SPEC-0012 D53) |
 | `HALVOD_TIMEZONE` | `--timezone` | – | run, doctor, uninstall | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
-| `HALVOD_TLS_ACME_DOMAIN` | `--tls-acme-domain` | – | run, doctor, uninstall | obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key) |
+| `HALVOD_TLS_ACME_CHALLENGE` | `--tls-acme-challenge` | `auto` | run, doctor, uninstall | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
+| `HALVOD_TLS_ACME_DOMAIN` | `--tls-acme-domain` | – | run, doctor, uninstall | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
+| `HALVOD_TLS_ACME_HTTP_LISTEN` | `--tls-acme-http-listen` | `:80` | run, doctor, uninstall | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
 | `HALVOD_TLS_CERT` | `--tls-cert` | – | run, doctor, uninstall | TLS certificate |
 | `HALVOD_TLS_KEY` | `--tls-key` | – | run, doctor, uninstall | TLS private key |
 | `HALVOD_TOKEN_FILE` | `--token-file` | – | enroll | file with the one-time enrollment token, or credential:&lt;name&gt; |
