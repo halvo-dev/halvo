@@ -11,11 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/jsonstream"
 	"github.com/moby/moby/api/types/mount"
 	dockernetwork "github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/registry"
@@ -54,7 +56,8 @@ func (r *Runtime) Present(ctx context.Context, ref string) (bool, error) {
 
 // Pull pulls a digest reference to completion, with the node's registry
 // login when the puller found one for it (SPEC-0014 D53). The login goes
-// only into the X-Registry-Auth header of this request, never into a log.
+// only into the X-Registry-Auth header of this request, never into a log. The
+// progress goes to the console.PullOutput of ctx, if the caller set one.
 func (r *Runtime) Pull(ctx context.Context, ref string, login *image.Credential) error {
 	if !strings.Contains(ref, "@sha256:") {
 		return errors.New("docker: pulls are by digest only")
@@ -71,7 +74,87 @@ func (r *Runtime) Pull(ctx context.Context, ref string, login *image.Credential)
 	if err != nil {
 		return err
 	}
-	return res.Wait(ctx)
+	out := console.PullOutputFrom(ctx)
+	err = readPull(ctx, res, out)
+	out.Done(err)
+	return err
+}
+
+// Limits of the engine's pull stream (S-07). It carries text of the registry;
+// a real message is well below 1 KiB and three levels deep. The time limit is
+// the pull deadline of ctx; the total size has none, because a long pull
+// repeats its progress and only one message is ever held.
+const (
+	maxPullMessage = 64 << 10
+	maxPullDepth   = 8
+)
+
+var errPullStream = errors.New("docker: the pull stream exceeds its limits")
+
+// readPull reads the pull to its end and reports the progress to out. An
+// error in the stream, a broken stream and a message beyond the limits all
+// fail the pull.
+func readPull(ctx context.Context, body io.ReadCloser, out *console.PullOutput) error {
+	stop := context.AfterFunc(ctx, func() { _ = body.Close() })
+	defer func() {
+		stop()
+		_ = body.Close()
+	}()
+	dec := json.NewDecoder(&pullStream{r: body})
+	for {
+		var m jsonstream.Message
+		if err := dec.Decode(&m); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		if m.Error != nil {
+			return m.Error
+		}
+		var current, total int64
+		if m.Progress != nil {
+			current, total = m.Progress.Current, m.Progress.Total
+		}
+		out.Progress(m.ID, m.Status, current, total)
+	}
+}
+
+// pullStream passes a sequence of JSON objects through and fails once one of
+// them, with the space before it, is too long or too deep. It checks the bytes
+// before the decoder buffers or parses them.
+type pullStream struct {
+	r               io.Reader
+	size, depth     int
+	quoted, escaped bool
+}
+
+func (s *pullStream) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	for i, c := range p[:n] {
+		s.size++
+		switch {
+		case s.escaped:
+			s.escaped = false
+		case s.quoted:
+			s.escaped, s.quoted = c == '\\', c != '"'
+		case c == '"':
+			s.quoted = true
+		case c == '{' || c == '[':
+			s.depth++
+		case c == '}' || c == ']':
+			if s.depth--; s.depth == 0 {
+				s.size = 0
+			}
+		}
+		if s.size > maxPullMessage || s.depth > maxPullDepth {
+			return i, errPullStream
+		}
+	}
+	return n, err
 }
 
 // registryAuth encodes a login as Docker's X-Registry-Auth value: base64url

@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/network"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"google.golang.org/protobuf/proto"
 )
@@ -71,9 +73,8 @@ func TestNodeSettingsPersistOnlyValidatedEntries(t *testing.T) {
 }
 
 func TestNodeContainerKnobSettings(t *testing.T) {
-	want := []string{"console_lines_per_second", "console_backlog_lines"}
 	for _, locked := range []bool{false, true} {
-		if got := nodeRuntimeReport(locked).GetUnsupportedNodeSettings(); !slices.Equal(got, want) {
+		if got := nodeRuntimeReport(locked).GetUnsupportedNodeSettings(); !slices.Equal(got, runtime.UnsupportedNodeSettings()) || len(got) != 0 {
 			t.Fatalf("unsupported_node_settings (locked %t) = %v", locked, got)
 		}
 	}
@@ -88,17 +89,16 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 		t.Fatalf("apply defaults = %d, %v", revision, err)
 	}
 	for _, tc := range []struct {
-		name        string
-		set         func(*daemonv1.NodeSettings)
-		unsupported bool
+		name string
+		set  func(*daemonv1.NodeSettings)
 	}{
-		{"tmpfs size", func(s *daemonv1.NodeSettings) { s.TmpfsSizeMib = 200 }, false},
-		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }, false},
-		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }, false},
-		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }, false},
-		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }, false},
-		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }, true},
-		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }, true},
+		{"tmpfs size", func(s *daemonv1.NodeSettings) { s.TmpfsSizeMib = 200 }},
+		{"tmpfs exec", func(s *daemonv1.NodeSettings) { s.TmpfsExec = true }},
+		{"pids", func(s *daemonv1.NodeSettings) { s.Pids = 1024 }},
+		{"DNS", func(s *daemonv1.NodeSettings) { s.DnsServers = []string{"192.0.2.53"} }},
+		{"chown", func(s *daemonv1.NodeSettings) { s.ChownOnStart = true }},
+		{"throttle", func(s *daemonv1.NodeSettings) { s.ConsoleLinesPerSecond = 1000 }},
+		{"backlog", func(s *daemonv1.NodeSettings) { s.ConsoleBacklogLines = 1000 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base.SettingsRevision++
@@ -108,12 +108,8 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 			if revision, err := c.Apply(ctx, settings); revision != base.SettingsRevision || err != nil {
 				t.Fatalf("apply = %d, %v", revision, err)
 			}
-			expected := settings
-			if tc.unsupported {
-				expected = base
-			}
-			if stored, err := db.NodeSettings(ctx); err != nil || !proto.Equal(stored, expected) || c.applied != base.SettingsRevision || c.guard.Require() != nil {
-				t.Fatalf("applied = %d, stored = %v, want %v, err = %v", c.applied, stored, expected, err)
+			if stored, err := db.NodeSettings(ctx); err != nil || !proto.Equal(stored, settings) || c.applied != base.SettingsRevision || c.guard.Require() != nil {
+				t.Fatalf("applied = %d, stored = %v, want %v, err = %v", c.applied, stored, settings, err)
 			}
 		})
 	}
@@ -136,5 +132,33 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 	}
 	if stored, err := db.NodeSettings(ctx); err != nil || stored.GetBridgeMtu() != 1400 {
 		t.Fatalf("desired MTU was not persisted: %v, %v", stored, err)
+	}
+}
+
+// Task: TASK-0560 AC-01. Every accepted snapshot reaches the pipelines in use;
+// a stale one does not, and zero is the default.
+func TestConsoleLimitsFollowNodeSettings(t *testing.T) {
+	c, _, _ := settingsHarness(t)
+	c.console = &console.Limits{}
+	p := console.NewLimitedPipeline(nil, c.console)
+	apply := func(revision uint64, backlog uint32) int {
+		t.Helper()
+		s := &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 512, ConsoleBacklogLines: backlog}
+		if _, err := c.Apply(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+		for range 1000 {
+			p.DaemonLine("line")
+		}
+		return p.BufferedLines()
+	}
+	if got := apply(2, 7); got != 7 {
+		t.Fatalf("backlog = %d lines, want 7", got)
+	}
+	if got := apply(1, 9); got != 7 {
+		t.Fatalf("a stale snapshot set the backlog to %d lines", got)
+	}
+	if got := apply(3, 0); got != console.DefaultBacklogLines {
+		t.Fatalf("backlog = %d lines, want the default", got)
 	}
 }

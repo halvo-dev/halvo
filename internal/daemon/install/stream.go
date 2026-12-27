@@ -30,6 +30,18 @@ const (
 	FailedMarker    = "[halvo] install failed"
 )
 
+// PullPrefix starts every image pull line of an install log and of a console
+// (TASK-0560). It is no prefix of a finish marker, nor the other way round.
+const PullPrefix = "[halvo] image pull: "
+
+// PullProgress appends one progress line of the installer image's pull. The
+// text can come from a registry: it always follows PullPrefix on one line, so
+// it forges no header and no marker, and hidden values are redacted.
+func (l *Log) PullProgress(text string) error {
+	text = strings.NewReplacer("\n", " ", "\r", " ").Replace(text)
+	return l.line(PullPrefix + l.lines.r.Redact(text))
+}
+
 // MaxFullLogBytes bounds a full-log read (D19: ≤ 16 MiB; the log itself
 // stops at MaxLogBytes).
 const MaxFullLogBytes = 16 << 20
@@ -57,7 +69,9 @@ type Stream struct {
 type streamServer struct {
 	command string
 	running bool
-	subs    map[chan Event]bool
+	// finished is the last command that ended.
+	finished string
+	subs     map[chan Event]bool
 }
 
 // subscriberQueue bounds one client's queue; a client that cannot keep up
@@ -85,7 +99,9 @@ func (st *streamServer) publish(e Event) {
 	}
 }
 
-// Begin marks an install attempt running. Nil does nothing.
+// Begin marks an install attempt running. An attempt that already finished
+// stays finished: the goroutine that reports its output can come later than a
+// quarantine or a deletion that ended it. Nil does nothing.
 func (s *Stream) Begin(serverID, commandID string) {
 	if s == nil {
 		return
@@ -93,11 +109,15 @@ func (s *Stream) Begin(serverID, commandID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.server(serverID)
+	if st.finished == commandID {
+		return
+	}
 	st.command, st.running = commandID, true
 	st.publish(Event{CommandID: commandID, State: StateRunning})
 }
 
-// Line publishes one redacted log line. Nil does nothing.
+// Line publishes one redacted log line of the running attempt. Nil does
+// nothing.
 func (s *Stream) Line(serverID, commandID, line string, end int64) {
 	if s == nil {
 		return
@@ -105,7 +125,7 @@ func (s *Stream) Line(serverID, commandID, line string, end int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.server(serverID)
-	if st.command != commandID {
+	if !st.running || st.command != commandID {
 		return
 	}
 	st.publish(Event{CommandID: commandID, Line: line, End: end})
@@ -119,7 +139,7 @@ func (s *Stream) Finish(serverID, commandID string, succeeded bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.server(serverID)
-	st.command, st.running = commandID, false
+	st.command, st.running, st.finished = commandID, false, commandID
 	state := StateFailed
 	if succeeded {
 		state = StateSucceeded

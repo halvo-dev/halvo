@@ -10,6 +10,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/api"
+	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
 	"github.com/halvo/halvo/internal/daemon/resources"
@@ -33,6 +34,9 @@ type nodeSettingsController struct {
 	// macvlan receives NodeSettings.macvlan (SPEC-0013 D28); nil in tests
 	// without the macvlan mode.
 	macvlan *macvlan.Manager
+	// console receives the console rate and backlog (TASK-0560); nil in
+	// tests without a console.
+	console *console.Limits
 	// locked is --no-remote-settings (SPEC-0014 D7, D59): lockedFields
 	// keep their local values in every snapshot.
 	locked bool
@@ -286,6 +290,7 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	if c.sftp != nil {
 		c.sftp.SetReadOnly(validated.GetSftpReadOnly())
 	}
+	c.console.Set(validated.GetConsoleLinesPerSecond(), validated.GetConsoleBacklogLines())
 	// SPEC-0013 D28: the pool of every accepted snapshot (lower revisions
 	// returned above), installed before the snapshot is acknowledged and,
 	// from Hello, before any server start.

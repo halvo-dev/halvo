@@ -6,10 +6,36 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func validSpec() *daemonv1.ServerSpec {
 	return &daemonv1.ServerSpec{ServerId: ids.New(ids.Server), Generation: 1, Runtime: daemonv1.EggRuntime_EGG_RUNTIME_NONE, Cpu: &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}, Image: "halvo/test-server:m1", StartupArgv: []string{"/halvo-test-server"}, Environment: map[string]string{"HALVO_TEST_GREETING": "Halvo test server"}, Limits: &daemonv1.ServerLimits{MemoryBytes: 128 << 20, CpuPercent: 100, DiskBytes: 256 << 20, Pids: 512}, Stop: &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop"}}, StopTimeoutSeconds: 30, StartupTimeoutSeconds: 30, Started: &daemonv1.StartedDetection{Substrings: []string{"Halvo test server ready"}}, ContainerPort: 25565}
+}
+
+// The filter behind UnsupportedNodeSettings (TASK-0508): it clears exactly the
+// named fields, in a copy. This build supports every field (TASK-0560 AC-01),
+// so the list is given here.
+func TestUnsupportedNodeSettingsAreCleared(t *testing.T) {
+	settings := &daemonv1.NodeSettings{SettingsRevision: 7, PullDisabled: true, ConsoleLinesPerSecond: 1000, ConsoleBacklogLines: 1000}
+	original := proto.CloneOf(settings)
+	got := withoutNodeSettings(settings, []string{"console_lines_per_second", "pids"})
+	want := &daemonv1.NodeSettings{SettingsRevision: 7, PullDisabled: true, ConsoleBacklogLines: 1000}
+	if !proto.Equal(got, want) || !proto.Equal(settings, original) {
+		t.Fatalf("filtered = %v, want %v; snapshot = %v", got, want, settings)
+	}
+	if withoutNodeSettings(settings, []string{"pids"}) != settings || withoutNodeSettings(nil, []string{"pids"}) != nil {
+		t.Fatal("an unaffected snapshot was copied")
+	}
+	if names := UnsupportedNodeSettings(); len(names) != 0 || SupportedNodeSettings(settings) != settings {
+		t.Fatalf("unsupported = %v", names)
+	}
+	fields := settings.ProtoReflect().Descriptor().Fields()
+	for _, name := range unsupportedNodeSettings {
+		if fields.ByName(protoreflect.Name(name)) == nil {
+			t.Errorf("unknown field %s", name)
+		}
+	}
 }
 
 func TestServerContainerKnobValidation(t *testing.T) {

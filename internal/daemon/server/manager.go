@@ -71,6 +71,9 @@ type Options struct {
 	// Updates is the SPEC-0012 daemon self-update; nil refuses
 	// UpdateDaemon (not_implemented).
 	Updates Updates
+	// ConsoleLimits are the node's console rate and backlog (TASK-0560),
+	// followed live by every server's pipeline. Nil keeps the defaults.
+	ConsoleLimits *console.Limits
 	// Denylist receives the file denylist of every spec the actor adopts
 	// (SPEC-0014 D36: SyncServer, create, the stored spec at daemon start),
 	// so the server's fs roots enforce the current list. Nil drops it.
@@ -318,7 +321,7 @@ func (m *Manager) Quarantine(context.Context) {
 }
 
 func (m *Manager) newActor(s *store.Server) *actor {
-	a := &actor{id: s.ID, manager: m, record: s, mailbox: make(chan request, 32), stopDone: make(chan stopCompletion, 16), killDone: make(chan exitEvent, 1), retire: make(chan struct{}), inputBucket: console.NewBucket(5, 8, time.Now()), ready: make(chan readyEvent, 1), exit: make(chan exitEvent, 1), pipeline: console.NewPipeline(nil),
+	a := &actor{id: s.ID, manager: m, record: s, mailbox: make(chan request, 32), stopDone: make(chan stopCompletion, 16), killDone: make(chan exitEvent, 1), retire: make(chan struct{}), inputBucket: console.NewBucket(5, 8, time.Now()), ready: make(chan readyEvent, 1), exit: make(chan exitEvent, 1), pipeline: console.NewLimitedPipeline(nil, m.options.ConsoleLimits),
 		work: map[string]context.CancelFunc{}, workDone: make(chan workResult, 16), ops: make(chan syncOp), quarantineCh: make(chan struct{}, 1), networkCh: make(chan struct{}, 1), startFresh: map[string]bool{}, streamLost: make(chan streamLoss, 1)}
 	m.actors[s.ID] = a
 	return a

@@ -211,11 +211,12 @@ func (h *linkHarness) open(ctx context.Context, spec connect.Spec) (connect.Clie
 func TestTASK0508GetSpecWithUnsupportedNodeSettings(t *testing.T) {
 	h := newLinkHarness(t)
 	defer h.close()
-	h.settings = &daemonv1.NodeSettings{ChownOnStart: true, PullDisabled: true, DnsServers: []string{"192.0.2.53"}}
+	h.settings = &daemonv1.NodeSettings{ChownOnStart: true, PullDisabled: true, DnsServers: []string{"192.0.2.53"}, ConsoleLinesPerSecond: 20000, ConsoleBacklogLines: 5000}
 	var applied *daemonv1.NodeSettings
 	h.client.Settings = func(_ context.Context, s *daemonv1.NodeSettings) { applied = s }
 	spec, err := h.client.GetSpec(t.Context(), ids.New(ids.Server))
-	if err != nil || spec == nil || !applied.GetPullDisabled() || !applied.GetChownOnStart() || len(applied.GetDnsServers()) != 1 || applied.GetDnsServers()[0] != "192.0.2.53" {
+	if err != nil || spec == nil || !applied.GetPullDisabled() || !applied.GetChownOnStart() || len(applied.GetDnsServers()) != 1 || applied.GetDnsServers()[0] != "192.0.2.53" ||
+		applied.GetConsoleLinesPerSecond() != 20000 || applied.GetConsoleBacklogLines() != 5000 { // TASK-0560 AC-01
 		t.Fatalf("GetSpec = %v, %v, settings = %v", spec, err, applied)
 	}
 }

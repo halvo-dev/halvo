@@ -8,6 +8,7 @@ import (
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/datadir"
 	"github.com/halvo/halvo/internal/daemon/egg/configfile"
 	"github.com/halvo/halvo/internal/daemon/egg/template"
@@ -497,7 +498,10 @@ func (a *actor) pull(c *store.Command, ref string) error {
 		deadline = time.Now().Add(2 * time.Second)
 	}
 	images, key, pullDeadline := a.manager.options.Egg.Images, a.record.ID, c.PullDeadline
+	output := a.pullOutput(c)
 	a.async(c, deadline, func(ctx context.Context) (any, error) {
+		ctx, closeOutput := output(ctx)
+		defer closeOutput()
 		resolved, _, err := images.Ensure(ctx, key, ref)
 		if err != nil {
 			if !time.Now().Before(pullDeadline) || runtime.Code(err) == "image_pull_timeout" {
@@ -508,6 +512,57 @@ func (a *actor) pull(c *store.Command, ref string) error {
 		return resolved, nil
 	})
 	return nil
+}
+
+// pullOutput prepares where the pull of c reports its progress (TASK-0560):
+// an install writes to its install log and stream, every other command to the
+// server's console. Neither waits for a client. The returned function runs on
+// the work goroutine; the log is opened with the first line, so an image that
+// is already present leaves no trace.
+func (a *actor) pullOutput(c *store.Command) func(context.Context) (context.Context, func()) {
+	if c.Action != "install" {
+		return func(ctx context.Context) (context.Context, func()) {
+			write := func(text string) {
+				if !errors.Is(ctx.Err(), context.Canceled) {
+					a.pipeline.DaemonLine(install.PullPrefix + text)
+				}
+			}
+			return console.WithPullOutput(ctx, console.NewPullOutput(write, nil)), func() {}
+		}
+	}
+	header, redactor := a.logHeader(c), a.redactor()
+	logDir, stream, logger := a.manager.options.Egg.InstallLogDir, a.manager.options.Egg.InstallStream, a.manager.options.Logger
+	serverID, commandID := a.record.ID, c.ID
+	return func(ctx context.Context) (context.Context, func()) {
+		var log *install.Log
+		failed := false
+		write := func(text string) {
+			// A canceled install has already written its finish marker.
+			if failed || errors.Is(ctx.Err(), context.Canceled) {
+				return
+			}
+			var err error
+			if log == nil {
+				if log, err = install.OpenLog(logDir, header, redactor); err == nil {
+					stream.Begin(serverID, commandID)
+					log.OnLine = func(line string, end int64) { stream.Line(serverID, commandID, line, end) }
+				}
+			}
+			if err == nil {
+				err = log.PullProgress(text)
+			}
+			if err != nil {
+				// The progress is only information; the pull goes on.
+				failed = true
+				logger.Warn("image pull progress not written", "server_id", serverID, "command_id", commandID, "error", err.Error())
+			}
+		}
+		return console.WithPullOutput(ctx, console.NewPullOutput(write, nil)), func() {
+			if log != nil {
+				_ = log.Close()
+			}
+		}
+	}
 }
 
 // createApply is applying_create: the M1 create rows stay valid.
