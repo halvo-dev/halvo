@@ -84,19 +84,32 @@ export function backupRequest(
   return { take_node_local_repository: true, take_backup_ids: taken.map((backup) => backup.id) };
 }
 
+/**
+ * Whether two lists offer the same choice. A selection names what moves along
+ * and the rest is deleted, so it holds only for the list it was made from.
+ */
+export function sameChoice(before: readonly AdminBackup[], now: readonly AdminBackup[]): boolean {
+  const key = (backups: readonly AdminBackup[]) =>
+    backups
+      .map((backup) => `${backup.id}:${backup.locked}`)
+      .toSorted()
+      .join();
+  return key(before) === key(now);
+}
+
 export const BACKUPS_POINTER = "/take_backup_ids";
 
 export function useTransferBackups(server: Server) {
   const user = useCurrentUser();
-  const query = useQuery({
-    ...transferBackupsQueryOptions(server.id),
-    enabled: canPerform(user, "admin.backups.read", server),
-  });
+  const allowed = canPerform(user, "admin.backups.read", server);
+  const query = useQuery({ ...transferBackupsQueryOptions(server.id), enabled: allowed });
   // A selection made from a part of the list would delete what it does not show.
   const backups = query.data?.complete === true ? query.data.backups : [];
   return {
+    allowed,
     loading: query.isLoading,
-    failed: query.isError,
+    failed: query.isError && query.data === undefined,
+    tooMany: query.data?.complete === false,
     selectable: selectableBackups(backups, server.node_id),
     gateway: backups.filter(
       (backup) => backup.target_kind !== "node_local" && backup.state === "succeeded",
@@ -113,7 +126,8 @@ export function BackupChoice({
   selection: BackupSelection;
   onChange: (selection: BackupSelection) => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
+  const listedMax = new Intl.NumberFormat(i18n.locale).format(LISTED_MAX);
   const { formId, errors } = use(FieldErrorsContext);
   const { selectable, gateway } = source;
   const id = fieldId(formId, BACKUPS_POINTER);
@@ -144,6 +158,22 @@ export function BackupChoice({
         <p className="text-sm break-words text-muted-foreground" data-reason="backups-failed">
           <Trans>
             The backups could not be loaded, so you can only move all node-local backups or none.
+          </Trans>
+        </p>
+      )}
+      {!source.allowed && (
+        <p className="text-sm break-words text-muted-foreground" data-reason="backups-forbidden">
+          <Trans>
+            Choosing single backups needs the permission to see backups. Without it you can only
+            move all node-local backups or none.
+          </Trans>
+        </p>
+      )}
+      {source.tooMany && (
+        <p className="text-sm break-words text-muted-foreground" data-reason="backups-too-many">
+          <Trans>
+            This server has more than {listedMax} backups. That is too many to choose single ones,
+            so you can only move all node-local backups or none.
           </Trans>
         </p>
       )}

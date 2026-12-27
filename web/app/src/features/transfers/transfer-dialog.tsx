@@ -41,6 +41,9 @@ import {
   type BackupSelection,
   backupRequest,
   NO_BACKUPS,
+  sameChoice,
+  selectableBackups,
+  transferBackupsQueryOptions,
   useTransferBackups,
 } from "@/features/transfers/backup-choice";
 import {
@@ -53,6 +56,7 @@ import {
   type TransferCreate,
 } from "@/features/transfers/transfer-model";
 import { type AdminServer, ApiError, api, unwrap } from "@/lib/api";
+import { attempt } from "@/lib/attempt";
 import { failureText, idempotencyKey, pointerErrors } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -312,6 +316,37 @@ function TransferForm({
     document.getElementById(fieldId(formId, pointer))?.focus();
   }
 
+  /**
+   * Reads the backups again before a selection is sent: the panel deletes what
+   * the selection does not name, also a backup that this dialog never showed.
+   */
+  async function selectionHolds(): Promise<boolean> {
+    if (!selection.take || selection.left.size === 0) return true;
+    const read = await attempt(
+      async () =>
+        await queryClient.fetchQuery({ ...transferBackupsQueryOptions(server.id), staleTime: 0 }),
+      { onError: () => undefined },
+    );
+    if (read === undefined) {
+      setFormError(
+        t`The backups could not be checked once more before the start. Nothing was started. Try again.`,
+      );
+      return false;
+    }
+    const now = read.complete ? selectableBackups(read.backups, server.node_id) : [];
+    if (sameChoice(backups.selectable, now)) return true;
+    const text = t`The backups of this server have changed. Check the selection and start again. Nothing was started.`;
+    if (now.length === 0) {
+      // Without a list there is no field that could show it.
+      setFormError(text);
+      return false;
+    }
+    const changed = new Map([[BACKUPS_POINTER, text]]);
+    setErrors(changed);
+    focusFirst(changed);
+    return false;
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending) return;
@@ -345,6 +380,10 @@ function TransferForm({
       start_on_completion: startAfter,
     };
     setPending(true);
+    if (!(await selectionHolds())) {
+      setPending(false);
+      return;
+    }
     try {
       const transfer = await unwrap(
         api.POST("/api/application/servers/{server_id}/transfer", {

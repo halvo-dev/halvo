@@ -1,5 +1,6 @@
 // TASK-0589: the choice of the backups that move along, and the live log.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse } from "msw";
 import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -12,7 +13,7 @@ import { TransferLog } from "@/features/transfers/transfer-log-view";
 import type { AdminBackup, Schemas } from "@/lib/api";
 import { i18n } from "@/lib/i18n";
 import { backupId, makeAdminBackup, NODE_ID } from "@/mocks/backup-fixtures";
-import { makeAdminServer, makeNode } from "@/mocks/fixtures";
+import { makeAdminServer, makeNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem, type RequestBody } from "@/mocks/http";
 import { clientServerFor } from "@/mocks/merged-server-page";
 import { renderApp, signIn } from "@/test/app";
@@ -91,8 +92,8 @@ describe("the request for a selection of backups", () => {
 });
 
 describe("the backups in the transfer dialog", () => {
-  function serve(answer: (cursor: string | null) => Response) {
-    signIn();
+  function serve(answer: (cursor: string | null) => Response, signedIn: () => void = signIn) {
+    signedIn();
     const admin = makeAdminServer();
     network.use(
       onGet("/api/application/servers/{server_id}", () => json(admin)),
@@ -185,6 +186,119 @@ describe("the backups in the transfer dialog", () => {
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole("group", { name: "Backups that move along" })).toBeNull();
   });
+
+  it("stops a selection when the backups changed meanwhile, and shows the new ones", async () => {
+    let backups = [local(1, "Monday"), local(2, "Tuesday")];
+    let reachable = true;
+    serve(() =>
+      reachable ? json({ data: backups, next_cursor: null }) : (HttpResponse.error() as Response),
+    );
+    const bodies: StartBody[] = [];
+    network.use(
+      onPost("/api/application/servers/{server_id}/transfer", async ({ request }) => {
+        bodies.push(await request.json());
+        return problem("server_busy");
+      }),
+    );
+    const { user, dialog } = await openDialog();
+    const group = await within(dialog).findByRole("group", { name: "Backups that move along" });
+    await user.click(within(group).getByRole("checkbox", { name: /Monday/ }));
+    const start = within(dialog).getByRole("button", { name: "Start transfer" });
+
+    // Somebody creates and locks a backup while the dialog is open.
+    backups = [...backups, local(3, "Release", { locked: true })];
+    await user.click(start);
+    expect(
+      await within(group).findByText(/The backups of this server have changed/),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(group).toHaveFocus());
+    expect(await within(group).findByRole("checkbox", { name: /Release.*Locked/ })).toBeChecked();
+    expect(bodies).toHaveLength(0);
+
+    // Nor is a selection sent that could not be checked.
+    reachable = false;
+    await user.click(start);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Nothing was started");
+    expect(bodies).toHaveLength(0);
+
+    reachable = true;
+    await user.click(start);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.take_backup_ids).toEqual([backupId(2), backupId(3)]);
+  });
+
+  it("says why there is no choice: too many backups, or no permission to see them", async () => {
+    let page = 0;
+    serve(() => {
+      page += 1;
+      const data = Array.from({ length: 100 }, (_, index) => local(page * 100 + index, "Hourly"));
+      return json({ data, next_cursor: `page-${page}` });
+    });
+    const { dialog } = await openDialog();
+    expect(
+      await within(dialog).findByText(/This server has more than 1,000 backups/),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("group", { name: "Backups that move along" })).toBeNull();
+    cleanup();
+
+    const everywhere = { all: true, node_ids: [] };
+    serve(
+      () => problem("forbidden"),
+      () =>
+        signIn(
+          makeUser({ id: "usr_01jd0000000000000000000007", root_admin: false }),
+          (["admin.servers.read", "admin.nodes.read", "admin.servers.transfer"] as const).map(
+            (permission) => ({ permission, scope: everywhere }),
+          ),
+        ),
+    );
+    const second = await openDialog();
+    expect(
+      await within(second.dialog).findByText(/needs the permission to see backups/),
+    ).toBeInTheDocument();
+  });
+});
+
+// Task: TASK-0589 AC-04
+describe("a status request that fails", () => {
+  it("keeps the transfer and the lines of its log, says so and goes on", async () => {
+    signIn();
+    const admin = makeAdminServer();
+    let failing = false;
+    let done = GIB;
+    network.use(
+      onGet("/api/application/servers/{server_id}", () => json(admin)),
+      onGet("/api/application/servers/{server_id}/transfer", () =>
+        failing ? (HttpResponse.error() as never) : json(makeTransfer({ bytes_done: done })),
+      ),
+      clientServerFor(admin),
+      onGet("/api/application/eggs", () => json({ data: [], next_cursor: null })),
+      onGet("/api/application/eggs/{egg_id}", () => problem("not_found")),
+    );
+    FakeTerminal.instances.length = 0;
+    renderApp(PATH);
+    const section = await screen.findByRole("region", { name: "Transfer" });
+    await within(section).findByRole("region", { name: "Transfer log" });
+    await waitFor(() => expect(FakeTerminal.instances.at(-1)?.text).toContain("(25 %)"));
+    const terminals = FakeTerminal.instances.length;
+
+    failing = true;
+    // The next poll.
+    const slow = { timeout: 5_000 };
+    expect(
+      await within(section).findByText(/This is the last known state/, {}, slow),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole("region", { name: "Transfer log" })).toBeInTheDocument();
+    expect(within(section).getByRole("button", { name: "Cancel transfer" })).toBeInTheDocument();
+
+    failing = false;
+    done = 2 * GIB;
+    await waitFor(() => expect(section).not.toHaveTextContent("last known state"), slow);
+    // The same terminal, so the earlier line is still there.
+    expect(FakeTerminal.instances).toHaveLength(terminals);
+    await waitFor(() => expect(FakeTerminal.instances.at(-1)?.text).toContain("(50 %)"));
+    expect(FakeTerminal.instances.at(-1)?.text).toContain("(25 %)");
+  }, 15_000);
 });
 
 describe("the lines of the transfer log", () => {

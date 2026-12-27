@@ -79,6 +79,7 @@ export function TransferSection({
     ]);
   }
 
+  const forbidden = isApiError(query.error, "forbidden");
   let body: ReactNode;
   if (query.isPending) {
     body = (
@@ -89,14 +90,14 @@ export function TransferSection({
         <Skeleton className="h-16 w-full" />
       </div>
     );
-  } else if (isApiError(query.error, "forbidden")) {
+  } else if (forbidden) {
     // Not a failure to retry: this admin may open the server, not its transfers.
     body = (
       <p className="text-sm break-words text-muted-foreground" data-reason="transfer-forbidden">
         <Trans>You do not have permission to see the transfers of this server.</Trans>
       </p>
     );
-  } else if (query.isError) {
+  } else if (query.data === undefined) {
     body = (
       <LoadError
         compact
@@ -147,10 +148,28 @@ export function TransferSection({
     );
   }
 
+  // One failed poll takes nothing away: the log would lose the lines before it.
+  const outdated = query.isError && query.data !== undefined && !forbidden;
   return (
     <PreviewSection title={t`Transfer`} headingRef={headingRef}>
+      {outdated && (
+        <p
+          role="status"
+          className="text-sm break-words text-muted-foreground"
+          data-transfer-outdated=""
+        >
+          {active ? (
+            <Trans>
+              The transfer could not be refreshed. This is the last known state; the page keeps
+              trying.
+            </Trans>
+          ) : (
+            <Trans>The transfer could not be refreshed. This is the last known state.</Trans>
+          )}
+        </p>
+      )}
       {body}
-      {!deleting && canStart && query.isSuccess && !active && (
+      {!deleting && canStart && query.data !== undefined && !forbidden && !active && (
         <StartTransferDialog
           admin={admin}
           disabled={false}
