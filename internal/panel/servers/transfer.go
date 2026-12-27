@@ -186,6 +186,21 @@ func getTransfer(ctx context.Context, q db.DBTX, id string, lock bool) (Transfer
 	return t, err
 }
 
+// lockTransfers locks the transfers that match a condition, FOR UPDATE and in
+// ID order, after their requesters FOR KEY SHARE: the deletion of an account
+// holds the user when it reaches the transfers that name it, in no order.
+func lockTransfers(ctx context.Context, tx pgx.Tx, where string, args ...any) ([]Transfer, error) {
+	if _, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id IN (SELECT requested_by FROM servers.transfers WHERE `+where+`)
+ ORDER BY id FOR KEY SHARE`, args...); err != nil {
+		return nil, dbErr("lock requesters", err)
+	}
+	rows, err := tx.Query(ctx, `SELECT `+transferColumns+` FROM servers.transfers WHERE `+where+` ORDER BY id FOR UPDATE`, args...)
+	if err != nil {
+		return nil, dbErr("lock transfers", err)
+	}
+	return scanTransfers(rows)
+}
+
 // currentTransfer is the server's non-terminal transfer, else its latest
 // (getServerTransfer, D1).
 func currentTransfer(ctx context.Context, q db.DBTX, serverID string) (Transfer, error) {
@@ -1044,15 +1059,16 @@ func (s *Service) CancelBatch(ctx context.Context, subj authz.Subject, batchID s
 		}
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		for _, ref := range b.Transfers {
-			t, err := getTransfer(ctx, tx, ref.ID, true)
-			if err != nil {
-				return err
-			}
+		list, err := lockTransfers(ctx, tx, `batch_id=$1`, batchID)
+		if err != nil {
+			return err
+		}
+		for i := range list {
+			t := &list[i]
 			if !beforeCommitting(t.State) {
 				continue
 			}
-			if err := s.beginCancel(ctx, tx, &t, TransferCanceled, nil); err != nil {
+			if err := s.beginCancel(ctx, tx, t, TransferCanceled, nil); err != nil {
 				return err
 			}
 			p, err := activity.Properties(genactivity.AdminServerTransferCancelProperties{State: TransferCanceling})

@@ -243,6 +243,12 @@ func (s *Service) Advance(ctx context.Context, transferID string) error {
 				return err
 			}
 		}
+		// The transfer row comes last (doc.go): the deletion of the
+		// requester's account holds the servers of its memberships and the
+		// user when it reaches the row.
+		if err := s.lockTransferParties(ctx, tx, ref); err != nil {
+			return err
+		}
 		t, err := getTransfer(ctx, tx, transferID, true)
 		if err != nil {
 			return err
@@ -280,6 +286,23 @@ func (s *Service) Advance(ctx context.Context, transferID string) error {
 		return s.wakePending(ctx, ref.SourceNodeID, ref.TargetNodeID)
 	}
 	return nil
+}
+
+// lockTransferParties locks what a step reaches from its transfer row, before
+// it locks that row: the server and then, FOR KEY SHARE, its owner and the
+// requester, in ID order. A step writes the server and the transfer more than
+// once, so PostgreSQL checks their foreign keys to these users again. The
+// requester of a transfer changes only to none, with the deletion of the
+// account.
+func (s *Service) lockTransferParties(ctx context.Context, tx pgx.Tx, t Transfer) error {
+	if _, err := store.New(tx).LockServer(ctx, t.ServerID); db.IsNoRows(err) {
+		return errTransferNotFound // deleted with its server
+	} else if err != nil {
+		return dbErr("lock server", err)
+	}
+	_, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id=$2 OR id=(SELECT owner_id FROM servers.servers WHERE id=$1)
+ ORDER BY id FOR KEY SHARE`, t.ServerID, t.RequestedBy)
+	return dbErr2("lock owner and requester", err)
 }
 
 func (s *Service) wakePending(ctx context.Context, nodes ...string) error {
