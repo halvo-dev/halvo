@@ -36,13 +36,6 @@ func newExportWorld(t *testing.T) *exportWorld {
 	return &exportWorld{world: w, backup: b}
 }
 
-func (w *world) exec(t *testing.T, sql string, args ...any) {
-	t.Helper()
-	if _, err := w.p.Pool.Exec(t.Context(), sql, args...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func (w *exportWorld) path(id string) string {
 	return "/api/client/servers/" + w.server + "/backups/" + w.backup.Id + "/downloads/" + id
 }
