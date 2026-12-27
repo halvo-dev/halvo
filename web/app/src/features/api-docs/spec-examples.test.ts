@@ -41,6 +41,7 @@ const RULES: Record<string, (value: Value) => boolean> = {
     count(v, "image_label", "custom_image") < 2 &&
     count(v, "network_mode", "network_name") === 0 &&
     Object.keys(v).length > 1,
+  AdminUserPreferencesUpdate: atLeastOne,
   AdminUserUpdate: (v) => atLeastOne(v) && !set(v.email_verified),
   AllocationBulkDeleteRequest: (v) => count(v, "ids", "ip") === 1,
   BackupTargetCreate: (v) =>
@@ -75,6 +76,9 @@ const RULES: Record<string, (value: Value) => boolean> = {
       "issuer",
       "link_by_email",
     )(v),
+  NodeDaemonSettingsUpdate: (v) =>
+    // A key is refused: these need a root session.
+    atLeastOne(v) && without("trusted_proxies", "edge", "extra_origins")(v),
   NodeSettingsUpdate: (v) => Object.values(v).some(set),
   RoleUpdate: atLeastOne,
   ServerCpuRequest: (v) => set(v.dedicated_cores) === (v.mode === "dedicated"),
