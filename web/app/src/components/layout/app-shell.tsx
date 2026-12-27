@@ -269,6 +269,11 @@ function useStickyTop(
   }, [shell, top]);
 }
 
+function PageButtonLabels({ shell }: { shell: RefObject<HTMLElement | null> }) {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  return <ButtonLabels key={path} shell={shell} />;
+}
+
 /**
  * The signed-in frame (Alpenglow B2): the sidebar has the full height, the
  * header belongs to the main column. In the top layout the header spans the
@@ -406,7 +411,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </main>
         </div>
-        <ButtonLabels shell={shellRef} />
+        <PageButtonLabels shell={shellRef} />
       </div>
     </PortalContainerContext>
   );

@@ -31,7 +31,10 @@ function closestIn(target: EventTarget | null, selector: string): HTMLElement | 
   return target instanceof Element ? target.closest<HTMLElement>(selector) : null;
 }
 
-/** Shows the hidden label of the button under the pointer or with the keyboard focus. */
+/**
+ * Shows the hidden label of the button under the pointer or with the keyboard
+ * focus. Give it the page's path as `key`: a label never outlives its page.
+ */
 export function ButtonLabels({ shell }: { shell: RefObject<HTMLElement | null> }) {
   const [shown, setShown] = useState<{ button: HTMLElement; label: string } | undefined>(undefined);
   const container = usePortalContainer();
@@ -90,6 +93,16 @@ export function ButtonLabels({ shell }: { shell: RefObject<HTMLElement | null> }
       document.removeEventListener("keydown", keyDown);
     };
   }, [shell]);
+  // Firefox takes a focused button off the page without a `focusout`.
+  useEffect(() => {
+    const root = shell.current;
+    if (root === null || shown === undefined) return;
+    const observer = new MutationObserver(() => {
+      if (!shown.button.isConnected) setShown(undefined);
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [shell, shown]);
   if (shown === undefined) return null;
   return (
     <Tooltip.Root open>

@@ -278,6 +278,24 @@ test.describe("icon only", () => {
     expect(sizes).not.toContain("0px");
   });
 
+  // Firefox takes the focused button off the page without a focusout.
+  test("a label goes when the page of its button is left with the keyboard", async ({ page }) => {
+    await chooseIconOnly(page);
+    await page.goto("/servers");
+    const nav = page.getByRole("navigation", { name: "Main", exact: true });
+    await openAllNavGroups(nav);
+    await nav.getByRole("link", { name: "Nodes", exact: true }).click();
+    const add = page.getByRole("button", { name: "Add a node", exact: true });
+    await add.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(label(page)).toHaveText("Add a node");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/servers$/);
+    await expect(add).toHaveCount(0);
+    await expect(label(page)).toHaveCount(0);
+  });
+
   test("links that look like buttons follow; dangerous and power actions do not", async ({
     page,
   }) => {

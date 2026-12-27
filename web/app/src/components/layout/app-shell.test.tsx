@@ -1,6 +1,6 @@
 // TASK-0600: the shell applies the navigation layout "mixed", the content width
 // and the button style of the account.
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ButtonLabels, LABEL_DELAY_MS } from "@/components/layout/button-labels";
@@ -138,6 +138,38 @@ describe("the label of a button that shows only its icon", () => {
     fireEvent.pointerOver(document.querySelector("div") as HTMLElement);
     fireEvent.pointerLeave(add.parentElement as HTMLElement);
     await pass(LABEL_DELAY_MS);
+    expect(label()).toBeNull();
+  });
+
+  it("goes with its button, even when the button leaves without an event", async () => {
+    vi.useFakeTimers();
+    render(<Harness />);
+    const add = screen.getByRole("button", { name: "Add a node" });
+    act(() => add.focus());
+    fireEvent.pointerOver(add);
+    await pass(LABEL_DELAY_MS);
+    expect(label()).toHaveTextContent("Add a node");
+    // What Firefox does with the focused button of a page that is left: no focusout.
+    add.addEventListener("focusout", (event) => event.stopPropagation());
+    add.remove();
+    await pass(0);
+    expect(label()).toBeNull();
+  });
+
+  it("goes with the page, even when its button stays", async () => {
+    signIn();
+    serveAccount({ button_style: "icon_button" });
+    const { router } = renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    const button = document.createElement("button");
+    button.className = "labelled-button";
+    button.style.fontSize = "0";
+    button.textContent = "Stays";
+    shell()?.append(button);
+    fireEvent.pointerOver(button);
+    await waitFor(() => expect(label()).toHaveTextContent("Stays"));
+    await act(() => router.navigate({ to: "/account/preferences" }));
+    expect(button.isConnected).toBe(true);
     expect(label()).toBeNull();
   });
 
