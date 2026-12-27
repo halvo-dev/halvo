@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearFileDrafts, DRAFT_KEY_PREFIX } from "@/features/files/draft-session";
+import { DRAFT_KEY_PREFIX, DRAFTS_CLOSED_KEY } from "@/features/files/draft-session";
 import { loadDrafts, storeDraft } from "@/features/files/file-drafts";
 import { endUploadSession } from "@/features/files/upload-session";
 import { daemonProblem, onDaemonGet, onDaemonPost, onDaemonPut } from "@/mocks/daemon-http";
@@ -198,7 +198,8 @@ describe("draft of a new file in the editor (TASK-0588 AC-02)", () => {
   it("keeps nothing after a sign-out in another tab", async () => {
     const { user } = openEditor("");
     await editor();
-    clearFileDrafts(); // what the other tab does to the shared storage
+    // What the browser tells this tab when the other one signs out.
+    fireEvent(window, new StorageEvent("storage", { key: DRAFTS_CLOSED_KEY, newValue: "1" }));
     await user.type(await editor(), "a");
     fireEvent(window, new Event("pagehide"));
     expect(drafts()).toEqual([]);

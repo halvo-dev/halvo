@@ -133,6 +133,23 @@ test("a kept text is gone after signing out", async ({ page }) => {
   await expect.poll(kept).toBe(0);
 });
 
+// Task: TASK-0588 AC-02
+test("signing out in another tab stops an open editor from keeping text", async ({ page }) => {
+  await openEditor(page, "new-plugin.yml", "next");
+  const other = await page.context().newPage();
+  await other.goto(`${FILES}?path=.&mock=parity`);
+  await pressButton(other, /Account menu|admin/);
+  await other.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(other).toHaveURL(/\/login/);
+  await page.locator(".cm-content").click();
+  await page.keyboard.type("enabled: true");
+  await expect(page.getByText(/You signed out, so this browser keeps no copy/)).toBeVisible();
+  const kept = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith("halvo.files.")),
+  );
+  expect(kept).toEqual([]);
+});
+
 // Task: TASK-0588 AC-03
 test("files above the node's limit are named before anything is sent", async ({ page }) => {
   await openFiles(page, "next");

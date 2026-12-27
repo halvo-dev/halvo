@@ -123,11 +123,8 @@ describe("drafts of new files (TASK-0588 AC-02)", () => {
     window.localStorage.setItem("halvo.theme", "dark");
     const before = draftSession();
     clearFileDrafts();
-    expect(
-      Object.keys(window.localStorage).filter((key) => key.startsWith(DRAFT_KEY_PREFIX)),
-    ).toEqual([]);
-    expect(window.localStorage.getItem("halvo.theme")).toBe("dark");
-    // Every open editor, in any tab, can tell that the drafts were closed.
+    expect(Object.keys(window.localStorage)).toEqual(["halvo.theme"]);
+    // An editor that is still open can tell that the drafts were closed.
     expect(draftSession()).not.toBe(before);
   });
 

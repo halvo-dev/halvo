@@ -5,8 +5,8 @@
 
 /** Every key of the drafts starts with it, followed by the account's ID. */
 export const DRAFT_KEY_PREFIX = "halvo.files.drafts.";
-/** Changes with every sign-out, in every tab: an editor opened before it stops keeping text. */
-const SESSION_KEY = "halvo.files.drafts-session";
+/** Written and removed at once by a sign-out: the other tabs get the storage event. */
+export const DRAFTS_CLOSED_KEY = "halvo.files.drafts-closed";
 export const DRAFT_MAX_AGE_DAYS = 7;
 const MAX_AGE_MS = DRAFT_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 
@@ -23,21 +23,31 @@ function draftKeys(storage: Storage): string[] {
   return keys;
 }
 
-/** The signed-in session the drafts belong to; compare it with an earlier value. */
-export function draftSession(): string | null {
-  try {
-    return window.localStorage.getItem(SESSION_KEY);
-  } catch {
-    return null;
+let session = 0;
+
+window.addEventListener("storage", (event) => {
+  // A null key: the whole storage was cleared.
+  if (event.key === null || (event.key === DRAFTS_CLOSED_KEY && event.newValue !== null)) {
+    session += 1;
   }
+});
+
+/**
+ * Changes with every sign-out in any tab: an editor that was opened under an
+ * earlier value must not keep text any more.
+ */
+export function draftSession(): number {
+  return session;
 }
 
 /** Signed out: removes the kept drafts of every account and stops open editors in every tab. */
 export function clearFileDrafts(): void {
+  session += 1;
   try {
     const storage = window.localStorage;
     for (const key of draftKeys(storage)) storage.removeItem(key);
-    storage.setItem(SESSION_KEY, `${Date.now()}.${Math.random()}`);
+    storage.setItem(DRAFTS_CLOSED_KEY, "1");
+    storage.removeItem(DRAFTS_CLOSED_KEY);
   } catch {
     // Storage blocked: nothing was stored either.
   }
