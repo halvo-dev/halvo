@@ -1,11 +1,11 @@
 // Google reCAPTCHA v2 invisible (SPEC-0009 D101): opt-in. The script is added
 // to the page only after the panel answered `kind: recaptcha`; with every other
 // kind nothing on the page contacts Google. The widget renders into an element
-// the app owns. Google's script loads a second one and writes HTML: a panel
-// whose CSP does not allow that never gets a widget, and the check says so.
+// the app owns. Google's script loads a second one and writes HTML: where the
+// CSP does not allow that, nothing is loaded and the check says so.
 
 import type { Locale } from "@/lib/i18n";
-import { trustedScriptURL } from "@/lib/trusted-types";
+import { allowRecaptchaScript, trustedScriptURL } from "@/lib/trusted-types";
 
 export function recaptchaScriptUrl(language: Locale): string {
   return `https://www.google.com/recaptcha/api.js?render=explicit&hl=${language}`;
@@ -46,9 +46,11 @@ let loading: Promise<RecaptchaApi> | undefined;
 export function loadRecaptcha(language: Locale): Promise<RecaptchaApi> {
   if (loading !== undefined) return loading;
   const pending = new Promise<RecaptchaApi>((resolve, reject) => {
+    const endScripts = allowRecaptchaScript();
     const script = document.createElement("script");
     const fail = (message: string) => {
       clearTimeout(timer);
+      endScripts();
       script.remove();
       reject(new Error(message));
     };
@@ -67,6 +69,7 @@ export function loadRecaptcha(language: Locale): Promise<RecaptchaApi> {
       }
       api.ready(() => {
         clearTimeout(timer);
+        endScripts();
         resolve(window.grecaptcha ?? api);
       });
     };

@@ -41,6 +41,7 @@ import { useEdits } from "@/features/admin-users/use-edits";
 import { useUserAccess } from "@/features/admin-users/user-access";
 import { UserKeysSection, useFocusAfterClose } from "@/features/admin-users/user-keys";
 import { UserBadges } from "@/features/admin-users/user-list-pages";
+import { UserPictureSection } from "@/features/admin-users/user-picture-section";
 import {
   type AdminUser,
   type AdminUserUpdate,
@@ -395,6 +396,7 @@ function UserDetail({ target }: { target: AdminUser }) {
           patch={patch}
         />
       )}
+      {access.manage && <UserPictureSection target={target} />}
       {access.preferences && (
         <PreferencesForm target={target} onSaved={saved} onDirty={setPreferencesDirty} />
       )}
