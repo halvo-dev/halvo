@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -21,7 +22,8 @@ import (
 type createDocker struct {
 	mu      sync.Mutex
 	server  string
-	labels  string // the listed container's generation and command labels
+	name    string // the listed container's name, "" for the server's
+	labels  string // its generation and command labels
 	state   string
 	removed []string
 	lists   []string
@@ -44,7 +46,7 @@ func (d *createDocker) roundTrip(r *http.Request) (*http.Response, error) {
 		return nil, r.Context().Err()
 	case strings.HasSuffix(path, "/containers/json"):
 		d.lists = append(d.lists, r.URL.Query().Get("filters"))
-		body = fmt.Sprintf(`[{"Id":"created","Names":["/halvo-%s"],"State":%q,"Labels":{"halvo.server_id":%q,%s}}]`, d.server, d.state, d.server, d.labels)
+		body = fmt.Sprintf(`[{"Id":"created","Names":[%q],"State":%q,"Labels":{"halvo.server_id":%q,%s}}]`, "/"+cmp.Or(d.name, "halvo-"+d.server), d.state, d.server, d.labels)
 	case strings.HasSuffix(path, "/containers/created/json"):
 		body = fmt.Sprintf(`{"Id":"created","Config":{"Labels":{"halvo.server_id":%q,%s}},"State":{"Running":false,"ExitCode":0}}`, d.server, d.labels)
 	case r.Method == http.MethodDelete && strings.HasSuffix(path, "/containers/created"):
@@ -63,16 +65,21 @@ func (d *createDocker) roundTrip(r *http.Request) (*http.Response, error) {
 // AC: SPEC-0014 AC-05
 func TestAmbiguousCreateIsReobserved(t *testing.T) {
 	for _, tc := range []struct {
-		name, labels string
-		adopted      bool
+		name, container, labels string
+		adopted, removed        bool
 	}{
-		{"adopt", `"halvo.generation":"1","halvo.command_id":"cmd-1"`, true},
-		{"remove", `"halvo.generation":"1","halvo.command_id":"other-command"`, false},
+		{"adopt", "", `"halvo.generation":"1","halvo.command_id":"cmd-1"`, true, false},
+		{"remove", "", `"halvo.generation":"1","halvo.command_id":"other-command"`, false, true},
+		// A label of its image does not make a server's container a task (TASK-0651).
+		{"adopt with a label of the image", "", `"halvo.generation":"1","halvo.command_id":"cmd-1","halvo.task":"true"`, true, false},
+		// Nor do copied labels make another container the server's (TASK-0651).
+		{"keep another container", "operators-own", `"halvo.generation":"1","halvo.command_id":"other-command"`, false, false},
+		{"do not adopt another container", "operators-own", `"halvo.generation":"1","halvo.command_id":"cmd-1"`, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				s := dockerSpec()
-				d := &createDocker{server: s.GetServerId(), labels: tc.labels, state: "created"}
+				d := &createDocker{server: s.GetServerId(), name: tc.container, labels: tc.labels, state: "created"}
 				c, err := client.New(client.WithHost("http://docker.test"), client.WithAPIVersion("1.56"), client.WithHTTPClient(&http.Client{Transport: dockerTransport(d.roundTrip)}))
 				if err != nil {
 					t.Fatal(err)
@@ -87,14 +94,8 @@ func TestAmbiguousCreateIsReobserved(t *testing.T) {
 				if len(d.lists) != 1 || !strings.Contains(d.lists[0], "halvo.server_id="+s.GetServerId()) {
 					t.Fatalf("no re-observation by label: %v", d.lists)
 				}
-				if tc.adopted {
-					if err != nil || got == nil || got.ID != "created" || len(d.removed) != 0 {
-						t.Fatalf("not adopted: %v %v removed %v", got, err, d.removed)
-					}
-					return
-				}
-				if err == nil || got != nil || len(d.removed) != 1 {
-					t.Fatalf("mismatching container kept: %v %v removed %v", got, err, d.removed)
+				if adopted := err == nil && got != nil && got.ID == "created"; adopted != tc.adopted || (err == nil) != tc.adopted || (len(d.removed) == 1) != tc.removed {
+					t.Fatalf("container %v, %v, removed %v", got, err, d.removed)
 				}
 			})
 		})
