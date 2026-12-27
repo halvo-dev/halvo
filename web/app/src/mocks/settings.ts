@@ -50,6 +50,11 @@ const CAPTCHA_SCENARIOS: Partial<Record<string, Partial<Record<SettingKey, Value
     "auth.turnstile.site_key": "mock-turnstile-site-key",
     "auth.turnstile.secret_key": true,
   },
+  "captcha-recaptcha": {
+    "auth.captcha": "recaptcha",
+    "auth.recaptcha.site_key": "mock-recaptcha-site-key",
+    "auth.recaptcha.secret_key": true,
+  },
 };
 
 function initialSettings(

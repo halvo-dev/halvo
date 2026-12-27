@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adminKeys } from "@/features/admin-servers/admin-queries";
+import { AddressField } from "@/features/allocations/address-field";
 import { ALIAS_MAX, parsePorts } from "@/features/allocations/ports";
 import { ApiError, api, type Node, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
@@ -189,24 +190,24 @@ export function CreatePortsDialog({
           noValidate
         >
           <div className="flex min-w-0 flex-col gap-2">
-            <Label htmlFor={`${formId}-ip`}>{t`Address, CIDR or hostname`}</Label>
-            <Input
-              ref={ipRef}
-              {...field("/ip")}
+            <Label
+              id={`${formId}-ip-label`}
+              htmlFor={`${formId}-ip`}
+            >{t`Address, CIDR or hostname`}</Label>
+            <AddressField
+              id={`${formId}-ip`}
               name="ip"
+              node={node}
+              inputRef={ipRef}
               value={ip}
-              onChange={(event) => setIp(event.currentTarget.value)}
-              maxLength={253}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-10 font-mono"
+              onChange={setIp}
+              hint={
+                <Trans>
+                  For example 203.0.113.5, 203.0.113.0/28, 2001:db8::5, 0.0.0.0 or play.example.com.
+                </Trans>
+              }
+              error={errors.get("/ip")}
             />
-            <p id={`${formId}-ip-hint`} className="text-sm break-words text-muted-foreground">
-              <Trans>
-                For example 203.0.113.5, 203.0.113.0/28, 2001:db8::5, 0.0.0.0 or play.example.com.
-              </Trans>
-            </p>
-            {errorLine("/ip")}
           </div>
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={`${formId}-ports`}>{t`Ports`}</Label>

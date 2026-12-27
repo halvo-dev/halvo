@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronsUpDownIcon, CircleAlertIcon, UserIcon } from "lucide-react";
+import { ChevronsUpDownIcon, CircleAlertIcon } from "lucide-react";
 import { type ComponentProps, startTransition, useState, useSyncExternalStore } from "react";
+import { Avatar } from "@/components/avatar";
 import { SIDEBAR_QUERY, useMediaChange } from "@/components/layout/main-nav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,13 +18,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { accountInitials } from "@/features/account/account-identity";
-import { accountQueryKey } from "@/features/account/account-queries";
+import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
 import { announceAccountChange } from "@/features/account/applied-preferences";
 import { api, unwrap } from "@/lib/api";
 import { activateLocale, i18n, isLocale, LOCALES, type Locale } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 
 // A failed save is shown in the shell (the menu has closed by then).
 let languageSaveFailed = false;
@@ -150,19 +149,22 @@ function UserMenuContent({
   );
 }
 
-/** The account menu as an icon in the header (the navigation layout `top`). */
+/** The own picture of the shell; the session's user has none, the account read does. */
+function OwnAvatar({ size }: { size: "sm" | "md" }) {
+  const user = useCurrentUser();
+  const account = useQuery(accountQueryOptions);
+  return <Avatar own size={size} name={user?.username} src={account.data?.avatar_url} />;
+}
+
+/** The account menu as the own picture in the header (the navigation layout `top`). */
 export function UserMenu({ onSignOut }: { onSignOut: () => void }) {
   const { t } = useLingui();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          buttonVariants({ variant: "ghost", size: "icon-lg" }),
-          "text-muted-foreground",
-        )}
-        aria-label={t`User menu`}
-      >
-        <UserIcon aria-hidden="true" className="size-4.5" />
+      <DropdownMenuTrigger className={buttonVariants({ variant: "ghost", size: "icon-lg" })}>
+        {/* Named by its content like the account block: the initials are decoration. */}
+        <span className="sr-only">{t`User menu`}</span>
+        <OwnAvatar size="sm" />
       </DropdownMenuTrigger>
       <UserMenuContent onSignOut={onSignOut} align="end" className="min-w-56" />
     </DropdownMenu>
@@ -205,13 +207,7 @@ export function AccountBlock({
         className="flex min-h-12.5 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent motion-reduce:transition-none"
       >
         {/* The name is "User menu" plus what is shown (WCAG 2.5.3). */}
-        <span className="sr-only">{t`User menu`}</span>{" "}
-        <span
-          aria-hidden="true"
-          className="grid size-8.75 shrink-0 place-items-center rounded-full bg-linear-135 from-cta-hover to-cta text-[0.8125rem] font-bold text-cta-foreground forced-colors:border forced-colors:text-[CanvasText]"
-        >
-          {user === undefined ? "" : accountInitials(user.username)}
-        </span>
+        <span className="sr-only">{t`User menu`}</span> <OwnAvatar size="md" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span
             translate="no"

@@ -54,7 +54,7 @@ func (s *Service) lockIdle(ctx context.Context, tx pgx.Tx, repo string) error {
 // AcquireLeaseTx must be called after any node/server locks in the caller's
 // transaction. Shared admissions refuse a pending exclusive operation.
 func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (string, error) {
-	if l.Duration <= 0 || l.Duration > 54*time.Hour || l.Epoch < 0 {
+	if l.Duration <= 0 || l.Duration > maxLeaseDuration || l.Epoch < 0 {
 		return "", validation("/lease")
 	}
 	if l.Kind == "exclusive" || l.Kind == "management" {

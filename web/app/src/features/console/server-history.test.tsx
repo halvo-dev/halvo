@@ -104,6 +104,38 @@ describe("historySeries (Task: TASK-0342 AC-07)", () => {
     const [cpu] = historySeries(undefined, [live(0, 0), live(130_000, 0)], "cpu");
     expect(cpu?.map((point) => point.breakBefore)).toEqual([false, true]);
   });
+
+  // Task: TASK-0590 AC-01
+  it("draws a point every 10 s from a sample every second, without a second's spike", () => {
+    // 1 000 B every second and 50 000 B more in second 17.
+    const seconds = Array.from({ length: 31 }, (_, second) =>
+      live(second * 1_000, second * 1_000 + (second >= 17 ? 50_000 : 0)),
+    );
+    const [rx] = historySeries(undefined, seconds, "network");
+    expect(rx?.map(({ at, value }) => [at, value])).toEqual([
+      [10_000, 1_000],
+      [20_000, 6_000],
+      [30_000, 1_000],
+    ]);
+    const [cpu] = historySeries(undefined, seconds, "cpu");
+    expect(cpu?.map(({ at }) => at)).toEqual([0, 10_000, 20_000, 30_000]);
+  });
+
+  // Task: TASK-0590 AC-01
+  it("sees a restart between two of its points", () => {
+    // Up to 14 000 B, a restart in second 15, then 30 000 B a second: more than before.
+    const seconds = Array.from({ length: 21 }, (_, second) =>
+      live(second * 1_000, second < 15 ? second * 1_000 : (second - 15) * 30_000),
+    );
+    const [rx] = historySeries(undefined, seconds, "network");
+    expect(rx?.map(({ value }) => value)).toEqual([1_000, 1_000]);
+    const more = [
+      ...seconds,
+      ...[21, 22, 23, 24, 25].map((s) => live(s * 1_000, (s - 15) * 30_000)),
+    ];
+    const [later] = historySeries(undefined, more, "network");
+    expect(later?.at(-1)).toEqual({ at: 25_000, value: 30_000, breakBefore: true });
+  });
 });
 
 describe("missingIntervals (Task: TASK-0342 AC-07)", () => {

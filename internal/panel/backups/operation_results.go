@@ -36,6 +36,9 @@ func lockCommandTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id 
 		return c, false, nil
 	}
 	if err := tx.QueryRow(ctx, `SELECT id FROM backups.operation_commands WHERE id=$1 FOR UPDATE`, id).Scan(&id); err != nil {
+		if db.IsNoRows(err) {
+			return c, false, nil // removed meanwhile (pruneOperationCommands)
+		}
 		return c, true, err
 	}
 	c, err = readCommand(ctx, tx, id)
@@ -729,7 +732,10 @@ func (s *Service) sweepOperationHistory(ctx context.Context) error {
 		return err
 	}
 	_, err = s.Pool.Exec(ctx, `DELETE FROM backups.backups b WHERE b.deleted_at IS NOT NULL AND b.created_at<=$1 AND NOT EXISTS(SELECT 1 FROM backups.restores r WHERE r.backup_id=b.id OR r.pre_backup_id=b.id) AND NOT EXISTS(SELECT 1 FROM backups.comparisons c WHERE c.backup_id=b.id) AND NOT EXISTS(SELECT 1 FROM backups.downloads d WHERE d.backup_id=b.id)`, s.Clock.Now().Add(-period))
-	return err
+	if err != nil {
+		return err
+	}
+	return s.pruneOperationCommands(ctx)
 }
 
 func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCommand, code string, mayHaveWritten bool) error {

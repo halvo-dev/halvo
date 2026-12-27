@@ -2,7 +2,8 @@
 // each with its value, its limit and its curve of the last hour in percent of
 // that limit, over one time axis. The panel's samples live in memory
 // (GET …/nodes/{node_id}/stats); without them the meters show the node's last
-// report and a line says why there is no curve.
+// report and a line says why there is no curve. Load, swap and the single disks
+// stand under the curves (node-host-usage.tsx).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useSyncExternalStore } from "react";
@@ -17,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UsageLevelIcon, type UsageMetric, usageLevel } from "@/components/ui/usage-meter";
 import { DashboardPanel } from "@/features/admin-dashboard/dashboard-panel";
 import { hasReading, meterColumns, NodeMeters, nodeStatsQuery } from "@/features/nodes/node-card";
+import { NodeHostUsage } from "@/features/nodes/node-host-usage";
 import {
   HISTORY_INTERVAL_MS,
   type NodeHistory,
@@ -75,6 +77,14 @@ export function NodeUsagePanel({ node }: { node: Node }) {
           </p>
         )}
         <UsageRows history={history} />
+        {query.data !== undefined && (
+          <NodeHostUsage
+            node={node}
+            stats={query.data}
+            current={history.current}
+            className="border-t pt-4"
+          />
+        )}
       </>
     );
   } else {

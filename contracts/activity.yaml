@@ -2299,9 +2299,24 @@
       "scope": "admin",
       "subjects": [
         "user",
+        "identity",
         "identity_provider"
       ],
-      "properties": {},
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "oidc",
+            "discord",
+            "github",
+            "steam",
+            "facebook",
+            "x",
+            "bitbucket"
+          ]
+        }
+      },
       "webhook": true,
       "mail": null,
       "description_en": "User identity unlinked.",
