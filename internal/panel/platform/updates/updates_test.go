@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -862,6 +863,62 @@ func TestNodeUpdates(t *testing.T) {
 	f.check()
 	if res := start("1.3.0", daemons[0]); res.Status != http.StatusConflict || res.Code() != "update_panel_first" {
 		t.Fatalf("panel first: %d %s", res.Status, res.Body)
+	}
+}
+
+// StartNodes locks the nodes in ID order, like every other transaction that
+// takes several nodes, and answers in the order of the request.
+// Task: TASK-0635 AC-01
+func TestStartNodesLockOrder(t *testing.T) {
+	f := newFixture(t, fixtureOpts{})
+	sudo := f.p.SudoLogin(f.p.CreateUser("root", true))
+	f.publish("stable", f.clk.Now().Add(-time.Hour), "1.1.0", "1.2.0")
+	f.check()
+	var nodes []string
+	for _, name := range []string{"node-a", "node-b"} {
+		d := f.p.EnrollNode(name)
+		d.MustHello(t)
+		nodes = append(nodes, d.NodeID)
+	}
+	slices.Sort(nodes)
+	tx, err := f.p.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	lock := func(node string) error {
+		_, err := tx.Exec(context.Background(), `SELECT 1 FROM infra.nodes WHERE id = $1 FOR UPDATE`, node)
+		return err
+	}
+	if err := lock(nodes[0]); err != nil {
+		t.Fatal(err)
+	}
+	started, done := make(chan paneltest.Response, 1), make(chan struct{})
+	go func() {
+		started <- f.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/updates/nodes", Cookie: sudo,
+			Body: map[string]any{"node_ids": []string{nodes[1], nodes[0]}, "version": "1.2.0"}})
+		close(done)
+	}()
+	f.p.WaitReadyOrBlocked(t, done)
+	if err := lock(nodes[1]); err != nil {
+		t.Errorf("the second node: %v", err)
+	}
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	paneltest.Wait(t, done)
+	res := <-started
+	if res.Status != http.StatusAccepted {
+		t.Fatalf("start: %d %s (deadlock logged: %t)", res.Status, res.Body, strings.Contains(f.p.Logs.String(), "deadlock detected"))
+	}
+	var list openapi.UpdateRunList
+	res.JSON(t, &list)
+	if len(list.Data) != 2 || *list.Data[0].NodeId != nodes[1] || *list.Data[1].NodeId != nodes[0] {
+		t.Errorf("runs %+v, want them in the order of the request", list.Data)
+	}
+	// The dispatcher sends equally old runs in ID order.
+	if list.Data[0].Id >= list.Data[1].Id {
+		t.Errorf("run IDs %s, %s are not in the order of the request", list.Data[0].Id, list.Data[1].Id)
 	}
 }
 
