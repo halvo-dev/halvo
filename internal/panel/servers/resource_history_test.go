@@ -3,9 +3,12 @@ package servers_test
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -90,6 +93,70 @@ func TestResourceHistoryIngestion(t *testing.T) {
 	var count int
 	if err := w.p.Pool.QueryRow(context.Background(), "SELECT count(*) FROM servers.resource_history WHERE server_id = $1", foreign).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("foreign node history: %d %v", count, err)
+	}
+}
+
+// One report stores the samples of all its servers at once: every value stays
+// with its server, a server listed twice keeps its first entry, and one whose
+// stored sample is newer keeps that sample, its history and its flag.
+// Task: TASK-0641
+func TestResourceReportOfSeveralServers(t *testing.T) {
+	t.Parallel()
+	w := newRW(t, nil, paneltest.Options{})
+	var list []string
+	for range 3 {
+		list = append(list, w.mustCreate(map[string]any{"limits": limits(1024, 100, 1024)}))
+	}
+	other := w.p.EnrollNode("foreign-samples")
+	other.MustHello(t)
+	foreign := w.mustCreateOn(other.NodeID)
+	send := func(after time.Duration, cpu uint32, pending ...string) {
+		t.Helper()
+		w.p.Clock.Advance(after)
+		var smps []*daemonv1.ServerResources
+		for i, id := range []string{list[2], foreign, list[0], list[1], list[0]} {
+			n := uint64(i + 1)
+			smp := sample(id, cpu+uint32(i)*10)
+			smp.MemoryCurrentBytes, smp.NetworkRxBytes, smp.NetworkTxBytes = n, n*1000*uint64(cpu), n*2000*uint64(cpu)
+			smp.DiskUsedBytes, smp.QuotaRepairPending = &n, slices.Contains(pending, id)
+			if id == list[1] {
+				smp.DiskUsedBytes = nil
+			}
+			smps = append(smps, smp)
+		}
+		if err := w.process(report(w.d.Epoch, w.p.Clock.Now(), smps...)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(what string, rows map[string]string) {
+		t.Helper()
+		for id, want := range rows {
+			var got string
+			if err := w.p.Pool.QueryRow(t.Context(), `SELECT concat_ws(' ', m.sample->>'cpu_usage_percent', h.cpu_percent, h.memory_bytes, coalesce(h.disk_bytes::text, 'null'),
+ h.rx_bytes_per_s, h.tx_bytes_per_s, s.quota_repair_pending) FROM servers.servers s JOIN servers.resource_samples m ON m.server_id = s.id
+ JOIN servers.resource_history h ON h.server_id = s.id WHERE s.id = $1 ORDER BY h.minute DESC LIMIT 1`, id).Scan(&got); err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+			if got != want {
+				t.Errorf("%s: %s, want %s", what, got, want)
+			}
+		}
+	}
+	send(0, 100, list[0], list[2])
+	want("first report", map[string]string{list[2]: "10 10 1 1 0 0 t", list[0]: "12 12 3 3 0 0 t", list[1]: "13 13 4 null 0 0 f"})
+	w.exec(`UPDATE servers.resource_samples SET sampled_at = sampled_at + interval '1 hour' WHERE server_id = $1`, list[0])
+	send(time.Minute, 200, list[1])
+	want("second report", map[string]string{
+		list[2]: "20 20 1 1 1666.6666666666667 3333.3333333333335 f",
+		list[0]: "12 12 3 3 0 0 t",
+		list[1]: "23 23 4 null 6666.666666666667 13333.333333333334 t",
+	})
+	var n int
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM servers.resource_samples WHERE server_id = $1) + (SELECT count(*) FROM servers.resource_history WHERE server_id = $1)`, foreign).Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d rows for a server of another node (%v), want 0", n, err)
+	}
+	if n := strings.Count(w.p.Logs.String(), "ServerResources for a server of another node dropped"); n != 2 {
+		t.Errorf("%d log lines for a server of another node in two reports, want 2", n)
 	}
 }
 

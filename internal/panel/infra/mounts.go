@@ -29,11 +29,10 @@ import (
 // Lock order of the mount transactions (internal/panel/doc.go): the nodes a
 // mount is being restricted to (FOR SHARE, in ID order), the mount rows (FOR
 // UPDATE to delete, FOR NO KEY UPDATE to change, FOR SHARE to enable, in ID
-// order), the restricted eggs (FOR SHARE), the conflict-state transfer rows
-// of the affected servers (deletion only), the server rows (FOR UPDATE, in ID
-// order), then servers.server_mounts. No mount transaction waits for a
-// mount row while it holds a server row. The node comes first because its
-// deletion deletes the mounts restricted to it.
+// order), the restricted eggs (FOR SHARE), the server rows (FOR UPDATE, in ID
+// order), then servers.server_mounts. No mount transaction locks a transfer
+// or waits for a mount row while it holds a server row. The node comes first
+// because its deletion deletes the mounts restricted to it.
 
 // Mount limits (SPEC-0011 D15, D19, D47(5); panel.yaml).
 const (

@@ -17,6 +17,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/nodescope"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/store"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -159,22 +160,13 @@ func transferPeers(ctx context.Context, q db.DBTX, nodeID string) ([]string, err
 //
 // It locks every server of the node and of these transfers first
 // (lockForPurge): a cleanup command reaches the transferring server through a
-// foreign key, out of ID order.
+// foreign key, out of ID order. The transfer rows follow, because the deletion
+// of a requester's account holds the servers of its memberships when it
+// reaches them. No transfer of the node starts or ends meanwhile: both need
+// the node row.
 func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID string, res *DecommissionResult) error {
-	rows, err := tx.Query(ctx, `SELECT `+transferColumns+` FROM servers.transfers
- WHERE (source_node_id=$1 OR target_node_id=$1) AND state NOT IN ('done','failed','canceled','reverted') ORDER BY id FOR UPDATE`, nodeID)
-	if err != nil {
-		return err
-	}
-	list, err := scanTransfers(rows)
-	if err != nil {
-		return err
-	}
-	moving := make([]string, 0, len(list))
-	for _, t := range list {
-		moving = append(moving, t.ServerID)
-	}
-	rows, err = tx.Query(ctx, `SELECT id FROM servers.servers WHERE node_id=$1 OR id = ANY($2) ORDER BY id`, nodeID, moving)
+	const open = `(source_node_id=$1 OR target_node_id=$1) AND state NOT IN ` + transferstate.Terminal
+	rows, err := tx.Query(ctx, `SELECT id FROM servers.servers WHERE node_id=$1 OR id IN (SELECT server_id FROM servers.transfers WHERE `+open+`) ORDER BY id`, nodeID)
 	if err != nil {
 		return err
 	}
@@ -183,6 +175,10 @@ func (s *Service) finishNodeTransfers(ctx context.Context, tx pgx.Tx, nodeID str
 		return err
 	}
 	if err := s.lockForPurge(ctx, tx, affected); err != nil {
+		return err
+	}
+	list, err := lockTransfers(ctx, tx, open, nodeID)
+	if err != nil {
 		return err
 	}
 	now := s.Clock.Now()
@@ -271,7 +267,8 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 
 // lockForPurge locks everything a decommission waits for on the given servers
 // (in ID order), each kind in ID order (D37): their allocations (desired and
-// held), the server rows, then their owners. All of it comes before the first
+// held), the server rows, then their owners together with the requesters of
+// their open transfers (lockTransfers). All of it comes before the first
 // write that reaches a server through a foreign key, and before the first
 // purge, because that one takes the global revocation head, for which other
 // holders of these rows wait: a suspension with its server row, a password
@@ -305,9 +302,10 @@ func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []strin
 			return dbErr("lock server", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id IN (SELECT owner_id FROM servers.servers WHERE id = ANY($1))
+	if _, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id IN (SELECT owner_id FROM servers.servers WHERE id = ANY($1)
+ UNION ALL SELECT requested_by FROM servers.transfers WHERE server_id = ANY($1) AND state NOT IN `+transferstate.Terminal+`)
  ORDER BY id FOR KEY SHARE`, serverIDs); err != nil {
-		return dbErr("lock owners", err)
+		return dbErr("lock owners and requesters", err)
 	}
 	return nil
 }
@@ -353,6 +351,29 @@ func (s *Service) purgeLostServer(ctx context.Context, tx pgx.Tx, nodeID, server
 	return !exists, nil
 }
 
+// forgetCommandsOfMovedServers clears the last and the install command of every
+// server that has left the node but still names a command of it. The servers are
+// locked in ID order first, like those of an egg, and each is written once, so
+// its foreign keys are not checked again (doc.go).
+func (s *Service) forgetCommandsOfMovedServers(ctx context.Context, tx pgx.Tx, nodeID string) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM servers.servers
+ WHERE last_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)
+    OR install_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)
+ ORDER BY id FOR NO KEY UPDATE`, nodeID)
+	if err != nil {
+		return dbErr("lock moved servers", err)
+	}
+	moved, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return dbErr("lock moved servers", err)
+	}
+	_, err = tx.Exec(ctx, `UPDATE servers.servers s
+ SET last_command_id=(SELECT id FROM servers.commands WHERE id=s.last_command_id AND node_id<>$1),
+     install_command_id=(SELECT id FROM servers.commands WHERE id=s.install_command_id AND node_id<>$1)
+ WHERE id=ANY($2)`, nodeID, moved)
+	return dbErr2("forget commands", err)
+}
+
 // DeleteNode deletes nodeID (deleteNode; human root admin in sudo mode on
 // the route, admin.nodes.manage on every node in the service, S-01). In one
 // transaction under the node row: refused while the node is online and not
@@ -395,9 +416,13 @@ func (s *Service) DeleteNode(ctx context.Context, subj authz.Subject, nodeID str
 				return problem.New(apierrors.Conflict, fmt.Sprintf("%d backup repositories are still bound to the node; create servers from their backups or delete them first.", n))
 			}
 		}
+		if err := s.forgetCommandsOfMovedServers(ctx, tx, nodeID); err != nil {
+			return err
+		}
+		if _, err := lockTransfers(ctx, tx, `source_node_id=$1 OR target_node_id=$1`, nodeID); err != nil {
+			return err
+		}
 		for _, stmt := range []string{
-			`UPDATE servers.servers SET last_command_id=NULL WHERE last_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
-			`UPDATE servers.servers SET install_command_id=NULL WHERE install_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
 			`DELETE FROM servers.resource_updates WHERE node_id=$1 OR command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
 			`DELETE FROM servers.dedicated_cores WHERE node_id=$1`,
 			`UPDATE servers.dedicated_cores SET pending_command_id=NULL WHERE pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,

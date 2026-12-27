@@ -1,7 +1,7 @@
 // Shared pieces of the SPEC-0011 transfer views (TASK-0109): the state badge,
 // the "transferring" badge of a server (P-SRV-04), the progress of one
 // transfer and the node names. Every value is rendered as text (T-B07).
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { ArrowRightLeftIcon } from "lucide-react";
 import { ToneState } from "@/features/admin/admin-ui";
 import { Fact, Facts } from "@/features/eggs/egg-preview";
@@ -126,9 +126,17 @@ export function TransferFacts({ transfer }: { transfer: Transfer }) {
         </Facts>
         <Facts>
           <Fact label={t`Backups`}>
-            {transfer.take_node_local_repository
-              ? t`Node-local backups move along`
-              : t`Node-local backups are deleted with the source`}
+            {transfer.take_backup_ids !== undefined ? (
+              <Plural
+                value={transfer.take_backup_ids.length}
+                one="# selected node-local backup moves along, the others are deleted"
+                other="# selected node-local backups move along, the others are deleted"
+              />
+            ) : transfer.take_node_local_repository ? (
+              t`Node-local backups move along`
+            ) : (
+              t`Node-local backups are deleted with the source`
+            )}
           </Fact>
           <Fact label={t`After success`}>
             {transfer.start_on_completion ? t`Start on the target node` : t`Stay stopped`}

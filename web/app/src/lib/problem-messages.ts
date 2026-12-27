@@ -169,7 +169,7 @@ const messages: Record<string, MessageDescriptor> = {
   schedule_limit_reached: msg`The server already has the maximum of 20 schedules.`,
   schedule_running: msg`The schedule is already running. Wait until the run has finished.`,
   schedule_step_timeout: msg`The task did not finish in time.`,
-  schedule_task_limit_reached: msg`The schedule already has the maximum of 10 tasks.`,
+  schedule_task_limit_reached: msg`The schedule has more tasks than this panel allows. Remove some and try again.`,
   schema_too_new: msg`The database belongs to a newer Halvo version. Install that version again or restore the database backup.`,
   server_busy: msg`The server is busy stopping. Start it again when it is offline.`,
   server_delete_timeout: msg`Deleting the server on the node took too long; it is retried automatically.`,

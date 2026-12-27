@@ -18,19 +18,12 @@ import (
 // task0512StubbedOperations are the TASK-0512 contract operations that
 // answer 501 until their owner tasks implement them.
 var task0512StubbedOperations = map[string]bool{
-	"createNodeDiagnostics":           true, // TASK-0581
 	"disableTelemetry":                true, // TASK-0543
-	"downloadNodeDiagnostics":         true, // TASK-0581
 	"enableTelemetry":                 true, // TASK-0543
 	"getNodeDaemonSettings":           true, // TASK-0539
-	"getNodeDiagnostics":              true, // TASK-0581
 	"getNodeDiagnosticsUploadPreview": true, // TASK-0543
-	"getNodeDockerDiskUsage":          true, // TASK-0581
-	"getNodeImagePrune":               true, // TASK-0581
 	"getPanelLogUploadPreview":        true, // TASK-0543
 	"getTelemetryPreview":             true, // TASK-0543
-	"startNodeDockerDiskUsage":        true, // TASK-0581
-	"startNodeImagePrune":             true, // TASK-0581
 	"updateNodeDaemonSettings":        true, // TASK-0539
 	"uploadNodeDiagnostics":           true, // TASK-0543
 	"uploadPanelLog":                  true, // TASK-0543

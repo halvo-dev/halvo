@@ -860,7 +860,7 @@ WHERE u.id = $1;
 
 -- name: LockAccountForUpdate :one
 -- The account row of a profile, email or deletion change, exclusively.
-SELECT id, username, email, root_admin, auth_version, password_hash, is_managed_externally
+SELECT id, username, email, root_admin, auth_version, password_hash, is_managed_externally, first_name, last_name
 FROM auth.users WHERE id = $1 FOR UPDATE;
 
 -- name: GetDashboardVisit :one

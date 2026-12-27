@@ -98,6 +98,9 @@ type Client struct {
 	// nil sends none (a v1.9 panel refuses the frame).
 	ServerRuntime        func(all bool) []*daemonv1.ServerRuntimeReport
 	ServerRuntimeChanged <-chan struct{}
+	// Operations runs the commands that concern the node and none of its
+	// servers (TASK-0581); nil refuses them like any unknown command.
+	Operations *NodeOperations
 
 	sessionMu     sync.Mutex
 	cancelSession context.CancelFunc
@@ -484,6 +487,9 @@ func (c *Client) session(ctx context.Context) error {
 	revocationsDone := make(chan struct{})
 	go func() { defer close(revocationsDone); revocations.run(ctx) }()
 	defer func() { cancel(); <-revocationsDone }()
+	if c.Operations != nil {
+		defer c.Operations.attach(&nodeStream{ctx: ctx, outgoing: outgoing})()
+	}
 	last := hello.GetAckedEventSeq()
 	activity := newActivityFlow(c.Store, c.logger())
 	sent := map[string]string{}
@@ -648,9 +654,11 @@ func (c *Client) session(ctx context.Context) error {
 				if msg.Command == nil {
 					return connect.NewError(connect.CodeInvalidArgument, "invalid command")
 				}
-				if revocation.IsRevocation(msg.Command) {
+				switch {
+				case revocation.IsRevocation(msg.Command):
 					revocations.push(msg.Command)
-				} else {
+				case c.Operations != nil && c.Operations.submit(ctx, msg.Command, dispatch.send):
+				default:
 					dispatch.submit(msg.Command)
 				}
 			case *daemonv1.ConnectResponse_EventAck:

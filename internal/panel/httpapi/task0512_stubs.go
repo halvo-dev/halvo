@@ -22,37 +22,6 @@ func (s *wowStubs) UpdateNodeDaemonSettings(w http.ResponseWriter, r *http.Reque
 	s.notImplemented(w, r)
 }
 
-// Docker disk usage, image prune and diagnostics: TASK-0581. A stub sends no
-// command to the node.
-
-func (s *wowStubs) GetNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) StartNodeDockerDiskUsage(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetNodeImagePrune(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) StartNodeImagePrune(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) GetNodeDiagnostics(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) CreateNodeDiagnostics(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) DownloadNodeDiagnostics(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
 // Uploads and telemetry (SPEC-0010 D57 to D60): TASK-0543. A stub reads and
 // sends nothing.
 

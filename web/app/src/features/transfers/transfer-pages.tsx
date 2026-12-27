@@ -47,9 +47,9 @@ import {
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Progress } from "@/features/resources/resource-ui";
 import { ErrorCodeDisclosure } from "@/features/servers/power-controls";
+import { RepositoryChoice } from "@/features/transfers/repository-choice";
 import {
   AutoAllocationFields,
-  RepositoryChoice,
   TargetNodeSelect,
   useTransferFailureText,
 } from "@/features/transfers/transfer-dialog";

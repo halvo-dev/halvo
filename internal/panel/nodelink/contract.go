@@ -86,10 +86,13 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0557: the crash lock window and excerpt, and the autostart after a host
 // restart.
 // TASK-0580: the swap accounting and the interface addresses of the runtime
-// report, the load, the swap and the disks of the resource report.
+// report, the load, the swap and the disks of the resource report. TASK-0581:
+// the Docker disk usage, the image prune and the diagnostics, with their
+// outcomes and the text of a bundle.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.Command":           {48},
-	"halvo.daemon.v1.CommandResult":     {20},
+	"halvo.daemon.v1.Command":           {48, 52, 53, 54},
+	"halvo.daemon.v1.CommandResult":     {20, 24, 25, 26},
+	"halvo.daemon.v1.ConnectRequest":    {27},
 	"halvo.daemon.v1.BackupOutcome":     {11},
 	"halvo.daemon.v1.SnapshotInfo":      {5},
 	"halvo.daemon.v1.NodeRuntimeReport": {12, 13},
