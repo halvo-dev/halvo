@@ -345,6 +345,12 @@
 // UPDATE and then the repositories. A decommission locks them together with the
 // servers of its node, since they may be on another node by now.
 //
+// A finished safety backup settles its waiting restore: the restore row, then
+// its server. Every transaction that finishes a backup does so itself, while it
+// holds the node and the server (settleSafetyBackupTx). AfterBackupTx holds
+// neither after a prune, but it never finds a waiting restore of a finished
+// backup there. A new way to finish a backup must settle it, too.
+//
 // Tests: TestRecoverySettingsVersusSafetyRestoreLockOrder,
 // TestRecoverySettingsVersusSafetyBackupResultLockOrder,
 // TestRecoverySettingsVersusRepositoryWritesLockOrder,
