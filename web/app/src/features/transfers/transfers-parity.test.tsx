@@ -1,5 +1,5 @@
 // TASK-0589: the choice of the backups that move along, and the live log.
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -233,6 +233,7 @@ describe("following the transfer log", () => {
   /** The stand-in with a viewport: 3 rows are visible, a new line moves the end. */
   const scrolling = {
     listener: () => {},
+    resized: () => {},
     active: { viewportY: 0, baseY: 0, length: 0 },
     scrollUp() {
       this.active.viewportY = 0;
@@ -244,6 +245,7 @@ describe("following the transfer log", () => {
     FakeTerminal.instances.length = 0;
     scrolling.active.viewportY = 0;
     scrolling.active.baseY = 0;
+    scrolling.resized = () => {};
     const disposable = () => ({ dispose() {} });
     const extra = {
       cols: 80,
@@ -253,10 +255,22 @@ describe("following the transfer log", () => {
         scrolling.listener = listener;
         return disposable();
       },
-      onResize: disposable,
+      onResize(listener: () => void) {
+        const { resized } = scrolling;
+        // The console's listener and the log's own both hear it.
+        scrolling.resized = () => {
+          resized();
+          listener();
+        };
+        return disposable();
+      },
       onSelectionChange: disposable,
       registerLinkProvider: disposable,
     };
+    Object.defineProperty(FakeTerminal.prototype, "element", {
+      get: () => document.querySelector("section.halvo-terminal > div"),
+      configurable: true,
+    });
     for (const [key, value] of Object.entries(extra)) {
       Object.defineProperty(FakeTerminal.prototype, key, { value, configurable: true });
     }
@@ -277,7 +291,8 @@ describe("following the transfer log", () => {
     });
     return () => {
       vi.restoreAllMocks();
-      for (const key of Object.keys(extra)) Reflect.deleteProperty(FakeTerminal.prototype, key);
+      for (const key of [...Object.keys(extra), "element"])
+        Reflect.deleteProperty(FakeTerminal.prototype, key);
     };
   });
 
@@ -306,5 +321,28 @@ describe("following the transfer log", () => {
     expect(screen.queryByRole("button")).toBeNull();
     update(makeTransfer({ bytes_done: 4 * GIB, state: "verified" }));
     expect(scrolling.active.viewportY).toBe(scrolling.active.baseY);
+  });
+
+  it("goes on following after a new window size moved the view, but not against the reader", async () => {
+    const shown: { set?: (transfer: Transfer) => void } = {};
+    renderWithProviders(<ChangingTransfer shown={shown} />);
+    act(() => shown.set?.(makeTransfer({ bytes_done: 2 * GIB })));
+    act(() => shown.set?.(makeTransfer({ bytes_done: 3 * GIB })));
+    expect(scrolling.active.baseY).toBeGreaterThan(0);
+
+    act(() => scrolling.resized());
+    // xterm corrects its position after the event and lands above the end.
+    scrolling.scrollUp();
+    await waitFor(() => expect(scrolling.active.viewportY).toBe(scrolling.active.baseY));
+    expect(screen.queryByRole("button")).toBeNull();
+
+    // A reader who has scrolled up keeps the place through a new size.
+    fireEvent.wheel(screen.getByRole("region", { name: "Transfer log" }));
+    scrolling.scrollUp();
+    expect(screen.getByRole("button", { name: "To the end" })).toBeInTheDocument();
+    act(() => scrolling.resized());
+    act(() => shown.set?.(makeTransfer({ bytes_done: 4 * GIB })));
+    expect(screen.getByRole("button", { name: "1 new line" })).toBeInTheDocument();
+    expect(scrolling.active.viewportY).toBe(0);
   });
 });
