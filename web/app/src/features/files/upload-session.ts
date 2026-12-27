@@ -102,9 +102,32 @@ export function cancelSessionBatch(batch: number): void {
   controls?.cancelBatch(batch);
 }
 
-/** The signed-in area closed: nothing keeps running unseen. */
+/**
+ * TASK-0588 (AC-02): every key of the kept drafts of new files (file-drafts.ts)
+ * starts with it, so closing the signed-in area finds them all. It lives here
+ * because the shell loads this module and never the file manager.
+ */
+export const DRAFT_KEY_PREFIX = "halvo.files.drafts.";
+
+/** Removes the kept drafts of every account from this browser. */
+export function clearFileDrafts(): void {
+  try {
+    const storage = window.localStorage;
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key?.startsWith(DRAFT_KEY_PREFIX) === true) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // Storage blocked: nothing was stored either.
+  }
+}
+
+/** The signed-in area closed: nothing keeps running unseen, no file text stays behind. */
 export function endUploadSession(): void {
   controls?.reset();
+  clearFileDrafts();
 }
 
 /** Tests only: forget everything between cases. */

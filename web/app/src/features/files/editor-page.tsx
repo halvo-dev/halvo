@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { selectClass } from "@/components/ui/control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BackLink } from "@/features/admin/admin-ui";
 import { RestoreBanner } from "@/features/backups/backup-ui";
@@ -24,11 +25,22 @@ import {
   TextareaEditor,
 } from "@/features/files/code-editor";
 import { isDaemonError } from "@/features/files/daemon";
+import { DraftHint, EditorDraftNotice } from "@/features/files/draft-notice";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import type { FilesApi } from "@/features/files/files-api";
 import { ConnectionLostAlert, FilesUnavailable } from "@/features/files/files-page";
+import {
+  chooseLanguage,
+  chosenLanguage,
+  detectLanguage,
+  isLanguageId,
+  LANGUAGE_IDS,
+  LANGUAGE_NAMES,
+  type LanguageId,
+} from "@/features/files/languages";
 import { baseName, parentPath } from "@/features/files/paths";
 import { hasParityRemainder } from "@/features/files/remainder";
+import { useFileDraft } from "@/features/files/use-file-draft";
 import { useFilesApi } from "@/features/files/use-files-api";
 import { NodeMaintenanceBanner } from "@/features/servers/node-maintenance-banner";
 import { PowerFailure } from "@/features/servers/power-failure";
@@ -37,8 +49,10 @@ import { isRestoring, serverQueryOptions } from "@/features/servers/server-queri
 import { ServerTabs } from "@/features/servers/server-tabs";
 import { SuspendedBanner } from "@/features/servers/server-ui";
 import { saveTextFile } from "@/lib/download";
+import { regionFocusClass } from "@/lib/focus";
 import { formatBytes } from "@/lib/format";
 import { isNodeCertificateError } from "@/lib/node-trust";
+import { useCurrentUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 /** Files up to this size can be edited (§ 7.6, the daemon's editor read limit). */
@@ -88,6 +102,7 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
   const server = useQuery(serverQueryOptions(serverId));
   const missing = useServerMissing(server);
   const { state, retry, reconnect } = useFilesApi(serverId);
+  const user = useCurrentUser();
   const name = baseName(path);
 
   if (missing) {
@@ -114,6 +129,7 @@ export function EditorPage({ serverId, path }: { serverId: string; path: string 
       <FileEditor
         api={state.api}
         path={path}
+        userId={user?.id}
         lost={state.lost}
         onReconnect={reconnect}
         restoring={server.data !== undefined && isRestoring(server.data)}
@@ -179,9 +195,51 @@ function EditorSkeleton() {
   );
 }
 
+/** The highlighting of the open file: by its name, or what the person picks (TASK-0588 AC-01). */
+function LanguageField({
+  fileName,
+  value,
+  onChange,
+}: {
+  fileName: string;
+  value: LanguageId | undefined;
+  onChange: (value: LanguageId | undefined) => void;
+}) {
+  const { t } = useLingui();
+  const id = useId();
+  const nameOf = (language: LanguageId) =>
+    language === "plain" ? t`Plain text` : LANGUAGE_NAMES[language];
+  const detected = nameOf(detectLanguage(fileName));
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-sm max-sm:order-1">
+      {/* Phones: the choice and the Tab option share one row; "Automatic (…)" speaks for itself. */}
+      <label htmlFor={id} className="max-sm:sr-only">
+        <Trans>Language</Trans>
+      </label>
+      <select
+        id={id}
+        className={cn(selectClass, "w-auto")}
+        value={value ?? "auto"}
+        onChange={(event) => {
+          const next = event.target.value;
+          onChange(isLanguageId(next) ? next : undefined);
+        }}
+      >
+        <option value="auto">{t`Automatic (${detected})`}</option>
+        {LANGUAGE_IDS.map((language) => (
+          <option key={language} value={language}>
+            {nameOf(language)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 function FileEditor({
   api,
   path,
+  userId,
   lost,
   onReconnect,
   restoring = false,
@@ -189,6 +247,8 @@ function FileEditor({
 }: {
   api: FilesApi;
   path: string;
+  /** Whose drafts of new files this browser keeps (TASK-0588 AC-02). */
+  userId: string | undefined;
   lost: unknown;
   onReconnect: () => Promise<void>;
   /** SPEC-0006 D32: saving waits for the restore; the buffer stays as it is. */
@@ -219,8 +279,22 @@ function FileEditor({
   const [conflict, setConflict] = useState(false);
   const [tabIndents, setTabIndents] = useState(false);
   const handle = useRef<EditorHandle | null>(null);
+  const focusEditor = useRef(false);
+  const problemRef = useRef<HTMLDivElement>(null);
   const etagRef = useRef<string | null>(null);
   const [useShadow] = useState(supportsShadowEditor);
+  const [choice, setChoice] = useState(() => ({
+    path,
+    language: chosenLanguage(api.serverId, path),
+  }));
+  const language = choice.path === path ? choice.language : chosenLanguage(api.serverId, path);
+  const draft = useFileDraft(userId, api.serverId, path, handle);
+  const {
+    opened: draftOpened,
+    changed: draftChanged,
+    abandoned: draftAbandoned,
+    saved: draftSaved,
+  } = draft;
 
   const markDirty = useCallback((value: boolean) => {
     dirtyRef.current = value;
@@ -237,6 +311,7 @@ function FileEditor({
       .then((content) => {
         const decoded = decodeEditable(content.bytes);
         etagRef.current = content.etag;
+        draftOpened(decoded.kind === "text" ? decoded.text : undefined);
         setLoaded(
           decoded.kind === "text"
             ? { kind: "text", text: decoded.text, etag: content.etag, version: Date.now() }
@@ -245,6 +320,7 @@ function FileEditor({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        draftOpened(undefined);
         setLoaded(
           isDaemonError(error, "file_too_large")
             ? { kind: "not_editable", reason: "too_large" }
@@ -252,11 +328,16 @@ function FileEditor({
         );
       });
     return () => controller.abort();
-  }, [api, path, generation, markDirty]);
+  }, [api, path, generation, markDirty, draftOpened]);
 
   // Unsaved changes are guarded on navigation and on leaving the page (§ 7.6).
   useBlocker({
-    shouldBlockFn: () => dirtyRef.current && !window.confirm(t`Discard your unsaved changes?`),
+    shouldBlockFn: () => {
+      if (!dirtyRef.current) return false;
+      if (!window.confirm(t`Discard your unsaved changes?`)) return true;
+      draftAbandoned();
+      return false;
+    },
     enableBeforeUnload: () => dirtyRef.current,
   });
 
@@ -290,6 +371,7 @@ function FileEditor({
         // Text typed while the request was in flight was not sent: it stays unsaved.
         if (revisionRef.current === revision) {
           markDirty(false);
+          draftSaved();
           setStatus(t`Saved.`);
         }
       } catch (error) {
@@ -301,7 +383,7 @@ function FileEditor({
         setSaving(false);
       }
     },
-    [api, canSave, i18n, markDirty, path, t],
+    [api, canSave, draftSaved, i18n, markDirty, path, t],
   );
 
   const saveRef = useRef(save);
@@ -311,7 +393,27 @@ function FileEditor({
     revisionRef.current += 1;
     if (!dirtyRef.current) markDirty(true);
     setStatus(undefined);
-  }, [markDirty]);
+    draftChanged();
+  }, [markDirty, draftChanged]);
+
+  /** The kept text replaces what the editor shows; nothing is sent before a save. */
+  function restoreDraft(text: string) {
+    if (dirtyRef.current && !window.confirm(t`Discard your unsaved changes?`)) return;
+    setLoaded({ kind: "text", text, etag: etagRef.current, version: Date.now() });
+    revisionRef.current += 1;
+    markDirty(true);
+    setStatus(undefined);
+    draft.restored();
+    focusEditor.current = true;
+  }
+
+  // The notice with the button that had the focus is gone: go on in the text.
+  useEffect(() => {
+    if (!focusEditor.current) return;
+    focusEditor.current = false;
+    if (handle.current !== null) handle.current.focus();
+    else problemRef.current?.focus();
+  });
 
   // Ctrl/Cmd+S also saves while focus is outside the editor.
   useEffect(() => {
@@ -328,6 +430,20 @@ function FileEditor({
   }, [onSave]);
 
   if (loaded.kind === "loading") return <EditorSkeleton />;
+  const offer = draft.offer;
+  const draftNotice = offer !== undefined && (
+    <EditorDraftNotice
+      draft={offer}
+      missing={loaded.kind === "error" && isDaemonError(loaded.error, "not_found")}
+      hasContent={loaded.kind === "text" && loaded.text !== ""}
+      onRestore={canSave && loaded.kind === "text" ? () => restoreDraft(offer.text) : undefined}
+      onDownload={() => saveLocally(offer.text, name)}
+      onDiscard={() => {
+        draft.discard();
+        focusEditor.current = true;
+      }}
+    />
+  );
   if (loaded.kind === "error") {
     if (isNodeCertificateError(loaded.error)) {
       return (
@@ -342,21 +458,27 @@ function FileEditor({
     // SPEC-0014 D15: a file the egg's denylist covers; trying again cannot help.
     const denied = isDaemonError(loaded.error, "file_denied");
     return (
-      <LoadError
-        className="basis-full"
-        data-file-denied={denied ? "" : undefined}
-        title={
-          denied
-            ? t`The egg of this server blocks access to this file`
-            : t`The file could not be opened`
-        }
-        description={
-          denied
-            ? t`The server's egg lists this file as protected, so it cannot be opened, changed or downloaded here. An admin can change the egg's file denylist.`
-            : fileErrorMessage(i18n, loaded.error)
-        }
-        {...(denied ? {} : { onRetry: () => setGeneration((value) => value + 1) })}
-      />
+      <div
+        ref={problemRef}
+        tabIndex={-1}
+        className={cn("flex min-w-0 basis-full flex-col gap-3", regionFocusClass)}
+      >
+        {draftNotice}
+        <LoadError
+          data-file-denied={denied ? "" : undefined}
+          title={
+            denied
+              ? t`The egg of this server blocks access to this file`
+              : t`The file could not be opened`
+          }
+          description={
+            denied
+              ? t`The server's egg lists this file as protected, so it cannot be opened, changed or downloaded here. An admin can change the egg's file denylist.`
+              : fileErrorMessage(i18n, loaded.error)
+          }
+          {...(denied ? {} : { onRetry: () => setGeneration((value) => value + 1) })}
+        />
+      </div>
     );
   }
   if (loaded.kind === "not_editable") {
@@ -367,21 +489,28 @@ function FileEditor({
           ? t`The file contains binary data.`
           : t`The file is not valid UTF-8 text.`;
     return (
-      <Alert className="basis-full">
-        <CircleAlertIcon aria-hidden="true" />
-        <AlertTitle>
-          <Trans>This file cannot be edited in the browser</Trans>
-        </AlertTitle>
-        <AlertDescription className="flex flex-col items-start gap-3">
-          <p>{reason}</p>
-          {api.capabilities.readContent && (
-            <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
-              <DownloadIcon aria-hidden="true" />
-              <Trans>Download</Trans>
-            </Button>
-          )}
-        </AlertDescription>
-      </Alert>
+      <div
+        ref={problemRef}
+        tabIndex={-1}
+        className={cn("flex min-w-0 basis-full flex-col gap-3", regionFocusClass)}
+      >
+        {draftNotice}
+        <Alert>
+          <CircleAlertIcon aria-hidden="true" />
+          <AlertTitle>
+            <Trans>This file cannot be edited in the browser</Trans>
+          </AlertTitle>
+          <AlertDescription className="flex flex-col items-start gap-3">
+            <p>{reason}</p>
+            {api.capabilities.readContent && (
+              <Button variant="outline" onClick={() => void api.download(path, { resumable })}>
+                <DownloadIcon aria-hidden="true" />
+                <Trans>Download</Trans>
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      </div>
     );
   }
 
@@ -430,6 +559,16 @@ function FileEditor({
             </Button>
           )}
         </div>
+        {useShadow && (
+          <LanguageField
+            fileName={name}
+            value={language}
+            onChange={(next) => {
+              chooseLanguage(api.serverId, path, next);
+              setChoice({ path, language: next });
+            }}
+          />
+        )}
         {/* Last before the text: Tab goes from the option straight into the editor. */}
         <label
           htmlFor={toggleId}
@@ -457,6 +596,7 @@ function FileEditor({
             </Button>
           </ConnectionLostAlert>
         )}
+        {draftNotice}
         {restoring && canSave && (
           <p id={`${id}-restoring`} className="text-sm text-muted-foreground">
             <Trans>
@@ -485,6 +625,7 @@ function FileEditor({
             initialValue={loaded.text}
             label={t`Content of ${name}`}
             fileName={name}
+            language={language}
             readOnly={!canSave}
             tabIndents={tabIndents}
             onChange={onChange}
@@ -506,6 +647,12 @@ function FileEditor({
           ) : (
             <Trans>You can only view this file.</Trans>
           )}
+          {draft.outcome !== undefined && dirty && (
+            <>
+              {" "}
+              <DraftHint outcome={draft.outcome} />
+            </>
+          )}
         </p>
       </div>
       {conflict && (
@@ -516,6 +663,7 @@ function FileEditor({
           onReload={() => {
             setConflict(false);
             markDirty(false);
+            draftAbandoned();
             setGeneration((value) => value + 1);
           }}
           onOverwrite={() => void save(true)}

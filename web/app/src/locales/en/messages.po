@@ -1680,6 +1680,10 @@ msgstr "{failures, plural, one {# failure or warning among them} other {# failur
 msgid "{files} files could not be read and are missing from this backup. Everything else was saved."
 msgstr "{files} files could not be read and are missing from this backup. Everything else was saved."
 
+#: src/features/files/file-dialogs.tsx
+msgid "{format} (not available on this node)"
+msgstr "{format} (not available on this node)"
+
 #: src/features/updates/update-run.tsx
 msgid "{from} to {to}"
 msgstr "{from} to {to}"
@@ -1687,6 +1691,10 @@ msgstr "{from} to {to}"
 #: src/features/backups/backup-ui.tsx
 msgid "{hidden, plural, one {# more skipped link is not shown.} other {# more skipped links are not shown.}}"
 msgstr "{hidden, plural, one {# more skipped link is not shown.} other {# more skipped links are not shown.}}"
+
+#: src/features/files/file-notice.tsx
+msgid "{hidden, plural, one {and # more} other {and # more}}"
+msgstr "{hidden, plural, one {and # more} other {and # more}}"
 
 #: src/features/allocations/change-address-dialog.tsx
 msgid "{ip} has no ports on this node; there is nothing to move."
@@ -1833,6 +1841,14 @@ msgstr "{name} was restored"
 #: src/features/files/file-browser.tsx
 msgid "{name}: {count} entries were deleted, but the folder could not be removed completely in time. Delete it again to continue."
 msgstr "{name}: {count} entries were deleted, but the folder could not be removed completely in time. Delete it again to continue."
+
+#: src/features/files/file-browser.tsx
+msgid "{name}: {deleted} entries were deleted, {count} were kept because the egg of this server protects them."
+msgstr "{name}: {deleted} entries were deleted, {count} were kept because the egg of this server protects them."
+
+#: src/features/files/file-browser.tsx
+msgid "{name}: {deleted} entries were deleted, the others were kept because the egg of this server protects them."
+msgstr "{name}: {deleted} entries were deleted, the others were kept because the egg of this server protects them."
 
 #: src/features/servers/deploy-fields.tsx
 msgid "{name}: {reason}"
@@ -2530,6 +2546,10 @@ msgstr "A new account setup mail was sent to {0}."
 #: src/features/webhooks/delivery-log.tsx
 msgid "A new delivery was queued."
 msgstr "A new delivery was queued."
+
+#: src/features/files/file-dialogs.tsx
+msgid "A new folder"
+msgstr "A new folder"
 
 #: src/features/admin-health/health-page.tsx
 msgid "A new token replaces the current one at once; monitoring with the old token then gets 404. On the server, <0>{CLI_COMMAND}</0> does the same."
@@ -3800,6 +3820,14 @@ msgstr "An entry exists twice"
 msgid "An entry points at a protected port of the panel, its database or the node. Choose another address or port."
 msgstr "An entry points at a protected port of the panel, its database or the node. Choose another address or port."
 
+#: src/features/files/file-dialogs.tsx
+msgid "An existing folder"
+msgstr "An existing folder"
+
+#: src/features/files/file-dialogs.tsx
+msgid "An existing folder (not available on this node)"
+msgstr "An existing folder (not available on this node)"
+
 #: src/features/account/sessions-section.tsx
 msgid "an external account"
 msgstr "an external account"
@@ -4141,6 +4169,10 @@ msgid "At most {MAX_BANNERS} banners."
 msgstr "At most {MAX_BANNERS} banners."
 
 #: src/features/files/file-browser.tsx
+msgid "At most {uploadLimitText} per file."
+msgstr "At most {uploadLimitText} per file."
+
+#: src/features/files/file-browser.tsx
 msgid "At most 100 entries can be compressed into one archive."
 msgstr "At most 100 entries can be compressed into one archive."
 
@@ -4207,6 +4239,10 @@ msgstr "Author"
 #: src/features/resources/resource-fields.tsx
 msgid "Automatic"
 msgstr "Automatic"
+
+#: src/features/files/editor-page.tsx
+msgid "Automatic ({detected})"
+msgstr "Automatic ({detected})"
 
 #: src/features/servers/create-server-page.tsx
 msgid "Automatic (next free port)"
@@ -5762,6 +5798,10 @@ msgstr "Contents of the folder {0}"
 msgid "Continue"
 msgstr "Continue"
 
+#: src/features/files/draft-notice.tsx
+msgid "Continue editing"
+msgstr "Continue editing"
+
 #: src/features/setup/setup-page.tsx
 msgid "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
 msgstr "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
@@ -7130,6 +7170,7 @@ msgid "Disabled on this node"
 msgstr "Disabled on this node"
 
 #: src/components/layout/settings-layout.tsx
+#: src/features/files/draft-notice.tsx
 msgid "Discard"
 msgstr "Discard"
 
@@ -7330,6 +7371,7 @@ msgstr "Download from URL"
 msgid "Download limit ({rate})"
 msgstr "Download limit ({rate})"
 
+#: src/features/files/draft-notice.tsx
 #: src/features/files/editor-page.tsx
 msgid "Download my version"
 msgstr "Download my version"
@@ -8567,14 +8609,22 @@ msgid "Extra JVM flags"
 msgstr "Extra JVM flags"
 
 #: src/features/files/file-browser.tsx
+#: src/features/files/file-dialogs.tsx
 #: src/features/files/operations-panel.tsx
 msgid "Extract"
 msgstr "Extract"
 
-#. placeholder {0}: entry.name
+#: src/features/files/file-dialogs.tsx
+msgid "Extract {shownName}"
+msgstr "Extract {shownName}"
+
+#: src/features/files/file-dialogs.tsx
+msgid "Extract into"
+msgstr "Extract into"
+
 #: src/features/files/file-browser.tsx
-msgid "Extract {0}"
-msgstr "Extract {0}"
+msgid "Extracting into {folder} started. The files appear there when it is done."
+msgstr "Extracting into {folder} started. The files appear there when it is done."
 
 #: src/features/files/file-browser.tsx
 msgid "Extracting started. The folder appears when it is done."
@@ -8714,6 +8764,10 @@ msgstr "Files"
 #: src/lib/problem-messages.ts
 msgid "Files cannot be downloaded from this address. Use a public address."
 msgstr "Files cannot be downloaded from this address. Use a public address."
+
+#: src/features/files/file-notice.tsx
+msgid "Files concerned"
+msgstr "Files concerned"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Files in total:"
@@ -10364,6 +10418,7 @@ msgstr "Label name"
 
 #: src/components/layout/user-menu.tsx
 #: src/features/account/preferences-page.tsx
+#: src/features/files/editor-page.tsx
 #: src/features/setup/setup-model.ts
 msgid "Language"
 msgstr "Language"
@@ -10376,6 +10431,10 @@ msgstr "Language and time zone"
 #: src/features/servers/servers-rail.tsx
 msgid "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 msgstr "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
+
+#: src/features/files/file-browser.tsx
+msgid "Larger than the limit of {limitText} per file:"
+msgstr "Larger than the limit of {limitText} per file:"
 
 #: src/features/console/server-charts.tsx
 msgid "Last {span}"
@@ -10751,6 +10810,10 @@ msgstr "Linking or confirming with the external account did not work. It may be 
 #: src/features/identity-providers/idp-pages.tsx
 msgid "links by email"
 msgstr "links by email"
+
+#: src/features/files/operations-panel.tsx
+msgid "links skipped: {links}"
+msgstr "links skipped: {links}"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Links to an existing account when both sides confirmed the same address. Never for administrators."
@@ -12130,7 +12193,7 @@ msgstr "New fingerprint"
 msgid "New folder"
 msgstr "New folder"
 
-#: src/features/files/file-browser.tsx
+#: src/features/files/file-dialogs.tsx
 msgid "New folder name"
 msgstr "New folder name"
 
@@ -13268,6 +13331,10 @@ msgstr "not enough free memory"
 msgid "Not every database host could be loaded: {0}"
 msgstr "Not every database host could be loaded: {0}"
 
+#: src/features/files/file-dialogs.tsx
+msgid "Not every node can extract {suffix} files yet. If this one cannot, the operation fails and your files stay as they are."
+msgstr "Not every node can extract {suffix} files yet. If this one cannot, the operation fails and your files stay as they are."
+
 #: src/features/files/file-browser.tsx
 msgid "Not everything was deleted"
 msgstr "Not everything was deleted"
@@ -13601,6 +13668,10 @@ msgstr "Older daily log files are deleted."
 msgid "Older delivery log entries are deleted."
 msgstr "Older delivery log entries are deleted."
 
+#: src/features/files/draft-notice.tsx
+msgid "Older unsaved files follow after this one."
+msgstr "Older unsaved files follow after this one."
+
 #: src/features/admin-settings/settings-form.tsx
 msgid "on"
 msgstr "on"
@@ -13803,8 +13874,8 @@ msgid "Only for roles on all nodes."
 msgstr "Only for roles on all nodes."
 
 #: src/features/files/file-remainder.tsx
-msgid "Only https addresses can be used."
-msgstr "Only https addresses can be used."
+msgid "Only https addresses can be used. Plain http works only where the node allows it."
+msgstr "Only https addresses can be used. Plain http works only where the node allows it."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Only needed when the gateway uses a certificate of your own CA."
@@ -13821,10 +13892,6 @@ msgstr "Only permissions you hold yourself can be given."
 #: src/features/backups/admin-backups-table.tsx
 msgid "Only possible when the node has reported the end of the attempt, the attempt was fenced after a node restart or its lease has provably expired. Otherwise the panel refuses, because the backup may still be running."
 msgstr "Only possible when the node has reported the end of the attempt, the attempt was fenced after a node restart or its lease has provably expired. Otherwise the panel refuses, because the backup may still be running."
-
-#: src/features/files/file-remainder.tsx
-msgid "Only public addresses work; private networks are refused by the node."
-msgstr "Only public addresses work; private networks are refused by the node."
 
 #. placeholder {0}: filters.node_id
 #: src/features/backups/suspicious-page.tsx
@@ -14566,6 +14633,10 @@ msgstr "Placement"
 msgid "Placement and ownership"
 msgstr "Placement and ownership"
 
+#: src/features/files/editor-page.tsx
+msgid "Plain text"
+msgstr "Plain text"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Plain text, at most 4096 bytes."
 msgstr "Plain text, at most 4096 bytes."
@@ -14861,6 +14932,10 @@ msgstr "Proxies"
 msgid "Proxies and client addresses"
 msgstr "Proxies and client addresses"
 
+#: src/features/files/file-remainder.tsx
+msgid "Public addresses work. The node refuses private networks unless an admin allowed them."
+msgstr "Public addresses work. The node refuses private networks unless an admin allowed them."
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "Public key"
 msgstr "Public key"
@@ -15150,6 +15225,10 @@ msgstr "Reinstalling {object} failed"
 #: src/features/eggs/egg-editor.tsx
 msgid "Relative to the server directory; no placeholders."
 msgstr "Relative to the server directory; no placeholders."
+
+#: src/features/files/file-dialogs.tsx
+msgid "Relative to the server files, \".\" is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
+msgstr "Relative to the server files, \".\" is the top folder. Files with the same name are replaced. If the extraction stops early, the files written so far stay."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Release download address"
@@ -15686,6 +15765,7 @@ msgid "Restarting…"
 msgstr "Restarting…"
 
 #: src/features/backups/server-backups-page.tsx
+#: src/features/files/draft-notice.tsx
 msgid "Restore"
 msgstr "Restore"
 
@@ -17664,6 +17744,14 @@ msgstr "skipped"
 msgid "Skipped"
 msgstr "Skipped"
 
+#: src/features/files/operations-panel.tsx
+msgid "skipped because a folder or link is in the way: {conflicts}"
+msgstr "skipped because a folder or link is in the way: {conflicts}"
+
+#: src/features/files/operations-panel.tsx
+msgid "skipped because the egg protects them: {denied}"
+msgstr "skipped because the egg protects them: {denied}"
+
 #: src/features/backups/backup-ui.tsx
 msgid "Skipped links"
 msgstr "Skipped links"
@@ -17751,6 +17839,10 @@ msgstr "Some chosen servers are already on the target node."
 #: src/features/servers/runtime-notices.tsx
 msgid "Some file actions are not available until an admin updates the node."
 msgstr "Some file actions are not available until an admin updates the node."
+
+#: src/features/files/operations-panel.tsx
+msgid "Some files were already written and stay in the folder."
+msgstr "Some files were already written and stay in the folder."
 
 #: src/features/files/file-browser.tsx
 msgid "Some items were not uploaded"
@@ -17847,6 +17939,10 @@ msgstr "Space for backups on the node ({gib})"
 #: src/features/files/file-browser.tsx
 msgid "Special file"
 msgstr "Special file"
+
+#: src/features/files/operations-panel.tsx
+msgid "special files skipped: {specials}"
+msgstr "special files skipped: {specials}"
 
 #: src/features/activity/activity-model.ts
 msgid "SSH key"
@@ -18015,6 +18111,7 @@ msgstr "starting TLS"
 #: src/features/backups/server-backups-page.tsx
 #: src/features/databases/orphaned-databases-page.tsx
 #: src/features/files/file-browser.tsx
+#: src/features/files/file-dialogs.tsx
 #: src/features/files/file-remainder.tsx
 #: src/features/schedules/schedules-page.tsx
 #: src/features/servers/power-controls.tsx
@@ -18594,6 +18691,7 @@ msgid "Target"
 msgstr "Target"
 
 #: src/features/files/file-browser.tsx
+#: src/features/files/file-dialogs.tsx
 msgid "Target folder"
 msgstr "Target folder"
 
@@ -19772,6 +19870,10 @@ msgstr "The file is larger than {size}."
 msgid "The file is larger than the allowed size."
 msgstr "The file is larger than the allowed size."
 
+#: src/features/files/file-messages.ts
+msgid "The file is larger than the node accepts."
+msgstr "The file is larger than the node accepts."
+
 #: src/lib/problem-messages.ts
 msgid "The file is not an egg that can be imported."
 msgstr "The file is not an egg that can be imported."
@@ -19825,7 +19927,11 @@ msgstr "The file was not downloaded"
 msgid "The file was not saved"
 msgstr "The file was not saved"
 
-#: src/features/files/file-browser.tsx
+#: src/features/files/file-dialogs.tsx
+msgid "The files are extracted into a folder that already exists."
+msgstr "The files are extracted into a folder that already exists."
+
+#: src/features/files/file-dialogs.tsx
 msgid "The files are extracted into a new folder in this folder. The folder must not exist yet."
 msgstr "The files are extracted into a new folder in this folder. The folder must not exist yet."
 
@@ -20388,6 +20494,10 @@ msgstr "The name must not contain control characters."
 msgid "The name or path is not valid."
 msgstr "The name or path is not valid."
 
+#: src/features/files/draft-notice.tsx
+msgid "The name suggests a secret, so this browser keeps no copy of the unsaved text."
+msgstr "The name suggests a secret, so this browser keeps no copy of the unsaved text."
+
 #: src/features/startup/startup-page.tsx
 msgid "The network mode can be changed only while the server is offline. Stop it first."
 msgstr "The network mode can be changed only while the server is offline. Stop it first."
@@ -20708,6 +20818,10 @@ msgstr "The node receives your panel session with every console and file request
 #: src/features/nodes/same-host-warning.tsx
 msgid "The node receives your panel session. That is expected when both run on this server, which you trust."
 msgstr "The node receives your panel session. That is expected when both run on this server, which you trust."
+
+#: src/features/files/file-remainder.tsx
+msgid "The node refuses this address. It has to allow plain http and, for a private address, its network. Use the https address or ask an admin."
+msgstr "The node refuses this address. It has to allow plain http and, for a private address, its network. Use the https address or ask an admin."
 
 #: src/lib/problem-messages.ts
 msgid "The node rejected a placeholder in the egg."
@@ -22345,6 +22459,10 @@ msgstr "The test mail could not be sent. Try again."
 msgid "The test succeeded: the gateway is reachable and a repository could be created."
 msgstr "The test succeeded: the gateway is reachable and a repository could be created."
 
+#: src/features/files/draft-notice.tsx
+msgid "The text is too large for a copy in this browser. Save it so it is not lost."
+msgstr "The text is too large for a copy in this browser. Save it so it is not lost."
+
 #: src/features/schedules/cron-editor.tsx
 msgid "The time zone is not known to the panel."
 msgstr "The time zone is not known to the panel."
@@ -22738,6 +22856,10 @@ msgstr "There are no users yet."
 msgid "There are no webhooks here."
 msgstr "There are no webhooks here."
 
+#: src/features/files/draft-notice.tsx
+msgid "There is an unsaved version of this file"
+msgstr "There is an unsaved version of this file"
+
 #: src/features/admin-servers/install-output.tsx
 #: src/lib/problem-messages.ts
 msgid "There is no install log for this server yet."
@@ -22771,6 +22893,10 @@ msgstr "There is no source. Add one to browse eggs."
 #: src/lib/problem-messages.ts
 msgid "There is not enough free disk space to merge the backup into the current files."
 msgstr "There is not enough free disk space to merge the backup into the current files."
+
+#: src/features/files/file-notice.tsx
+msgid "There may be more."
+msgstr "There may be more."
 
 #: src/features/backups/move-repository.tsx
 msgid "These backups of the deleted servers are safe on the backup gateway. Move a repository to another node, then restore its backups there or create a server from one of them."
@@ -22816,6 +22942,10 @@ msgstr "This account cannot be used right now. Please contact an admin."
 msgid "This action is not available with an API key."
 msgstr "This action is not available with an API key."
 
+#: src/features/files/file-remainder.tsx
+msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
+msgstr "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
+
 #: src/lib/problem-messages.ts
 msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
 msgstr "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
@@ -22836,6 +22966,10 @@ msgstr "This batch does not exist. <0>Back to all transfers</0>"
 msgid "This browser cannot reach the node"
 msgstr "This browser cannot reach the node"
 
+#: src/features/files/draft-notice.tsx
+msgid "This browser could not keep a copy. Save the text so it is not lost."
+msgstr "This browser could not keep a copy. Save the text so it is not lost."
+
 #: src/features/auth/captcha/captcha.tsx
 msgid "This browser could not run the security check. Try again, or use a current browser."
 msgstr "This browser could not run the security check. Try again, or use a current browser."
@@ -22843,6 +22977,22 @@ msgstr "This browser could not run the security check. Try again, or use a curre
 #: src/features/account/passkeys-section.tsx
 msgid "This browser does not support passkeys. You can still remove existing ones."
 msgstr "This browser does not support passkeys. You can still remove existing ones."
+
+#: src/features/files/draft-notice.tsx
+msgid "This browser kept your text from {when}, but the file does not exist any more. Download the text to keep it."
+msgstr "This browser kept your text from {when}, but the file does not exist any more. Download the text to keep it."
+
+#: src/features/files/draft-notice.tsx
+msgid "This browser kept your text from {when}."
+msgstr "This browser kept your text from {when}."
+
+#: src/features/files/draft-notice.tsx
+msgid "This browser kept your text from {when}. It was not saved to the server."
+msgstr "This browser kept your text from {when}. It was not saved to the server."
+
+#: src/features/files/draft-notice.tsx
+msgid "This browser kept your text from {when}. The file has content by now; restoring shows your text instead, and nothing changes on the server until you save."
+msgstr "This browser kept your text from {when}. The file has content by now; restoring shows your text instead, and nothing changes on the server until you save."
 
 #: src/features/nodes/node-reachability.tsx
 msgid "This browser reaches the node."
@@ -23039,6 +23189,14 @@ msgstr "This name is reserved for the node."
 msgid "This node cannot compare backups yet. The restore works all the same; after a node update the changes show here."
 msgstr "This node cannot compare backups yet. The restore works all the same; after a node update the changes show here."
 
+#: src/features/files/file-browser.tsx
+msgid "This node cannot create {format} archives yet. Choose tar.gz or zip."
+msgstr "This node cannot create {format} archives yet. Choose tar.gz or zip."
+
+#: src/features/files/file-dialogs.tsx
+msgid "This node cannot extract into an existing folder yet. Choose a new folder."
+msgstr "This node cannot extract into an existing folder yet. Choose a new folder."
+
 #: src/lib/problem-messages.ts
 msgid "This node does not accept setting changes from the panel. Change the setting in the node's configuration."
 msgstr "This node does not accept setting changes from the panel. Change the setting in the node's configuration."
@@ -23062,6 +23220,10 @@ msgstr "This node is too old to be updated from the panel. Run the node install 
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "This node manages its network settings itself, so the pool cannot be changed here."
 msgstr "This node manages its network settings itself, so the pool cannot be changed here."
+
+#: src/features/files/operations-panel.tsx
+msgid "This node may not support {newer} files yet."
+msgstr "This node may not support {newer} files yet."
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "This node runs with remote settings turned off (--no-remote-settings). It keeps its own values for the locked fields below; change them in the node's configuration. Security settings are still applied."
@@ -24001,6 +24163,10 @@ msgstr "Until the node answers again, this server cannot be started, stopped or 
 #: src/components/incident-callout.tsx
 msgid "Until the node answers again, this server cannot be started, stopped or reached. Please let the operator of this panel know."
 msgstr "Until the node answers again, this server cannot be started, stopped or reached. Please let the operator of this panel know."
+
+#: src/features/files/draft-notice.tsx
+msgid "Until you save, this browser keeps a copy of the new file for up to {DRAFT_MAX_AGE_DAYS} days."
+msgstr "Until you save, this browser keeps a copy of the new file for up to {DRAFT_MAX_AGE_DAYS} days."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Up"
@@ -24992,6 +25158,10 @@ msgstr "Write an egg in the Halvo format."
 msgid "Writes more detail to the panel log. Responses do not change."
 msgstr "Writes more detail to the panel log. Responses do not change."
 
+#: src/features/files/operations-panel.tsx
+msgid "Writing the files"
+msgstr "Writing the files"
+
 #: src/features/activity/activity-sentences.ts
 msgid "wrong credentials"
 msgstr "wrong credentials"
@@ -25664,6 +25834,10 @@ msgstr "Your mail settings were saved."
 #: src/features/account/api-keys-page.tsx
 msgid "Your new API key"
 msgstr "Your new API key"
+
+#: src/features/files/draft-notice.tsx
+msgid "Your new file {file} was not saved"
+msgstr "Your new file {file} was not saved"
 
 #: src/features/auth/factor-ui.tsx
 msgid "Your old recovery codes no longer work. Store these new codes in a safe place now; they are shown only this once. Each code works one time if you cannot use your second factor."

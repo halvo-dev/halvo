@@ -20,9 +20,16 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { ArchiveFormat } from "@/features/files/daemon";
-import { fileErrorMessage } from "@/features/files/file-messages";
-import type { NameProblem } from "@/features/files/paths";
+import type { ArchiveFormat, ExtractionMode } from "@/features/files/daemon";
+import { fileErrorMessage, refusedField } from "@/features/files/file-messages";
+import {
+  archiveStem,
+  folderPathProblem,
+  type NameProblem,
+  nameProblem,
+  newerArchiveSuffix,
+  visibleName,
+} from "@/features/files/paths";
 
 export function useNameProblemText() {
   const { t } = useLingui();
@@ -45,6 +52,9 @@ export function useNameProblemText() {
     }
   };
 }
+
+/** Thrown by `onSubmit` when a field below the text field already shows the refusal. */
+export class ShownInField extends Error {}
 
 export interface InputDialogProps {
   title: string;
@@ -89,8 +99,10 @@ export function InputDialog(props: InputDialogProps) {
       await props.onSubmit(value);
       props.onClose();
     } catch (submitError) {
-      setError(fileErrorMessage(i18n, submitError));
-      inputRef.current?.focus();
+      if (!(submitError instanceof ShownInField)) {
+        setError(fileErrorMessage(i18n, submitError));
+        inputRef.current?.focus();
+      }
     } finally {
       setPending(false);
     }
@@ -150,30 +162,260 @@ export function InputDialog(props: InputDialogProps) {
   );
 }
 
-/** The archive format choice of the compress dialog. */
+/** Every node writes these; the others came with SPEC-0003 D59. */
+const BASIC_FORMATS: readonly ArchiveFormat[] = ["tar.gz", "zip"];
+const ALL_FORMATS: readonly ArchiveFormat[] = ["tar.gz", "zip", "tar.bz2", "tar.xz"];
+
+/**
+ * The archive format choice of the compress dialog (TASK-0588 AC-04). No API
+ * says which formats a node writes, so the newer ones are offered on a current
+ * node, and one the node refused is marked and explained here.
+ */
 export function ArchiveFormatField({
   value,
   onChange,
+  newer,
+  refused,
+  error,
+  selectRef,
 }: {
   value: ArchiveFormat;
   onChange: (value: ArchiveFormat) => void;
+  /** Offer the formats only newer nodes write. */
+  newer: boolean;
+  /** Formats this node has refused. */
+  refused: ReadonlySet<ArchiveFormat>;
+  error: string | undefined;
+  selectRef: RefObject<HTMLSelectElement | null>;
 }) {
+  const { t } = useLingui();
   const id = useId();
+  const formats = newer ? ALL_FORMATS : BASIC_FORMATS;
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>
         <Trans>Format</Trans>
       </Label>
       <select
+        ref={selectRef}
         id={id}
         className={selectClass}
         value={value}
-        onChange={(event) => onChange(event.target.value === "zip" ? "zip" : "tar.gz")}
+        onChange={(event) => {
+          const next = formats.find((format) => format === event.target.value);
+          if (next !== undefined) onChange(next);
+        }}
+        aria-invalid={error !== undefined}
+        aria-describedby={error !== undefined ? `${id}-error` : undefined}
       >
-        <option value="tar.gz">tar.gz</option>
-        <option value="zip">zip</option>
+        {formats.map((format) => (
+          <option key={format} value={format}>
+            {refused.has(format) ? t`${format} (not available on this node)` : format}
+          </option>
+        ))}
       </select>
+      {error !== undefined && (
+        <p id={`${id}-error`} role="alert" className="text-sm break-words text-destructive">
+          {error}
+        </p>
+      )}
     </div>
+  );
+}
+
+const radioClass = "mt-0.5 size-4 shrink-0 accent-primary";
+
+/**
+ * Extracts an archive into a new folder or, on a current node, into an existing
+ * one (merge, SPEC-0003 D58; TASK-0588 AC-04).
+ */
+export function ExtractDialog({
+  name,
+  folder,
+  newer,
+  mergeRefused,
+  onMergeRefused,
+  onSubmit,
+  onClose,
+}: {
+  /** The archive's name. */
+  name: string;
+  /** The open folder, the first choice for a merge. */
+  folder: string;
+  /** Offer what only newer nodes do. */
+  newer: boolean;
+  mergeRefused: boolean;
+  onMergeRefused: () => void;
+  /** A folder name (new) or a folder path relative to the server files (merge). */
+  onSubmit: (target: string, mode: ExtractionMode) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useLingui();
+  const id = useId();
+  const nameText = useNameProblemText();
+  const [mode, setMode] = useState<ExtractionMode>("new");
+  const [newName, setNewName] = useState(archiveStem(name));
+  const [target, setTarget] = useState(folder);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [modeError, setModeError] = useState<string | undefined>(undefined);
+  const [pending, setPending] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const mergeRef = useRef<HTMLInputElement>(null);
+  const merge = mode === "merge";
+  const suffix = newerArchiveSuffix(name);
+  const noMerge = t`This node cannot extract into an existing folder yet. Choose a new folder.`;
+
+  function choose(next: ExtractionMode) {
+    setMode(next);
+    setError(undefined);
+    setModeError(undefined);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    if (merge && mergeRefused) {
+      setModeError(noMerge);
+      mergeRef.current?.focus();
+      return;
+    }
+    const value = merge ? target : newName;
+    const problem = nameText(merge ? folderPathProblem(value) : nameProblem(value));
+    setError(problem);
+    setModeError(undefined);
+    if (problem !== undefined) {
+      inputRef.current?.focus();
+      return;
+    }
+    setPending(true);
+    try {
+      await onSubmit(value, mode);
+      onClose();
+    } catch (failure) {
+      if (merge && refusedField(failure, "/mode")) {
+        onMergeRefused();
+        setModeError(noMerge);
+        mergeRef.current?.focus();
+      } else {
+        setError(fileErrorMessage(i18n, failure));
+        inputRef.current?.focus();
+      }
+    }
+    setPending(false);
+  }
+
+  const shownName = visibleName(name);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pending) onClose();
+      }}
+    >
+      <DialogContent size="sm">
+        <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+          <DialogTitle>{t`Extract ${shownName}`}</DialogTitle>
+          <DialogDescription>
+            {merge
+              ? t`The files are extracted into a folder that already exists.`
+              : t`The files are extracted into a new folder in this folder. The folder must not exist yet.`}
+          </DialogDescription>
+          {newer && (
+            <fieldset
+              className="flex min-w-0 flex-col gap-2"
+              aria-describedby={modeError !== undefined ? `${id}-mode-error` : undefined}
+            >
+              <legend className="mb-2 text-sm font-medium">
+                <Trans>Extract into</Trans>
+              </legend>
+              <label className="flex min-h-6 items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name={`${id}-mode`}
+                  className={radioClass}
+                  checked={!merge}
+                  onChange={() => choose("new")}
+                />
+                <Trans>A new folder</Trans>
+              </label>
+              <label className="flex min-h-6 items-start gap-2 text-sm">
+                <input
+                  ref={mergeRef}
+                  type="radio"
+                  name={`${id}-mode`}
+                  className={radioClass}
+                  checked={merge}
+                  onChange={() => choose("merge")}
+                />
+                {mergeRefused ? (
+                  <Trans>An existing folder (not available on this node)</Trans>
+                ) : (
+                  <Trans>An existing folder</Trans>
+                )}
+              </label>
+              {modeError !== undefined && (
+                <p
+                  id={`${id}-mode-error`}
+                  role="alert"
+                  className="text-sm break-words text-destructive"
+                >
+                  {modeError}
+                </p>
+              )}
+            </fieldset>
+          )}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${id}-value`}>{merge ? t`Target folder` : t`New folder name`}</Label>
+            <Input
+              ref={inputRef}
+              id={`${id}-value`}
+              value={merge ? target : newName}
+              onChange={(event) => {
+                if (merge) setTarget(event.target.value);
+                else setNewName(event.target.value);
+              }}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className={merge ? "h-10 font-mono" : "h-10"}
+              aria-invalid={error !== undefined}
+              aria-describedby={
+                error !== undefined ? `${id}-error` : merge ? `${id}-hint` : undefined
+              }
+            />
+            {error !== undefined && (
+              <p id={`${id}-error`} role="alert" className="text-sm break-words text-destructive">
+                {error}
+              </p>
+            )}
+            {merge && (
+              <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+                <Trans>
+                  Relative to the server files, "." is the top folder. Files with the same name are
+                  replaced. If the extraction stops early, the files written so far stay.
+                </Trans>
+              </p>
+            )}
+          </div>
+          {suffix !== undefined && (
+            <p className="text-xs text-muted-foreground" data-newer-format="">
+              <Trans>
+                Not every node can extract {suffix} files yet. If this one cannot, the operation
+                fails and your files stay as they are.
+              </Trans>
+            </p>
+          )}
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              <Trans>Cancel</Trans>
+            </DialogClose>
+            <Button type="submit" aria-busy={pending} aria-disabled={pending}>
+              {pending ? <Trans>Starting…</Trans> : <Trans>Extract</Trans>}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

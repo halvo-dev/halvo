@@ -16,8 +16,8 @@ describe("search and pull checks", () => {
     expect(pullUrlProblem(" ")).toBe("empty");
     expect(pullUrlProblem("example.com/a.jar")).toBe("invalid");
     expect(pullUrlProblem("ftp://example.com/a.jar")).toBe("scheme");
-    // SPEC-0014 D76: plain http is refused by the daemon (TLS is verified).
-    expect(pullUrlProblem("http://example.com/a.jar")).toBe("scheme");
+    // SPEC-0014 D78 (replaces D76): plain http is up to the node's settings.
+    expect(pullUrlProblem("http://example.com/a.jar")).toBeUndefined();
     expect(pullUrlProblem("https://user:pw@example.com/a.jar")).toBe("credentials");
     expect(pullUrlProblem(`https://example.com/${"a".repeat(2048)}`)).toBe("long");
     expect(pullUrlProblem("https://example.com/a.jar?x=1")).toBeUndefined();

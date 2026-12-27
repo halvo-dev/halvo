@@ -53,20 +53,27 @@ import {
   type FileEntry,
   type FileOperation,
   isDaemonError,
+  itemErrorCode,
   type Usage,
 } from "@/features/files/daemon";
+import { FolderDraftNotice } from "@/features/files/draft-notice";
 import {
   ArchiveFormatField,
   DeleteDialog,
+  ExtractDialog,
   InputDialog,
+  ShownInField,
   UploadConflictDialog,
   useNameProblemText,
 } from "@/features/files/file-dialogs";
+import { type FileDraft, loadDrafts, removeDrafts } from "@/features/files/file-drafts";
 import {
   FileItemError,
   fileErrorMessage,
   fileProblemMessage,
+  refusedField,
 } from "@/features/files/file-messages";
+import { FileNotice, type Notice, type NoticeNames } from "@/features/files/file-notice";
 import { PullDialog, SearchPanel } from "@/features/files/file-remainder";
 import {
   type FilesApi,
@@ -77,7 +84,6 @@ import {
 import { entriesQueryOptions, filesKeys } from "@/features/files/files-queries";
 import { OperationsPanel } from "@/features/files/operations-panel";
 import {
-  archiveStem,
   baseName,
   breadcrumbs,
   childPath,
@@ -85,8 +91,11 @@ import {
   isArchiveName,
   isWithin,
   nameProblem,
+  newerArchiveSuffix,
   ROOT_PATH,
+  visibleName,
 } from "@/features/files/paths";
+import { splitByUploadLimit } from "@/features/files/upload-limit";
 import { useOperations } from "@/features/files/use-operations";
 import { type UploadSource, useUploads } from "@/features/files/use-uploads";
 import { type FocusTarget, useFocusTarget, useRemovalFocus } from "@/lib/action-focus";
@@ -118,9 +127,11 @@ type DialogState =
   | { kind: "delete"; names: string[] }
   | { kind: "pull" };
 
-type Notice =
-  | { kind: "success"; text: string }
-  | { kind: "error"; text: string; details: string[] };
+/** New options this node has refused; no API reports support before (TASK-0588 AC-04). */
+interface Refused {
+  formats: ReadonlySet<ArchiveFormat>;
+  merge: boolean;
+}
 
 const MODE_PATTERN = /^0?[0-7]{3}$/;
 
@@ -176,6 +187,7 @@ function droppedFiles(event: DragEvent<HTMLElement>): { files: UploadSource[]; f
 export function FileBrowser({
   api,
   path,
+  userId,
   // No parameter defaults: React Compiler 1.0 skips a function with them
   // under Babel 8 (audit WEB-03, scripts/compiler-check.mjs).
   restoring: restoringProp,
@@ -184,6 +196,8 @@ export function FileBrowser({
 }: {
   api: FilesApi;
   path: string;
+  /** Whose kept drafts of new files are offered (TASK-0588 AC-02). */
+  userId?: string | undefined;
   /** SPEC-0006 D32: a known restore hides every write action; the daemon decides anyway. */
   restoring?: boolean;
   /**
@@ -209,6 +223,8 @@ export function FileBrowser({
   const [dialog, setDialog] = useState<DialogState | undefined>(undefined);
   const [notice, setNotice] = useState<Notice | undefined>(undefined);
   const [dragging, setDragging] = useState(false);
+  const [refused, setRefused] = useState<Refused>({ formats: new Set(), merge: false });
+  const [drafts, setDrafts] = useState<readonly FileDraft[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const headingId = useId();
@@ -293,6 +309,18 @@ export function FileBrowser({
   const uploads = useUploads(api, () => void refresh());
   const operations = useOperations(api, () => void refresh());
 
+  useEffect(() => {
+    setDrafts(userId === undefined ? [] : loadDrafts(userId, serverId, Date.now()));
+  }, [userId, serverId]);
+
+  /** Forgets the drafts of a file or of everything in a folder. */
+  function forgetDrafts(paths: readonly string[]) {
+    if (userId === undefined) return;
+    const at = Date.now();
+    for (const gone of paths) removeDrafts(userId, serverId, gone, at);
+    setDrafts(loadDrafts(userId, serverId, at));
+  }
+
   // A new folder starts without a selection or an old notice.
   useEffect(() => {
     void path;
@@ -359,8 +387,33 @@ export function FileBrowser({
 
   async function startUploads(sources: UploadSource[], folders = 0) {
     setNotice(undefined);
-    const failed = await uploads.add(sources, path);
-    const details = failed.map((folder) => t`The folder ${folder} could not be created.`);
+    // AC-03: too large files are named at once; the others still upload.
+    const limit = api.uploadLimitBytes;
+    const { accepted, refused: tooLarge } = splitByUploadLimit(sources, limit);
+    const details: (string | NoticeNames)[] = [];
+    if (limit !== undefined && tooLarge.length > 0) {
+      const limitText = formatBytes(limit, i18n.locale);
+      details.push({
+        text: t`Larger than the limit of ${limitText} per file:`,
+        names: tooLarge.map((source) => {
+          const label = visibleName(source.relativePath);
+          const size = formatBytes(source.file.size, i18n.locale);
+          // Just above the limit both round to the same text: show the bytes then.
+          const exact =
+            size === limitText
+              ? `${new Intl.NumberFormat(i18n.locale).format(source.file.size)} B`
+              : size;
+          return `${label} (${exact})`;
+        }),
+      });
+      // Shown before the upload of the others, which may take a while.
+      setNotice({ kind: "error", text: t`Some items were not uploaded`, details: [...details] });
+    }
+    const failed = await uploads.add(accepted, path);
+    for (const name of failed) {
+      const folder = visibleName(name);
+      details.push(t`The folder ${folder} could not be created.`);
+    }
     if (folders > 0) {
       details.push(t`Folders cannot be dropped. Use "Upload folder" for them.`);
     }
@@ -430,12 +483,26 @@ export function FileBrowser({
     const results = await api.remove(names.map((name) => childPath(path, name)));
     if (names.length > 1) removal.removed();
     else if (results[0]?.error === null && !results[0].partial) removal.removed(names[0]);
+    forgetDrafts(results.filter((result) => result.error === null).map((result) => result.path));
     await refresh();
     setSelected(new Set());
-    const details: string[] = [];
+    const details: (string | NoticeNames)[] = [];
     for (const result of results) {
-      const name = baseName(result.path);
-      if (result.partial) {
+      const name = visibleName(baseName(result.path));
+      if (result.partial && itemErrorCode(result.error ?? "") === "file_denied") {
+        // SPEC-0014 D77: the daemon counts what it kept; the listing names it.
+        const deleted = result.deleted_entries;
+        const count = result.kept_entries ?? 0;
+        const left = await api.remaining(result.path);
+        details.push({
+          text:
+            count > 0
+              ? t`${name}: ${deleted} entries were deleted, ${count} were kept because the egg of this server protects them.`
+              : t`${name}: ${deleted} entries were deleted, the others were kept because the egg of this server protects them.`,
+          names: left.paths.map(visibleName),
+          more: !left.complete || left.paths.length < count,
+        });
+      } else if (result.partial) {
         const count = result.deleted_entries;
         details.push(
           t`${name}: ${count} entries were deleted, but the folder could not be removed completely in time. Delete it again to continue.`,
@@ -669,6 +736,7 @@ export function FileBrowser({
                 onToggle={toggle}
                 onAction={openDialog}
                 onCopy={remainder && caps.copy ? copyEntry : undefined}
+                newer={remainder}
                 onDownload={downloadEntry}
                 removalList={removalList}
               />
@@ -681,6 +749,10 @@ export function FileBrowser({
 
   const crumbs = breadcrumbs(path);
   const canUpload = caps.create;
+  const draft = drafts[0];
+  const uploadLimit = api.uploadLimitBytes;
+  const uploadLimitText =
+    uploadLimit === undefined ? undefined : formatBytes(uploadLimit, i18n.locale);
   const canPull = remainder && caps.pull;
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
@@ -888,25 +960,17 @@ export function FileBrowser({
         </div>
       )}
 
-      {notice?.kind === "success" && (
-        <p role="status" className="text-sm">
-          {notice.text}
-        </p>
-      )}
-      {notice?.kind === "error" && (
-        <Alert variant="destructive">
-          <CircleAlertIcon aria-hidden="true" />
-          <AlertTitle>{notice.text}</AlertTitle>
-          <AlertDescription>
-            <ul className="flex list-disc flex-col gap-1 ps-5">
-              {notice.details.map((detail) => (
-                <li key={detail} className="break-words">
-                  {detail}
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
+      {notice !== undefined && <FileNotice notice={notice} />}
+
+      {draft !== undefined && caps.readContent && (
+        <FolderDraftNotice
+          draft={draft}
+          more={drafts.length - 1}
+          onDiscard={() => {
+            forgetDrafts([draft.path]);
+            if (drafts.length === 1) headingRef.current?.focus();
+          }}
+        />
       )}
 
       {query.data?.truncated === true && (
@@ -943,6 +1007,11 @@ export function FileBrowser({
             {caps.create && (
               <span>
                 <Trans>You can also drop files here to upload them to this folder.</Trans>
+              </span>
+            )}
+            {caps.create && uploadLimitText !== undefined && (
+              <span>
+                <Trans>At most {uploadLimitText} per file.</Trans>
               </span>
             )}
             {sftp && (
@@ -1060,7 +1129,16 @@ export function FileBrowser({
           onRename={runRename}
           onMove={runMove}
           onDelete={runDelete}
-          onOperation={(operation) => operations.track(operation)}
+          newer={remainder}
+          refused={refused}
+          onRefusedFormat={(format) =>
+            setRefused((current) => ({
+              ...current,
+              formats: new Set([...current.formats, format]),
+            }))
+          }
+          onRefusedMerge={() => setRefused((current) => ({ ...current, merge: true }))}
+          onOperation={operations.track}
           onPullStarted={pullStarted}
           onCreatedFile={(filePath) =>
             void navigate({
@@ -1189,6 +1267,7 @@ const EntryRow = memo(function EntryRow({
   onAction,
   onDownload,
   onCopy,
+  newer,
   removalList,
 }: {
   entry: FileEntry;
@@ -1203,6 +1282,8 @@ const EntryRow = memo(function EntryRow({
   onDownload: (name: string) => void;
   /** SPEC-0014 D10; undefined when copying is not available. */
   onCopy: ((name: string) => void) | undefined;
+  /** Offer "Extract" for the archives only newer nodes read too. */
+  newer: boolean;
   /** The list of `useRemovalFocus`; a string, so the memoized row stays as it is. */
   removalList: string;
 }) {
@@ -1329,7 +1410,11 @@ const EntryRow = memo(function EntryRow({
         </DropdownMenuItem>,
       );
     }
-    if (caps.extract && isFile && isArchiveName(entry.name)) {
+    if (
+      caps.extract &&
+      isFile &&
+      (isArchiveName(entry.name) || (newer && newerArchiveSuffix(entry.name) !== undefined))
+    ) {
       actions.push(
         <DropdownMenuItem key="extract" onClick={() => onAction({ kind: "extract", entry })}>
           <Trans>Extract</Trans>
@@ -1470,6 +1555,10 @@ function BrowserDialog({
   onRename,
   onMove,
   onDelete,
+  newer,
+  refused,
+  onRefusedFormat,
+  onRefusedMerge,
   onOperation,
   onPullStarted,
   onCreatedFile,
@@ -1484,12 +1573,20 @@ function BrowserDialog({
   onRename: (from: string, to: string) => Promise<void>;
   onMove: (names: string[], target: (name: string) => string) => Promise<void>;
   onDelete: (names: string[]) => Promise<void>;
-  onOperation: (operation: Awaited<ReturnType<FilesApi["compress"]>>) => void;
+  /** The node is current, so what came with newer nodes is offered. */
+  newer: boolean;
+  refused: Refused;
+  onRefusedFormat: (format: ArchiveFormat) => void;
+  onRefusedMerge: () => void;
+  /** `source`: the archive an extraction reads. */
+  onOperation: (operation: FileOperation, source?: string) => void;
   onPullStarted: (operation: FileOperation) => void;
   onCreatedFile: (path: string) => void;
 }) {
   const { t } = useLingui();
   const [format, setFormat] = useState<ArchiveFormat>("tar.gz");
+  const [formatError, setFormatError] = useState<string | undefined>(undefined);
+  const formatRef = useRef<HTMLSelectElement>(null);
   const validateName = (value: string) => nameText(nameProblem(value));
 
   switch (dialog.kind) {
@@ -1611,35 +1708,69 @@ function BrowserDialog({
           validate={(value) => validateName(`${value}.${format}`)}
           onClose={onClose}
           onSubmit={async (name) => {
-            const operation = await api.compress(
-              names.map((entryName) => childPath(path, entryName)),
-              childPath(path, `${name}.${format}`),
-              format,
-            );
+            const refuse = () => {
+              setFormatError(
+                t`This node cannot create ${format} archives yet. Choose tar.gz or zip.`,
+              );
+              formatRef.current?.focus();
+              return new ShownInField();
+            };
+            setFormatError(undefined);
+            if (refused.formats.has(format)) throw refuse();
+            let operation: FileOperation;
+            try {
+              operation = await api.compress(
+                names.map((entryName) => childPath(path, entryName)),
+                childPath(path, `${name}.${format}`),
+                format,
+              );
+            } catch (error) {
+              if (!refusedField(error, "/format")) throw error;
+              onRefusedFormat(format);
+              throw refuse();
+            }
             onOperation(operation);
             onSuccess(t`Compressing started. The archive appears when it is done.`);
           }}
         >
-          <ArchiveFormatField value={format} onChange={setFormat} />
+          <ArchiveFormatField
+            value={format}
+            onChange={(next) => {
+              setFormat(next);
+              setFormatError(undefined);
+            }}
+            newer={newer}
+            refused={refused.formats}
+            error={formatError}
+            selectRef={formatRef}
+          />
         </InputDialog>
       );
     }
     case "extract": {
-      const entry = dialog.entry;
+      const archive = childPath(path, dialog.entry.name);
       return (
-        <InputDialog
-          title={t`Extract ${entry.name}`}
-          description={t`The files are extracted into a new folder in this folder. The folder must not exist yet.`}
-          label={t`New folder name`}
-          initialValue={archiveStem(entry.name)}
-          submitLabel={t`Extract`}
-          pendingLabel={t`Starting…`}
-          validate={validateName}
+        <ExtractDialog
+          name={dialog.entry.name}
+          folder={path}
+          newer={newer}
+          mergeRefused={refused.merge}
+          onMergeRefused={onRefusedMerge}
           onClose={onClose}
-          onSubmit={async (name) => {
-            const operation = await api.extract(childPath(path, entry.name), childPath(path, name));
-            onOperation(operation);
-            onSuccess(t`Extracting started. The folder appears when it is done.`);
+          onSubmit={async (target, mode) => {
+            const merge = mode === "merge";
+            const operation = await api.extract(
+              archive,
+              merge ? target : childPath(path, target),
+              mode,
+            );
+            onOperation(operation, archive);
+            const folder = target === ROOT_PATH ? "/" : visibleName(target);
+            onSuccess(
+              merge
+                ? t`Extracting into ${folder} started. The files appear there when it is done.`
+                : t`Extracting started. The folder appears when it is done.`,
+            );
           }}
         />
       );

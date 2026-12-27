@@ -57,7 +57,32 @@ export interface FilesContext {
 
 const LONG_GERMAN_FOLDER = "Sicherungskopien-der-Hauptwelt-vom-Wochenende-mit-sehr-langem-Namen";
 
-function seed(): Map<string, MockFile> {
+/** The upload limit of the newer mock node, small enough for a test file above it. */
+const NEXT_UPLOAD_LIMIT_MIB = 2;
+const NEXT_KEY = "halvo.mock.files";
+
+/**
+ * TASK-0588: the mock node answers like today's daemon (no upload limit; tar.bz2,
+ * tar.xz, merge and plain http refused; 7z fails as an operation). Opening a page
+ * with `?mock-files=next` switches this tab to a node that has them, plus a
+ * folder with files the egg protects and an empty new file.
+ */
+function nextNode(): boolean {
+  try {
+    const wanted = new URLSearchParams(window.location.search).get("mock-files");
+    if (wanted !== null) window.sessionStorage.setItem(NEXT_KEY, wanted);
+    return window.sessionStorage.getItem(NEXT_KEY) === "next";
+  } catch {
+    return false;
+  }
+}
+
+/** What the egg of the newer mock node protects inside "modpack". */
+function isKept(path: string): boolean {
+  return /^modpack\/(?:license\.key|config\/.*\.lock)$/.test(path);
+}
+
+function seed(next: boolean): Map<string, MockFile> {
   const at = "2026-11-23T09:30:00Z";
   const file = (content: string, extra: Partial<MockFile> = {}): MockFile => ({
     type: "file",
@@ -108,6 +133,18 @@ function seed(): Map<string, MockFile> {
     ["current-world", { type: "symlink", mode: "0777", modified: at, content: "", version: 1 }],
     ["console.fifo", { type: "other", mode: "0600", modified: at, content: "", version: 1 }],
     ["bad\\name.txt", file("not addressable")],
+    ...(next
+      ? ([
+          ["new-plugin.yml", file("")],
+          ["maps.7z", file("7z", { size: 2 * MiB })],
+          ["modpack", dir()],
+          ["modpack/config", dir()],
+          ["modpack/config/server.lock", file("lock")],
+          ["modpack/config/settings.toml", file("a = 1\n")],
+          ["modpack/license.key", file("EXAMPLE")],
+          ["modpack/mods.txt", file("mods\n")],
+        ] satisfies [string, MockFile][])
+      : []),
   ]);
 }
 
@@ -143,12 +180,13 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
   let counter = 0;
   let authVersion = 1;
   let partialOnce = true;
+  const next = nextNode();
   const now = () => new Date().toISOString();
 
   const treeOf = (serverId: string) => {
     let tree = trees.get(serverId);
     if (tree === undefined) {
-      tree = seed();
+      tree = seed(next);
       trees.set(serverId, tree);
     }
     return tree;
@@ -239,6 +277,7 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
           access,
           token: `EXAMPLE.mock-files-${access}.${server.id}.av${authVersion}.${counter}`,
           expires_at: new Date(Date.now() + 600_000).toISOString(),
+          ...(next ? { upload_limit_mib: NEXT_UPLOAD_LIMIT_MIB } : {}),
           base_url: `${ctx.nodeOrigin?.() ?? ctx.origin}/api/servers/${server.id}/fs`,
         }),
       );
@@ -436,6 +475,26 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
           partialOnce = false;
           return { path, error: "file_limit_exceeded", partial: true, deleted_entries: 10_000 };
         }
+        const kept = [...tree.keys()].filter(
+          (key) => next && key.startsWith(`${path}/`) && isKept(key),
+        );
+        if (kept.length > 0) {
+          // SPEC-0014 D77: the denied files and the folders above them stay.
+          let deleted = 0;
+          for (const key of [...tree.keys()]) {
+            if (!key.startsWith(`${path}/`)) continue;
+            if (kept.some((keep) => keep === key || keep.startsWith(`${key}/`))) continue;
+            tree.delete(key);
+            deleted += 1;
+          }
+          return {
+            path,
+            error: "file_denied",
+            partial: true,
+            deleted_entries: deleted,
+            kept_entries: kept.length,
+          };
+        }
         return { path, error: null, partial: false, deleted_entries: removeTree(tree, path) };
       });
       return json({ results });
@@ -476,7 +535,8 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
       const denied = authorize(request, params.server_id, "write");
       if (denied !== undefined) return denied;
       const tree = treeOf(params.server_id);
-      const { paths, destination } = await request.json();
+      const { paths, destination, format } = await request.json();
+      if (!next && format !== "zip" && format !== "tar.gz") return invalid("/format");
       if (paths.some((path) => !tree.has(path))) return daemonProblem("not_found");
       if (tree.has(destination)) return daemonProblem("file_exists");
       if (
@@ -524,16 +584,23 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
       const denied = authorize(request, params.server_id, "write");
       if (denied !== undefined) return denied;
       const tree = treeOf(params.server_id);
-      const { path, destination } = await request.json();
+      const { path, destination, mode } = await request.json();
+      const merge = mode === "merge";
+      if (merge && !next) return invalid("/mode");
       if (!tree.has(path)) return daemonProblem("not_found");
-      if (tree.has(destination)) return daemonProblem("file_exists");
+      if (merge) {
+        if (destination !== "." && tree.get(destination)?.type !== "directory") {
+          return daemonProblem(tree.has(destination) ? "file_type_unsupported" : "not_found");
+        }
+      } else if (tree.has(destination)) return daemonProblem("file_exists");
       counter += 1;
-      const broken = name(path).startsWith("broken");
+      const broken = name(path).startsWith("broken") || (!next && name(path).endsWith(".7z"));
       const operation = makeOperation({
         id: `fop_01jd${String(counter).padStart(22, "0")}`,
         kind: "extract",
         state: "queued",
         created_at: now(),
+        ...(merge ? { mode: "merge", phase: "extracting" } : {}),
       });
       operations.set(operation.id, {
         operation,
@@ -553,6 +620,17 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
                 progress: { entries: 2, processed_bytes: MiB, total_bytes: null },
                 skipped_entries: 1,
               },
+              ...(merge
+                ? ([
+                    {
+                      state: "running",
+                      phase: "publishing",
+                      progress: { entries: 3, processed_bytes: 2 * MiB, total_bytes: null },
+                      skipped_entries: 3,
+                      skipped_by_reason: { links: 1, specials: 0, conflicts: 2, denied: 0 },
+                    },
+                  ] satisfies Partial<FileOperation>[])
+                : []),
               {
                 state: "succeeded",
                 progress: { entries: 4, processed_bytes: 3 * MiB, total_bytes: null },
@@ -561,14 +639,16 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
             ],
         publish: () => {
           const at = now();
-          tree.set(destination, {
-            type: "directory",
-            mode: "0755",
-            modified: at,
-            content: "",
-            version: 1,
-          });
-          tree.set(`${destination}/readme.txt`, {
+          if (!merge) {
+            tree.set(destination, {
+              type: "directory",
+              mode: "0755",
+              modified: at,
+              content: "",
+              version: 1,
+            });
+          }
+          tree.set(destination === "." ? "readme.txt" : `${destination}/readme.txt`, {
             type: "file",
             mode: "0644",
             modified: at,
@@ -644,9 +724,9 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
       } catch {
         return invalid("/url");
       }
-      // D76: plain http is refused like a private target.
+      // D78: plain http only where the node allows it; else refused like a private target.
       if (
-        url.protocol !== "https:" ||
+        (url.protocol !== "https:" && !(next && url.protocol === "http:")) ||
         /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(url.hostname)
       ) {
         return daemonProblem("pull_target_forbidden");

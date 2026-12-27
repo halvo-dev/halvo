@@ -18,16 +18,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchField } from "@/components/ui/search-field";
-import type { FileOperation, SearchResult } from "@/features/files/daemon";
+import { type FileOperation, isDaemonError, type SearchResult } from "@/features/files/daemon";
 import { useNameProblemText } from "@/features/files/file-dialogs";
 import { fileErrorMessage } from "@/features/files/file-messages";
 import type { FilesApi } from "@/features/files/files-api";
 import { baseName, nameProblem, parentPath, ROOT_PATH } from "@/features/files/paths";
+import { cn } from "@/lib/utils";
 
 /** D11: 3 to 100 characters without control characters. */
 export const SEARCH_MIN = 3;
 export const SEARCH_MAX = 100;
-/** D13 (PullRequest.url): at most 2048 bytes; D76: https only (plain http is pull_target_forbidden). */
+/** D13 (PullRequest.url): at most 2048 bytes. */
 export const PULL_URL_MAX_BYTES = 2048;
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused.
@@ -46,7 +47,11 @@ export function searchProblem(query: string): SearchProblem | undefined {
 
 export type UrlProblem = "empty" | "invalid" | "scheme" | "credentials" | "long";
 
-/** The browser's check of a pull URL; the daemon checks the target (S-02, safehttp). */
+/**
+ * The browser's check of a pull URL; the daemon checks the target (S-02,
+ * safehttp). Plain http depends on a setting of the node (SPEC-0014 D78) that
+ * this page cannot read, so it is let through with a warning and the node decides.
+ */
 export function pullUrlProblem(value: string): UrlProblem | undefined {
   const trimmed = value.trim();
   if (trimmed === "") return "empty";
@@ -57,9 +62,14 @@ export function pullUrlProblem(value: string): UrlProblem | undefined {
   } catch {
     return "invalid";
   }
-  if (url.protocol !== "https:") return "scheme";
+  if (url.protocol !== "https:" && url.protocol !== "http:") return "scheme";
   if (url.username !== "" || url.password !== "") return "credentials";
   return undefined;
+}
+
+/** Whether the address is plain http, as far as it is typed. */
+export function isPlainHttp(value: string): boolean {
+  return /^\s*http:\/\//i.test(value);
 }
 
 /** D11: the name search below the open folder. */
@@ -296,7 +306,7 @@ export function PullDialog({
       case "invalid":
         return t`Enter a full address, for example https://example.com/plugin.jar.`;
       case "scheme":
-        return t`Only https addresses can be used.`;
+        return t`Only https addresses can be used. Plain http works only where the node allows it.`;
       case "credentials":
         return t`The address cannot contain a user name or password.`;
       case "long":
@@ -338,7 +348,11 @@ export function PullDialog({
       onStarted(operation);
       onClose();
     } catch (error) {
-      setFailure(fileErrorMessage(i18n, error));
+      setFailure(
+        isPlainHttp(url) && isDaemonError(error, "pull_target_forbidden")
+          ? t`The node refuses this address. It has to allow plain http and, for a private address, its network. Use the https address or ask an admin.`
+          : fileErrorMessage(i18n, error),
+      );
     } finally {
       setPending(false);
     }
@@ -383,7 +397,10 @@ export function PullDialog({
               spellCheck={false}
               className="h-10 font-mono"
               aria-invalid={errors.url !== undefined}
-              aria-describedby={errors.url !== undefined ? `${id}-url-error` : `${id}-url-hint`}
+              aria-describedby={cn(
+                errors.url !== undefined ? `${id}-url-error` : `${id}-url-hint`,
+                isPlainHttp(url) && `${id}-url-http`,
+              )}
             />
             {errors.url !== undefined ? (
               <p id={`${id}-url-error`} className="text-sm text-destructive">
@@ -391,7 +408,18 @@ export function PullDialog({
               </p>
             ) : (
               <p id={`${id}-url-hint`} className="text-xs text-muted-foreground">
-                <Trans>Only public addresses work; private networks are refused by the node.</Trans>
+                <Trans>
+                  Public addresses work. The node refuses private networks unless an admin allowed
+                  them.
+                </Trans>
+              </p>
+            )}
+            {isPlainHttp(url) && (
+              <p id={`${id}-url-http`} className="text-xs font-medium" data-plain-http="">
+                <Trans>
+                  This address is not encrypted: anyone on the way can read or change the file. It
+                  works only if an admin allowed plain http on the node.
+                </Trans>
               </p>
             )}
           </div>
