@@ -358,8 +358,8 @@ func (s *Service) purgeServer(ctx context.Context, tx pgx.Tx, nodeID, serverID s
 // a deletion state without an open one (at most 100; a failed or forced
 // one only after its backoff), from the panel's records alone (D49): it
 // runs inside Hello after the command entries and in the sweep, with the
-// node row held (LockNode), so two runs never queue twice. Only the node's
-// own servers are considered (S-04).
+// node row held (LockNode), so two runs never queue twice, and the servers
+// locked (LockNodeServers). Only the node's own servers are considered (S-04).
 func (s *Service) ReconcileDeletions(ctx context.Context, tx pgx.Tx, nodeID string) (int, error) {
 	// SPEC-0006 D114: a decommissioned node gets no DeleteServer; its
 	// servers were purged panel-side and its cleanup records are done.
@@ -398,6 +398,9 @@ func (s *Service) SweepDeletions(ctx context.Context) error {
 		for _, nodeID := range nodes {
 			if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 				if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
+					return err
+				}
+				if err := s.LockNodeServers(ctx, tx, nodeID, nil); err != nil {
 					return err
 				}
 				_, err := s.ReconcileDeletions(ctx, tx, nodeID)
