@@ -4,6 +4,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountQueryKey } from "@/features/account/account-queries";
+import { consoleFontQueryKey } from "@/features/account/applied-preferences";
 import {
   CONSOLE_FONT_MAX_BYTES,
   consoleFontProblem,
@@ -19,7 +20,6 @@ type AccountUpdate = Schemas["AccountUpdate"];
 type Preferences = Account["preferences"];
 
 const TTF = [0, 1, 0, 0, 0, 9];
-const LATER = "take effect with a later version of the panel";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -300,13 +300,15 @@ describe("what is offered", () => {
     expect(group).toHaveAccessibleDescription(/shows you only the bar, because your account has/);
   });
 
-  // Task: TASK-0600 AC-01
-  it("marks only the own font as not used yet", async () => {
+  // Task: TASK-0590 AC-02
+  it("marks nothing as not used yet: every preference is applied", async () => {
     serve(currentAccount({ has_custom_console_font: true }));
     open();
     const console = await region("Server console");
-    expect(await within(console).findAllByText(/^Not used yet/)).toHaveLength(2);
-    expect(screen.getAllByText(/^Not used yet/)).toHaveLength(2);
+    expect(
+      await within(console).findByRole("switch", { name: "Use your own font" }),
+    ).toHaveAccessibleDescription(/^The console shows your uploaded font\./);
+    expect(screen.queryByText(/not used yet/i)).not.toBeInTheDocument();
   });
 });
 
@@ -317,7 +319,7 @@ describe("own console font", () => {
     const section = await region("Server console");
     const upload = await within(section).findByRole("button", { name: "Upload a font" });
     expect(upload).toHaveAccessibleDescription(
-      /A TTF or WOFF2 file of at most 1 MiB\..*Not used yet: the console shows the font from the list/,
+      /^A TTF or WOFF2 file of at most 1 MiB\..*Only you see it\.$/,
     );
     expect(within(section).getByText("No font is uploaded.")).toBeInTheDocument();
     expect(within(section).queryByRole("switch")).not.toBeInTheDocument();
@@ -341,7 +343,7 @@ describe("own console font", () => {
     expect(use).not.toBeChecked();
     await user.click(use);
     await save(user);
-    await screen.findByText(new RegExp(LATER));
+    await screen.findByText("Your preferences were saved.");
     expect(bodies).toEqual([
       { preferences: { console_font_size: 16, use_custom_console_font: true } },
     ]);
@@ -452,6 +454,27 @@ describe("own console font", () => {
     await waitFor(() =>
       expect(within(section).getByRole("button", { name: "Upload a font" })).toHaveFocus(),
     );
+  });
+
+  // Task: TASK-0590 AC-02
+  it("tells the other tabs that the file changed and forgets its own copy", async () => {
+    serve(currentAccount({ has_custom_console_font: true, use_custom_console_font: true }));
+    const { queryClient } = open();
+    const section = await region("Server console");
+    await within(section).findByRole("button", { name: "Replace the font" });
+    queryClient.setQueryData(consoleFontQueryKey, new ArrayBuffer(4));
+    const otherTab = new BroadcastChannel("halvo.account");
+    const heard: unknown[] = [];
+    otherTab.onmessage = (event) => heard.push(event.data);
+    try {
+      pickFont(TTF);
+      await within(section).findByText("Your font was replaced.");
+      await waitFor(() => expect(heard).toHaveLength(1));
+      expect(heard[0]).toMatchObject({ type: "account-changed", font: true });
+      expect(queryClient.getQueryData(consoleFontQueryKey)).toBeUndefined();
+    } finally {
+      otherTab.close();
+    }
   });
 
   it("keeps the font and the dialog when the removal fails", async () => {
@@ -659,7 +682,7 @@ describe("German copy", () => {
     expect(within(section).getByRole("switch", { name: "Im Admin-Bereich starten" })).toBeVisible();
     expect(
       within(await region("Serverkonsole")).getByRole("button", { name: "Schriftart ersetzen" }),
-    ).toHaveAccessibleDescription(/höchstens 1 MiB.*Noch ohne Wirkung/);
+    ).toHaveAccessibleDescription(/höchstens 1 MiB.*Nur Sie sehen sie\.$/);
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/\b(du|dich|dir|dein|deine)\b/i);
   });
