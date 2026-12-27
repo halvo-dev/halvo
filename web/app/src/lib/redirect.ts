@@ -27,6 +27,8 @@ export function safeNext(next: unknown): string | undefined {
     return undefined;
   }
   if (url.origin !== window.location.origin) return undefined;
+  // "/.//host" resolves to the path "//host": returned as it is, it would name a host.
+  if (url.pathname.startsWith("//")) return undefined;
   // Never back into a sign-in step (SPEC-0009: second step, setup, recovery link).
   if (SIGN_IN_STEP_PATHS.has(url.pathname) || url.pathname.startsWith("/login/")) return undefined;
   return `${url.pathname}${url.search}${url.hash}`;
