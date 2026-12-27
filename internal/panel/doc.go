@@ -44,7 +44,9 @@
 //     node and those of its open transfers, which can be on another node:
 //     their allocations, all of the servers and then the auth.users rows of
 //     their owners and of the requesters of these transfers, each in ID
-//     order, before it ends a transfer, because a cleanup command reaches its
+//     order, before the fence, which writes the node's backup repositories
+//     and its enrollment tokens (nobody waits for a token without the node
+//     row), before it ends a transfer, because a cleanup command reaches its
 //     server through a foreign key, and before the first revocation, which
 //     takes authz.revocation_log_head; Hello, a resource report, the sweeps
 //     of deletions and transfer cleanups, a new transfer batch and the
@@ -168,16 +170,6 @@
 // egg can wait for one. A stored key answers before any of these locks; a
 // parallel request with the same key finds the answer when it gets them.
 //
-// Cycles that are still open; one of the two transactions fails with 40P01:
-//
-//   - the deletion of backup repositories deletes the restores of their
-//     backups, which clears latest_restore_id (ON DELETE SET NULL) on the
-//     servers that were restored from them, in no order. An egg update locks
-//     the same servers in ID order;
-//   - the recovery settings lock every repository in ID order and hold no node
-//     row. A Hello locks the repositories of its open backup operations in the
-//     order of its entries.
-//
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
 // TestTransferVersusEggUpdateLockOrder,
@@ -212,7 +204,8 @@
 // TestStopVersusBackupDownloadLockOrder, TestNodeLockModes,
 // TestMountRestrictionWaitsForItsNodes, TestMountRestrictionVersusTransferEnd,
 // TestMountRestrictionVersusNodeDeleteLockOrder,
-// TestDecommissionVersusOwnerAndEggLockOrder, TestEggUpdateTakesNoNodeRow,
+// TestDecommissionVersusOwnerAndEggLockOrder,
+// TestDecommissionVersusRestoredServerLockOrder, TestEggUpdateTakesNoNodeRow,
 // TestRepositoryLeaseVersusMoveLockOrder,
 // TestBindTargetVersusForeignKeysLockOrder,
 // TestProfileLocationsLockNodesInOrder,
@@ -323,7 +316,28 @@
 // All enqueue operations occur in the same transaction as the durable state
 // they publish.
 //
-// Test: TestRecoverySettingsVersusSafetyRestoreLockOrder.
+// Saving the recovery settings locks every repository in ID order and holds no
+// node and no server row, so nothing but the repositories and the advisory lock
+// orders it against the others. A transaction that writes the repositories of
+// one server locks them in ID order first. One that can reach more, in an order
+// that is not its own, takes the advisory lock shared before the first of them,
+// and the settings wait for all of it: a Hello, whose entries reach
+// repositories with the result of a backup operation, a resource update, a
+// deletion or a create from a backup; the result of a backup operation, because
+// the end of a safety backup starts a restore from another repository; and the
+// rotation of a node's credentials (an enrollment or a decommission).
+//
+// The deletion of repositories deletes the restores of their backups, which
+// clears latest_restore_id (ON DELETE SET NULL) on the servers that were
+// restored from them, in no order. It locks these servers in ID order FOR NO KEY
+// UPDATE and then the repositories. A decommission locks them together with the
+// servers of its node, since they may be on another node by now.
+//
+// Tests: TestRecoverySettingsVersusSafetyRestoreLockOrder,
+// TestRecoverySettingsVersusSafetyBackupResultLockOrder,
+// TestRecoverySettingsVersusRepositoryWritesLockOrder,
+// TestHelloVersusRecoverySettingsLockOrder,
+// TestRepositoryDeletionVersusEggUpdateLockOrder.
 //
 // # Known limit: command sweep size
 //
