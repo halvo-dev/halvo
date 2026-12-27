@@ -1,19 +1,22 @@
-// The consumers of the stored display preferences (SPEC-0009 D25, TASK-0180):
-// the navigation layout of the app shell and the console font, size and
-// scrollback. Every value is read defensively: the account query is the
+// The consumers of the stored display preferences (SPEC-0009 D25, TASK-0180,
+// TASK-0600): the navigation layout, content width and button style of the app
+// shell, the page after a sign-in, and the console font, size and scrollback. Every value is read defensively: the account query is the
 // contract type, but a stored value from an older or newer panel must never
 // break the shell or the console, so an unknown option falls back to the
 // default and a number is clamped to the contract range.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
+import { type AdminGrants, adminGrantsQueryOptions } from "@/lib/admin-grants";
 import type { Schemas } from "@/lib/api";
 import { setDisplayTimeZone, setInstanceUnitSystem, setUnitSystem } from "@/lib/format";
 import { activateLocale, i18n, isLocale } from "@/lib/i18n";
-import { useCurrentUser } from "@/lib/session";
+import { sessionQueryOptions, useCurrentUser } from "@/lib/session";
 
 type Preferences = Schemas["AccountPreferences"];
 export type NavigationLayout = Preferences["navigation"];
+export type ContentWidth = NonNullable<Preferences["content_width"]>;
+export type ButtonStyle = NonNullable<Preferences["button_style"]>;
 export type ConsoleFontFamily = Preferences["console_font_family"];
 
 /** The ranges of `AccountPreferences` (D25). */
@@ -26,24 +29,16 @@ export const PREFERENCE_LIMITS = {
 /**
  * What the account stores but no part of the app reads yet (TASK-0599). The
  * preferences page says so next to each of them. The task that applies one
- * removes it here: the shell (TASK-0600) all but the last, the console
- * (TASK-0590) `use_custom_console_font`.
+ * removes it here: the console (TASK-0590) `use_custom_console_font`.
  */
-export type UnappliedPreference =
-  | "navigation_mixed"
-  | "content_width"
-  | "button_style"
-  | "redirect_to_admin"
-  | "use_custom_console_font";
+export type UnappliedPreference = "use_custom_console_font";
 export const NOT_APPLIED_YET: ReadonlySet<UnappliedPreference> = new Set([
-  "navigation_mixed",
-  "content_width",
-  "button_style",
-  "redirect_to_admin",
   "use_custom_console_font",
 ]);
 
-const NAVIGATION_LAYOUTS: readonly NavigationLayout[] = ["sidebar", "top"];
+const NAVIGATION_LAYOUTS: readonly NavigationLayout[] = ["sidebar", "top", "mixed"];
+const CONTENT_WIDTHS: readonly ContentWidth[] = ["default", "narrow", "wide", "full"];
+const BUTTON_STYLES: readonly ButtonStyle[] = ["icon", "icon_button"];
 export const CONSOLE_FONT_FAMILIES: readonly ConsoleFontFamily[] = [
   "system",
   "jetbrains_mono",
@@ -53,6 +48,14 @@ export const CONSOLE_FONT_FAMILIES: readonly ConsoleFontFamily[] = [
 ];
 
 export const DEFAULT_NAVIGATION: NavigationLayout = "sidebar";
+
+/** What the app shell takes from the account. */
+export interface ShellPreferences {
+  navigation: NavigationLayout;
+  contentWidth: ContentWidth;
+  /** Never chosen looks like `icon`: Halvo's buttons have their label anyway. */
+  buttonStyle: ButtonStyle;
+}
 
 /** What the console shows until the account is loaded, or for an unusable value. */
 export const DEFAULT_CONSOLE_SETTINGS: ConsoleSettings = {
@@ -115,6 +118,17 @@ export function navigationLayoutOf(preferences: unknown): NavigationLayout {
   return isOneOf(NAVIGATION_LAYOUTS, value) ? value : DEFAULT_NAVIGATION;
 }
 
+/** The shell's part of `preferences`, each one valid on its own. */
+export function shellPreferencesOf(preferences: unknown): ShellPreferences {
+  const width = field(preferences, "content_width");
+  const style = field(preferences, "button_style");
+  return {
+    navigation: navigationLayoutOf(preferences),
+    contentWidth: isOneOf(CONTENT_WIDTHS, width) ? width : DEFAULT_SHELL.contentWidth,
+    buttonStyle: isOneOf(BUTTON_STYLES, style) ? style : DEFAULT_SHELL.buttonStyle,
+  };
+}
+
 /** The console settings of `preferences`, each one valid on its own. */
 export function consoleSettingsOf(preferences: unknown): ConsoleSettings {
   const family = field(preferences, "console_font_family");
@@ -135,44 +149,164 @@ export function consoleSettingsOf(preferences: unknown): ConsoleSettings {
   };
 }
 
-const LAYOUT_KEY_PREFIX = "halvo.navigation.";
+const DEFAULT_SHELL: ShellPreferences = {
+  navigation: DEFAULT_NAVIGATION,
+  contentWidth: "default",
+  buttonStyle: "icon",
+};
 
-/** The layout this browser last saw for `userId`; a per-viewer hint only, never authoritative. */
-export function rememberedLayout(userId: string | undefined): NavigationLayout | undefined {
+/**
+ * What this browser last saw per user; hints only, never authoritative. A
+ * default value is not stored: no entry means the default.
+ */
+const REMEMBERED = {
+  navigation: { prefix: "halvo.navigation.", options: NAVIGATION_LAYOUTS },
+  contentWidth: { prefix: "halvo.content-width.", options: CONTENT_WIDTHS },
+  buttonStyle: { prefix: "halvo.button-style.", options: BUTTON_STYLES },
+} as const;
+
+function remembered<K extends keyof ShellPreferences>(
+  key: K,
+  userId: string | undefined,
+): ShellPreferences[K] | undefined {
   if (userId === undefined) return undefined;
+  const options: readonly string[] = REMEMBERED[key].options;
   try {
-    const value = window.localStorage.getItem(LAYOUT_KEY_PREFIX + userId);
-    return isOneOf(NAVIGATION_LAYOUTS, value) ? value : undefined;
+    const value = window.localStorage.getItem(REMEMBERED[key].prefix + userId);
+    return isOneOf(options, value) ? (value as ShellPreferences[K]) : undefined;
   } catch {
     return undefined;
   }
 }
 
-function rememberLayout(userId: string, layout: NavigationLayout): void {
+function remember(key: keyof ShellPreferences, userId: string, value: string): void {
+  const name = REMEMBERED[key].prefix + userId;
   try {
-    window.localStorage.setItem(LAYOUT_KEY_PREFIX + userId, layout);
+    if (value === DEFAULT_SHELL[key]) window.localStorage.removeItem(name);
+    else window.localStorage.setItem(name, value);
   } catch {
     // Storage blocked or full: the account stays the source; only the hint is lost.
   }
 }
 
+/** The layout this browser last saw for `userId`; a per-viewer hint only, never authoritative. */
+export function rememberedLayout(userId: string | undefined): NavigationLayout | undefined {
+  return remembered("navigation", userId);
+}
+
 /**
- * The navigation layout of the signed-in account. The `_app` route loads the
+ * The shell's preferences of the signed-in account. The `_app` route loads the
  * account before the first render; the preferences page writes every save
- * into the same query, so a saved layout applies at once. If the account is
- * not there (slow or failed), the layout this browser last saw for the user
- * is used, then the sidebar.
+ * into the same query, so a saved choice applies at once. If the account is
+ * not there (slow or failed), the values this browser last saw for the user
+ * are used, then the defaults.
  */
-export function useNavigationLayout(): NavigationLayout {
+export function useShellPreferences(): ShellPreferences {
   const user = useCurrentUser();
   const account = useQuery(accountQueryOptions);
   const known =
-    account.data === undefined ? undefined : navigationLayoutOf(account.data.preferences);
+    account.data === undefined ? undefined : shellPreferencesOf(account.data.preferences);
   const userId = user?.id;
+  const { navigation, contentWidth, buttonStyle } = known ?? {};
   useEffect(() => {
-    if (userId !== undefined && known !== undefined) rememberLayout(userId, known);
-  }, [userId, known]);
-  return known ?? rememberedLayout(userId) ?? DEFAULT_NAVIGATION;
+    if (userId === undefined) return;
+    if (navigation !== undefined) remember("navigation", userId, navigation);
+    if (contentWidth !== undefined) remember("contentWidth", userId, contentWidth);
+    if (buttonStyle !== undefined) remember("buttonStyle", userId, buttonStyle);
+  }, [userId, navigation, contentWidth, buttonStyle]);
+  return (
+    known ?? {
+      navigation: remembered("navigation", userId) ?? DEFAULT_SHELL.navigation,
+      contentWidth: remembered("contentWidth", userId) ?? DEFAULT_SHELL.contentWidth,
+      buttonStyle: remembered("buttonStyle", userId) ?? DEFAULT_SHELL.buttonStyle,
+    }
+  );
+}
+
+/** How long a page waits for the account (its shell, the page after a sign-in). */
+const ACCOUNT_WAIT_MS = 1500;
+
+/** Resolves when `promise` settles or after `ms`, whichever comes first. */
+async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    promise.catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
+function loadAccount(queryClient: QueryClient) {
+  return queryClient.ensureQueryData({ ...accountQueryOptions, retry: false });
+}
+
+function loadGrants(queryClient: QueryClient, userId: string): Promise<AdminGrants> {
+  return queryClient.ensureQueryData({ ...adminGrantsQueryOptions(userId), retry: false });
+}
+
+/**
+ * Loads what the first render of the shell depends on, so nothing jumps: the
+ * account and, for both bars, the admin rights (without an admin page there is
+ * no sidebar, `splitNavigation`). A failed or slow read never blocks the page:
+ * the shell then renders with the values this browser remembers.
+ */
+export function loadShell(queryClient: QueryClient): Promise<void> {
+  const load = async () => {
+    const account = await loadAccount(queryClient);
+    if (navigationLayoutOf(account.preferences) !== "mixed") return;
+    const user = queryClient.getQueryData(sessionQueryOptions.queryKey)?.user;
+    if (user !== undefined && !user.root_admin) await loadGrants(queryClient, user.id);
+  };
+  return settleWithin(load(), ACCOUNT_WAIT_MS);
+}
+
+export type StartPage = "/servers" | "/admin";
+
+/**
+ * Where a sign-in without a target page goes (`redirect_to_admin`): the admin
+ * area if the account wants it and has admin rights, else the server list.
+ * Both are fixed paths. A failed or slow read means the server list.
+ */
+export async function startPageAfterSignIn(queryClient: QueryClient): Promise<StartPage> {
+  const start: { page: StartPage } = { page: "/servers" };
+  const decide = async () => {
+    const account = await loadAccount(queryClient);
+    if (field(account.preferences, "redirect_to_admin") !== true) return;
+    const grants = account.root_admin ? undefined : await loadGrants(queryClient, account.id);
+    if (account.root_admin || grants?.root === true || (grants?.grants.length ?? 0) > 0) {
+      start.page = "/admin";
+    }
+  };
+  await settleWithin(decide(), ACCOUNT_WAIT_MS);
+  return start.page;
+}
+
+/**
+ * An external sign-in leaves the app and comes back at "/", which looks like
+ * opening the panel. This mark says that a sign-in without a target page is
+ * under way in this tab; it holds no address and is gone after the first read.
+ */
+const SIGN_IN_MARK = "halvo.sign-in-without-target";
+
+export function markSignInWithoutTarget(): void {
+  try {
+    window.sessionStorage.setItem(SIGN_IN_MARK, "1");
+  } catch {
+    // Storage blocked: the sign-in ends at the server list.
+  }
+}
+
+/** Whether the mark was there; it is removed in any case. */
+export function takeSignInMark(): boolean {
+  try {
+    const marked = window.sessionStorage.getItem(SIGN_IN_MARK) !== null;
+    window.sessionStorage.removeItem(SIGN_IN_MARK);
+    return marked;
+  } catch {
+    return false;
+  }
 }
 
 /** The console settings of the signed-in account (defaults until it is loaded). */

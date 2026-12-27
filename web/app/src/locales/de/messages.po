@@ -3388,6 +3388,10 @@ msgstr "Admin-Konto"
 msgid "Admin actions"
 msgstr "Admin-Aktionen"
 
+#: src/components/layout/app-shell.tsx
+msgid "Admin area"
+msgstr "Admin-Bereich"
+
 #: src/features/activity/admin-activity-page.tsx
 msgid "Admin changes, server activity and sign-ins appear here as they happen."
 msgstr "Admin-Änderungen, Serveraktivität und Anmeldungen erscheinen hier, sobald sie passieren."
@@ -9702,8 +9706,8 @@ msgid "How many servers the list loads at once, from {0} to {1}."
 msgstr "Wie viele Server die Liste auf einmal lädt, von {0} bis {1}."
 
 #: src/features/account/preferences-page.tsx
-msgid "How much of a wide screen the pages fill. Small screens always use the full width."
-msgstr "Wie viel eines breiten Bildschirms die Seiten füllen. Kleine Bildschirme nutzen immer die volle Breite."
+msgid "How much of a wide screen the pages fill. The wider choices differ from the default only on very large screens."
+msgstr "Wie viel eines breiten Bildschirms die Seiten ausfüllen. Die breiteren Stufen unterscheiden sich vom Standard nur auf sehr großen Bildschirmen."
 
 #: src/features/webhooks/secret-panel.tsx
 msgid "How receivers check the signature"
@@ -13555,10 +13559,6 @@ msgstr "Nicht vertrauenswürdig"
 #: src/features/resources/server-resources.tsx
 msgid "Not used"
 msgstr "Nicht genutzt"
-
-#: src/features/account/preferences-page.tsx
-msgid "Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar until a later version applies it."
-msgstr "Noch ohne Wirkung: „Obere Leiste und Seitenleiste“ wird gespeichert, das Panel zeigt aber nur die Seitenleiste, bis eine spätere Version es umsetzt."
 
 #: src/features/account/preferences-page.tsx
 msgid "Not used yet: the console shows the font from the list until a later version applies yours."
@@ -25192,6 +25192,14 @@ msgstr "Wo die Backups jedes Knotens gespeichert werden."
 msgid "Where the main navigation sits on wide screens."
 msgstr "Wo die Hauptnavigation auf breiten Bildschirmen sitzt."
 
+#: src/features/account/preferences-page.tsx
+msgid "Where the main navigation sits on wide screens. “Top bar and sidebar” keeps the everyday pages at the top and the admin pages at the side."
+msgstr "Wo die Hauptnavigation auf breiten Bildschirmen steht. „Obere Leiste und Seitenleiste“ zeigt die alltäglichen Seiten oben und die Admin-Seiten an der Seite."
+
+#: src/features/account/preferences-page.tsx
+msgid "Where the main navigation sits on wide screens. “Top bar and sidebar” shows you only the bar, because your account has no admin pages."
+msgstr "Wo die Hauptnavigation auf breiten Bildschirmen steht. „Obere Leiste und Seitenleiste“ zeigt Ihnen nur die Leiste, weil Ihr Konto keine Admin-Seiten hat."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 msgstr "Hier sucht das Panel nach neuen signierten Releases. Updates werden nur von der Adresse in der Update-Konfiguration des Servers installiert; die Update-Prüfung warnt, wenn beide abweichen."
@@ -25201,8 +25209,8 @@ msgid "Where your account is signed in right now."
 msgstr "Wo Ihr Konto gerade angemeldet ist."
 
 #: src/features/account/preferences-page.tsx
-msgid "Whether buttons with an icon also show their label."
-msgstr "Ob Schaltflächen mit Symbol auch ihre Beschriftung zeigen."
+msgid "Whether buttons with an icon also show their label. With “Icon only” it appears when you point at the button or reach it with the keyboard. Dangerous actions, dialogs and touch screens always show it."
+msgstr "Ob Schaltflächen mit Symbol auch ihre Beschriftung zeigen. Mit „Nur Symbol“ erscheint sie, wenn Sie auf die Schaltfläche zeigen oder sie mit der Tastatur erreichen. Gefährliche Aktionen, Dialoge und Touchscreens zeigen sie immer."
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "Whether Halvo could hand its mails to the mail server."

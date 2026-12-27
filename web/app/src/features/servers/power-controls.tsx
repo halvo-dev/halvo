@@ -384,7 +384,8 @@ export function PowerControls({
     >
       <div
         className={cn(
-          "flex min-w-0 shrink-0 flex-wrap items-center gap-2",
+          // The power actions keep their labels with every button style (TASK-0600).
+          "keeps-label flex min-w-0 shrink-0 flex-wrap items-center gap-2",
           // Three buttons keep one row on the narrowest phones without their icons.
           inRow === 3 && "max-[22.4375rem]:[&>button>svg]:hidden",
         )}
@@ -666,7 +667,7 @@ export function StartServerAction({ server }: { server: Server }) {
       <Button
         variant="outline"
         size="sm"
-        className="h-8"
+        className="keeps-label h-8"
         onClick={() => void send("start")}
         {...pendingProps(pending, locked, "start")}
       >
@@ -696,6 +697,7 @@ export function RestartAfterCrashAction({ server }: { server: Server }) {
     <>
       <Button
         variant="outline"
+        className="keeps-label"
         onClick={() => void send("start")}
         {...pendingProps(pending, locked, "start")}
       >

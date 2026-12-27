@@ -42,3 +42,26 @@ it.each(["default", "destructive"] as const)("keeps disabled %s actions neutral 
   button.focus();
   expect(button).toHaveFocus();
 });
+
+// Task: TASK-0600 AC-01
+describe("markers of the button style (styles.css)", () => {
+  const classes = (props: Parameters<typeof buttonVariants>[0]) => buttonVariants(props).split(" ");
+
+  it("marks the sizes with a label, not the icon sizes", () => {
+    for (const size of ["default", "wrap", "xs", "sm", "lg"] as const) {
+      expect(classes({ size })).toContain("labelled-button");
+    }
+    for (const size of ["icon", "icon-xs", "icon-sm", "icon-lg"] as const) {
+      expect(classes({ size })).not.toContain("labelled-button");
+    }
+  });
+
+  it("keeps the label of dangerous actions only", () => {
+    for (const variant of ["destructive", "destructive-solid"] as const) {
+      expect(classes({ variant })).toContain("keeps-label");
+    }
+    for (const variant of ["default", "outline", "secondary", "ghost", "link"] as const) {
+      expect(classes({ variant })).not.toContain("keeps-label");
+    }
+  });
+});

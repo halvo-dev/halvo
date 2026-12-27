@@ -726,6 +726,41 @@
 }
 
 /*
+ * TASK-0600: the button style "Icon only". A button in the shell with a leading
+ * icon hides its label from view; the text stays its accessible name, and
+ * components/layout/button-labels.tsx shows it on hover and on keyboard focus.
+ * A device without a hover keeps the labels: nothing there could show them.
+ * Kept too: dangerous actions (`keeps-label`, or a delete or power-off icon),
+ * a button whose only icon says "opens" or "leads elsewhere", and everything in
+ * dialogs and side sheets, which are portaled out of the shell.
+ */
+@media (hover: hover) {
+  [data-button-style="icon_button"]
+    .labelled-button:has(> svg):not(
+      .keeps-label,
+      .keeps-label *,
+      :has(> .lucide-trash-2, > .lucide-power-off),
+      :has(> .lucide-chevron-down, > .lucide-external-link)
+    ) {
+    gap: 0;
+    padding-inline: 0.6875rem;
+    font-size: 0;
+
+    & > :not(svg, [data-slot="count-badge"]) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    & > [data-slot="count-badge"] {
+      margin-inline-start: 0.375rem;
+    }
+  }
+}
+
+/*
  * TASK-0320: cards side by side share the row height (docs/design/patterns.md,
  * "Card rows"). Put it on the grid whose items are cards (Card, SectionCard,
  * a danger zone) or columns of cards. The items stretch to the row (the grid

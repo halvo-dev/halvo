@@ -4,7 +4,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountQueryKey } from "@/features/account/account-queries";
-import { NOT_APPLIED_YET, navigationLayoutOf } from "@/features/account/applied-preferences";
 import {
   CONSOLE_FONT_MAX_BYTES,
   consoleFontProblem,
@@ -120,34 +119,32 @@ function pickFont(bytes: readonly number[] | Uint8Array<ArrayBuffer>, name = "mo
 }
 
 describe("each preference saves and says what it does", () => {
-  it("saves the navigation with both bars and says that it is not used yet", async () => {
+  it("saves the navigation with both bars and says where the pages go", async () => {
     const { bodies } = serve(currentAccount());
     const { user } = open();
     const group = await within(await region("Display")).findByRole("radiogroup", {
       name: "Navigation",
     });
     expect(group).toHaveAccessibleDescription(
-      /Where the main navigation sits on wide screens\..*Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar/,
+      "Where the main navigation sits on wide screens. “Top bar and sidebar” keeps the everyday pages at the top and the admin pages at the side.",
     );
     await user.click(within(group).getByRole("radio", { name: "Top bar and sidebar" }));
     await save(user);
-    expect(await screen.findByText(new RegExp(LATER))).toHaveTextContent(
-      "Your preferences were saved.",
-    );
+    expect(await screen.findByText("Your preferences were saved.")).toBeInTheDocument();
     expect(bodies).toEqual([{ preferences: { navigation: "mixed" } }]);
   });
 
-  it("saves the content width and says that it is not used yet", async () => {
+  it("saves the content width and says what it changes", async () => {
     const { bodies } = serve(currentAccount());
     const { user } = open();
     const select = await within(await region("Display")).findByLabelText("Content width");
     expect(select).toHaveDisplayValue("Default");
     expect(select).toHaveAccessibleDescription(
-      /How much of a wide screen the pages fill\..*Not used yet/,
+      "How much of a wide screen the pages fill. The wider choices differ from the default only on very large screens.",
     );
     await user.selectOptions(select, "Full window width");
     await save(user);
-    expect(await screen.findByText(new RegExp(LATER))).toBeInTheDocument();
+    expect(await screen.findByText("Your preferences were saved.")).toBeInTheDocument();
     expect(bodies).toEqual([{ preferences: { content_width: "full" } }]);
   });
 
@@ -157,11 +154,11 @@ describe("each preference saves and says what it does", () => {
     const select = await within(await region("Display")).findByLabelText("Button style");
     expect(select).toHaveDisplayValue("As designed for each page");
     expect(select).toHaveAccessibleDescription(
-      /Whether buttons with an icon also show their label\..*Not used yet/,
+      /^Whether buttons with an icon also show their label\..*Dangerous actions, dialogs and touch screens always show it\.$/,
     );
     await user.selectOptions(select, "Icon only");
     await save(user);
-    await screen.findByText(new RegExp(LATER));
+    await screen.findByText("Your preferences were saved.");
     expect(bodies).toEqual([{ preferences: { button_style: "icon_button" } }]);
     // The contract cannot go back to "never chosen", so it is not offered any more.
     expect(
@@ -214,11 +211,11 @@ describe("each preference saves and says what it does", () => {
       name: "Start in the admin area",
     });
     expect(toggle).toHaveAccessibleDescription(
-      /After you sign in, the panel opens the admin area.*Not used yet/,
+      "After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page.",
     );
     await user.click(toggle);
     await save(user);
-    await screen.findByText(new RegExp(LATER));
+    await screen.findByText("Your preferences were saved.");
     expect(bodies).toEqual([{ preferences: { redirect_to_admin: true } }]);
   });
 
@@ -294,10 +291,22 @@ describe("what is offered", () => {
     expect(screen.queryByText(/Not used yet/)).not.toBeInTheDocument();
   });
 
-  it("marks the navigation with both bars as long as the shell ignores it", () => {
-    expect(NOT_APPLIED_YET.has("navigation_mixed")).toBe(
-      navigationLayoutOf({ navigation: "mixed" }) !== "mixed",
-    );
+  // Task: TASK-0600 AC-01
+  it("says that both bars are one bar without admin pages", async () => {
+    asUser(currentAccount());
+    const group = await within(await region("Display")).findByRole("radiogroup", {
+      name: "Navigation",
+    });
+    expect(group).toHaveAccessibleDescription(/shows you only the bar, because your account has/);
+  });
+
+  // Task: TASK-0600 AC-01
+  it("marks only the own font as not used yet", async () => {
+    serve(currentAccount({ has_custom_console_font: true }));
+    open();
+    const console = await region("Server console");
+    expect(await within(console).findAllByText(/^Not used yet/)).toHaveLength(2);
+    expect(screen.getAllByText(/^Not used yet/)).toHaveLength(2);
   });
 });
 

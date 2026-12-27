@@ -14,6 +14,7 @@ import {
   readGroupState,
   readSidebarHidden,
   SIDEBAR_HIDDEN_KEY,
+  splitNavigation,
   writeGroupState,
   writeSidebarHidden,
 } from "@/components/layout/nav-model";
@@ -195,5 +196,44 @@ describe("hidden sidebar", () => {
     };
     expect(readSidebarHidden(blocked)).toBe(false);
     expect(() => writeSidebarHidden(blocked, true)).not.toThrow();
+  });
+});
+
+// Task: TASK-0600 AC-01
+describe("splitNavigation", () => {
+  const paths = (entries: Entry[]) => entries.map((entry) => entry.to);
+  const all = groupNavEntries(candidates(() => true));
+
+  it("gives every entry one place in every layout", () => {
+    const everything = paths(all.flatMap((section) => section.entries));
+    for (const wanted of ["sidebar", "top", "mixed"] as const) {
+      const { layout, bar, side } = splitNavigation(all, wanted);
+      expect(layout).toBe(wanted);
+      expect([...paths(bar), ...paths(side.flatMap((section) => section.entries))]).toEqual(
+        everything,
+      );
+    }
+  });
+
+  it("puts the everyday pages into the bar and the groups and the foot into the sidebar", () => {
+    const { bar, side } = splitNavigation(all, "mixed");
+    expect(paths(bar)).toEqual(["/admin", "/servers"]);
+    expect(side.map((section) => section.id)).toEqual([
+      "infrastructure",
+      "management",
+      "access",
+      "system",
+      "foot",
+    ]);
+  });
+
+  it("shows one bar when no admin group would stand in the sidebar", () => {
+    for (const allowed of [() => false, (to: string) => to === "/admin/settings"]) {
+      const sections = groupNavEntries(candidates(allowed));
+      const { layout, bar, side } = splitNavigation(sections, "mixed");
+      expect(layout).toBe("top");
+      expect(paths(bar)).toEqual(paths(sections.flatMap((section) => section.entries)));
+      expect(side).toEqual([]);
+    }
   });
 });

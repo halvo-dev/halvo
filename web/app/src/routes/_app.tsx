@@ -1,25 +1,10 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "@/components/layout/app-shell";
 import { accountQueryOptions } from "@/features/account/account-queries";
-import { applyAccountRegion } from "@/features/account/applied-preferences";
+import { applyAccountRegion, loadShell } from "@/features/account/applied-preferences";
 import { SudoProvider } from "@/features/auth/sudo";
 import { isApiError } from "@/lib/api";
 import { sessionQueryOptions } from "@/lib/session";
-
-/** How long the first render waits for the account (its navigation layout). */
-const ACCOUNT_WAIT_MS = 1500;
-
-/** Resolves when `promise` settles or after `ms`, whichever comes first. */
-async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    promise,
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, ms);
-    }),
-  ]);
-  clearTimeout(timer);
-}
 
 export const Route = createFileRoute("/_app")({
   // Every page below needs a session; without one, go to the login page and come back.
@@ -37,17 +22,11 @@ export const Route = createFileRoute("/_app")({
       }
       throw error;
     }
-    // SPEC-0009 D25 (TASK-0180): the shell's navigation layout comes from the
-    // account, so it is loaded before the first render (no sidebar-to-top
-    // jump). Only after the session is known, so a signed-out visit triggers
-    // no second redirect. A failed or slow read never blocks the page: after
-    // ACCOUNT_WAIT_MS the shell renders with the remembered layout.
-    await settleWithin(
-      context.queryClient
-        .ensureQueryData({ ...accountQueryOptions, retry: false })
-        .catch(() => undefined),
-      ACCOUNT_WAIT_MS,
-    );
+    // SPEC-0009 D25 (TASK-0180, TASK-0600): the shell's navigation, content
+    // width and button style come from the account, so it is loaded before the
+    // first render (no jump). Only after the session is known, so a signed-out
+    // visit triggers no second redirect. It never blocks the page for long.
+    await loadShell(context.queryClient);
     // SPEC-0013 D16 (TASK-0125): the account's language and time zone apply
     // before the first page renders; a late account is applied by the shell.
     // TASK-0187: the render waits for the account language's catalog, so the

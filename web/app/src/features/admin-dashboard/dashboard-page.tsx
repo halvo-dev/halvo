@@ -93,7 +93,7 @@ export function DashboardPage() {
     nodes.nodes.every((node) => node.status === "online" && node.maintenance_mode !== true) &&
     dashboardAllClear(data);
   return (
-    <div className="mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-5 max-[780px]:gap-4">
+    <div className="mx-auto flex w-full min-w-0 flex-col gap-5 max-[780px]:gap-4">
       <DashboardBanner
         data={data}
         // A partial admin's page fills the same cache entry; its banner is about the network.

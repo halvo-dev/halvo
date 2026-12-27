@@ -14,6 +14,7 @@ import {
   navigationLayoutOf,
   PREFERENCE_LIMITS,
   rememberedLayout,
+  shellPreferencesOf,
 } from "@/features/account/applied-preferences";
 import { loadConsoleFont } from "@/features/console/console-fonts";
 import type { Account, Schemas } from "@/lib/api";
@@ -49,12 +50,31 @@ describe("preference mapping", () => {
   it("maps the navigation layout and falls back to the sidebar", () => {
     expect(navigationLayoutOf({ navigation: "top" })).toBe("top");
     expect(navigationLayoutOf({ navigation: "sidebar" })).toBe("sidebar");
-    for (const value of ["mixed", "TOP", "", 1, null, undefined, {}]) {
+    expect(navigationLayoutOf({ navigation: "mixed" })).toBe("mixed");
+    for (const value of ["MIXED", "TOP", "", 1, null, undefined, {}]) {
       expect(navigationLayoutOf({ navigation: value })).toBe("sidebar");
     }
     expect(navigationLayoutOf(undefined)).toBe("sidebar");
     expect(navigationLayoutOf(null)).toBe("sidebar");
     expect(navigationLayoutOf("top")).toBe("sidebar");
+  });
+
+  // Task: TASK-0600 AC-01
+  it("maps content width and button style, each with its own default", () => {
+    expect(
+      shellPreferencesOf({ navigation: "top", content_width: "full", button_style: "icon_button" }),
+    ).toEqual({ navigation: "top", contentWidth: "full", buttonStyle: "icon_button" });
+    const defaults = { navigation: "sidebar", contentWidth: "default", buttonStyle: "icon" };
+    for (const value of [
+      undefined,
+      null,
+      "broken",
+      {},
+      { content_width: "80rem", button_style: "__proto__" },
+      { content_width: 5, button_style: null },
+    ]) {
+      expect(shellPreferencesOf(value)).toEqual(defaults);
+    }
   });
 
   it("maps every font option to its fixed stack and an unknown name to the system font", () => {
@@ -228,6 +248,87 @@ describe("navigation layout on a full load", () => {
     await screen.findByRole("navigation", { name: "Main" });
     await waitFor(() => expect(window.localStorage.getItem(HINT_KEY)).toBe("top"));
     expect(layouts).toEqual(["top"]);
+  });
+
+  // Task: TASK-0600 AC-02
+  it("renders the account's width and button style on the first paint and remembers them", async () => {
+    signIn();
+    server.use(
+      onGet("/api/client/account", () =>
+        json(account({ content_width: "wide", button_style: "icon_button" })),
+      ),
+    );
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      const shell = document.querySelector<HTMLElement>("[data-navigation]");
+      const value = shell && `${shell.dataset.contentWidth} ${shell.dataset.buttonStyle}`;
+      if (value !== null && value !== seen.at(-1)) seen.push(value);
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() =>
+      expect(window.localStorage.getItem("halvo.button-style.usr_01jd0000000000000000000001")).toBe(
+        "icon_button",
+      ),
+    );
+    observer.disconnect();
+    expect(seen).toEqual(["wide icon_button"]);
+    expect(window.localStorage.getItem("halvo.content-width.usr_01jd0000000000000000000001")).toBe(
+      "wide",
+    );
+  });
+
+  // Task: TASK-0600 AC-02
+  it("uses the remembered width and button style when the account does not answer in time", async () => {
+    signIn();
+    window.localStorage.setItem("halvo.content-width.usr_01jd0000000000000000000001", "full");
+    window.localStorage.setItem("halvo.button-style.usr_01jd0000000000000000000001", "icon_button");
+    server.use(onGet("/api/client/account", () => new Promise<never>(() => {})));
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    const shell = document.querySelector("[data-navigation]");
+    expect(shell).toHaveAttribute("data-content-width", "full");
+    expect(shell).toHaveAttribute("data-button-style", "icon_button");
+  });
+
+  // Task: TASK-0600 AC-02
+  it("forgets a remembered value once the account is back at the default", async () => {
+    signIn();
+    window.localStorage.setItem("halvo.content-width.usr_01jd0000000000000000000001", "full");
+    window.localStorage.setItem("halvo.button-style.usr_01jd0000000000000000000001", "icon_button");
+    server.use(onGet("/api/client/account", () => json(account({}))));
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() =>
+      expect(Object.keys(window.localStorage).filter((key) => key.startsWith("halvo."))).toEqual(
+        [],
+      ),
+    );
+  });
+
+  // Task: TASK-0600 AC-02
+  it("waits for a role holder's rights before it splits the navigation", async () => {
+    const user = signIn(makeUser({ root_admin: false }));
+    server.use(
+      onGet("/api/client/account", () =>
+        json({ ...account({ navigation: "mixed" }), root_admin: false }),
+      ),
+      onGet("/api/client/account/admin-grants", () =>
+        json({
+          root: false,
+          grants: [{ permission: "admin.nodes.read", scope: { all: true, node_ids: [] } }],
+          auth_version: 1,
+        }),
+      ),
+    );
+    const layouts = recordLayouts();
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Admin area" });
+    await waitFor(() =>
+      expect(window.localStorage.getItem(`halvo.navigation.${user.id}`)).toBe("mixed"),
+    );
+    expect(layouts).toEqual(["mixed"]);
   });
 
   it("uses the remembered layout when the account does not answer in time", async () => {

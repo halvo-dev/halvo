@@ -5,6 +5,7 @@ import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { PaletteTrigger } from "@/components/command-palette/palette-trigger";
 import { BrandMark } from "@/components/layout/brand-mark";
+import { ButtonLabels } from "@/components/layout/button-labels";
 import {
   NavDrawer,
   type NavEntry,
@@ -19,6 +20,7 @@ import {
   belongsTo,
   browserStorage,
   readSidebarHidden,
+  splitNavigation,
   writeSidebarHidden,
 } from "@/components/layout/nav-model";
 import { PortalContainerContext } from "@/components/layout/portal-container";
@@ -34,9 +36,10 @@ import {
 import { LazyUploadTray } from "@/components/upload-tray/lazy-upload-tray";
 import { UploadGuard } from "@/components/upload-tray/upload-guard";
 import {
+  type ContentWidth,
   useAccountChangeSync,
   useAccountRegion,
-  useNavigationLayout,
+  useShellPreferences,
 } from "@/features/account/applied-preferences";
 import { useSignOut } from "@/features/auth/use-sign-out";
 import { BannerList } from "@/features/notifications/banner-list";
@@ -48,6 +51,17 @@ import { cn } from "@/lib/utils";
 const topLinkClass = `${navItemClass} gap-2 px-3 py-2 whitespace-nowrap`;
 const menuLinkClass =
   "flex min-h-10 cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[status=active]:font-semibold";
+/**
+ * `content_width`: the most the page takes of the main column. 94 % of it are
+ * always the page, level with the header's padding, so a small screen looks the
+ * same with every choice (density rule 3 is the default).
+ */
+const CONTENT_WIDTH_CLASS: Readonly<Record<ContentWidth, string>> = {
+  default: "max-w-[100rem]",
+  narrow: "max-w-[64rem]",
+  wide: "max-w-[120rem]",
+  full: "",
+};
 /** `gap-1` between top-bar entries, in CSS px. */
 const TOP_BAR_GAP = 4;
 
@@ -101,8 +115,8 @@ export function visibleEntryCount(
 }
 
 /**
- * The navigation layout `top` (SPEC-0009 D25): one row under the header with
- * the same entries; the ones that do not fit are in the "More" menu (Base UI
+ * The bar of the navigation layouts `top` (SPEC-0009 D25) and `mixed`
+ * (TASK-0600): one row under the header with its entries; the ones that do not fit are in the "More" menu (Base UI
  * menu: arrow keys, Home/End, typeahead, Esc). Below `md` it is the same
  * wrapped list as the sidebar layout on a phone.
  */
@@ -258,28 +272,39 @@ function useStickyTop(
 /**
  * The signed-in frame (Alpenglow B2): the sidebar has the full height, the
  * header belongs to the main column. In the top layout the header spans the
- * page, carries the brand and the account menu, and the bar sits below it.
+ * page, carries the brand and the account menu, and the bar sits below it. The
+ * mixed layout is both: the sidebar with the admin groups, and in the main
+ * column the header with the bar of the everyday pages.
  * Only the page content moves with the document scroll. The document keeps
  * scrolling (not an inner container), so find-in-page, scroll restoration,
  * anchor jumps and the mobile browser bars behave as usual.
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  const { t } = useLingui();
   const signOut = useSignOut();
   const portalContainer = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
-  const layout = useNavigationLayout();
-  const inSidebar = layout === "sidebar";
+  const { navigation, contentWidth, buttonStyle } = useShellPreferences();
   const [sidebarHidden, setSidebarHidden] = useState(() => readSidebarHidden(browserStorage()));
   useAccountChangeSync();
   useAccountRegion();
   useStickyTop(shellRef, topRef);
   const { sections, places } = useMainNav();
   const entries = sections.flatMap((section) => section.entries);
+  const { layout, bar, side } = splitNavigation(sections, navigation);
+  const inSidebar = layout !== "top";
+  const mixed = layout === "mixed";
   const leave = () => void signOut.signOut();
   return (
     <PortalContainerContext value={portalContainer}>
-      <div ref={shellRef} className="flex min-h-svh [--shell-top:4.25rem]" data-navigation={layout}>
+      <div
+        ref={shellRef}
+        className="flex min-h-svh [--shell-top:4.25rem]"
+        data-navigation={layout}
+        data-content-width={contentWidth}
+        data-button-style={buttonStyle}
+      >
         <a
           href="#main"
           className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-3"
@@ -287,7 +312,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Trans>Skip to main content</Trans>
         </a>
         {inSidebar && !sidebarHidden && (
-          <Sidebar sections={sections} account={<AccountBlock onSignOut={leave} />} />
+          <Sidebar
+            sections={side}
+            label={mixed ? t`Admin area` : undefined}
+            account={<AccountBlock onSignOut={leave} />}
+          />
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <div ref={topRef} className="sticky top-0 z-40 bg-sidebar" data-shell="top">
@@ -295,6 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NavDrawer
                 sections={sections}
                 layout={inSidebar ? "sidebar" : "top"}
+                topInBar={mixed}
                 {...(inSidebar && {
                   account: (close: () => void) => (
                     // A failed sign-out or language save is reported in the page
@@ -336,10 +366,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                   its gap would push the controls to the left. */}
               <div ref={portalContainer} className="absolute" />
             </header>
-            {!inSidebar && <TopNav entries={entries} />}
+            {bar.length > 0 && <TopNav entries={bar} />}
           </div>
           <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
-            <div className="mx-auto w-[94%] max-w-[100rem] pt-4.5 pb-15 md:pt-6.5">
+            <div
+              className={cn(
+                "mx-auto w-[94%] pt-4.5 pb-15 md:pt-6.5",
+                CONTENT_WIDTH_CLASS[contentWidth],
+              )}
+              data-shell="content"
+            >
               {signOut.failed && (
                 <Alert variant="destructive" className="mb-6">
                   <CircleAlertIcon aria-hidden="true" />
@@ -370,6 +406,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </main>
         </div>
+        <ButtonLabels shell={shellRef} />
       </div>
     </PortalContainerContext>
   );
