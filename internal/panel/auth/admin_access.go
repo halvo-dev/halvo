@@ -236,6 +236,11 @@ func (a Admin) UnlinkIdentity(ctx context.Context, actor AdminActor, targetID, i
 // its limit and the lock of the user row; the request starts again.
 var errAddressChanged = errors.New("auth: address changed during the reset request")
 
+// errSetupPending: the regular reset sends nothing to an account whose setup is
+// open, and unlike there an admin may know why.
+var errSetupPending = problem.New(apierrors.Conflict,
+	"The user has not finished the account setup. Resend the account setup mail instead.")
+
 // resetAttempts bounds the restarts of errAddressChanged.
 const resetAttempts = 3
 
@@ -303,8 +308,7 @@ func (a Admin) sendPasswordReset(ctx context.Context, tx pgx.Tx, actor AdminActo
 	case !configured:
 		return nil, ErrMailNotConfigured
 	case c.target.SetupPending != req.pending:
-		// The regular reset sends nothing to an account whose setup is open.
-		return nil, nil
+		return nil, errSetupPending
 	case limited != nil:
 		return limited, nil
 	}

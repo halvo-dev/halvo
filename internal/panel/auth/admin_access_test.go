@@ -772,7 +772,7 @@ func TestAdminSendsPasswordReset(t *testing.T) {
 // The admin's mail reaches exactly the accounts that the user's own request
 // reaches: a suspended, an externally managed, a passwordless and an unverified
 // account get it from both. An account whose setup is open gets it from
-// neither.
+// neither, and the admin learns why (409 conflict).
 //
 // Task: TASK-0545 AC-01
 func TestAdminPasswordResetAudience(t *testing.T) {
@@ -810,7 +810,10 @@ func TestAdminPasswordResetAudience(t *testing.T) {
 				t.Fatalf("%d mails after the user's own request, want one: %v", got, c.mail)
 			}
 			own, events := count(), len(w.rec.Events(t, activity.AdminUserPasswordResetSend))
-			if err := w.adm.SendPasswordReset(ctx, admin, u.ID); err != nil {
+			switch err := w.adm.SendPasswordReset(ctx, admin, u.ID); {
+			case !c.mail:
+				wantCode(t, err, apierrors.Conflict)
+			case err != nil:
 				t.Fatal(err)
 			}
 			if got := count() - own; got == 1 != c.mail {
