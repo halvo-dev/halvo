@@ -174,6 +174,13 @@ func SupportsBackupExports(ctx context.Context, q db.DBTX, nodeID string) (bool,
 	return supports && n.knowsContract(DeleteFilesContractVersion), nil
 }
 
+// KnowsBackupExports reports whether the current enrollment negotiated a minor
+// with the settings and messages for backup exports (v1.13, SPEC-0006 D124).
+// Whether the node builds exports is another question: SupportsBackupExports.
+func (n Node) KnowsBackupExports() bool {
+	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
+}
+
 func (n Node) knowsContract(minimum string) bool {
 	if n.ContractVersion == nil {
 		return false

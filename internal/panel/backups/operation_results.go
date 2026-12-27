@@ -274,6 +274,9 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 					map[string]any{"bytes": int64(b.TotalBytes), "incomplete": r.ExitCode == 3}); err != nil {
 					return true, err
 				}
+				if err := s.queueDigestBuildTx(ctx, tx, c.op, c.node); err != nil {
+					return true, err
+				}
 			}
 		}
 		if err := s.AfterBackupTx(ctx, tx, c.repo); err != nil {
@@ -578,7 +581,10 @@ func (s *Service) SweepOperations(ctx context.Context) error {
 	if err := s.sweepOperationCommands(ctx, nil); err != nil {
 		return err
 	}
-	return s.sweepOperationHistory(ctx)
+	if err := s.sweepOperationHistory(ctx); err != nil {
+		return err
+	}
+	return s.sweepDigestBuilds(ctx)
 }
 
 // PruneStaleAttempts reconciles overdue backup attempts older than cutoff
@@ -781,6 +787,9 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		_, err := tx.Exec(ctx, `UPDATE backups.comparisons SET state='failed',error_code=$2,finished_at=$3 WHERE id=$1 AND state='pending'`, c.op, code, s.Clock.Now())
 		return err
 	case "download":
+		if err := s.digestBuildFailed(ctx, tx, c.op); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$5,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, code)
 		return err
 	}

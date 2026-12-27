@@ -64,9 +64,23 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	var resumable *bool
 	var exported bool // the export is ready, this Prepare brings its token
 	var snapshotBytes int64
+	var digest digestBuild
+	var forDigest bool // the download is for a digest, not for a user
 	if c.kind == "download" {
+		var err error
+		if digest, forDigest, err = digestBuildOf(ctx, tx, c.op); err != nil {
+			return nil, err
+		}
+		if forDigest && !digest.wanted {
+			return nil, problem.New(apierrors.OperationCanceled, "The digest is not wanted any more.")
+		}
+	}
+	if c.kind == "download" && !forDigest {
 		var preparing bool
 		if err := tx.QueryRow(ctx, `SELECT d.state='preparing',d.resumable,d.size_bytes IS NOT NULL,coalesce(b.total_bytes,0) FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&preparing, &resumable, &exported, &snapshotBytes); err != nil {
+			if db.IsNoRows(err) { // a digest build that the sweep gave up
+				return nil, problem.New(apierrors.OperationCanceled, "The download is gone.")
+			}
 			return nil, err
 		}
 		if !preparing {
@@ -121,6 +135,9 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 		if resumable == nil {
 			// D124: the window of the build and D65's tail.
 			duration = backupDuration(snapshotBytes) + 6*time.Hour
+		}
+		if forDigest {
+			duration = backupDuration(digest.bytes) // nobody reads the export
 		}
 		if exported {
 			// The token of an export reads no repository: it names the lease
@@ -180,7 +197,13 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	case "download":
 		var backup, snapshot, jti string
 		var expiry time.Time
-		if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id,d.token_jti,d.expires_at FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&backup, &snapshot, &jti, &expiry); err != nil {
+		if forDigest {
+			// A node that streams instead waits for this token until it expires.
+			jti, expiry = unsignedJTI(), c.expires
+			if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id FROM backups.digest_builds g JOIN backups.backups b ON b.id=g.backup_id WHERE g.download_id=$1`, c.op).Scan(&backup, &snapshot); err != nil {
+				return nil, err
+			}
+		} else if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id,d.token_jti,d.expires_at FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&backup, &snapshot, &jti, &expiry); err != nil {
 			return nil, err
 		}
 		cmd.Action = &daemonv1.Command_PrepareBackupDownload{PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: c.op, ServerId: v.id, BackupId: backup, SnapshotId: snapshot, Repository: access, ExpiresAt: timestamppb.New(expiry), DownloadLimitKib: uint32(v.download), TokenJti: jti, Lease: l, ResumableExport: resumable == nil || *resumable}}

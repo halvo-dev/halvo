@@ -91,12 +91,14 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // outcomes and the text of a bundle.
 // TASK-0551: resumable backup downloads (supports_backup_exports,
 // resumable_export, export_progress and export_ready) and DropBackupExport.
+// TASK-0637: the settings for the exports.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55},
 	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
 	"halvo.daemon.v1.ConnectRequest":        {27},
 	"halvo.daemon.v1.BackupOutcome":         {11},
 	"halvo.daemon.v1.SnapshotInfo":          {5},
+	"halvo.daemon.v1.NodeSettings":          {32, 33},
 	"halvo.daemon.v1.NodeRuntimeReport":     {12, 13},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
 	"halvo.daemon.v1.HelloRequest":          {17},

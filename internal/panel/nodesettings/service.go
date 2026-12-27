@@ -299,6 +299,11 @@ FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, Defau
 		return out, err
 	}
 	container.addTo(st)
+	exports, err := ReadBackupExports(ctx, tx, node)
+	if err != nil {
+		return out, err
+	}
+	exports.addTo(st)
 	var payload []byte
 	if err := tx.QueryRow(ctx, `SELECT tuples FROM infra.panel_protection WHERE singleton`).Scan(&payload); err != nil {
 		return out, err

@@ -60,6 +60,8 @@ type NodeView struct {
 	UploadSFTP        nodesettings.UploadSFTP
 	// Container are the node's container defaults (TASK-0534).
 	Container nodesettings.Container
+	// BackupExports are the settings for backup exports (TASK-0637).
+	BackupExports nodesettings.BackupExports
 	// Macvlan is the node's macvlan pool, nil without one (SPEC-0013 D1).
 	Macvlan *infra.MacvlanPool
 	// MaintenanceMode is Node.maintenance_mode (SPEC-0014 D70).
@@ -87,6 +89,9 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	}
 	if v.Container, err = nodesettings.ReadContainer(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, dbErr("node container defaults", err)
+	}
+	if v.BackupExports, err = nodesettings.ReadBackupExports(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, dbErr("node backup exports", err)
 	}
 	if v.UploadSFTP, err = nodesettings.ReadUploadSFTP(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, err
@@ -146,6 +151,7 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 type SettingsUpdate struct {
 	UploadSFTP                  nodesettings.UploadSFTPUpdate
 	Container                   nodesettings.ContainerUpdate
+	BackupExports               nodesettings.BackupExportsUpdate
 	BackupUploadLimitKiB        *int64
 	BackupDownloadLimitKiB      *int64
 	BackupLocalMaxBytes         *int64
@@ -218,7 +224,8 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			return err
 		}
 		var moreChanged []string
-		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) || upd.Container != (nodesettings.ContainerUpdate{}) {
+		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) || upd.Container != (nodesettings.ContainerUpdate{}) ||
+			upd.BackupExports != (nodesettings.BackupExportsUpdate{}) {
 			node, err := s.Infra.GetNode(ctx, tx, nodeID)
 			if err != nil {
 				return err
@@ -233,6 +240,15 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 			moreChanged = append(moreChanged, container...)
+			unsupportedExports, err := s.unsupportedBackupExports(ctx, tx, node)
+			if err != nil {
+				return err
+			}
+			exports, err := nodesettings.SetBackupExportsTx(ctx, tx, nodeID, upd.BackupExports, node.KnowsBackupExports(), unsupportedExports)
+			if err != nil {
+				return err
+			}
+			moreChanged = append(moreChanged, exports...)
 			if slices.Contains(container, nodesettings.PidsField) {
 				if err := store.New(tx).BumpGenerationOfInheritedPids(ctx, nodeID); err != nil {
 					return dbErr("bump generation of inherited pids", err)
