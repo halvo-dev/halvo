@@ -497,3 +497,41 @@ func (u *uniqueBlobLines) Read(p []byte) (int, error) {
 	u.line = u.line[n:]
 	return n, nil
 }
+
+// Only a snapshot's own fault is ErrSnapshot. A failed restic prints nothing,
+// and its exit code tells a damaged file from a wrong password (12), a missing
+// repository (10), a lock (11) and a killed process.
+//
+// Task: TASK-0644 AC-01, AC-02
+func TestCatSnapshotTellsADamagedSnapshotFromTheRepository(t *testing.T) {
+	good := `{"tree":"` + fixtureTree + `"}`
+	for _, tc := range []struct {
+		name, out string
+		code      int
+		damaged   bool
+	}{
+		{"damaged-file", "", 1, true},
+		{"no-tree", `{"tags":["x"]}`, 0, true},
+		{"no-json", "damaged", 0, true},
+		{"too-long", strings.Repeat("x", MaxLineBytes+1), 0, true},
+		{"missing-repository", "", 10, false},
+		{"locked", "", 11, false},
+		{"wrong-password", "", 12, false},
+		{"output-of-a-failed-restic", good, 12, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := fakeRunner(t, func([]string) (string, int) { return tc.out, tc.code })
+			_, e := r.CatSnapshot(t.Context(), fixtureRepo, fixtureID)
+			if e == nil || errors.Is(e, ErrSnapshot) != tc.damaged {
+				t.Fatalf("damaged=%v, want %v: %v", errors.Is(e, ErrSnapshot), tc.damaged, e)
+			}
+		})
+	}
+	t.Run("stopped", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		r := fakeRunner(t, func([]string) (string, int) { cancel(); return "", 1 })
+		if _, e := r.CatSnapshot(ctx, fixtureRepo, fixtureID); e == nil || errors.Is(e, ErrSnapshot) {
+			t.Fatal(e)
+		}
+	})
+}

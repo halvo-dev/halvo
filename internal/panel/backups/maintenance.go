@@ -3,12 +3,15 @@ package backups
 import (
 	"container/heap"
 	"context"
+	"errors"
 	"math"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/restic"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -89,6 +92,7 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 		return unavailable()
 	}
 	sort.Strings(selected)
+	var damaged []string
 	for _, snapshot := range selected {
 		var known bool
 		if err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2)`, id, snapshot).Scan(&known); err != nil {
@@ -98,20 +102,19 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 			continue
 		}
 		info, err := s.Runner.CatSnapshot(ctx, repo, snapshot)
+		if errors.Is(err, restic.ErrSnapshot) || err == nil && !describes(info, snapshot) {
+			damaged = append(damaged, snapshot)
+			continue
+		}
 		if err != nil {
 			return unavailable()
-		}
-		if info.ID != snapshot || len(info.Tags) > 32 {
-			return unavailable()
-		}
-		for _, tag := range info.Tags {
-			if len(tag) > 512 {
-				return unavailable()
-			}
 		}
 		if err := s.storeSuspicious(ctx, s.Pool, id, snapshot, info.Time, info.Tags); err != nil {
 			return err
 		}
+	}
+	if err := s.storeDamaged(ctx, repo, id, damaged); err != nil {
+		return err
 	}
 	next := ""
 	if len(selected) == 1000 {
@@ -122,6 +125,39 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 		return err
 	}
 	return s.readMissingDigests(ctx, repo, id, selected)
+}
+
+// describes reports whether info is usable as evidence for the snapshot.
+func describes(info Snapshot, snapshot string) bool {
+	return info.ID == snapshot && len(info.Tags) <= 32 && !slices.ContainsFunc(info.Tags, func(tag string) bool { return len(tag) > 512 })
+}
+
+// storeDamaged keeps the snapshots that restic could not describe as evidence
+// by their IDs alone, with no tags and the zero time. The repository has to
+// answer once more first: otherwise the fault may be the backend's, and the
+// scan fails. A snapshot that is gone by then was only forgotten meanwhile.
+func (s *Service) storeDamaged(ctx context.Context, repo Repo, repository string, damaged []string) error {
+	if len(damaged) == 0 {
+		return nil
+	}
+	var listed []string
+	if err := s.Runner.ListSnapshotIDs(ctx, repo, func(snapshot string) error {
+		if _, found := slices.BinarySearch(damaged, snapshot); found {
+			listed = append(listed, snapshot)
+		}
+		return nil
+	}); err != nil {
+		return unavailable()
+	}
+	for _, snapshot := range listed {
+		if err := s.storeSuspicious(ctx, s.Pool, repository, snapshot, time.Time{}, nil); err != nil {
+			return err
+		}
+	}
+	if len(listed) > 0 {
+		s.Logger.WarnContext(ctx, "Backup repository has snapshots that cannot be read", "repository_id", repository, "count", len(listed))
+	}
+	return nil
 }
 
 // Measure records real backend bytes and unknown paths. An unreviewed path that
