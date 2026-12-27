@@ -94,7 +94,7 @@ The start fails and names the path if
 
 `--mount-root` and `--mount-staging-dir` must be real directories without a link.
 
-The installed `halvod.service` does not restrict the file system. If you added a drop-in with `ProtectSystem=`, `ProtectHome=` or similar settings, the service may not see the target or may not write to it. Run `sudo systemctl edit halvod.service`, add `ReadWritePaths=/mnt/data/halvo/servers` below `[Service]` (or remove the setting that hides the directory) and restart the service. If the disk is not mounted at boot yet when `halvod` starts, add `RequiresMountsFor=/mnt/data` below `[Unit]`.
+The installed `halvod.service` does not restrict the file system. If you added a drop-in with `ProtectSystem=`, `ProtectHome=` or similar settings, the service may not see the target or may not write to it. Run `sudo systemctl edit halvod.service`, remove that setting and restart the service. If you want to keep a setting that only makes the directory read-only, add `ReadWritePaths=/mnt/data/halvo/servers` below `[Service]` instead. Admin mounts do not work while such a setting is active ([`mount_namespace`](doctor.md#halvod-doctor)). If the disk is not mounted at boot yet when `halvod` starts, add `RequiresMountsFor=/mnt/data` below `[Unit]`.
 
 ### Registry credentials
 

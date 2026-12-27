@@ -80,7 +80,10 @@ It lists every container, path and mount first and asks you to type `purge`. **R
 
 - a Halvo panel is installed on the same host (see [Panel and node on one host](#panel-and-node-on-one-host)): purge the panel first or uninstall the node without `--purge`;
 - Docker is not reachable (it must remove the containers before deleting their data);
+- one of the directories is behind a symlink that `halvod` would refuse at its start ([Directories behind a symlink](configuration.md#directories-behind-a-symlink)), for example because the disk is not mounted;
 - the daemon is still running after the stop.
+
+If a directory is [behind a symlink](configuration.md#directories-behind-a-symlink), the purge lists and deletes the real directory. The symlink is yours and stays. At the end the command names every symlink that now leads to nothing. Remove it with `sudo rm LINK` before you install `halvod` or run the purge again, because both refuse a symlink that leads to nothing.
 
 The mounts it unmounts are the ones Halvo makes: each server's quota bind mount in the servers directory and the staging mounts of admin mounts. It unmounts them deepest first, after the containers are gone; unmounting never deletes the data of the mounted filesystem, so an admin mount's source stays as it is. A mount *at* a configured directory itself (for example a dedicated disk mounted on the servers directory) stays mounted: its contents are deleted and `rm` reports that it cannot remove the mount point. Mounts outside these paths are never touched. If a mount below them cannot be unmounted, the purge names it and stops before the package and any data are deleted (the containers are already removed); unmount it by hand and run `halvod uninstall --purge` again.
 
@@ -97,4 +100,5 @@ After a purge, `node.sh` treats any Docker still installed on the host as operat
 | The Docker apt source `/etc/apt/sources.list.d/docker.sources` and its key `/etc/apt/keyrings/docker.asc` | They belong to Docker | `sudo rm /etc/apt/sources.list.d/docker.sources /etc/apt/keyrings/docker.asc && sudo apt update` |
 | Anything else in the state directory that is not the daemon's, and the contents of a mount *at* a configured directory's mount point | They are not Halvo's | Check them and delete by hand |
 | `/etc/halvo/credentials/registry-auth`, if you created it, and so `/etc/halvo/credentials/` and `/etc/halvo` | You created it, not the installer | `sudo rm -r /etc/halvo/credentials && sudo rmdir /etc/halvo` (after the panel purge) |
+| Symlinks that led to a data directory | You created them, not the installer | `sudo rm LINK` for each link the purge named |
 | The node entry in the panel | The panel owns it | Delete the node in the panel |
