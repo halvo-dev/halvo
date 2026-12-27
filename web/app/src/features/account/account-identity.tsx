@@ -1,25 +1,17 @@
 // The identity header of `/account` (TASK-0288, page audit P-11): who this
-// account is at a glance. Initials (the contract has no avatar or display
-// name, D35), the username, the address, the role, the second-factor state
+// account is at a glance. The picture (or the initials), the username, the address, the role, the second-factor state
 // and the member-since date, all from existing reads (account, MFA status,
 // admin grants).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Avatar } from "@/components/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountQueryOptions, mfaStatusQueryOptions } from "@/features/account/account-queries";
 import { Badge } from "@/features/account/account-ui";
 import { adminGrantsQueryOptions } from "@/lib/admin-grants";
 import type { Account } from "@/lib/api";
 import { getDisplayTimeZone } from "@/lib/format";
-
-/** Up to two letters from the username's parts ("anna.berg" → "AB"). */
-export function accountInitials(username: string): string {
-  const parts = username.split(/[._-]+/).filter((part) => part !== "");
-  const letters =
-    parts.length >= 2 ? `${parts[0]?.[0] ?? ""}${parts[1]?.[0] ?? ""}` : username.slice(0, 2);
-  return letters.toUpperCase();
-}
 
 export function AccountIdentityHeader() {
   const account = useQuery(accountQueryOptions);
@@ -60,12 +52,7 @@ function Identity({ account }: { account: Account }) {
       className="mb-8 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-4"
       data-account-identity
     >
-      <div
-        aria-hidden="true"
-        className="flex size-14 shrink-0 items-center justify-center rounded-full border border-border-strong bg-muted text-lg font-semibold text-foreground"
-      >
-        {accountInitials(account.username)}
-      </div>
+      <Avatar size="xl" name={account.username} src={account.avatar_url} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <span translate="no" className="text-section break-all">

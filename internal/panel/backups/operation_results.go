@@ -349,23 +349,12 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 			return true, err
 		}
 	case "download":
-		next := "failed"
-		if success {
-			next = "ready"
-		}
-		var expiry time.Time
-		if err := tx.QueryRow(ctx, `SELECT expires_at FROM backups.downloads WHERE id=$1`, c.op).Scan(&expiry); err != nil {
-			return true, err
-		}
-		if !now.Before(expiry.Add(-30 * time.Second)) {
-			next = "expired"
-		}
 		var errorCode *string
 		if !success {
 			x := string(code)
 			errorCode = &x
 		}
-		if _, err := tx.Exec(ctx, `UPDATE backups.downloads SET state=$2,error_code=$3 WHERE id=$1`, c.op, next, errorCode); err != nil {
+		if err := s.settleDownloadTx(ctx, tx, c, errorCode); err != nil {
 			return true, err
 		}
 	}
@@ -373,9 +362,10 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 		return true, err
 	}
 	// A successful Prepare is not the end of the stream lease.
-	if c.kind != "download" || !success {
-		_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, c.lease, now)
+	if c.kind == "download" && success {
+		return true, s.settleStreamTx(ctx, tx, c.op)
 	}
+	_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, c.lease, now)
 	return true, err
 }
 
@@ -707,12 +697,23 @@ func (s *Service) sweepOperationCommands(ctx context.Context, cutoff *time.Time)
 }
 
 func (s *Service) sweepOperationHistory(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE backups.downloads SET state='expired',token_envelope=NULL WHERE expires_at<=$1 AND state IN ('preparing','ready')`, s.Clock.Now())
+	// D124: a build whose node enrolled again, or whose lease ended without a
+	// word about its export, never gets ready.
+	_, err := s.Pool.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$1,token_envelope=NULL FROM backups.operation_commands c JOIN infra.nodes n ON n.id=c.node_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id
+ WHERE c.operation='download' AND c.operation_id=d.id AND c.attempt_id=d.id AND d.state='preparing' AND d.resumable AND d.size_bytes IS NULL AND (n.enrollment_epoch<>c.epoch OR l.ended_at<$2)`, string(apierrors.OperationInterrupted), s.Clock.Now().Add(-10*time.Minute))
+	if err != nil {
+		return err
+	}
+	_, err = s.Pool.Exec(ctx, `UPDATE backups.downloads SET state='expired',token_envelope=NULL WHERE expires_at<=$1 AND state IN ('preparing','ready')`, s.Clock.Now())
 	if err != nil {
 		return err
 	}
 	_, err = s.Pool.Exec(ctx, `DELETE FROM backups.downloads d WHERE d.expires_at<$1 AND NOT EXISTS(SELECT 1 FROM backups.operation_commands c JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.operation_id=d.id AND l.ended_at IS NULL AND $2<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes')`, s.Clock.Now().Add(-6*time.Hour-ClockAllowance), s.Clock.Now())
 	if err != nil {
+		return err
+	}
+	// A drop whose job was discarded has nothing left to drop either.
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM backups.export_drops WHERE created_at<=$1`, s.Clock.Now().Add(-exportDropAge)); err != nil {
 		return err
 	}
 	// Discard tree summaries after fifteen minutes. Keep one hour of rate
@@ -774,7 +775,7 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		_, err := tx.Exec(ctx, `UPDATE backups.comparisons SET state='failed',error_code=$2,finished_at=$3 WHERE id=$1 AND state='pending'`, c.op, code, s.Clock.Now())
 		return err
 	case "download":
-		_, err := tx.Exec(ctx, `UPDATE backups.downloads SET state='failed',error_code=$2,token_envelope=NULL WHERE id=$1`, c.op, code)
+		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$5,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, code)
 		return err
 	}
 	return nil

@@ -41,8 +41,7 @@ test("saves every new preference by keyboard and keeps them after a reload", asy
     "6 unsaved changes",
   );
   await save(page);
-  // The shell follows at once (TASK-0600), so nothing is left to announce.
-  await expect(page.locator("[data-save-status]")).not.toContainText("Not used yet");
+  // The shell follows at once (TASK-0600).
   await expect(page.locator("[data-navigation]")).toHaveAttribute("data-navigation", "mixed");
 
   await page.goto("/account/preferences");

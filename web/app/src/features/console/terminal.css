@@ -37,6 +37,12 @@
     "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* The account's uploaded font (TASK-0590): TerminalView sets the whole stack
+   through the CSSOM, with a family name of the app, never of the file. */
+.halvo-terminal[data-console-font="own"] {
+  --halvo-terminal-font: var(--halvo-terminal-own-font);
+}
+
 /* xterm measures its characters inside this element but sets the letter
    spacing of the rows itself: the page's own spacing must not reach it. */
 .halvo-terminal .xterm {

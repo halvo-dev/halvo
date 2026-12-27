@@ -7,7 +7,7 @@
 // to its default (or removes a stored secret).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { EyeIcon, LockIcon, RotateCcwIcon, ShieldAlertIcon, Undo2Icon } from "lucide-react";
+import { EyeIcon, LockIcon, RotateCcwIcon, Undo2Icon } from "lucide-react";
 import {
   createContext,
   type FormEvent,
@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DisclosureSummary } from "@/features/admin/admin-ui";
+import { settingNotice } from "@/features/admin-settings/setting-notices";
 import { useDirtyForms } from "@/features/admin-settings/settings-frame";
 import { offeredValues } from "@/features/admin-settings/settings-groups";
 import {
@@ -328,6 +329,8 @@ export function SettingsForm({
   settings,
   columns,
   more,
+  state,
+  lead,
 }: {
   /** The section's name; its DOM ID is `settings-<form>` (the nav target). */
   form: string;
@@ -339,6 +342,10 @@ export function SettingsForm({
   columns?: boolean;
   /** Keys that do not count right now, behind a disclosure after the others. */
   more?: { label: ReactNode; keys: readonly SettingKey[] };
+  /** Whether what the section is about is on, beside its title. */
+  state?: ReactNode;
+  /** Rows above the keys that do not save through the save bar. */
+  lead?: ReactNode;
 }) {
   const scope = useSettingsDrafts();
   const field = (key: SettingKey) => (
@@ -354,7 +361,7 @@ export function SettingsForm({
     />
   );
   return (
-    <SettingsSection id={`settings-${form}`} title={title} description={description}>
+    <SettingsSection id={`settings-${form}`} title={title} description={description} action={state}>
       <form
         className="flex min-w-0 flex-col divide-y"
         onSubmit={(event: FormEvent) => {
@@ -367,6 +374,7 @@ export function SettingsForm({
         {/* Enter in a text field submits; the visible action is the save bar.
             First, so that the last row is the last child and draws no hairline. */}
         <button type="submit" hidden />
+        {lead}
         {columns === true ? (
           <div className="grid min-w-0 @4xl/settings:grid-cols-2">
             {keys.map((key, index) => (
@@ -441,6 +449,49 @@ function MoreSettings({
   );
 }
 
+/** What is special about a setting right now, next to its label. */
+export function SettingPills({
+  displayOnly,
+  rootOnly,
+  locked,
+  custom,
+}: {
+  displayOnly?: boolean;
+  rootOnly?: boolean;
+  /** Set by the environment. */
+  locked?: boolean;
+  /** Changed from its default. */
+  custom?: boolean;
+}) {
+  const { t } = useLingui();
+  const lock = <LockIcon aria-hidden="true" className="size-3 shrink-0" />;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {displayOnly === true && <Pill icon={lock} data-badge="display-only">{t`Read only`}</Pill>}
+      {rootOnly === true && <Pill icon={lock} data-badge="root-only">{t`Root admins only`}</Pill>}
+      {locked === true && (
+        <Pill tone="warn" icon={lock} data-badge="locked">{t`Set by the environment`}</Pill>
+      )}
+      {custom === true && <Pill data-badge="custom">{t`Changed`}</Pill>}
+    </span>
+  );
+}
+
+/** Why a setting cannot be changed here, with the variable to look for. */
+export function EnvLockNote({ id, variable }: { id?: string; variable: string }) {
+  return (
+    <p id={id}>
+      <Trans>
+        Set by the environment variable{" "}
+        <code translate="no" className="font-mono text-xs break-all">
+          {variable}
+        </code>
+        . Change or remove it there and restart the panel.
+      </Trans>
+    </p>
+  );
+}
+
 const lockedFieldClass =
   "bg-muted text-muted-foreground hover:border-input dark:bg-muted cursor-default";
 
@@ -509,10 +560,13 @@ function SettingField({
     entry.type === "int" && entry.min !== undefined && entry.max !== undefined
       ? t`From ${n(entry.min)} to ${n(entry.max)}.`
       : undefined;
+  const noticeId = `${id}-notice`;
+  const notice = entry.secret ? null : settingNotice(entry.key, shown);
   const fullHint = [hint, rangeHint].filter((part) => part !== undefined).join(" ");
   const described = describedBy(
     fullHint !== "" && hintId,
     entry.secret && `${id}-stored`,
+    notice !== null && noticeId,
     envLocked && lockId,
     rootOnly && rootOnlyId,
     displayOnly && displayOnlyId,
@@ -529,37 +583,6 @@ function SettingField({
         : String(entry.default) === ""
           ? t`empty`
           : String(entry.default);
-
-  const pills = (
-    <span className="flex flex-wrap gap-1.5">
-      {displayOnly && (
-        <Pill
-          icon={<LockIcon aria-hidden="true" className="size-3 shrink-0" />}
-          data-badge="display-only"
-        >
-          {t`Read only`}
-        </Pill>
-      )}
-      {!envLocked && rootOnly && (
-        <Pill
-          icon={<LockIcon aria-hidden="true" className="size-3 shrink-0" />}
-          data-badge="root-only"
-        >
-          {t`Root admins only`}
-        </Pill>
-      )}
-      {envLocked && (
-        <Pill
-          tone="warn"
-          icon={<LockIcon aria-hidden="true" className="size-3 shrink-0" />}
-          data-badge="locked"
-        >
-          {t`Set by the environment`}
-        </Pill>
-      )}
-      {!locked && custom && !resetting && <Pill data-badge="custom">{t`Changed`}</Pill>}
-    </span>
-  );
 
   let input: ReactNode;
   let toggle: ReactNode;
@@ -657,17 +680,7 @@ function SettingField({
           </Trans>
         </p>
       )}
-      {envLocked && (
-        <p id={lockId}>
-          <Trans>
-            Set by the environment variable{" "}
-            <code translate="no" className="font-mono text-xs break-all">
-              {entry.env}
-            </code>
-            . Change or remove it there and restart the panel.
-          </Trans>
-        </p>
-      )}
+      {envLocked && <EnvLockNote id={lockId} variable={entry.env} />}
     </>
   );
 
@@ -681,7 +694,12 @@ function SettingField({
           <Label htmlFor={id} className="leading-snug break-words">
             {label}
           </Label>
-          {pills}
+          <SettingPills
+            displayOnly={displayOnly}
+            rootOnly={rootOnly && !envLocked}
+            locked={envLocked}
+            custom={!locked && custom && !resetting}
+          />
         </div>
       }
       description={describe}
@@ -695,41 +713,18 @@ function SettingField({
               ? t`A password is stored. It is never shown; leave the field empty to keep it.`
               : t`No password is stored.`
             : setting?.has_value === true
-              ? t`A secret key is stored. It is never shown; leave the field empty to keep it.`
-              : t`No secret key is stored.`}
+              ? t`A value is stored. It is never shown; leave the field empty to keep it.`
+              : t`No value is stored.`}
         </p>
       )}
-      {entry.key === "mail.encryption" && shown === "none" && (
-        <p className="flex items-start gap-2 text-sm" data-warning="mail-unencrypted">
-          <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-          <span className="min-w-0 break-words">
-            <Trans>
-              Mails, reset links and the SMTP password are sent unencrypted. Use this only for a
-              relay on the same machine.
-            </Trans>
-          </span>
-        </p>
-      )}
-      {entry.key === "auth.captcha" && shown === "turnstile" && (
-        <p className="flex items-start gap-2 text-sm" data-warning="captcha-turnstile">
-          <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-          <span className="min-w-0 break-words">
-            <Trans>
-              Visitors of the sign-in, reset and setup pages load a script from Cloudflare, and
-              Cloudflare receives data about them, such as their IP address and browser. Mention
-              this in your privacy policy. Visitors whose browser, extension or network blocks
-              Cloudflare cannot sign in with a password. Proof of work needs no third party.
-            </Trans>
-          </span>
-        </p>
-      )}
+      {notice !== null && <div id={noticeId}>{notice}</div>}
       {!locked && resetting && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p id={resetId} className="text-sm break-words">
             {entry.secret
               ? entry.key === "mail.password"
                 ? t`The stored password is removed when you save.`
-                : t`The stored secret key is removed when you save.`
+                : t`The stored value is removed when you save.`
               : t`Goes back to the default (${defaultText}) when you save.`}
           </p>
           <Button
@@ -754,9 +749,16 @@ function SettingField({
             variant="ghost"
             size="wrap"
             className="keeps-label -ml-2.5 max-w-[calc(100%+0.625rem)] text-left text-muted-foreground hover:text-foreground"
-            // The visible text starts the accessible name (WCAG 2.5.3); a form
-            // has at most one secret, so its button needs no field name.
-            aria-label={entry.secret ? undefined : t`Reset to default: ${label}`}
+            // The visible text starts the accessible name (WCAG 2.5.3); the field's
+            // name follows, because a form can hold several secrets. The
+            // password's button names it already.
+            aria-label={
+              entry.key === "mail.password"
+                ? undefined
+                : entry.secret
+                  ? t`Remove the stored value: ${label}`
+                  : t`Reset to default: ${label}`
+            }
             ref={resetRef}
             onClick={() => {
               focusAfter.current = "undo";
@@ -768,7 +770,7 @@ function SettingField({
               entry.key === "mail.password" ? (
                 <Trans>Remove the stored password</Trans>
               ) : (
-                <Trans>Remove the stored secret key</Trans>
+                <Trans>Remove the stored value</Trans>
               )
             ) : (
               <Trans>Reset to default</Trans>

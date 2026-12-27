@@ -63,11 +63,15 @@ type downloadSession struct {
 	grantGeneration uint64
 	bypass          bool // the token's verified dlb claim (D36)
 	expires         time.Time
+	// backup is set for the session of a backup export (SPEC-0006 D124); it
+	// has no path, and neither kind of session opens the other's route.
+	backup *backupSession
 
 	mu         sync.Mutex
 	invalid    bool
 	recorded   bool
 	served     int64 // bytes admitted over all GETs
+	running    int   // running GETs of a backup session
 	ip         string
 	unregister func()
 	timer      *time.Timer
@@ -141,6 +145,9 @@ func (t *sessionTable) remove(id string) {
 		if unregister != nil {
 			unregister()
 		}
+		if s.backup != nil {
+			s.backup.release()
+		}
 	}
 }
 
@@ -191,18 +198,30 @@ func (f *Files) createDownloadSession(req *request) {
 		f.fsError(req, err)
 		return
 	}
+	f.startSession(req, &downloadSession{path: p, identity: e.Identity, bypass: req.claims.DenylistBypass}, func(id string) string { return sessionPath(req.serverID, id) })
+}
+
+// startSession registers s for the token of req and redirects to it with the
+// session cookie; the token was already consumed.
+func (f *Files) startSession(req *request, s *downloadSession, path func(id string) string) {
+	discard := func() {
+		if s.backup != nil {
+			s.backup.release()
+		}
+	}
 	var raw [32]byte
-	if _, err = rand.Read(raw[:]); err != nil {
+	if _, err := rand.Read(raw[:]); err != nil {
+		discard()
 		f.problem(req.w, req.r, apierrors.Internal, nil, false)
 		return
 	}
 	value := base64.RawURLEncoding.EncodeToString(raw[:])
 	now := f.now()
-	expires := now.Add(DownloadSessionLifetime)
-	s := &downloadSession{id: ids.New(ids.DownloadSession), secret: sha256.Sum256([]byte(value)), serverID: req.serverID, userID: req.claims.UserID, path: p,
-		identity: e.Identity, jti: req.claims.ID, authVersion: req.claims.AuthVersion, grantGeneration: req.claims.GrantGeneration,
-		bypass: req.claims.DenylistBypass, expires: expires, ip: clientAddr(req)}
+	s.id, s.secret, s.expires = ids.New(ids.DownloadSession), sha256.Sum256([]byte(value)), now.Add(DownloadSessionLifetime)
+	s.serverID, s.userID, s.jti = req.serverID, req.claims.UserID, req.claims.ID
+	s.authVersion, s.grantGeneration, s.ip = req.claims.AuthVersion, req.claims.GrantGeneration, clientAddr(req)
 	if !f.sessions.add(s) {
+		discard()
 		req.w.Header().Set("Retry-After", "1")
 		f.problem(req.w, req.r, apierrors.RateLimited, nil, false)
 		return
@@ -212,15 +231,15 @@ func (f *Files) createDownloadSession(req *request) {
 	unregister := f.Authority.Register(s.revocation(func(error) { f.sessions.remove(s.id) }))
 	s.mu.Lock()
 	s.unregister = unregister
-	s.timer = time.AfterFunc(expires.Sub(now), func() { f.sessions.remove(s.id) })
+	s.timer = time.AfterFunc(DownloadSessionLifetime, func() { f.sessions.remove(s.id) })
 	s.mu.Unlock()
-	if err = f.Authority.Check(s.revocation(nil)); err != nil {
+	if err := f.Authority.Check(s.revocation(nil)); err != nil {
 		f.sessions.remove(s.id)
 		f.revoked(req.w, req.r, err)
 		return
 	}
-	location := sessionPath(req.serverID, s.id)
-	http.SetCookie(req.w, &http.Cookie{Name: DownloadSessionCookie, Value: value, Path: location, Expires: expires, MaxAge: int(DownloadSessionLifetime / time.Second),
+	location := path(s.id)
+	http.SetCookie(req.w, &http.Cookie{Name: DownloadSessionCookie, Value: value, Path: location, Expires: s.expires, MaxAge: int(DownloadSessionLifetime / time.Second),
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	req.w.Header().Set("Location", location)
 	req.w.WriteHeader(http.StatusSeeOther)
@@ -233,10 +252,8 @@ func (f *Files) createDownloadSession(req *request) {
 func (f *Files) registerSessions(mux *http.ServeMux) {
 	for _, ep := range datapath.SessionEndpoints() {
 		h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { f.serveSession(w, r) })
-		if ep.Scope != datapath.ScopeFilesRead {
-			// SPEC-0006 D124 (TASK-0511): no backup session exists until
-			// TASK-0551, and a file session never opens a backup route.
-			h = f.refuseSession
+		if ep.Scope == datapath.ScopeBackupDownload {
+			h = f.serveBackupSession
 		}
 		var routed http.Handler
 		if ep.RouteClass == datapath.RouteTransfer {
@@ -246,13 +263,6 @@ func (f *Files) registerSessions(mux *http.ServeMux) {
 		}
 		mux.Handle(ep.Method+" "+ep.Path, routed)
 	}
-}
-
-// refuseSession answers every request with the uniform refusal of a
-// download session (D61).
-func (f *Files) refuseSession(w http.ResponseWriter, r *http.Request) {
-	baseHeaders(w)
-	f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true)
 }
 
 // lookupSession verifies the cookie against the session before any server
@@ -271,37 +281,36 @@ func (f *Files) lookupSession(r *http.Request) *downloadSession {
 		sum := sha256.Sum256([]byte(c.Value))
 		match |= subtle.ConstantTimeCompare(sum[:], s.secret[:])
 	}
-	if match != 1 || s.serverID != r.PathValue("server_id") || !s.valid(f.now()) {
+	backupID := ""
+	if s.backup != nil {
+		backupID = s.backup.id
+	}
+	if match != 1 || s.serverID != r.PathValue("server_id") || backupID != r.PathValue("backup_id") || !s.valid(f.now()) {
 		return nil
 	}
 	return s
 }
 
-// serveSession answers getDownloadSession and headDownloadSession: the
-// session's file in full or one bytes= range, with Accept-Ranges, ETag,
-// Last-Modified and If-Range. Every refusal is the same 404
-// download_session_invalid (D61).
-func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
+// openSession authorizes a request of a download session. Its context ends
+// with the session's revocation, which also unblocks a running transfer
+// (S-03), as in Files.serve. A refusal was answered when s is nil; else the
+// caller runs done.
+func (f *Files) openSession(w http.ResponseWriter, r *http.Request) (ctx context.Context, s *downloadSession, done func()) {
 	baseHeaders(w)
 	if origin := r.Header.Get("Origin"); origin != "" && origin != "null" && origin != f.Origin {
 		f.problem(w, r, apierrors.CrossOriginRejected, nil, true)
-		return
+		return nil, nil, nil
 	}
-	invalid := func() { f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true) }
-	s := f.lookupSession(r)
+	s = f.lookupSession(r)
 	if s == nil {
-		invalid()
-		return
+		f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true)
+		return nil, nil, nil
 	}
 	ctx, cancel := context.WithCancelCause(r.Context())
-	defer cancel(nil)
-	// The request itself is a revocable session: a revocation stops a
-	// running transfer at once (S-03), as in Files.serve.
 	unregister := f.Authority.Register(s.revocation(func(reason error) {
 		cancel(reason)
 		f.sessions.remove(s.id)
 	}))
-	defer unregister()
 	rc := http.NewResponseController(w)
 	stopAbort := context.AfterFunc(ctx, func() {
 		if cause := context.Cause(ctx); errors.Is(cause, revocation.ErrRevoked) || errors.Is(cause, revocation.ErrStale) || errors.Is(cause, revocation.ErrRestoring) {
@@ -309,12 +318,27 @@ func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
 			_ = rc.SetWriteDeadline(time.Now())
 		}
 	})
-	defer stopAbort()
+	done = func() { stopAbort(); unregister(); cancel(nil) }
 	if err := f.Authority.Check(s.revocation(nil)); err != nil || !f.Authority.Fresh() {
+		done()
 		f.sessions.remove(s.id)
-		invalid()
+		f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true)
+		return nil, nil, nil
+	}
+	return ctx, s, done
+}
+
+// serveSession answers getDownloadSession and headDownloadSession: the
+// session's file in full or one bytes= range, with Accept-Ranges, ETag,
+// Last-Modified and If-Range. Every refusal is the same 404
+// download_session_invalid (D61).
+func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
+	ctx, s, done := f.openSession(w, r)
+	if s == nil {
 		return
 	}
+	defer done()
+	invalid := func() { f.problem(w, r, apierrors.DownloadSessionInvalid, nil, true) }
 	if s.bypass {
 		ctx = fs.BypassDenylist(ctx)
 	}
@@ -377,10 +401,18 @@ func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	// The read budget of the session (M1 of the TASK-0133 review): every
-	// GET takes its length from it before any header.
+	admit, refuse := f.readBudget(s, size, invalid)
+	// SPEC-0008 D60, SPEC-0014 D61: one server:file.download per session at
+	// its first byte, never one per Range request.
+	writeRanged(ctx, w, r, reader, size, tag, admit, refuse, func() { f.recordSession(ctx, s) })
+}
+
+// readBudget is the read budget of a session (M1 of the TASK-0133 review):
+// every GET takes its length from it before any header; past it the session
+// is over.
+func (f *Files) readBudget(s *downloadSession, size int64, invalid func()) (admit func(int64) bool, refuse func()) {
 	budget := DownloadSessionReadFactor*size + f.sessionReadAllowance()
-	admit := func(length int64) bool {
+	admit = func(length int64) bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.served+length > budget {
@@ -389,13 +421,10 @@ func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
 		s.served += length
 		return true
 	}
-	refuse := func() {
+	return admit, func() {
 		f.sessions.remove(s.id)
 		invalid()
 	}
-	// SPEC-0008 D60, SPEC-0014 D61: one server:file.download per session at
-	// its first byte, never one per Range request.
-	writeRanged(ctx, w, r, reader, size, tag, admit, refuse, func() { f.recordSession(ctx, s) })
 }
 
 func (f *Files) sessionReadAllowance() int64 {
@@ -412,7 +441,8 @@ func (f *Files) sessionReadAllowance() int64 {
 // before it. admit, when not nil, takes the body length before any header;
 // a refusal calls refuse instead of answering. sent runs once at the first
 // body byte (also for an empty body). A failed copy resets the stream, so a
-// client never sees a short body as complete.
+// client never sees a short body as complete. A HEAD gets the same status and
+// headers without a body, admit or sent.
 func writeRanged(ctx context.Context, w http.ResponseWriter, r *http.Request, src io.ReaderAt, size int64, tag string, admit func(int64) bool, refuse func(), sent func()) {
 	h := w.Header()
 	start, length, status := int64(0), size, http.StatusOK
@@ -430,6 +460,11 @@ func writeRanged(ctx context.Context, w http.ResponseWriter, r *http.Request, sr
 			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
 			return
 		}
+	}
+	if r.Method == http.MethodHead {
+		h.Set("Content-Length", strconv.FormatInt(length, 10))
+		w.WriteHeader(status)
+		return
 	}
 	if admit != nil && !admit(length) {
 		h.Del("Content-Range")

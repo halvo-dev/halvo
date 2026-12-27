@@ -50,6 +50,37 @@ export interface TimedValue {
 /** Live samples further apart than this are a missing interval (TASK-0343's rule). */
 export const LIVE_GAP_MS = 90_000;
 
+/** The chart takes a live sample every 10 s; the node may send one every second. */
+const LIVE_STEP_MS = 10_000;
+/** The nodes' clocks are not exact: a sample a little early still counts. */
+const LIVE_STEP_SLACK_MS = 500;
+
+/**
+ * The samples the chart needs: one per step, so that a second's peak is not a
+ * spike beside the stored minutes, and both sides of a gap or a restart.
+ */
+function thinned(samples: readonly StatsSample[]): StatsSample[] {
+  const kept: StatsSample[] = [];
+  let previous: StatsSample | undefined;
+  for (const sample of samples) {
+    const last = kept[kept.length - 1];
+    if (last === undefined || previous === undefined) {
+      kept.push(sample);
+    } else if (
+      sample.at - previous.at > LIVE_GAP_MS ||
+      sample.network_rx_bytes < previous.network_rx_bytes ||
+      sample.network_tx_bytes < previous.network_tx_bytes
+    ) {
+      if (last !== previous) kept.push(previous);
+      kept.push(sample);
+    } else if (sample.at - last.at >= LIVE_STEP_MS - LIVE_STEP_SLACK_MS) {
+      kept.push(sample);
+    }
+    previous = sample;
+  }
+  return kept;
+}
+
 /**
  * The stored minutes of one metric followed by the live samples of this page
  * (every 10 s) after the newest stored minute, so the right edge is current
@@ -68,7 +99,7 @@ export function historySeries(
     .filter((entry) => Number.isFinite(entry.at))
     .sort((a, b) => a.at - b.at);
   const lastStored = stored[stored.length - 1]?.at ?? Number.NEGATIVE_INFINITY;
-  const samples = [...live].sort((a, b) => a.at - b.at);
+  const samples = thinned([...live].sort((a, b) => a.at - b.at));
   if (metric === "network") {
     const rx: TimedValue[] = stored.map(({ at, point }) => ({ at, value: point.rx_bytes_per_s }));
     const tx: TimedValue[] = stored.map(({ at, point }) => ({ at, value: point.tx_bytes_per_s }));
