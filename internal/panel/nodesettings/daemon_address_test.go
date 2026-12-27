@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +25,16 @@ func (n *daemonNode) setPublicURL(url string) {
 	if _, err := n.p.Pool.Exec(n.t.Context(), `UPDATE infra.nodes SET public_url = $2 WHERE id = $1`, n.d.NodeID, url); err != nil {
 		n.t.Fatal(err)
 	}
+}
+
+// publicURL is the public URL of the node.
+func (n *daemonNode) publicURL() string {
+	n.t.Helper()
+	var url string
+	if err := n.p.Pool.QueryRow(n.t.Context(), `SELECT public_url FROM infra.nodes WHERE id = $1`, n.d.NodeID).Scan(&url); err != nil {
+		n.t.Fatal(err)
+	}
+	return url
 }
 
 // reenroll enrolls the node again: another daemon with its own listeners.
@@ -347,10 +358,146 @@ func TestALoopbackListenerNeedsAProxy(t *testing.T) {
 	for _, host := range []string{"127.0.0.1", "localhost", "[::1]"} {
 		n.setPublicURL("http://" + host + ":9443")
 		n.answer(n.set(map[string]any{"listen": "127.0.0.1:9444"}), statusApplied)
-		var got string
-		if err := n.p.Pool.QueryRow(t.Context(), `SELECT public_url FROM infra.nodes WHERE id = $1`, n.d.NodeID).Scan(&got); err != nil || got != "http://"+host+":9444" {
-			t.Errorf("public URL %s, %v", got, err)
+		if got := n.publicURL(); got != "http://"+host+":9444" {
+			t.Errorf("public URL %s", got)
 		}
 		n.answer(n.set(map[string]any{"listen": "127.0.0.1:9443"}), statusApplied)
 	}
+}
+
+// The panel wrote the port of the public URL, and an admin then entered the one
+// of a proxy. From then on the URL is the admin's, also when the proxy later
+// gets the port that the panel had written.
+//
+// Task: TASK-0539 AC-02
+func TestAProxyEnteredAfterAChangeKeepsItsPort(t *testing.T) {
+	const proxy, sameAsBefore = "https://node.example.test:7443", "https://node.example.test:9443"
+	t.Run("a Hello", func(t *testing.T) {
+		n := newDaemonNode(t)
+		n.answer(n.set(map[string]any{"listen": ":9443"}), statusApplied)
+		n.hello(9443, 2022)
+		n.setPublicURL(proxy)
+		n.hello(8443, 2022)
+		n.wantAddress("the proxy", ":7443|8443|2022")
+		n.setPublicURL(sameAsBefore)
+		n.hello(8443, 2022)
+		n.wantAddress("the port of before", ":9443|8443|2022")
+	})
+	t.Run("a refusal", func(t *testing.T) {
+		n := newDaemonNode(t)
+		n.set(map[string]any{"listen": ":9443"})
+		rev := uint64(revision(t, n.p, n.d.NodeID)) //nolint:gosec // a test revision
+		n.setPublicURL(proxy)
+		n.report(&daemonv1.NodeRuntimeReport{NodeSettingsOutcome: outcome(rev, statusRejected, "listen=daemon_port_in_use")})
+		n.setPublicURL(sameAsBefore)
+		n.hello(8443, 2022)
+		n.wantAddress("the port of before", ":9443|8443|2022")
+		// Nothing waits for an answer any more, so the next change leaves it, too.
+		n.answer(n.set(map[string]any{"listen": ":9444"}), statusApplied)
+		n.wantAddress("the next change", ":9443|9444|2022")
+	})
+}
+
+// An admin enters the URL for a listener that the node has not confirmed yet.
+// The URL leads to it, so it goes along with the next change.
+//
+// Task: TASK-0539 AC-02
+func TestAURLEnteredForAListenerOnItsWay(t *testing.T) {
+	n := newDaemonNode(t)
+	n.setPublicURL("https://node.example.test")
+	n.set(map[string]any{"listen": ":9443"})
+	n.setPublicURL("https://node.example.test:9443")
+	n.answer(n.set(map[string]any{"listen": ":9444"}), statusApplied)
+	n.wantAddress("the next change", ":9444|9444|2022")
+	n.hello(9444, 2022)
+	n.wantAddress("the Hello", ":9444|9444|2022")
+}
+
+// The node repeats its answers in every runtime report. Only the first one
+// moves the address: the ports of a later Hello are newer.
+//
+// Task: TASK-0539 AC-02
+func TestARepeatedAnswerMovesNothing(t *testing.T) {
+	n := newDaemonNode(t)
+	n.answer(n.set(map[string]any{"listen": ":9443"}), statusApplied)
+	n.hello(8443, 2022)
+	n.report(&daemonv1.NodeRuntimeReport{NodeSettingsOutcome: outcome(uint64(revision(t, n.p, n.d.NodeID)), statusApplied)}) //nolint:gosec // a test revision
+	n.wantAddress("repeated", ":8443|8443|2022")
+}
+
+// An IPv6 address keeps its brackets with and without a port.
+//
+// Task: TASK-0539 AC-02
+func TestTheURLWithAnIPv6AddressFollows(t *testing.T) {
+	n := newDaemonNode(t)
+	n.setPublicURL("https://[2001:db8::5]:8443")
+	for _, c := range []struct{ listen, url string }{
+		{":443", "https://[2001:db8::5]"},
+		{"[2001:db8::5]:9443", "https://[2001:db8::5]:9443"},
+	} {
+		n.answer(n.set(map[string]any{"listen": c.listen}), statusApplied)
+		if got := n.publicURL(); got != c.url {
+			t.Errorf("listen %s: public URL %s, want %s", c.listen, got, c.url)
+		}
+	}
+}
+
+// longURL is a public URL of size bytes without a port.
+func longURL(size int) string {
+	const label = "node-with-a-very-long-name-in-its-public-address."
+	size -= len("https://")
+	return "https://" + strings.Repeat(label, size/len(label)) + strings.Repeat("x", size%len(label))
+}
+
+// The column takes 255 bytes. A URL that would grow beyond them with the port
+// stays: an admin learns it from the refused change, while a node that moved by
+// itself must still get through with its Hello and its answers.
+//
+// Task: TASK-0539 AC-02
+func TestAPublicURLTooLongForThePort(t *testing.T) {
+	const longest = 255
+	n := newDaemonNode(t)
+	n.setPublicURL(longURL(longest))
+	n.hello(443, 2022)
+	wantProblem(t, "a change", n.patch(n.admin, map[string]any{"listen": ":8443", "log_max_file": 7}), http.StatusUnprocessableEntity, apierrors.ValidationFailed, "listen")
+	if v := n.get(); v.Configured.Listen != nil || v.Configured.LogMaxFile != nil {
+		t.Errorf("a refused change is stored: %+v", v.Configured)
+	}
+	want := func(when, url string, port int32) {
+		t.Helper()
+		var got int32
+		if err := n.p.Pool.QueryRow(t.Context(), `SELECT api_port FROM infra.nodes WHERE id = $1`, n.d.NodeID).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if n.publicURL() != url || got != port {
+			t.Fatalf("%s: %s, port %d; want %s, port %d", when, n.publicURL(), got, url, port)
+		}
+	}
+	warnings := func() int { return strings.Count(n.p.Logs.String(), "too long for the port of its listener") }
+
+	n.setPublicURL(longURL(longest - len(":8443")))
+	n.answer(n.set(map[string]any{"listen": ":8443"}), statusApplied)
+	want("room for the port", longURL(longest-len(":8443"))+":8443", 8443)
+
+	// The operator goes back on the node, and the URL grows meanwhile.
+	n.hello(443, 2022)
+	n.setPublicURL(longURL(longest))
+	if warnings() != 0 {
+		t.Error("a warning without a reason")
+	}
+	n.hello(8443, 2022)
+	want("a Hello", longURL(longest), 8443)
+	if warnings() != 1 {
+		t.Errorf("%d warnings after the Hello", warnings())
+	}
+	// A change of something else does not suffer from it.
+	n.answer(n.set(map[string]any{"sftp_listen": ":2222"}), statusApplied)
+	want("a change of SFTP", longURL(longest), 8443)
+
+	// The Hello before the change takes effect has the port that does not fit.
+	n.hello(443, 2222)
+	n.set(map[string]any{"listen": ":443"})
+	n.hello(8443, 2222)
+	n.report(&daemonv1.NodeRuntimeReport{NodeSettingsOutcome: outcome(uint64(revision(t, n.p, n.d.NodeID)), statusApplied)}) //nolint:gosec // a test revision
+	want("back in line", longURL(longest), 443)
 }

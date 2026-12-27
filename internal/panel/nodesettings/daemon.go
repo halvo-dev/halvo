@@ -59,6 +59,8 @@ const (
 	maxOpenListeners   = 8
 	// listenerOverlap is how long a node serves a previous listener.
 	listenerOverlap = 10 * time.Minute
+	// maxPublicURL is infra.PublicURLMaxBytes, which the column enforces.
+	maxPublicURL = 255
 )
 
 // RejectedField is a setting the node refused.
@@ -159,7 +161,15 @@ FROM infra.nodes n LEFT JOIN infra.node_daemon_settings d ON d.node_id = n.id WH
 
 // answered reports whether the stored answer covers the last change.
 func (s daemonState) answered() bool {
-	return s.outcomeEpoch != nil && *s.outcomeEpoch == s.epoch && (s.changedRevision == nil || *s.outcomeRevision >= *s.changedRevision)
+	if s.changedRevision == nil {
+		return s.covers(0)
+	}
+	return s.covers(*s.changedRevision)
+}
+
+// covers reports whether the stored answer is one to revision or to a later one.
+func (s daemonState) covers(revision int64) bool {
+	return s.outcomeEpoch != nil && *s.outcomeEpoch == s.epoch && *s.outcomeRevision >= revision
 }
 
 // ReadDaemon returns the view of a node. supported and unsupported are those of
@@ -220,9 +230,14 @@ func SetDaemonTx(ctx context.Context, tx pgx.Tx, nodeID string, update DaemonUpd
 	if err := s.refusePorts(ctx, tx, nodeID, changed, want, now); err != nil {
 		return nil, false, err
 	}
-	address := s.address()
+	address, fits := s.address(), true
 	if slices.Contains(changed, daemonsettings.Listen) || slices.Contains(changed, daemonsettings.SFTPListen) {
-		address = s.move(want)
+		address, fits = s.move(want)
+	}
+	if !fits && slices.Contains(changed, daemonsettings.Listen) {
+		p := problem.New(apierrors.ValidationFailed, fmt.Sprintf("With this port, the public address of the node would be longer than %d bytes.", maxPublicURL))
+		p.Fields = fieldErrors([]string{daemonsettings.Listen}, apierrors.ValidationFailed)
+		return nil, false, p
 	}
 	if err := tx.QueryRow(ctx, `UPDATE infra.nodes SET public_url = $2, api_port = $3, sftp_port = $4, settings_revision = settings_revision + 1
 WHERE id = $1 RETURNING settings_revision`, nodeID, address.publicURL, address.apiPort, address.sftpPort).Scan(&want.Revision); err != nil {
@@ -352,16 +367,20 @@ func (s *daemonState) want(next daemonsettings.Settings, changed []string) liste
 		}
 	}
 	if port := publicPort(s.publicURL); port != listenPort(&h.Public) {
-		// The panel did not write this port. It goes along if it is that of
-		// the listener in use; an admin may have entered it by hand.
+		// The panel did not write this port. It goes along if an admin entered it
+		// for the listener in use or for one the node has not answered yet. One
+		// that was there before such a change is that of a proxy.
 		h.Public = ""
-		if now := h.Changes[h.InForce].Listen; now != nil && listenPort(now) == port {
-			h.Public = *now
+		for i, c := range h.inUse() {
+			if c.Listen != nil && listenPort(c.Listen) == port && (i == 0 || c.URLPort != port && !s.covers(c.Revision)) {
+				h.Public = *c.Listen
+			}
 		}
 	}
 	return listenerChange{
 		Listen:     value(daemonsettings.Listen, next.Listen, newest.Listen, daemonsettings.DefaultListen),
 		SFTPListen: value(daemonsettings.SFTPListen, next.SFTPListen, newest.SFTPListen, daemonsettings.DefaultSFTPListen),
+		URLPort:    publicPort(s.publicURL),
 	}
 }
 
@@ -408,37 +427,55 @@ func (s daemonState) address() nodeAddress {
 // panel does not decide, because it never did or because the node locks it,
 // stays as the node reports it. So does SFTP that goes on or off: its port only
 // stands with the fingerprint of the host key, which the next Hello brings or
-// takes away.
-func (s *daemonState) move(to listenerChange) nodeAddress {
-	out := s.address()
+// takes away. fits is that of follow.
+func (s *daemonState) move(to listenerChange) (out nodeAddress, fits bool) {
+	out, fits = s.address(), true
 	if to.Listen != nil && !slices.Contains(s.locked, daemonsettings.Listen) {
 		port := listenPort(to.Listen)
-		out.publicURL, out.apiPort = s.follow(*to.Listen), &port
+		out.apiPort = &port
+		out.publicURL, fits = s.follow(*to.Listen)
 	}
 	if port := listenPort(to.SFTPListen); port != 0 && s.sftpPort != nil && !slices.Contains(s.locked, daemonsettings.SFTPListen) {
 		out.sftpPort = &port
 	}
-	return out
+	return out, fits
 }
 
 // follow returns the public URL with the port of the data-path listener. It
 // changes only while it has the port the panel last wrote for a listener:
 // behind a proxy or a port forwarding it is another one that stays right, even
-// when a listener gets the same port.
-func (s *daemonState) follow(listen string) string {
+// when a listener gets the same port. Once an admin entered another port, the
+// URL does not go along any more. A URL that has no room for the port stays,
+// and fits is false.
+func (s *daemonState) follow(listen string) (publicURL string, fits bool) {
 	from, to := listenPort(&s.listeners.Public), listenPort(&listen)
-	u, err := url.Parse(s.publicURL)
-	if err != nil || from == 0 || from == to || publicPort(s.publicURL) != from {
-		return s.publicURL
+	if publicPort(s.publicURL) != from {
+		s.listeners.Public = ""
+		return s.publicURL, true
 	}
-	s.listeners.Public = listen
+	u, err := url.Parse(s.publicURL)
+	if err != nil || from == 0 || from == to {
+		return s.publicURL, true
+	}
 	host := u.Hostname()
 	if port := strconv.Itoa(int(to)); port != schemePorts[u.Scheme] {
 		u.Host = net.JoinHostPort(host, port)
 	} else if u.Host = host; strings.Contains(host, ":") {
 		u.Host = "[" + host + "]"
 	}
-	return u.String()
+	if publicURL = u.String(); len(publicURL) > maxPublicURL {
+		return s.publicURL, false
+	}
+	s.listeners.Public = listen
+	return publicURL, true
+}
+
+// warnTooLong logs that the public URL of a node stays behind its listener. The
+// node has moved already, so its Hello or its answer must not fail with it.
+func (s *Service) warnTooLong(ctx context.Context, nodeID string, a nodeAddress) {
+	if s.Logger != nil {
+		s.Logger.WarnContext(ctx, "The public URL of a node is too long for the port of its listener; change it with halvo node update", "node_id", nodeID, "port", *a.apiPort)
+	}
 }
 
 var schemePorts = map[string]string{"https": "443", "http": "80"}
@@ -488,6 +525,8 @@ type listenerChange struct {
 	Revision   int64   `json:"revision"`
 	Listen     *string `json:"listen,omitempty"`
 	SFTPListen *string `json:"sftp_listen,omitempty"`
+	// URLPort is the port of the public URL before the change.
+	URLPort int32 `json:"url_port,omitempty"`
 }
 
 func (c listenerChange) of(field string) *string {
@@ -641,8 +680,11 @@ func (s *Service) HelloTx(ctx context.Context, tx pgx.Tx, nodeID string, apiPort
 		}
 		st.listeners.moveTo(now, st.epoch)
 	}
+	var fits bool
 	address := st.address()
-	address.publicURL = st.follow(st.reportedListen())
+	if address.publicURL, fits = st.follow(st.reportedListen()); !fits {
+		s.warnTooLong(ctx, nodeID, address)
+	}
 	if _, err := tx.Exec(ctx, `UPDATE infra.node_daemon_settings SET listeners = $2, open_listeners = $3
 WHERE node_id = $1 AND (listeners, open_listeners) IS DISTINCT FROM ($2, $3)`, nodeID, st.listeners, st.open); err != nil {
 		return false, fmt.Errorf("node settings: Hello: %w", err)
@@ -707,7 +749,10 @@ func (s *Service) ApplyOutcomeTx(ctx context.Context, tx pgx.Tx, nodeID string, 
 	news := !st.answered() || *st.status != status
 	previous, last := st.listeners.answer(revision, status)
 	if last && news {
-		address = st.move(st.listeners.Changes[st.listeners.InForce])
+		var fits bool
+		if address, fits = st.move(st.listeners.Changes[st.listeners.InForce]); !fits {
+			s.warnTooLong(ctx, nodeID, address)
+		}
 	}
 	if !news {
 		previous = nil // the node started with this listener, so it has no other
