@@ -223,17 +223,30 @@ const families = (page: Page) =>
   );
 const rows = (page: Page) => page.locator(".halvo-terminal .xterm-rows");
 /**
- * Width and height of a "W" in the terminal's font, in thousandths of the font
- * size. Measured large: some platforms round the width of a small letter.
+ * Width and height of a "W" in the terminal's font and in the font of `file`.
+ * Every platform rounds the outlines differently, so the tests compare the two.
  */
-const letter = (page: Page) =>
-  rows(page).evaluate((element) => {
-    const context = document.createElement("canvas").getContext("2d");
-    if (context === null) throw new Error("no canvas");
-    context.font = `1000px ${getComputedStyle(element).fontFamily}`;
-    const size = context.measureText("W");
-    return { width: Math.round(size.width), height: Math.round(size.actualBoundingBoxAscent) };
-  });
+const letters = (page: Page, file: Buffer) =>
+  rows(page).evaluate(
+    async (element, bytes) => {
+      const context = document.createElement("canvas").getContext("2d");
+      if (context === null) throw new Error("no canvas");
+      const reference = await new FontFace("Reference", new Uint8Array(bytes)).load();
+      document.fonts.add(reference);
+      const measure = (family: string) => {
+        context.font = `1000px ${family}`;
+        const size = context.measureText("W");
+        return [size.width, size.actualBoundingBoxAscent];
+      };
+      const measured = {
+        terminal: measure(getComputedStyle(element).fontFamily),
+        reference: measure("Reference"),
+      };
+      document.fonts.delete(reference);
+      return measured;
+    },
+    [...file],
+  );
 
 // Task: TASK-0590 AC-02
 test.describe("the own console font", () => {
@@ -249,8 +262,10 @@ test.describe("the own console font", () => {
     await expect(output(page)).toHaveAttribute("data-console-font", "own");
     await expect(rows(page)).toHaveCSS("font-family", /^"Halvo Own Console Font \d+", "Fira Code"/);
     expect(await families(page)).toHaveLength(1);
-    // Source Code Pro. Fira Code is as wide, but 689 high.
-    expect(await letter(page)).toEqual({ width: 600, height: 657 });
+    const { terminal, reference } = await letters(page, font("source-code-pro"));
+    expect(terminal).toEqual(reference);
+    // The font of the list differs, or this would prove nothing.
+    expect((await letters(page, font("fira-code"))).reference).not.toEqual(terminal);
     for (const url of requests) {
       expect(url.startsWith("data:") ? url : new URL(url).origin).toBe(
         new URL(baseURL ?? "").origin,
@@ -270,7 +285,8 @@ test.describe("the own console font", () => {
     await followToLobby(page);
     await expect(output(page)).toHaveAttribute("data-console-font", "fira_code");
     await expect(rows(page)).toHaveCSS("font-family", /^"Fira Code"/);
-    expect(await letter(page)).toEqual({ width: 600, height: 689 });
+    const { terminal, reference } = await letters(page, font("fira-code"));
+    expect(terminal).toEqual(reference);
     expect(await families(page)).toEqual([]);
   });
 
