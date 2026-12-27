@@ -12034,6 +12034,10 @@ msgstr "Network and API"
 msgid "Network mode"
 msgstr "Network mode"
 
+#: src/features/servers/deploy-fields.tsx
+msgid "network mode not allowed on this node"
+msgstr "network mode not allowed on this node"
+
 #: src/features/admin-dashboard/dashboard-banner.tsx
 msgid "Network overview"
 msgstr "Network overview"
@@ -12555,6 +12559,10 @@ msgstr "No log files yet"
 #: src/features/admin-settings/branding-section.tsx
 msgid "No logo is set; Halvo's mark is shown."
 msgstr "No logo is set; Halvo's mark is shown."
+
+#: src/features/servers/deploy-fields.tsx
+msgid "no macvlan pool"
+msgstr "no macvlan pool"
 
 #: src/features/admin-users/user-page.tsx
 msgid "No mail server is set up, so this user gets no setup mail and cannot sign in yet. Ask an admin who can change users to set a password for them, or set up mail and resend the mail."
@@ -18278,6 +18286,10 @@ msgstr "Stopped: the network guard could not be verified"
 msgid "Stopped: the node's disk reserve was reached"
 msgstr "Stopped: the node's disk reserve was reached"
 
+#: src/features/resources/resource-ui.tsx
+msgid "Stopped: the server held a port the node itself needs"
+msgstr "Stopped: the server held a port the node itself needs"
+
 #: src/features/servers/server-quick-actions.tsx
 msgid "Stopped."
 msgstr "Stopped."
@@ -23030,6 +23042,10 @@ msgstr "This node cannot compare backups yet. The restore works all the same; af
 #: src/lib/problem-messages.ts
 msgid "This node does not accept setting changes from the panel. Change the setting in the node's configuration."
 msgstr "This node does not accept setting changes from the panel. Change the setting in the node's configuration."
+
+#: src/lib/problem-messages.ts
+msgid "This node does not allow this network mode. Its operator has to enable host networking or the custom network on the node first."
+msgstr "This node does not allow this network mode. Its operator has to enable host networking or the custom network on the node first."
 
 #: src/features/nodes/node-page.tsx
 msgid "This node does not exist."
