@@ -273,6 +273,65 @@ func TestHoldForeignNode(t *testing.T) {
 	}
 }
 
+// A malformed container ID in a Hello says nothing about the containers of its
+// server: the ports stay held, and the entries around it count. Without an entry
+// the server would have no container, and another server could get a port that is
+// still bound.
+// Task: TASK-0661 AC-01
+func TestHoldMalformedContainer(t *testing.T) {
+	t.Parallel()
+	h := newHoldsWorld(t)
+	h.mustAllocs("10.0.0.1", "25600-25601")
+	c, d := h.alloc("10.0.0.1", 25600), h.alloc("10.0.0.1", 25601)
+	third := h.mustCreateWith(explicit(d), nil)
+	h.resyncSeq()
+	wantStatus(t, "C for T", h.build(h.other, map[string]any{"add_ids": []string{c}, "primary_id": c}), http.StatusOK, "")
+	container := func(what, id, server, want string) {
+		t.Helper()
+		h.wantHold(what, id, server, "running")
+		if got := h.hold(id); str(got.Container) != want {
+			t.Errorf("%s: container %s, want %s", what, str(got.Container), want)
+		}
+	}
+	all := func(s, others string) []*daemonv1.ServerPorts {
+		return []*daemonv1.ServerPorts{ports(h.other, others, binding("10.0.0.1", 25600)),
+			ports(h.s, s, binding("10.0.0.1", 25565), binding("10.0.0.1", 25566)), ports(third, others, binding("10.0.0.1", 25601))}
+	}
+	h.helloPorts(all("c1", "c1"))
+	h.removeB()
+	h.helloPorts(all("raw-value\x00", "c2"))
+	container("T", c, h.other, "c2")
+	container("third", d, third, "c2")
+	container("A", h.a, h.s, "c1")
+	h.wantHold("B", h.b, h.s, "releasing")
+	wantStatus(t, "assign B to T", h.assignB(), http.StatusConflict, "allocation_in_use")
+	if logs := h.p.Logs.String(); strings.Contains(logs, "raw-value") || strings.Count(logs, `"applied_ports.container_id"`) != 1 {
+		t.Errorf("want one summary without the value:\n%s", logs)
+	}
+	// The next good Hello decides.
+	h.helloPorts(all("", "c2")[:1])
+	h.wantHold("A without a container", h.a, "", "")
+	h.wantHold("B without a container", h.b, "", "")
+}
+
+// A start result with a malformed container ID settles the command; its holds
+// wait for the Hello, as after any result that does not match them.
+// Task: TASK-0661 AC-01
+func TestHoldMalformedContainerOfAStartResult(t *testing.T) {
+	t.Parallel()
+	h := newHoldsWorld(t)
+	gen, hash := h.specHash(h.s)
+	cmd := h.start(h.s)
+	h.accept(cmd)
+	h.mustProcess(h.startResult(cmd, h.s, gen, hash, "raw-value\x00"))
+	if st, _ := h.p.Command(cmd); st != "succeeded" {
+		t.Fatalf("start is %s, want succeeded", st)
+	}
+	h.wantHold("A", h.a, h.s, "pending")
+	h.helloPorts([]*daemonv1.ServerPorts{ports(h.s, "c1", binding("10.0.0.1", 25565), binding("10.0.0.1", 25566))})
+	h.wantHold("A after the Hello", h.a, h.s, "running")
+}
+
 func (h *holdsWorld) budgetHello(cmd string) *daemonv1.HelloRequest {
 	req := &daemonv1.HelloRequest{Version: "t", ContractVersion: paneltest.ContractVersion, EnrollmentEpoch: h.d.Epoch, System: paneltest.System(),
 		Truncation: &daemonv1.HelloTruncation{CommandEntries: true, StartOutcomeArgv: true}}

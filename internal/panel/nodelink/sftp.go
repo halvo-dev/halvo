@@ -279,7 +279,12 @@ func (h *Handler) RenewSftpSessions(ctx context.Context, req *daemonv1.RenewSftp
 		// SPEC-0009 D42: the first grant's method and key travel with every
 		// renewal; UNSPECIFIED (and any unknown value) is a password lease.
 		if l.GetAuthMethod() == daemonv1.SftpAuthMethod_SFTP_AUTH_METHOD_PUBLIC_KEY {
-			li.PublicKey, li.SSHKeyID, li.KeyFingerprint = true, l.GetSshKeyId(), l.GetKeyFingerprint()
+			li.PublicKey, li.SSHKeyID = true, l.GetSshKeyId()
+			// Any other text names no key. A NUL byte in it would fail the
+			// renewal of every lease.
+			if fingerprintPattern.MatchString(l.GetKeyFingerprint()) {
+				li.KeyFingerprint = l.GetKeyFingerprint()
+			}
 		}
 		// A malformed lease is never valid: its IDs match nothing and a
 		// missing or invalid authenticated_at is older than 24 h.

@@ -350,13 +350,14 @@ func dbErr2(op string, err error) error {
 }
 
 // boundTail keeps the last lines of an install tail within D39's bounds
-// (≤ 200 lines, ≤ 8 KiB, valid UTF-8); it reports whether it cut.
+// (≤ 200 lines, ≤ 8 KiB, valid UTF-8 without NUL bytes, which jsonb refuses);
+// it reports whether it cut.
 func boundTail(lines []string) ([]string, bool) {
 	cut := false
 	out := make([]string, 0, min(len(lines), MaxTailLines))
 	total := 0
 	for i := len(lines) - 1; i >= 0; i-- {
-		l := strings.ToValidUTF8(lines[i], "�")
+		l := strings.ReplaceAll(strings.ToValidUTF8(lines[i], "�"), "\x00", "�")
 		if len(out) == MaxTailLines || total+len(l) > MaxTailBytes {
 			cut = true
 			break

@@ -405,3 +405,26 @@ func TestSftpKeyLoginRacesRemoval(t *testing.T) {
 		}
 	}
 }
+
+// A fingerprint that PostgreSQL would refuse costs its own lease, not the
+// renewal of every session of the node.
+// Task: TASK-0661 AC-01
+func TestRenewSftpKeyLeaseWithAMalformedFingerprintAlone(t *testing.T) {
+	w := newSftpWorld(t)
+	k := newSSHKey(t)
+	addKey(t, w.p, sudoCookie(t, w.p, w.owner), k)
+	res, err := w.a.Client().AuthenticateSftpKey(t.Context(), keyReq("owner", w.srvA, k))
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := keyLease("good", w.owner.ID, w.srvA, res.GetGrant())
+	bad := keyLease("bad", w.owner.ID, w.srvA, res.GetGrant())
+	bad.KeyFingerprint += "\x00"
+	var valid []bool
+	for _, r := range renew(t, w.a, good, bad, good) {
+		valid = append(valid, r.GetValid())
+	}
+	if !slices.Equal(valid, []bool{true, false, true}) {
+		t.Fatalf("valid leases %v", valid)
+	}
+}

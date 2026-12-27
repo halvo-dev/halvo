@@ -201,7 +201,7 @@ func (s *Service) Download(ctx context.Context, sub authz.Subject, server, backu
 // independent operation sequence makes lost acknowledgments safe to replay. A
 // grant that waited for an export streams or fails now (D124).
 func (s *Service) ApplyDownloadOutcomeTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, o *daemonv1.BackupDownloadOutcome) error {
-	if o == nil {
+	if o == nil || !ids.Valid(ids.BackupDownload, o.GetDownloadId()) || !ids.Valid(ids.Server, o.GetServerId()) {
 		return validation("/download")
 	}
 	if err := s.applyExportFailedTx(ctx, tx, node, epoch, o); err != nil {

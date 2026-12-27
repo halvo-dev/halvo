@@ -13,6 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
@@ -88,6 +89,9 @@ func (s *Service) ApplyExportProgressTx(ctx context.Context, tx pgx.Tx, node str
 	if p.GetBytes() > math.MaxInt64 {
 		return validation("/export_progress/bytes")
 	}
+	if !ids.Valid(ids.BackupDownload, p.GetDownloadId()) {
+		return missing()
+	}
 	var id string
 	err := tx.QueryRow(ctx, `SELECT d.id FROM backups.downloads d JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=d.id AND c.attempt_id=d.id WHERE d.id=$1 AND c.node_id=$2 AND c.epoch=$3`, p.GetDownloadId(), node, epoch).Scan(&id)
 	if db.IsNoRows(err) {
@@ -106,6 +110,9 @@ func (s *Service) ApplyExportProgressTx(ctx context.Context, tx pgx.Tx, node str
 // exportingTx locks the first Prepare of a grant and reports whether the grant
 // still waits for its export.
 func (s *Service) exportingTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, download string) (c operationCommand, waiting bool, err error) {
+	if !ids.Valid(ids.BackupDownload, download) {
+		return c, false, missing()
+	}
 	var id string
 	err = tx.QueryRow(ctx, `SELECT id FROM backups.operation_commands WHERE operation='download' AND operation_id=$1 AND attempt_id=$1 AND node_id=$2 AND epoch=$3`, download, node, epoch).Scan(&id)
 	if db.IsNoRows(err) {

@@ -219,6 +219,47 @@ func mustList(t *testing.T, w *world) []openapi.Backup {
 	return out.Data
 }
 
+// A malformed ID costs its progress sample, never the stream.
+// Task: TASK-0661 AC-01
+func TestBackupProgressWithAMalformedIDAlone(t *testing.T) {
+	w := opsWorld(t, 5)
+	b := w.createBackup(t, false)
+	cmd := w.deliverBackup(t, b)
+	send := func(permille uint32, edit func(*daemonv1.BackupProgress)) {
+		t.Helper()
+		p := &daemonv1.BackupProgress{ServerId: w.server, OperationId: b.Id, AttemptId: cmd.GetBackupServer().AttemptId, Kind: daemonv1.ProgressKind_PROGRESS_KIND_BACKUP,
+			BytesDone: uint64(permille), BytesTotal: 1000, Permille: permille, Epoch: 1}
+		edit(p)
+		if _, err := w.p.App.NodeLink.Process(t.Context(), w.node, 1, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_BackupProgress{BackupProgress: p}}); err != nil {
+			t.Fatalf("%v\n%s", err, w.p.Logs.String())
+		}
+	}
+	want := func(permille int) {
+		t.Helper()
+		if got, err := w.s.Get(t.Context(), w.subj, w.server, b.Id); err != nil || got.Progress == nil || got.Progress.Permille != permille {
+			t.Fatalf("progress %+v %v, want %d", got.Progress, err, permille)
+		}
+	}
+	good := func(*daemonv1.BackupProgress) {}
+	send(100, good)
+	for _, edit := range []func(*daemonv1.BackupProgress){
+		func(p *daemonv1.BackupProgress) { p.OperationId = "raw-value\x00" },
+		func(p *daemonv1.BackupProgress) { p.ServerId = "raw-value\x00" },
+		func(p *daemonv1.BackupProgress) { p.AttemptId = "raw-value\x00" },
+		func(p *daemonv1.BackupProgress) {
+			p.Kind, p.OperationId, p.AttemptId = daemonv1.ProgressKind_PROGRESS_KIND_RESTORE, "raw-value\x00", "raw-value\x00"
+		},
+	} {
+		send(900, edit)
+		want(100)
+	}
+	send(200, good)
+	want(200)
+	if logs := w.p.Logs.String(); strings.Contains(logs, "raw-value") || strings.Count(logs, "malformed values of a node message discarded (summary)") != 1 {
+		t.Errorf("want one summary without the value:\n%s", logs)
+	}
+}
+
 // AC: SPEC-0006 AC-20
 // AC: SPEC-0006 AC-22
 // AC: SPEC-0006 AC-27

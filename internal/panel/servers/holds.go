@@ -3,6 +3,7 @@ package servers
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -293,8 +294,10 @@ const MaxHelloAppliedPorts = 100
 // a hold without a binding is released only when its command is terminal.
 // Entries for another node's servers and duplicate entries are dropped
 // (S-04); a binding of an allocation held by another server is kept as it
-// is and logged.
-func (s *Service) ApplyAppliedPorts(ctx context.Context, tx pgx.Tx, nodeID string, entries []*daemonv1.ServerPorts) error {
+// is and logged. unknown are the servers whose entry the caller discarded as
+// malformed: their container may still bind its ports, so the holds of such a
+// server stay as they are unless another entry names it.
+func (s *Service) ApplyAppliedPorts(ctx context.Context, tx pgx.Tx, nodeID string, entries []*daemonv1.ServerPorts, unknown []string) error {
 	own, err := store.New(tx).ServersOfNode(ctx, nodeID)
 	if err != nil {
 		return dbErr("servers of node", err)
@@ -370,7 +373,10 @@ func (s *Service) ApplyAppliedPorts(ctx context.Context, tx pgx.Tx, nodeID strin
 			continue
 		}
 		delete(locked, id) // handled once
-		r := reports[a.Hold.ServerID]
+		r, reported := reports[a.Hold.ServerID]
+		if !reported && slices.Contains(unknown, a.Hold.ServerID) {
+			continue
+		}
 		bound := r.container != "" && r.bound[infra.AddrPort{IP: a.IP, Port: a.Port}]
 		h := *a.Hold
 		var next *infra.Hold
