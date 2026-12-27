@@ -495,7 +495,7 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "oauthCallback":
 		return []Code{ApiKeyNotAllowed, Internal, Maintenance, OauthFailed, RateLimited, ValidationFailed}, true
 	case "powerServer":
-		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, RateLimited, RestoreIncomplete, ServerBusy, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, RateLimited, RestoreIncomplete, ServerBusy, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "previewCron":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CronInvalid, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "redeemRecoveryTicket":
@@ -513,7 +513,7 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "registerPasskey":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, ChallengeInvalid, Conflict, CrossOriginRejected, Internal, Maintenance, MfaRequired, PasskeyLimitReached, PasskeyUnavailable, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
 	case "reinstallClientServer":
-		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, NotImplemented, RateLimited, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, NotImplemented, RateLimited, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "reinstallServer":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NodeOffline, NotFound, RateLimited, ServerDeleting, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "renamePasskey":
@@ -559,7 +559,7 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "sendAdminUserPasswordReset":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, MailNotConfigured, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, SudoRequired, TargetNotDominated, Unauthorized, ValidationFailed}, true
 	case "sendNodePowerAction":
-		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NodeOffline, NotFound, NotImplemented, RateLimited, RestoreIncomplete, ServerBusy, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, FeatureUnavailable, Forbidden, Internal, Maintenance, MfaRequired, NodeOffline, NotFound, NotImplemented, RateLimited, RestoreIncomplete, ServerBusy, ServerInstalling, ServerNotReady, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "sendServerCommand":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, ConsoleWriteUncertain, CrossOriginRejected, Forbidden, IdempotencyKeyReused, Internal, Maintenance, MfaRequired, NodeMaintenance, NodeOffline, NotFound, NotImplemented, RateLimited, ServerNotRunning, ServerRestoring, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "setAdminUserRoot":
@@ -619,7 +619,7 @@ func OperationErrors(operationID string) ([]Code, bool) {
 	case "updateAdminBanners":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateAdminServerStartup":
-		return []Code{AccountSuspended, AllocationUnavailable, ApiKeyIpDenied, ApiKeyNotAllowed, AutoAllocationUnavailable, BadRequest, Conflict, CrossOriginRejected, Forbidden, ForceOutgoingIpMacvlan, Internal, MacvlanUnavailable, Maintenance, MfaRequired, NetworkModeUnavailable, NodeOffline, NotFound, NotImplemented, RateLimited, ServerBusy, ServerDeleting, ServerInstalling, ServerMustBeOffline, ServerNotReady, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
+		return []Code{AccountSuspended, AllocationUnavailable, ApiKeyIpDenied, ApiKeyNotAllowed, AutoAllocationUnavailable, BadRequest, Conflict, CrossOriginRejected, FeatureUnavailable, Forbidden, ForceOutgoingIpMacvlan, Internal, MacvlanUnavailable, Maintenance, MfaRequired, NetworkModeUnavailable, NodeOffline, NotFound, NotImplemented, RateLimited, ServerBusy, ServerDeleting, ServerInstalling, ServerMustBeOffline, ServerNotReady, ServerSuspended, ServerTransferring, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateAdminUser":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, LastRootAdmin, Maintenance, MfaRequired, NotFound, RateLimited, RoleLimitReached, RolePermissionNotHeld, RootSessionRequired, SudoRequired, TargetNotDominated, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "updateAdminUserPreferences":

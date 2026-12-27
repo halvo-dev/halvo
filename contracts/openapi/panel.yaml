@@ -1519,6 +1519,10 @@ paths:
         restart needs server.power.restart and queues RestartServer; kill needs
         server.power.stop and queues KillServer (SPEC-0005 D31). Start/restart return 409 restore_incomplete after a
         restore failed from publishing onward; other fenced actions return server_restoring.
+        SPEC-0002 D72 (TASK-0513, implemented by TASK-0564): start and restart of
+        a server whose egg needs NodeLink v1.13 (see Server.node_outdated) answer
+        503 feature_unavailable on an older node and queue nothing; stop and kill
+        stay possible.
       x-halvo-permission-by-field:
         field: action
         values:
@@ -1529,7 +1533,7 @@ paths:
       x-halvo-access: client
       x-halvo-transfer: conflict
       x-halvo-node-maintenance: refused
-      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, node_maintenance, node_offline, not_found, rate_limited, restore_incomplete, server_busy, server_installing, server_not_ready, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, node_maintenance, node_offline, not_found, rate_limited, restore_incomplete, server_busy, server_installing, server_not_ready, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -2003,7 +2007,10 @@ paths:
         An egg change needs an offline server (409 server_must_be_offline);
         every variable is editable; the result is validated like a create,
         including the render check of D51; custom_image and image_label are
-        exclusive; reinstall true queues InstallServer in the same transaction;
+        exclusive; reinstall true queues InstallServer in the same transaction
+        (503 feature_unavailable, and nothing is changed, when the resulting egg
+        needs NodeLink v1.13, see Server.node_outdated, and the node is older:
+        SPEC-0002 D72, implemented by TASK-0564);
         a stale expected_generation answers 409 conflict (D26). Body limit 64
         KiB.
         SPEC-0013 D1, D3, D30(1) (TASK-0123, D31(1)): network_mode switches between
@@ -2039,7 +2046,7 @@ paths:
       x-halvo-permission: admin.servers.startup
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, bad_request, conflict, cross_origin_rejected, forbidden, force_outgoing_ip_macvlan, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, bad_request, conflict, cross_origin_rejected, feature_unavailable, forbidden, force_outgoing_ip_macvlan, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -2726,11 +2733,15 @@ paths:
       description: >-
         Same command path as the admin reinstallServer (SPEC-0002 D11): stops a
         running server first; files are not wiped.
+        SPEC-0002 D72 (TASK-0513, implemented by TASK-0564): 503
+        feature_unavailable when the server's egg needs NodeLink v1.13 (see
+        Server.node_outdated) and the node is older; a running server is then not
+        stopped.
       x-halvo-permission: server.settings.reinstall
       x-halvo-access: client
       x-halvo-transfer: conflict
       x-halvo-node-maintenance: refused
-      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, node_maintenance, node_offline, not_found, not_implemented, rate_limited, server_installing, server_not_ready, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, node_maintenance, node_offline, not_found, not_implemented, rate_limited, server_installing, server_not_ready, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       responses:
@@ -9477,11 +9488,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: "Queue a power action for servers on a node"
-      description: "Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. With an application API key, the key needs admin.nodes.power, and its creator must hold the matching power grant on every eligible server. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power."
+      description: "Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. With an application API key, the key needs admin.nodes.power, and its creator must hold the matching power grant on every eligible server. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. SPEC-0002 D72 (TASK-0513, implemented by TASK-0564): for start and restart a server whose egg needs NodeLink v1.13 (see Server.node_outdated) on an older node is such a target (503 feature_unavailable). Records admin:node.power."
       x-halvo-permission: admin.nodes.power
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mfa_required, node_offline, not_found, not_implemented, rate_limited, restore_incomplete, server_busy, server_installing, server_not_ready, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, node_offline, not_found, not_implemented, rate_limited, restore_incomplete, server_busy, server_installing, server_not_ready, server_restoring, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/NodeID'
       requestBody:
@@ -17100,7 +17111,7 @@ components:
           type: "string"
           enum: ["pending", "waiting", "running", "succeeded", "failed", "uncertain", "timed_out", "skipped", "skipped_deleted"]
         error_type:
-          description: "SPEC-0014 D1, D67: a power start or restart step of a crash-locked server is skipped with urn:halvo:problem:crash_locked (the panel never sends it, so the lock holds; like server_transferring of SPEC-0011 D29)."
+          description: "SPEC-0014 D1, D67: a power start or restart step of a crash-locked server is skipped with urn:halvo:problem:crash_locked (the panel never sends it, so the lock holds; like server_transferring of SPEC-0011 D29). SPEC-0002 D72 (TASK-0513, implemented by TASK-0564): a power start or restart step of a server whose egg needs NodeLink v1.13 (see Server.node_outdated) on an older node fails with urn:halvo:problem:feature_unavailable and is never sent."
           "$ref": "#/components/schemas/NullableProblemType"
         started_at:
           "$ref": "#/components/schemas/NullableDateTime"

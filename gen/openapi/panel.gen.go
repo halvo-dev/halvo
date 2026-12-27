@@ -11678,7 +11678,7 @@ type ScheduleRunState string
 
 // ScheduleRunStep defines model for ScheduleRunStep.
 type ScheduleRunStep struct {
-	// ErrorType SPEC-0014 D1, D67: a power start or restart step of a crash-locked server is skipped with urn:halvo:problem:crash_locked (the panel never sends it, so the lock holds; like server_transferring of SPEC-0011 D29).
+	// ErrorType SPEC-0014 D1, D67: a power start or restart step of a crash-locked server is skipped with urn:halvo:problem:crash_locked (the panel never sends it, so the lock holds; like server_transferring of SPEC-0011 D29). SPEC-0002 D72 (TASK-0513, implemented by TASK-0564): a power start or restart step of a server whose egg needs NodeLink v1.13 (see Server.node_outdated) on an older node fails with urn:halvo:problem:feature_unavailable and is never sent.
 	ErrorType  *NullableProblemType `json:"error_type"`
 	FinishedAt *NullableDateTime    `json:"finished_at"`
 	Sequence   int64                `json:"sequence"`

@@ -24,8 +24,11 @@ var task0513ErrorStatuses = map[apierrors.Code]int{"network_mode_unavailable": 4
 var task0513AddedErrors = map[string][]apierrors.Code{
 	"createServer":             {"force_outgoing_ip_macvlan", "macvlan_unavailable", "network_mode_unavailable"},
 	"createTransferBatch":      {"network_mode_unavailable"},
+	"powerServer":              {"feature_unavailable"},
+	"reinstallClientServer":    {"feature_unavailable"},
+	"sendNodePowerAction":      {"feature_unavailable"},
 	"startServerTransfer":      {"network_mode_unavailable"},
-	"updateAdminServerStartup": {"network_mode_unavailable"},
+	"updateAdminServerStartup": {"feature_unavailable", "network_mode_unavailable"},
 	"updateNodeSettings":       {"macvlan_unavailable", "network_mode_unavailable"},
 	"updateServerDetails":      {"feature_unavailable"},
 }
@@ -343,6 +346,19 @@ func TestTASK0513PanelRules(t *testing.T) {
 			"The node's operator must have allowed host networking or that network on the node itself with a local flag",
 			"No client operation and no subuser permission can set either.",
 			"A panel without the implementation refuses host, custom, network_name, startup_command and skip_install with 422 validation_failed and changes nothing.",
+			"(503 feature_unavailable, and nothing is changed, when the resulting egg needs NodeLink v1.13, see Server.node_outdated, and the node is older: SPEC-0002 D72",
+		}},
+		{"powerServer", operationNode(t, paths, "powerServer"), []string{
+			"start and restart of a server whose egg needs NodeLink v1.13 (see Server.node_outdated) answer 503 feature_unavailable on an older node and queue nothing; stop and kill stay possible.",
+		}},
+		{"reinstallClientServer", operationNode(t, paths, "reinstallClientServer"), []string{
+			"503 feature_unavailable when the server's egg needs NodeLink v1.13 (see Server.node_outdated) and the node is older; a running server is then not stopped.",
+		}},
+		{"sendNodePowerAction", operationNode(t, paths, "sendNodePowerAction"), []string{
+			"for start and restart a server whose egg needs NodeLink v1.13 (see Server.node_outdated) on an older node is such a target (503 feature_unavailable).",
+		}},
+		{"ScheduleRunStep.error_type", property("ScheduleRunStep", "error_type"), []string{
+			"on an older node fails with urn:halvo:problem:feature_unavailable and is never sent.",
 		}},
 		{"updateServerDetails", operationNode(t, paths, "updateServerDetails"), []string{
 			"no part of a refused update is saved. A panel without the implementation refuses each of the four with 422 validation_failed.", outdated,
