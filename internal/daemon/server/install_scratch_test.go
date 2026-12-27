@@ -228,6 +228,24 @@ func TestAttackSpecChangesDuringThePull(t *testing.T) {
 	}
 }
 
+// D69, S-06: a budget that one of the filesystems refuses is reserved on none.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestScratchHoldsAllDisksOrNone(t *testing.T) {
+	account := func(free uint64) *runtime.Admission {
+		return runtime.NewAdmission(func(context.Context) (uint64, error) { return free, nil }, testReserve, 0)
+	}
+	first, second := account(testReserve+testScratch), account(testReserve+testScratch-1)
+	s := &Scratch{Limit: testScratch, Disks: []ScratchDisk{{Admission: first}, {Admission: second}}}
+	if err := s.hold(t.Context(), "cmd_x"); !errors.Is(err, runtime.Failure("disk_reserve_exceeded")) || s.holds("cmd_x") {
+		t.Fatalf("held on a full filesystem: %v", err)
+	}
+	if err := first.Hold(t.Context(), "probe", testScratch); err != nil {
+		t.Fatalf("the refused budget stays reserved on the first filesystem: %v", err)
+	}
+}
+
 // D69, S-06: the budget is reserved at the admission of an install, counts
 // against the disk reserve, and stays reserved until the installer is gone.
 //
@@ -483,6 +501,25 @@ func TestAttackScratchAcrossADaemonRestart(t *testing.T) {
 			}
 		})
 	})
+	for name, st := range map[string]*runtime.TaskState{"an installer that cannot be inspected": nil, "an installer in an unknown state": {Status: runtime.TaskUnknown}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := newScratchNode(t)
+				defer n.close()
+				c := n.install(t, false)
+				n.m.Close()
+				a := runtime.NewAdmission(n.freeSpace, testReserve, 0)
+				s := &Scratch{Limit: testScratch, Disks: []ScratchDisk{{Admission: a}}}
+				if err := s.Restore(t.Context(), blindTasks{n.tasks, st}); err != nil || !s.holds(c.GetCommandId()) {
+					t.Fatalf("no reservation, %v", err)
+				}
+				n.set(testReserve+testScratch, 0, nil)
+				if err := a.Hold(t.Context(), "probe", 1); err == nil {
+					t.Fatal("the budget is not reserved")
+				}
+			})
+		})
+	}
 	t.Run("an installer whose command is done", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			n := newScratchNode(t)
@@ -504,6 +541,19 @@ func TestAttackScratchAcrossADaemonRestart(t *testing.T) {
 			}
 		})
 	})
+}
+
+// blindTasks lists containers, but knows no more of any than st.
+type blindTasks struct {
+	*fakeTasks
+	st *runtime.TaskState
+}
+
+func (b blindTasks) InspectTask(context.Context, string) (*runtime.TaskState, error) {
+	if b.st == nil {
+		return nil, errors.New("docker does not answer")
+	}
+	return b.st, nil
 }
 
 // D69: a daemon without a budget creates no writable installer, and it does
