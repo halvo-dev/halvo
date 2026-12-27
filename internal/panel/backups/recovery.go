@@ -20,6 +20,23 @@ import (
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
+// lockRecoveryTx takes the recovery lock of the instance: the holder reads or
+// changes the recovery configuration and brings repositories in line with
+// it. It comes before every repository row (lock order,
+// internal/panel/doc.go).
+func lockRecoveryTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.recovery',0))`)
+	return err
+}
+
+// shareRecoveryTx is lockRecoveryTx for a transaction that may create a
+// repository: the configuration cannot change before the repository is
+// committed with it. Such transactions do not wait for each other.
+func shareRecoveryTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtextextended('backups.recovery',0))`)
+	return err
+}
+
 // ConfigureRecovery stores only a public key. CLI confirmation happens before
 // this transaction; words/private keys never reach a service, HTTP, or the DB.
 func (s *Service) ConfigureRecovery(ctx context.Context, public []byte, rotate bool) error {
@@ -29,7 +46,7 @@ func (s *Service) ConfigureRecovery(ctx context.Context, public []byte, rotate b
 	hash := sha256.Sum256(public)
 	fingerprint := hex.EncodeToString(hash[:16])
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.recovery',0))`); err != nil {
+		if err := lockRecoveryTx(ctx, tx); err != nil {
 			return err
 		}
 		var old []byte
@@ -185,7 +202,7 @@ func (s *Service) runRecovery(ctx context.Context, id string) error {
 	rotation, err := s.rotation(ctx, id)
 	if db.IsNoRows(err) {
 		err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.recovery',0))`); err != nil {
+			if err := lockRecoveryTx(ctx, tx); err != nil {
 				return err
 			}
 			var public []byte

@@ -43,6 +43,11 @@ func (s *Service) RestoreWithSafetyBackup(ctx context.Context, sub authz.Subject
 		if err := nodemaint.Check(ctx, tx, server); err != nil {
 			return err
 		}
+		// The admission locks the restored backup's repository; the safety
+		// backup may then need another one (EnsureRepositoryTx).
+		if err := shareRecoveryTx(ctx, tx); err != nil {
+			return err
+		}
 		if _, err := s.restoreAdmissionTx(ctx, tx, v, backup, false, true); err != nil {
 			return err
 		}
