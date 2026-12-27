@@ -14,7 +14,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
-// Migration 00127 is expand only: existing grants and nodes keep their values
+// Migration 00128 is expand only: existing grants and nodes keep their values
 // and have no export, the statements of the previous release keep working, the
 // checks refuse malformed values, and down and up again are safe.
 //
@@ -51,7 +51,7 @@ func TestBackupExportsMigration(t *testing.T) {
 		t.Helper()
 		exec(`INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at,token_envelope,issued_auth_version,issued_grant_generation) VALUES($1,'bkp_1','usr_1',$1,now(),'preparing',now(),'\x00',1,1)`, id)
 	}
-	if _, err := p.UpTo(ctx, 126); err != nil {
+	if _, err := p.UpTo(ctx, 127); err != nil {
 		t.Fatal(err)
 	}
 	exec(`INSERT INTO auth.users(id,username,email,root_admin,created_at) VALUES('usr_1','downloader','u@example.test',false,now())`)
@@ -62,7 +62,7 @@ func TestBackupExportsMigration(t *testing.T) {
 	exec(`INSERT INTO backups.backups(id,repository_id,name,state,locked,scheduled,ignored,attempt_id,created_at) VALUES('bkp_1','brp_1','b','pending',false,false,'{}','bat_1',now())`)
 	old("bdl_1")
 	before := text(rows)
-	if _, err := p.UpTo(ctx, 127); err != nil {
+	if _, err := p.UpTo(ctx, 128); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(rows); got != before {
@@ -82,14 +82,14 @@ func TestBackupExportsMigration(t *testing.T) {
 	exec(`UPDATE backups.downloads SET resumable=true,progress_bytes=0,size_bytes=1,sha256='` + hex + `'`)
 	exec(`UPDATE infra.nodes SET supports_backup_exports=true`)
 	kept := text(rows)
-	if _, err := p.DownTo(ctx, 126); err != nil {
+	if _, err := p.DownTo(ctx, 127); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(rows); got != kept {
 		t.Errorf("down changed other columns:\n%s\n%s", kept, got)
 	}
 	old("bdl_3")
-	if _, err := p.UpTo(ctx, 127); err != nil {
+	if _, err := p.UpTo(ctx, 128); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(exports); got != "0" {
