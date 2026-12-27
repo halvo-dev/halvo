@@ -49,7 +49,7 @@ func TestTASK0513StateChangesOfARolledBackDaemon(t *testing.T) {
 				if err := second.Send(event); err != nil {
 					t.Fatal(err)
 				}
-				if got, want := ack(t, second).GetSeq(), uint64(max(seq+1, 2)); got != want { //nolint:gosec // small and positive
+				if got, want := ack(t, second).GetSeq(), uint64(max(seq+1, 2)); got != want {
 					t.Fatalf("after the reconnect: ack %d, want %d", got, want)
 				}
 			}
@@ -85,13 +85,13 @@ func TestTASK0511OperationEventsOfARolledBackDaemon(t *testing.T) {
 			for round, name := range []string{"first stream", "after a reconnect"} {
 				s := d.Connect(t)
 				for i, event := range events {
-					event.Epoch, event.Seq = d.Epoch, uint64(i+1) //nolint:gosec // small and positive
+					event.Epoch, event.Seq = d.Epoch, uint64(i+1)
 					if err := s.Send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_OperationEvent{OperationEvent: event}}); err != nil {
 						t.Fatal(err)
 					}
 				}
 				// One more than the last known event proves that it was taken.
-				tail := &daemonv1.OperationEvent{Epoch: d.Epoch, Seq: uint64(len(events) + round + 1)} //nolint:gosec // small and positive
+				tail := &daemonv1.OperationEvent{Epoch: d.Epoch, Seq: uint64(len(events) + round + 1)}
 				if err := s.Send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_OperationEvent{OperationEvent: tail}}); err != nil {
 					t.Fatal(err)
 				}
