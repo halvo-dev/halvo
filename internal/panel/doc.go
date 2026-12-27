@@ -212,9 +212,18 @@
 // Refusal imports lock relevant repository rows FOR KEY SHARE in ID order
 // before refusal primary keys; failed-result classification locks its repository
 // FOR UPDATE first. This prevents a refusal PK / repository FK lock inversion.
-// The recovery configuration advisory lock precedes its singleton row and is
-// released before jobs acquire repository locks. All enqueue operations occur
-// in the same transaction as the durable state they publish.
+// The recovery configuration advisory lock comes after the node and server
+// rows and before its singleton row and every repository row; it is released
+// before jobs acquire repository locks. Saving the recovery settings and
+// preparing a repository's rotation take it exclusively, a transaction that
+// creates a repository takes it shared. backups.EnsureRepositoryTx takes it
+// itself when its caller holds no repository row yet (a backup create); a
+// caller that locks a repository row first takes it before that row (a
+// restore with a safety backup, whose node may have moved to another target).
+// All enqueue operations occur in the same transaction as the durable state
+// they publish.
+//
+// Test: TestRecoverySettingsVersusSafetyRestoreLockOrder.
 //
 // # Known limit: command sweep size
 //
