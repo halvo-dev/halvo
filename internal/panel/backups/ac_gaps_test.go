@@ -187,7 +187,7 @@ func TestPruneWaitsForOldEpochLeaseUntilFenced(t *testing.T) {
 			t.Fatalf("old lease stopped blocking after restart/reenroll=%v: %v", reenroll, err)
 		}
 	}
-	if err := db.InTx(ctx, w.p.Pool, func(tx pgx.Tx) error { return restarted.FenceAttemptTx(ctx, tx, w.node, 2, attempt) }); err != nil {
+	if err := db.InTx(ctx, w.p.Pool, func(tx pgx.Tx) error { return restarted.FenceAttemptTx(ctx, tx, w.node, 2, "", attempt) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := restarted.Work(ctx, backups.JobArgs{Operation: "prune", RepositoryID: r.ID}); err != nil {

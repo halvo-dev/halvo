@@ -256,10 +256,16 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() > 0 {
-			_, err = tx.Exec(ctx, `UPDATE backups.repositories SET forgets_since_prune=forgets_since_prune+1 WHERE id=$1`, repository)
+		if tag.RowsAffected() == 0 {
+			return nil
 		}
-		return err
+		if _, err := tx.Exec(ctx, `UPDATE backups.repositories SET forgets_since_prune=forgets_since_prune+1 WHERE id=$1`, repository); err != nil {
+			return err
+		}
+		if t.View.Kind == "node_local" {
+			return nil // ForgetSnapshots dropped the export
+		}
+		return s.queueExportDropTx(ctx, tx, id)
 	})
 }
 
