@@ -48,7 +48,8 @@ func (n *eggNode) scratch(limit uint64, free func(context.Context) (uint64, erro
 		bytes, err := free(ctx)
 		return server.ScratchSpace{Bytes: bytes}, err
 	}
-	s := &server.Scratch{Limit: limit, Reserve: 1 << 30, LayerBytes: n.r.LayerBytes, Disks: []server.ScratchDisk{{Admission: runtime.NewAdmission(free, 1<<30, 0), Free: space}}}
+	storage := server.ScratchStorage{Disks: []server.ScratchDisk{{Admission: runtime.NewAdmission(free, 1<<30, 0), Free: space}}}
+	s := &server.Scratch{Limit: limit, Reserve: 1 << 30, LayerBytes: n.r.LayerBytes, Storage: func(context.Context) (server.ScratchStorage, error) { return storage, nil }}
 	if err := s.Restore(n.t.Context(), n.r); err != nil {
 		n.t.Fatal(err)
 	}
@@ -488,13 +489,13 @@ sleep 600
 func TestRootInstallerScratchKernel(t *testing.T) {
 	n := newEggNode(t)
 	support, err := n.r.ProbeScratch(t.Context(), 256<<20)
-	if err != nil || support.Quota == (support.Reason != "") || support.Quota && support.Containerd {
+	if err != nil || support.Quota == (support.Reason != "") || support.Quota && support.Store.Containerd {
 		t.Fatalf("the host's Docker: %+v, %v", support, err)
 	}
 	t.Logf("the host's Docker: %+v", support)
 	r := quotaDocker(t, n.r)
 	support, err = r.ProbeScratch(t.Context(), 256<<20)
-	if err != nil || !support.Quota || support.Containerd || support.Reason != "" {
+	if err != nil || !support.Quota || support.Store.Containerd || support.Reason != "" {
 		t.Fatalf("overlay2 on xfs with pquota: %+v, %v", support, err)
 	}
 	list, err := r.client.ContainerList(t.Context(), client.ContainerListOptions{All: true})
