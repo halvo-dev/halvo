@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -36,6 +37,15 @@ func (n *daemonNode) reenroll() {
 		n.t.Fatal(err)
 	}
 	n.d.Contract = infra.DaemonSettingsContractVersion
+}
+
+// wantHistory checks that the history of the listeners does not grow.
+func (n *daemonNode) wantHistory(want int) {
+	n.t.Helper()
+	var got int
+	if err := n.p.Pool.QueryRow(n.t.Context(), `SELECT jsonb_array_length(listeners->'changes') FROM infra.node_daemon_settings WHERE node_id = $1`, n.d.NodeID).Scan(&got); err != nil || got != want {
+		n.t.Errorf("%d listener changes, want %d (%v)", got, want, err)
+	}
 }
 
 // A listener may get the port that the proxy in front of the node has in the
@@ -82,6 +92,27 @@ func TestARefusedChangeKeepsAURLEnteredSince(t *testing.T) {
 	n.wantAddress("refused", ":7443|8443|2022")
 	n.answer(n.set(map[string]any{"listen": ":9444"}), statusApplied)
 	n.wantAddress("another change", ":7443|9444|2022")
+
+	// The URL now gets the port that the panel wrote last, for a forwarding.
+	n.setPublicURL("https://node.example.test:9443")
+	n.answer(n.set(map[string]any{"listen": ":9445"}), statusApplied)
+	n.wantAddress("a forwarding", ":9443|9445|2022")
+}
+
+// An operator sets the listener on the node while a change of the panel is on
+// its way. The node does not move, so it has no previous listener to serve.
+//
+// Task: TASK-0539 AC-02
+func TestAListenerLockedBeforeTheAnswerStays(t *testing.T) {
+	n := newDaemonNode(t)
+	cmd := n.set(map[string]any{"listen": ":9443", "sftp_listen": ":2222"})
+	n.report(&daemonv1.NodeRuntimeReport{LockedFields: []string{"listen"}})
+	n.answer(cmd, statusApplied)
+	if got := openListeners(n.wantStatus("the answer", openapi.NodeDaemonSettingsApplied)); !slices.Equal(got, []string{"sftp_listen=:2022"}) {
+		t.Errorf("open listeners %v", got)
+	}
+	n.hello(8443, 2222)
+	n.wantAddress("the Hello", ":8443|8443|2222")
 }
 
 // After a new enrollment the listeners are those of the new daemon, so a
@@ -177,6 +208,20 @@ func TestTheHelloWinsOverTheAnswersInIt(t *testing.T) {
 	n.wantAddress("the Hello", ":9443|9443|0")
 }
 
+// An operator tries several listeners on the node. Only the last one counts as
+// used, beside the one the panel wants.
+//
+// Task: TASK-0539 AC-02
+func TestListenersTriedOnTheNodeAreForgotten(t *testing.T) {
+	n := newDaemonNode(t)
+	n.answer(n.set(map[string]any{"listen": ":9443"}), statusApplied)
+	for _, port := range []uint32{8443, 8444, 8445} {
+		n.hello(port, 2022)
+	}
+	n.wantAddress("the last one", ":8445|8445|2022")
+	n.wantHistory(2)
+}
+
 // A daemon that cannot open its listener after a restart starts with another
 // one and refuses the settings it had applied.
 //
@@ -218,11 +263,7 @@ func TestAnOlderDaemonTakesItsAddressBack(t *testing.T) {
 			t.Errorf("open listeners %v", got)
 		}
 	}
-	// The history of the listeners does not grow with it.
-	var changes int
-	if err := n.p.Pool.QueryRow(t.Context(), `SELECT jsonb_array_length(listeners->'changes') FROM infra.node_daemon_settings WHERE node_id = $1`, n.d.NodeID).Scan(&changes); err != nil || changes != 2 {
-		t.Errorf("%d listener changes, %v", changes, err)
-	}
+	n.wantHistory(2)
 }
 
 // A node whose listeners the panel never changed keeps its public URL,
