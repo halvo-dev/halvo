@@ -101,6 +101,9 @@ type EggOptions struct {
 	// validated --timezone or host zone (SPEC-0014 D8, "" is UTC), or the
 	// values of the panel (SPEC-0017 D9). It is read for every install.
 	Installer func() (memory uint64, timezone string)
+	// Scratch bounds the writable layer of package-mode installers (SPEC-0002
+	// D69); nil runs none.
+	Scratch *Scratch
 	// StateDisk admits config staging and install logs on the state
 	// directory's filesystem (D23, D53); nil admits nothing.
 	StateDisk interface {
@@ -308,8 +311,7 @@ func (a *actor) workCompleted(r workResult) error {
 		if r.err != nil {
 			return a.failInstall(c, deadlineCode(r.err, "image_pull_timeout"), r.err)
 		}
-		a.installImage = a.pulled(c, r.value.(pulledImage))
-		return a.installApply(c)
+		return a.installPulled(c, a.pulled(c, r.value.(pulledImage)))
 	case "install/installing":
 		return a.installerFinished(c, r)
 	case "install/fixing":
@@ -725,9 +727,22 @@ func (a *actor) startPre(c *store.Command) error {
 }
 
 // renderStartup renders the startup argv with the plan (single pass, the
-// splice replaced by the planner flags) and runs D59 on the result.
+// splice replaced by the planner flags) and runs D59 on the result. In shell
+// mode the result is one element, the startup line without a variable value in
+// it (SPEC-0002 D65); it goes into the container's STARTUP and to no process
+// of the host.
 func renderStartup(spec *daemonv1.ServerSpec, gateway string, plan resources.Plan) ([]string, error) {
 	c := template.NewContext(spec, gateway, int64(plan.HeapMiB))
+	if runtime.ShellMode(spec) {
+		if !runtime.ShellLineAllowed(spec.GetStartupArgv()) || plan.JVM != nil {
+			return nil, runtime.Failure("validation_failed")
+		}
+		line, err := template.RenderShell(spec.GetStartupArgv()[0], c)
+		if err != nil {
+			return nil, runtime.Failure(template.Code)
+		}
+		return []string{line}, nil
+	}
 	if plan.JVM != nil {
 		c = c.WithSplice("JVM_OPTS", plan.JVM.Flags)
 	}

@@ -513,6 +513,7 @@ tasks:
         - FuzzStartupTokenize
         - FuzzTemplateValidate
         - FuzzRender
+        - FuzzRenderShell
         - FuzzProperties
         - FuzzFileParser
         - FuzzJSONConfig
