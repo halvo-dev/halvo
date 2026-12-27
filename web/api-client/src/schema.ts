@@ -6600,6 +6600,8 @@ export interface components {
             io_weight_state?: components["schemas"]["IoWeightState"] | null;
             /** @description SPEC-0014 D2, D37; the daemon lost the console attach stream after its reattach backoff while the container runs. */
             console_detached?: boolean;
+            /** @description TASK-0653: the start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it. */
+            pending_start?: components["schemas"]["ServerPendingStart"] | null;
             /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields. */
             node_outdated?: boolean;
             /**
@@ -11127,6 +11129,19 @@ export interface components {
             oom: boolean;
             /** @enum {string} */
             decision: "restarted" | "crash_locked" | "policy_disabled";
+        };
+        /** @description TASK-0653: from NodeLink ServerRuntimeReport.pending_start. */
+        ServerPendingStart: {
+            /**
+             * @description crash_backoff (the restart after a crash), host_restart (the server was up when the host of its node restarted).
+             * @enum {string}
+             */
+            reason: "crash_backoff" | "host_restart";
+            /**
+             * Format: date-time
+             * @description The start does not come before this time (the node's clock); null while the node cannot know it.
+             */
+            next_attempt_at: string | null;
         };
         /**
          * @description SPEC-0014 D23, D49; applied (in force), unsupported (the data device supports neither BFQ nor iocost, the value is ignored), pending (applied at the next start).

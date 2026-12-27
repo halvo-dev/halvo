@@ -4856,6 +4856,24 @@ func (e ServerJvmSettingsMode) Valid() bool {
 	}
 }
 
+// Defines values for ServerPendingStartReason.
+const (
+	CrashBackoff ServerPendingStartReason = "crash_backoff"
+	HostRestart  ServerPendingStartReason = "host_restart"
+)
+
+// Valid indicates whether the value is a known member of the ServerPendingStartReason enum.
+func (e ServerPendingStartReason) Valid() bool {
+	switch e {
+	case CrashBackoff:
+		return true
+	case HostRestart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ServerResourcesCpuBurst.
 const (
 	ServerResourcesCpuBurstDisabled    ServerResourcesCpuBurst = "disabled"
@@ -11900,6 +11918,9 @@ type Server struct {
 	OwnerId               UserID                 `json:"owner_id"`
 	PendingResourceUpdate *PendingResourceUpdate `json:"pending_resource_update,omitempty"`
 
+	// PendingStart TASK-0653: the start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it.
+	PendingStart *ServerPendingStart `json:"pending_start,omitempty"`
+
 	// PrimaryAllocation Visible with server.details.read.
 	PrimaryAllocation *AllocationRef     `json:"primary_allocation,omitempty"`
 	Provisioning      ServerProvisioning `json:"provisioning"`
@@ -12382,6 +12403,18 @@ type ServerMountUpdate struct {
 type ServerMountsUpdate struct {
 	MountIds []MountID `json:"mount_ids"`
 }
+
+// ServerPendingStart TASK-0653: from NodeLink ServerRuntimeReport.pending_start.
+type ServerPendingStart struct {
+	// NextAttemptAt The start does not come before this time (the node's clock); null while the node cannot know it.
+	NextAttemptAt *time.Time `json:"next_attempt_at"`
+
+	// Reason crash_backoff (the restart after a crash), host_restart (the server was up when the host of its node restarted).
+	Reason ServerPendingStartReason `json:"reason"`
+}
+
+// ServerPendingStartReason crash_backoff (the restart after a crash), host_restart (the server was up when the host of its node restarted).
+type ServerPendingStartReason string
 
 // ServerResources defines model for ServerResources.
 type ServerResources struct {

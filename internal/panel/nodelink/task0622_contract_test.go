@@ -38,8 +38,8 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // outcome (TASK-0622), the tree_id of a backup and of a listed snapshot
 // (TASK-0550), the host facts of the reports (TASK-0580), the crash lock window
 // and excerpt, and the autostart (TASK-0557), the node operations with their
-// outcomes and the text of a bundle (TASK-0581), and the resumable backup
-// downloads (TASK-0551).
+// outcomes and the text of a bundle (TASK-0581), the resumable backup downloads
+// (TASK-0551), and the waiting start (TASK-0653).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -53,6 +53,7 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.HelloRequest.supports_backup_exports", "halvo.daemon.v1.PrepareBackupDownload.resumable_export",
 	"halvo.daemon.v1.OperationEvent.export_progress", "halvo.daemon.v1.OperationEvent.export_ready",
 	"halvo.daemon.v1.Command.drop_backup_export",
+	"halvo.daemon.v1.ServerRuntimeReport.pending_start",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
@@ -125,7 +126,8 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 		"halvo.daemon.v1.BackupOutcome": {11}, "halvo.daemon.v1.SnapshotInfo": {5},
 		"halvo.daemon.v1.NodeRuntimeReport": {12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
-		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {36}}
+		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {36},
+		"halvo.daemon.v1.ServerRuntimeReport": {9}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)
 	}
