@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -21,6 +22,7 @@ type movingListener struct {
 	done  chan struct{}
 	once  sync.Once
 	addr  atomic.Pointer[net.TCPAddr]
+	open  openConns
 }
 
 type acceptedConn struct {
@@ -32,6 +34,57 @@ func newMovingListener() *movingListener {
 	return &movingListener{conns: make(chan acceptedConn), done: make(chan struct{})}
 }
 
+// openConns are the connections of a service. They outlive the address they came
+// in on, because a session does not care about it, and end when the service is
+// off and its last address closes.
+type openConns struct {
+	mu  sync.Mutex
+	off bool
+	all map[*openConn]struct{}
+}
+
+type openConn struct {
+	net.Conn
+	in *openConns
+}
+
+func (o *openConns) add(c net.Conn) net.Conn {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.off {
+		_ = c.Close()
+		return c
+	}
+	if o.all == nil {
+		o.all = map[*openConn]struct{}{}
+	}
+	open := &openConn{Conn: c, in: o}
+	o.all[open] = struct{}{}
+	return open
+}
+
+// Close implements net.Conn.
+func (c *openConn) Close() error {
+	c.in.mu.Lock()
+	delete(c.in.all, c)
+	c.in.mu.Unlock()
+	return c.Conn.Close()
+}
+
+// set turns the service on, or off with the end of every connection.
+func (o *openConns) set(on bool) {
+	o.mu.Lock()
+	o.off = !on
+	var end []*openConn
+	if o.off {
+		end = slices.Collect(maps.Keys(o.all))
+	}
+	o.mu.Unlock()
+	for _, c := range end {
+		_ = c.Close()
+	}
+}
+
 // serve hands the connections of a socket out until the socket is closed.
 func (l *movingListener) serve(socket net.Listener) {
 	go func() {
@@ -39,6 +92,9 @@ func (l *movingListener) serve(socket net.Listener) {
 			c, err := socket.Accept()
 			if errors.Is(err, net.ErrClosed) {
 				return
+			}
+			if err == nil {
+				c = l.open.add(c)
 			}
 			select {
 			case l.conns <- acceptedConn{conn: c, err: err}:
@@ -230,12 +286,14 @@ func (m *move) commit(closeAt time.Time) {
 		before.closeAt = closeAt
 		s.previous = append(s.previous, before)
 	}
+	s.listener.open.set(len(s.sockets()) > 0)
 }
 
 // closeOldest closes the previous address that is open the longest.
 func (s *service) closeOldest() {
 	_ = s.previous[0].Close()
 	s.previous = slices.Delete(s.previous, 0, 1)
+	s.listener.open.set(len(s.sockets()) > 0)
 }
 
 func (s *service) close() {

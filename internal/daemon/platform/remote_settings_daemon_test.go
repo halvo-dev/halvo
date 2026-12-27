@@ -187,6 +187,13 @@ func (h *remoteTest) start(c config.Config, contract, node string, epoch uint64)
 	h.t.Cleanup(r.close)
 }
 
+// runs starts the loop of the daemon, in a synctest bubble.
+func (h *remoteTest) runs() {
+	ctx, cancel := context.WithCancel(h.t.Context())
+	h.t.Cleanup(cancel)
+	go h.run(ctx)
+}
+
 func parseSettings(t *testing.T, raw string) daemonsettings.Settings {
 	t.Helper()
 	var s daemonsettings.Settings
@@ -615,6 +622,7 @@ func TestListenerMovesWithAnOverlap(t *testing.T) {
 		defer cancel()
 		go h.run(ctx)
 		h.connected()
+		console, sftp := h.session(h.data, ":8443"), h.session(h.sftp, ":2022")
 		h.want("change", h.deliver(`{"listen":":9443","sftp_listen":""}`), statusApplied)
 		h.wantOpen("after the change", ":2022", ":8443", ":9443")
 		if got := h.ownPorts(); !slices.Equal(got, []uint16{8443, 9443, 2022}) {
@@ -635,10 +643,98 @@ func TestListenerMovesWithAnOverlap(t *testing.T) {
 		h.want("the same block", h.deliver(`{"listen":":9443","sftp_listen":""}`), statusApplied)
 		synctest.Sleep(listenerOverlap - time.Second)
 		h.wantOpen("before the overlap ends", ":2022", ":8443", ":9443")
+		late := h.session(h.sftp, ":2022")
+		for name, alive := range map[string]func() bool{"console": console, "SFTP": sftp, "late SFTP": late} {
+			if !alive() {
+				t.Errorf("the change ended a %s session", name)
+			}
+		}
 		synctest.Sleep(time.Second)
 		h.wantOpen("after the overlap", ":9443")
+		// A session does not need the address it came in on. SFTP is off now.
+		if !console() || sftp() || late() {
+			t.Errorf("console %t, SFTP %t and %t", console(), sftp(), late())
+		}
 		if got := h.ownPorts(); !slices.Equal(got, []uint16{9443}) || h.hellos != 1 {
 			t.Errorf("own ports %v and %d new Hellos", got, h.hellos)
+		}
+	})
+}
+
+// session opens a connection to a service. The result reports whether both ends
+// still reach each other.
+func (h *remoteTest) session(s *service, address string) (alive func() bool) {
+	h.t.Helper()
+	client := h.dialTo(s, address)
+	return func() bool {
+		sent := make(chan error, 1)
+		go func() {
+			_, err := client.server.Write([]byte("x"))
+			sent <- err
+		}()
+		_, err := io.ReadFull(client, make([]byte, 1))
+		return errors.Join(err, <-sent) == nil
+	}
+}
+
+type testConn struct {
+	net.Conn
+	server net.Conn
+}
+
+// dialTo connects through the listener of a service.
+func (h *remoteTest) dialTo(s *service, address string) testConn {
+	h.t.Helper()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, _ := s.listener.Accept()
+		accepted <- c
+	}()
+	c, err := h.net.dial(address)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.t.Cleanup(func() { _ = c.Close() })
+	return testConn{Conn: c, server: <-accepted}
+}
+
+// SFTP that comes back within the overlap keeps its sessions, and a rollback to
+// a node without SFTP ends those of the change.
+//
+// Task: TASK-0582 AC-02
+func TestSessionsWhenSFTPGoesOnAndOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		h.runs()
+		h.connected()
+		session := h.session(h.sftp, ":2022")
+		h.want("off", h.deliver(`{"sftp_listen":""}`), statusApplied)
+		h.connected()
+		synctest.Sleep(time.Minute)
+		h.want("on", h.deliver(`{"sftp_listen":":2223"}`), statusApplied)
+		h.connected()
+		synctest.Sleep(listenerOverlap)
+		h.wantOpen("on", ":2223", ":8443")
+		if !session() {
+			t.Error("the session ended while SFTP is on")
+		}
+		h.want("off again", h.deliver(`{"sftp_listen":""}`), statusApplied)
+		h.connected()
+		synctest.Sleep(listenerOverlap)
+		if session() {
+			t.Error("the session goes on without SFTP")
+		}
+
+		h.want("on for a moment", h.deliver(`{"sftp_listen":":2224"}`), statusApplied)
+		session = h.session(h.sftp, ":2224")
+		if !session() {
+			t.Error("SFTP that is on again takes no session")
+		}
+		h.disconnected()
+		synctest.Sleep(linkReturn)
+		h.wantOpen("rolled back", ":8443")
+		if session() {
+			t.Error("the rollback left a session")
 		}
 	})
 }
@@ -669,14 +765,14 @@ func TestListenerKeepsItsPort(t *testing.T) {
 	h.net.fail[":8443"] = syscall.EACCES
 	h.want("all addresses", h.deliver(`{}`), statusRejected, "listen=internal")
 	h.wantOpen("not all addresses", "203.0.113.5:8443", ":2022")
-	if c := h.dial("203.0.113.5:8443"); c == nil {
+	if !h.session(h.data, "203.0.113.5:8443")() {
 		t.Fatal("the listener takes no connection")
 	}
 	// Now its own socket has to make way before the bind fails.
 	h.net.fail[":8443"] = syscall.EADDRINUSE
 	h.want("all addresses, a port in use", h.deliver(`{}`), statusRejected, "listen=daemon_port_in_use")
 	h.wantOpen("restored", "203.0.113.5:8443", ":2022")
-	if c := h.dial("203.0.113.5:8443"); c == nil {
+	if !h.session(h.data, "203.0.113.5:8443")() {
 		t.Fatal("the restored listener takes no connection")
 	}
 	clear(h.net.fail)
@@ -736,22 +832,6 @@ func TestAFailedChangeLeavesTheListeners(t *testing.T) {
 			h.wantOpen("tried again", ":2022", ":2222", ":8443", ":9443")
 		})
 	}
-}
-
-// dial connects through the listener of the data path.
-func (h *remoteTest) dial(address string) net.Conn {
-	h.t.Helper()
-	accepted := make(chan net.Conn, 1)
-	go func() {
-		c, _ := h.data.listener.Accept()
-		accepted <- c
-	}()
-	c, err := h.net.dial(address)
-	if err != nil {
-		h.t.Fatal(err)
-	}
-	h.t.Cleanup(func() { _ = c.Close() })
-	return <-accepted
 }
 
 // A listener that cannot be put back ends the daemon; systemd starts it again.
@@ -911,6 +991,170 @@ func TestStartFallsBackToTheValuesBeforeAnUnconfirmedChange(t *testing.T) {
 	if got := h.config().LogMaxFile; got != 5 {
 		t.Errorf("%d files", got)
 	}
+	// The next start is no worse.
+	for range 2 {
+		h.connected()
+		h.disconnected()
+		h.start(h.local, "v1.13", "node_a", 1)
+		h.wantOpen("fallback again", ":2022", ":9443")
+	}
+	clear(h.net.fail)
+	h.start(h.local, "v1.13", "node_a", 1)
+	h.wantOpen("free again", ":2022", ":9444")
+	if h.state.Fallback != nil {
+		t.Errorf("fallback %+v", h.state.Fallback)
+	}
+}
+
+// killedAt are the states of the disk at each step of a change, by its name.
+type killedAt struct {
+	steps []string
+	state [][]byte
+}
+
+func (k *killedAt) step(h *remoteTest, name string) {
+	raw, err := os.ReadFile(filepath.Join(h.dir, remoteStateFile))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	k.steps, k.state = append(k.steps, name), append(k.state, raw)
+}
+
+// halvod is killed or the host restarts at any step between the message of the
+// panel and the end of the change. Without the NodeLink the node always comes
+// back to the values the panel reached it with last, and with it a repeated
+// message brings the new ones into force.
+//
+// Task: TASK-0582 AC-02
+func TestKilledAtEachStepOfAChange(t *testing.T) {
+	const good, next = `{"listen":":9443","log_max_file":5}`, `{"listen":":9444","sftp_listen":":2222","log_max_file":6}`
+	synctest.Test(t, func(t *testing.T) {
+		h, killed := newRemoteTest(t), &killedAt{}
+		h.want("good", h.deliver(good), statusApplied)
+		h.announce(&daemonv1.HelloRequest{})
+		h.connected()
+		stored := func(s *service, name string) {
+			listen := s.listen
+			s.listen = func(ctx context.Context, network, address string) (net.Listener, error) {
+				l, err := listen(ctx, network, address)
+				killed.step(h, name)
+				return l, err
+			}
+		}
+		stored(h.data, "data path bound")
+		stored(h.sftp, "SFTP bound")
+		h.host.allocated = func(context.Context) ([]uint16, error) { killed.step(h, "checked"); return nil, nil }
+		h.report = func() { killed.step(h, "stored") }
+		h.onChange = func(liveSettings) { killed.step(h, "in force") }
+		h.hello = func() { killed.step(h, "new Hello") }
+		h.runs()
+		h.want("next", h.deliver(next), statusApplied)
+		synctest.Wait()
+		killed.step(h, "waiting for the NodeLink")
+		waiting := len(killed.steps)
+		h.disconnected()
+		synctest.Sleep(linkReturn)
+		h.want("rolled back", h.answer(h.revision), statusRolledBack)
+		if want := []string{"checked", "checked", "data path bound", "SFTP bound", "stored", "in force", "new Hello", "waiting for the NodeLink", "stored", "in force"}; !slices.Equal(killed.steps, want) {
+			t.Fatalf("steps %v, want %v", killed.steps, want)
+		}
+		for i, step := range killed.steps {
+			for _, link := range []bool{false, true} {
+				k := &remoteTest{t: t, net: &testNet{open: map[string]*testListener{}, fail: map[string]error{}}, dir: t.TempDir(), revision: h.revision}
+				if err := os.WriteFile(filepath.Join(k.dir, remoteStateFile), killed.state[i], 0o600); err != nil {
+					t.Fatal(err)
+				}
+				k.start(daemonConfig(t, k.dir, nil), "v1.13", "node_a", 1)
+				k.runs()
+				if !link {
+					synctest.Sleep(linkReturn + listenerOverlap)
+					k.wantOpen(step+" without the link", ":2022", ":9443")
+					if k.config().LogMaxFile != 5 {
+						t.Errorf("%s without the link: %d files", step, k.config().LogMaxFile)
+					}
+					continue
+				}
+				k.connected()
+				again := k.send(&daemonv1.NodeSettings{SettingsRevision: k.revision, Daemon: block(parseSettings(t, next))})
+				if i >= waiting { // the change was taken back
+					k.want(step+" with the link", again, statusRolledBack)
+					k.wantOpen(step+" with the link", ":2022", ":9443")
+					continue
+				}
+				k.want(step+" with the link", again, statusApplied)
+				k.connected()
+				synctest.Sleep(linkReturn + listenerOverlap)
+				k.wantOpen(step+" with the link", ":2222", ":9444")
+				if k.state.Previous != nil {
+					t.Errorf("%s: the change is not confirmed", step)
+				}
+			}
+		}
+	})
+}
+
+// Two changes come before the NodeLink returns: both are taken back, to the
+// values the panel reached the node with last. One that leads back to them is no
+// change the node has to wait for.
+//
+// Task: TASK-0582 AC-02
+func TestTwoChangesShortlyAfterEachOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		h.runs()
+		h.connected()
+		h.want("first", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+		h.want("second", h.deliver(`{"listen":":9444"}`), statusApplied)
+		h.want("refused", h.deliver(`{"listen":":9445","pull_max_bytes":1}`), statusRejected, "pull_max_bytes=daemon_setting_out_of_range")
+		synctest.Wait()
+		h.disconnected()
+		synctest.Sleep(linkReturn)
+		h.want("without the link", h.answer(h.revision), statusRolledBack)
+		synctest.Sleep(listenerOverlap)
+		h.wantOpen("without the link", ":2022", ":8443")
+		if h.config().LogMaxFile != 3 {
+			t.Errorf("%d files", h.config().LogMaxFile)
+		}
+
+		h.connected()
+		h.want("there", h.deliver(`{"listen":":9446"}`), statusApplied)
+		h.want("and back", h.deliver(`{}`), statusApplied)
+		synctest.Wait()
+		h.disconnected()
+		synctest.Sleep(linkReturn + listenerOverlap)
+		h.want("and back without the link", h.answer(h.revision), statusApplied)
+		h.wantOpen("and back without the link", ":2022", ":8443")
+	})
+}
+
+// A command that is delivered again changes nothing, and an earlier one that
+// arrives late has no answer: the panel knows the one of the newer revision.
+//
+// Task: TASK-0582 AC-02
+func TestRepeatedAndLateSettings(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		h.runs()
+		h.connected()
+		message := func(revision uint64, raw string) *daemonv1.NodeSettings {
+			return &daemonv1.NodeSettings{SettingsRevision: revision, Daemon: block(parseSettings(t, raw))}
+		}
+		h.revision = 5
+		h.want("change", h.send(message(5, `{"listen":":9443"}`)), statusApplied)
+		h.connected()
+		synctest.Wait()
+		reports, hellos := h.reports, h.hellos
+		h.want("repeated", h.send(message(5, `{"listen":":9443"}`)), statusApplied)
+		if got := h.send(message(4, `{"listen":":9444"}`)); !proto.Equal(got, &daemonv1.NodeSettingsOutcome{SettingsRevision: 4}) {
+			t.Errorf("the late change is answered with %v", got)
+		}
+		synctest.Wait()
+		h.wantOpen("after both", ":2022", ":8443", ":9443")
+		h.want("the newer revision", h.answer(5), statusApplied)
+		if h.reports != reports || h.hellos != hellos || h.state.Previous != nil {
+			t.Errorf("%d reports, %d Hellos, waiting for the link %t", h.reports-reports, h.hellos-hellos, h.state.Previous != nil)
+		}
+	})
 }
 
 // What the operator sets on the node after the panel changed it wins from the

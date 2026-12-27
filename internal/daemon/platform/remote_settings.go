@@ -68,10 +68,12 @@ type remoteState struct {
 	Status   daemonv1.NodeSettingsStatus `json:"status"`
 	Refused  []refusedSetting            `json:"refused,omitempty"`
 	Outside  []refusedSetting            `json:"outside,omitempty"`
-	// Applied is the last block the daemon accepted. Previous was in force
-	// before it, until the NodeLink came back.
+	// Applied is the last block the daemon accepted. Previous is the last one
+	// the NodeLink came back with, until it comes back with Applied.
 	Applied  daemonsettings.Settings  `json:"applied"`
 	Previous *daemonsettings.Settings `json:"previous,omitempty"`
+	// Fallback is the block of the last start that could not use Applied.
+	Fallback *daemonsettings.Settings `json:"fallback,omitempty"`
 	// RolledBack is the block the daemon went back from. It does not apply
 	// the same one again.
 	RolledBack *daemonsettings.Settings `json:"rolled_back,omitempty"`
@@ -167,7 +169,7 @@ func readRemoteState(stateDir string) (remoteState, error) {
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return remoteState{}, err
 	}
-	for _, block := range []*daemonsettings.Settings{&s.Applied, s.Previous} {
+	for _, block := range []*daemonsettings.Settings{&s.Applied, s.Previous, s.Fallback} {
 		if block != nil && len(block.Invalid()) > 0 {
 			return remoteState{}, errors.New("a value is out of bounds")
 		}
@@ -204,7 +206,7 @@ func lockedDaemonSettings(c config.Config) []string {
 // unlocked takes the fields that were locked since from the stored blocks.
 func (r *remoteSettings) unlocked(s remoteState) remoteState {
 	s.Applied = s.Applied.Merge(daemonsettings.Settings{}, r.locked)
-	for _, block := range []*daemonsettings.Settings{s.Previous, s.RolledBack} {
+	for _, block := range []*daemonsettings.Settings{s.Previous, s.Fallback, s.RolledBack} {
 		if block != nil {
 			*block = block.Merge(daemonsettings.Settings{}, r.locked)
 		}
@@ -312,6 +314,9 @@ func (r *remoteSettings) open(ctx context.Context) error {
 		blocks = append(blocks, *r.state.Previous)
 		r.deadline = time.Now().Add(linkReturn)
 	}
+	if r.state.Fallback != nil {
+		blocks = append(blocks, *r.state.Fallback)
+	}
 	blocks = append(blocks, daemonsettings.Settings{})
 	var refused []refusedSetting
 	var err error
@@ -335,13 +340,13 @@ func (r *remoteSettings) open(ctx context.Context) error {
 		}
 		r.current = block
 		r.use(next)
+		state := r.state
+		state.Fallback = nil
 		if i > 0 {
 			r.logger.Error("the listeners of the panel's settings cannot be opened; starting with the previous ones", "field", refused[0].Field, "error_code", refused[0].Code)
-			state := r.state
-			state.Status, state.Refused, state.Previous = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED, refused, nil
-			return r.save(state)
+			state.Status, state.Refused, state.Previous, state.Fallback = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED, refused, nil, &block
 		}
-		return nil
+		return r.save(state)
 	}
 	return err
 }
@@ -466,6 +471,9 @@ func (r *remoteSettings) apply(ctx context.Context, s *daemonv1.NodeSettings) er
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if s.GetSettingsRevision() < r.state.Revision {
+		return nil // an earlier change that arrives late
+	}
 	want := daemonsettings.FromProto(s.GetDaemon()).Merge(daemonsettings.Settings{}, r.locked)
 	next := r.state
 	if next.RolledBack != nil && !same(want, *next.RolledBack) {
@@ -510,8 +518,14 @@ func (r *remoteSettings) change(ctx context.Context, want daemonsettings.Setting
 		state.Status, state.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED, refused
 		return r.save(state)
 	}
-	previous := r.current
-	state.Status, state.Refused, state.Applied, state.Previous = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil, want, &previous
+	before := r.current
+	state.Status, state.Refused, state.Applied, state.Fallback = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil, want, nil
+	// Of several changes without the NodeLink in between, all are taken back.
+	if state.Previous == nil {
+		state.Previous = &before
+	} else if same(want, *state.Previous) {
+		state.Previous = nil
+	}
 	if err := r.save(state); err != nil {
 		for _, m := range slices.Backward(moves) {
 			err = errors.Join(err, m.undo(ctx))
@@ -519,7 +533,7 @@ func (r *remoteSettings) change(ctx context.Context, want daemonsettings.Setting
 		r.publishPorts()
 		return err
 	}
-	changed := want.Changed(previous)
+	changed := want.Changed(before)
 	r.commit(moves, time.Now().Add(listenerOverlap))
 	r.current, r.deadline = want, time.Now().Add(linkReturn)
 	r.use(next)
