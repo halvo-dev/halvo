@@ -1,0 +1,4098 @@
+# The two compatible API dialects (SPEC-0016, TASK-0526): every mapped route
+# of routes.yaml with its request and response. Shapes come from the recorded
+# answers in test/compat/testdata.
+#
+# x-halvo-route: ID in routes.yaml.
+# x-halvo-dialects: exists only in the named dialects.
+# x-halvo-required: required only in the named dialects.
+# x-halvo-empty-list: an empty object is [] in the named dialects.
+# x-halvo-upstream-only: a left-over field of the recorded panel; Halvo never sends it.
+# x-halvo-addition: Halvo sends it, the recorded panels do not.
+# x-halvo-permission: without it the relationship is a null_resource.
+# x-halvo-default-include: rendered without include.
+# x-halvo-time: atom is 2026-12-15T09:30:00+00:00, micro is 2026-12-15T09:30:00.000000Z.
+# x-halvo-secret: has its own Go type that never shows in logs (S-13).
+openapi: '3.1.0'
+info: {title: Halvo API compatible with Pterodactyl 1.15.3 and Pelican 1.0.0, version: '1.0.0'}
+paths:
+  /api/client:
+    get:
+      operationId: clientListServers
+      summary: List the servers of the user
+      x-halvo-route: C01
+      parameters:
+        - name: type
+          in: query
+          schema: {type: string, enum: [owner, admin, admin-all]}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ClientPerPage'}
+        - {name: 'filter[uuid]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[name]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[description]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[external_id]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[*]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientServerPage'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/permissions:
+    get:
+      operationId: clientListPermissions
+      summary: List the subuser permissions
+      x-halvo-route: C02
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/SystemPermissionsItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/account:
+    get:
+      operationId: clientGetAccount
+      summary: Read the account
+      x-halvo-route: C03
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientAccountItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/account/activity:
+    get:
+      operationId: clientListAccountActivity
+      summary: List the activity of the account
+      x-halvo-route: C10
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ActivityPerPage'}
+        - {name: 'filter[event]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: sort
+          in: query
+          description: A leading minus reverses the order.
+          schema: {type: string, enum: [timestamp, '-timestamp']}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ActivityLogPage'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}:
+    get:
+      operationId: clientGetServer
+      summary: Read a server
+      x-halvo-route: C18
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientServerDetails'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/websocket:
+    get:
+      operationId: clientGetWebsocket
+      summary: Get a ticket for the console socket
+      x-halvo-route: C19
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Websocket'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/resources:
+    get:
+      operationId: clientGetResources
+      summary: Read the current usage
+      x-halvo-route: C20
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/StatsItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/activity:
+    get:
+      operationId: clientListServerActivity
+      summary: List the activity of a server
+      x-halvo-route: C21
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ActivityPerPage'}
+        - {name: 'filter[event]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: sort
+          in: query
+          description: A leading minus reverses the order.
+          schema: {type: string, enum: [timestamp, '-timestamp']}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ActivityLogPage'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/command:
+    post:
+      operationId: clientSendCommand
+      summary: Send a console command
+      x-halvo-route: C22
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/CommandRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/power:
+    post:
+      operationId: clientSendPower
+      summary: Send a power signal
+      x-halvo-route: C23
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/PowerRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/databases:
+    get:
+      operationId: clientListDatabases
+      summary: List the databases
+      x-halvo-route: C24
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientDatabaseList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientCreateDatabase
+      summary: Create a database
+      x-halvo-route: C25
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ClientDatabaseRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientDatabaseItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/databases/{database}/rotate-password:
+    post:
+      operationId: clientRotateDatabasePassword
+      summary: Set a new database password
+      x-halvo-route: C26
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: database, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientDatabaseItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/databases/{database}:
+    delete:
+      operationId: clientDeleteDatabase
+      summary: Delete a database
+      x-halvo-route: C27
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: database, in: path, required: true, schema: {type: string}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/list:
+    get:
+      operationId: clientListFiles
+      summary: List a directory
+      x-halvo-route: C28
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: directory, in: query, schema: {type: string, default: /}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/FileObjectList'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/files/contents:
+    get:
+      operationId: clientReadFile
+      summary: Read a file
+      x-halvo-route: C29
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: file, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            text/plain: {schema: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/files/download:
+    get:
+      operationId: clientDownloadFile
+      summary: Get a link to download a file
+      x-halvo-route: C30
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: file, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/SignedURLItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/files/rename:
+    put:
+      operationId: clientRenameFiles
+      summary: Rename or move files
+      x-halvo-route: C31
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FilesRenameRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/copy:
+    post:
+      operationId: clientCopyFile
+      summary: Copy a file
+      x-halvo-route: C32
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FileCopyRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/write:
+    post:
+      operationId: clientWriteFile
+      summary: Write a file
+      x-halvo-route: C33
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: file, in: query, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          '*/*': {schema: {type: string}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/compress:
+    post:
+      operationId: clientCompressFiles
+      summary: Create an archive
+      x-halvo-route: C34
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FilesCompressRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/FileObjectItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/files/decompress:
+    post:
+      operationId: clientDecompressFile
+      summary: Extract an archive
+      x-halvo-route: C35
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FileDecompressRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/delete:
+    post:
+      operationId: clientDeleteFiles
+      summary: Delete files
+      x-halvo-route: C36
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FilesDeleteRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/create-folder:
+    post:
+      operationId: clientCreateFolder
+      summary: Create a directory
+      x-halvo-route: C37
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FolderRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/chmod:
+    post:
+      operationId: clientChangeFileModes
+      summary: Change file modes
+      x-halvo-route: C38
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FilesModeRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/pull:
+    post:
+      operationId: clientPullFile
+      summary: Fetch a file from a URL
+      x-halvo-route: C39
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/FilePullRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/files/upload:
+    get:
+      operationId: clientUploadFile
+      summary: Get a link to upload files
+      x-halvo-route: C40
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/SignedURLItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/schedules:
+    get:
+      operationId: clientListSchedules
+      summary: List the schedules
+      x-halvo-route: C41
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ScheduleList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientCreateSchedule
+      summary: Create a schedule
+      x-halvo-route: C42
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ScheduleRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ScheduleItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/schedules/{schedule}:
+    get:
+      operationId: clientGetSchedule
+      summary: Read a schedule
+      x-halvo-route: C43
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ScheduleItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientUpdateSchedule
+      summary: Change a schedule
+      x-halvo-route: C44
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ScheduleRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ScheduleItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: clientDeleteSchedule
+      summary: Delete a schedule
+      x-halvo-route: C46
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/schedules/{schedule}/execute:
+    post:
+      operationId: clientRunSchedule
+      summary: Run a schedule now
+      x-halvo-route: C45
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/EmptyArray'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/schedules/{schedule}/tasks:
+    post:
+      operationId: clientCreateTask
+      summary: Create a task
+      x-halvo-route: C47
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ScheduleTaskRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ScheduleTaskItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/schedules/{schedule}/tasks/{task}:
+    post:
+      operationId: clientUpdateTask
+      summary: Change a task
+      x-halvo-route: C48
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+        - {name: task, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ScheduleTaskRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ScheduleTaskItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: clientDeleteTask
+      summary: Delete a task
+      x-halvo-route: C49
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: schedule, in: path, required: true, schema: {type: integer}}
+        - {name: task, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/network/allocations:
+    get:
+      operationId: clientListAllocations
+      summary: List the allocations
+      x-halvo-route: C50
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientAllocationList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientCreateAllocation
+      summary: Assign a free allocation
+      x-halvo-route: C51
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientAllocationItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/network/allocations/{allocation}:
+    post:
+      operationId: clientUpdateAllocation
+      summary: Set the notes of an allocation
+      x-halvo-route: C52
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: allocation, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AllocationNotesRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientAllocationItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: clientDeleteAllocation
+      summary: Remove an allocation
+      x-halvo-route: C54
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: allocation, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/network/allocations/{allocation}/primary:
+    post:
+      operationId: clientSetPrimaryAllocation
+      summary: Make an allocation the primary one
+      x-halvo-route: C53
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: allocation, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientAllocationItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/users:
+    get:
+      operationId: clientListSubusers
+      summary: List the subusers
+      x-halvo-route: C55
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientSubuserList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientCreateSubuser
+      summary: Add a subuser
+      x-halvo-route: C56
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/SubuserRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientSubuserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/users/{user}:
+    get:
+      operationId: clientGetSubuser
+      summary: Read a subuser
+      x-halvo-route: C57
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: user, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientSubuserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientUpdateSubuser
+      summary: Change the permissions of a subuser
+      x-halvo-route: C58
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: user, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/SubuserUpdateRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientSubuserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: clientDeleteSubuser
+      summary: Remove a subuser
+      x-halvo-route: C59
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: user, in: path, required: true, schema: {type: string}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/backups:
+    get:
+      operationId: clientListBackups
+      summary: List the backups
+      x-halvo-route: C60
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/BackupPerPage'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/BackupPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: clientCreateBackup
+      summary: Create a backup
+      x-halvo-route: C61
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/BackupRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/BackupItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/backups/{backup}:
+    get:
+      operationId: clientGetBackup
+      summary: Read a backup
+      x-halvo-route: C62
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: backup, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/BackupItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: clientDeleteBackup
+      summary: Delete a backup
+      x-halvo-route: C67
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: backup, in: path, required: true, schema: {type: string}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/backups/{backup}/download:
+    get:
+      operationId: clientDownloadBackup
+      summary: Get a link to download a backup
+      x-halvo-route: C63
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: backup, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/SignedURLItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/backups/{backup}/rename:
+    put:
+      operationId: clientRenameBackup
+      summary: Rename a backup
+      x-halvo-route: C64
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: backup, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/BackupRenameRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/BackupItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/backups/{backup}/lock:
+    post:
+      operationId: clientToggleBackupLock
+      summary: Lock or unlock a backup
+      x-halvo-route: C65
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: backup, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/BackupItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/backups/{backup}/restore:
+    post:
+      operationId: clientRestoreBackup
+      summary: Restore a backup
+      x-halvo-route: C66
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+        - {name: backup, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/BackupRestoreRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/startup:
+    get:
+      operationId: clientGetStartup
+      summary: List the startup variables
+      x-halvo-route: C68
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientStartup'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/startup/variable:
+    put:
+      operationId: clientUpdateStartupVariable
+      summary: Set a startup variable
+      x-halvo-route: C69
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/StartupVariableRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ClientStartupVariable'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/settings/rename:
+    post:
+      operationId: clientRenameServer
+      summary: Rename a server
+      x-halvo-route: C70
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerRenameRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/settings/description:
+    post:
+      operationId: clientUpdateDescription
+      summary: Set the description of a server
+      x-halvo-route: C71
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerDescriptionRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/client/servers/{server}/settings/reinstall:
+    post:
+      operationId: clientReinstallServer
+      summary: Reinstall a server
+      x-halvo-route: C72
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/EmptyArray'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/client/servers/{server}/settings/docker-image:
+    put:
+      operationId: clientSetDockerImage
+      summary: Set the image of a server
+      x-halvo-route: C73
+      parameters:
+        - {$ref: '#/components/parameters/ClientServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DockerImageRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/users:
+    get:
+      operationId: applicationListUsers
+      summary: List users
+      x-halvo-route: A01
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {name: 'filter[email]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[uuid]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[username]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[external_id]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: sort
+          in: query
+          description: A leading minus reverses the order.
+          schema: {type: string, enum: [id, '-id', uuid, '-uuid']}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateUser
+      summary: Create a user
+      x-halvo-route: A04
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/UserRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/users/{user}:
+    get:
+      operationId: applicationGetUser
+      summary: Read a user
+      x-halvo-route: A02
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateUser
+      summary: Change a user
+      x-halvo-route: A05
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/UserRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteUser
+      summary: Delete a user
+      x-halvo-route: A08
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/users/external/{external_id}:
+    get:
+      operationId: applicationGetUserByExternalID
+      summary: Read a user by external ID
+      x-halvo-route: A03
+      parameters:
+        - {name: external_id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/users/{user}/roles/assign:
+    patch:
+      operationId: applicationAssignRoles
+      summary: Assign roles to a user
+      x-halvo-route: A06
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/UserRolesRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/users/{user}/roles/remove:
+    patch:
+      operationId: applicationRemoveRoles
+      summary: Remove roles from a user
+      x-halvo-route: A07
+      parameters:
+        - {name: user, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/UserRolesRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationUserItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/nodes:
+    get:
+      operationId: applicationListNodes
+      summary: List nodes
+      x-halvo-route: A09
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {name: 'filter[uuid]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[name]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[fqdn]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[daemon_token_id]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: sort
+          in: query
+          description: A leading minus reverses the order.
+          schema: {type: string, enum: [id, '-id', uuid, '-uuid', memory, '-memory', disk, '-disk']}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNodePage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateNode
+      summary: Create a node
+      x-halvo-route: A13
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NodeRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNodeCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/nodes/deployable:
+    get:
+      operationId: applicationListDeployableNodes
+      summary: List nodes that can take a server
+      x-halvo-route: A10
+      parameters:
+        - {name: memory, in: query, required: true, schema: {type: integer, minimum: 0}}
+        - {name: disk, in: query, required: true, schema: {type: integer, minimum: 0}}
+        - {name: cpu, in: query, schema: {type: integer, minimum: 0}, x-halvo-dialects: [pelican]}
+        - name: location_ids[]
+          in: query
+          schema: {type: array, items: {type: integer}}
+          x-halvo-dialects: [pterodactyl]
+        - name: tags[]
+          in: query
+          schema: {type: array, items: {type: string}}
+          x-halvo-dialects: [pelican]
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNodeList'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/nodes/{node}:
+    get:
+      operationId: applicationGetNode
+      summary: Read a node
+      x-halvo-route: A11
+      parameters:
+        - {name: node, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNodeItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateNode
+      summary: Change a node
+      x-halvo-route: A14
+      parameters:
+        - {name: node, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/NodeRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNodeItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteNode
+      summary: Delete a node
+      x-halvo-route: A15
+      parameters:
+        - {name: node, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/nodes/{node}/allocations:
+    get:
+      operationId: applicationListAllocations
+      summary: List the allocations of a node
+      x-halvo-route: A16
+      parameters:
+        - {name: node, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {name: 'filter[ip]', in: query, schema: {type: string}, x-halvo-filter: exact}
+        - {name: 'filter[port]', in: query, schema: {type: string}, x-halvo-filter: exact}
+        - {name: 'filter[ip_alias]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[server_id]', in: query, schema: {type: string}, x-halvo-filter: exact}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationAllocationPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateAllocations
+      summary: Create allocations
+      x-halvo-route: A17
+      parameters:
+        - {name: node, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AllocationsRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/nodes/{node}/allocations/{allocation}:
+    delete:
+      operationId: applicationDeleteAllocation
+      summary: Delete an allocation
+      x-halvo-route: A18
+      parameters:
+        - {name: node, in: path, required: true, schema: {type: integer}}
+        - {name: allocation, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/locations:
+    get:
+      operationId: applicationListLocations
+      summary: List locations
+      x-halvo-route: A19
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {name: 'filter[short]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[long]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: sort
+          in: query
+          description: A leading minus reverses the order.
+          schema: {type: string, enum: [id, '-id']}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationLocationPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateLocation
+      summary: Create a location
+      x-halvo-route: A21
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/LocationRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationLocationCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/locations/{location}:
+    get:
+      operationId: applicationGetLocation
+      summary: Read a location
+      x-halvo-route: A20
+      parameters:
+        - {name: location, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationLocationItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateLocation
+      summary: Change a location
+      x-halvo-route: A22
+      parameters:
+        - {name: location, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/LocationRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationLocationItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteLocation
+      summary: Delete a location
+      x-halvo-route: A23
+      parameters:
+        - {name: location, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers:
+    get:
+      operationId: applicationListServers
+      summary: List servers
+      x-halvo-route: A24
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {name: 'filter[uuid]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: filter[uuidShort]
+          in: query
+          schema: {type: string}
+          x-halvo-filter: partial
+          x-halvo-dialects: [pterodactyl]
+        - name: filter[uuid_short]
+          in: query
+          schema: {type: string}
+          x-halvo-filter: partial
+          x-halvo-dialects: [pelican]
+        - {name: 'filter[name]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[description]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[image]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - {name: 'filter[external_id]', in: query, schema: {type: string}, x-halvo-filter: partial}
+        - name: sort
+          in: query
+          description: A leading minus reverses the order.
+          schema: {type: string, enum: [id, '-id', uuid, '-uuid']}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateServer
+      summary: Create a server
+      x-halvo-route: A30
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/servers/{server}:
+    get:
+      operationId: applicationGetServer
+      summary: Read a server
+      x-halvo-route: A25
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteServer
+      summary: Delete a server
+      x-halvo-route: A36
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/external/{external_id}:
+    get:
+      operationId: applicationGetServerByExternalID
+      summary: Read a server by external ID
+      x-halvo-route: A26
+      parameters:
+        - {name: external_id, in: path, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/servers/{server}/details:
+    patch:
+      operationId: applicationUpdateServerDetails
+      summary: Change name, owner and description
+      x-halvo-route: A27
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerDetailsRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/servers/{server}/build:
+    patch:
+      operationId: applicationUpdateServerBuild
+      summary: Change limits and allocations
+      x-halvo-route: A28
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerBuildRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/servers/{server}/startup:
+    patch:
+      operationId: applicationUpdateServerStartup
+      summary: Change egg, image, command and variables
+      x-halvo-route: A29
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerStartupRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/servers/{server}/suspend:
+    post:
+      operationId: applicationSuspendServer
+      summary: Suspend a server
+      x-halvo-route: A31
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/unsuspend:
+    post:
+      operationId: applicationUnsuspendServer
+      summary: End a suspension
+      x-halvo-route: A32
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/reinstall:
+    post:
+      operationId: applicationReinstallServer
+      summary: Reinstall a server
+      x-halvo-route: A33
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/transfer:
+    post:
+      operationId: applicationTransferServer
+      summary: Move a server to another node
+      x-halvo-route: A34
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ServerTransferRequest'}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/transfer/cancel:
+    post:
+      operationId: applicationCancelTransfer
+      summary: Cancel a transfer
+      x-halvo-route: A35
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/{force}:
+    delete:
+      operationId: applicationForceDeleteServer
+      summary: Delete a server although its node fails
+      x-halvo-route: A37
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {name: force, in: path, required: true, schema: {const: force}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/databases:
+    get:
+      operationId: applicationListDatabases
+      summary: List the databases of a server
+      x-halvo-route: A38
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateDatabase
+      summary: Create a database
+      x-halvo-route: A40
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/servers/{server}/databases/{database}:
+    get:
+      operationId: applicationGetDatabase
+      summary: Read a database
+      x-halvo-route: A39
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {name: database, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteDatabase
+      summary: Delete a database
+      x-halvo-route: A42
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {name: database, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/servers/{server}/databases/{database}/reset-password:
+    post:
+      operationId: applicationResetDatabasePassword
+      summary: Set a new database password
+      x-halvo-route: A41
+      parameters:
+        - {$ref: '#/components/parameters/ApplicationServer'}
+        - {name: database, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/nests:
+    get:
+      operationId: applicationListNests
+      summary: List nests
+      x-halvo-route: A43
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNestPage'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/nests/{nest}:
+    get:
+      operationId: applicationGetNest
+      summary: Read a nest
+      x-halvo-route: A44
+      parameters:
+        - {name: nest, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNestItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/nests/{nest}/eggs:
+    get:
+      operationId: applicationListNestEggs
+      summary: List the eggs of a nest
+      x-halvo-route: A45
+      parameters:
+        - {name: nest, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationEggList'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/nests/{nest}/eggs/{egg}:
+    get:
+      operationId: applicationGetNestEgg
+      summary: Read an egg of a nest
+      x-halvo-route: A46
+      parameters:
+        - {name: nest, in: path, required: true, schema: {type: integer}}
+        - {name: egg, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationEggItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/eggs:
+    get:
+      operationId: applicationListEggs
+      summary: List eggs
+      x-halvo-route: A47
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationEggList'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/eggs/{egg}:
+    get:
+      operationId: applicationGetEgg
+      summary: Read an egg
+      x-halvo-route: A48
+      parameters:
+        - {name: egg, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationEggItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteEgg
+      summary: Delete an egg
+      x-halvo-route: A51
+      parameters:
+        - {name: egg, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/eggs/{egg}/export:
+    get:
+      operationId: applicationExportEgg
+      summary: Export an egg
+      x-halvo-route: A49
+      parameters:
+        - {name: egg, in: path, required: true, schema: {type: integer}}
+        - name: format
+          in: query
+          schema: {type: string, enum: [yaml, json], default: yaml}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/yaml: {schema: {type: string}}
+            application/json: {schema: {type: string}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/eggs/import:
+    post:
+      operationId: applicationImportEgg
+      summary: Import an egg
+      x-halvo-route: A50
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: string}}
+          application/yaml: {schema: {type: string}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationEggItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/eggs/uuid/{uuid}:
+    delete:
+      operationId: applicationDeleteEggByUUID
+      summary: Delete an egg by UUID
+      x-halvo-route: A52
+      parameters:
+        - {name: uuid, in: path, required: true, schema: {type: string}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/database-hosts:
+    get:
+      operationId: applicationListDatabaseHosts
+      summary: List database hosts
+      x-halvo-route: A53
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPageTen'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseHostPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateDatabaseHost
+      summary: Create a database host
+      x-halvo-route: A55
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DatabaseHostRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseHostCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/database-hosts/{host}:
+    get:
+      operationId: applicationGetDatabaseHost
+      summary: Read a database host
+      x-halvo-route: A54
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseHostItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateDatabaseHost
+      summary: Change a database host
+      x-halvo-route: A56
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/DatabaseHostRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationDatabaseHostItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteDatabaseHost
+      summary: Delete a database host
+      x-halvo-route: A57
+      parameters:
+        - {name: host, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/mounts:
+    get:
+      operationId: applicationListMounts
+      summary: List mounts
+      x-halvo-route: A58
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateMount
+      summary: Create a mount
+      x-halvo-route: A63
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/MountRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/mounts/{mount}:
+    get:
+      operationId: applicationGetMount
+      summary: Read a mount
+      x-halvo-route: A59
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateMount
+      summary: Change a mount
+      x-halvo-route: A67
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/MountRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteMount
+      summary: Delete a mount
+      x-halvo-route: A68
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/mounts/{mount}/eggs:
+    get:
+      operationId: applicationListMountEggs
+      summary: List the eggs of a mount
+      x-halvo-route: A60
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationEggList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationAddMountEggs
+      summary: Link eggs to a mount
+      x-halvo-route: A64
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/MountEggsRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/mounts/{mount}/nodes:
+    get:
+      operationId: applicationListMountNodes
+      summary: List the nodes of a mount
+      x-halvo-route: A61
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationNodeList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationAddMountNodes
+      summary: Link nodes to a mount
+      x-halvo-route: A65
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/MountNodesRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/mounts/{mount}/servers:
+    get:
+      operationId: applicationListMountServers
+      summary: List the servers of a mount
+      x-halvo-route: A62
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationServerList'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationAddMountServers
+      summary: Give a mount to servers
+      x-halvo-route: A66
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/MountServersRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationMountItem'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/mounts/{mount}/eggs/{egg_id}:
+    delete:
+      operationId: applicationRemoveMountEgg
+      summary: Remove an egg from a mount
+      x-halvo-route: A69
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {name: egg_id, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/mounts/{mount}/nodes/{node_id}:
+    delete:
+      operationId: applicationRemoveMountNode
+      summary: Remove a node from a mount
+      x-halvo-route: A70
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {name: node_id, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/mounts/{mount}/servers/{server_id}:
+    delete:
+      operationId: applicationRemoveMountServer
+      summary: Take a mount from a server
+      x-halvo-route: A71
+      parameters:
+        - {name: mount, in: path, required: true, schema: {type: integer}}
+        - {name: server_id, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/roles:
+    get:
+      operationId: applicationListRoles
+      summary: List roles
+      x-halvo-route: A72
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPageTen'}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationRolePage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateRole
+      summary: Create a role
+      x-halvo-route: A74
+      parameters:
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/RoleRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationRoleCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/roles/{role}:
+    get:
+      operationId: applicationGetRole
+      summary: Read a role
+      x-halvo-route: A73
+      parameters:
+        - {name: role, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationRoleItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateRole
+      summary: Change a role
+      x-halvo-route: A75
+      parameters:
+        - {name: role, in: path, required: true, schema: {type: integer}}
+        - {$ref: '#/components/parameters/Include'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/RoleRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationRoleItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteRole
+      summary: Delete a role
+      x-halvo-route: A76
+      parameters:
+        - {name: role, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/webhooks:
+    get:
+      operationId: applicationListWebhooks
+      summary: List webhooks
+      x-halvo-route: A87
+      parameters:
+        - name: scope
+          in: query
+          schema: {type: string, enum: [global, server]}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ApplicationPerPage'}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationWebhookPage'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: applicationCreateWebhook
+      summary: Create a webhook
+      x-halvo-route: A91
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/WebhookRequest'}}
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationWebhookCreated'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/webhooks/types:
+    get:
+      operationId: applicationListWebhookTypes
+      summary: List the webhook types
+      x-halvo-route: A88
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/WebhookTypeList'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/webhooks/events:
+    get:
+      operationId: applicationListWebhookEvents
+      summary: List the events of webhooks
+      x-halvo-route: A89
+      parameters:
+        - name: scope
+          in: query
+          schema: {type: string, enum: [global, server]}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/WebhookEventList'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/application/webhooks/{webhook}:
+    get:
+      operationId: applicationGetWebhook
+      summary: Read a webhook
+      x-halvo-route: A90
+      parameters:
+        - {name: webhook, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationWebhookItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: applicationUpdateWebhook
+      summary: Change a webhook
+      x-halvo-route: A93
+      parameters:
+        - {name: webhook, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/WebhookUpdateRequest'}}
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ApplicationWebhookItem'}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: applicationDeleteWebhook
+      summary: Delete a webhook
+      x-halvo-route: A94
+      parameters:
+        - {name: webhook, in: path, required: true, schema: {type: integer}}
+      responses: {'204': {description: Success.}, default: {$ref: '#/components/responses/Error'}}
+  /api/application/webhooks/{webhook}/test:
+    post:
+      operationId: applicationTestWebhook
+      summary: Send a test event
+      x-halvo-route: A92
+      parameters:
+        - {name: webhook, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/WebhookTestRequest'}}
+      responses:
+        '202':
+          description: Success.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/WebhookTestResult'}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    Include:
+      name: include
+      in: query
+      description: Names of relationships, separated by commas or as include[]; a dot loads one more level (SPEC-0016 D20).
+      schema: {type: string}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+    ApplicationPerPage: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 10000, default: 50}}
+    ApplicationPerPageTen: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 10000, default: 10}}
+    ClientPerPage: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+    ActivityPerPage: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+    BackupPerPage: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+    ClientServer:
+      name: server
+      in: path
+      required: true
+      description: The 8-character identifier or the UUID.
+      schema: {type: string}
+    ApplicationServer: {name: server, in: path, required: true, description: The legacy ID (SPEC-0016 D13)., schema: {type: integer}}
+  responses:
+    Error:
+      description: An error; status, code and detail follow errors.yaml.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/ErrorList'}}
+  schemas:
+    NullResource:
+      type: object
+      description: A relationship that the key may not read, or one without a value.
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: null_resource}, attributes: {type: 'null'}}
+    EmptyArray:
+      type: array
+      description: The upstream panels answer an accepted request with an empty JSON array.
+      maxItems: 0
+      items: {}
+    ErrorMeta:
+      type: object
+      additionalProperties: false
+      required: [halvo_code]
+      properties:
+        source_field: {type: string, description: 'request field of a validation error, dots for nested fields'}
+        rule: {type: string, description: validation rule in snake case}
+        halvo_code: {type: string, x-halvo-addition: true, description: code of contracts/errors.yaml (SPEC-0016 D23)}
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, status, detail, meta]
+      properties:
+        code: {type: string, description: 'class name of the upstream exception, see errors.yaml'}
+        status: {type: string, pattern: '^[45][0-9]{2}$'}
+        detail: {type: string}
+        meta: {$ref: '#/components/schemas/ErrorMeta', x-halvo-addition: true}
+    ErrorList:
+      type: object
+      additionalProperties: false
+      required: [errors]
+      properties:
+        errors: {type: array, items: {$ref: '#/components/schemas/Error'}, minItems: 1}
+    PaginationLinks:
+      type: object
+      description: Absolute URLs on the configured public URL; empty on a single page.
+      additionalProperties: false
+      properties: {previous: {type: string}, next: {type: string}}
+    Pagination:
+      type: object
+      additionalProperties: false
+      required: [total, count, per_page, current_page, total_pages, links]
+      properties:
+        total: {type: integer}
+        count: {type: integer}
+        per_page: {type: integer}
+        current_page: {type: integer}
+        total_pages: {type: integer}
+        links: {$ref: '#/components/schemas/PaginationLinks'}
+    PaginationMeta:
+      type: object
+      additionalProperties: false
+      required: [pagination]
+      properties: {pagination: {$ref: '#/components/schemas/Pagination'}}
+    ResourceMeta:
+      type: object
+      additionalProperties: false
+      required: [resource]
+      properties: {resource: {type: string, description: URL of the new object}}
+    ServerLimits:
+      type: object
+      additionalProperties: false
+      required: [memory, swap, disk, io, cpu, threads, oom_disabled, oom_killer]
+      properties:
+        memory: {type: integer, description: MiB}
+        swap: {type: integer, description: 'MiB; always 0, Halvo does not store it (SPEC-0016 D32)'}
+        disk: {type: integer, description: MiB}
+        io: {type: integer}
+        cpu: {type: integer, description: percent of one core}
+        threads: {type: [string, 'null']}
+        oom_disabled: {type: boolean}
+        oom_killer: {type: boolean, x-halvo-dialects: [pelican], description: the opposite of oom_disabled}
+    ServerFeatureLimits:
+      type: object
+      additionalProperties: false
+      required: [databases, allocations, backups]
+      properties:
+        databases: {type: [integer, 'null']}
+        allocations: {type: [integer, 'null']}
+        backups: {type: [integer, 'null']}
+    ApplicationUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - uuid
+        - external_id
+        - username
+        - email
+        - first_name
+        - last_name
+        - language
+        - root_admin
+        - '2fa'
+        - '2fa_enabled'
+        - is_managed_externally
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer}
+        uuid: {type: string, format: uuid}
+        external_id: {type: [string, 'null']}
+        username: {type: string}
+        email: {type: string}
+        first_name: {type: string, x-halvo-dialects: [pterodactyl]}
+        last_name: {type: string, x-halvo-dialects: [pterodactyl]}
+        language: {type: string}
+        root_admin: {type: boolean}
+        '2fa': {type: boolean, x-go-name: TwoFactor}
+        '2fa_enabled': {type: boolean, x-halvo-dialects: [pelican], x-go-name: TwoFactorEnabled}
+        is_managed_externally: {type: boolean, x-halvo-dialects: [pelican]}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationUserRelationships'}
+    ApplicationUserRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        servers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+        roles:
+          anyOf: [{$ref: '#/components/schemas/ApplicationRoleList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pelican]
+          x-halvo-permission: admin.roles.read
+    ApplicationUserItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: user}, attributes: {$ref: '#/components/schemas/ApplicationUser'}}
+    ApplicationUserPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationUserItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationUserCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: user}
+        attributes: {$ref: '#/components/schemas/ApplicationUser'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ServerContainer:
+      type: object
+      additionalProperties: false
+      required: [startup_command, image, installed, environment, skip_scripts]
+      properties:
+        startup_command: {type: string}
+        image: {type: string}
+        installed: {type: integer, minimum: 0, maximum: 1}
+        environment:
+          type: object
+          additionalProperties: true
+          description: variables as strings; the values of the panel (P_SERVER_…) may be numbers
+        skip_scripts: {type: boolean, x-halvo-dialects: [pterodactyl]}
+    ApplicationServer:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - external_id
+        - uuid
+        - identifier
+        - name
+        - description
+        - status
+        - suspended
+        - limits
+        - feature_limits
+        - user
+        - node
+        - allocation
+        - nest
+        - egg
+        - container
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer}
+        external_id: {type: [string, 'null']}
+        uuid: {type: string, format: uuid}
+        identifier: {type: string}
+        name: {type: string}
+        description: {type: string}
+        status: {type: [string, 'null'], enum: [installing, install_failed, reinstall_failed, suspended, restoring_backup]}
+        suspended: {type: boolean}
+        limits: {$ref: '#/components/schemas/ServerLimits'}
+        feature_limits: {$ref: '#/components/schemas/ServerFeatureLimits'}
+        user: {type: integer}
+        node: {type: integer}
+        allocation: {type: [integer, 'null'], description: null when the server has no primary allocation}
+        nest: {type: integer, x-halvo-dialects: [pterodactyl]}
+        egg: {type: integer}
+        container: {$ref: '#/components/schemas/ServerContainer'}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationServerRelationships'}
+    ApplicationServerRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        allocations:
+          anyOf: [{$ref: '#/components/schemas/ApplicationAllocationList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.nodes.read
+        user:
+          anyOf: [{$ref: '#/components/schemas/ApplicationUserItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.users.read
+        subusers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationSubuserList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.users.read
+        nest:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNestItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.eggs.read
+        egg:
+          anyOf: [{$ref: '#/components/schemas/ApplicationEggItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.eggs.read
+        variables:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerVariableList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+        location:
+          anyOf: [{$ref: '#/components/schemas/ApplicationLocationItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.nodes.read
+        node:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNodeItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.nodes.read
+        databases:
+          anyOf:
+            - {$ref: '#/components/schemas/ApplicationIncludedDatabaseList'}
+            - {$ref: '#/components/schemas/NullResource'}
+          x-halvo-permission: admin.servers.read
+        transfer:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerTransferItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.servers.read
+    ApplicationServerItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server}, attributes: {$ref: '#/components/schemas/ApplicationServer'}}
+    ApplicationServerList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationServerItem'}}
+    ApplicationServerPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationServerItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationServerTransfer:
+      type: object
+      description: 'Halvo defines this shape: include=transfer is a 500 on Pterodactyl 1.15.3 and an unknown include on Pelican.'
+      additionalProperties: false
+      required: [old_node, new_node, old_allocation, new_allocation, created_at, updated_at]
+      properties:
+        old_node: {type: integer}
+        new_node: {type: integer}
+        old_allocation: {type: [integer, 'null']}
+        new_allocation: {type: [integer, 'null']}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+    ApplicationServerTransferItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server_transfer}, attributes: {$ref: '#/components/schemas/ApplicationServerTransfer'}}
+    ApplicationSubuser:
+      type: object
+      additionalProperties: false
+      required: [id, user_id, server_id, permissions, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        server_id: {type: integer}
+        permissions: {type: array, items: {type: string}, description: 'upstream names, see permissions.yaml'}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationSubuserRelationships'}
+    ApplicationSubuserRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        user:
+          anyOf: [{$ref: '#/components/schemas/ApplicationUserItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.users.read
+        server:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.servers.read
+    ApplicationSubuserItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: subuser}, attributes: {$ref: '#/components/schemas/ApplicationSubuser'}}
+    ApplicationSubuserList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationSubuserItem'}}
+    ApplicationEggVariable:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - egg_id
+        - name
+        - description
+        - env_variable
+        - default_value
+        - user_viewable
+        - user_editable
+        - rules
+        - sort
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer}
+        egg_id: {type: integer}
+        name: {type: string}
+        description: {type: string}
+        env_variable: {type: string}
+        default_value: {type: string}
+        user_viewable: {type: boolean}
+        user_editable: {type: boolean}
+        rules:
+          oneOf:
+            - {type: string, x-halvo-dialects: [pterodactyl]}
+            - {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        sort: {type: [integer, 'null'], x-halvo-dialects: [pelican]}
+        created_at: {type: string, format: date-time, x-halvo-time: micro}
+        updated_at: {type: string, format: date-time, x-halvo-time: micro}
+    ApplicationEggVariableItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: egg_variable}, attributes: {$ref: '#/components/schemas/ApplicationEggVariable'}}
+    ApplicationEggVariableList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationEggVariableItem'}}
+    ApplicationServerVariable:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - egg_id
+        - name
+        - description
+        - env_variable
+        - default_value
+        - user_viewable
+        - user_editable
+        - rules
+        - sort
+        - created_at
+        - updated_at
+        - server_value
+      properties:
+        id: {type: integer}
+        egg_id: {type: integer}
+        name: {type: string}
+        description: {type: string}
+        env_variable: {type: string}
+        default_value: {type: string}
+        user_viewable: {type: boolean}
+        user_editable: {type: boolean}
+        rules:
+          oneOf:
+            - {type: string, x-halvo-dialects: [pterodactyl]}
+            - {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        sort: {type: [integer, 'null'], x-halvo-dialects: [pelican]}
+        created_at: {type: string, format: date-time, x-halvo-time: micro}
+        updated_at: {type: string, format: date-time, x-halvo-time: micro}
+        server_value: {type: [string, 'null']}
+        relationships: {$ref: '#/components/schemas/ApplicationServerVariableRelationships'}
+    ApplicationServerVariableRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        parent:
+          anyOf: [{$ref: '#/components/schemas/ApplicationEggVariableItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.eggs.read
+    ApplicationServerVariableItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server_variable}, attributes: {$ref: '#/components/schemas/ApplicationServerVariable'}}
+    ApplicationServerVariableList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationServerVariableItem'}}
+    ApplicationAllocation:
+      type: object
+      additionalProperties: false
+      required: [id, ip, alias, port, notes, assigned]
+      properties:
+        id: {type: integer}
+        ip: {type: string}
+        alias: {type: [string, 'null']}
+        port: {type: integer}
+        notes: {type: [string, 'null']}
+        assigned: {type: boolean}
+        relationships: {$ref: '#/components/schemas/ApplicationAllocationRelationships'}
+    ApplicationAllocationRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        node:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNodeItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.nodes.read
+        server:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+    ApplicationAllocationItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: allocation}, attributes: {$ref: '#/components/schemas/ApplicationAllocation'}}
+    ApplicationAllocationList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationAllocationItem'}}
+    ApplicationAllocationPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationAllocationItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    NodeAllocatedResources:
+      type: object
+      additionalProperties: false
+      required: [memory, disk, cpu]
+      properties:
+        memory: {type: integer}
+        disk: {type: integer}
+        cpu: {type: integer, x-halvo-dialects: [pelican]}
+    ApplicationNode:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - uuid
+        - public
+        - name
+        - description
+        - location_id
+        - fqdn
+        - scheme
+        - behind_proxy
+        - maintenance_mode
+        - memory
+        - memory_overallocate
+        - disk
+        - disk_overallocate
+        - cpu
+        - cpu_overallocate
+        - upload_size
+        - daemon_listen
+        - daemon_connect
+        - daemon_sftp
+        - daemon_sftp_alias
+        - daemon_base
+        - daemon_config
+        - tags
+        - allocated_resources
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer}
+        uuid: {type: string, format: uuid}
+        public: {type: boolean}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        location_id: {type: integer, x-halvo-dialects: [pterodactyl]}
+        fqdn: {type: string}
+        scheme: {type: string, enum: [http, https]}
+        behind_proxy: {type: boolean}
+        maintenance_mode: {type: boolean}
+        memory: {type: integer}
+        memory_overallocate: {type: integer}
+        disk: {type: integer}
+        disk_overallocate: {type: integer}
+        cpu: {type: integer, x-halvo-dialects: [pelican]}
+        cpu_overallocate: {type: integer, x-halvo-dialects: [pelican]}
+        upload_size: {type: integer}
+        daemon_listen: {type: integer}
+        daemon_connect: {type: integer, x-halvo-dialects: [pelican]}
+        daemon_sftp: {type: integer}
+        daemon_sftp_alias: {type: [string, 'null'], x-halvo-dialects: [pelican]}
+        daemon_base: {type: string}
+        daemon_config: {type: [object, 'null'], additionalProperties: true, x-halvo-dialects: [pelican], description: always null}
+        tags: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        allocated_resources: {$ref: '#/components/schemas/NodeAllocatedResources'}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        sum_memory: {type: string, x-halvo-dialects: [pterodactyl], x-halvo-upstream-only: true}
+        sum_disk: {type: string, x-halvo-dialects: [pterodactyl], x-halvo-upstream-only: true}
+        servers_sum_memory: {type: string, x-halvo-dialects: [pelican], x-halvo-upstream-only: true}
+        servers_sum_disk: {type: string, x-halvo-dialects: [pelican], x-halvo-upstream-only: true}
+        servers_sum_cpu: {type: string, x-halvo-dialects: [pelican], x-halvo-upstream-only: true}
+        mounts: {type: array, items: {type: object, additionalProperties: true}, x-halvo-upstream-only: true}
+        pivot: {type: object, additionalProperties: true, x-halvo-dialects: [pelican], x-halvo-upstream-only: true}
+        relationships: {$ref: '#/components/schemas/ApplicationNodeRelationships'}
+    ApplicationNodeRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        allocations:
+          anyOf: [{$ref: '#/components/schemas/ApplicationAllocationList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.nodes.read
+        location:
+          anyOf: [{$ref: '#/components/schemas/ApplicationLocationItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.nodes.read
+        servers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+    ApplicationNodeItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: node}, attributes: {$ref: '#/components/schemas/ApplicationNode'}}
+    ApplicationNodeList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationNodeItem'}}
+    ApplicationNodePage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationNodeItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationNodeCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: node}
+        attributes: {$ref: '#/components/schemas/ApplicationNode'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ApplicationLocation:
+      type: object
+      additionalProperties: false
+      required: [id, short, long, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        short: {type: string}
+        long: {type: [string, 'null']}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationLocationRelationships'}
+    ApplicationLocationRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        nodes:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNodeList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.nodes.read
+        servers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+    ApplicationLocationItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: location}, attributes: {$ref: '#/components/schemas/ApplicationLocation'}}
+    ApplicationLocationPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationLocationItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationLocationCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: location}
+        attributes: {$ref: '#/components/schemas/ApplicationLocation'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ApplicationNest:
+      type: object
+      additionalProperties: false
+      required: [id, uuid, author, name, description, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        uuid: {type: string, format: uuid}
+        author: {type: string}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationNestRelationships'}
+    ApplicationNestRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        eggs:
+          anyOf: [{$ref: '#/components/schemas/ApplicationEggList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.eggs.read
+        servers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+    ApplicationNestItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: nest}, attributes: {$ref: '#/components/schemas/ApplicationNest'}}
+    ApplicationNestPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationNestItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    EggConfig:
+      type: object
+      additionalProperties: false
+      required: [files, startup, stop, logs, file_denylist, extends]
+      properties:
+        files: {type: object, additionalProperties: true, x-halvo-empty-list: [pelican]}
+        startup: {type: object, additionalProperties: true}
+        stop: {type: string}
+        logs: {type: object, additionalProperties: true, x-halvo-empty-list: [pterodactyl, pelican]}
+        file_denylist: {type: array, items: {type: string}}
+        extends: {type: [integer, 'null']}
+    EggScript:
+      type: object
+      additionalProperties: false
+      required: [privileged, install, entry, container, extends]
+      properties:
+        privileged: {type: boolean}
+        install: {type: [string, 'null']}
+        entry: {type: string}
+        container: {type: string}
+        extends: {type: [integer, 'null']}
+    ApplicationEgg:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - uuid
+        - name
+        - nest
+        - author
+        - description
+        - icon
+        - features
+        - tags
+        - docker_image
+        - docker_images
+        - config
+        - startup
+        - startup_commands
+        - script
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer}
+        uuid: {type: string, format: uuid}
+        name: {type: string}
+        nest: {type: integer, x-halvo-dialects: [pterodactyl]}
+        author: {type: string}
+        description: {type: [string, 'null']}
+        icon: {type: [string, 'null'], x-halvo-dialects: [pelican]}
+        features: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        tags: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        docker_image: {type: string}
+        docker_images: {type: object, additionalProperties: {type: string}}
+        config: {$ref: '#/components/schemas/EggConfig'}
+        startup: {type: string}
+        startup_commands: {type: object, additionalProperties: {type: string}, x-halvo-dialects: [pelican]}
+        script: {$ref: '#/components/schemas/EggScript'}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationEggRelationships'}
+    ApplicationEggRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        nest:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNestItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pterodactyl]
+          x-halvo-permission: admin.eggs.read
+        servers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+        config: {$ref: '#/components/schemas/NullResource', x-halvo-dialects: [pterodactyl]}
+        script: {$ref: '#/components/schemas/NullResource', x-halvo-dialects: [pterodactyl]}
+        variables:
+          anyOf: [{$ref: '#/components/schemas/ApplicationEggVariableList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.eggs.read
+    ApplicationEggItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: egg}, attributes: {$ref: '#/components/schemas/ApplicationEgg'}}
+    ApplicationEggList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationEggItem'}}
+    ApplicationDatabase:
+      type: object
+      additionalProperties: false
+      required: [id, server, host, database, username, remote, max_connections, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        server: {type: integer}
+        host: {type: integer}
+        database: {type: string}
+        username: {type: string}
+        remote: {type: string}
+        max_connections: {type: [integer, 'null']}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationDatabaseRelationships'}
+    ApplicationDatabaseRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        password:
+          anyOf: [{$ref: '#/components/schemas/DatabasePasswordItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.databases
+        host:
+          anyOf: [{$ref: '#/components/schemas/ApplicationDatabaseHostItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.database_hosts.read
+    ApplicationDatabaseItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server_database}, attributes: {$ref: '#/components/schemas/ApplicationDatabase'}}
+    ApplicationDatabaseList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationDatabaseItem'}}
+    ApplicationDatabaseCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: server_database}
+        attributes: {$ref: '#/components/schemas/ApplicationDatabase'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ApplicationIncludedDatabaseItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: databases}, attributes: {$ref: '#/components/schemas/ApplicationDatabase'}}
+      description: As an include of a server the object is named databases.
+    ApplicationIncludedDatabaseList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationIncludedDatabaseItem'}}
+    DatabasePassword:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties: {password: {type: string, x-halvo-secret: true}}
+    DatabasePasswordItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: database_password}, attributes: {$ref: '#/components/schemas/DatabasePassword'}}
+    ApplicationDatabaseHost:
+      type: object
+      additionalProperties: false
+      required: [id, name, host, port, username, node, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        host: {type: string}
+        port: {type: integer}
+        username: {type: string}
+        node: {type: [integer, 'null'], x-halvo-dialects: [pterodactyl]}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationDatabaseHostRelationships'}
+    ApplicationDatabaseHostRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        databases:
+          anyOf: [{$ref: '#/components/schemas/ApplicationDatabaseList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+        nodes:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNodeList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-dialects: [pelican]
+          x-halvo-permission: admin.nodes.read
+    ApplicationDatabaseHostItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: database_host}, attributes: {$ref: '#/components/schemas/ApplicationDatabaseHost'}}
+    ApplicationDatabaseHostPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationDatabaseHostItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationDatabaseHostCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: database_host}
+        attributes: {$ref: '#/components/schemas/ApplicationDatabaseHost'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ApplicationMount:
+      type: object
+      additionalProperties: false
+      required: [id, uuid, name, description, source, target, read_only, user_mountable]
+      properties:
+        id: {type: integer}
+        uuid: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        source: {type: string}
+        target: {type: string}
+        read_only: {type: boolean}
+        user_mountable: {type: boolean}
+        relationships: {$ref: '#/components/schemas/ApplicationMountRelationships'}
+    ApplicationMountRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        eggs:
+          anyOf: [{$ref: '#/components/schemas/ApplicationEggList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.eggs.read
+        nodes:
+          anyOf: [{$ref: '#/components/schemas/ApplicationNodeList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.nodes.read
+        servers:
+          anyOf: [{$ref: '#/components/schemas/ApplicationServerList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.servers.read
+    ApplicationMountItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: mount}, attributes: {$ref: '#/components/schemas/ApplicationMount'}}
+    ApplicationMountPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationMountItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationMountCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: mount}
+        attributes: {$ref: '#/components/schemas/ApplicationMount'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ApplicationRole:
+      type: object
+      additionalProperties: false
+      required: [id, name, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ApplicationRoleRelationships'}
+    ApplicationRoleRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        permissions:
+          anyOf: [{$ref: '#/components/schemas/ApplicationRolePermissionList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: admin.roles.read
+    ApplicationRoleItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: role}, attributes: {$ref: '#/components/schemas/ApplicationRole'}}
+    ApplicationRoleList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationRoleItem'}}
+    ApplicationRolePage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationRoleItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationRoleCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: role}
+        attributes: {$ref: '#/components/schemas/ApplicationRole'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    ApplicationRolePermission:
+      type: object
+      description: The recordings only have empty lists, so Halvo defines this shape.
+      additionalProperties: false
+      required: [name]
+      properties: {name: {type: string, description: a verb and a model as in permissions.yaml}}
+    ApplicationRolePermissionItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: permission}, attributes: {$ref: '#/components/schemas/ApplicationRolePermission'}}
+    ApplicationRolePermissionList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationRolePermissionItem'}}
+    ApplicationWebhook:
+      type: object
+      description: The signing secret is never part of an answer.
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - description
+        - endpoint
+        - type
+        - type_available
+        - scope
+        - server_id
+        - events
+        - payload
+        - headers
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        endpoint: {type: string}
+        type: {type: string, enum: [regular, discord]}
+        type_available: {type: boolean}
+        scope: {type: string, enum: [global, server]}
+        server_id: {type: [integer, 'null']}
+        events: {type: array, items: {type: string}}
+        payload: {type: [object, 'null'], additionalProperties: true}
+        headers: {type: [object, 'null'], additionalProperties: true}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+    ApplicationWebhookItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: webhook}, attributes: {$ref: '#/components/schemas/ApplicationWebhook'}}
+    ApplicationWebhookPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ApplicationWebhookItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ApplicationWebhookCreated:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: webhook}
+        attributes: {$ref: '#/components/schemas/ApplicationWebhook'}
+        meta: {$ref: '#/components/schemas/ResourceMeta'}
+    WebhookType:
+      type: object
+      additionalProperties: false
+      required: [id, label, has_preview]
+      properties: {id: {type: string}, label: {type: string}, has_preview: {type: boolean}}
+    WebhookTypeList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/WebhookType'}}
+    WebhookEvent:
+      type: object
+      additionalProperties: false
+      required: [event, label]
+      properties: {event: {type: string}, label: {type: string}}
+    WebhookEventMeta:
+      type: object
+      additionalProperties: false
+      required: [scope]
+      properties:
+        scope: {type: string, enum: [global, server]}
+    WebhookEventList:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: {type: array, items: {$ref: '#/components/schemas/WebhookEvent'}}
+        meta: {$ref: '#/components/schemas/WebhookEventMeta'}
+    WebhookTestResult:
+      type: object
+      additionalProperties: false
+      required: [dispatched, endpoint]
+      properties: {dispatched: {type: boolean}, endpoint: {type: string}}
+    SftpDetails:
+      type: object
+      additionalProperties: false
+      required: [ip, alias, port]
+      properties:
+        ip: {type: string}
+        alias: {type: [string, 'null'], x-halvo-dialects: [pelican]}
+        port: {type: integer}
+    ClientServer:
+      type: object
+      additionalProperties: false
+      required:
+        - server_owner
+        - identifier
+        - server_identifier
+        - internal_id
+        - uuid
+        - __deprecated_uuid_short
+        - name
+        - node
+        - is_node_under_maintenance
+        - sftp_details
+        - description
+        - limits
+        - invocation
+        - docker_image
+        - egg_features
+        - feature_limits
+        - status
+        - is_suspended
+        - is_installing
+        - is_transferring
+        - skip_scripts
+        - relationships
+      properties:
+        server_owner: {type: boolean}
+        identifier: {type: string}
+        server_identifier: {type: string, x-halvo-dialects: [pterodactyl], description: serv_ and base32 of the UUID (SPEC-0016 D15)}
+        internal_id: {type: integer}
+        uuid: {type: string, format: uuid}
+        __deprecated_uuid_short: {type: string, x-halvo-dialects: [pterodactyl], x-go-name: DeprecatedUUIDShort}
+        name: {type: string}
+        node: {type: string}
+        is_node_under_maintenance: {type: boolean}
+        sftp_details: {$ref: '#/components/schemas/SftpDetails'}
+        description: {type: string}
+        limits: {$ref: '#/components/schemas/ServerLimits'}
+        invocation: {type: string}
+        docker_image: {type: string}
+        egg_features: {type: array, items: {type: string}}
+        feature_limits: {$ref: '#/components/schemas/ServerFeatureLimits'}
+        status: {type: [string, 'null'], enum: [installing, install_failed, reinstall_failed, suspended, restoring_backup]}
+        is_suspended: {type: boolean}
+        is_installing: {type: boolean}
+        is_transferring: {type: boolean}
+        skip_scripts: {type: boolean, x-halvo-dialects: [pterodactyl]}
+        relationships: {$ref: '#/components/schemas/ClientServerRelationships'}
+    ClientServerRelationships:
+      type: object
+      additionalProperties: false
+      required: [allocations, variables]
+      properties:
+        allocations:
+          allOf: [{$ref: '#/components/schemas/ClientAllocationList'}]
+          x-halvo-default-include: true
+          description: Without server.allocations.read only the primary allocation, with notes null.
+        variables:
+          anyOf: [{$ref: '#/components/schemas/ClientEggVariableList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-default-include: true
+          x-halvo-permission: server.startup.read
+        egg:
+          anyOf: [{$ref: '#/components/schemas/ClientEggItem'}, {$ref: '#/components/schemas/NullResource'}]
+        subusers:
+          anyOf: [{$ref: '#/components/schemas/ClientSubuserList'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: server.subusers.read
+    ServerMeta:
+      type: object
+      additionalProperties: false
+      required: [is_server_owner, user_permissions]
+      properties:
+        is_server_owner: {type: boolean}
+        user_permissions: {type: array, items: {type: string}}
+    ClientServerItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server}, attributes: {$ref: '#/components/schemas/ClientServer'}}
+    ClientServerDetails:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: server}
+        attributes: {$ref: '#/components/schemas/ClientServer'}
+        meta: {$ref: '#/components/schemas/ServerMeta'}
+    ClientServerPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ClientServerItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    ClientAllocation:
+      type: object
+      additionalProperties: false
+      required: [id, ip, ip_alias, port, notes, is_default]
+      properties:
+        id: {type: integer}
+        ip: {type: string}
+        ip_alias: {type: [string, 'null']}
+        port: {type: integer}
+        notes: {type: [string, 'null']}
+        is_default: {type: boolean}
+    ClientAllocationItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: allocation}, attributes: {$ref: '#/components/schemas/ClientAllocation'}}
+    ClientAllocationList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ClientAllocationItem'}}
+    ClientEggVariable:
+      type: object
+      additionalProperties: false
+      required: [name, description, env_variable, default_value, server_value, is_editable, rules]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        env_variable: {type: string}
+        default_value: {type: string}
+        server_value: {type: [string, 'null']}
+        is_editable: {type: boolean}
+        rules: {type: string}
+    ClientEggVariableItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: egg_variable}, attributes: {$ref: '#/components/schemas/ClientEggVariable'}}
+    ClientEggVariableList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ClientEggVariableItem'}}
+    StartupListMeta:
+      type: object
+      additionalProperties: false
+      required: [startup_command, docker_images, raw_startup_command]
+      properties:
+        startup_command: {type: string}
+        docker_images: {type: object, additionalProperties: {type: string}}
+        raw_startup_command: {type: string}
+    StartupVariableMeta:
+      type: object
+      additionalProperties: false
+      required: [startup_command, raw_startup_command]
+      properties: {startup_command: {type: string}, raw_startup_command: {type: string}}
+    ClientStartup:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ClientEggVariableItem'}}
+        meta: {$ref: '#/components/schemas/StartupListMeta'}
+    ClientStartupVariable:
+      type: object
+      additionalProperties: false
+      required: [object, attributes, meta]
+      properties:
+        object: {const: egg_variable}
+        attributes: {$ref: '#/components/schemas/ClientEggVariable'}
+        meta: {$ref: '#/components/schemas/StartupVariableMeta'}
+    ClientEgg:
+      type: object
+      additionalProperties: false
+      required: [uuid, name]
+      properties: {uuid: {type: string, format: uuid}, name: {type: string}}
+    ClientEggItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: egg}, attributes: {$ref: '#/components/schemas/ClientEgg'}}
+    ClientSubuser:
+      type: object
+      additionalProperties: false
+      required: [uuid, identifier, username, email, language, image, '2fa_enabled', permissions, created_at, updated_at]
+      properties:
+        uuid: {type: string, format: uuid, description: 'the membership, never the user (SPEC-0016 D15)'}
+        identifier: {type: string, x-halvo-dialects: [pterodactyl], description: user_ and base32 of the UUID}
+        username: {type: string}
+        email: {type: string}
+        language: {type: string, x-halvo-dialects: [pelican]}
+        image: {type: string}
+        '2fa_enabled':
+          type: boolean
+          x-halvo-dialects: [pterodactyl]
+          x-go-name: TwoFactorEnabled
+          description: always false (SPEC-0016 D34)
+        permissions: {type: array, items: {type: string}}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom, x-halvo-dialects: [pelican]}
+    ClientSubuserItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server_subuser}, attributes: {$ref: '#/components/schemas/ClientSubuser'}}
+    ClientSubuserList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ClientSubuserItem'}}
+    ClientUser:
+      type: object
+      additionalProperties: false
+      required: [uuid, identifier, username, email, language, image, '2fa_enabled', created_at, updated_at]
+      properties:
+        uuid: {type: string, format: uuid}
+        identifier: {type: string, x-halvo-dialects: [pterodactyl]}
+        username: {type: string}
+        email: {type: string}
+        language: {type: string, x-halvo-dialects: [pelican]}
+        image: {type: string}
+        '2fa_enabled': {type: boolean, x-halvo-dialects: [pterodactyl], x-go-name: TwoFactorEnabled}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom, x-halvo-dialects: [pelican]}
+    ClientUserItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: user}, attributes: {$ref: '#/components/schemas/ClientUser'}}
+    ClientAccount:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - uuid
+        - admin
+        - root_admin
+        - username
+        - email
+        - first_name
+        - last_name
+        - language
+        - image
+        - '2fa_enabled'
+        - created_at
+        - updated_at
+      properties:
+        id: {type: integer, x-halvo-dialects: [pterodactyl]}
+        uuid: {type: string, x-halvo-dialects: [pelican], format: uuid}
+        admin: {type: boolean}
+        root_admin: {type: boolean, x-halvo-dialects: [pelican]}
+        username: {type: string}
+        email: {type: string}
+        first_name: {type: string, x-halvo-dialects: [pterodactyl]}
+        last_name: {type: string, x-halvo-dialects: [pterodactyl]}
+        language: {type: string}
+        image: {type: string, x-halvo-dialects: [pelican]}
+        '2fa_enabled': {type: boolean, x-halvo-dialects: [pelican], x-go-name: TwoFactorEnabled}
+        created_at: {type: string, format: date-time, x-halvo-time: atom, x-halvo-dialects: [pelican]}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom, x-halvo-dialects: [pelican]}
+    ClientAccountItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: user}, attributes: {$ref: '#/components/schemas/ClientAccount'}}
+    SystemPermissionGroup:
+      type: object
+      additionalProperties: false
+      required: [description, keys]
+      properties:
+        description: {type: string}
+        keys: {type: object, additionalProperties: {type: string}}
+    SystemPermissions:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions:
+          oneOf:
+            - type: object
+              additionalProperties: {$ref: '#/components/schemas/SystemPermissionGroup'}
+              x-halvo-dialects: [pterodactyl]
+            - {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+    SystemPermissionsItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: system_permissions}, attributes: {$ref: '#/components/schemas/SystemPermissions'}}
+    StatsResources:
+      type: object
+      additionalProperties: false
+      required:
+        - memory_bytes
+        - cpu_absolute
+        - disk_bytes
+        - network_rx_bytes
+        - network_tx_bytes
+        - uptime
+        - disk_io_read_bytes
+        - disk_io_write_bytes
+      properties:
+        memory_bytes: {type: integer}
+        cpu_absolute: {type: number}
+        disk_bytes: {type: integer}
+        network_rx_bytes: {type: integer}
+        network_tx_bytes: {type: integer}
+        uptime: {type: integer, description: milliseconds}
+        disk_io_read_bytes: {type: integer, x-halvo-dialects: [pelican], x-go-name: DiskIOReadBytes}
+        disk_io_write_bytes: {type: integer, x-halvo-dialects: [pelican], x-go-name: DiskIOWriteBytes}
+    Stats:
+      type: object
+      additionalProperties: false
+      required: [current_state, is_suspended, resources]
+      properties:
+        current_state:
+          type: string
+          enum: [offline, starting, running, stopping, missing]
+          description: missing only for Pelican, when the daemon cannot be reached
+        is_suspended: {type: boolean}
+        resources: {$ref: '#/components/schemas/StatsResources'}
+    StatsItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: stats}, attributes: {$ref: '#/components/schemas/Stats'}}
+    ActivityLog:
+      type: object
+      additionalProperties: false
+      required: [id, batch, event, is_api, ip, description, properties, has_additional_metadata, timestamp]
+      properties:
+        id: {type: string}
+        batch: {type: [string, 'null'], x-halvo-dialects: [pterodactyl]}
+        event: {type: string, description: see activity.yaml}
+        is_api: {type: boolean, x-go-name: IsAPI}
+        ip: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        properties: {type: object, additionalProperties: true, x-halvo-empty-list: [pelican]}
+        has_additional_metadata: {type: boolean}
+        timestamp: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ActivityLogRelationships'}
+    ActivityLogRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        actor:
+          anyOf: [{$ref: '#/components/schemas/ClientUserItem'}, {$ref: '#/components/schemas/NullResource'}]
+    ActivityLogItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: activity_log}, attributes: {$ref: '#/components/schemas/ActivityLog'}}
+    ActivityLogPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ActivityLogItem'}}
+        meta: {$ref: '#/components/schemas/PaginationMeta'}
+    DatabaseAddress:
+      type: object
+      additionalProperties: false
+      required: [address, port]
+      properties: {address: {type: string}, port: {type: integer}}
+    ClientDatabase:
+      type: object
+      additionalProperties: false
+      required: [id, host, name, username, connections_from, max_connections]
+      properties:
+        id:
+          oneOf:
+            - {type: string, x-halvo-dialects: [pterodactyl]}
+            - {type: integer, x-halvo-dialects: [pelican]}
+        host: {$ref: '#/components/schemas/DatabaseAddress'}
+        name: {type: string}
+        username: {type: string}
+        connections_from: {type: string}
+        max_connections: {type: [integer, 'null']}
+        relationships: {$ref: '#/components/schemas/ClientDatabaseRelationships'}
+    ClientDatabaseRelationships:
+      type: object
+      additionalProperties: false
+      properties:
+        password:
+          anyOf: [{$ref: '#/components/schemas/DatabasePasswordItem'}, {$ref: '#/components/schemas/NullResource'}]
+          x-halvo-permission: server.databases.view_password
+    ClientDatabaseItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server_database}, attributes: {$ref: '#/components/schemas/ClientDatabase'}}
+    ClientDatabaseList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ClientDatabaseItem'}}
+    FileObject:
+      type: object
+      additionalProperties: false
+      required: [name, mode, mode_bits, size, is_file, is_symlink, mimetype, created_at, modified_at]
+      properties:
+        name: {type: string}
+        mode: {type: string}
+        mode_bits: {type: string}
+        size: {type: integer}
+        is_file: {type: boolean}
+        is_symlink: {type: boolean}
+        mimetype: {type: string}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        modified_at: {type: string, format: date-time, x-halvo-time: atom}
+    FileObjectItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: file_object}, attributes: {$ref: '#/components/schemas/FileObject'}}
+    FileObjectList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/FileObjectItem'}}
+    SignedURL:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties: {url: {type: string, x-halvo-secret: true, description: holds a link token (SPEC-0016 D27)}}
+    SignedURLItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: signed_url}, attributes: {$ref: '#/components/schemas/SignedURL'}}
+    WebsocketCredentials:
+      type: object
+      additionalProperties: false
+      required: [token, socket]
+      properties: {token: {type: string, x-halvo-secret: true}, socket: {type: string}}
+    Websocket:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties: {data: {$ref: '#/components/schemas/WebsocketCredentials'}}
+    ScheduleCron:
+      type: object
+      additionalProperties: false
+      required: [day_of_week, day_of_month, month, hour, minute]
+      properties:
+        day_of_week: {type: string}
+        day_of_month: {type: string}
+        month: {type: string}
+        hour: {type: string}
+        minute: {type: string}
+    Schedule:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - cron
+        - is_active
+        - is_processing
+        - only_when_online
+        - last_run_at
+        - next_run_at
+        - created_at
+        - updated_at
+        - relationships
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        cron: {$ref: '#/components/schemas/ScheduleCron'}
+        is_active: {type: boolean}
+        is_processing: {type: boolean}
+        only_when_online: {type: boolean}
+        last_run_at: {type: [string, 'null'], format: date-time, x-halvo-time: atom}
+        next_run_at: {type: [string, 'null'], format: date-time, x-halvo-time: atom}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+        relationships: {$ref: '#/components/schemas/ScheduleRelationships'}
+    ScheduleRelationships:
+      type: object
+      additionalProperties: false
+      required: [tasks]
+      properties:
+        tasks:
+          allOf: [{$ref: '#/components/schemas/ScheduleTaskList'}]
+          x-halvo-default-include: true
+    ScheduleItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: server_schedule}, attributes: {$ref: '#/components/schemas/Schedule'}}
+    ScheduleList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ScheduleItem'}}
+    ScheduleTask:
+      type: object
+      additionalProperties: false
+      required: [id, sequence_id, action, payload, time_offset, is_queued, continue_on_failure, created_at, updated_at]
+      properties:
+        id: {type: integer}
+        sequence_id: {type: integer}
+        action: {type: string, enum: [command, power, backup, delete_files]}
+        payload: {type: string}
+        time_offset: {type: integer}
+        is_queued: {type: boolean}
+        continue_on_failure: {type: boolean}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        updated_at: {type: string, format: date-time, x-halvo-time: atom}
+    ScheduleTaskItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: schedule_task}, attributes: {$ref: '#/components/schemas/ScheduleTask'}}
+    ScheduleTaskList:
+      type: object
+      additionalProperties: false
+      required: [object, data]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/ScheduleTaskItem'}}
+    Backup:
+      type: object
+      additionalProperties: false
+      required: [uuid, is_successful, is_locked, is_scheduled, name, ignored_files, checksum, bytes, created_at, completed_at]
+      properties:
+        uuid: {type: string, format: uuid}
+        is_successful: {type: boolean}
+        is_locked: {type: boolean}
+        is_scheduled: {type: boolean, x-halvo-dialects: [pelican]}
+        name: {type: string}
+        ignored_files: {type: array, items: {type: string}}
+        checksum: {type: [string, 'null']}
+        bytes: {type: integer}
+        created_at: {type: string, format: date-time, x-halvo-time: atom}
+        completed_at: {type: [string, 'null'], format: date-time, x-halvo-time: atom}
+    BackupItem:
+      type: object
+      additionalProperties: false
+      required: [object, attributes]
+      properties: {object: {const: backup}, attributes: {$ref: '#/components/schemas/Backup'}}
+    BackupPageMeta:
+      type: object
+      additionalProperties: false
+      required: [pagination, backup_count]
+      properties: {pagination: {$ref: '#/components/schemas/Pagination'}, backup_count: {type: integer}}
+    BackupPage:
+      type: object
+      additionalProperties: false
+      required: [object, data, meta]
+      properties:
+        object: {const: list}
+        data: {type: array, items: {$ref: '#/components/schemas/BackupItem'}}
+        meta: {$ref: '#/components/schemas/BackupPageMeta'}
+    UserRequest:
+      type: object
+      additionalProperties: false
+      required: [email, username]
+      properties:
+        email: {type: string, format: email, minLength: 1, maxLength: 191}
+        external_id: {type: [string, 'null'], maxLength: 191}
+        username: {type: string, minLength: 1, maxLength: 191}
+        first_name: {type: string, x-halvo-dialects: [pterodactyl], x-halvo-required: [pterodactyl], minLength: 1, maxLength: 191}
+        last_name: {type: string, x-halvo-dialects: [pterodactyl], x-halvo-required: [pterodactyl], minLength: 1, maxLength: 191}
+        password: {type: [string, 'null'], x-halvo-secret: true}
+        language: {type: string}
+        root_admin: {type: boolean, x-halvo-dialects: [pterodactyl], description: a change is refused with 403 (SPEC-0016 D34)}
+        is_managed_externally: {type: boolean, x-halvo-dialects: [pelican]}
+        timezone: {type: string, x-halvo-dialects: [pelican]}
+    UserRolesRequest:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles: {type: array, items: {type: integer}}
+    NodeRequest:
+      type: object
+      additionalProperties: false
+      required: [name, fqdn, scheme, memory, memory_overallocate, disk, disk_overallocate, daemon_listen, daemon_sftp]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        description: {type: [string, 'null']}
+        location_id: {type: integer, x-halvo-dialects: [pterodactyl], x-halvo-required: [pterodactyl]}
+        public: {type: boolean}
+        fqdn: {type: string}
+        scheme: {type: string, enum: [http, https]}
+        behind_proxy: {type: boolean}
+        maintenance_mode: {type: boolean}
+        memory: {type: integer, minimum: 0}
+        memory_overallocate: {type: integer, minimum: -1}
+        disk: {type: integer, minimum: 0}
+        disk_overallocate: {type: integer, minimum: -1}
+        cpu: {type: integer, x-halvo-dialects: [pelican], x-halvo-required: [pelican], minimum: 0}
+        cpu_overallocate: {type: integer, x-halvo-dialects: [pelican], x-halvo-required: [pelican], minimum: -1}
+        upload_size: {type: integer, minimum: 1}
+        daemon_base: {type: string}
+        daemon_listen: {type: integer, minimum: 1, maximum: 65535}
+        daemon_connect: {type: integer, x-halvo-dialects: [pelican], x-halvo-required: [pelican], minimum: 1, maximum: 65535}
+        daemon_sftp: {type: integer, minimum: 1, maximum: 65535}
+        daemon_sftp_alias: {type: [string, 'null'], x-halvo-dialects: [pelican]}
+        tags: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        daemon_config:
+          type: [object, 'null']
+          additionalProperties: true
+          x-halvo-dialects: [pelican]
+          description: accepted and ignored
+    AllocationsRequest:
+      type: object
+      additionalProperties: false
+      required: [ip, ports]
+      properties:
+        ip: {type: string}
+        alias: {type: [string, 'null'], maxLength: 191}
+        ports: {type: array, items: {type: string}, description: a port or a range as 25565-25570}
+    LocationRequest:
+      type: object
+      additionalProperties: false
+      required: [short]
+      properties:
+        short: {type: string, minLength: 1, maxLength: 60}
+        long: {type: [string, 'null'], minLength: 1, maxLength: 191}
+    ServerDetailsRequest:
+      type: object
+      additionalProperties: false
+      required: [name, user]
+      properties:
+        external_id: {type: [string, 'null'], minLength: 1, maxLength: 191}
+        name: {type: string, minLength: 1, maxLength: 191}
+        user: {type: integer}
+        description: {type: [string, 'null']}
+    ServerLimitsRequest:
+      type: object
+      additionalProperties: false
+      required: [memory, swap, disk, io, cpu]
+      properties:
+        memory: {type: integer, minimum: 0}
+        swap: {type: integer, minimum: -1}
+        disk: {type: integer, minimum: 0}
+        io: {type: integer, minimum: 0, maximum: 1000}
+        cpu: {type: integer, minimum: 0}
+        threads: {type: [string, 'null'], pattern: '^[0-9-,]+$'}
+    ServerLimitsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        memory: {type: integer, minimum: 0}
+        swap: {type: integer, minimum: -1}
+        disk: {type: integer, minimum: 0}
+        io: {type: integer, minimum: 0, maximum: 1000}
+        cpu: {type: integer, minimum: 0}
+        threads: {type: [string, 'null'], pattern: '^[0-9-,]+$'}
+    ServerFeatureLimitsRequest:
+      type: object
+      additionalProperties: false
+      required: [databases, backups]
+      properties:
+        databases: {type: [integer, 'null'], minimum: 0}
+        allocations: {type: [integer, 'null'], minimum: 0}
+        backups: {type: [integer, 'null'], minimum: 0}
+    ServerBuildRequest:
+      type: object
+      description: The flat limits are the old form that Pterodactyl still accepts next to limits.
+      additionalProperties: false
+      required: [feature_limits]
+      properties:
+        allocation: {type: [integer, 'null'], x-halvo-required: [pterodactyl]}
+        oom_disabled: {type: boolean, x-halvo-dialects: [pterodactyl]}
+        oom_killer: {type: boolean, x-halvo-dialects: [pelican]}
+        limits: {$ref: '#/components/schemas/ServerLimitsUpdate'}
+        memory: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0}
+        swap: {type: integer, x-halvo-dialects: [pterodactyl], minimum: -1}
+        disk: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0}
+        io: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0, maximum: 1000}
+        cpu: {type: integer, x-halvo-dialects: [pterodactyl], minimum: 0}
+        threads: {type: [string, 'null'], x-halvo-dialects: [pterodactyl], pattern: '^[0-9-,]+$'}
+        add_allocations: {type: array, items: {type: integer}}
+        remove_allocations: {type: array, items: {type: integer}}
+        feature_limits: {$ref: '#/components/schemas/ServerFeatureLimitsRequest'}
+    ServerStartupRequest:
+      type: object
+      additionalProperties: false
+      required: [environment, egg, skip_scripts]
+      properties:
+        startup: {type: string, x-halvo-required: [pterodactyl]}
+        environment: {type: object, additionalProperties: true}
+        egg: {type: integer}
+        image: {type: string, x-halvo-required: [pterodactyl], maxLength: 191}
+        skip_scripts: {type: boolean}
+    ServerAllocationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        default: {type: integer}
+        additional: {type: array, items: {type: integer}}
+    ServerDeployRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        locations: {type: array, items: {type: integer}, x-halvo-dialects: [pterodactyl]}
+        tags: {type: array, items: {type: string}, x-halvo-dialects: [pelican]}
+        dedicated_ip: {type: boolean}
+        port_range: {type: array, items: {type: string}}
+    ServerRequest:
+      type: object
+      additionalProperties: false
+      required: [name, user, egg, environment, limits, feature_limits]
+      properties:
+        external_id: {type: [string, 'null'], minLength: 1, maxLength: 191}
+        name: {type: string, minLength: 1, maxLength: 191}
+        description: {type: [string, 'null']}
+        user: {type: integer}
+        nest: {type: integer, x-halvo-dialects: [pterodactyl], description: accepted and ignored}
+        egg: {type: integer}
+        docker_image: {type: string, x-halvo-required: [pterodactyl], maxLength: 191}
+        startup: {type: string, x-halvo-required: [pterodactyl]}
+        environment: {type: object, additionalProperties: true}
+        skip_scripts: {type: boolean}
+        oom_disabled: {type: boolean, x-halvo-dialects: [pterodactyl]}
+        oom_killer: {type: boolean, x-halvo-dialects: [pelican]}
+        limits: {$ref: '#/components/schemas/ServerLimitsRequest'}
+        feature_limits: {$ref: '#/components/schemas/ServerFeatureLimitsRequest'}
+        allocation: {$ref: '#/components/schemas/ServerAllocationRequest'}
+        deploy: {$ref: '#/components/schemas/ServerDeployRequest'}
+        start_on_completion: {type: boolean}
+    ServerTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [node_id]
+      properties:
+        node_id: {type: integer}
+        allocation_id: {type: [integer, 'null']}
+    ApplicationDatabaseRequest:
+      type: object
+      additionalProperties: false
+      required: [database, remote, host]
+      properties:
+        database: {type: string, minLength: 1, maxLength: 48}
+        remote: {type: string, pattern: '^[0-9%.]{1,15}$'}
+        host: {type: integer}
+    DatabaseHostRequest:
+      type: object
+      additionalProperties: false
+      required: [name, host, port, username]
+      properties:
+        name: {type: string, maxLength: 255}
+        host: {type: string}
+        port: {type: integer, minimum: 1, maximum: 65535}
+        username: {type: string, maxLength: 32}
+        password: {type: [string, 'null'], x-halvo-secret: true}
+        node_ids: {type: [array, 'null'], items: {type: integer}}
+    MountRequest:
+      type: object
+      additionalProperties: false
+      required: [name, source, target]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 64}
+        description: {type: [string, 'null'], maxLength: 255}
+        source: {type: string}
+        target: {type: string}
+        read_only: {type: boolean}
+        user_mountable: {type: boolean}
+    MountEggsRequest:
+      type: object
+      additionalProperties: false
+      required: [eggs]
+      properties:
+        eggs: {type: array, items: {type: integer}}
+    MountNodesRequest:
+      type: object
+      additionalProperties: false
+      required: [nodes]
+      properties:
+        nodes: {type: array, items: {type: integer}}
+    MountServersRequest:
+      type: object
+      additionalProperties: false
+      required: [servers]
+      properties:
+        servers: {type: array, items: {type: integer}}
+    RoleRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string}
+        permissions: {type: array, items: {type: string}, description: a verb and a model as in permissions.yaml}
+    WebhookRequest:
+      type: object
+      additionalProperties: false
+      required: [name, endpoint, events]
+      properties:
+        name: {type: string, maxLength: 191}
+        description: {type: [string, 'null'], maxLength: 191}
+        endpoint: {type: string, maxLength: 191, format: uri}
+        type: {type: string, enum: [regular, discord]}
+        scope: {type: string, enum: [global, server]}
+        server_id: {type: [integer, 'null']}
+        events: {type: array, items: {type: string}}
+        payload: {type: [object, 'null'], additionalProperties: true}
+        headers: {type: [object, 'null'], additionalProperties: true}
+    WebhookUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 191}
+        description: {type: [string, 'null'], maxLength: 191}
+        endpoint: {type: string, maxLength: 191, format: uri}
+        type: {type: string, enum: [regular, discord]}
+        scope: {type: string, enum: [global, server]}
+        server_id: {type: [integer, 'null']}
+        events: {type: array, items: {type: string}}
+        payload: {type: [object, 'null'], additionalProperties: true}
+        headers: {type: [object, 'null'], additionalProperties: true}
+    WebhookTestRequest:
+      type: object
+      additionalProperties: false
+      properties: {event: {type: string}, data: {type: object, additionalProperties: true}}
+    CommandRequest:
+      type: object
+      additionalProperties: false
+      required: [command]
+      properties: {command: {type: string, minLength: 1}}
+    PowerRequest:
+      type: object
+      additionalProperties: false
+      required: [signal]
+      properties:
+        signal: {type: string, enum: [start, stop, restart, kill]}
+    ClientDatabaseRequest:
+      type: object
+      additionalProperties: false
+      required: [database, remote]
+      properties: {database: {type: string, minLength: 3, maxLength: 48}, remote: {type: string, pattern: '^[\w\-/.%:]+$'}}
+    FileRename:
+      type: object
+      additionalProperties: false
+      required: [from, to]
+      properties: {from: {type: string}, to: {type: string}}
+    FilesRenameRequest:
+      type: object
+      additionalProperties: false
+      required: [root, files]
+      properties:
+        root: {type: [string, 'null']}
+        files: {type: array, items: {$ref: '#/components/schemas/FileRename'}}
+    FileCopyRequest:
+      type: object
+      additionalProperties: false
+      required: [location]
+      properties: {location: {type: string}}
+    FilesCompressRequest:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        root: {type: [string, 'null']}
+        files: {type: array, items: {type: string}}
+        name: {type: [string, 'null'], x-halvo-dialects: [pelican]}
+        extension: {type: string, enum: [zip, tgz, tar.gz, txz, tar.xz, tbz2, tar.bz2], x-halvo-dialects: [pelican]}
+    FileDecompressRequest:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        root: {type: [string, 'null']}
+        file: {type: string}
+    FilesDeleteRequest:
+      type: object
+      additionalProperties: false
+      required: [root, files]
+      properties:
+        root: {type: [string, 'null']}
+        files: {type: array, items: {type: string}}
+    FolderRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        root: {type: [string, 'null']}
+        name: {type: string}
+    FileMode:
+      type: object
+      additionalProperties: false
+      required: [file, mode]
+      properties:
+        file: {type: string}
+        mode: {type: string, pattern: '^[0-7]{3,4}$', description: 'octal digits, sent as a string or a number'}
+    FilesModeRequest:
+      type: object
+      additionalProperties: false
+      required: [root, files]
+      properties:
+        root: {type: [string, 'null']}
+        files: {type: array, items: {$ref: '#/components/schemas/FileMode'}}
+    FilePullRequest:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url: {type: string, format: uri}
+        directory: {type: [string, 'null']}
+        filename: {type: [string, 'null']}
+        use_header: {type: boolean}
+        foreground: {type: boolean}
+    ScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [name, minute, hour, day_of_month, month, day_of_week]
+      properties:
+        name: {type: string, maxLength: 191}
+        is_active: {type: boolean}
+        only_when_online: {type: boolean}
+        minute: {type: string}
+        hour: {type: string}
+        day_of_month: {type: string}
+        month: {type: string}
+        day_of_week: {type: string}
+    ScheduleTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [action, time_offset]
+      properties:
+        action: {type: string, enum: [command, power, backup, delete_files], description: delete_files only for Pelican}
+        payload: {type: [string, 'null']}
+        time_offset: {type: integer, minimum: 0, maximum: 900}
+        sequence_id: {type: integer, minimum: 1}
+        continue_on_failure: {type: boolean}
+    AllocationNotesRequest:
+      type: object
+      additionalProperties: false
+      required: [notes]
+      properties:
+        notes: {type: [string, 'null'], maxLength: 256}
+    SubuserRequest:
+      type: object
+      additionalProperties: false
+      required: [email, permissions]
+      properties:
+        email: {type: string, format: email, minLength: 1, maxLength: 191}
+        permissions: {type: array, items: {type: string}}
+    SubuserUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions: {type: array, items: {type: string}}
+    BackupRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: [string, 'null'], maxLength: 191}
+        is_locked: {type: [boolean, 'null']}
+        ignored: {type: [string, 'null']}
+        include_config: {type: [boolean, 'null'], x-halvo-dialects: [pelican]}
+    BackupRenameRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties: {name: {type: string, maxLength: 191}}
+    BackupRestoreRequest:
+      type: object
+      additionalProperties: false
+      required: [truncate]
+      properties: {truncate: {type: boolean}}
+    StartupVariableRequest:
+      type: object
+      additionalProperties: false
+      required: [key, value]
+      properties:
+        key: {type: string}
+        value: {type: [string, 'null']}
+    ServerRenameRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 191}
+        description: {type: [string, 'null']}
+    ServerDescriptionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: [string, 'null']}
+    DockerImageRequest:
+      type: object
+      additionalProperties: false
+      required: [docker_image]
+      properties: {docker_image: {type: string, maxLength: 191}}

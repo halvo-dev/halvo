@@ -1,0 +1,1474 @@
+# Route inventory of the API that is compatible with Pterodactyl 1.15.3 and
+# Pelican 1.0.0 (SPEC-0016, TASK-0526). D… in a note is a decision of
+# SPEC-0016. Requests and responses of the mapped routes are in compat.yaml.
+#
+# mapping: mapped | mapped_with_difference | not_applicable
+# native: operation IDs of ../panel.yaml; daemon: of ../daemon.yaml;
+# service: what has no public operation.
+# permissions: all are checked first. conditional_permissions: checked when the
+# condition holds. The native service checks every changed field again (S-01).
+# permission_note: the native operation asks for something else than the route.
+# answer: the native error code of a route that is not applicable.
+routes:
+  - id: C01
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client
+    mapping: mapped_with_difference
+    native: [listServers]
+    permissions: [server.details.read]
+    note: type=admin/admin-all only for root admins (all servers ∩ scopes), ignored otherwise; filters uuid, name, description, external_id, *
+    task: TASK-0530
+  - id: C02
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/permissions
+    mapping: mapped_with_difference
+    native: [listPermissions]
+    permissions: []
+    note: names of permissions.yaml of this directory with the English descriptions of contracts/permissions.yaml, not the texts of the upstream panels
+    task: TASK-0530
+  - id: C03
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/account
+    mapping: mapped_with_difference
+    native: [getAccount]
+    permissions: []
+    note: admin is the root flag
+    task: TASK-0530
+  - id: C04
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/client/account/two-factor
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C05
+    dialects: [pterodactyl]
+    method: POST
+    path: /api/client/account/two-factor
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C06
+    dialects: [pterodactyl]
+    method: POST
+    path: /api/client/account/two-factor/disable
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C07
+    dialects: [pelican]
+    method: PUT
+    path: /api/client/account/username
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C08
+    dialects: [pterodactyl, pelican]
+    method: PUT
+    path: /api/client/account/email
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C09
+    dialects: [pterodactyl, pelican]
+    method: PUT
+    path: /api/client/account/password
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C10
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/account/activity
+    mapping: mapped_with_difference
+    native: [listAccountActivity]
+    permissions: []
+    note: event names per activity.yaml
+    task: TASK-0530
+  - id: C11
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/account/api-keys
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C12
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/account/api-keys
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C13
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/account/api-keys/{identifier}
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C14
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/account/ssh-keys
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C15
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/account/ssh-keys
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C16
+    dialects: [pterodactyl]
+    method: POST
+    path: /api/client/account/ssh-keys/remove
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C17
+    dialects: [pelican]
+    method: DELETE
+    path: /api/client/account/ssh-keys/{fingerprint}
+    mapping: not_applicable
+    answer: api_key_not_allowed
+    note: keys never manage keys, factors or credentials (SPEC-0016 D12)
+    task: TASK-0530
+  - id: C18
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}
+    mapping: mapped_with_difference
+    native: [getServer]
+    permissions: [server.details.read]
+    conditional_permissions:
+      - {permission: server.subusers.read, when: include=subusers}
+      - {permission: server.startup.read, when: include=variables}
+    note: is_node_under_maintenance from SPEC-0014 D70; include subusers needs server.subusers.read, egg none
+    task: TASK-0530
+  - id: C19
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/websocket
+    mapping: mapped_with_difference
+    native: [createConsoleToken]
+    service: WebSocket bridge ticket (SPEC-0016 D28)
+    permissions: [server.console.read]
+    note: socket URL is the panel bridge; 403 with compat.websocket.enabled = false
+    task: TASK-0530
+  - id: C20
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/resources
+    mapping: mapped_with_difference
+    native: [getServerResources]
+    permissions: [server.details.read]
+    permission_note: getServerResources asks for server.console.read
+    note: cpu_absolute is permille / 10; uptime in ms; a daemon that cannot be reached is an error for Pterodactyl clients and 200 with current_state missing for Pelican clients, as recorded
+    task: TASK-0530
+  - id: C21
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/activity
+    mapping: mapped_with_difference
+    native: [listServerActivity]
+    permissions: [server.activity.read]
+    note: event names per activity.yaml
+    task: TASK-0530
+  - id: C22
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/command
+    mapping: mapped_with_difference
+    native: [sendServerCommand]
+    permissions: [server.console.command]
+    note: a command to an offline server is 502 HttpException in both dialects; Pelican answers 204 although nothing was sent
+    task: TASK-0530
+  - id: C23
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/power
+    mapping: mapped
+    native: [powerServer]
+    permissions: []
+    conditional_permissions:
+      - {permission: server.power.start, when: signal=start}
+      - {permission: server.power.stop, when: signal=stop}
+      - {permission: server.power.restart, when: signal=restart}
+      - {permission: server.power.stop, when: signal=kill}
+    task: TASK-0530
+  - id: C24
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/databases
+    mapping: mapped
+    native: [listDatabases]
+    permissions: [server.databases.read]
+    conditional_permissions:
+      - {permission: server.databases.view_password, when: include=password}
+    task: TASK-0531
+  - id: C25
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/databases
+    mapping: mapped_with_difference
+    native: [createDatabase, getDatabaseOperation]
+    permissions: [server.databases.create]
+    conditional_permissions:
+      - {permission: server.databases.view_password, when: include=password}
+    permission_note: getDatabaseOperation asks for server.databases.read
+    note: waits at most 30 s
+    task: TASK-0531
+  - id: C26
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/databases/{database}/rotate-password
+    mapping: mapped_with_difference
+    native: [rotateDatabasePassword, getDatabaseOperation]
+    permissions: [server.databases.update]
+    conditional_permissions:
+      - {permission: server.databases.view_password, when: include=password}
+    permission_note: getDatabaseOperation asks for server.databases.read
+    note: waits at most 30 s
+    task: TASK-0531
+  - id: C27
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/servers/{server}/databases/{database}
+    mapping: mapped
+    native: [deleteDatabase]
+    permissions: [server.databases.delete]
+    task: TASK-0531
+  - id: C28
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/files/list
+    mapping: mapped_with_difference
+    daemon: [listEntries]
+    permissions: [server.files.read]
+    note: mode_bits, mimetype as the daemon reports them
+    task: TASK-0531
+  - id: C29
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/files/contents
+    mapping: mapped_with_difference
+    daemon: [readContent]
+    permissions: [server.files.read_content]
+    note: native size limit; a missing file is the fixed 500, as recorded
+    task: TASK-0531
+  - id: C30
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/files/download
+    mapping: mapped_with_difference
+    service: daemon link token (SPEC-0016 D27)
+    permissions: [server.files.read_content]
+    note: daemon link endpoint URL
+    task: TASK-0531
+  - id: C31
+    dialects: [pterodactyl, pelican]
+    method: PUT
+    path: /api/client/servers/{server}/files/rename
+    mapping: mapped
+    daemon: [moveEntries]
+    permissions: [server.files.update]
+    task: TASK-0531
+  - id: C32
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/copy
+    mapping: mapped
+    daemon: [copyFile]
+    permissions: [server.files.create]
+    task: TASK-0531
+  - id: C33
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/write
+    mapping: mapped_with_difference
+    daemon: [writeContent]
+    permissions: []
+    conditional_permissions:
+      - {permission: server.files.create, when: the path does not exist}
+      - {permission: server.files.update, when: the path exists}
+    note: native write limit (D22)
+    task: TASK-0531
+  - id: C34
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/compress
+    mapping: mapped
+    daemon: [createArchive]
+    permissions: [server.files.archive]
+    note: waits at most 300 s (D26)
+    task: TASK-0531
+  - id: C35
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/decompress
+    mapping: mapped
+    daemon: [extractArchive]
+    permissions: [server.files.archive]
+    note: native archive limits
+    task: TASK-0531
+  - id: C36
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/delete
+    mapping: mapped
+    daemon: [deleteEntries]
+    permissions: [server.files.delete]
+    task: TASK-0531
+  - id: C37
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/create-folder
+    mapping: mapped
+    daemon: [createDirectory]
+    permissions: [server.files.create]
+    task: TASK-0531
+  - id: C38
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/chmod
+    mapping: mapped
+    daemon: [changeMode]
+    permissions: [server.files.update]
+    note: native mode rules
+    task: TASK-0531
+  - id: C39
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/files/pull
+    mapping: mapped_with_difference
+    daemon: [createPull]
+    permissions: [server.files.create]
+    note: native pull policy (pull_target_forbidden = 422)
+    task: TASK-0531
+  - id: C40
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/files/upload
+    mapping: mapped_with_difference
+    service: daemon link token (SPEC-0016 D27)
+    permissions: [server.files.create]
+    note: daemon link endpoint URL
+    task: TASK-0531
+  - id: C41
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/schedules
+    mapping: mapped
+    native: [listSchedules]
+    permissions: [server.schedules.read]
+    task: TASK-0531
+  - id: C42
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/schedules
+    mapping: mapped
+    native: [createSchedule]
+    permissions: [server.schedules.create]
+    task: TASK-0531
+  - id: C43
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/schedules/{schedule}
+    mapping: mapped
+    native: [getSchedule]
+    permissions: [server.schedules.read]
+    task: TASK-0531
+  - id: C44
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/schedules/{schedule}
+    mapping: mapped
+    native: [updateSchedule]
+    permissions: [server.schedules.update]
+    task: TASK-0531
+  - id: C45
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/schedules/{schedule}/execute
+    mapping: mapped
+    native: [executeSchedule]
+    permissions: [server.schedules.update]
+    task: TASK-0531
+  - id: C46
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/servers/{server}/schedules/{schedule}
+    mapping: mapped
+    native: [deleteSchedule]
+    permissions: [server.schedules.delete]
+    task: TASK-0531
+  - id: C47
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/schedules/{schedule}/tasks
+    mapping: mapped_with_difference
+    native: [createScheduleTask]
+    permissions: [server.schedules.update]
+    note: native task limit and actions (TASK-0549)
+    task: TASK-0531
+  - id: C48
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/schedules/{schedule}/tasks/{task}
+    mapping: mapped
+    native: [updateScheduleTask]
+    permissions: [server.schedules.update]
+    task: TASK-0531
+  - id: C49
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/servers/{server}/schedules/{schedule}/tasks/{task}
+    mapping: mapped
+    native: [deleteScheduleTask]
+    permissions: [server.schedules.update]
+    task: TASK-0531
+  - id: C50
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/network/allocations
+    mapping: mapped
+    native: [listServerAllocations]
+    permissions: [server.allocations.read]
+    task: TASK-0531
+  - id: C51
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/network/allocations
+    mapping: mapped
+    native: [createServerAllocation]
+    permissions: [server.allocations.create]
+    note: native auto-allocation range
+    task: TASK-0531
+  - id: C52
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/network/allocations/{allocation}
+    mapping: mapped
+    native: [updateServerAllocation]
+    permissions: [server.allocations.update]
+    task: TASK-0531
+  - id: C53
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/network/allocations/{allocation}/primary
+    mapping: mapped
+    native: [setPrimaryServerAllocation]
+    permissions: [server.allocations.update]
+    task: TASK-0531
+  - id: C54
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/servers/{server}/network/allocations/{allocation}
+    mapping: mapped
+    native: [deleteServerAllocation]
+    permissions: [server.allocations.delete]
+    task: TASK-0531
+  - id: C55
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/users
+    mapping: mapped_with_difference
+    native: [listSubusers]
+    permissions: [server.subusers.read]
+    note: D33, D34
+    task: TASK-0531
+  - id: C56
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/users
+    mapping: mapped_with_difference
+    native: [createSubuser]
+    permissions: [server.subusers.create]
+    note: D33
+    task: TASK-0531
+  - id: C57
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/users/{user}
+    mapping: mapped
+    native: [getSubuser]
+    permissions: [server.subusers.read]
+    note: '{user} = membership UUID (D15)'
+    task: TASK-0531
+  - id: C58
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/users/{user}
+    mapping: mapped_with_difference
+    native: [updateSubuser]
+    permissions: [server.subusers.update]
+    note: D33
+    task: TASK-0531
+  - id: C59
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/servers/{server}/users/{user}
+    mapping: mapped
+    native: [deleteSubuser]
+    permissions: [server.subusers.delete]
+    task: TASK-0531
+  - id: C60
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/backups
+    mapping: mapped
+    native: [listBackups]
+    permissions: [server.backups.read]
+    task: TASK-0531
+  - id: C61
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/backups
+    mapping: mapped_with_difference
+    native: [createBackup]
+    permissions: [server.backups.create]
+    note: ignored = native ignore rules (backup_ignore_invalid = 422)
+    task: TASK-0531
+  - id: C62
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/backups/{backup}
+    mapping: mapped
+    native: [getBackup]
+    permissions: [server.backups.read]
+    note: checksum from TASK-0550
+    task: TASK-0531
+  - id: C63
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/backups/{backup}/download
+    mapping: mapped_with_difference
+    native: [createBackupDownload]
+    service: daemon link token (SPEC-0016 D27)
+    permissions: [server.backups.download]
+    note: daemon link endpoint URL
+    task: TASK-0531
+  - id: C64
+    dialects: [pelican]
+    method: PUT
+    path: /api/client/servers/{server}/backups/{backup}/rename
+    mapping: mapped
+    native: [updateBackup]
+    permissions: [server.backups.delete]
+    task: TASK-0531
+  - id: C65
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/backups/{backup}/lock
+    mapping: mapped
+    native: [updateBackup]
+    permissions: [server.backups.delete]
+    task: TASK-0531
+  - id: C66
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/backups/{backup}/restore
+    mapping: mapped
+    native: [restoreBackup]
+    permissions: [server.backups.restore]
+    note: truncate = native restore mode
+    task: TASK-0531
+  - id: C67
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/client/servers/{server}/backups/{backup}
+    mapping: mapped
+    native: [deleteBackup]
+    permissions: [server.backups.delete]
+    task: TASK-0531
+  - id: C68
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/client/servers/{server}/startup
+    mapping: mapped_with_difference
+    native: [getServerStartup]
+    permissions: [server.startup.read]
+    note: meta.startup_command, raw_startup_command, docker_images from native startup
+    task: TASK-0531
+  - id: C69
+    dialects: [pterodactyl, pelican]
+    method: PUT
+    path: /api/client/servers/{server}/startup/variable
+    mapping: mapped
+    native: [updateServerStartup]
+    permissions: [server.startup.update]
+    task: TASK-0531
+  - id: C70
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/settings/rename
+    mapping: mapped
+    native: [updateServerSettings]
+    permissions: [server.settings.rename]
+    conditional_permissions:
+      - {permission: server.settings.description, when: description is present}
+    task: TASK-0531
+  - id: C71
+    dialects: [pelican]
+    method: POST
+    path: /api/client/servers/{server}/settings/description
+    mapping: mapped
+    native: [updateServerDescription]
+    permissions: [server.settings.description]
+    task: TASK-0531
+  - id: C72
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/client/servers/{server}/settings/reinstall
+    mapping: mapped
+    native: [reinstallClientServer]
+    permissions: [server.settings.reinstall]
+    task: TASK-0531
+  - id: C73
+    dialects: [pterodactyl, pelican]
+    method: PUT
+    path: /api/client/servers/{server}/settings/docker-image
+    mapping: mapped
+    native: [updateServerStartup]
+    permissions: [server.startup.image]
+    permission_note: updateServerStartup asks for server.startup.update and for the image also for server.startup.image
+    note: image must be one of the egg's images
+    task: TASK-0531
+  - id: A01
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/users
+    mapping: mapped
+    native: [listUsers]
+    permissions: [admin.users.read]
+    note: filters email, uuid, username, external_id; sorts id, uuid
+    task: TASK-0528
+  - id: A02
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/users/{user}
+    mapping: mapped
+    native: [getAdminUser]
+    permissions: [admin.users.read]
+    task: TASK-0528
+  - id: A03
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/users/external/{external_id}
+    mapping: mapped
+    native: [getAdminUserByExternalID]
+    permissions: [admin.users.read]
+    task: TASK-0528
+  - id: A04
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/users
+    mapping: mapped_with_difference
+    native: [createAdminUser]
+    service: admin password set (SPEC-0016 D34)
+    permissions: [admin.users.manage]
+    note: D34
+    task: TASK-0528
+  - id: A05
+    dialects: [pterodactyl, pelican]
+    method: PATCH
+    path: /api/application/users/{user}
+    mapping: mapped_with_difference
+    native: [updateAdminUser]
+    service: admin password set (SPEC-0016 D34)
+    permissions: [admin.users.manage]
+    note: D34
+    task: TASK-0528
+  - id: A06
+    dialects: [pelican]
+    method: PATCH
+    path: /api/application/users/{user}/roles/assign
+    mapping: mapped_with_difference
+    native: [updateAdminUser]
+    permissions: [admin.roles.manage]
+    permission_note: updateAdminUser asks for admin.users.manage
+    note: the grant rule and the dominance rule of SPEC-0010 apply; a role that was created through the API can be assigned
+    task: TASK-0528
+  - id: A07
+    dialects: [pelican]
+    method: PATCH
+    path: /api/application/users/{user}/roles/remove
+    mapping: mapped_with_difference
+    native: [updateAdminUser]
+    permissions: [admin.roles.manage]
+    permission_note: updateAdminUser asks for admin.users.manage
+    note: as A06
+    task: TASK-0528
+  - id: A08
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/application/users/{user}
+    mapping: mapped_with_difference
+    native: [deleteAdminUser]
+    permissions: [admin.users.manage]
+    note: with servers = 400 DisplayException
+    task: TASK-0528
+  - id: A09
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/nodes
+    mapping: mapped_with_difference
+    native: [listNodes]
+    permissions: [admin.nodes.read]
+    note: D31
+    task: TASK-0529
+  - id: A10
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/nodes/deployable
+    mapping: mapped_with_difference
+    native: [listDeployableNodes]
+    permissions: [admin.nodes.read]
+    note: location_ids[] = any of the tags
+    task: TASK-0529
+  - id: A11
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/nodes/{node}
+    mapping: mapped_with_difference
+    native: [getNode]
+    permissions: [admin.nodes.read]
+    note: D31
+    task: TASK-0529
+  - id: A12
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/nodes/{node}/configuration
+    mapping: not_applicable
+    answer: not_implemented
+    note: nodes enroll with a token, no daemon secret leaves the panel (ADR-0007)
+    task: TASK-0529
+  - id: A13
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/nodes
+    mapping: mapped_with_difference
+    native: [createNode]
+    permissions: [admin.nodes.manage]
+    note: enrollment token only through the native API and UI
+    task: TASK-0529
+  - id: A14
+    dialects: [pterodactyl, pelican]
+    method: PATCH
+    path: /api/application/nodes/{node}
+    mapping: mapped_with_difference
+    native: [updateNodeSettings]
+    permissions: [admin.nodes.manage]
+    note: D31; maintenance can be switched off in both dialects
+    task: TASK-0529
+  - id: A15
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/application/nodes/{node}
+    mapping: mapped_with_difference
+    native: [deleteNode]
+    permissions: [admin.nodes.manage]
+    note: with servers = 400
+    task: TASK-0529
+  - id: A16
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/nodes/{node}/allocations
+    mapping: mapped
+    native: [listNodeAllocations]
+    permissions: [admin.nodes.read]
+    note: filters ip, port, ip_alias, server_id
+    task: TASK-0529
+  - id: A17
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/nodes/{node}/allocations
+    mapping: mapped
+    native: [createNodeAllocations]
+    permissions: [admin.nodes.manage]
+    note: ports[] with ranges; 204
+    task: TASK-0529
+  - id: A18
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/application/nodes/{node}/allocations/{allocation}
+    mapping: mapped_with_difference
+    native: [deleteNodeAllocation]
+    permissions: [admin.nodes.manage]
+    note: assigned = 400
+    task: TASK-0529
+  - id: A19
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/application/locations
+    mapping: mapped_with_difference
+    service: tag catalog of nodes (SPEC-0016 D16)
+    permissions: [admin.nodes.read]
+    note: D16
+    task: TASK-0529
+  - id: A20
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/application/locations/{location}
+    mapping: mapped_with_difference
+    service: tag catalog of nodes (SPEC-0016 D16)
+    permissions: [admin.nodes.read]
+    note: D16
+    task: TASK-0529
+  - id: A21
+    dialects: [pterodactyl]
+    method: POST
+    path: /api/application/locations
+    mapping: mapped_with_difference
+    service: tag catalog of nodes (SPEC-0016 D16)
+    permissions: [admin.nodes.manage]
+    note: short lowercased, must fit the tag grammar else 422
+    task: TASK-0529
+  - id: A22
+    dialects: [pterodactyl]
+    method: PATCH
+    path: /api/application/locations/{location}
+    mapping: mapped_with_difference
+    service: tag catalog of nodes (SPEC-0016 D16)
+    permissions: [admin.nodes.manage]
+    note: target tag exists = 422
+    task: TASK-0529
+  - id: A23
+    dialects: [pterodactyl]
+    method: DELETE
+    path: /api/application/locations/{location}
+    mapping: mapped_with_difference
+    service: tag catalog of nodes (SPEC-0016 D16)
+    permissions: [admin.nodes.manage]
+    note: carried by a node = 400
+    task: TASK-0529
+  - id: A24
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/servers
+    mapping: mapped
+    native: [listAdminServers]
+    permissions: [admin.servers.read]
+    note: filters uuid, uuidShort, name, description, image, external_id
+    task: TASK-0528
+  - id: A25
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/servers/{server}
+    mapping: mapped_with_difference
+    native: [getAdminServer]
+    permissions: [admin.servers.read]
+    note: D32; include=transfer is the transfer or null_resource; Pterodactyl itself answers 500 while one runs
+    task: TASK-0528
+  - id: A26
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/servers/external/{external_id}
+    mapping: mapped
+    native: [getAdminServerByExternalID]
+    permissions: [admin.servers.read]
+    task: TASK-0528
+  - id: A27
+    dialects: [pterodactyl, pelican]
+    method: PATCH
+    path: /api/application/servers/{server}/details
+    mapping: mapped
+    native: [updateServerDetails]
+    permissions: [admin.servers.details]
+    task: TASK-0528
+  - id: A28
+    dialects: [pterodactyl, pelican]
+    method: PATCH
+    path: /api/application/servers/{server}/build
+    mapping: mapped_with_difference
+    native: [updateServerResources, updateServerAllocations, updateServerFeatureLimits]
+    permissions: [admin.servers.resources]
+    conditional_permissions:
+      - {permission: admin.servers.allocations, when: 'allocation, add_allocations or remove_allocations is present'}
+    permission_note: updateServerAllocations is only called when the body changes allocations
+    note: D32
+    task: TASK-0528
+  - id: A29
+    dialects: [pterodactyl, pelican]
+    method: PATCH
+    path: /api/application/servers/{server}/startup
+    mapping: mapped_with_difference
+    native: [updateAdminServerStartup]
+    permissions: [admin.servers.startup]
+    note: D32
+    task: TASK-0528
+  - id: A30
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/servers
+    mapping: mapped_with_difference
+    native: [createServer]
+    permissions: [admin.servers.create]
+    note: 'D32; no node takes the server: 400 NoViableNodeException'
+    task: TASK-0528
+  - id: A31
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/servers/{server}/suspend
+    mapping: mapped
+    native: [setServerSuspension]
+    permissions: [admin.servers.suspend]
+    task: TASK-0528
+  - id: A32
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/servers/{server}/unsuspend
+    mapping: mapped
+    native: [setServerSuspension]
+    permissions: [admin.servers.suspend]
+    task: TASK-0528
+  - id: A33
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/servers/{server}/reinstall
+    mapping: mapped
+    native: [reinstallServer]
+    permissions: [admin.servers.reinstall]
+    task: TASK-0528
+  - id: A34
+    dialects: [pelican]
+    method: POST
+    path: /api/application/servers/{server}/transfer
+    mapping: mapped_with_difference
+    native: [startServerTransfer]
+    permissions: [admin.servers.transfer]
+    note: native admission rules
+    task: TASK-0528
+  - id: A35
+    dialects: [pelican]
+    method: POST
+    path: /api/application/servers/{server}/transfer/cancel
+    mapping: mapped_with_difference
+    native: [cancelServerTransfer]
+    permissions: [admin.servers.transfer]
+    note: without a transfer 406 with a JSON error; Pelican sends 406 without one
+    task: TASK-0528
+  - id: A36
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/application/servers/{server}
+    mapping: mapped
+    native: [deleteServer]
+    permissions: [admin.servers.delete]
+    task: TASK-0528
+  - id: A37
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/application/servers/{server}/{force}
+    mapping: mapped_with_difference
+    native: [deleteServer]
+    permissions: [admin.servers.delete]
+    note: native force semantics (node offline = tombstone)
+    task: TASK-0528
+  - id: A38
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/servers/{server}/databases
+    mapping: mapped_with_difference
+    native: [listAdminDatabases]
+    permissions: [admin.servers.read]
+    conditional_permissions:
+      - {permission: admin.servers.databases, when: include=password}
+    permission_note: listAdminDatabases asks for admin.servers.databases
+    note: 'password include narrowed (pitfall #13)'
+    task: TASK-0529
+  - id: A39
+    dialects: [pterodactyl, pelican]
+    method: GET
+    path: /api/application/servers/{server}/databases/{database}
+    mapping: mapped_with_difference
+    native: [listAdminDatabases]
+    service: read of one database
+    permissions: [admin.servers.read]
+    conditional_permissions:
+      - {permission: admin.servers.databases, when: include=password}
+    permission_note: listAdminDatabases asks for admin.servers.databases
+    note: as A38
+    task: TASK-0529
+  - id: A40
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/servers/{server}/databases
+    mapping: mapped_with_difference
+    native: [createAdminDatabase, getAdminDatabaseOperation]
+    permissions: [admin.servers.databases]
+    note: D30
+    task: TASK-0529
+  - id: A41
+    dialects: [pterodactyl, pelican]
+    method: POST
+    path: /api/application/servers/{server}/databases/{database}/reset-password
+    mapping: mapped_with_difference
+    native: [rotateAdminDatabasePassword, getAdminDatabaseOperation]
+    permissions: [admin.servers.databases]
+    note: D30
+    task: TASK-0529
+  - id: A42
+    dialects: [pterodactyl, pelican]
+    method: DELETE
+    path: /api/application/servers/{server}/databases/{database}
+    mapping: mapped
+    native: [deleteAdminDatabase]
+    permissions: [admin.servers.databases]
+    task: TASK-0529
+  - id: A43
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/application/nests
+    mapping: mapped_with_difference
+    service: tag catalog of eggs (SPEC-0016 D16)
+    permissions: [admin.eggs.read]
+    note: D16
+    task: TASK-0529
+  - id: A44
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/application/nests/{nest}
+    mapping: mapped_with_difference
+    service: tag catalog of eggs (SPEC-0016 D16)
+    permissions: [admin.eggs.read]
+    note: D16
+    task: TASK-0529
+  - id: A45
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/application/nests/{nest}/eggs
+    mapping: mapped_with_difference
+    native: [listEggs]
+    permissions: [admin.eggs.read]
+    note: D16
+    task: TASK-0529
+  - id: A46
+    dialects: [pterodactyl]
+    method: GET
+    path: /api/application/nests/{nest}/eggs/{egg}
+    mapping: mapped_with_difference
+    native: [getEgg]
+    permissions: [admin.eggs.read]
+    note: egg without the tag = 404
+    task: TASK-0529
+  - id: A47
+    dialects: [pelican]
+    method: GET
+    path: /api/application/eggs
+    mapping: mapped
+    native: [listEggs]
+    permissions: [admin.eggs.read]
+    task: TASK-0529
+  - id: A48
+    dialects: [pelican]
+    method: GET
+    path: /api/application/eggs/{egg}
+    mapping: mapped
+    native: [getEgg]
+    permissions: [admin.eggs.read]
+    task: TASK-0529
+  - id: A49
+    dialects: [pelican]
+    method: GET
+    path: /api/application/eggs/{egg}/export
+    mapping: mapped_with_difference
+    native: [exportEgg]
+    permissions: [admin.eggs.read]
+    note: plcn_v3 export with the TASK-0569 rules
+    task: TASK-0529
+  - id: A50
+    dialects: [pelican]
+    method: POST
+    path: /api/application/eggs/import
+    mapping: mapped_with_difference
+    native: [createEggImport, confirmEggImport]
+    permissions: [admin.eggs.manage]
+    note: one-shot import with the native import limits (S-07)
+    task: TASK-0529
+  - id: A51
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/eggs/{egg}
+    mapping: mapped_with_difference
+    native: [deleteEgg]
+    permissions: [admin.eggs.manage]
+    note: in use = 400
+    task: TASK-0529
+  - id: A52
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/eggs/uuid/{uuid}
+    mapping: mapped_with_difference
+    native: [deleteEgg]
+    permissions: [admin.eggs.manage]
+    note: as A51
+    task: TASK-0529
+  - id: A53
+    dialects: [pelican]
+    method: GET
+    path: /api/application/database-hosts
+    mapping: mapped
+    native: [listDatabaseHosts]
+    permissions: [admin.database_hosts.read]
+    note: no password field
+    task: TASK-0529
+  - id: A54
+    dialects: [pelican]
+    method: GET
+    path: /api/application/database-hosts/{host}
+    mapping: mapped
+    native: [getDatabaseHost]
+    permissions: [admin.database_hosts.read]
+    task: TASK-0529
+  - id: A55
+    dialects: [pelican]
+    method: POST
+    path: /api/application/database-hosts
+    mapping: mapped
+    native: [createDatabaseHost]
+    permissions: [admin.database_hosts.manage]
+    note: password write-only (S-13); host reached only through safehttp rules of the native service
+    task: TASK-0529
+  - id: A56
+    dialects: [pelican]
+    method: PATCH
+    path: /api/application/database-hosts/{host}
+    mapping: mapped
+    native: [updateDatabaseHost]
+    permissions: [admin.database_hosts.manage]
+    task: TASK-0529
+  - id: A57
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/database-hosts/{host}
+    mapping: mapped_with_difference
+    native: [deleteDatabaseHost]
+    permissions: [admin.database_hosts.manage]
+    note: in use = 400
+    task: TASK-0529
+  - id: A58
+    dialects: [pelican]
+    method: GET
+    path: /api/application/mounts
+    mapping: mapped
+    native: [listMounts]
+    permissions: [admin.mounts.read]
+    task: TASK-0529
+  - id: A59
+    dialects: [pelican]
+    method: GET
+    path: /api/application/mounts/{mount}
+    mapping: mapped
+    native: [getMount]
+    permissions: [admin.mounts.read]
+    task: TASK-0529
+  - id: A60
+    dialects: [pelican]
+    method: GET
+    path: /api/application/mounts/{mount}/eggs
+    mapping: mapped
+    native: [getMount]
+    permissions: [admin.mounts.read]
+    task: TASK-0529
+  - id: A61
+    dialects: [pelican]
+    method: GET
+    path: /api/application/mounts/{mount}/nodes
+    mapping: mapped
+    native: [getMount]
+    permissions: [admin.mounts.read]
+    task: TASK-0529
+  - id: A62
+    dialects: [pelican]
+    method: GET
+    path: /api/application/mounts/{mount}/servers
+    mapping: mapped
+    native: [getMount]
+    service: servers with the mount
+    permissions: [admin.mounts.read, admin.servers.read]
+    task: TASK-0529
+  - id: A63
+    dialects: [pelican]
+    method: POST
+    path: /api/application/mounts
+    mapping: mapped_with_difference
+    native: [createMount]
+    permissions: [admin.mounts.manage]
+    note: native mount validation (mount_invalid = 422)
+    task: TASK-0529
+  - id: A64
+    dialects: [pelican]
+    method: POST
+    path: /api/application/mounts/{mount}/eggs
+    mapping: mapped
+    native: [updateMount]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A65
+    dialects: [pelican]
+    method: POST
+    path: /api/application/mounts/{mount}/nodes
+    mapping: mapped
+    native: [updateMount]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A66
+    dialects: [pelican]
+    method: POST
+    path: /api/application/mounts/{mount}/servers
+    mapping: mapped_with_difference
+    native: [setServerMounts]
+    permissions: [admin.mounts.manage]
+    note: a mount that the server may not have, also because its node or egg is not linked, is 400; Pelican accepts a server on a node that is not linked
+    task: TASK-0529
+  - id: A67
+    dialects: [pelican]
+    method: PATCH
+    path: /api/application/mounts/{mount}
+    mapping: mapped
+    native: [updateMount]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A68
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/mounts/{mount}
+    mapping: mapped
+    native: [deleteMount]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A69
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/mounts/{mount}/eggs/{egg_id}
+    mapping: mapped
+    native: [updateMount]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A70
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/mounts/{mount}/nodes/{node_id}
+    mapping: mapped
+    native: [updateMount]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A71
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/mounts/{mount}/servers/{server_id}
+    mapping: mapped
+    native: [setServerMounts]
+    permissions: [admin.mounts.manage]
+    task: TASK-0529
+  - id: A72
+    dialects: [pelican]
+    method: GET
+    path: /api/application/roles
+    mapping: mapped_with_difference
+    native: [listRoles]
+    permissions: [admin.roles.read]
+    note: permission names per § Permissions
+    task: TASK-0528
+  - id: A73
+    dialects: [pelican]
+    method: GET
+    path: /api/application/roles/{role}
+    mapping: mapped_with_difference
+    native: [getRole]
+    permissions: [admin.roles.read]
+    note: as A72
+    task: TASK-0528
+  - id: A74
+    dialects: [pelican]
+    method: POST
+    path: /api/application/roles
+    mapping: mapped_with_difference
+    native: [createRole]
+    permissions: [admin.roles.manage]
+    note: unknown permission name = 422
+    task: TASK-0528
+  - id: A75
+    dialects: [pelican]
+    method: PATCH
+    path: /api/application/roles/{role}
+    mapping: mapped_with_difference
+    native: [updateRole]
+    permissions: [admin.roles.manage]
+    note: as A74
+    task: TASK-0528
+  - id: A76
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/roles/{role}
+    mapping: mapped_with_difference
+    native: [deleteRole]
+    permissions: [admin.roles.manage]
+    note: a role that is assigned is 400; every other role can be deleted, also one that was created through the API
+    task: TASK-0528
+  - id: A77
+    dialects: [pelican]
+    method: GET
+    path: /api/application/plugins
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A78
+    dialects: [pelican]
+    method: GET
+    path: /api/application/plugins/{plugin}
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A79
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/import/file
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A80
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/import/url
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A81
+    dialects: [pelican]
+    method: PUT
+    path: /api/application/plugins/hub
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A82
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/{plugin}/install
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A83
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/{plugin}/update
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A84
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/{plugin}/uninstall
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A85
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/{plugin}/enable
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A86
+    dialects: [pelican]
+    method: POST
+    path: /api/application/plugins/{plugin}/disable
+    mapping: not_applicable
+    answer: not_implemented
+    note: Halvo has no panel plugins (ADR-0006, ADR-0046)
+    task: TASK-0528
+  - id: A87
+    dialects: [pelican]
+    method: GET
+    path: /api/application/webhooks
+    mapping: mapped
+    native: [listAdminWebhooks]
+    permissions: [admin.webhooks.read]
+    task: TASK-0528
+  - id: A88
+    dialects: [pelican]
+    method: GET
+    path: /api/application/webhooks/types
+    mapping: mapped_with_difference
+    service: fixed list of the two webhook types
+    permissions: [admin.webhooks.read]
+    note: Halvo's two types
+    task: TASK-0528
+  - id: A89
+    dialects: [pelican]
+    method: GET
+    path: /api/application/webhooks/events
+    mapping: mapped_with_difference
+    native: [listAdminWebhookEvents]
+    permissions: [admin.webhooks.read]
+    note: native event names
+    task: TASK-0528
+  - id: A90
+    dialects: [pelican]
+    method: GET
+    path: /api/application/webhooks/{webhook}
+    mapping: mapped
+    native: [getAdminWebhook]
+    permissions: [admin.webhooks.read]
+    note: secret never rendered
+    task: TASK-0528
+  - id: A91
+    dialects: [pelican]
+    method: POST
+    path: /api/application/webhooks
+    mapping: mapped_with_difference
+    native: [createAdminWebhook]
+    permissions: [admin.webhooks.manage]
+    note: native SSRF policy (webhook_endpoint_refused = 422)
+    task: TASK-0528
+  - id: A92
+    dialects: [pelican]
+    method: POST
+    path: /api/application/webhooks/{webhook}/test
+    mapping: mapped
+    native: [testAdminWebhook]
+    permissions: [admin.webhooks.manage]
+    task: TASK-0528
+  - id: A93
+    dialects: [pelican]
+    method: PATCH
+    path: /api/application/webhooks/{webhook}
+    mapping: mapped
+    native: [updateAdminWebhook]
+    permissions: [admin.webhooks.manage]
+    task: TASK-0528
+  - id: A94
+    dialects: [pelican]
+    method: DELETE
+    path: /api/application/webhooks/{webhook}
+    mapping: mapped
+    native: [deleteAdminWebhook]
+    permissions: [admin.webhooks.manage]
+    task: TASK-0528

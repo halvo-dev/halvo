@@ -42,3 +42,17 @@ Field-level rules inside a route stay in its description: a username inside `upd
 | `x-halvo-errors` | every code the operation can return, including `bad_request`, `internal`, `rate_limited`, `token_invalid`, `token_expired`, `session_revoked`, `authorization_unavailable`, `cross_origin_rejected`, `not_found`, `server_not_ready`, `forbidden` (when permissions are required) and `validation_failed` (parameters or body); never `unauthorized` |
 
 `tools/gen` generates `gen/daemonapi` (oapi-codegen models and strict server; octet-stream bodies are `io.Reader`), `gen/datapath` (the endpoint → scope table with permissions, route class and errors, and the scope and permission enums with the D25 table) and `web/api-client/src/daemon-schema.ts` (`createDaemonClient` in `web/api-client/src/index.ts`).
+
+## `compat/` (SPEC-0016)
+
+The API for clients of Pterodactyl 1.15.3 and Pelican 1.0.0. The shapes are those of the recordings in `test/compat/testdata`; `tools/gen` compares every recording with them. Nothing here changes `panel.yaml`: a compat route calls the native service, which checks every permission again (S-01).
+
+| File | Content |
+|---|---|
+| `routes.yaml` | every upstream route with its dialects, mapping, native operations and permissions; a route that is not applicable names the native code of its refusal |
+| `compat.yaml` | OpenAPI document with one operation for each mapped route (`x-halvo-route`); the `x-halvo-…` keys at its head say where the two dialects differ |
+| `errors.yaml` | native code → status, code and text for each dialect. A new code in `../errors.yaml` needs a row here, or `task gen` fails |
+| `permissions.yaml` | upstream names of subuser permissions, the resource matrix of application keys, the names in Pelican roles |
+| `activity.yaml` | events with another name upstream |
+
+`tools/gen` (`compat*.go`) writes `gen/compat`: the inventory (`Routes`, `Includes`), the request and answer types, `Encode` for one dialect, `AnswerTo` for errors, and the name tables.

@@ -1,0 +1,429 @@
+# Closed error table of the compatible API (SPEC-0016 D23-D25, TASK-0526).
+# Every code of ../../errors.yaml is in exactly one row without condition and
+# without routes; a new code without a row fails the generator.
+#
+# A row is chosen in this order: condition and route, route alone, condition
+# alone, the row of the code. condition is something the compatible API knows
+# and the native code does not say.
+# detail: the text; without one the title of the native code. {…} is filled in.
+# recorded: the error rows (E-…) or cases (route/case) of test/compat/testdata
+# with this answer; differs says why Halvo does not repeat it exactly.
+errors:
+  - id: unauthenticated
+    native:
+      [unauthorized, invalid_credentials, enrollment_token_invalid, node_auth_failed, token_invalid,
+       token_expired, session_revoked, setup_code_invalid]
+    both: {status: 401, code: AuthenticationException, detail: Unauthenticated.}
+    recorded: [E-unauthenticated]
+    note: also an unknown, expired or malformed key and compat.enabled = false
+  - id: forbidden
+    native:
+      [forbidden, cross_origin_rejected, schedule_authority_lost, sudo_required, passkey_suspect,
+       api_key_not_allowed, root_session_required, account_suspended, role_permission_not_held,
+       target_not_dominated, file_denied, integration_disabled]
+    both: {status: 403, code: AccessDeniedHttpException, detail: This action is unauthorized.}
+    recorded: [E-forbidden]
+  - id: wrong-key-kind-application
+    native: [api_key_not_allowed]
+    condition: account_key_on_application
+    both: {status: 403, code: AccessDeniedHttpException, detail: This account does not have permission to access the API.}
+    recorded: [E-wrong-key-kind]
+    note: an account key on /api/application
+  - id: wrong-key-kind-client
+    native: [api_key_not_allowed]
+    condition: application_key_on_client
+    both:
+      status: 403
+      code: AccessDeniedHttpException
+      detail: You are attempting to use an application API key on an endpoint that requires a client API key.
+    recorded: [E-wrong-key-kind]
+    note: an application key on /api/client
+  - id: ip-denied
+    native: [api_key_ip_denied]
+    both:
+      status: 403
+      code: AccessDeniedHttpException
+      detail: This IP address ({ip}) does not have permission to access the API using these credentials.
+    recorded: [E-ip-denied]
+  - id: two-factor-required
+    native: [mfa_required]
+    both:
+      status: 400
+      code: TwoFactorAuthRequiredException
+      detail: Two-factor authentication is required on this account in order to access this endpoint.
+    recorded: [E-two-factor-required]
+    note: Pelican does not ask keys for a second factor; Halvo does and gives its clients the same code
+  - id: not-found
+    native: [not_found, logs_not_found, setup_completed, install_log_missing, download_session_invalid]
+    both: {status: 404, code: NotFoundHttpException, detail: The requested resource could not be found on the server.}
+    recorded: [E-not-found-object]
+  - id: server-not-accessible
+    native: [not_found]
+    condition: server_not_accessible
+    both: {status: 404, code: NotFoundHttpException, detail: The requested resource does not exist on this server.}
+    recorded: [E-not-found-object]
+    note: on /api/client a server that exists but not for this user; Halvo gives this answer for every server it does not find there, so that an ID says nothing
+  - id: route-not-found
+    native: [not_found]
+    condition: route_not_found
+    both: {status: 404, code: NotFoundHttpException, detail: 'The route {route} could not be found.'}
+    recorded: [E-not-found-route]
+    note: '{route} without the leading slash'
+  - id: method-not-allowed
+    native: [bad_request]
+    condition: method_not_allowed
+    both:
+      status: 405
+      code: MethodNotAllowedHttpException
+      detail: 'The {method} method is not supported for route {route}. Supported methods: {methods}.'
+    recorded: [E-method-not-allowed]
+  - id: not-transferring
+    native: [not_found]
+    condition: not_transferring
+    routes: [A35]
+    both: {status: 406, code: HttpException, detail: This server is not being transferred.}
+    recorded: [A35/not-transferring]
+    differs: the recorded 406 of Pelican has no JSON body
+    note: the text is from Halvo
+  - id: bad-request
+    native: [bad_request, oauth_failed]
+    both: {status: 400, code: BadRequestHttpException}
+  - id: malformed-json
+    native: [bad_request]
+    condition: malformed_json
+    both:
+      status: 400
+      code: BadRequestHttpException
+      detail: 'The JSON data passed in the request appears to be malformed: Syntax error'
+    recorded: [E-malformed-json]
+  - id: list-too-large
+    native: [bad_request]
+    condition: list_too_large
+    both: {status: 400, code: BadRequestHttpException, detail: This list is too large to be sorted. Use a filter.}
+    note: the bound of SPEC-0016 D21; the text is from Halvo
+  - id: unknown-filter
+    native: [bad_request]
+    condition: unknown_filter
+    both:
+      status: 400
+      code: InvalidFilterQuery
+      detail: Requested filter(s) `{names}` are not allowed. Allowed filter(s) are `{allowed}`.
+    recorded: [E-unknown-filter]
+  - id: unknown-sort
+    native: [bad_request]
+    condition: unknown_sort
+    both:
+      status: 400
+      code: InvalidSortQuery
+      detail: Requested sort(s) `{names}` is not allowed. Allowed sort(s) are `{allowed}`.
+    recorded: [E-unknown-sort]
+  - id: variable-not-editable
+    native: [validation_failed]
+    condition: variable_not_editable
+    routes: [C69]
+    both: {status: 400, code: BadRequestHttpException, detail: The environment variable you are trying to edit is read-only.}
+    recorded: [C69/not-editable]
+  - id: validation
+    native:
+      [archive_entry_unsafe, archive_invalid, archive_limit_exceeded, avatar_invalid,
+       backup_ignore_invalid, branding_invalid, captcha_failed, challenge_invalid,
+       container_access_protected, cron_invalid, daemon_address_unavailable, daemon_setting_out_of_range,
+       daemon_timezone_unknown, database_host_unreachable, database_host_unsupported, egg_import_invalid,
+       egg_source_invalid, egg_update_incompatible, file_limit_exceeded, force_outgoing_ip_macvlan,
+       icon_invalid, idempotency_key_reused, image_not_allowed, image_too_large,
+       integration_not_configured, mfa_invalid, mount_invalid, mount_shares_filesystem,
+       network_mode_unavailable, pull_target_forbidden, recovery_ticket_invalid, setting_invalid,
+       ssh_key_invalid, template_invalid, transfer_verification_failed, update_unsupported_platform,
+       validation_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown,
+       webhook_template_invalid]
+    both: {status: 422, code: ValidationException}
+    fields:
+      archive_entry_unsafe: file
+      archive_invalid: file
+      archive_limit_exceeded: file
+      backup_ignore_invalid: ignored
+      container_access_protected: host
+      cron_invalid: minute
+      daemon_address_unavailable: fqdn
+      daemon_setting_out_of_range: daemon_listen
+      database_host_unreachable: host
+      database_host_unsupported: host
+      egg_import_invalid: file
+      egg_source_invalid: file
+      egg_update_incompatible: egg
+      file_limit_exceeded: files
+      force_outgoing_ip_macvlan: egg
+      image_not_allowed: docker_image
+      mount_invalid: source
+      mount_shares_filesystem: source
+      network_mode_unavailable: egg
+      pull_target_forbidden: url
+      template_invalid: startup
+      webhook_endpoint_refused: endpoint
+      webhook_header_protected: headers
+      webhook_header_unknown: headers
+      webhook_template_invalid: payload
+    recorded: [E-validation]
+    note: one entry for each field and rule with the text of the rule; fields names the request field of a code that has none; the detail is then the native title
+  - id: no-deployable-node
+    native: [no_deployable_node]
+    both:
+      status: 400
+      code: NoViableNodeException
+      detail: No nodes satisfying the requirements specified for automatic deployment could be found.
+    recorded: [E-no-deployable-node]
+  - id: user-has-servers
+    native: [account_owns_servers]
+    both:
+      status: 400
+      code: DisplayException
+      detail: Cannot delete a user with active servers attached to their account. Please delete their servers before continuing.
+    recorded: [E-user-has-servers]
+  - id: node-in-use
+    native: [conflict]
+    routes: [A15]
+    both:
+      status: 400
+      code: HasActiveServersException
+      detail: A node must have no servers linked to it in order to be deleted.
+    recorded: [E-node-in-use]
+  - id: location-in-use
+    native: [conflict]
+    routes: [A23]
+    both: {status: 400, code: HasActiveNodesException, detail: Cannot delete a location that has active nodes attached to it.}
+    recorded: [E-location-in-use]
+  - id: mount-in-use
+    native: [conflict]
+    condition: mount_in_use
+    routes: [A68]
+    both:
+      status: 400
+      code: HasActiveServersException
+      detail: A mount must have no servers attached to it in order to be deleted.
+    recorded: [A68/in-use]
+    note: the native operation has no such refusal
+  - id: egg-in-use
+    native: [egg_in_use]
+    both:
+      status: 400
+      code: HasActiveServersException
+      detail: An Egg with active servers attached to it cannot be deleted from the Panel.
+    recorded: [E-egg-in-use]
+  - id: allocation-assigned
+    native: [allocation_in_use]
+    routes: [A18]
+    both:
+      status: 400
+      code: ServerUsingAllocationException
+      detail: A server is currently assigned to this allocation. An allocation can only be deleted if no server is currently assigned.
+    recorded: [E-allocation-in-use]
+  - id: allocation-limit
+    native: [allocation_limit_reached]
+    both:
+      status: 400
+      code: DisplayException
+      detail: 'Cannot assign additional allocations to this server: limit has been reached.'
+    recorded: [E-allocation-limit]
+  - id: allocation-is-primary
+    native: [conflict]
+    routes: [C54]
+    pterodactyl: {status: 400, code: DisplayException, detail: You cannot delete the primary allocation for this server.}
+    pelican: {status: 400, code: DisplayException, detail: You cannot delete a locked allocation.}
+    recorded: [C54/primary]
+    note: native also for an allocation that an administrator locked
+  - id: backup-limit
+    native: [backup_limit_reached]
+    both:
+      status: 400
+      code: TooManyBackupsException
+      detail: Cannot create a new backup, this server has reached its limit of {limit} backups.
+    recorded: [E-backup-limit]
+  - id: backup-locked
+    native: [backup_locked]
+    both: {status: 400, code: BackupLockedException, detail: Cannot delete a backup that is marked as locked.}
+    recorded: [C67/locked]
+  - id: database-limit
+    native: [database_limit_reached]
+    pterodactyl:
+      status: 400
+      code: DisplayException
+      detail: 'Cannot create additional databases on this server: limit has been reached.'
+    pelican:
+      status: 400
+      code: TooManyDatabasesException
+      detail: 'Operation aborted: creating a new database would put this server over the defined limit.'
+    recorded: [E-database-limit]
+  - id: task-limit
+    native: [schedule_task_limit_reached]
+    both:
+      status: 400
+      code: ServiceLimitExceededException
+      detail: Schedules may not have more than {limit} tasks associated with them. Creating this task would put this schedule over the limit.
+    recorded: [E-task-limit]
+  - id: subuser-exists
+    native: [conflict]
+    routes: [C56]
+    both:
+      status: 400
+      code: ServerSubuserExistsException
+      detail: A user with that email address is already assigned as a subuser for this server.
+    recorded: [E-subuser-exists]
+  - id: subuser-is-owner
+    native: [conflict]
+    condition: subuser_is_owner
+    routes: [C56]
+    both: {status: 400, code: UserIsServerOwnerException, detail: You cannot add the server owner as a subuser for this server.}
+    recorded: [E-subuser-exists]
+  - id: refused
+    native:
+      [schedule_limit_reached, subuser_limit_reached, mount_not_allowed, database_host_in_use, role_in_use,
+       disk_reserve_exceeded, quota_exceeded, disk_allocation_exceeded, transfer_target_insufficient]
+    both: {status: 400, code: DisplayException}
+    note: not recorded; the text is the native title
+  - id: server-offline
+    native: [server_not_running]
+    both: {status: 502, code: HttpException, detail: Server must be online in order to send commands.}
+    recorded: [C22/offline]
+    differs: Pelican answers 204 although nothing was sent
+  - id: state-suspended
+    native: [server_suspended]
+    both:
+      status: 409
+      code: ServerStateConflictException
+      detail: This server is currently suspended and the functionality requested is unavailable.
+    recorded: [E-state-suspended]
+  - id: state-installing
+    native: [server_installing, install_failed]
+    both:
+      status: 409
+      code: ServerStateConflictException
+      detail: This server has not yet completed its installation process, please try again later.
+    recorded: [E-state-installing]
+    note: Pterodactyl also gives a server with a failed installation this answer
+  - id: state-transferring
+    native: [server_transferring]
+    both:
+      status: 409
+      code: ServerStateConflictException
+      detail: This server is currently being transferred to a new machine, please try again later.
+    recorded: [E-state-transferring]
+  - id: state-restoring
+    native: [server_restoring]
+    both:
+      status: 409
+      code: ServerStateConflictException
+      detail: This server is currently restoring from a backup, please try again later.
+    recorded: [E-state-restoring]
+  - id: state-maintenance
+    native: [node_maintenance]
+    both:
+      status: 409
+      code: ServerStateConflictException
+      detail: The node of this server is currently under maintenance and the functionality requested is unavailable.
+    recorded: [E-state-maintenance]
+  - id: daemon-offline
+    native: [node_offline]
+    pterodactyl:
+      status: 504
+      code: DaemonConnectionException
+      detail: Could not establish a connection to the machine running this server. Please try again.
+    pelican:
+      status: 500
+      code: HttpException
+      detail: An unexpected error was encountered while processing this request, please try again.
+    recorded: [E-daemon-offline]
+    differs: Pelican names an internal class; the status and the text are as recorded
+  - id: conflict
+    native:
+      [conflict, server_not_ready, server_busy, command_expired, start_canceled, process_exited, node_full,
+       image_unavailable, config_patch_failed, file_exists, file_type_unsupported, operation_interrupted,
+       operation_canceled, storage_migration_required, cpu_cores_unavailable, node_capacity_exceeded,
+       disk_usage_above_limit, quota_repair_limit_exceeded, allocation_in_use, allocation_conflict,
+       allocation_unavailable, auto_allocation_unavailable, server_deleting, server_must_be_offline,
+       install_state_overridden, backup_not_ready, backup_target_in_use, backup_repository_busy,
+       backup_storage_limit, backup_too_large, restore_space_insufficient, restore_verification_failed,
+       restore_incomplete, backup_wrong_node, backup_busy, recovery_rotation_running,
+       database_host_changed, schedule_running, database_busy, setting_locked, webhook_limit_reached,
+       mail_not_configured, user_not_setup_pending, passkey_unavailable, identity_last_login_method,
+       api_key_limit_reached, ssh_key_exists, last_root_admin, identity_provider_in_use,
+       passkey_limit_reached, ssh_key_limit_reached, mfa_last_factor, role_limit_reached,
+       transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_exists,
+       update_preflight_failed, update_in_progress, update_panel_first, setup_not_initialized,
+       setup_step_done, macvlan_unavailable, name_exhausted, pull_disabled, remote_settings_disabled,
+       crash_locked, public_url_root_login_required, node_capability_missing, transfer_shared_unavailable,
+       storage_pool_capacity_exceeded, preview_stale, daemon_port_in_use, file_changed]
+    both: {status: 409, code: ConflictHttpException}
+    note: not recorded; the text is the native title
+  - id: too-large
+    native: [message_too_large, file_too_large, pull_too_large]
+    both: {status: 413, code: PostTooLargeException, detail: The POST data is too large.}
+    recorded: [E-too-large]
+    differs: the recorded 413 of Pterodactyl is an HTML page of its web server
+  - id: rate-limited
+    native:
+      [rate_limited, mfa_locked, email_change_limited, username_change_limited, pull_limit_reached]
+    both: {status: 429, code: ThrottleRequestsException, detail: Too Many Attempts.}
+    recorded: [E-rate-limited]
+    note: with Retry-After
+  - id: backup-throttled
+    native: [rate_limited]
+    routes: [C61]
+    pterodactyl:
+      status: 429
+      code: TooManyRequestsHttpException
+      detail: Only {limit} backups may be generated within a {seconds} second span of time.
+    pelican: {status: 429, code: ThrottleRequestsException, detail: Too Many Attempts.}
+    recorded: [E-rate-limited]
+    note: recorded only for Pterodactyl
+  - id: internal
+    native:
+      [internal, runtime_failed, volume_failed, storage_failed, backup_failed, backup_interrupted,
+       database_cleanup_failed]
+    both:
+      status: 500
+      code: HttpException
+      detail: An unexpected error was encountered while processing this request, please try again.
+    recorded: [E-internal]
+    differs: the recorded panels name an internal class
+  - id: daemon-file-missing
+    native: [not_found]
+    condition: daemon_not_found
+    routes: [C28, C29, C31, C32, C34, C35, C36, C38]
+    both:
+      status: 500
+      code: HttpException
+      detail: An unexpected error was encountered while processing this request, please try again.
+    recorded: [E-daemon-error]
+    differs: the recorded panels name a class and Pterodactyl a request ID; the status is as recorded
+    note: the server exists, but the daemon does not find the file; recorded for C29
+  - id: unavailable
+    native: [maintenance]
+    both: {status: 503, code: HttpException, detail: Service Unavailable}
+    recorded: [E-unavailable]
+  - id: service-unavailable
+    native:
+      [event_buffer_full, feature_unavailable, network_unavailable, host_requirement_failed,
+       disk_usage_unknown, authorization_unavailable, backup_target_unavailable, database_host_unavailable,
+       transfer_target_unavailable, release_keys_missing, update_index_expired, schema_too_new,
+       update_state_failed, network_guard_failed]
+    both: {status: 503, code: HttpException}
+    note: not recorded; the text is the native title
+  - id: gateway-error
+    native:
+      [egg_fetch_failed, image_pull_failed, console_write_uncertain, mail_send_failed,
+       release_signature_invalid, update_index_from_future, update_index_rollback, release_mismatch,
+       release_not_in_index, icon_fetch_failed, integration_failed]
+    both: {status: 502, code: HttpException}
+    note: not recorded; the text is the native title
+  - id: timeout
+    native:
+      [start_timeout, command_lost, install_timeout, fixup_timeout, provision_timeout, image_pull_timeout,
+       config_patch_timeout, file_operation_timeout, resource_update_timeout, storage_migration_timeout,
+       server_delete_timeout, restore_timeout, backup_timeout, schedule_step_timeout, pull_timeout,
+       operation_pending]
+    both: {status: 504, code: HttpException}
+    note: not recorded; the text is the native title; operation_pending is the wait of SPEC-0016 D30
+  - id: not-implemented
+    native: [not_implemented]
+    both: {status: 501, code: HttpException, detail: This endpoint is not available on this panel.}
+    note: the text is from Halvo; the upstream panels have every route

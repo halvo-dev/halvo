@@ -1,0 +1,145 @@
+# Permission names of the compatible API (SPEC-0016 § Permissions, TASK-0526).
+
+# Subuser permissions (D33). In one dialect two names never share a native key.
+# A name without a native key is implicit in the membership: it is accepted, it
+# is always listed and it never changes a grant. A native key without a name in
+# a dialect survives an update through that dialect (D8).
+subuser_groups:
+  - name: websocket
+    description: The live console.
+    permissions:
+      - {name: connect, native: server.console.read}
+  - name: control
+    description: Console commands and the power state.
+    permissions:
+      - {name: console, native: server.console.command}
+      - {name: start, native: server.power.start}
+      - {name: stop, native: server.power.stop}
+      - {name: restart, native: server.power.restart}
+  - name: user
+    description: Subusers of the server.
+    permissions:
+      - {name: create, native: server.subusers.create}
+      - {name: read, native: server.subusers.read}
+      - {name: update, native: server.subusers.update}
+      - {name: delete, native: server.subusers.delete}
+  - name: file
+    description: Files of the server.
+    permissions:
+      - {name: create, native: server.files.create}
+      - {name: read, native: server.files.read}
+      - {name: read-content, native: server.files.read_content}
+      - {name: update, native: server.files.update}
+      - {name: delete, native: server.files.delete}
+      - {name: archive, native: server.files.archive}
+      - {name: sftp, native: server.files.sftp}
+  - name: backup
+    description: Backups of the server.
+    permissions:
+      - {name: create, native: server.backups.create}
+      - {name: read, native: server.backups.read}
+      - {name: delete, native: server.backups.delete}
+      - {name: download, native: server.backups.download}
+      - {name: restore, native: server.backups.restore}
+  - name: allocation
+    description: Network allocations of the server.
+    permissions:
+      - {name: read, native: server.allocations.read}
+      - {name: create, native: server.allocations.create}
+      - {name: update, native: server.allocations.update}
+      - {name: delete, native: server.allocations.delete}
+  - name: startup
+    description: Startup variables and the image.
+    permissions:
+      - {name: read, native: server.startup.read}
+      - {name: update, native: server.startup.update}
+      - {name: docker-image, native: server.startup.image}
+  - name: database
+    description: Databases of the server.
+    permissions:
+      - {name: create, native: server.databases.create}
+      - {name: read, native: server.databases.read}
+      - {name: update, native: server.databases.update}
+      - {name: delete, native: server.databases.delete}
+      - {name: view_password, native: server.databases.view_password, dialects: [pterodactyl]}
+      - {name: view-password, native: server.databases.view_password, dialects: [pelican]}
+  - name: schedule
+    description: Schedules of the server.
+    permissions:
+      - {name: create, native: server.schedules.create}
+      - {name: read, native: server.schedules.read}
+      - {name: update, native: server.schedules.update}
+      - {name: delete, native: server.schedules.delete}
+  - name: settings
+    description: Name, description and reinstallation.
+    permissions:
+      - {name: rename, native: server.settings.rename}
+      - {name: description, native: server.settings.description, dialects: [pelican]}
+      - {name: reinstall, native: server.settings.reinstall}
+      - {name: change-icon, native: server.settings.change_icon, dialects: [pelican]}
+  - name: activity
+    description: The activity log of the server.
+    permissions:
+      - {name: read, native: server.activity.read}
+  - name: mount
+    description: Mounts of the server.
+    permissions:
+      - {name: read, dialects: [pelican]}
+      - {name: update, native: server.mounts.update, dialects: [pelican]}
+
+# The resource matrix of an application key (D7). Write includes read. Without
+# a dialect name the resource does not exist there.
+#
+# A Pelican role (A72-A75) names a verb and the model of pelican: "viewList
+# user" and "view user" are read, "create user", "update user" and "delete user"
+# are write. create and delete are the part of write that has its own key; where
+# one native key covers all three verbs, a request that does not name all three
+# is refused with 422, so that a role never gets more than it asks for.
+resources:
+  - pterodactyl: [users]
+    pelican: user
+    read: [admin.users.read]
+    write: [admin.users.manage]
+  - pterodactyl: [servers]
+    pelican: server
+    read: [admin.servers.read]
+    write:
+      - admin.servers.create
+      - admin.servers.details
+      - admin.servers.resources
+      - admin.servers.allocations
+      - admin.servers.startup
+      - admin.servers.suspend
+      - admin.servers.reinstall
+      - admin.servers.delete
+      - admin.servers.transfer
+    create: [admin.servers.create]
+    delete: [admin.servers.delete]
+  - pterodactyl: [nodes, allocations, locations]
+    pelican: node
+    read: [admin.nodes.read]
+    write: [admin.nodes.manage]
+  - pelican: allocation
+    read: [admin.nodes.read]
+    write: [admin.nodes.manage]
+  - pterodactyl: [nests, eggs]
+    pelican: egg
+    read: [admin.eggs.read]
+    write: [admin.eggs.manage]
+  - pterodactyl: [database_hosts]
+    pelican: database_host
+    read: [admin.database_hosts.read]
+    write: [admin.database_hosts.manage]
+  - pterodactyl: [server_databases]
+    pelican: server_database
+    read: [admin.servers.read]
+    write: [admin.servers.databases]
+  - pelican: mount
+    read: [admin.mounts.read]
+    write: [admin.mounts.manage]
+  - pelican: role
+    read: [admin.roles.read]
+    write: [admin.roles.manage]
+  - pelican: webhook
+    read: [admin.webhooks.read]
+    write: [admin.webhooks.manage]
