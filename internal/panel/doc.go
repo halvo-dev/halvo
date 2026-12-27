@@ -170,6 +170,15 @@
 // egg can wait for one. A stored key answers before any of these locks; a
 // parallel request with the same key finds the answer when it gets them.
 //
+// Several users are locked in ID order: a change of a role locks all of its
+// holders (authz.LockUsersForRoles). A request with an Idempotency-Key holds
+// its caller from the claim on, so a request that also reaches the owner of
+// the server or a new subuser locks both before it (lockUsers): the create, the
+// deletion of a server and a new subuser. The row of the notification settings
+// names its user before its server, so an update of them locks the server
+// first. The cleanup of the expired Idempotency-Keys reaches the keys of many
+// users in no order and skips the ones that an account deletion holds.
+//
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
 // TestTransferVersusEggUpdateLockOrder,
@@ -190,6 +199,9 @@
 // TestNodeDeletionVersusAccountDeletionLockOrder,
 // TestIdempotencyKeyVersusAccountDeletionLockOrder,
 // TestIdempotencyKeyVersusNodeAndEggHolderLockOrder,
+// TestIdempotencyKeyCleanupVersusAccountDeletionLockOrder,
+// TestCallerVersusRoleChangeLockOrder,
+// TestNotificationSettingsVersusAccountDeletionLockOrder,
 // TestDecommissionVersusTransferRequesterLockOrder,
 // TestRestoreResultVersusEggUpdateLockOrder,
 // TestServerChangeRefusesAnotherEgg,
