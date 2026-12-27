@@ -1470,6 +1470,10 @@ msgid "{actor} sent a test webhook"
 msgstr "{actor} hat einen Test-Webhook gesendet"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} set the password of {object}"
+msgstr "{actor} hat das Passwort von {object} gesetzt"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} set up a second factor"
 msgstr "{actor} hat einen zweiten Faktor eingerichtet"
 
