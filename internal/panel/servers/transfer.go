@@ -186,6 +186,29 @@ func getTransfer(ctx context.Context, q db.DBTX, id string, lock bool) (Transfer
 	return t, err
 }
 
+// lockTransfers locks the transfers that match a condition, FOR UPDATE and in
+// ID order, after their requesters FOR KEY SHARE: the deletion of an account
+// holds the user when it reaches the transfers that name it, in no order.
+func lockTransfers(ctx context.Context, tx pgx.Tx, where string, args ...any) ([]Transfer, error) {
+	if _, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id IN (SELECT requested_by FROM servers.transfers WHERE `+where+`)
+ ORDER BY id FOR KEY SHARE`, args...); err != nil {
+		return nil, dbErr("lock requesters", err)
+	}
+	rows, err := tx.Query(ctx, `SELECT `+transferColumns+` FROM servers.transfers WHERE `+where+` ORDER BY id FOR UPDATE`, args...)
+	if err != nil {
+		return nil, dbErr("lock transfers", err)
+	}
+	return scanTransfers(rows)
+}
+
+// LockCommandTransfers locks the transfers of the given commands of the node
+// (lockTransfers), for a message that applies several of them in the daemon's
+// order. Commands of other nodes and final ones are ignored (S-04).
+func (s *Service) LockCommandTransfers(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
+	_, err := lockTransfers(ctx, tx, `id IN (SELECT transfer_id FROM servers.commands WHERE node_id=$1 AND id = ANY($2) AND `+commandOpen+`)`, nodeID, commandIDs)
+	return err
+}
+
 // currentTransfer is the server's non-terminal transfer, else its latest
 // (getServerTransfer, D1).
 func currentTransfer(ctx context.Context, q db.DBTX, serverID string) (Transfer, error) {
@@ -226,10 +249,13 @@ var (
 type TransferBackups interface {
 	// TransferAdmissionTx refuses a transfer while a backup, restore,
 	// prune or download of the server runs or is admitted (server_busy) or
-	// an exclusive repository operation runs (backup_repository_busy). It
-	// returns the server's node-local repository (empty without one) and
-	// its size bound for the target admission.
-	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID string) (localRepository string, localBytes int64, err error)
+	// an exclusive repository operation runs (backup_repository_busy). With
+	// takeLocal it returns TransferRepository.
+	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, node string, takeLocal bool) (localRepository string, localBytes int64, err error)
+	// TransferRepository is the node-local repository on node that travels
+	// (empty without one) with its size bound for the target admission; an
+	// error if the server has backups in several (TASK-0654).
+	TransferRepository(ctx context.Context, q db.DBTX, serverID, node string) (localRepository string, localBytes int64, err error)
 	// TransferPrepareAccess is PrepareTransferIn.repository (D47(1)).
 	TransferPrepareAccess(ctx context.Context, repositoryID string) (*daemonv1.RepositoryAccess, error)
 	// TransferCommitTx rebinds the server's repositories to the target and
@@ -246,9 +272,9 @@ type TransferBackups interface {
 	TransferCredentialsReady(ctx context.Context, q db.DBTX, serverID string) (bool, error)
 	// TransferRevertTx binds the repositories back to the source with a
 	// fresh credential (D24).
-	TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
-	// TransferSourceCleanedTx deletes the records of a node-local
-	// repository that stayed on the source (D7, D26).
+	TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode, targetNode string) error
+	// TransferSourceCleanedTx deletes the records of the node-local
+	// repositories that stayed on the source (D7, D26).
 	TransferSourceCleanedTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
 }
 
@@ -417,6 +443,19 @@ func (s *Service) lockTransferNodes(ctx context.Context, tx pgx.Tx, target strin
 	return nil
 }
 
+// lockServers locks servers in ID order. One that is gone is skipped: the
+// caller finds that out when it reads the server.
+func lockServers(ctx context.Context, tx pgx.Tx, serverIDs ...string) error {
+	order := slices.Clone(serverIDs)
+	slices.Sort(order)
+	for _, id := range order {
+		if _, err := store.New(tx).LockServer(ctx, id); err != nil && !db.IsNoRows(err) {
+			return dbErr("lock server", err)
+		}
+	}
+	return nil
+}
+
 // StartTransfer starts a transfer of a server (startServerTransfer, D2):
 // in one transaction under the node rows (lockTransferNodes) the target
 // admission, the pending target holds, the transfer row and, when a stream
@@ -439,14 +478,16 @@ func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverI
 	reqHash := hashTransfer(serverID, in)
 	var res TransferResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
+		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
+			if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, srv.NodeID); err != nil {
+				return err
+			}
+			return lockServers(ctx, tx, serverID)
+		}); err != nil || replay != nil {
 			if replay != nil {
 				res = TransferResult{Body: replay.Body, Replayed: true}
 				return errReplay
 			}
-			return err
-		}
-		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, srv.NodeID); err != nil {
 			return err
 		}
 		t, err := s.admitTransfer(ctx, tx, subj, serverID, srv.NodeID, in, nil, apierrors.ServerTransferring)
@@ -492,9 +533,9 @@ func transferUniqueViolation(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "transfers_active"
 }
 
-// admitTransfer is the part of a start that runs under the node rows
-// (lockTransferNodes; D2, D26, S-11): the target checks, the target allocations
-// (locked before the server row), the server's state, the admission of
+// admitTransfer is the part of a start that runs under the node rows and the
+// server row (lockTransferNodes, lockServers; D2, D26, S-11): the target checks,
+// the target allocations, the server's state, the admission of
 // memory, disk, cores and the node-local repository, the transfer row, the
 // pending target holds and the start event. activeCode is the refusal for
 // a server that already has a non-terminal transfer (server_transferring
@@ -532,9 +573,8 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if !containerSupported(node, pre) {
 		return Transfer{}, errTargetUnavailable
 	}
-	// An unlocked pre-check, so a second transfer is refused as such and not
-	// by the target allocations its first one holds; repeated under the
-	// server row lock below.
+	// Checked before the allocations are selected, so a second transfer is
+	// refused as such and not by the target allocations its first one holds.
 	if _, active, err := activeTransfer(ctx, tx, serverID, false); err != nil {
 		return Transfer{}, err
 	} else if active {
@@ -580,8 +620,7 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if err := c.check(subj, permissions.AdminServersTransfer, authz.AdminNode(in.TargetNodeID)); err != nil {
 		return Transfer{}, denied(err)
 	}
-	// Again under the server row lock and with an open resource update, which
-	// may succeed during the transfer.
+	// Again with an open resource update, which may succeed during the transfer.
 	next, err := s.withOpenUpdate(ctx, tx, srv)
 	if err != nil {
 		return Transfer{}, err
@@ -626,11 +665,11 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	var localRepo string
 	var localBytes int64
 	if s.TransferBackups != nil {
-		if localRepo, localBytes, err = s.TransferBackups.TransferAdmissionTx(ctx, tx, srv.ID); err != nil {
+		if localRepo, localBytes, err = s.TransferBackups.TransferAdmissionTx(ctx, tx, srv.ID, srv.NodeID, in.TakeRepository); err != nil {
 			return Transfer{}, err
 		}
 	}
-	take := in.TakeRepository && localRepo != ""
+	take := localRepo != ""
 	if take && r.Settings.BackupLocalMaxBytes > 0 && localBytes > r.Settings.BackupLocalMaxBytes {
 		return Transfer{}, errRepositoryBudget
 	}
@@ -895,14 +934,18 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 	reqHash := hashTransfer("batch", in)
 	var res TransferResult
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
+		// Every server before the first row that names the requester: the
+		// key, the batch, a transfer.
+		if replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() error {
+			if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
+				return err
+			}
+			return lockServers(ctx, tx, in.ServerIDs...)
+		}); err != nil || replay != nil {
 			if replay != nil {
 				res = TransferResult{Body: replay.Body, Replayed: true}
 				return errReplay
 			}
-			return err
-		}
-		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
 			return err
 		}
 		b := Batch{TargetNodeID: in.TargetNodeID, CreatedAt: s.Clock.Now()}
@@ -913,8 +956,6 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 		if b.ID, err = s.insertBatch(ctx, tx, subj, in.TargetNodeID); err != nil {
 			return err
 		}
-		// Lock order: the servers in ID order, each with its target
-		// allocations first (admitTransfer).
 		order := slices.Clone(in.ServerIDs)
 		slices.Sort(order)
 		for _, id := range order {
@@ -1044,15 +1085,16 @@ func (s *Service) CancelBatch(ctx context.Context, subj authz.Subject, batchID s
 		}
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		for _, ref := range b.Transfers {
-			t, err := getTransfer(ctx, tx, ref.ID, true)
-			if err != nil {
-				return err
-			}
+		list, err := lockTransfers(ctx, tx, `batch_id=$1`, batchID)
+		if err != nil {
+			return err
+		}
+		for i := range list {
+			t := &list[i]
 			if !beforeCommitting(t.State) {
 				continue
 			}
-			if err := s.beginCancel(ctx, tx, &t, TransferCanceled, nil); err != nil {
+			if err := s.beginCancel(ctx, tx, t, TransferCanceled, nil); err != nil {
 				return err
 			}
 			p, err := activity.Properties(genactivity.AdminServerTransferCancelProperties{State: TransferCanceling})

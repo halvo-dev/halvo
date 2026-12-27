@@ -4,6 +4,9 @@
 // cache, storage or a URL (S-13, web/app README "Secrets in the browser"): it
 // lives in a ref from the ready answer until the form is submitted or the
 // grant expires. A grant is usable only while now < expires_at.
+// TASK-0589 (D124): the panel may prepare an export first; then the grant
+// carries the bytes written so far, the size and the SHA-256 of the file, and
+// the browser can resume it. A panel without exports leaves these fields out.
 import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -11,18 +14,35 @@ import {
   errorCode,
   isGrantUsable,
 } from "@/features/backups/backup-model";
-import { api, unwrap } from "@/lib/api";
+import { ApiError, api, unwrap } from "@/lib/api";
 import { daemonFormAction, postTokenForm } from "@/lib/download";
 import { failureText } from "@/lib/form-errors";
 import { problemMessage } from "@/lib/problem-messages";
 
 export const DOWNLOAD_POLL_MS = 1_000;
 
+/** What the panel says about the file; absent members are not known. */
+export interface DownloadFile {
+  /** Whether an interrupted download can be continued instead of started again. */
+  resumable: boolean;
+  bytes: number | undefined;
+  sha256: string | undefined;
+}
+
 export type DownloadState =
   | { kind: "idle" }
-  | { kind: "preparing" }
-  | { kind: "ready"; expiresAt: string }
-  | { kind: "started" }
+  | {
+      kind: "preparing";
+      /** Bytes of the export written so far. */
+      written: number | undefined;
+      /** Once the panel has named the download: without that there is nothing to cancel. */
+      cancelable: boolean;
+      cancelError?: string;
+    }
+  | { kind: "ready"; expiresAt: string; file: DownloadFile }
+  | { kind: "started"; file: DownloadFile }
+  /** `onNode`: the panel ended the preparation; false: only this page stopped waiting. */
+  | { kind: "canceled"; onNode: boolean }
   | { kind: "expired" }
   | { kind: "failed"; message: string };
 
@@ -33,9 +53,10 @@ export function useBackupDownload(
 ) {
   const { t, i18n } = useLingui();
   const [state, setState] = useState<DownloadState>({ kind: "idle" });
-  const secret = useRef<{ action: string; token: string; expiresAt: number } | undefined>(
-    undefined,
-  );
+  const secret = useRef<
+    { action: string; token: string; expiresAt: number; file: DownloadFile } | undefined
+  >(undefined);
+  const downloadId = useRef<string | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
 
@@ -56,6 +77,15 @@ export function useBackupDownload(
   function settle(grant: BackupDownloadGrant, run: number) {
     if (run !== generation.current) return;
     if (grant.state === "preparing") {
+      downloadId.current = grant.download_id;
+      setState((current) => ({
+        kind: "preparing",
+        written: grant.progress_bytes,
+        cancelable: true,
+        ...(current.kind === "preparing" && current.cancelError !== undefined
+          ? { cancelError: current.cancelError }
+          : {}),
+      }));
       timer.current = setTimeout(() => void poll(grant.download_id, run), DOWNLOAD_POLL_MS);
       return;
     }
@@ -75,8 +105,13 @@ export function useBackupDownload(
       setState({ kind: "expired" });
       return;
     }
-    secret.current = { action, token: grant.token, expiresAt: Date.parse(grant.expires_at) };
-    setState({ kind: "ready", expiresAt: grant.expires_at });
+    const file: DownloadFile = {
+      resumable: grant.resumable === true,
+      bytes: grant.size_bytes,
+      sha256: grant.sha256,
+    };
+    secret.current = { action, token: grant.token, expiresAt: Date.parse(grant.expires_at), file };
+    setState({ kind: "ready", expiresAt: grant.expires_at, file });
     // D82: the token dies at expires_at; drop it then and offer a new grant.
     timer.current = setTimeout(
       () => {
@@ -110,7 +145,8 @@ export function useBackupDownload(
     const run = generation.current;
     clearTimer();
     secret.current = undefined;
-    setState({ kind: "preparing" });
+    downloadId.current = undefined;
+    setState({ kind: "preparing", written: undefined, cancelable: false });
     try {
       const grant = await unwrap(
         api.POST("/api/client/servers/{server_id}/backups/{backup_id}/download", {
@@ -137,8 +173,48 @@ export function useBackupDownload(
       return;
     }
     submit(held.action, held.token);
-    setState({ kind: "started" });
+    setState({ kind: "started", file: held.file });
   }
 
-  return { state, prepare, save };
+  /**
+   * Ends the preparation. A panel that cannot do that yet answers 501: the page
+   * stops waiting then and says that the node goes on; the unused link expires.
+   */
+  async function cancel() {
+    const id = downloadId.current;
+    const run = generation.current;
+    if (id === undefined) return;
+    let onNode = true;
+    try {
+      await unwrap(
+        api.DELETE("/api/client/servers/{server_id}/backups/{backup_id}/downloads/{download_id}", {
+          params: { path: { server_id: serverId, backup_id: backupId, download_id: id } },
+        }),
+      );
+    } catch (error) {
+      if (run !== generation.current) return;
+      const code = error instanceof ApiError ? error.code : undefined;
+      if (code === "not_implemented") onNode = false;
+      else if (code !== "not_found") {
+        const cancelError = failureText(
+          i18n,
+          error,
+          t`The preparation could not be canceled. Try again.`,
+        );
+        setState((current) =>
+          current.kind === "preparing" ? { ...current, cancelError } : current,
+        );
+        return;
+      }
+    }
+    // The file can have become ready or a new grant asked for in the meantime.
+    if (run !== generation.current) return;
+    generation.current += 1;
+    clearTimer();
+    secret.current = undefined;
+    downloadId.current = undefined;
+    setState({ kind: "canceled", onNode });
+  }
+
+  return { state, prepare, save, cancel };
 }

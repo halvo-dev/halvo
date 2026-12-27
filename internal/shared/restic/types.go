@@ -118,3 +118,11 @@ func (e *Error) Error() string        { return "restic: " + string(e.Code) }
 func (e *Error) Is(target error) bool { t, ok := target.(*Error); return ok && e.Code == t.Code }
 
 var ErrInput = errors.New("invalid restic options")
+
+// ErrSnapshot is CatSnapshot's error for a snapshot that restic cannot
+// describe: its file is damaged or gone (restic exits with 1), or its content
+// is no snapshot. A failure of the backend itself can end with 1 as well, so
+// the caller has to see the repository answer before it blames the snapshot.
+// A wrong password, a missing repository, a lock and a timeout are never this
+// error.
+var ErrSnapshot = errors.New("restic snapshot not readable")

@@ -218,7 +218,11 @@ func (s *Service) RotateCredential(ctx context.Context, subj authz.Subject, id s
 
 // RotateNodeCredentialsTx is called on enrollment after locking the node. It
 // revokes disclosure immediately; old-epoch leases still block all exclusives.
+// A decommission holds its servers, too, and reaches their repositories later.
 func (s *Service) RotateNodeCredentialsTx(ctx context.Context, tx pgx.Tx, node string, epoch int64) error {
+	if err := shareRecoveryTx(ctx, tx); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories SET credential_ready=false WHERE node_id=$1 AND credential_epoch<$2 RETURNING id`, node, epoch)
 	if err != nil {
 		return err

@@ -61,9 +61,15 @@ func (s *Service) lockOwnCommand(ctx context.Context, tx pgx.Tx, nodeID, cmdID, 
 	}
 	if cmd.Action == ActionCreate {
 		// An admin can retry a failed/expired/lost create via reinstall.
-		// Only the current attempt may reopen or settle provisioning.
+		// Only the current attempt may reopen or settle provisioning. A final
+		// one changes nothing, so its server is not locked: it may have left
+		// the node long ago (LockNodeServers).
+		sql := `SELECT id FROM servers.servers WHERE id=$1 AND last_command_id=$2`
+		if cmd.Status != StatusSucceeded && (cmd.Status != StatusFailed || lost(cmd)) {
+			sql += ` FOR UPDATE`
+		}
 		var current string
-		err := tx.QueryRow(ctx, `SELECT id FROM servers.servers WHERE id=$1 AND last_command_id=$2 FOR UPDATE`, cmd.ServerID, cmd.ID).Scan(&current)
+		err := tx.QueryRow(ctx, sql, cmd.ServerID, cmd.ID).Scan(&current)
 		if db.IsNoRows(err) {
 			return cmd, false, nil
 		}
@@ -73,6 +79,12 @@ func (s *Service) lockOwnCommand(ctx context.Context, tx pgx.Tx, nodeID, cmdID, 
 	}
 	return cmd, true, nil
 }
+
+// commandOpen is the SQL condition for a command that a late message of its
+// daemon can still change: not final, or final only provisionally (applyResult).
+// LockNodeServers has the same condition.
+const commandOpen = `(status IN ('pending', 'sent', 'accepted', 'expired')
+ OR (status = 'failed' AND error_code IN ('command_lost', 'console_write_uncertain')))`
 
 func lost(cmd store.LockCommandRow) bool {
 	return cmd.Status == StatusFailed && cmd.ErrorCode != nil && *cmd.ErrorCode == string(apierrors.CommandLost)
@@ -544,6 +556,20 @@ func ValidateObservations(obs []*daemonv1.ServerObservation) error {
 		}
 	}
 	return nil
+}
+
+// LockNodeServers locks every server of the node in ID order, together with
+// each server that has moved to another node but has an open transfer cleanup,
+// an uncertain resource update or one of commandIDs on this one. The caller
+// holds the node row; commandIDs are the commands and backup operations its
+// message names, of which only the node's own ones that are not final count
+// (S-04): a server that left the node with nothing open is not touched. A
+// transaction that reaches several of these servers calls it before the first
+// of them: the daemon's lists have their own order, one server can be in more
+// than one list, and the node row does not hold back an egg update or a mount
+// change, which take their servers in ID order (doc.go).
+func (s *Service) LockNodeServers(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
+	return dbErr2("lock servers of node", store.New(tx).LockNodeServers(ctx, store.LockNodeServersParams{NodeID: nodeID, CommandIds: commandIDs}))
 }
 
 // ApplySnapshot sets runtime_state of every server of the node from the

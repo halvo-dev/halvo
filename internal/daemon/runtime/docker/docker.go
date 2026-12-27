@@ -65,6 +65,7 @@ type Runtime struct {
 	// kernelOOM finds the kernel's OOM-kill record of a container (D19,
 	// TASK-0227); nil consults only Docker's OOMKilled.
 	kernelOOM func(id string, started time.Time) oomVerdict
+	images    imageGate
 }
 
 func New(ctx context.Context, cfg Config) (*Runtime, error) {

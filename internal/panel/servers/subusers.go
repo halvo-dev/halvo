@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 )
@@ -136,7 +137,7 @@ func (s *Service) AdmitSubuserCreate(ctx context.Context, subj authz.Subject, se
 }
 
 // CreateSubuser adds a membership on an admitted server in one transaction
-// (§ Behavior 4.2): the idempotency claim, the server row FOR UPDATE, then
+// (§ Behavior 4.2): the server row FOR UPDATE, the idempotency claim, then
 // authz.Subusers.Create (D16–D18, the account of D17). encode renders the
 // 201 body, which is stored for an Idempotency-Key replay.
 func (s *Service) CreateSubuser(ctx context.Context, subj authz.Subject, srv Server, in SubuserCreateInput, idemKey *string,
@@ -151,16 +152,21 @@ func (s *Service) CreateSubuser(ctx context.Context, subj authz.Subject, srv Ser
 	}
 	var res CreateResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
-			if replay != nil {
-				res = *replay
-				return errReplay
+		var cur Server
+		replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() (err error) {
+			if cur, err = s.lockSubuserServer(ctx, tx, srv.ID); err != nil {
+				return err
 			}
-			return err
-		}
-		cur, err := s.lockSubuserServer(ctx, tx, srv.ID)
+			// A new account gets the highest ID.
+			_, err = tx.Exec(ctx, `SELECT id FROM auth.users WHERE id = $1 OR email = $2 ORDER BY id FOR KEY SHARE`, subj.UserID, auth.NormalizeIdentifier(in.Email))
+			return dbErr2("lock caller and subuser", err)
+		})
 		if err != nil {
 			return err
+		}
+		if replay != nil {
+			res = *replay
+			return errReplay
 		}
 		sub, err := s.Subusers.Create(ctx, tx, subj, cur.resource(), authz.SubuserInput{
 			ServerID: cur.ID, Email: in.Email, Permissions: in.Permissions,
