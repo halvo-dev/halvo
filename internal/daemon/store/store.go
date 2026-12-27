@@ -369,6 +369,8 @@ type Store struct {
 	db    *sql.DB
 	epoch uint64
 	Wake  chan struct{}
+
+	fences fences // write_fences in memory, for Restoring
 }
 
 func Open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
@@ -424,7 +426,7 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 	if err = s.initializeBackups(ctx); err != nil {
 		return err
 	}
-	if _, err = s.db.ExecContext(ctx, restoreSchema); err != nil {
+	if err = s.initializeFences(ctx); err != nil {
 		return err
 	}
 	if err = s.initializeFiles(ctx); err != nil {
