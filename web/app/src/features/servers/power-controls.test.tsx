@@ -851,7 +851,7 @@ describe("Stop while a server may restart by itself", () => {
     [
       "after a crash, with its time",
       { reason: "crash_backoff", next_attempt_at: "2126-11-27T08:15:32Z" },
-      `The server crashed and starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}. Stop cancels this start.`,
+      `The server crashed and starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en", "Europe/Berlin")}. Stop cancels this start.`,
     ],
     [
       "after a crash, its time has passed",
@@ -861,7 +861,7 @@ describe("Stop while a server may restart by itself", () => {
     [
       "after a host restart, with its time",
       { reason: "host_restart", next_attempt_at: "2126-11-27T08:15:32Z" },
-      `The node was restarted. The server starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}. Stop cancels this start.`,
+      `The node was restarted. The server starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en", "Europe/Berlin")}. Stop cancels this start.`,
     ],
     [
       "after a host restart",
@@ -893,13 +893,13 @@ describe("Stop while a server may restart by itself", () => {
       "no power action, after a host restart with its time",
       ["server.details.read"],
       { reason: "host_restart", next_attempt_at: "2126-11-27T08:15:32Z" },
-      `The node was restarted. The server starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}.`,
+      `The node was restarted. The server starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en", "Europe/Berlin")}.`,
     ],
     [
       "restart only, after a crash with its time",
       ["server.details.read", "server.power.restart"],
       { reason: "crash_backoff", next_attempt_at: "2126-11-27T08:15:32Z" },
-      `The server crashed and starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}.`,
+      `The server crashed and starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en", "Europe/Berlin")}.`,
     ],
     [
       "no power action, after a crash",
