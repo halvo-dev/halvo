@@ -6,6 +6,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import {
@@ -169,18 +170,13 @@ function ExportForm({ record }: { record: EggRecord }) {
           {report.data !== undefined ? (
             <ReportView report={report.data} definition={record.definition} />
           ) : report.isError ? (
-            <div role="alert" className="flex flex-col items-start gap-3">
-              <p className="text-sm break-words text-destructive">
-                {failureText(
-                  i18n,
-                  report.error,
-                  t`Halvo could not check what this format leaves out. Try again.`,
-                )}
-              </p>
-              <Button variant="outline" onClick={() => void report.refetch()}>
-                <Trans>Try again</Trans>
-              </Button>
-            </div>
+            <LoadError
+              compact
+              title={t`Halvo could not check what this format leaves out. Try again.`}
+              error={report.error}
+              fallback={t`Halvo could not check what this format leaves out. Try again.`}
+              onRetry={() => report.refetch()}
+            />
           ) : (
             <div aria-busy="true" className="flex flex-col gap-2">
               <p role="status" className="sr-only">
