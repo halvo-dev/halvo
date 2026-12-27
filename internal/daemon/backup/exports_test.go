@@ -306,6 +306,13 @@ func TestExportFallsBackToTheStream(t *testing.T) {
 			f.setExportBudget(t, exportWindow-1)
 		}, "backup_storage_limit"},
 		"disk reserve": {func(_ *testing.T, f *fixture, _ *exportRunner) { f.s.o.Reserve = 1 << 60 }, "disk_reserve_exceeded"},
+		"no hard links, found at start": {func(_ *testing.T, f *fixture, _ *exportRunner) {
+			f.s.exports.link = func(string, string) error { return unix.EPERM }
+			f.s.probeExportLinks()
+		}, ""},
+		"no hard links, found by the build": {func(_ *testing.T, f *fixture, _ *exportRunner) {
+			f.s.exports.link = func(string, string) error { return unix.EPERM }
+		}, "backup_storage_limit"},
 		"larger than its snapshot": {func(_ *testing.T, _ *fixture, r *exportRunner) {
 			r.size, r.tar = 1<<20, noise(18<<20)
 		}, "backup_storage_limit"},

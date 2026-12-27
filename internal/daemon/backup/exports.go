@@ -104,6 +104,10 @@ type exportArea struct {
 	freed    chan struct{}   // closed when a build ends
 	timer    *time.Timer
 	closed   bool
+	// link gives a finished file its name; it never replaces another file.
+	// noLinks: the filesystem has no hard links, so every download streams.
+	link    func(from, to string) error
+	noLinks bool
 }
 
 func exportPath(id string) string { return path.Join(exportsDir, id+".tar.gz") }
@@ -112,6 +116,7 @@ func exportPath(id string) string { return path.Join(exportsDir, id+".tar.gz") }
 // so an interrupted build leaves nothing behind.
 func (s *Service) recoverExports(ctx context.Context) error {
 	a := &s.exports
+	a.link = s.root.Link
 	a.files, a.building, a.freed = map[string]*exportFile{}, map[string]bool{}, make(chan struct{})
 	if err := s.root.Mkdir(exportsDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
@@ -162,8 +167,28 @@ func (s *Service) recoverExports(ctx context.Context) error {
 			return err
 		}
 	}
+	s.probeExportLinks()
 	s.sweepExports()
 	return nil
+}
+
+// probeExportLinks finds out at start whether a finished build could get its
+// name, so a filesystem without hard links costs no download a build.
+func (s *Service) probeExportLinks() {
+	const from, to = exportsDir + "/probe.partial", exportsDir + "/probe.linked"
+	err := s.root.WriteFile(from, nil, 0600)
+	if err == nil {
+		err = s.exports.link(from, to)
+	}
+	s.exports.noLinks = err != nil
+	if err != nil {
+		slog.Warn("backup downloads are not resumable: no hard links in the backups directory", "error", err.Error())
+	}
+	for _, name := range []string{from, to} {
+		if err := s.root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("backup export probe not removed")
+		}
+	}
 }
 
 func (s *Service) closeExports() {
@@ -522,6 +547,9 @@ func (s *Service) waitExportToken(g *downloadGrant) {
 // exportsPossible decides at Prepare whether a download gets an export or
 // streams as before.
 func (s *Service) exportsPossible(ctx context.Context, b *daemonv1.PrepareBackupDownload) bool {
+	if s.exports.noLinks {
+		return false
+	}
 	budget, err := s.exportBudget(ctx)
 	if err != nil || budget == 0 {
 		return false
@@ -710,8 +738,9 @@ func (s *Service) publishExport(ctx context.Context, w *exportWriter, b *daemonv
 		return nil, err
 	}
 	// A link never replaces another file; the partial name goes with discard.
-	if err := s.root.Link(w.name, exportPath(w.id)); err != nil {
-		return nil, err
+	if err := s.exports.link(w.name, exportPath(w.id)); err != nil {
+		slog.Error("backup export not published, the download streams", "export_id", w.id, "error", err.Error())
+		return nil, runtime.Failure("backup_storage_limit")
 	}
 	if err := s.root.Remove(w.name); err != nil {
 		return nil, err
