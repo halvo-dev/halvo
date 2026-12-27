@@ -109,7 +109,7 @@ func TestSearchBoundsAndValidation(t *testing.T) {
 		t.Fatalf("search %v truncated=%v", paths, out.Truncated)
 	}
 	// --search-skip replaces the defaults.
-	h.files.SearchSkip = []string{"world"}
+	h.files.SearchSkip = func() []string { return []string{"world"} }
 	_, body = h.do(http.MethodGet, "/search?root=.&query=*.js", token, nil)
 	if out = decodeJSON[daemonapi.SearchResult](t, body); len(out.Entries) != 1 || out.Entries[0].Path != "node_modules/level.js" {
 		t.Fatalf("glob with custom skip %+v", out)

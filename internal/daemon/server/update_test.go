@@ -155,7 +155,7 @@ func newUpdateHarness(t *testing.T) *updateHarness {
 	upd := &updRuntime{fakeRuntime: h.rt, cg: cg, res: runtime.Resources{NanoCPUs: 1000000000, MemoryBytes: 128 << 20, MemorySwap: 128 << 20}}
 	disk := &fakeDisk{limit: 256 << 20, policy: 256 << 20}
 	h.o.Runtime = upd
-	h.o.Resources = ResourceOptions{Cgroups: cg, Burst: true, Update: disk}
+	h.o.Resources = ResourceOptions{Cgroups: cg, Burst: func() bool { return true }, Update: disk}
 	m, err := New(context.Background(), h.o)
 	if err != nil {
 		t.Fatal(err)
