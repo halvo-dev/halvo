@@ -285,6 +285,33 @@ func (q *Queries) ClearNodeMigrations(ctx context.Context, arg ClearNodeMigratio
 	return err
 }
 
+const clearNodePendingStarts = `-- name: ClearNodePendingStarts :exec
+UPDATE servers.servers SET pending_start = NULL, pending_start_at = NULL
+WHERE node_id = $1 AND pending_start IS NOT NULL
+`
+
+// TASK-0653: the node does not report them any more.
+func (q *Queries) ClearNodePendingStarts(ctx context.Context, nodeID string) error {
+	_, err := q.db.Exec(ctx, clearNodePendingStarts, nodeID)
+	return err
+}
+
+const clearPendingStart = `-- name: ClearPendingStart :exec
+UPDATE servers.servers SET pending_start = NULL, pending_start_at = NULL
+WHERE id = $1 AND node_id = $2 AND pending_start IS NOT NULL
+`
+
+type ClearPendingStartParams struct {
+	ID     string
+	NodeID string
+}
+
+// TASK-0653: a stop or a kill canceled it. Bound to the node (S-04).
+func (q *Queries) ClearPendingStart(ctx context.Context, arg ClearPendingStartParams) error {
+	_, err := q.db.Exec(ctx, clearPendingStart, arg.ID, arg.NodeID)
+	return err
+}
+
 const clearRestartRequired = `-- name: ClearRestartRequired :exec
 UPDATE servers.servers
 SET restart_required = false, restart_required_fields = '{}', restart_required_generation = NULL
@@ -2862,7 +2889,8 @@ func (q *Queries) SetCoreFlags(ctx context.Context, arg SetCoreFlagsParams) erro
 const setDeletion = `-- name: SetDeletion :exec
 UPDATE servers.servers
 SET deletion_state = $1, deletion_error_code = $2,
-    deletion_attempts = $3, deletion_retry_at = $4
+    deletion_attempts = $3, deletion_retry_at = $4,
+    pending_start = NULL, pending_start_at = NULL
 WHERE id = $5
 `
 
@@ -3138,7 +3166,9 @@ type SetRuntimeStateParams struct {
 	NodeID             string
 }
 
-// Bound to the node: a server of another node is never changed (S-04).
+// Bound to the node: a server of another node is never changed (S-04). It
+// leaves a waiting start alone: the report of one can overtake the buffered
+// state changes before it, and the node reports its end (TASK-0653).
 func (q *Queries) SetRuntimeState(ctx context.Context, arg SetRuntimeStateParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setRuntimeState,
 		arg.RuntimeState,
@@ -3285,7 +3315,8 @@ type SetSuspendedParams struct {
 }
 
 // D30: suspend (now) or unsuspend (NULL); both bump the generation, neither
-// touches install_state (D29).
+// touches install_state (D29). A waiting start stays stored and is not shown
+// meanwhile: after an unsuspension the node may have nothing new to report.
 func (q *Queries) SetSuspended(ctx context.Context, arg SetSuspendedParams) (int64, error) {
 	row := q.db.QueryRow(ctx, setSuspended, arg.SuspendedAt, arg.ID)
 	var generation int64
@@ -3295,7 +3326,7 @@ func (q *Queries) SetSuspended(ctx context.Context, arg SetSuspendedParams) (int
 
 const setUnknownExcept = `-- name: SetUnknownExcept :execrows
 UPDATE servers.servers
-SET runtime_state = 'unknown'
+SET runtime_state = 'unknown', pending_start = NULL, pending_start_at = NULL
 WHERE node_id = $1 AND NOT (id = ANY ($2::text[]))
 `
 

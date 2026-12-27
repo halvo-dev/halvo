@@ -129,6 +129,14 @@ export function serverPollInterval(server: Server, now: number): number | false 
     // An uncertain update waits for the node's Hello; a running server gets a
     // new resource report every 30 s (D15). Both refresh at the report pace.
     if (server.pending_resource_update?.state === "uncertain") return RESOURCE_REFRESH_MS;
+    // TASK-0653: a waiting start that is refused changes no state, so no console
+    // frame announces its end. The next read is due when it may begin.
+    if (server.pending_start != null) {
+      const wait = Date.parse(server.pending_start.next_attempt_at ?? "") - now;
+      return wait > 0
+        ? Math.min(RESOURCE_REFRESH_MS, Math.max(SERVER_POLL_MS, wait))
+        : RESOURCE_REFRESH_MS;
+    }
     // A panel without SPEC-0004 sends no `resources` field; nothing to refresh then.
     return server.runtime_state === "running" && server.resources !== undefined
       ? RESOURCE_REFRESH_MS
@@ -293,20 +301,26 @@ export function powerBlocks(server: Server): {
 }
 
 /**
- * TASK-0643: whether Stop is offered although the server is offline. The API
- * has no field for a start that still waits, so this never means that one does:
- * the server's last exit was a crash after which the node decided to restart it
- * by itself. The restart may wait for up to a minute, and a stop cancels it.
+ * TASK-0643: whether Stop is offered although the server is offline, because
+ * its node starts it by itself and a stop cancels that. The node says so in
+ * `pending_start` (TASK-0653).
+ *
+ * An older node does not, and the field is absent. Then this never means that a
+ * start waits: the server's last exit was a crash after which the node decided
+ * to restart it by itself, which may take up to a minute.
  *
  * What rules a waiting restart out is read from states, never from times (the
  * crash has the node's clock, a command the panel's): an exit somebody asked
  * for, or a stop or kill that has succeeded since. Every later start is a
  * command of its own, so a crash after it is not hidden by an old stop.
  *
- * A start that waits after a host restart leaves no trace in the API at all.
+ * A start that waits after a host restart leaves no trace of an older node.
  */
 export function mayRestartByItself(server: Server): boolean {
   if (server.runtime_state !== "offline" || server.suspended === true) return false;
+  if (server.pending_start !== undefined) {
+    return server.pending_start !== null && powerBlocks(server).stop === undefined;
+  }
   if (server.last_crash?.decision !== "restarted") return false;
   const exit = server.last_exit?.reason;
   if (exit !== undefined && exit !== "exited" && exit !== "out_of_memory") return false;
