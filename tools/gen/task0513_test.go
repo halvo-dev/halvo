@@ -318,6 +318,7 @@ func TestTASK0513PanelRules(t *testing.T) {
 	const outdated = "feature_unavailable with reason node_outdated"
 	transfer := []string{
 		"a server with network_mode host or custom needs a target node whose operator allows the same mode",
+		"A server that will run in host or custom mode on the target node needs admin.servers.allocations on that node in addition to admin.servers.transfer, checked before anything moves (S-01, 403 forbidden; implemented by TASK-0535).",
 		"only the enabled mounts that apply on the target node move with the server, and the panel checks their targets before anything moves.",
 		"A target below /home/container needs Node.data_mount_targets_allowed on the target node (409 mount_not_allowed).",
 		"Any other target outside /mnt/ needs a target node with NodeLink v1.13 (503 transfer_target_unavailable), because an older daemon refuses the whole transfer for it",
@@ -330,7 +331,7 @@ func TestTASK0513PanelRules(t *testing.T) {
 	}{
 		{"NetworkMode", lookup(schemas, "NetworkMode"), []string{
 			"which need two independent consents.",
-			"only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node; no client operation and no subuser permission can.",
+			"only an admin sets them, with admin.servers.allocations in addition to the permission of the operation, also when a new server gets the mode from the default_network of its node, and on the target node when a transfer moves a server that will run in the mode there; no client operation and no subuser permission can.",
 			"the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks).",
 			"The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable).",
 			"a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s",
