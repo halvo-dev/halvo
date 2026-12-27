@@ -155,15 +155,12 @@ func (a *actor) reattach() error {
 		detector = a.detector()
 	}
 	if !a.lostAt.IsZero() {
-		if logs, e := a.history(id, a.lostAt, now); e == nil {
-			ready := false
-			_ = a.pipeline.Scan(logs, detector, func() { ready = true })
-			_ = logs.Close()
-			if ready {
-				if err = a.becameReady(now); err != nil {
-					_ = attachment.Close()
-					return err
-				}
+		ready := false
+		_ = a.replay(id, a.lostAt, now, detector, func() { ready = true })
+		if ready {
+			if err = a.becameReady(now); err != nil {
+				_ = attachment.Close()
+				return err
 			}
 		}
 	}

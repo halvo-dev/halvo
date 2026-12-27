@@ -68,6 +68,38 @@ describe("console links (Task: TASK-0586 AC-03)", () => {
     expect(webHref("https://ok.example/")).toBe("https://ok.example/");
   });
 
+  // SPEC-0013 D35, T-E02: a tenant's console must not lead another viewer to
+  // the Hytale device page; the owner's way there is the sign-in dialog.
+  // Task: TASK-0572 AC-01
+  it.each([
+    "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=ABCD-EFGH",
+    "https://oauth.accounts.hytale.com",
+    "https://oauth.accounts.hytale.com/other/%2e%2e/oauth2%2Fdevice",
+    "HTTPS://OAUTH.Accounts.HYTALE.com/oauth2/device/verify",
+    "https://oauth.accounts.hytale.com./oauth2/device/verify",
+    "https://oauth.accounts.hytale.com:443/oauth2/device/verify",
+    "http://oauth.accounts.hytale.com:8443/oauth2/device/verify",
+    "https://docs.example.org@oauth.accounts.hytale.com/oauth2/device/verify",
+    "https://user:pass@oauth.accounts.hytale.com/oauth2/device/verify",
+    "https://oauth.accounts.hyt%61le.com/oauth2/device/verify",
+    "https://oauth。accounts。hytale。com/oauth2/device/verify",
+  ])("never links or opens the Hytale sign-in host: %s", (address) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    expect(findWebLinks(`Or visit: ${address} now`)).toEqual([]);
+    openWebLink(address);
+    expect(click).not.toHaveBeenCalled();
+  });
+
+  // Task: TASK-0572 AC-01
+  it.each([
+    "https://shop.example.org/login?next=https://oauth.accounts.hytale.com/oauth2/device/verify",
+    "https://oauth.accounts.hytale.com.example.org/oauth2/device/verify",
+    "https://oauth.accounts.hytale.com@docs.example.org/",
+    "https://hytale.com/news",
+  ])("still links another host: %s", (address) => {
+    expect(findWebLinks(`see ${address} now`).map((link) => link.text)).toEqual([address]);
+  });
+
   it("opens a link in a new tab with rel=noopener noreferrer", () => {
     const clicked: HTMLAnchorElement[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (

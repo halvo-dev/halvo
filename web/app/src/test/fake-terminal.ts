@@ -16,6 +16,9 @@ export class FakeTerminal {
     FakeTerminal.instances.push(this);
   }
 
+  /** The stand-in parses nothing (terminal-osc.test.tsx uses the real one). */
+  readonly parser = { registerOscHandler: () => ({ dispose() {} }) };
+
   loadAddon(): void {}
 
   attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean): void {

@@ -5,6 +5,7 @@ import {
   ClientCommandLinePattern,
   type ClientMessage,
   type ServerFeatureDetectedFeature,
+  ServerFeatureDetectedParamsUserCodePattern,
   ServerInstallOutputLinesMaxBytes,
   ServerInstallOutputLinesMaxItems,
   ServerInstallOutputLinesMinItems,
@@ -82,7 +83,9 @@ export const FEATURE_IDS: readonly ServerFeatureDetectedFeature[] = [
   "gsl_token",
   "pid_limit",
   "steam_disk_space",
+  "hytale_oauth",
 ];
+const userCodePattern = new RegExp(ServerFeatureDetectedParamsUserCodePattern, "u");
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
@@ -146,7 +149,15 @@ export function parseServerMessage(data: unknown): ServerMessage | undefined {
     case "feature_detected": {
       // SPEC-0013 D11, D34: only the id; it never carries the console line.
       const feature = FEATURE_IDS.find((candidate) => candidate === message.feature);
-      return feature === undefined ? undefined : { type: "feature_detected", feature };
+      if (feature === undefined) return undefined;
+      // D35: the Hytale sign-in adds its code; anything but a plain code is
+      // dropped, the feature itself stays detected.
+      const userCode = (message.params as { user_code?: unknown } | null | undefined)?.user_code;
+      return feature === "hytale_oauth" &&
+        typeof userCode === "string" &&
+        userCodePattern.test(userCode)
+        ? { type: "feature_detected", feature, params: { user_code: userCode } }
+        : { type: "feature_detected", feature };
     }
     case "stats": {
       // SPEC-0014 D57: one resource sample; anything out of range drops the frame.

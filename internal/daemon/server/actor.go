@@ -1199,16 +1199,8 @@ func (a *actor) attachExisting(c *runtime.Container) error {
 			until = deadline
 		}
 	}
-	logs, err := a.history(c.ID, c.StartedAt, until)
-	if err != nil {
-		_ = attachment.Close()
-		a.attachment = nil
-		return err
-	}
 	ready := false
-	err = a.pipeline.Scan(logs, a.detector(), func() { ready = true })
-	_ = logs.Close()
-	if err != nil {
+	if err = a.replay(c.ID, c.StartedAt, until, a.detector(), func() { ready = true }); err != nil {
 		_ = attachment.Close()
 		a.attachment = nil
 		return err
@@ -1219,18 +1211,32 @@ func (a *actor) attachExisting(c *runtime.Container) error {
 		}
 	}
 	if until.Before(time.Now()) {
-		logs, err = a.history(c.ID, until.Add(time.Nanosecond), time.Now())
-		if err != nil {
-			return err
-		}
-		err = a.pipeline.Scan(logs, nil, nil)
-		_ = logs.Close()
-		if err != nil {
+		if err = a.replay(c.ID, until.Add(time.Nanosecond), time.Now(), nil, nil); err != nil {
 			return err
 		}
 	}
 	a.monitor(c, attachment)
 	return nil
+}
+
+// replay feeds the log of container id from since to until into the console
+// pipeline, in the parts the pipeline needs to know the age of a sign-in code
+// (SPEC-0013 D35(2)).
+func (a *actor) replay(id string, since, until time.Time, detector *console.Detector, ready func()) error {
+	now := time.Now()
+	for {
+		end := a.pipeline.ReplayPart(since, until, now)
+		logs, err := a.history(id, since, end)
+		if err != nil {
+			return err
+		}
+		err = a.pipeline.Replay(logs, since, detector, ready)
+		_ = logs.Close()
+		if err != nil || !end.Before(until) {
+			return err
+		}
+		since = end.Add(time.Nanosecond)
+	}
 }
 
 func (a *actor) monitor(c *runtime.Container, attachment runtime.Attachment) {

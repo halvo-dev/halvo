@@ -5766,6 +5766,10 @@ msgstr "Weiter"
 msgid "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
 msgstr "Fahren Sie nur fort, wenn der Fingerabdruck, den Ihr Browser anzeigt, mit dem übereinstimmt, den <0>sudo halvo setup code</0> im Terminal ausgegeben hat."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Continue only if you expect this sign-in: the server then runs with the Hytale account you use."
+msgstr "Fahren Sie nur fort, wenn Sie diese Anmeldung erwarten: Der Server läuft danach mit dem Hytale-Konto, das Sie verwenden."
+
 #: src/features/setup/setup-steps.tsx
 msgid "Continue signing in"
 msgstr "Anmeldung fortsetzen"
@@ -5817,6 +5821,10 @@ msgstr "Adresse kopieren"
 #: src/features/console/console-panel.tsx
 msgid "Copy all"
 msgstr "Alles kopieren"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Copy code"
+msgstr "Code kopieren"
 
 #: src/features/auth/factor-ui.tsx
 msgid "Copy codes"
@@ -9481,6 +9489,10 @@ msgid "Hide the {count} entries: {0}"
 msgstr "{count} Einträge ausblenden: {0}"
 
 #: src/features/egg-features/feature-dialogs.tsx
+msgid "Hide until the next code"
+msgstr "Bis zum nächsten Code ausblenden"
+
+#: src/features/egg-features/feature-dialogs.tsx
 msgid "Hide until the next start"
 msgstr "Bis zum nächsten Start ausblenden"
 
@@ -10532,6 +10544,10 @@ msgstr "Zuletzt verwendet"
 #: src/features/account/passkeys-section.tsx
 msgid "Last used <0/>"
 msgstr "Zuletzt verwendet: <0/>"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Later"
+msgstr "Später"
 
 #: src/features/updates/updates-page.tsx
 msgid "Latest updates"
@@ -13979,6 +13995,10 @@ msgstr "Sammelauftrag öffnen"
 #: src/components/node-trust-hint.tsx
 msgid "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
 msgstr "Öffnen Sie die Zertifikatsdatei und installieren Sie das Profil unter Einstellungen › Allgemein › VPN und Geräteverwaltung."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Open the Hytale page (opens in a new tab)"
+msgstr "Hytale-Seite öffnen (öffnet in einem neuen Tab)"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-users/user-list-pages.tsx
@@ -17514,6 +17534,10 @@ msgstr "Anmeldung und Sicherheit"
 #: src/features/activity/activity-sentences.ts
 msgid "Sign-in as {object} failed"
 msgstr "Anmeldung als {object} fehlgeschlagen"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Sign-in code"
+msgstr "Anmeldecode"
 
 #: src/features/auth/login-form.tsx
 msgid "Sign-in failed. Check your connection and try again."
@@ -21583,6 +21607,14 @@ msgstr "Das gewählte Optionsfeld markiert den primären Port, mit dem sich Spie
 msgid "The server “{name}” and all its files are deleted on the node. This cannot be undone."
 msgstr "Der Server „{name}“ und alle seine Dateien werden auf dem Knoten gelöscht. Das kann nicht rückgängig gemacht werden."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server \"{name}\" asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
+msgstr "Der Server „{name}“ verlangt eine Hytale-Anmeldung, aber der Code ist nicht angekommen. Folgen Sie den Anweisungen in der Konsolenausgabe."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server \"{name}\" needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
+msgstr "Der Server „{name}“ braucht ein Hytale-Konto. Öffnen Sie die Hytale-Seite, melden Sie sich an und prüfen Sie, ob sie diesen Code zeigt."
+
 #: src/features/transfers/transfer-dialog.tsx
 msgid "The server already has a transfer that has not finished."
 msgstr "Der Server hat bereits eine Übertragung, die nicht abgeschlossen ist."
@@ -21837,6 +21869,10 @@ msgstr "Der Server ist gesperrt. Nur ein Admin kann die Sperre aufheben."
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server is waiting for a Hytale account sign-in."
 msgstr "Der Server wartet auf die Anmeldung mit einem Hytale-Konto."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server is waiting for its operator to sign in to Hytale. Only the owner and subusers who may send console commands can do that."
+msgstr "Der Server wartet darauf, dass sein Betreiber sich bei Hytale anmeldet. Das können nur der Besitzer und Unterbenutzer, die Konsolenbefehle senden dürfen."
 
 #: src/features/resources/server-resources.tsx
 msgid "The server keeps its previous values."
