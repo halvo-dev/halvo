@@ -9,6 +9,7 @@ import { Callout } from "@/components/ui/callout";
 import { DiskQuotaWarning } from "@/features/nodes/disk-quota-warning";
 import { RuntimeAdvisoryAlert } from "@/features/nodes/node-advisories";
 import { NodeTroubleshootingSteps } from "@/features/nodes/node-card";
+import { LocalNetworkNotice } from "@/features/nodes/node-local-network";
 import { SameHostWarning, usePanelUrls } from "@/features/nodes/same-host-warning";
 import { NodeSelfUpdateCallout } from "@/features/updates/node-self-update";
 import type { Node } from "@/lib/api";
@@ -49,6 +50,7 @@ export function NodeNotices({ node }: { node: Node }) {
       )}
       <RuntimeAdvisoryAlert node={node} />
       <SameHostWarning nodeUrl={node.public_url} panelUrls={panelUrls} />
+      <LocalNetworkNotice nodeUrl={node.public_url} panelUrls={panelUrls} />
       <DiskQuotaWarning node={node} />
       <LegacyVolumesNotice count={node.legacy_volume_count ?? 0} />
       <NodeSelfUpdateCallout nodeId={node.id} />
