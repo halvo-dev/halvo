@@ -193,12 +193,13 @@ var spec0009ExtraClasses = map[string]string{
 	"account_settings": "TASK-0080: profile and SFTP settings need a session but no sudo (D23, D25)",
 }
 
-// task0509AccountClasses are the routes of TASK-0509 below
+// task0509AccountClasses are the routes of TASK-0509 and TASK-0666 below
 // /api/application/users/{user_id} that act on another user's account. They
 // need a session, and the changes also sudo mode; an application key, which
 // other application routes accept, is refused.
 var task0509AccountClasses = map[string]permissions.RouteClass{
 	"listAdminUserApiKeys":          permissions.ClassAccountRead,
+	"listAdminUserIdentities":       permissions.ClassAccountRead,
 	"listAdminUserSshKeys":          permissions.ClassAccountRead,
 	"deleteAdminUserApiKey":         permissions.ClassAccountMutation,
 	"deleteAdminUserSshKey":         permissions.ClassAccountMutation,

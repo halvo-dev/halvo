@@ -207,6 +207,9 @@ type Server struct {
 	IOWeight     int32
 	Runtime      Runtime
 	NodeOutdated bool
+	// ReportsPendingStart: the node says when a start waits (TASK-0653), so
+	// Runtime.PendingStart nil means that none does.
+	ReportsPendingStart bool
 	// Filled by decorate: values computed from the node, the egg and the
 	// other resource tables.
 	Extra *Extra

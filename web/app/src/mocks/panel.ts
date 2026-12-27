@@ -165,6 +165,8 @@ export type MockScenario =
   | typeof CONSOLE_LIVE_SCENARIO
   | "parity"
   | "crash-restart"
+  | "crash-waiting"
+  | "host-restart"
   | "parity-remote"
   | "servers-one"
   | "servers-many"
@@ -280,6 +282,8 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   // re-import; app.units decimal for an account that follows the instance.
   "parity",
   "crash-restart",
+  "crash-waiting",
+  "host-restart",
   // The same, with the File API on another origin (127.0.0.1 instead of the
   // localhost preview), as on a real node: downloads must work under the
   // panel-like CSP, which lists node origins only in connect-src and
@@ -802,6 +806,26 @@ function initialState(scenario: MockScenario): MockState {
       }
       return { ...seeded, scenario };
     }
+    case "crash-waiting":
+    case "host-restart": {
+      // TASK-0653: a node with NodeLink v1.13 says why the first server waits.
+      const seeded = initialState("servers");
+      const [waiting] = seeded.servers;
+      if (waiting !== undefined) {
+        Object.assign(waiting, {
+          runtime_state: "offline",
+          resources: null,
+          pending_start:
+            scenario === "host-restart"
+              ? { reason: "host_restart", next_attempt_at: null }
+              : {
+                  reason: "crash_backoff",
+                  next_attempt_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+                },
+        } satisfies Partial<Server>);
+      }
+      return { ...seeded, scenario };
+    }
     case "parity": {
       const seeded = initialState("servers");
       const [lobby, survival, creative] = seeded.servers;
@@ -838,6 +862,12 @@ function initialState(scenario: MockScenario): MockState {
             "memory_reserve_mib",
             "disk_overallocation_percent",
             "backup_upload_limit_kib",
+            "pids",
+            "tmpfs_exec",
+            "dns_servers",
+            "console_lines_per_second",
+            "console_backlog_lines",
+            "upload_limit_mib",
           ],
           io_weight_supported: false,
         } satisfies Partial<Node>);
@@ -1181,6 +1211,10 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       const before = server.runtime_state;
       server.runtime_state = step.runtime_state;
       const done = step.status === "succeeded" || step.status === "failed";
+      // Every command that succeeds ends a waiting start (TASK-0653).
+      if (step.status === "succeeded" && server.pending_start !== undefined) {
+        server.pending_start = null;
+      }
       server.last_command = {
         ...server.last_command,
         status: step.status,
@@ -1761,9 +1795,8 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       const node = state.nodes.find((candidate) => candidate.id === params.node_id);
       if (node === undefined) return problem("not_found");
       const body = await request.json();
-      // SPEC-0014 D59: a locked field of a node with remote settings off is refused.
-      const locked =
-        node.remote_settings_disabled === true ? (node.remote_settings_locked_fields ?? []) : [];
+      // SPEC-0014 D59, SPEC-0017 D9: a field the node keeps at its own value is refused.
+      const locked = node.remote_settings_locked_fields ?? [];
       if (
         locked.some(
           (field) =>

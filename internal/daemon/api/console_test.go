@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -707,7 +708,7 @@ func TestPreAuthIPv6PrefixAndGlobalCaps(t *testing.T) {
 		}
 	}()
 	for i := 0; i < 9; i++ {
-		ip, err := clientIP(fmt.Sprintf("[2001:db8::%x]:1234", i))
+		ip, err := limitKey(netip.MustParseAddr(fmt.Sprintf("2001:db8::%x", i)))
 		if err != nil {
 			t.Fatal(err)
 		}

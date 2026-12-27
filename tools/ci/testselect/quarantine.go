@@ -88,7 +88,7 @@ func validateQuarantineAt(e quarantine, now time.Time) error {
 	// S-16 paths and attack/fuzz suites cannot be quarantined, even when a
 	// manifest entry omits its security classification.
 	largePayload := e.Kind == "go" && e.File == "internal/panel/servers/holds_test.go" && e.Test == "TestHelloLargePayload"
-	for _, prefix := range []string{"internal/daemon/fs/", "internal/daemon/sftp/", "internal/daemon/archive/", "internal/daemon/egg/template/", "internal/daemon/runtime/", "internal/panel/httpapi/", "internal/panel/nodelink/", "internal/panel/auth/", "internal/panel/authz/", "internal/shared/tokens/", "internal/shared/safehttp/", "internal/shared/release/", "internal/daemon/selfupdate/", "internal/panel/platform/updates/", "deploy/install/", "tools/gen/", "gen/", "contracts/", "test/attack/"} {
+	for _, prefix := range []string{"internal/daemon/fs/", "internal/daemon/sftp/", "internal/daemon/archive/", "internal/daemon/egg/template/", "internal/daemon/runtime/", "internal/panel/httpapi/", "internal/panel/nodelink/", "internal/panel/auth/", "internal/panel/authz/", "internal/shared/tokens/", "internal/shared/safehttp/", "internal/shared/clientip/", "internal/shared/release/", "internal/daemon/selfupdate/", "internal/panel/platform/updates/", "deploy/install/", "tools/gen/", "gen/", "contracts/", "test/attack/"} {
 		if strings.HasPrefix(e.File, prefix) {
 			return fmt.Errorf("security test cannot be quarantined: %s", e.Test)
 		}

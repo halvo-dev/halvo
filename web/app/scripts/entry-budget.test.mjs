@@ -78,12 +78,14 @@ test("accepts 40 scripts and refuses 41, including transitive dependencies", () 
   assert.throws(() => checkEntryBudget(chunks), /41 scripts > 40/);
 });
 
-test("rejects eager console, editor, chart and font modules", () => {
+// Task: TASK-0688 AC-01
+test("rejects eager console, editor, chart and font modules and the activity catalog", () => {
   for (const module of [
     "/node_modules/@xterm/xterm/index.js",
     "/node_modules/@codemirror/view/index.js",
     "/src/components/charts/chart.tsx",
     "/src/features/console/fonts/fira.ts",
+    "/web/api-client/src/activity.ts",
   ]) {
     const chunks = bundle();
     chunks[1].modules[module] = { renderedLength: 1 };
@@ -101,6 +103,12 @@ test("rejects production mocks, missing split boundaries and eager catalogs", ()
   const mocks = bundle();
   mocks.push(chunk("mock.js", ["/src/mocks/browser.ts"]));
   assert.throws(() => checkEntryBudget(mocks), /contains mock code/);
+  // Task: TASK-0602 AC-02
+  for (const locale of ["en-XA", "ar-XB"]) {
+    const pseudo = bundle();
+    pseudo[1].code = `const locale=${JSON.stringify(locale)};`;
+    assert.throws(() => checkEntryBudget(pseudo), /contains a pseudo-locale: shared.js/);
+  }
   assert.throws(
     () => checkEntryBudget(bundle().filter((item) => item.fileName !== "login.js")),
     /lazy login component missing/,

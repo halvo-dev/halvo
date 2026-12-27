@@ -365,8 +365,9 @@ func TestNodeRestoreSizeRefusalIsBoundedAndSettlesRestore(t *testing.T) {
 // TASK-0234: the per-minute sweep measures a repository as soon as it is
 // ready. On a node-local target that measurement holds a management lease
 // (D103); taking it before an admitted first backup was built settled that
-// backup as backup_repository_busy (D113). Routine measurement, sampling and
-// snapshot scans yield to admitted operations, and run once they hold a lease.
+// backup as backup_repository_busy (D113). Routine measurement, sampling,
+// pruning and snapshot scans yield to admitted operations, and run once they
+// hold a lease.
 func TestRoutineNodeMaintenanceYieldsToAdmittedOperations(t *testing.T) {
 	w := opsWorld(t, 5)
 	r := nodeRepository(t, w)
@@ -378,14 +379,14 @@ func TestRoutineNodeMaintenanceYieldsToAdmittedOperations(t *testing.T) {
 	managementCommands := func() int {
 		t.Helper()
 		var n int
-		if err := w.p.Pool.QueryRow(ctx, `SELECT count(*) FROM backups.management_commands WHERE repository_id=$1 AND operation IN ('measure','sample','snapshots')`, r.ID).Scan(&n); err != nil {
+		if err := w.p.Pool.QueryRow(ctx, `SELECT count(*) FROM backups.management_commands WHERE repository_id=$1 AND operation IN ('measure','sample','snapshots','prune')`, r.ID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
-	// sample has no succeeded snapshot yet and so no command; scan and
-	// measure would each take the repository.
-	for _, op := range []string{"measure", "scan"} {
+	// sample has no succeeded snapshot yet and so no command; the others would
+	// each take the repository.
+	for _, op := range []string{"measure", "scan", "prune"} {
 		err := w.s.Work(ctx, backups.JobArgs{Operation: op, RepositoryID: r.ID, RunID: "sweep-" + op})
 		if problem.CodeOf(err) != apierrors.BackupRepositoryBusy {
 			t.Fatalf("%s before the admitted backup's build: %v", op, err)

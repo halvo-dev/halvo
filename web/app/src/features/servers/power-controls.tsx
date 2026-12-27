@@ -313,6 +313,37 @@ export function PowerControls({
     }
   }
 
+  // TASK-0653: why the node starts the server by itself; without the field (an
+  // older node) only that it may. A time that has passed says nothing. Who may
+  // not stop the server reads the reason alone.
+  function pendingStartText(): string {
+    const waiting = server.pending_start;
+    if (waiting == null) return t`Stop cancels an automatic restart that is still waiting.`;
+    const next = waiting.next_attempt_at;
+    const time =
+      next !== null && Date.parse(next) > Date.now()
+        ? formatDateTime(next, i18n.locale)
+        : undefined;
+    if (!canStop) {
+      if (waiting.reason === "host_restart") {
+        return time !== undefined
+          ? t`The node was restarted. The server starts again at ${time}.`
+          : t`The node was restarted. The server starts again by itself.`;
+      }
+      return time !== undefined
+        ? t`The server crashed and starts again at ${time}.`
+        : t`The server crashed and starts again by itself.`;
+    }
+    if (waiting.reason === "host_restart") {
+      return time !== undefined
+        ? t`The node was restarted. The server starts again at ${time}. Stop cancels this start.`
+        : t`The node was restarted. The server starts again by itself. Stop cancels this start.`;
+    }
+    return time !== undefined
+      ? t`The server crashed and starts again at ${time}. Stop cancels this start.`
+      : t`The server crashed and starts again by itself. Stop cancels this start.`;
+  }
+
   // One reason covers the toggle; "installing", "install_failed" and "stopping" only block start.
   const toggleStarts = server.runtime_state === "offline" || server.runtime_state === "unknown";
   const reason = toggleStarts ? (blocks.start ?? blocks.stop) : (blocks.stop ?? blocks.start);
@@ -343,11 +374,16 @@ export function PowerControls({
     server.runtime_state !== "running" &&
     server.runtime_state !== "starting" &&
     server.runtime_state !== "stopping";
-  // TASK-0643: after a crash the node may be about to start it again, so Stop
-  // stands beside Start. Start stays the toggle: it is there before the crash
-  // is reported and after the stop, and must not turn into Stop under the
-  // pointer or the focus.
-  const mayRestart = canStop && mayRestartByItself(server);
+  // TASK-0643: after a crash or a restart of its host the node may be about to
+  // start it again, so Stop stands beside Start. Start stays the toggle: it is
+  // there before the crash is reported and after the stop, and must not turn
+  // into Stop under the pointer or the focus.
+  const restarts = mayRestartByItself(server);
+  const mayRestart = canStop && restarts;
+  // TASK-0653: the reported reason is for everybody. Without a power button the
+  // overview says it, like the missing permission.
+  const showRestartNote =
+    mayRestart || (restarts && server.pending_start != null && (hasPower || overview === true));
   const showStop = canStop && (server.runtime_state !== "offline" || mayRestart);
   const startIsToggle = !showStop || mayRestart;
 
@@ -495,16 +531,18 @@ export function PowerControls({
             {blockText(block)}
           </p>
         ))}
-        {mayRestart && (
+        {showRestartNote && (
           <p
             id={restartNoteId}
             role="status"
             data-power-note="automatic-restart"
             className={
-              commandLine === undefined && shownReason === undefined ? lineClass : "sr-only"
+              (commandLine === undefined || !hasPower) && shownReason === undefined
+                ? lineClass
+                : "sr-only"
             }
           >
-            <Trans>Stop cancels an automatic restart that is still waiting.</Trans>
+            {pendingStartText()}
           </p>
         )}
         {/* Kill lives in the menu; its own reason is the menu item's description only. */}

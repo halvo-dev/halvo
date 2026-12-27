@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -14,6 +15,9 @@ import (
 // The enrollment identity is always retained, and updates replace an immutable
 // snapshot atomically. It authorizes no control-plane identity change.
 type OriginSet struct {
+	// Extra returns the extra origins of the daemon settings (SPEC-0017 D11),
+	// exact https origins as daemonsettings accepts them. Nil is none.
+	Extra    func() []string
 	enrolled string
 	current  atomic.Pointer[map[string]bool]
 }
@@ -60,20 +64,20 @@ func (o *OriginSet) Replace(origins []string) error {
 	return nil
 }
 
-// Allows compares the exact serialized request Origin, without URL rewriting.
+// Allows reports whether the page of the exact serialized request Origin may use
+// the endpoints that take a token: it is the panel's or an extra one.
 func (o *OriginSet) Allows(origin string) bool {
+	return o.AllowsPanel(origin) || o != nil && o.Extra != nil && slices.Contains(o.Extra(), origin)
+}
+
+// AllowsPanel compares the exact serialized request Origin with those of the
+// panel, without URL rewriting.
+func (o *OriginSet) AllowsPanel(origin string) bool {
 	if o == nil {
 		return false
 	}
 	p := o.current.Load()
 	return p != nil && (*p)[origin]
-}
-
-func allowedOrigin(set *OriginSet, legacy, origin string) bool {
-	if set != nil {
-		return set.Allows(origin)
-	}
-	return origin == legacy
 }
 
 func browserOrigin(raw string) (string, error) {

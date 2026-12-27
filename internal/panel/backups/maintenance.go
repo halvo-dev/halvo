@@ -271,6 +271,12 @@ func (s *Service) measureTarget(ctx context.Context, target string) error {
 	if t.View.Kind == "node_local" {
 		return unavailable()
 	}
+	// The statistics need every repository of the target. One that is held
+	// would end the run after all the others were measured, on S3 with paid
+	// requests, and the job comes back every few seconds.
+	if err := s.targetHeld(ctx, target); err != nil {
+		return err
+	}
 	if err := s.ImportGatewayRefusals(ctx, target); err != nil {
 		return err
 	}
@@ -377,10 +383,14 @@ func (s *Service) Sweep(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('backups.maintenance.sweep',0))`); err != nil {
 			return err
 		}
+		// The visits need their repositories (foreign key) and the jobs are
+		// unique, while others hold a repository and add the same jobs. So
+		// the sweep never waits for a repository: it takes the free ones
+		// here, before the first job, and leaves the others to its next run.
 		targets, err := tx.Query(ctx, `SELECT t.id,r.id FROM backups.targets t
- JOIN LATERAL (SELECT id FROM backups.repositories WHERE target_id=t.id ORDER BY id LIMIT 1) r ON true
+ JOIN backups.repositories r ON r.id=(SELECT id FROM backups.repositories WHERE target_id=t.id ORDER BY id LIMIT 1)
  LEFT JOIN backups.maintenance_results m ON m.repository_id=r.id AND m.operation='sweep_target'
- WHERE t.kind<>'node_local' ORDER BY coalesce(m.event_seq,0),t.id LIMIT 1000`)
+ WHERE t.kind<>'node_local' ORDER BY coalesce(m.event_seq,0),t.id LIMIT 1000 FOR KEY SHARE OF r SKIP LOCKED`)
 		if err != nil {
 			return err
 		}
@@ -409,7 +419,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		}
 		rows, err := tx.Query(ctx, `SELECT r.id,r.used_measured_at,EXISTS(SELECT 1 FROM backups.backups b WHERE b.repository_id=r.id AND b.state='running')
  FROM backups.repositories r LEFT JOIN backups.maintenance_results m ON m.repository_id=r.id AND m.operation='sweep_repository'
- WHERE r.state='ready' ORDER BY coalesce(m.event_seq,0),r.id LIMIT 1000`)
+ WHERE r.state='ready' ORDER BY coalesce(m.event_seq,0),r.id LIMIT 1000 FOR KEY SHARE OF r SKIP LOCKED`)
 		if err != nil {
 			return err
 		}

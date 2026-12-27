@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -185,12 +186,12 @@ func TestTASK0514StoredRecaptchaAsksForAProofOfWork(t *testing.T) {
 	}
 }
 
-// The new provider kinds are refused at /kind and nothing is stored, so no
-// login page offers them; a captcha solution of the new kind is refused before
-// the password is looked at.
+// The new provider kinds are stored disabled (TASK-0547), so no login page
+// offers them; a captcha solution of the new kind is refused before the password
+// is looked at.
 //
-// Task: TASK-0514 AC-03
-func TestTASK0514KindsAreRefused(t *testing.T) {
+// Task: TASK-0514 AC-03, TASK-0547 AC-01
+func TestTASK0514Kinds(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	sudo := p.SudoLogin(root)
@@ -198,23 +199,30 @@ func TestTASK0514KindsAreRefused(t *testing.T) {
 	create := func(kind string) paneltest.Response {
 		return p.Do(paneltest.Request{Method: http.MethodPost, Path: providers, Cookie: sudo, Body: map[string]any{"kind": kind, "name": "Provider", "client_id": "client", "client_secret": "planted-client-secret"}})
 	}
-	for _, kind := range []string{"facebook", "x", "bitbucket"} {
+	kinds := []string{"facebook", "x", "bitbucket"}
+	for _, kind := range kinds {
 		got := create(kind)
-		if !refusesField(got, "/kind") {
-			t.Errorf("%s: %d %s, want 422 validation_failed at /kind", kind, got.Status, got.Body)
+		if got.Status != http.StatusCreated {
+			t.Errorf("%s: %d %s, want 201", kind, got.Status, got.Body)
 		}
 		if bytes.Contains(got.Body, []byte("planted-client-secret")) {
 			t.Errorf("%s: the answer repeats the client secret", kind)
 		}
 	}
-	var stored struct {
-		Data []struct {
-			Kind string `json:"kind"`
-		} `json:"data"`
+	type provider struct {
+		Kind    string `json:"kind"`
+		Enabled bool   `json:"enabled"`
 	}
-	p.Do(paneltest.Request{Method: http.MethodGet, Path: providers, Cookie: sudo}).JSON(t, &stored)
-	if len(stored.Data) != 0 {
-		t.Errorf("stored providers: %+v", stored.Data)
+	var stored struct {
+		Data []provider `json:"data"`
+	}
+	list := p.Do(paneltest.Request{Method: http.MethodGet, Path: providers, Cookie: sudo})
+	list.JSON(t, &stored)
+	if len(stored.Data) != len(kinds) || slices.ContainsFunc(stored.Data, func(s provider) bool { return s.Enabled || !slices.Contains(kinds, s.Kind) }) {
+		t.Errorf("stored providers: %+v, want the three kinds, disabled", stored.Data)
+	}
+	if bytes.Contains(list.Body, []byte("planted-client-secret")) {
+		t.Error("the list shows a client secret")
 	}
 	if got := create("github"); got.Status != http.StatusCreated {
 		t.Errorf("github: %d %s, want 201", got.Status, got.Body)

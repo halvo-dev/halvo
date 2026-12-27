@@ -137,7 +137,8 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 	}
 	addresses := freeAddresses(t, 3)
 	first := daemonsettings.Settings{Listen: &addresses[0], SFTPListen: &addresses[1]}
-	moved := daemonsettings.Settings{Listen: &addresses[2], SFTPListen: new(""), LogMaxFile: new(int64(5))}
+	moved := daemonsettings.Settings{Listen: &addresses[2], SFTPListen: new(""), LogMaxFile: new(int64(5)),
+		TrustedProxies: &[]string{"127.0.0.0/8"}, ExtraOrigins: &[]string{"https://games.example.com"}}
 	settings := func(revision uint64, s daemonsettings.Settings) *daemonv1.NodeSettings {
 		return &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 1024, Daemon: s.Proto()}
 	}
@@ -212,6 +213,29 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 	for _, address := range addresses { // the previous ones stay for a while
 		if err := open(address); err != nil {
 			t.Errorf("%s: %v", address, err)
+		}
+	}
+	// Task: TASK-0583 AC-01, AC-02
+	for _, tc := range []struct {
+		origin, forwarded string
+		want              int
+	}{
+		{"https://games.example.com", "198.51.100.7", http.StatusNoContent}, {web.URL, "198.51.100.7", http.StatusNoContent},
+		{"https://evil.example", "198.51.100.7", http.StatusForbidden}, {"https://games.example.com", "not-an-address", http.StatusBadRequest},
+	} {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, "http://"+addresses[2]+"/api/servers/"+ids.New(ids.Server)+"/fs/entries", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Origin", tc.origin)
+		r.Header.Set("X-Forwarded-For", tc.forwarded)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != tc.want {
+			t.Errorf("a request from %s for %s: %d, want %d", tc.origin, tc.forwarded, res.StatusCode, tc.want)
 		}
 	}
 	for reported := false; !reported; {

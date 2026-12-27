@@ -153,7 +153,7 @@ func (f *Files) serveBackupSession(w http.ResponseWriter, r *http.Request) {
 		f.problem(w, r, apierrors.BadRequest, nil, true)
 		return
 	}
-	release, ok := f.ipSlot(r.RemoteAddr)
+	release, ok := f.ipSlot(r)
 	if !ok {
 		limited()
 		return
@@ -226,8 +226,8 @@ func (s *downloadSession) stop() {
 }
 
 // ipSlot takes one of the address's concurrent requests (RequestsPerIP).
-func (f *Files) ipSlot(remote string) (func(), bool) {
-	ip, err := clientIP(remote)
+func (f *Files) ipSlot(r *http.Request) (func(), bool) {
+	ip, err := limitKey(requestOrigin(r).Client)
 	if err != nil {
 		return nil, false
 	}

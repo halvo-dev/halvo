@@ -23,8 +23,8 @@ import (
 
 // The IdP HTTP client (SPEC-0009 D57, D78; T-B12).
 //
-// Every outbound call of a flow (discovery, JWKS, token, UserInfo, the
-// Discord and GitHub user APIs, Steam's check_authentication) goes through
+// Every outbound call of a flow (discovery, JWKS, token, UserInfo, the user
+// APIs of the fixed kinds, Steam's check_authentication) goes through
 // a safehttp policy client built for that one request from the protection
 // snapshot taken at that request (TASK-0175 review L1: never a cached
 // client, so a changed protection view or a re-resolved issuer host takes
@@ -34,7 +34,9 @@ import (
 //     panel's own addresses, Ports: [the issuer port], AllowPrivate /
 //     AllowLoopback: the resolved private or loopback answers of the
 //     provider's hosts, only with allow_private_network} — as
-//     internal/panel/databases/policy.go hostDialer;
+//     internal/panel/databases/policy.go hostDialer. For the kinds with
+//     fixed endpoints neither allow_private_network nor ca_pem counts, also
+//     not one that an older release stored (D99);
 //   - RootCAs: ca_pem parsed strictly (ParseRootCAs), which replaces the
 //     system roots for this provider (TASK-0175 review L2);
 //   - 10 s total timeout, 1 MiB per response (the JWKS client 256 KiB),
@@ -160,6 +162,10 @@ func (s *Service) clientsFor(ctx context.Context, p providerRow, endpoints ...st
 		}
 		port = uint16(n)
 	}
+	private, caPEM := p.private, p.caPEM
+	if oauthKind(p.kind) {
+		private, caPEM = s.endpoints.private, s.endpoints.caPEM
+	}
 	policy := safehttp.DialPolicy{Ports: []uint16{port}}
 	if fn := s.idpProtection.Load(); fn != nil {
 		deny, protected, err := (*fn)(ctx)
@@ -171,7 +177,7 @@ func (s *Service) clientsFor(ctx context.Context, p providerRow, endpoints ...st
 			policy.ProtectedAddresses = slices.Clone(protected)
 		}
 	}
-	if p.private {
+	if private {
 		hosts := map[string]bool{}
 		for _, e := range endpoints {
 			if u, err := url.Parse(e); err == nil && u.Hostname() != "" {
@@ -195,8 +201,8 @@ func (s *Service) clientsFor(ctx context.Context, p providerRow, endpoints ...st
 		}
 	}
 	var roots *x509.CertPool
-	if p.caPEM != nil {
-		if roots, err = ParseRootCAs(*p.caPEM); err != nil {
+	if caPEM != nil {
+		if roots, err = ParseRootCAs(*caPEM); err != nil {
 			return idpClients{}, err
 		}
 	}

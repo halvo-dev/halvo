@@ -7,7 +7,7 @@
 // Events this build does not know, or without a sentence here, fall back to
 // the catalog description. Raw keys and values stay in the detail view.
 
-import type { ActivityName } from "@halvo/api-client";
+import type { ActivityName } from "@halvo/api-client/activity";
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 
@@ -261,6 +261,7 @@ const sentences: Partial<Record<ActivityName, Sentence>> = {
   "admin:user.mfa-disabled": msg`The second factors of ${object} were removed on the command line`,
   "admin:user.mfa-reset": msg`${actor} reset the second factors of ${object}`,
   "admin:user.password-reset-send": msg`${actor} sent a password reset mail to ${object}`,
+  "admin:user.password-set": msg`${actor} set the password of ${object}`,
   "admin:user.preferences-update": msg`${actor} changed the preferences of ${object}`,
   "admin:user.recovered": msg`A recovery ticket for ${object} was issued on the command line`,
   "admin:user.role-assign": msg`${actor} assigned a role to ${object}`,

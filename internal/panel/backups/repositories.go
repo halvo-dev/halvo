@@ -190,8 +190,8 @@ func (s *Service) RotateCredential(ctx context.Context, subj authz.Subject, id s
 	if !ids.Valid(ids.BackupRepository, id) {
 		return missing()
 	}
-	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := s.lockIdle(ctx, tx, id); err != nil {
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := s.lockFreeTx(ctx, tx, id); err != nil {
 			return err
 		}
 		// SPEC-0011 D25, D29: a transfer rotates the credential itself.
@@ -214,6 +214,8 @@ func (s *Service) RotateCredential(ctx context.Context, subj authz.Subject, id s
 		}
 		return s.recordAdmin(ctx, tx, subj, "", genactivity.AdminBackupTargetRotateCredential, map[string]any{}, subject("backup_target", target))
 	})
+	s.StopDigestBuild(ctx, err)
+	return err
 }
 
 // RotateNodeCredentialsTx is called on enrollment after locking the node. It
@@ -221,6 +223,10 @@ func (s *Service) RotateCredential(ctx context.Context, subj authz.Subject, id s
 // A decommission holds its servers, too, and reaches their repositories later.
 func (s *Service) RotateNodeCredentialsTx(ctx context.Context, tx pgx.Tx, node string, epoch int64) error {
 	if err := shareRecoveryTx(ctx, tx); err != nil {
+		return err
+	}
+	// In ID order, like the measurement of a target.
+	if _, err := tx.Exec(ctx, `SELECT id FROM backups.repositories WHERE node_id=$1 AND credential_epoch<$2 ORDER BY id FOR UPDATE`, node, epoch); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories SET credential_ready=false WHERE node_id=$1 AND credential_epoch<$2 RETURNING id`, node, epoch)

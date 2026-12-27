@@ -21,6 +21,12 @@ import (
 )
 
 func (s *Service) queueOperationTx(ctx context.Context, tx pgx.Tx, v serverRow, repo, kind, op, attempt string, expires time.Time) error {
+	return s.queueCommandTx(ctx, tx, v, repo, kind, op, attempt, expires, false)
+}
+
+// queueCommandTx is queueOperationTx that also marks the download of a digest
+// build, which is nobody's download.
+func (s *Service) queueCommandTx(ctx context.Context, tx pgx.Tx, v serverRow, repo, kind, op, attempt string, expires time.Time, forDigest bool) error {
 	id := ids.New(ids.Command)
 	if kind == "compare" || attempt == "" {
 		// Older daemons/panels understand cmd_ attempt identities during
@@ -28,7 +34,7 @@ func (s *Service) queueOperationTx(ctx context.Context, tx pgx.Tx, v serverRow, 
 		// The second Prepare of a download has no attempt of its own either.
 		attempt = id
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO backups.operation_commands(id,repository_id,server_id,node_id,epoch,operation,operation_id,attempt_id,expires_at,created_at,generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, repo, v.id, v.node, v.epoch, kind, op, attempt, expires, s.Clock.Now(), v.generation); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO backups.operation_commands(id,repository_id,server_id,node_id,epoch,operation,operation_id,attempt_id,expires_at,created_at,generation,for_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, repo, v.id, v.node, v.epoch, kind, op, attempt, expires, s.Clock.Now(), v.generation, forDigest); err != nil {
 		return err
 	}
 	return s.enqueue(ctx, tx, JobArgs{Operation: "operation_deliver", CommandID: id})
@@ -41,11 +47,12 @@ type operationCommand struct {
 	lease                                            *string
 	expires, created                                 time.Time
 	deadline                                         *time.Time
+	unsent                                           bool // built, but never handed to a connection
 }
 
 func readCommand(ctx context.Context, q db.DBTX, id string) (operationCommand, error) {
 	var c operationCommand
-	err := q.QueryRow(ctx, `SELECT id,repository_id,coalesce(server_id,''),node_id,epoch,operation,operation_id,attempt_id,state,payload,lease_id,expires_at,created_at,execution_deadline,generation FROM backups.operation_commands WHERE id=$1`, id).Scan(&c.id, &c.repo, &c.server, &c.node, &c.epoch, &c.kind, &c.op, &c.attempt, &c.state, &c.payload, &c.lease, &c.expires, &c.created, &c.deadline, &c.generation)
+	err := q.QueryRow(ctx, `SELECT id,repository_id,coalesce(server_id,''),node_id,epoch,operation,operation_id,attempt_id,state,payload,lease_id,expires_at,created_at,execution_deadline,generation,unsent FROM backups.operation_commands WHERE id=$1`, id).Scan(&c.id, &c.repo, &c.server, &c.node, &c.epoch, &c.kind, &c.op, &c.attempt, &c.state, &c.payload, &c.lease, &c.expires, &c.created, &c.deadline, &c.generation, &c.unsent)
 	return c, err
 }
 
@@ -64,9 +71,28 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	var resumable *bool
 	var exported bool // the export is ready, this Prepare brings its token
 	var snapshotBytes int64
+	var digest digestBuild
+	var forDigest bool // the download is for a digest, not for a user
 	if c.kind == "download" {
+		var err error
+		if digest, forDigest, err = digestBuildOf(ctx, tx, c.op); err != nil {
+			return nil, err
+		}
+		if forDigest && !digest.wanted {
+			return nil, problem.New(apierrors.OperationCanceled, "The digest is not wanted any more.")
+		}
+		if forDigest {
+			if err := s.digestRepositoryFreeTx(ctx, tx, r.ID); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if c.kind == "download" && !forDigest {
 		var preparing bool
 		if err := tx.QueryRow(ctx, `SELECT d.state='preparing',d.resumable,d.size_bytes IS NOT NULL,coalesce(b.total_bytes,0) FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&preparing, &resumable, &exported, &snapshotBytes); err != nil {
+			if db.IsNoRows(err) { // a digest build that the sweep gave up
+				return nil, problem.New(apierrors.OperationCanceled, "The download is gone.")
+			}
 			return nil, err
 		}
 		if !preparing {
@@ -121,6 +147,9 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 		if resumable == nil {
 			// D124: the window of the build and D65's tail.
 			duration = backupDuration(snapshotBytes) + 6*time.Hour
+		}
+		if forDigest {
+			duration = backupDuration(digest.bytes) // nobody reads the export
 		}
 		if exported {
 			// The token of an export reads no repository: it names the lease
@@ -180,7 +209,13 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	case "download":
 		var backup, snapshot, jti string
 		var expiry time.Time
-		if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id,d.token_jti,d.expires_at FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&backup, &snapshot, &jti, &expiry); err != nil {
+		if forDigest {
+			// A node that streams instead waits for this token until it expires.
+			jti, expiry = unsignedJTI(), c.expires
+			if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id FROM backups.digest_builds g JOIN backups.backups b ON b.id=g.backup_id WHERE g.download_id=$1`, c.op).Scan(&backup, &snapshot); err != nil {
+				return nil, err
+			}
+		} else if err := tx.QueryRow(ctx, `SELECT b.id,b.snapshot_id,d.token_jti,d.expires_at FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id WHERE d.id=$1`, c.op).Scan(&backup, &snapshot, &jti, &expiry); err != nil {
 			return nil, err
 		}
 		cmd.Action = &daemonv1.Command_PrepareBackupDownload{PrepareBackupDownload: &daemonv1.PrepareBackupDownload{DownloadId: c.op, ServerId: v.id, BackupId: backup, SnapshotId: snapshot, Repository: access, ExpiresAt: timestamppb.New(expiry), DownloadLimitKib: uint32(v.download), TokenJti: jti, Lease: l, ResumableExport: resumable == nil || *resumable}}
@@ -193,7 +228,7 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE backups.operation_commands SET payload=$2,lease_id=$3,expires_at=$4 WHERE id=$1`, c.id, encrypted, lease, c.expires)
+	_, err = tx.Exec(ctx, `UPDATE backups.operation_commands SET payload=$2,lease_id=$3,expires_at=$4,unsent=operation='download' WHERE id=$1`, c.id, encrypted, lease, c.expires)
 	return cmd, err
 }
 
@@ -244,16 +279,35 @@ func (s *Service) DeliverOperation(ctx context.Context, id string) error {
 			return river.JobSnooze(time.Second)
 		}
 		if err := s.prepareRestoreSize(ctx, c); err != nil {
+			var held *digestHeldError
+			if errors.As(err, &held) {
+				return river.JobSnooze(digestBuildStop) // the build is asked to stop
+			}
 			if problem.CodeOf(err) == apierrors.BackupRepositoryBusy {
-				return s.failPendingOperation(ctx, id, apierrors.BackupRepositoryBusy)
+				return s.failPendingOperation(ctx, id, apierrors.BackupRepositoryBusy, nil)
 			}
 			// The node refused the restore-size stats repeatedly: the
 			// restore fails before anything was written, so restore_state
 			// is released instead of staying pending until expiry.
 			if errors.Is(err, errNodeRefused) {
-				return s.failPendingOperation(ctx, id, apierrors.BackupTargetUnavailable)
+				return s.failPendingOperation(ctx, id, apierrors.BackupTargetUnavailable, nil)
 			}
 			return err
+		}
+	}
+	if c.payload != nil && c.unsent {
+		// The connection was gone. A digest build gives way to whatever has
+		// been asked for since then.
+		var wanted bool
+		err := s.Pool.QueryRow(ctx, `SELECT for_digest FROM backups.operation_commands WHERE id=$1`, id).Scan(&wanted)
+		if err == nil && wanted {
+			wanted, err = repositoryWanted(ctx, s.Pool, c.repo)
+		}
+		if err != nil {
+			return err
+		}
+		if wanted {
+			return s.withdrawDigestBuild(ctx, c.repo)
 		}
 	}
 	cmd := &daemonv1.Command{}
@@ -322,13 +376,31 @@ func (s *Service) DeliverOperation(ctx context.Context, id string) error {
 	if s.Sender == nil {
 		return unavailable()
 	}
+	// From here on the node may have the command. An error of SendEpoch says
+	// that it was not handed to a connection, so the first send takes the mark
+	// back; after a later one the node may still have the command.
+	var first bool
+	err = s.Pool.QueryRow(ctx, `UPDATE backups.operation_commands c SET unsent=false FROM (SELECT id,unsent FROM backups.operation_commands WHERE id=$1 AND state='pending' FOR UPDATE) o WHERE c.id=o.id RETURNING o.unsent`, id).Scan(&first)
+	if db.IsNoRows(err) {
+		return nil // settled meanwhile
+	}
+	if err != nil {
+		return err
+	}
 	if err := s.Sender.SendEpoch(ctx, c.node, c.epoch, cmd); err != nil {
+		if first {
+			if _, err := s.Pool.Exec(ctx, `UPDATE backups.operation_commands SET unsent=true WHERE id=$1 AND state='pending'`, id); err != nil {
+				return err
+			}
+		}
 		return unavailable()
 	}
 	return river.JobSnooze(5 * time.Second)
 }
 
-func (s *Service) failPendingOperation(ctx context.Context, id string, code apierrors.Code) error {
+// failPendingOperation settles an operation that is still pending. only, if not
+// nil, is asked again under the locks.
+func (s *Service) failPendingOperation(ctx context.Context, id string, code apierrors.Code, only func(operationCommand) bool) error {
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		c, err := readCommand(ctx, tx, id)
 		if err != nil {
@@ -339,7 +411,7 @@ func (s *Service) failPendingOperation(ctx context.Context, id string, code apie
 			return err
 		}
 		c, _, err = s.lockOperationTx(ctx, tx, c.node, c.epoch, id)
-		if err != nil || c.state != "pending" {
+		if err != nil || c.state != "pending" || only != nil && !only(c) {
 			return err
 		}
 		return s.failOperationTx(ctx, tx, c, string(code), false)

@@ -12,8 +12,10 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "i18n:extract": "lingui extract --clean",
+    "i18n:extract": "lingui extract --clean --locale en,de",
     "i18n:check": "node scripts/i18n-check.mjs",
+    "i18n:missing": "node scripts/i18n-check.mjs --missing",
+    "i18n:prune": "node scripts/i18n-check.mjs --prune",
     "compiler:check": "node scripts/compiler-check.mjs"
   },
   "dependencies": {

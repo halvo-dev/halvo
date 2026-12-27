@@ -4,9 +4,9 @@ import type { Plugin } from "vite";
 
 export const ENTRY_BYTES_LIMIT = 350_000;
 export const LOGIN_SCRIPT_LIMIT = 40;
-// Whole decoded graphs, including each catalog; approximately 15% above
-// the reviewed baselines (en 1,013,886 B; de 1,068,176 B).
-export const LOGIN_BYTES_LIMITS = { en: 1_166_000, de: 1_229_000 } as const;
+// Whole decoded graphs, including each catalog; approximately 5% above
+// the reviewed baselines (en 1,072,034 B; de 1,140,186 B, TASK-0688).
+export const LOGIN_BYTES_LIMITS = { en: 1_126_000, de: 1_197_000 } as const;
 
 interface Chunk {
   fileName: string;
@@ -97,7 +97,7 @@ export function checkEntryBudget(chunks: Chunk[]) {
     }
     for (const chunk of chunks.filter((item) => graph.has(item.fileName))) {
       const heavy = moduleIds(chunk).find((id) =>
-        /\/(?:@xterm|@codemirror|@lezer)\/|\/components\/charts\/|\/features\/console\/fonts\//.test(
+        /\/(?:@xterm|@codemirror|@lezer)\/|\/components\/charts\/|\/features\/console\/fonts\/|\/api-client\/src\/activity\.ts$/.test(
           id,
         ),
       );
@@ -115,6 +115,12 @@ export function checkEntryBudget(chunks: Chunk[]) {
     .flatMap(moduleIds)
     .find((id) => /\/src\/mocks\/|\/node_modules\/(?:msw|@mswjs)\//.test(id));
   if (mock !== undefined) throw new Error(`Production bundle contains mock code: ${mock}`);
+  // Task: TASK-0602 AC-02
+  // The pseudo-locales of the mock build (src/mocks/pseudo-text.ts).
+  const pseudo = chunks.find((chunk) => /\b(?:en-XA|ar-XB)\b/.test(chunk.code));
+  if (pseudo !== undefined) {
+    throw new Error(`Production bundle contains a pseudo-locale: ${pseudo.fileName}`);
+  }
   return {
     entry: entry.fileName,
     entryBytes,

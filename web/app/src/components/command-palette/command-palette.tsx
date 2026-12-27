@@ -448,7 +448,7 @@ export default function CommandPalette({
               autoHighlight="always"
               keepHighlight
             >
-              <div className="flex h-14 shrink-0 items-center gap-3 border-b pr-3 pl-4.5">
+              <div className="flex h-14 shrink-0 items-center gap-3 border-b pe-3 ps-4.5">
                 <SearchIcon
                   aria-hidden="true"
                   className="size-[18px] shrink-0 text-muted-foreground"
@@ -572,7 +572,7 @@ export default function CommandPalette({
                   <Kbd>Esc</Kbd>
                   {t({ message: "close", context: "palette key hint" })}
                 </span>
-                <span className="ml-auto hidden md:inline">
+                <span className="ms-auto hidden md:inline">
                   <Trans>States update live</Trans>
                 </span>
               </div>

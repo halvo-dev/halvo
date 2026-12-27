@@ -41,7 +41,7 @@ func TestReviewPublicURLBrowserOriginsLiveAndRestart(t *testing.T) {
 			r := httptest.NewRequestWithContext(t.Context(), http.MethodOptions, "https://node/api/servers/srv_x/fs/", nil)
 			r.Header.Set("Origin", tc.origin)
 			w := httptest.NewRecorder()
-			f.preflight(w, r)
+			f.preflight(allowedOrigin)(w, r)
 			if w.Code != tc.status {
 				t.Fatalf("origin %q: %d", tc.origin, w.Code)
 			}

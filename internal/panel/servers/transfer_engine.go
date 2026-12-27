@@ -648,7 +648,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 			return dbErr("release source allocation", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE servers.servers SET node_id=$2, runtime_state='unknown' WHERE id=$1`, srv.ID, t.TargetNodeID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE servers.servers SET node_id=$2, runtime_state='unknown', pending_start=NULL, pending_start_at=NULL WHERE id=$1`, srv.ID, t.TargetNodeID); err != nil {
 		return err
 	}
 	// Review M1: the revert restores exactly this primary.
@@ -978,7 +978,7 @@ func (s *Service) revert(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 			return dbErr("release target allocation", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE servers.servers SET node_id=$2, runtime_state='unknown' WHERE id=$1`, srv.ID, t.SourceNodeID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE servers.servers SET node_id=$2, runtime_state='unknown', pending_start=NULL, pending_start_at=NULL WHERE id=$1`, srv.ID, t.SourceNodeID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM servers.dedicated_cores WHERE node_id=$1 AND server_id=$2 AND transfer_role IS NULL`, t.TargetNodeID, srv.ID); err != nil {
