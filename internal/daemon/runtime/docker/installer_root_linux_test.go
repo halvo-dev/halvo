@@ -44,7 +44,11 @@ const (
 // bytes, and restarts the manager as the daemon does.
 func (n *eggNode) scratch(limit uint64, free func(context.Context) (uint64, error)) {
 	n.t.Helper()
-	s := &server.Scratch{Limit: limit, Reserve: 1 << 30, LayerBytes: n.r.LayerBytes, Disks: []server.ScratchDisk{{Admission: runtime.NewAdmission(free, 1<<30, 0), Free: free}}}
+	space := func(ctx context.Context) (server.ScratchSpace, error) {
+		bytes, err := free(ctx)
+		return server.ScratchSpace{Bytes: bytes}, err
+	}
+	s := &server.Scratch{Limit: limit, Reserve: 1 << 30, LayerBytes: n.r.LayerBytes, Disks: []server.ScratchDisk{{Admission: runtime.NewAdmission(free, 1<<30, 0), Free: space}}}
 	if err := s.Restore(n.t.Context(), n.r); err != nil {
 		n.t.Fatal(err)
 	}
@@ -340,8 +344,10 @@ func findProcess(t *testing.T, text string) string {
 }
 
 // AC-61, D69: an installer that Docker does not bound is killed when its layer
-// crosses the budget or the disk its reserve, also if that happens while the
-// daemon is away, and is not started at all without room for the budget.
+// and the files that Docker mounts over /etc cross the budget or the disk its
+// reserve, also if that happens while the daemon is away, and is not started
+// at all without room for the budget. One that only creates and removes
+// directories always has a size.
 //
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61
@@ -355,7 +361,10 @@ func TestRootInstallerScratchMeasured(t *testing.T) {
 	n.scratch(limit, disk)
 	s := installerSpec(shellImage, writable, daemonv1.InstallShell_INSTALL_SHELL_ASH, `echo waiting
 while [ ! -e /mnt/server/go ]; do sleep 1; done
-halvo-fill /big $MIB
+case $FILE in
+busy) while :; do for i in 1 2 3 4 5 6 7 8; do mkdir -p /t/$i/a/b/c /t/$i/d/e; done; rm -r /t/*; done;;
+*) halvo-fill $FILE $MIB;;
+esac
 sleep 600
 `)
 	id := s.GetServerId()
@@ -364,10 +373,10 @@ sleep 600
 	}
 	volume := n.volumes.Mountpoint(id)
 	generation := uint64(1)
-	begin := func(mib string) *daemonv1.Command {
+	begin := func(file, mib string) *daemonv1.Command {
 		t.Helper()
 		generation++
-		s.Generation, s.Environment["MIB"] = generation, mib
+		s.Generation, s.Environment["FILE"], s.Environment["MIB"] = generation, file, mib
 		c := n.submit(s, cmd("install", id, generation, true))
 		waitInstallerRunning(t, n, id, c.GetCommandId())
 		return c
@@ -406,19 +415,42 @@ sleep 600
 		_ = os.Remove(filepath.Join(volume, "go"))
 	}
 
-	c := begin("200")
+	c := begin("/big", "200")
 	proceed()
 	written(c, limit+1)
 	killed("over the budget", c, time.Now())
 
-	c = begin("1")
+	c = begin("/etc/hosts", "200")
+	proceed()
+	written(c, limit+1)
+	killed("over the budget in a file of Docker", c, time.Now())
+
+	c = begin("busy", "")
+	proceed()
+	n.scratch(limit, disk)
+	name := server.InstallerName(id, c.GetCommandId())
+	for i := range 60 {
+		if size, err := n.r.LayerBytes(t.Context(), name); err != nil || size > limit {
+			t.Errorf("busy with directories, measurement %d: %d bytes, %v", i, size, err)
+		}
+	}
+	if err := n.r.KillTask(t.Context(), name); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.wait(c, time.Minute); got.ErrorCode != "install_failed" || slices.Contains(got.Install.LogTail, install.ScratchMarker) {
+		t.Errorf("busy with directories: %+v", got)
+	}
+	n.installerGone(id, c.GetCommandId())
+	_ = os.Remove(filepath.Join(volume, "go"))
+
+	c = begin("/big", "1")
 	proceed()
 	written(c, 1<<20)
 	free.Store(1<<30 - 1)
 	killed("below the reserve", c, time.Now())
 	free.Store(1 << 40)
 
-	c = begin("200")
+	c = begin("/big", "200")
 	n.m.Close()
 	proceed()
 	written(c, 200<<20)
@@ -433,7 +465,7 @@ sleep 600
 		t.Errorf("without room: %+v", refused)
 	}
 	free.Store(1<<30 + limit)
-	c = begin("1")
+	c = begin("/big", "1")
 	proceed()
 	written(c, 1<<20)
 	if err := n.r.KillTask(t.Context(), server.InstallerName(id, c.GetCommandId())); err != nil {
@@ -446,8 +478,10 @@ sleep 600
 }
 
 // AC-61, D69: on overlay2 over xfs with pquota the kernel stops the layer at
-// the budget. A Docker daemon of its own on such a filesystem shows it, next
-// to the one of the host, whatever that one uses.
+// the budget. The files that Docker mounts over /etc are not in that layer, and
+// both are measured, also when the layer is full. A Docker daemon of its own on
+// such a filesystem shows it, next to the one of the host, whatever that one
+// uses.
 //
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61
@@ -469,7 +503,7 @@ func TestRootInstallerScratchKernel(t *testing.T) {
 	}
 	dir := hostDir(t)
 	script := filepath.Join(dir, "install.sh")
-	if err := os.WriteFile(script, []byte("halvo-fill /big 200\nhalvo-fill /mnt/server/big 80\n"), 0o644); err != nil { //nolint:gosec // read inside the container
+	if err := os.WriteFile(script, []byte("halvo-fill /big 200\nhalvo-fill /mnt/server/big 80\nhalvo-fill /etc/hosts 100\n"), 0o644); err != nil { //nolint:gosec // read inside the container
 		t.Fatal(err)
 	}
 	const limit = 64 << 20
@@ -498,11 +532,22 @@ func TestRootInstallerScratchKernel(t *testing.T) {
 	}
 	out, err := io.ReadAll(logs)
 	_ = logs.Close()
-	if err != nil || code != 0 || !strings.Contains(string(out), "fill failed: No space left on device") || !strings.Contains(string(out), "fill ok") {
+	if err != nil || code != 0 || !strings.Contains(string(out), "fill failed: No space left on device") || strings.Count(string(out), "fill ok") != 2 {
 		t.Errorf("exit %d, %v:\n%s", code, err, out)
 	}
-	if size, err := r.LayerBytes(t.Context(), id); err != nil || size > limit || size < limit/2 {
-		t.Errorf("the layer holds %d bytes, %v", size, err)
+	// Where the kernel redirects directories in overlays, Docker has no size for
+	// this layer.
+	info, err := r.client.Info(t.Context(), client.InfoOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.client.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{Size: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("storage driver %v, size of the layer from Docker %d", info.Info.DriverStatus, *res.Container.SizeRw)
+	if size, err := r.LayerBytes(t.Context(), id); err != nil || size < limit/2+100<<20 || size > limit+101<<20 {
+		t.Errorf("the installer wrote %d bytes, %v", size, err)
 	}
 	if err := r.RemoveTask(t.Context(), id); err != nil {
 		t.Error(err)

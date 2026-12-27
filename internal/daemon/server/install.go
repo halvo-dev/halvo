@@ -341,20 +341,20 @@ func (a *actor) installResume(c *store.Command) error {
 		if err = a.hook("before:create_installer", c); err != nil {
 			return err
 		}
-		id, measured, err := a.createInstaller(c)
+		st, err := a.createInstaller(c)
 		if err != nil {
 			return a.failInstall(c, runtime.Code(err), err)
 		}
 		if err = a.hook("after:create_installer", c); err != nil {
 			return err
 		}
-		return a.startInstaller(c, id, measured)
+		return a.startInstaller(c, st)
 	case st.Status == runtime.TaskCreated:
 		if expired {
 			a.removeTask(st.ID)
 			return a.finishInstall(c, "install_timeout", nil)
 		}
-		return a.startInstaller(c, st.ID, st.Writable && st.ScratchBytes == 0)
+		return a.startInstaller(c, st)
 	case st.Status == runtime.TaskRunning:
 		c.InstallerContainerID = st.ID
 		if c.Phase != "installing" {
@@ -362,7 +362,7 @@ func (a *actor) installResume(c *store.Command) error {
 				return err
 			}
 		}
-		a.follow(c, st.ID, false, st.Writable && st.ScratchBytes == 0)
+		a.follow(c, st, false)
 		return nil
 	case st.Status == runtime.TaskExited:
 		c.InstallerContainerID = st.ID
@@ -371,27 +371,26 @@ func (a *actor) installResume(c *store.Command) error {
 				return err
 			}
 		}
-		a.follow(c, st.ID, true, false)
+		a.follow(c, st, true)
 		return nil
 	default: // dead
 		return a.finishInstall(c, "install_failed", nil)
 	}
 }
 
-// createInstaller creates the installer. measured reports a writable layer
-// that Docker does not bound, so the daemon has to (D69).
-func (a *actor) createInstaller(c *store.Command) (id string, measured bool, err error) {
+// createInstaller creates the installer.
+func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
 	tasks, err := a.tasks()
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 	volume, err := a.volumePath()
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 	script, err := a.writeScript(c)
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 	image := a.installImage
 	if image == "" {
@@ -401,7 +400,7 @@ func (a *actor) createInstaller(c *store.Command) (id string, measured bool, err
 	if !req.ReadonlyRootfs {
 		s, err := a.scratch()
 		if err != nil {
-			return "", false, err
+			return nil, err
 		}
 		if s.Kernel {
 			req.ScratchBytes = s.Limit
@@ -409,17 +408,17 @@ func (a *actor) createInstaller(c *store.Command) (id string, measured bool, err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
 	defer cancel()
-	id, err = tasks.CreateTask(ctx, req)
-	return id, !req.ReadonlyRootfs && req.ScratchBytes == 0, err
+	id, err := tasks.CreateTask(ctx, req)
+	return &runtime.TaskState{ID: id, Writable: !req.ReadonlyRootfs, ScratchBytes: req.ScratchBytes}, err
 }
 
-func (a *actor) startInstaller(c *store.Command, id string, measured bool) error {
+func (a *actor) startInstaller(c *store.Command, st *runtime.TaskState) error {
 	tasks, err := a.tasks()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
-	err = tasks.StartTask(ctx, id)
+	err = tasks.StartTask(ctx, st.ID)
 	cancel()
 	if err != nil {
 		return a.failInstall(c, runtime.Code(err), err)
@@ -427,11 +426,11 @@ func (a *actor) startInstaller(c *store.Command, id string, measured bool) error
 	if err = a.hook("after:start_installer", c); err != nil {
 		return err
 	}
-	c.InstallerContainerID = id
+	c.InstallerContainerID = st.ID
 	if err = a.phase(c, "installing"); err != nil {
 		return err
 	}
-	a.follow(c, id, false, measured)
+	a.follow(c, st, false)
 	return nil
 }
 
@@ -465,19 +464,20 @@ func (a *actor) redactor() *install.Redactor {
 
 // follow reads the installer's Docker log from log_offset through the
 // redactor into the install log and waits for the exit, at the original
-// install deadline killing it (§ Resume tables, D41). A measured installer is
+// install deadline killing it (§ Resume tables, D41). A writable installer is
 // under measurement from before the first wait until it has exited.
-func (a *actor) follow(c *store.Command, id string, exited, measured bool) {
+func (a *actor) follow(c *store.Command, st *runtime.TaskState, exited bool) {
 	tasks, _ := a.tasks()
+	id := st.ID
 	header, redactor := a.logHeader(c), a.redactor()
 	logDir := a.manager.options.Egg.InstallLogDir
 	offset := c.LogOffset
 	stream, serverID := a.manager.options.Egg.InstallStream, a.record.ID
 	a.async(c, c.InstallDeadline, func(ctx context.Context) (any, error) {
 		var watch *scratchWatch
-		if measured {
+		if st.Writable && !exited {
 			var err error
-			if watch, err = a.watchScratch(ctx, tasks, id); err != nil {
+			if watch, err = a.watchScratch(ctx, tasks, id, st.ScratchBytes); err != nil {
 				return nil, err
 			}
 			defer watch.stop()

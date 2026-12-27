@@ -15,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 	"github.com/halvo/halvo/internal/daemon/server"
+	"golang.org/x/sys/unix"
 )
 
 type fakeScratchDocker struct {
@@ -72,8 +73,13 @@ func TestAttackInstallerScratchDisks(t *testing.T) {
 				t.Fatalf("%+v", state)
 			}
 			for i, d := range s.Disks {
-				if got, err := d.Free(t.Context()); err != nil || got == 0 && i > 0 {
-					t.Errorf("disk %d: %d bytes free, %v", i, got, err)
+				var stat unix.Statfs_t
+				if err := unix.Statfs(state.Paths[i], &stat); err != nil {
+					t.Fatal(err)
+				}
+				// The free inodes change while the test runs, their number does not.
+				if got, err := d.Free(t.Context()); err != nil || i > 0 && (got.Bytes == 0 || got.Inodes == 0) || got.TotalInodes != stat.Files || got.Inodes > stat.Files {
+					t.Errorf("disk %d: %+v, %v", i, got, err)
 				}
 			}
 			if tc.disks == 2 {

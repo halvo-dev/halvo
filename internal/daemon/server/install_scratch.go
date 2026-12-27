@@ -17,11 +17,22 @@ import (
 // every container of the node shares, so it is bounded (SPEC-0002 D69, S-06).
 
 const (
-	// ScratchInterval is the pause between two measurements.
+	// ScratchInterval is the pause between two measurements of a layer.
 	ScratchInterval = 5 * time.Second
+	// scratchFreeInterval is the pause between two looks at the free space. An
+	// installer can still take all of it at once: a host stays full for as
+	// long as this and the kill take.
+	scratchFreeInterval = 250 * time.Millisecond
 	// scratchUnknown is how long the size of a layer may stay unknown before
 	// the installer counts as over its budget.
 	scratchUnknown = 30 * time.Second
+	// scratchBounded is what an installer may take beyond the limit that Docker
+	// enforces on its layer: the files that Docker itself keeps for it. At a
+	// layer that is full, writes fail; the installer decides what follows.
+	scratchBounded = 1 << 20
+	// scratchInodes is the share of a filesystem's inodes that installers never
+	// take: one in 20.
+	scratchInodes = 20
 )
 
 // Scratch is the budget of the writable layers of package-mode installers.
@@ -29,14 +40,15 @@ type Scratch struct {
 	// Limit is --installer-scratch, the most one installer may write.
 	Limit uint64
 	// Kernel: Docker enforces Limit on every layer it creates with a size.
-	// Without it the daemon measures the layer and kills the installer.
+	// With and without it the daemon measures and kills the installer: a
+	// container also writes to files that are outside its layer.
 	Kernel bool
 	// Reserve is the free space that writes never take (--disk-reserve).
 	Reserve uint64
 	// Disks are the filesystems that can hold the layers. Each one reserves
 	// the whole Limit for as long as an installer's container exists.
 	Disks []ScratchDisk
-	// LayerBytes is the size of a container's own layer.
+	// LayerBytes is what a container wrote outside its mounts.
 	LayerBytes func(ctx context.Context, id string) (uint64, error)
 
 	mu   sync.Mutex
@@ -50,7 +62,15 @@ type ScratchDisk struct {
 		Unhold(key string)
 		Restore(key string, bytes uint64)
 	}
-	Free func(ctx context.Context) (uint64, error)
+	Free func(ctx context.Context) (ScratchSpace, error)
+}
+
+// ScratchSpace is what is left on a filesystem.
+type ScratchSpace struct {
+	Bytes uint64
+	// Inodes are the free ones of TotalInodes. Both are 0 on a filesystem that
+	// has no fixed number of them.
+	Inodes, TotalInodes uint64
 }
 
 func scratchKey(commandID string) string { return "scratch:" + commandID }
@@ -187,32 +207,43 @@ func (a *actor) releaseScratch(c *store.Command, removed bool) {
 	})
 }
 
+// budget is what a writable installer may take, given the size that Docker
+// bounds its layer to, 0 for none. The container decides, not the mode of this
+// daemon: one from before a restart may have been created with another.
+func (s *Scratch) budget(bounded uint64) uint64 {
+	if bounded == 0 {
+		return s.Limit
+	}
+	return bounded + scratchBounded
+}
+
 // scratchWatch measures one running installer.
 type scratchWatch struct {
-	s    *Scratch
-	id   string
-	kill func() error
-	end  context.CancelFunc
-	wg   sync.WaitGroup
+	s      *Scratch
+	id     string
+	budget uint64
+	kill   func() error
+	end    context.CancelFunc
+	wg     sync.WaitGroup
 
 	mu     sync.Mutex
 	reason string
 }
 
-// watch starts to measure an installer whose layer Docker does not bound, and
-// returns when it was measured once. Free space and layer size are read
-// independently: adding up a large layer takes Docker a while, and the free
-// space must not wait for it. Going over the budget kills the installer.
-func (s *Scratch) watch(ctx context.Context, id string, kill func() error) *scratchWatch {
+// watch starts to measure an installer, and returns when it was measured once.
+// Free space and layer size are read independently: adding up a large layer
+// takes a while, and the free space must not wait for it. Going over the
+// budget kills the installer.
+func (s *Scratch) watch(ctx context.Context, id string, budget uint64, kill func() error) *scratchWatch {
 	ctx, cancel := context.WithCancel(ctx)
-	w := &scratchWatch{s: s, id: id, kill: kill, end: cancel}
+	w := &scratchWatch{s: s, id: id, budget: budget, kill: kill, end: cancel}
 	var first sync.WaitGroup
 	first.Add(2)
-	w.wg.Go(func() { w.loop(ctx, first.Done, w.checkFree) })
+	w.wg.Go(func() { w.loop(ctx, scratchFreeInterval, first.Done, w.checkFree) })
 	started := time.Now()
 	w.wg.Go(func() {
 		known := started
-		w.loop(ctx, first.Done, func(ctx context.Context) string { return w.checkSize(ctx, &known) })
+		w.loop(ctx, ScratchInterval, first.Done, func(ctx context.Context) string { return w.checkSize(ctx, &known) })
 	})
 	first.Wait()
 	return w
@@ -231,7 +262,7 @@ func (w *scratchWatch) stop() string {
 	return w.reason
 }
 
-func (w *scratchWatch) loop(ctx context.Context, first func(), check func(context.Context) string) {
+func (w *scratchWatch) loop(ctx context.Context, interval time.Duration, first func(), check func(context.Context) string) {
 	once := sync.OnceFunc(first)
 	defer once()
 	for {
@@ -240,7 +271,7 @@ func (w *scratchWatch) loop(ctx context.Context, first func(), check func(contex
 			return
 		}
 		once()
-		if !backoff.Wait(ctx, ScratchInterval) {
+		if !backoff.Wait(ctx, interval) {
 			return
 		}
 	}
@@ -268,8 +299,11 @@ func (w *scratchWatch) checkFree(ctx context.Context) string {
 		if err != nil {
 			return "the free space of the Docker storage cannot be read: " + err.Error()
 		}
-		if free < w.s.Reserve {
-			return fmt.Sprintf("%d bytes are free on the Docker storage, below the reserve of %d", free, w.s.Reserve)
+		if free.Bytes < w.s.Reserve {
+			return fmt.Sprintf("%d bytes are free on the Docker storage, below the reserve of %d", free.Bytes, w.s.Reserve)
+		}
+		if reserve := free.TotalInodes / scratchInodes; free.Inodes < reserve {
+			return fmt.Sprintf("%d inodes are free on the Docker storage, below the reserve of %d", free.Inodes, reserve)
 		}
 	}
 	return ""
@@ -284,8 +318,8 @@ func (w *scratchWatch) checkSize(ctx context.Context, known *time.Time) string {
 		return ""
 	case err == nil:
 		*known = time.Now()
-		if size > w.s.Limit {
-			return fmt.Sprintf("the installer wrote %d bytes, its budget is %d", size, w.s.Limit)
+		if size > w.budget {
+			return fmt.Sprintf("the installer wrote %d bytes, its budget is %d", size, w.budget)
 		}
 	case time.Since(*known) >= scratchUnknown:
 		return "the size of the installer's layer cannot be read: " + err.Error()
@@ -293,15 +327,14 @@ func (w *scratchWatch) checkSize(ctx context.Context, known *time.Time) string {
 	return ""
 }
 
-// watchScratch measures an installer without a limit of its own. The
-// container decides, not the mode of this daemon: one from before a restart
-// may have been created in the other mode.
-func (a *actor) watchScratch(ctx context.Context, tasks runtime.Tasks, id string) (*scratchWatch, error) {
+// watchScratch measures a writable installer; bounded is the size that Docker
+// limits its layer to.
+func (a *actor) watchScratch(ctx context.Context, tasks runtime.Tasks, id string, bounded uint64) (*scratchWatch, error) {
 	s, err := a.scratch()
 	if err != nil {
 		return nil, err
 	}
-	return s.watch(ctx, id, func() error {
+	return s.watch(ctx, id, s.budget(bounded), func() error {
 		kill, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		return tasks.KillTask(kill, id)

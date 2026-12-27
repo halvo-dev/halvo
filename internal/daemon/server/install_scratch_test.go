@@ -21,6 +21,7 @@ import (
 const (
 	testScratch = 4 << 30
 	testReserve = 1 << 30
+	testInodes  = 20000
 )
 
 // scratchNode is a harness whose egg has a writable installer, with a budget
@@ -31,14 +32,16 @@ type scratchNode struct {
 
 	mu       sync.Mutex
 	free     uint64
+	inodes   uint64 // free ones of testInodes
 	size     uint64
 	sizeErr  error
 	measured []string
+	looks    int // at the free space
 }
 
 func newScratchNode(t *testing.T) *scratchNode {
 	t.Helper()
-	n := &scratchNode{eggHarness: newEggHarness(t, true), free: 100 << 30}
+	n := &scratchNode{eggHarness: newEggHarness(t, true), free: 100 << 30, inodes: testInodes}
 	n.spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
 	n.boot(t, false)
 	n.installed(t)
@@ -52,6 +55,13 @@ func (n *scratchNode) freeSpace(context.Context) (uint64, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.free, nil
+}
+
+func (n *scratchNode) space(context.Context) (ScratchSpace, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.looks++
+	return ScratchSpace{Bytes: n.free, Inodes: n.inodes, TotalInodes: testInodes}, nil
 }
 
 func (n *scratchNode) set(free, size uint64, err error) {
@@ -72,7 +82,7 @@ func (n *scratchNode) boot(t *testing.T, kernel bool) {
 	t.Helper()
 	n.m.Close()
 	n.admission = runtime.NewAdmission(n.freeSpace, testReserve, 0)
-	s := &Scratch{Limit: testScratch, Kernel: kernel, Reserve: testReserve, Disks: []ScratchDisk{{Admission: n.admission, Free: n.freeSpace}}, LayerBytes: func(_ context.Context, id string) (uint64, error) {
+	s := &Scratch{Limit: testScratch, Kernel: kernel, Reserve: testReserve, Disks: []ScratchDisk{{Admission: n.admission, Free: n.space}}, LayerBytes: func(_ context.Context, id string) (uint64, error) {
 		n.mu.Lock()
 		defer n.mu.Unlock()
 		n.measured = append(n.measured, id)
@@ -231,24 +241,33 @@ func TestAttackScratchReservation(t *testing.T) {
 func TestAttackInstallerFillsTheDataRoot(t *testing.T) {
 	const free = 100 << 30
 	for name, c := range map[string]struct {
-		free, size uint64
-		err        error
-		within     time.Duration
+		free, inodes, size uint64
+		err                error
+		within             time.Duration
 	}{
-		"over the budget":    {free, testScratch + 1, nil, ScratchInterval},
-		"below the reserve":  {testReserve - 1, 0, nil, ScratchInterval},
-		"size stays unknown": {free, 0, errors.New("docker does not answer"), scratchUnknown + ScratchInterval},
+		"over the budget":             {free, testInodes, testScratch + 1, nil, ScratchInterval},
+		"below the reserve":           {testReserve - 1, testInodes, 0, nil, 250 * time.Millisecond},
+		"below the reserve of inodes": {free, testInodes/20 - 1, 0, nil, 250 * time.Millisecond},
+		"size stays unknown":          {free, testInodes, 0, errors.New("docker does not answer"), scratchUnknown + ScratchInterval},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				n := newScratchNode(t)
 				defer n.close()
 				cmd := n.install(t, false)
+				n.mu.Lock()
+				n.inodes = testInodes / 20
+				n.mu.Unlock()
+				n.set(testReserve, testScratch, nil)
 				synctest.Sleep(ScratchInterval*3 + time.Second)
-				if got := n.result(t, cmd); got.Phase != "installing" || n.measurements() < 4 {
-					t.Fatalf("within the budget: %+v after %d measurements", got, n.measurements())
+				// The size is read when it starts and every 5 s, the space every 250 ms.
+				if got := n.result(t, cmd); got.Phase != "installing" || n.measurements() != 4 || n.looks != 65 {
+					t.Fatalf("within the budget: %+v after %d measurements and %d looks at the space", got, n.measurements(), n.looks)
 				}
 				n.set(c.free, c.size, c.err)
+				n.mu.Lock()
+				n.inodes = c.inodes
+				n.mu.Unlock()
 				synctest.Sleep(c.within)
 				got := n.result(t, cmd)
 				if got.Phase != "done" || got.ErrorCode != "install_failed" || n.tasks.kills != 1 {
@@ -295,29 +314,36 @@ func TestAttackInstallerFillsTheDataRoot(t *testing.T) {
 	})
 }
 
-// D69: Docker bounds the layer itself in kernel mode, so nothing is measured.
+// D69: the kernel bounds the layer, but not the files that Docker mounts over
+// /etc. So an installer is measured in kernel mode, too. A layer that is full
+// and what Docker itself put into those files are within the budget.
 //
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61
-func TestScratchKernelMode(t *testing.T) {
+func TestAttackScratchKernelMode(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n := newScratchNode(t)
 		defer n.close()
 		n.boot(t, true)
-		n.set(100<<30, testScratch+1, nil)
+		n.set(100<<30, testScratch+1<<20, nil)
 		c := n.install(t, false)
 		synctest.Sleep(3 * ScratchInterval)
 		task := n.tasks.tasks[InstallerName(n.spec.GetServerId(), c.GetCommandId())]
-		if got := n.result(t, c); got.Phase != "installing" || n.measurements() != 0 || task == nil || task.req.ScratchBytes != testScratch {
+		if got := n.result(t, c); got.Phase != "installing" || n.measurements() != 4 || task == nil || task.req.ScratchBytes != testScratch {
 			t.Fatalf("%+v, %d measurements, %+v", got, n.measurements(), task)
+		}
+		n.set(100<<30, testScratch+1<<20+1, nil)
+		synctest.Sleep(ScratchInterval)
+		if got := n.result(t, c); got.ErrorCode != "install_failed" || !slices.Contains(got.Install.LogTail, install.ScratchMarker) {
+			t.Fatalf("beside its layer the installer has no limit: %+v", got)
 		}
 	})
 }
 
 // D69, D38: neither the reservation nor the measurement ends with the daemon.
-// The container decides about the measurement: one that Docker does not bound
-// is measured even if the daemon came back in kernel mode, and one with a
-// limit keeps the reservation it was created with.
+// Its container decides about the budget: one that Docker does not bound has
+// that of the daemon, even if that came back in kernel mode, and one with a
+// limit keeps it and the reservation it was created with.
 //
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61
@@ -377,10 +403,15 @@ func TestAttackScratchAcrossADaemonRestart(t *testing.T) {
 			n.tasks.tasks[InstallerName(n.spec.GetServerId(), c.GetCommandId())].req.ScratchBytes = 2 * testScratch // --installer-scratch was larger
 			n.boot(t, false)
 			synctest.Wait()
-			n.set(testReserve+2*testScratch, testScratch+1, nil)
+			n.set(testReserve+2*testScratch, 2*testScratch, nil)
 			synctest.Sleep(3 * ScratchInterval)
-			if got := n.result(t, c); got.Phase != "installing" || n.measurements() != 0 || n.room(t, 1) {
-				t.Fatalf("%+v, %d measurements", got, n.measurements())
+			if got := n.result(t, c); got.Phase != "installing" || n.room(t, 1) {
+				t.Fatalf("%+v", got)
+			}
+			n.set(testReserve+2*testScratch, 2*testScratch+1<<20+1, nil)
+			synctest.Sleep(ScratchInterval)
+			if got := n.result(t, c); got.ErrorCode != "install_failed" || !slices.Contains(got.Install.LogTail, install.ScratchMarker) {
+				t.Fatalf("%+v", got)
 			}
 		})
 	})

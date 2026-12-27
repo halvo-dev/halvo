@@ -47,6 +47,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/tokens"
+	"golang.org/x/sys/unix"
 )
 
 func Run(ctx context.Context, c config.Config) error {
@@ -676,7 +677,7 @@ func installerScratch(ctx context.Context, c config.Config, rt interface {
 		return nil, doctor.ScratchState{}, err
 	}
 	disk := func(a *runtime.Admission, path string) server.ScratchDisk {
-		return server.ScratchDisk{Admission: a, Free: func(context.Context) (uint64, error) { return FreeSpace(path) }}
+		return server.ScratchDisk{Admission: a, Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
 	}
 	s := &server.Scratch{Limit: c.InstallerScratch, Kernel: support.Quota, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes, Disks: []server.ScratchDisk{disk(admission, dataRoot)}}
 	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{dataRoot}}
@@ -689,6 +690,19 @@ func installerScratch(ctx context.Context, c config.Config, rt interface {
 		}
 	}
 	return s, state, nil
+}
+
+// scratchSpace is what is left for container layers on path's filesystem.
+func scratchSpace(path string) (server.ScratchSpace, error) {
+	free, err := FreeSpace(path)
+	if err != nil {
+		return server.ScratchSpace{}, err
+	}
+	var stat unix.Statfs_t
+	if err = unix.Statfs(path, &stat); err != nil {
+		return server.ScratchSpace{}, err
+	}
+	return server.ScratchSpace{Bytes: free, Inodes: stat.Ffree, TotalInodes: stat.Files}, nil
 }
 
 // reportedScratch is SystemInfo.installer_scratch, which exists from NodeLink
