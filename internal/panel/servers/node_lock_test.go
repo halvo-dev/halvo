@@ -715,6 +715,12 @@ func TestTransferVersusEggUpdateLockOrder(t *testing.T) {
 	}
 }
 
+// importSource is an egg file with a source UUID.
+const importSource = `{"meta":{"version":"PLCN_v3"},"uuid":"0f3c1b8e-6f0b-4c43-9d5c-2f1f5a7e9b10","name":"Imported egg","author":"a@example.test",
+ "docker_images":{"Java 21":"ghcr.io/pterodactyl/yolks:java_21"},"startup_commands":{"Default":"java -jar server.jar"},
+ "config":{"files":{},"startup":{"done":"Done"},"stop":"stop"},
+ "scripts":{"installation":{"script":"echo hi","container":"ghcr.io/pterodactyl/installers:alpine","entrypoint":"ash"}},"variables":[]}`
+
 // The confirmation of an import can give the egg another source UUID. That is
 // a unique key, so PostgreSQL takes the egg FOR UPDATE for the statement, when
 // the transaction holds every server of the egg: nobody may hold the egg and
@@ -722,10 +728,6 @@ func TestTransferVersusEggUpdateLockOrder(t *testing.T) {
 // Task: TASK-0635 AC-01
 func TestServerChangeVersusEggImportLockOrder(t *testing.T) {
 	t.Parallel()
-	const source = `{"meta":{"version":"PLCN_v3"},"uuid":"0f3c1b8e-6f0b-4c43-9d5c-2f1f5a7e9b10","name":"Imported egg","author":"a@example.test",
- "docker_images":{"Java 21":"ghcr.io/pterodactyl/yolks:java_21"},"startup_commands":{"Default":"java -jar server.jar"},
- "config":{"files":{},"startup":{"done":"Done"},"stop":"stop"},
- "scripts":{"installation":{"script":"echo hi","container":"ghcr.io/pterodactyl/installers:alpine","entrypoint":"ash"}},"variables":[]}`
 	for _, tc := range []struct {
 		name, pause string
 		run         func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error
@@ -745,7 +747,7 @@ func TestServerChangeVersusEggImportLockOrder(t *testing.T) {
 			srvs := []string{w.newServer(), w.newServer()}
 			slices.Sort(srvs)
 			subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
-			p, err := w.p.App.Eggs.ImportContent(t.Context(), subj, []byte(source))
+			p, err := w.p.App.Eggs.ImportContent(t.Context(), subj, []byte(importSource))
 			if err != nil || p.Definition == nil || p.SourceUUID == nil || p.Match != nil {
 				t.Fatalf("preview: %+v, %v", p, err)
 			}

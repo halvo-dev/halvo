@@ -143,6 +143,9 @@ type ServerHooks interface {
 	// would become invalid, else falls back labels, stores defaults of new
 	// variables and increments the servers' generation.
 	ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error
+	// LockServersOfEgg locks every server of the egg like ApplyEggUpdate, for
+	// a transaction that locks another row in between (the egg row is locked).
+	LockServersOfEgg(ctx context.Context, tx pgx.Tx, eggID string) error
 }
 
 // Fetcher sends the URL import requests (a safehttp public client, D27).
@@ -1057,9 +1060,9 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 	created := false
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		// Lock order (doc.go): the target egg before the preview. The
-		// preview is read without a lock to find its target, the egg is
-		// locked, then the preview is locked and revalidated.
+		// Lock order (doc.go): the target egg, its servers, the preview. The
+		// preview is read without a lock to find its target, the egg and its
+		// servers are locked, then the preview is locked and revalidated.
 		r0, err := q.GetPreview(ctx, store.GetPreviewParams{ID: id, CreatedBy: subj.UserID, Now: s.Clock.Now()})
 		if db.IsNoRows(err) {
 			return errPreviewNotFound
@@ -1085,6 +1088,13 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 			}
 		}
 		s.at("confirm:egg-locked")
+		// The deletion of the caller's account holds the servers of its
+		// memberships when it reaches the preview.
+		if haveEgg && s.servers != nil {
+			if err := s.servers.LockServersOfEgg(ctx, tx, e.ID); err != nil {
+				return err
+			}
+		}
 		r, err := q.LockPreview(ctx, store.LockPreviewParams{ID: id, CreatedBy: subj.UserID, Now: s.Clock.Now()})
 		if db.IsNoRows(err) {
 			return errPreviewNotFound // confirmed or expired meanwhile
