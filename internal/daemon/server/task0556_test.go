@@ -472,3 +472,44 @@ func TestSuspensionWaitsForTheStopTimeout(t *testing.T) {
 		}
 	})
 }
+
+// The line about a slow start names the time the container has run. A start
+// that lost time before its container ran succeeds at its deadline, and the
+// line waits until the number is right.
+//
+// Task: TASK-0556 AC-01
+func TestSlowStartLineCountsFromTheContainer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, _, storage := newAsyncHarness(t)
+		defer h.close()
+		h.running(t)
+		h.rt.mu.Lock()
+		h.rt.ready = false
+		h.rt.mu.Unlock()
+		hang := make(chan struct{})
+		storage.mu.Lock()
+		storage.hang = hang
+		storage.mu.Unlock()
+		c := h.submit(t, lifecycleCommand(h.spec.GetServerId(), "restart", 1))
+		synctest.Sleep(25 * time.Second)
+		close(hang)
+		synctest.Wait()
+		h.wantState(t, starting)
+		h.wantStart(t, c, "waiting_ready", "")
+		synctest.Sleep(5 * time.Second)
+		h.wantStart(t, c, "done", "")
+		synctest.Sleep(25*time.Second - time.Millisecond)
+		if n := overdueLines(t, h); n != 0 {
+			t.Fatalf("%d lines before the container has run for 30 s", n)
+		}
+		synctest.Sleep(time.Millisecond)
+		if n := overdueLines(t, h); n != 1 {
+			t.Fatalf("%d lines after 30 s", n)
+		}
+		synctest.Sleep(time.Hour)
+		if n := overdueLines(t, h); n != 1 {
+			t.Fatalf("%d lines after an hour", n)
+		}
+		h.wantState(t, starting)
+	})
+}

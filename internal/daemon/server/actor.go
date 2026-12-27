@@ -59,8 +59,8 @@ type actor struct {
 	attachment          runtime.Attachment
 	monitorCancel       context.CancelFunc
 	monitorWG           sync.WaitGroup
-	// overdue is the StartedAt of the start that passed its deadline without a
-	// started line (startOverdue).
+	// overdue is the StartedAt of the start whose missing started line the
+	// console reports (startOverdue).
 	overdue time.Time
 
 	// SPEC-0002: asynchronous phases, the resolved images of this session,
@@ -1366,7 +1366,9 @@ func (a *actor) startsSucceeded() []*store.Command {
 // startExpired ends the wait of the start commands at the start deadline. A
 // slow server is not stopped (TASK-0556): while its container runs, the starts
 // succeed and the server stays starting until a started line or its exit. The
-// console says so once per start.
+// console says so once per start, when the container has run for the start
+// timeout. That is later than the deadline of a start that first waited for
+// something else, such as a slow disk.
 func (a *actor) startExpired() error {
 	observed, err := a.observe()
 	if err != nil {
@@ -1390,14 +1392,16 @@ func (a *actor) startExpired() error {
 			return err
 		}
 	}
-	if !a.startOverdue() {
+	timeout := time.Duration(a.spec.GetStartupTimeoutSeconds()) * time.Second
+	if !a.startOverdue() && time.Since(a.record.StartedAt) >= timeout {
 		a.overdue = a.record.StartedAt
 		a.pipeline.DaemonLine(fmt.Sprintf("[halvo] no started line after %d s", a.spec.GetStartupTimeoutSeconds()))
 	}
 	return nil
 }
 
-// startOverdue reports that startExpired ran for the current start.
+// startOverdue reports that the console has the line of startExpired for the
+// current start.
 func (a *actor) startOverdue() bool {
 	return !a.overdue.IsZero() && a.overdue.Equal(a.record.StartedAt)
 }
