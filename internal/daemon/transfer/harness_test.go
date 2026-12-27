@@ -68,6 +68,9 @@ type node struct {
 	repoReleased  int
 	repoLeft      []int64 // a repository reservation's bytes when released
 	binds         []string
+	// holdFn replaces the granted hold; the counters are of granted and ended holds.
+	holdFn                   func(ctx context.Context, id string) (func(), error)
+	holdsGranted, holdsEnded int
 	// reserveFn refuses a data reservation when it returns an error; holds
 	// are the reservations made through storage (D30 re-admission).
 	reserveFn func(bytes int64) error
@@ -251,6 +254,37 @@ func (r repositories) Reserve(ctx context.Context, bytes int64) (*fs.Reservation
 		r.n.mu.Unlock()
 	}), nil
 }
+
+// Hold grants the repository hold, or asks holdFn.
+func (r repositories) Hold(ctx context.Context, id string) (func(), error) {
+	r.n.mu.Lock()
+	fn := r.n.holdFn
+	r.n.mu.Unlock()
+	release := func() {}
+	if fn != nil {
+		var err error
+		if release, err = fn(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	r.n.mu.Lock()
+	r.n.holdsGranted++
+	r.n.mu.Unlock()
+	return func() {
+		release()
+		r.n.mu.Lock()
+		r.n.holdsEnded++
+		r.n.mu.Unlock()
+	}, nil
+}
+
+// repoHoldState is the number of granted and of ended repository holds.
+func (n *node) repoHoldState() [2]int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return [2]int{n.holdsGranted, n.holdsEnded}
+}
+
 func (r repositories) Bind(_ context.Context, id string, limit int64) error {
 	r.n.mu.Lock()
 	r.n.binds = append(r.n.binds, fmt.Sprintf("%s:%d", id, limit))

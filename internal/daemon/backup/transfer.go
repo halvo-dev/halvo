@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/runtime"
@@ -59,6 +60,72 @@ func (s *Service) ForgetTransferRepository(id string) {
 	s.transferMu.Lock()
 	delete(s.transferGates, id)
 	s.transferMu.Unlock()
+}
+
+// transferHoldWait is the longest wait of a transfer for the commands that
+// already run on its repository. The stream token is checked when the stream
+// starts and lives 10 minutes (tokens.DataPathLifetime), so the wait stays well
+// below that.
+const transferHoldWait = 2 * time.Minute
+
+// HoldTransferRepository keeps every command of this daemon out of a
+// node-local repository while a transfer measures and streams it: restic
+// writes to the repository even for a listing (its lock file), and a tree that
+// grew since the measurement fails the attempt.
+//
+// It is part of execute's repository slots, not a second lock. From the call
+// on, a new command of the repository is refused with backup_repository_busy;
+// the commands that already run are waited for, at most transferHoldWait
+// (then backup_repository_busy) and only until ctx ends. A refused command does
+// not wait for the end of the stream on purpose: it would then change the copy
+// the transfer has just left behind, while the panel's retry goes to the node
+// that has the repository.
+//
+// No deadlock: execute never waits for a repository slot, it refuses. A
+// transfer is the only one that waits for it, takes no other slot of this
+// service (neither localWriter nor admission) and gives up in the end. Other
+// repositories are not affected.
+//
+// The hold is in memory only: release ends it (idempotent), and so does a
+// restart of the daemon.
+func (s *Service) HoldTransferRepository(ctx context.Context, id string) (release func(), err error) {
+	if !ids.Valid(ids.BackupRepository, id) {
+		return nil, invalid()
+	}
+	s.mu.Lock()
+	if s.transferHolds[id] {
+		s.mu.Unlock()
+		return nil, runtime.Failure("backup_repository_busy")
+	}
+	s.transferHolds[id] = true
+	s.mu.Unlock()
+	release = sync.OnceFunc(func() {
+		s.mu.Lock()
+		delete(s.transferHolds, id)
+		s.mu.Unlock()
+	})
+	limit := time.NewTimer(transferHoldWait)
+	defer limit.Stop()
+	for {
+		s.mu.Lock()
+		idle, freed := s.active[id] == "" && s.readers[id] == 0, s.slotFreed
+		s.mu.Unlock()
+		if idle {
+			return release, nil
+		}
+		select {
+		case <-freed:
+			continue
+		case <-limit.C:
+			err = runtime.Failure("backup_repository_busy")
+		case <-ctx.Done():
+			err = ctx.Err()
+		case <-s.ctx.Done():
+			err = runtime.Failure("operation_canceled")
+		}
+		release()
+		return nil, err
+	}
 }
 
 // TransferRepositoryExists reports whether the repository directory exists.

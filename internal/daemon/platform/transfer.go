@@ -58,6 +58,9 @@ func (r transferRepositories) Provision(ctx context.Context, id string, limit in
 func (r transferRepositories) OpenRoot(ctx context.Context, id string, limit int64) (*fs.Root, *fs.RepairGate, error) {
 	return r.backups.OpenTransferRepository(ctx, id, limit, r.manifest)
 }
+func (r transferRepositories) Hold(ctx context.Context, id string) (func(), error) {
+	return r.backups.HoldTransferRepository(ctx, id)
+}
 func (r transferRepositories) Reserve(ctx context.Context, bytes int64) (*fs.Reservation, func(), error) {
 	return r.backups.ReserveTransferRepository(ctx, bytes)
 }
