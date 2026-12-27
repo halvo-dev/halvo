@@ -13,6 +13,7 @@ import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/features/account/account-ui";
+import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { eggOptionsQueryOptions } from "@/features/eggs/egg-queries";
 import {
   CheckboxField,
@@ -31,8 +32,10 @@ import {
   type MountDraft,
   mountUpdate,
   narrowsAssignments,
+  nodesSkippingTarget,
   type PathProblem,
   pathBytes,
+  pathProblem,
 } from "@/features/mounts/mount-model";
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { useAllPages } from "@/features/servers/server-queries";
@@ -72,6 +75,8 @@ export function usePathProblemText() {
         return t`The path may have at most 4096 bytes.`;
       case "not_below_mnt":
         return t`The container path must be below /mnt/, for example /mnt/maps.`;
+      case "reserved":
+        return t`This path belongs to the system or to Halvo. Choose another one, for example /mnt/maps.`;
     }
   };
 }
@@ -263,6 +268,17 @@ export function MountEditor({
     id: egg.id,
     label: egg.name,
   }));
+  // Only for a complete path: while it is typed, the note would come and go.
+  const skipping =
+    pathProblem(draft.targetPath, "target") === undefined
+      ? nodesSkippingTarget(
+          draft.targetPath,
+          nodes.nodes.filter(
+            (node) => draft.nodeIds.length === 0 || draft.nodeIds.includes(node.id),
+          ),
+        )
+      : [];
+  const skippingNames = new Intl.ListFormat(i18n.locale).format(skipping.map((node) => node.name));
   const narrowing = saved !== undefined && narrowsAssignments(saved, draft);
 
   function serverText(pointer: string, code: string): string | undefined {
@@ -371,13 +387,25 @@ export function MountEditor({
             label={t`Path in the container`}
             hint={
               <PathHint path={draft.targetPath}>
-                <Trans>Below /mnt/, for example /mnt/maps.</Trans>
+                {lifecycleSupported() ? (
+                  <Trans>
+                    For example /mnt/maps. Paths of the system such as /etc, /proc and /tmp are not
+                    possible. Below /home/container, the operator of the node has to allow it.
+                  </Trans>
+                ) : (
+                  <Trans>Below /mnt/, for example /mnt/maps.</Trans>
+                )}
               </PathHint>
             }
             value={draft.targetPath}
             onChange={(value) => set("targetPath", value)}
             mono
           />
+          {skipping.length > 0 && (
+            <p role="status" className="text-sm break-words" data-skipping-nodes={skipping.length}>
+              {t`These nodes start their servers without the mount, because they do not allow this path: ${skippingNames}`}
+            </p>
+          )}
         </SectionCard>
         <div className="flex min-w-0 flex-col gap-5">
           <SectionCard title={t`Access`}>

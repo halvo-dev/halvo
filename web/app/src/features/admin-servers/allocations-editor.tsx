@@ -52,6 +52,8 @@ export function AllocationsEditor({
       : String(admin.allocation_limit),
   );
   const [force, setForce] = useState(admin.force_outgoing_ip === true);
+  // Every mode but bridge refuses a forced outgoing IP; one still set can be cleared.
+  const forceRefused = (admin.network_mode ?? "bridge") !== "bridge";
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState("");
@@ -392,6 +394,7 @@ export function AllocationsEditor({
                 type="checkbox"
                 className={checkboxClass}
                 checked={force}
+                disabled={forceRefused && !force}
                 onChange={(event) => setForce(event.currentTarget.checked)}
                 aria-invalid={errors.has("/force_outgoing_ip")}
                 aria-describedby={`${forceId}-hint${errors.has("/force_outgoing_ip") ? ` ${forceId}-error` : ""}`}
@@ -399,11 +402,18 @@ export function AllocationsEditor({
               {t`Force the outgoing IP`}
             </Label>
             <p id={`${forceId}-hint`} className="ps-6 text-sm text-muted-foreground">
-              <Trans>
-                Traffic from the server leaves the node from the primary allocation's address. Needs
-                a primary on a concrete address that is not loopback; only that address family is
-                forced.
-              </Trans>
+              {forceRefused ? (
+                <Trans>
+                  Not available with the network mode of this server. The mode is on the Startup
+                  tab.
+                </Trans>
+              ) : (
+                <Trans>
+                  Traffic from the server leaves the node from the primary allocation's address.
+                  Needs a primary on a concrete address that is not loopback; only that address
+                  family is forced.
+                </Trans>
+              )}
             </p>
             {errors.has("/force_outgoing_ip") && (
               <p id={`${forceId}-error`} className="text-sm break-words text-destructive">
