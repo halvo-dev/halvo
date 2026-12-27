@@ -24774,8 +24774,8 @@ msgid "The server crashed twice within a minute, so it was not restarted again. 
 msgstr "Der Server ist innerhalb einer Minute zweimal abgestürzt und wurde daher nicht erneut gestartet. Suchen Sie die Ursache in der Konsole und starten Sie den Server dann von Hand. Bis dahin werden geplante Starts übersprungen."
 
 #: src/lib/problem-messages.ts
-msgid "The server did not report that it was ready in time."
-msgstr "Der Server hat nicht rechtzeitig gemeldet, dass er bereit ist."
+msgid "The server did not start in time."
+msgstr "Der Server ist nicht rechtzeitig gestartet."
 
 #: src/features/startup/startup-page.tsx
 msgid "The server forces its outgoing IP, which macvlan does not allow. Turn it off in the allocations first."

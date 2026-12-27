@@ -283,7 +283,7 @@ describe("PowerControls (AC-46)", () => {
   });
 
   it.each([
-    ["start_timeout", "The server did not report that it was ready in time."],
+    ["start_timeout", "The server did not start in time."],
     ["command_lost", "The node did not report a result for the command."],
     ["process_exited", "The server process exited while starting."],
   ])("shows a failed command with its error type (%s)", async (code, text) => {
@@ -734,7 +734,7 @@ describe("the result of a power command (TASK-0640, review r4 finding 4)", () =>
     await screen.findByText("Last command: Start, failed.");
     await openTab(router, "settings");
     await screen.findByText("Last command: Start, failed.");
-    expect(notice()).toHaveTextContent("The server did not report that it was ready in time.");
+    expect(notice()).toHaveTextContent("The server did not start in time.");
     expect(notice()?.closest("[role=status]")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(notice()).toBeNull();

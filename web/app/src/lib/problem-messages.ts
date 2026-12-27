@@ -194,7 +194,7 @@ const messages: Record<string, MessageDescriptor> = {
   ssh_key_invalid: msg`The SSH key could not be read or its type is not supported.`,
   ssh_key_limit_reached: msg`The maximum of 50 SSH keys is reached. Remove a key you no longer use first.`,
   start_canceled: msg`The start was canceled by a stop.`,
-  start_timeout: msg`The server did not report that it was ready in time.`,
+  start_timeout: msg`The server did not start in time.`,
   storage_failed: msg`The server's storage on the node could not be set up.`,
   storage_migration_required: msg`The server's storage must be moved to the new layout first. If the move failed, raise the disk limit.`,
   storage_migration_timeout: msg`Moving the server's storage took too long; it is retried at the next daemon start.`,
