@@ -338,6 +338,29 @@ func TestHarnessReadsAreComplete(t *testing.T) {
 	}
 }
 
+// Task: TASK-0591 AC-02
+//
+// The document of the API page holds what the panel's handlers answer: an
+// operation joins it when its stub goes, and leaves it when its service
+// refuses keys. TestDocumentIsCurrent must run for both.
+func TestAPIDocumentFollowsTheHandlers(t *testing.T) {
+	in := repository(t)
+	const generator = "internal/panel/webui/apidocs/gen"
+	for _, file := range []string{
+		"internal/panel/httpapi/spec0015_wow_stubs.go", "internal/panel/admin/users.go",
+		"internal/panel/notifications/http/handlers.go",
+	} {
+		plan := planChange([]string{file}, false, in)
+		if _, ok := plan.Tests[generator]; !plan.All && (!ok || !plan.Jobs["go-tests-2"]) {
+			t.Errorf("a change of %s does not run the tests of %s", file, generator)
+		}
+	}
+	document := path.Join(path.Dir(generator), "openapi.json")
+	if plan := planChange([]string{document}, false, in); !plan.Jobs["web"] || !plan.Jobs["a11y"] {
+		t.Errorf("a change of %s starts %v, not the SPA's checks and its browser suite", document, planned(plan))
+	}
+}
+
 // Task: TASK-0627 AC-01
 //
 // The SPA's unit tests and scripts run in the job web only.

@@ -122,6 +122,7 @@ var pathRules = []rule{
 	{globs{"web/app/src/**/*.test.ts", "web/app/src/**/*.test.tsx"}, jobs("web"), "SPA unit tests"},
 	{globs{"web/app/e2e/**"}, jobs("web", "a11y", "release-gates"), "mocked browser tests: linted by web checks, run by a11y, helpers used by the fixtures of release-gates"},
 	{globs{"internal/panel/eggs/defaults/**"}, jobs("web"), "SPA tests read the default eggs"},
+	{globs{"internal/panel/webui/apidocs/openapi.json"}, jobs("web", "a11y"), "the document of the SPA's API page"},
 
 	{globs{"test/e2e/**", "!test/e2e/**/*.md", "!test/e2e/a11y/**", "!test/e2e/**/*.test.ts"}, jobs(e2eJobs, "a11y"), "end-to-end specs and their harness"},
 	{globs{"test/e2e/**/*.test.ts"}, jobs("e2e"), "harness unit tests"},
@@ -209,6 +210,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/shared/safehttp", Reads: globs{"**/*.go", "!**/*_test.go", "!**/testdata/**"}, Why: "the test helper is imported by tests only"},
 	{Package: "internal/panel/httpapi", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
 	{Package: "internal/panel/admin", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
+	{Package: "internal/panel/webui/apidocs/gen", Reads: globs{"contracts/openapi/panel.yaml", "contracts/access.yaml", "internal/panel/**/*.go", "!**/*_test.go", "internal/panel/webui/apidocs/openapi.json"}, Why: "builds the API page's document from the contract and the panel's handlers"},
 	{Package: "internal/panel/activity", Reads: globs{"internal/**/*.go", "cmd/**/*.go"}, Why: "TestCatalogCoverage scans the tests of both programs"},
 	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources and the shared packages it logs from"},
 	{Package: "test/compat/record", Reads: globs{"test/compat/testdata/**"}, Why: "checks the recorded answers against the inventory", NoFuzz: true},

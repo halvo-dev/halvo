@@ -845,6 +845,11 @@ msgstr "{0} over the limit"
 msgid "{0} permissions"
 msgstr "{0} permissions"
 
+#. placeholder {0}: n(shown.length)
+#: src/features/api-docs/api-docs-page.tsx
+msgid "{0} requests shown."
+msgstr "{0} requests shown."
+
 #. placeholder {0}: definition.install.timeout_seconds
 #. placeholder {0}: definition.startup_timeout_seconds
 #. placeholder {0}: definition.stop_timeout_seconds
@@ -883,8 +888,11 @@ msgstr "{0} The files count towards the disk reserve of the node."
 msgid "{0} The oldest file is replaced."
 msgstr "{0} The oldest file is replaced."
 
+#. placeholder {0}: n(minimum)
 #. placeholder {0}: n(rules.minimum)
+#. placeholder {1}: n(maximum)
 #. placeholder {1}: n(rules.maximum)
+#: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "{0} to {1}"
 msgstr "{0} to {1}"
@@ -947,6 +955,16 @@ msgstr "{0} to {1}, default 8. Connections that have not logged in yet, per IPv4
 #: src/features/nodes/node-settings-form.tsx
 msgid "{0} to {1}. Physical cores that dedicated servers can never take."
 msgstr "{0} to {1}. Physical cores that dedicated servers can never take."
+
+#. placeholder {0}: n(minLength)
+#: src/features/api-docs/schema-fields.tsx
+msgid "{0} to {most} characters"
+msgstr "{0} to {most} characters"
+
+#. placeholder {0}: n(minItems)
+#: src/features/api-docs/schema-fields.tsx
+msgid "{0} to {most} entries"
+msgstr "{0} to {most} entries"
 
 #. placeholder {0}: n(off)
 #: src/features/webhooks/webhook-list.tsx
@@ -2481,6 +2499,10 @@ msgstr "1 permission"
 msgid "1 repository failed its integrity check."
 msgstr "1 repository failed its integrity check."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "1 request shown."
+msgstr "1 request shown."
+
 #: src/components/incident-callout.tsx
 msgid "1 server affected:"
 msgstr "1 server affected:"
@@ -3394,6 +3416,7 @@ msgstr "Active ID filters"
 #: src/features/account/account-nav.tsx
 #: src/features/activity/server-activity-page.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
 msgid "Activity"
@@ -3670,6 +3693,10 @@ msgstr "Address range for servers"
 msgid "Address, CIDR or hostname"
 msgstr "Address, CIDR or hostname"
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Address, name, permission or error"
+msgstr "Address, name, permission or error"
+
 #: src/features/account/api-keys-page.tsx
 #: src/features/nodes/node-daemon-settings.tsx
 msgid "Addresses"
@@ -3709,6 +3736,10 @@ msgstr "Admin account"
 #: src/features/webhooks/event-picker.tsx
 msgid "Admin actions"
 msgstr "Admin actions"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Admin API"
+msgstr "Admin API"
 
 #: src/components/layout/app-shell.tsx
 msgid "Admin area"
@@ -3803,6 +3834,10 @@ msgstr "After it, the node could not reach the panel for five minutes and return
 msgid "After success"
 msgstr "After success"
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "after the address, as a query"
+msgstr "after the address, as a query"
+
 #: src/features/account/preferences-page.tsx
 msgid "After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page."
 msgstr "After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page."
@@ -3851,6 +3886,10 @@ msgstr "All {total} checks passed"
 #: src/features/admin-health/health-model.ts
 msgid "All {total} nodes are online."
 msgstr "All {total} nodes are online."
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "All areas"
+msgstr "All areas"
 
 #: src/features/backups/admin-backups-nav.tsx
 #: src/features/servers/create-server-page.tsx
@@ -3924,6 +3963,10 @@ msgstr "All other images, for example those of other software, and every image i
 #: src/features/subusers/permission-summary.tsx
 msgid "All permissions"
 msgstr "All permissions"
+
+#: src/features/account/api-keys-page.tsx
+msgid "All requests of the API"
+msgstr "All requests of the API"
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "All roles"
@@ -4163,6 +4206,7 @@ msgstr "Already up to date"
 msgid "always"
 msgstr "always"
 
+#: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-editor.tsx
 msgid "Always"
 msgstr "Always"
@@ -4218,6 +4262,10 @@ msgstr "An entry exists twice"
 #: src/features/databases/database-hosts-page.tsx
 msgid "An entry points at a protected port of the panel, its database or the node. Choose another address or port."
 msgstr "An entry points at a protected port of the panel, its database or the node. Choose another address or port."
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "An error is a JSON object; its field <0>code</0> says what went wrong. A long list comes in pages: send <1>next_cursor</1> as <2>cursor</2> to get the next one."
+msgstr "An error is a JSON object; its field <0>code</0> says what went wrong. A long list comes in pages: send <1>next_cursor</1> as <2>cursor</2> to get the next one."
 
 #: src/features/files/file-dialogs.tsx
 msgid "An existing folder"
@@ -4420,6 +4468,14 @@ msgstr "Any subject"
 msgid "Any time"
 msgstr "Any time"
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "API"
+msgstr "API"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "API documentation"
+msgstr "API documentation"
+
 #: src/features/activity/activity-model.ts
 msgid "API key"
 msgstr "API key"
@@ -4495,6 +4551,7 @@ msgid "Archives"
 msgstr "Archives"
 
 #: src/features/activity/admin-activity-page.tsx
+#: src/features/api-docs/api-docs-page.tsx
 msgid "Area"
 msgstr "Area"
 
@@ -4515,6 +4572,10 @@ msgstr "Argument list, without a shell"
 #: src/features/eggs/egg-preview.tsx
 msgid "Arguments"
 msgstr "Arguments"
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "as a header"
+msgstr "as a header"
 
 #: src/features/account/preferences-page.tsx
 msgid "As designed for each page"
@@ -4581,6 +4642,11 @@ msgstr "At every start the daemon tests whether the data filesystem enforces pro
 msgid "at least {0}"
 msgstr "at least {0}"
 
+#. placeholder {0}: n(minimum)
+#: src/features/api-docs/schema-fields.tsx
+msgid "At least {0}"
+msgstr "At least {0}"
+
 #: src/features/eggs/egg-preview.tsx
 msgid "at least {min} characters"
 msgstr "at least {min} characters"
@@ -4607,6 +4673,11 @@ msgstr "At least one text or regular expression in total."
 msgid "at most {0}"
 msgstr "at most {0}"
 
+#. placeholder {0}: n(maximum)
+#: src/features/api-docs/schema-fields.tsx
+msgid "At most {0}"
+msgstr "At most {0}"
+
 #. placeholder {0}: n(MAX_LOADED_LINES)
 #: src/features/admin-logs/logs-page.tsx
 msgid "At most {0} lines are shown here. Download the day to read the rest."
@@ -4621,6 +4692,14 @@ msgstr "At most {0}, default {1} ({standard}). The free disk space of the server
 #: src/features/notifications/admin-banners-page.tsx
 msgid "At most {MAX_BANNERS} banners."
 msgstr "At most {MAX_BANNERS} banners."
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "At most {most} characters"
+msgstr "At most {most} characters"
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "At most {most} entries"
+msgstr "At most {most} entries"
 
 #: src/features/files/file-browser.tsx
 msgid "At most {uploadLimitText} per file."
@@ -4670,6 +4749,7 @@ msgstr "Audience"
 #: src/features/account/api-keys-page.tsx
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/nodes/nodes-rail.tsx
 #: src/features/servers/servers-rail.tsx
 msgid "Audit log"
@@ -4880,6 +4960,7 @@ msgstr "Backup throttle window (seconds)"
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-settings/settings-pages.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/admin-server-backups.tsx
@@ -5087,6 +5168,10 @@ msgstr "Blacked out in this bundle:"
 #: src/features/account/passkeys-section.tsx
 msgid "Blocked"
 msgstr "Blocked"
+
+#: src/features/api-docs/operation-details.tsx
+msgid "Body"
+msgstr "Body"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Boolean"
@@ -5929,6 +6014,10 @@ msgstr "Clear selection"
 msgid "Clear shown"
 msgstr "Clear shown"
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Client API"
+msgstr "Client API"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Client API requests per minute"
 msgstr "Client API requests per minute"
@@ -5982,6 +6071,10 @@ msgstr "Cloudflare's privacy policy"
 #: src/features/eggs/egg-preview.tsx
 msgid "Code"
 msgstr "Code"
+
+#: src/features/api-docs/operation-details.tsx
+msgid "Code and meaning"
+msgstr "Code and meaning"
 
 #: src/features/auth/mfa-page.tsx
 #: src/features/auth/sudo.tsx
@@ -6306,6 +6399,10 @@ msgstr "Connections from"
 msgid "Console"
 msgstr "Console"
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Console and power"
+msgstr "Console and power"
+
 #: src/features/subusers/permission-summary.tsx
 msgid "Console and power, reads files, creates backups."
 msgstr "Console and power, reads files, creates backups."
@@ -6558,6 +6655,10 @@ msgstr "Copy the command to keep version {to}"
 #: src/features/nodes/enrollment-panel.tsx
 msgid "Copy the enroll command"
 msgstr "Copy the enroll command"
+
+#: src/features/api-docs/operation-details.tsx
+msgid "Copy the example"
+msgstr "Copy the example"
 
 #: src/features/nodes/node-firewall.tsx
 msgid "Copy the firewall commands"
@@ -7267,6 +7368,7 @@ msgstr "Database sections"
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-settings/settings-pages.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/databases/admin-server-databases.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/server-databases-page.tsx
@@ -7441,6 +7543,11 @@ msgstr "Default target for nodes without their own"
 #: src/features/eggs/egg-editor.tsx
 msgid "Default value"
 msgstr "Default value"
+
+#. placeholder {0}: JSON.stringify(schema.default)
+#: src/features/api-docs/schema-fields.tsx
+msgid "Default: {0}"
+msgstr "Default: {0}"
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Defaults for every user until they choose their own."
@@ -8258,6 +8365,10 @@ msgstr "Each command is one line that the start script of the image runs in the 
 msgid "Each entry needs a node, a local IP address of that node and a port. At most 16 entries; with bound nodes only those nodes."
 msgstr "Each entry needs a node, a local IP address of that node and a port. At most 16 entries; with bound nodes only those nodes."
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "Each entry:"
+msgstr "Each entry:"
+
 #: src/features/resources/resource-fields.tsx
 msgid "Each flag starts with -X or -D, has no spaces and may not set the heap, GC, processor count or huge pages (except in mode off)."
 msgstr "Each flag starts with -X or -D, has no spaces and may not set the heap, GC, processor count or huge pages (except in mode off)."
@@ -8281,6 +8392,10 @@ msgstr "Each step up doubles the work the visitor's browser does. The default 18
 #: src/features/admin-settings/settings-text.ts
 msgid "Each user also chooses per server whether they get it for manual and scheduled backups."
 msgstr "Each user also chooses per server whether they get it for manual and scheduled backups."
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "Each value:"
+msgstr "Each value:"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "ECDSA P-256 security key"
@@ -8418,6 +8533,7 @@ msgstr "Egg URL"
 #: src/components/layout/main-nav.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/setup/setup-model.ts
@@ -9258,6 +9374,7 @@ msgstr "Error"
 msgid "Error code"
 msgstr "Error code"
 
+#: src/features/api-docs/operation-details.tsx
 #: src/features/console/console-panel.tsx
 msgid "Errors"
 msgstr "Errors"
@@ -9389,6 +9506,10 @@ msgstr "Every recorded action of the instance: admin changes, server activity an
 msgid "Every release is signed and checked before it is installed."
 msgstr "Every release is signed and checked before it is installed."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Every request a script can make with an API key."
+msgstr "Every request a script can make with an API key."
+
 #: src/features/icons/egg-picture.tsx
 msgid "Every server of this egg shows it, unless it has a picture of its own."
 msgstr "Every server of this egg shows it, unless it has a picture of its own."
@@ -9432,6 +9553,14 @@ msgstr "Everyone who is signed in"
 #: src/features/subusers/permission-summary.tsx
 msgid "Everything except subusers"
 msgstr "Everything except subusers"
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "Exactly {most} characters"
+msgstr "Exactly {most} characters"
+
+#: src/features/api-docs/operation-details.tsx
+msgid "Example with curl"
+msgstr "Example with curl"
 
 #: src/features/backups/admin-backups-page.tsx
 msgid "Existing"
@@ -9636,6 +9765,18 @@ msgstr "Fetching the source…"
 msgid "Fetching…"
 msgstr "Fetching…"
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "Fields of {name}"
+msgstr "Fields of {name}"
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "Fields of each value"
+msgstr "Fields of each value"
+
+#: src/features/api-docs/operation-details.tsx
+msgid "Fields of the response"
+msgstr "Fields of the response"
+
 #: src/features/eggs/egg-export.tsx
 msgid "Fields the format does not have"
 msgstr "Fields the format does not have"
@@ -9685,6 +9826,7 @@ msgstr "files"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/activity/activity-event-list.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-ui.tsx
 #: src/features/backups/server-backups-page.tsx
@@ -10129,6 +10271,10 @@ msgstr "Forget: {name}"
 msgid "Forgot your password?"
 msgstr "Forgot your password?"
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "Form {number}"
+msgstr "Form {number}"
+
 #: src/features/eggs/egg-export.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/files/file-dialogs.tsx
@@ -10137,6 +10283,11 @@ msgstr "Forgot your password?"
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Format"
 msgstr "Format"
+
+#. placeholder {0}: schema.format
+#: src/features/api-docs/schema-fields.tsx
+msgid "Format: {0}"
+msgstr "Format: {0}"
 
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "Former server"
@@ -10570,6 +10721,10 @@ msgstr "Health check"
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Health details"
 msgstr "Health details"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Health, logs and updates"
+msgstr "Health, logs and updates"
 
 #: src/features/resources/server-resources.tsx
 msgid "Heap"
@@ -11104,6 +11259,10 @@ msgstr "In Safari, accepting the certificate in a new tab is not enough for file
 msgid "In Safari, trust its certificate in your Mac's keychain once."
 msgstr "In Safari, trust its certificate in your Mac's keychain once."
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "in the address"
+msgstr "in the address"
+
 #: src/features/account/since-last-visit.tsx
 msgid "In the last 31 days, since {time}, at least:"
 msgstr "In the last 31 days, since {time}, at least:"
@@ -11399,6 +11558,10 @@ msgstr "It contains tasks you do not have permission for (marked below). Only so
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
 msgstr "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
+
+#: src/features/api-docs/operation-details.tsx
+msgid "It depends on the field <0>{field}</0>:"
+msgstr "It depends on the field <0>{field}</0>:"
 
 #: src/features/admin-servers/network-mode.tsx
 msgid "it depends on the node, which is not chosen or which you may not see."
@@ -12304,6 +12467,10 @@ msgstr "Loading the activity…"
 #: src/features/eggs/admin-server-page.tsx
 msgid "Loading the admin sections…"
 msgstr "Loading the admin sections…"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Loading the API documentation…"
+msgstr "Loading the API documentation…"
 
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/admin-dashboard/dashboard-activity.tsx
@@ -13263,6 +13430,7 @@ msgstr "Mount"
 #: src/components/command-palette/command-palette.tsx
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
 #: src/features/servers/server-tabs.tsx
@@ -13523,6 +13691,7 @@ msgstr "Needs the program /usr/sbin/sendmail on the system the panel runs in. Th
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/admin-servers/network-mode.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
 #: src/features/servers/server-tabs.tsx
@@ -14335,6 +14504,10 @@ msgstr "No remote backup target is set up."
 msgid "No report yet. The daemon reports every 30 seconds while it is connected."
 msgstr "No report yet. The daemon reports every 30 seconds while it is connected."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "No request matches"
+msgstr "No request matches"
+
 #: src/features/webhooks/webhook-pages.tsx
 msgid "No response"
 msgstr "No response"
@@ -14657,6 +14830,7 @@ msgstr "Node-local backups will be deleted"
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/admin-dashboard/dashboard-summary.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/nodes/nodes-page.tsx
@@ -14736,6 +14910,10 @@ msgstr "None yet"
 #: src/features/nodes/node-overview.tsx
 msgid "None. Every container with Halvo labels belongs to a known server."
 msgstr "None. Every container with Halvo labels belongs to a known server."
+
+#: src/features/api-docs/operation-details.tsx
+msgid "None. The response holds only what the key may see."
+msgstr "None. The response holds only what the key may see."
 
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "None. Without allocations the server is reachable only over the node's bridge."
@@ -15385,6 +15563,10 @@ msgstr "One line that the shell in the server's container runs. Placeholders suc
 msgid "One line, up to 1,024 bytes, as typed in the console."
 msgstr "One line, up to 1,024 bytes, as typed in the console."
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "One of"
+msgstr "One of"
+
 #: src/features/admin-servers/allocations-editor.tsx
 msgid "One of the chosen allocations cannot be used for this server."
 msgstr "One of the chosen allocations cannot be used for this server."
@@ -15416,6 +15598,10 @@ msgstr "One of the selected backups is no longer on the node. Close the dialog a
 #: src/lib/problem-messages.ts
 msgid "One of the servers already has a transfer that has not finished."
 msgstr "One of the servers already has a transfer that has not finished."
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "One of these forms:"
+msgstr "One of these forms:"
 
 #. placeholder {0}: rules.values.map((v) => (v === "" ? '""' : v)).join(", ")
 #: src/features/eggs/egg-preview.tsx
@@ -15795,6 +15981,10 @@ msgstr "Open user account"
 msgid "Open your authenticator app and enter the current code."
 msgstr "Open your authenticator app and enter the current code."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "OpenAPI file"
+msgstr "OpenAPI file"
+
 #: src/features/account/identities-section.tsx
 msgid "OpenID Connect"
 msgstr "OpenID Connect"
@@ -15819,6 +16009,8 @@ msgstr "Opening the files…"
 msgid "Opens with"
 msgstr "Opens with"
 
+#: src/features/api-docs/operation-details.tsx
+#: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "optional"
 msgstr "optional"
@@ -15847,6 +16039,10 @@ msgstr "Orphaned since"
 #: src/features/databases/host-databases.tsx
 msgid "Orphaned: the server was removed"
 msgstr "Orphaned: the server was removed"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Other"
+msgstr "Other"
 
 #: src/features/admin-health/health-model.ts
 msgid "Other checks"
@@ -16067,6 +16263,10 @@ msgstr "Panel updated, being watched"
 msgid "Panel version"
 msgstr "Panel version"
 
+#: src/features/api-docs/operation-details.tsx
+msgid "Parameters"
+msgstr "Parameters"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Parser"
 msgstr "Parser"
@@ -16260,6 +16460,10 @@ msgstr "pattern {n}"
 msgid "Pattern of the current value"
 msgstr "Pattern of the current value"
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "Pattern:"
+msgstr "Pattern:"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Patterns"
 msgstr "Patterns"
@@ -16312,6 +16516,10 @@ msgstr "Period"
 #: src/features/account/preferences-page.tsx
 msgid "Period of the resource graphs in minutes"
 msgstr "Period of the resource graphs in minutes"
+
+#: src/features/api-docs/operation-details.tsx
+msgid "Permission of the key"
+msgstr "Permission of the key"
 
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
@@ -16761,6 +16969,10 @@ msgstr "Public URL"
 msgid "Public: automatic placement may use this node"
 msgstr "Public: automatic placement may use this node"
 
+#: src/features/api-docs/operation-details.tsx
+msgid "Put your key and your values in place of the dots and of the words in capital letters."
+msgstr "Put your key and your values in place of the dots and of the words in capital letters."
+
 #: src/features/auth/factor-ui.tsx
 msgid "QR code for your authenticator app"
 msgstr "QR code for your authenticator app"
@@ -17097,6 +17309,10 @@ msgstr "Reload"
 #: src/features/eggs/egg-page.tsx
 msgid "Reload egg"
 msgstr "Reload egg"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Reload the page. After an update of the panel the open page can be out of date."
+msgstr "Reload the page. After an update of the panel the open page can be out of date."
 
 #: src/features/nodes/node-overview.tsx
 msgid "Remapped"
@@ -17505,6 +17721,8 @@ msgstr "Require a second factor"
 msgid "Require the authorized party (azp) to be this client"
 msgstr "Require the authorized party (azp) to be this client"
 
+#: src/features/api-docs/operation-details.tsx
+#: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "required"
 msgstr "required"
@@ -17527,6 +17745,7 @@ msgstr "Reserved shared cores"
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin/admin-filters.tsx
 #: src/features/allocations/ports-table.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/backups/admin-backups-page.tsx
 #: src/features/files/file-browser.tsx
 #: src/features/nodes/nodes-page.tsx
@@ -17591,6 +17810,7 @@ msgstr "Resources of {0}"
 msgid "Resources, ports, install and lifecycle of this server."
 msgstr "Resources, ports, install and lifecycle of this server."
 
+#: src/features/api-docs/operation-details.tsx
 #: src/features/webhooks/delivery-log.tsx
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Response"
@@ -17825,6 +18045,7 @@ msgstr "Role"
 #: src/features/admin-users/role-checklist.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
+#: src/features/api-docs/api-docs-page.tsx
 msgid "Roles"
 msgstr "Roles"
 
@@ -18352,6 +18573,7 @@ msgid "Scheduler"
 msgstr "Scheduler"
 
 #: src/components/command-palette/command-palette.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/schedules/schedules-page.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
@@ -18414,6 +18636,10 @@ msgstr "Search names in {folder} and below"
 #: src/features/transfers/transfer-pages.tsx
 msgid "Search servers"
 msgstr "Search servers"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Search the API documentation"
+msgstr "Search the API documentation"
 
 #: src/features/activity/admin-activity-page.tsx
 msgid "Search the audit log"
@@ -18724,6 +18950,10 @@ msgstr "Send the key in the Authorization header of every request to the admin A
 msgid "Send the key in the Authorization header of every request to the client API. This example lists the servers the key may see."
 msgstr "Send the key in the Authorization header of every request to the client API. This example lists the servers the key may see."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "Send the key in the Authorization header. The names and descriptions of the requests are in English."
+msgstr "Send the key in the Authorization header. The names and descriptions of the requests are in English."
+
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Send to all servers"
 msgstr "Send to all servers"
@@ -18962,6 +19192,7 @@ msgstr "Server, page or action"
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-settings/settings-frame.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/servers/create-server-page.tsx
@@ -19233,6 +19464,7 @@ msgstr "Setting up…"
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-settings/settings-pages.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/notifications/admin-banners-page.tsx
@@ -19416,6 +19648,11 @@ msgstr "Short CPU bursts above the limit"
 #: src/features/transfers/transfer-pages.tsx
 msgid "Show"
 msgstr "Show"
+
+#. placeholder {0}: n(known.length)
+#: src/features/api-docs/operation-details.tsx
+msgid "Show {0} possible errors"
+msgstr "Show {0} possible errors"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Show admin actions in server activity"
@@ -19707,6 +19944,7 @@ msgid "Sign-in provider"
 msgstr "Sign-in provider"
 
 #: src/components/layout/main-nav.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Sign-in providers"
 msgstr "Sign-in providers"
@@ -20280,6 +20518,7 @@ msgstr "STARTTLS"
 msgid "STARTTLS usually uses port 587, TLS port 465. Certificates are always checked."
 msgstr "STARTTLS usually uses port 587, TLS port 465. Certificates are always checked."
 
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/subusers/permission-matrix.tsx
@@ -20383,6 +20622,7 @@ msgstr "States update live"
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-users/user-list-pages.tsx
+#: src/features/api-docs/operation-details.tsx
 #: src/features/backups/recovery-page.tsx
 #: src/features/servers/server-list.tsx
 msgid "Status"
@@ -20667,6 +20907,7 @@ msgid "Subuser"
 msgstr "Subuser"
 
 #: src/components/command-palette/command-palette.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
 #: src/features/subusers/subusers-page.tsx
@@ -21144,6 +21385,10 @@ msgstr "The allocation is assigned to a server or still bound by a running conta
 msgid "The allocations could not be saved. Try again."
 msgstr "The allocations could not be saved. Try again."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "The API documentation could not be loaded"
+msgstr "The API documentation could not be loaded"
+
 #. placeholder {0}: removing.description
 #: src/features/account/api-keys-page.tsx
 msgid "The API key “{0}” was deleted."
@@ -21160,6 +21405,10 @@ msgstr "The app ID from your app at Meta for Developers."
 #: src/features/account/factors-section.tsx
 msgid "The app is active as soon as you enter one correct code."
 msgstr "The app is active as soon as you enter one correct code."
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "the application API keys"
+msgstr "the application API keys"
 
 #: src/lib/problem-messages.ts
 msgid "The archive contains an unsafe file name."
@@ -23519,6 +23768,10 @@ msgstr "The OAuth 2.0 client ID from the X developer portal, not the API key."
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "The OpenAPI file holds the requests of the client API and of the admin API."
+msgstr "The OpenAPI file holds the requests of the client API and of the admin API."
+
 #: src/lib/problem-messages.ts
 msgid "The operation was canceled."
 msgstr "The operation was canceled."
@@ -24364,6 +24617,10 @@ msgstr "The search cannot contain control characters."
 #: src/features/files/file-remainder.tsx
 msgid "The search failed"
 msgstr "The search failed"
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "The search looks at addresses, names, permissions and error codes. Try fewer words."
+msgstr "The search looks at addresses, names, permissions and error codes. Try fewer words."
 
 #: src/features/files/file-remainder.tsx
 msgid "The search stopped early"
@@ -25760,6 +26017,14 @@ msgstr "These nodes carry all of the tags but cannot take the server:"
 msgid "These nodes start their servers without the mount, because they do not allow this path: {skippingNames}"
 msgstr "These nodes start their servers without the mount, because they do not allow this path: {skippingNames}"
 
+#: src/features/api-docs/api-docs-page.tsx
+msgid "These requests need a key from <0/>. It acts as you, with your permissions on a server or fewer."
+msgstr "These requests need a key from <0/>. It acts as you, with your permissions on a server or fewer."
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "These requests need a key from <0/>. It holds the admin permissions chosen at its creation."
+msgstr "These requests need a key from <0/>. It holds the admin permissions chosen at its creation."
+
 #: src/components/upload-tray/leave-guard.tsx
 msgid "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
 msgstr "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
@@ -26710,6 +26975,7 @@ msgid "Transferring…"
 msgstr "Transferring…"
 
 #: src/components/layout/main-nav.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "Transfers"
 msgstr "Transfers"
@@ -27684,6 +27950,7 @@ msgstr "Username or email starts with"
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-users/user-list-pages.tsx
+#: src/features/api-docs/api-docs-page.tsx
 msgid "Users"
 msgstr "Users"
 
@@ -27733,6 +28000,7 @@ msgid "Validation rules contradict each other"
 msgstr "Validation rules contradict each other"
 
 #: src/features/admin-servers/container-fields.tsx
+#: src/features/api-docs/schema-fields.tsx
 #: src/features/eggs/egg-editor.tsx
 #: src/features/startup/startup-page.tsx
 #: src/features/webhooks/header-editor.tsx
@@ -28005,6 +28273,7 @@ msgstr "Webhook ID"
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-settings/settings-pages.tsx
+#: src/features/api-docs/api-docs-page.tsx
 #: src/features/servers/server-tabs.tsx
 #: src/features/subusers/permission-matrix.tsx
 #: src/features/webhooks/webhook-list.tsx
@@ -28272,6 +28541,10 @@ msgstr "with Steam"
 #: src/features/servers/create-server-page.tsx
 msgid "With the chosen network mode the server gets an address of its own and needs no host port."
 msgstr "With the chosen network mode the server gets an address of its own and needs no host port."
+
+#: src/features/api-docs/operation-details.tsx
+msgid "With the field <0>{field}</0> also: <1/>"
+msgstr "With the field <0>{field}</0> also: <1/>"
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Without a backup target, no server can be backed up."
@@ -29020,6 +29293,10 @@ msgstr "Your account will use the new address for signing in and for mail. After
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Your admin permissions include no dashboard widget."
 msgstr "Your admin permissions include no dashboard widget."
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "your API keys"
+msgstr "your API keys"
 
 #: src/features/account/api-keys-page.tsx
 msgid "Your API keys"
