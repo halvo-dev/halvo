@@ -16,7 +16,7 @@ Halvo uses the files and the environment variables of a Docker image and, for an
 
 - **Volumes** (`VOLUME`): each volume path of the image is an empty directory in memory of at most 64 MiB. It counts towards the server's memory, programs in it cannot be run, and its content is gone after a stop. Files that the image has there are not visible. Only the server's own directory `/home/container` is kept, so an egg for a database must put its data there, as the usual ones do.
 - **Health checks** (`HEALTHCHECK`) do not run.
-- **Stop signal** (`STOPSIGNAL`): Halvo stops a server as its egg says. Docker uses the image's signal when it stops a container itself, for `docker stop` and when Docker shuts down.
+- **Stop signal** (`STOPSIGNAL`): Halvo stops a server as its egg says, and uses the image's signal only for an egg that asks for it ([Stop](#how-long-a-server-may-take-to-start-and-to-stop)). Docker uses it when it stops a container itself, for `docker stop` and when Docker shuts down.
 
 Halvo refuses an image with `image_not_allowed` if it has one of these:
 
@@ -47,6 +47,27 @@ sudo docker volume rm <name>
 ```
 
 Other software that uses Docker on the same host can have anonymous volumes, too. If the node runs only Halvo and you need none of the data, `sudo docker volume prune` removes all anonymous volumes that no container uses, after a confirmation.
+
+## Image names
+
+A node resolves the name of an image before it looks at its list of allowed prefixes, so a prefix always means the registry that the image really comes from:
+
+| In the egg | Resolved |
+|---|---|
+| `ghcr.io/ptero-eggs/yolks:java_21` | unchanged |
+| `itzg/minecraft-server:java21` | `docker.io/itzg/minecraft-server:java21` |
+| `eclipse-temurin:21-jre` | `docker.io/library/eclipse-temurin:21-jre` |
+| `index.docker.io/…`, `registry-1.docker.io/…` | `docker.io/…` |
+
+An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls from `yolks:` and `installers:` of `ghcr.io/pterodactyl`, `ghcr.io/parkervcp`, `ghcr.io/ptero-eggs` and `ghcr.io/pelican-eggs`. Docker Hub is not in this list. To allow an image from there, give the node the whole prefix, for example `docker.io/itzg/minecraft-server:`. The option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)).
+
+## How long a server may take to start and to stop
+
+**Start.** A server is **starting** until a line of its console matches the started detection of the egg. If none does within the start timeout, the server keeps running and stays **starting**. The console then shows `[halvo] no started line after <n> s` once, and a matching line that comes later still makes the server **running**. A server that stays **starting** for good has a started detection that does not fit its console output: correct it in the egg. The start fails with `start_timeout` only if the container does not run by then, for example because Docker hangs.
+
+**Stop.** The egg says how a server is stopped: with a console command, with a signal, or with the stop signal of the image (`STOPSIGNAL`, or SIGTERM without one). If the server still runs after the stop timeout, Halvo kills it, and it may lose what it has not saved. A restart of `halvod` during the stop does not start the time again.
+
+An egg that you import gets a stop timeout of 600 seconds. Eggs that you imported before the update that brought this keep their 30 seconds until you import or update them again, or change **Stop timeout (seconds)** (**Stopp-Zeitlimit (Sekunden)**) in the egg. That is worth it for servers with a large world.
 
 ## Halvo's egg catalog
 

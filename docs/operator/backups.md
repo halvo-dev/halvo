@@ -50,6 +50,18 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+## What a backup leaves out
+
+A backup contains all files of the server but the ones that an ignore file in the server's root excludes. Halvo looks for these names, in this order:
+
+1. `.halvoignore`
+2. `.pelicanignore`
+3. `.pteroignore`
+
+Only the first one that exists counts, even if it is empty. The others have no effect then and their patterns are not merged, so a server that comes from Pelican or Pterodactyl keeps its exclusions until it gets a `.halvoignore`. Patterns that are entered with the backup itself apply in addition.
+
+The file has one pattern per line, as in `.gitignore`: `#` starts a comment, `!` includes a file again, and a pattern with a `/` in it counts from the server's root. It has at most 1000 lines and 64 KiB, and a pattern at most 512 bytes. If a line is not valid, the backup fails with `backup_ignore_invalid`.
+
 ## Recovery words
 
 Create them once, on the panel host, during the wizard or later:
