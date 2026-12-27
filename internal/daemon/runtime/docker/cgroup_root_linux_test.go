@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -333,8 +334,10 @@ func TestRootRunningContainerCgroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir, pid, _ := hostCgroup(t, r, id)
+	// The shell and two sleeps. The commands of cgroupView can be three processes
+	// as well, and they end at once.
 	var procs []string
-	for deadline := time.Now().Add(time.Minute); len(procs) != 3; { // the shell and two sleeps
+	for deadline := time.Now().Add(time.Minute); len(procs) != 3 || sleeping(procs) != 2; {
 		if time.Now().After(deadline) {
 			t.Fatalf("processes %v", procs)
 		}
@@ -400,6 +403,18 @@ func TestRootRunningContainerCgroup(t *testing.T) {
 	if _, now, _ := hostCgroup(t, r, id); now != pid {
 		t.Errorf("the container was restarted: PID %d, before %d", now, pid)
 	}
+}
+
+// sleeping counts the processes that run the sleep of cgroupSleep.
+func sleeping(procs []string) (n int) {
+	proc := os.DirFS("/proc")
+	for _, pid := range procs {
+		// No error: a process that has ended is none of them.
+		if line, _ := fs.ReadFile(proc, pid+"/cmdline"); string(line) == "sleep\x00600\x00" {
+			n++
+		}
+	}
+	return n
 }
 
 func sameSet(a, b []string) bool {
