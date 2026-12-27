@@ -19,8 +19,9 @@ import (
 type ResourceOptions struct {
 	Placement *Placement
 	Cgroups   resources.Cgroups
-	// Burst is --cpu-burst (D13).
-	Burst bool
+	// Burst is --cpu-burst (D13) or the value of the panel (SPEC-0017 D9),
+	// read whenever CPU values are written; nil is false.
+	Burst func() bool
 	// Disk reports the limit in force and the migration phase of a server
 	// for AppliedResources (internal/daemon/datadir); nil reports the spec.
 	Disk func(id string) (limit int64, mode daemonv1.DiskQuotaMode, phase daemonv1.MigrationPhase)
@@ -70,7 +71,7 @@ func (a *actor) place(ctx context.Context) (cpuset string, dedicated bool, pool 
 func (a *actor) applyStart(c *store.Command, observed *runtime.Container) error {
 	o := a.manager.options.Resources
 	dedicated := resources.Dedicated(a.spec)
-	values := cpuValues(a.spec, dedicated, o.Burst)
+	values := cpuValues(a.spec, dedicated, o.burst())
 	burst := resources.BurstDisabled
 	if o.Cgroups != nil && observed.Pid > 0 {
 		dir, err := o.Cgroups.Path(observed.Pid, observed.ID)

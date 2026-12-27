@@ -407,6 +407,7 @@ func TestQuarantineSecurityClasses(t *testing.T) {
 		{"split exception still rejects tags", "internal/panel/servers/holds_test.go", "TestHelloLargePayload", "//go:build optional\n\n", "", false},
 		{"auth", "internal/panel/auth/test_test.go", "TestOrdinary", "", "", false},
 		{"safehttp", "internal/shared/safehttp/test_test.go", "TestOrdinary", "", "", false},
+		{"clientip", "internal/shared/clientip/test_test.go", "TestOrdinary", "", "", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(tt.file), 0o700); err != nil {

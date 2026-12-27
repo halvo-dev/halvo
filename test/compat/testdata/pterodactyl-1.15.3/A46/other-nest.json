@@ -1,0 +1,28 @@
+{
+  "case": "other-nest",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A46",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nests/2/eggs/1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NotFoundHttpException",
+          "detail": "The requested resource could not be found on the server.",
+          "status": "404"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "case": "types",
+  "dialect": "pelican-1.0.0",
+  "id": "A88",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/webhooks/types"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "has_preview": false,
+          "id": "regular",
+          "label": "Regular"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

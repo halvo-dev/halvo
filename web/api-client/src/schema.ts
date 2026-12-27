@@ -4195,7 +4195,7 @@ export interface paths {
         head?: never;
         /**
          * Update a user
-         * @description TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove.
+         * @description TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). password needs sudo mode in a session (403 sudo_required); an application key sets it without one and never for a root target (D49). It ends every session of the user and queues the password_changed mail; the second factors stay. email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). Without sudo mode no field of the request changes. suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.password-set (never the password), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove.
          */
         patch: operations["updateAdminUser"];
         trace?: never;
@@ -6636,6 +6636,8 @@ export interface components {
             io_weight_state?: components["schemas"]["IoWeightState"] | null;
             /** @description SPEC-0014 D2, D37; the daemon lost the console attach stream after its reattach backoff while the container runs. */
             console_detached?: boolean;
+            /** @description TASK-0653: the start that the node is going to make by itself while the server is offline; null when none waits. Stop and kill cancel it. Absent when the node does not report it (NodeLink below v1.13): a start may wait there without a sign of it. */
+            pending_start?: components["schemas"]["ServerPendingStart"] | null;
             /** @description SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields. */
             node_outdated?: boolean;
             /**
@@ -10260,7 +10262,7 @@ export interface components {
             email?: string;
             /** @description true marks the email verified (a human root session in sudo mode only); false is refused. */
             email_verified?: boolean;
-            /** @description Sets the password and ends every session of the user (SPEC-0001 rules). */
+            /** @description Sets the password and ends every session of the user (SPEC-0001 rules). A session needs sudo mode. */
             password?: string;
             /** @description Replaces the user's roles. */
             role_ids?: components["schemas"]["RoleID"][];
@@ -11170,6 +11172,19 @@ export interface components {
             oom: boolean;
             /** @enum {string} */
             decision: "restarted" | "crash_locked" | "policy_disabled";
+        };
+        /** @description TASK-0653: from NodeLink ServerRuntimeReport.pending_start. */
+        ServerPendingStart: {
+            /**
+             * @description crash_backoff (the restart after a crash), host_restart (the server was up when the host of its node restarted).
+             * @enum {string}
+             */
+            reason: "crash_backoff" | "host_restart";
+            /**
+             * Format: date-time
+             * @description The start does not come before this time (the node's clock); null while the node cannot know it.
+             */
+            next_attempt_at: string | null;
         };
         /**
          * @description SPEC-0014 D23, D49; applied (in force), unsupported (the data device supports neither BFQ nor iocost, the value is ignored), pending (applied at the next start).

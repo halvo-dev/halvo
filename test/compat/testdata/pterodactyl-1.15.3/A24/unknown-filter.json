@@ -1,0 +1,31 @@
+{
+  "case": "unknown-filter",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-unknown-filter",
+  "id": "A24",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers",
+    "query": "filter[nope]=1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "InvalidFilterQuery",
+          "detail": "Requested filter(s) `nope` are not allowed. Allowed filter(s) are `uuid, uuidShort, name, description, image, external_id`.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

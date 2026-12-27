@@ -38,14 +38,14 @@ const buttonVariants = cva(
         // Audit WEB-15: 40 px, the product's target size (was h-8 plus a
         // className="h-10" override at almost every call site).
         default:
-          "labelled-button h-10 shrink-0 gap-2 px-3.5 whitespace-nowrap has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+          "labelled-button h-10 shrink-0 gap-2 px-3.5 whitespace-nowrap has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3",
         // Long (German) labels wrap instead of overflowing; at least 40 px high.
         // Not shrink-0 (TASK-0298): in a flex row the button may get narrower
         // than its one-line label, so the label wraps instead of overflowing.
-        wrap: "labelled-button h-auto min-h-10 max-w-full min-w-0 gap-2 px-3.5 py-2 whitespace-normal has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
-        xs: "labelled-button h-6 shrink-0 gap-1 whitespace-nowrap rounded-sm px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "labelled-button h-7 shrink-0 gap-1 whitespace-nowrap px-2.5 text-[13px] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "labelled-button h-9 shrink-0 gap-2 px-3 whitespace-nowrap has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
+        wrap: "labelled-button h-auto min-h-10 max-w-full min-w-0 gap-2 px-3.5 py-2 whitespace-normal has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3",
+        xs: "labelled-button h-6 shrink-0 gap-1 whitespace-nowrap rounded-sm px-2 text-xs has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "labelled-button h-7 shrink-0 gap-1 whitespace-nowrap px-2.5 text-[13px] has-data-[icon=inline-end]:pe-1.5 has-data-[icon=inline-start]:ps-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+        lg: "labelled-button h-9 shrink-0 gap-2 px-3 whitespace-nowrap has-data-[icon=inline-end]:pe-2.5 has-data-[icon=inline-start]:ps-2.5",
         icon: "size-[34px] shrink-0 whitespace-nowrap",
         "icon-xs":
           "size-6 shrink-0 whitespace-nowrap rounded-sm [&_svg:not([class*='size-'])]:size-3",

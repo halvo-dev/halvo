@@ -1,0 +1,29 @@
+{
+  "case": "chmod",
+  "dialect": "pelican-1.0.0",
+  "id": "C38",
+  "request": {
+    "body": {
+      "files": [
+        {
+          "file": "renamed.txt",
+          "mode": "600"
+        }
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/chmod"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

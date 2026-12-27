@@ -1,0 +1,30 @@
+{
+  "case": "has-servers",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-user-has-servers",
+  "id": "A08",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/users/2"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "DisplayException",
+          "detail": "Cannot delete a user with active servers attached to their account. Please delete their servers before continuing.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

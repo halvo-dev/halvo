@@ -18,6 +18,7 @@ import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
 import { createNodeOpsHandlers } from "@/mocks/admin-node-ops";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
+import { createServerLifecycleHandlers } from "@/mocks/admin-server-lifecycle";
 import { createIntegrationsHandlers } from "@/mocks/admin-settings-integrations";
 import { createUserActionHandlers } from "@/mocks/admin-users-actions";
 import {
@@ -165,6 +166,8 @@ export type MockScenario =
   | typeof CONSOLE_LIVE_SCENARIO
   | "parity"
   | "crash-restart"
+  | "crash-waiting"
+  | "host-restart"
   | "parity-remote"
   | "servers-one"
   | "servers-many"
@@ -280,6 +283,8 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   // re-import; app.units decimal for an account that follows the instance.
   "parity",
   "crash-restart",
+  "crash-waiting",
+  "host-restart",
   // The same, with the File API on another origin (127.0.0.1 instead of the
   // localhost preview), as on a real node: downloads must work under the
   // panel-like CSP, which lists node origins only in connect-src and
@@ -802,6 +807,26 @@ function initialState(scenario: MockScenario): MockState {
       }
       return { ...seeded, scenario };
     }
+    case "crash-waiting":
+    case "host-restart": {
+      // TASK-0653: a node with NodeLink v1.13 says why the first server waits.
+      const seeded = initialState("servers");
+      const [waiting] = seeded.servers;
+      if (waiting !== undefined) {
+        Object.assign(waiting, {
+          runtime_state: "offline",
+          resources: null,
+          pending_start:
+            scenario === "host-restart"
+              ? { reason: "host_restart", next_attempt_at: null }
+              : {
+                  reason: "crash_backoff",
+                  next_attempt_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+                },
+        } satisfies Partial<Server>);
+      }
+      return { ...seeded, scenario };
+    }
     case "parity": {
       const seeded = initialState("servers");
       const [lobby, survival, creative] = seeded.servers;
@@ -1181,6 +1206,10 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       const before = server.runtime_state;
       server.runtime_state = step.runtime_state;
       const done = step.status === "succeeded" || step.status === "failed";
+      // Every command that succeeds ends a waiting start (TASK-0653).
+      if (step.status === "succeeded" && server.pending_start !== undefined) {
+        server.pending_start = null;
+      }
       server.last_command = {
         ...server.last_command,
         status: step.status,
@@ -1689,6 +1718,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       adminCan,
       () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
     ),
+    ...createServerLifecycleHandlers(core, () => handlers),
     ...createNodeOpsHandlers(
       core,
       () => handlers,

@@ -1,0 +1,31 @@
+{
+  "case": "not-found",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-daemon-error",
+  "id": "C29",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/files/contents",
+    "query": "file=/missing.txt"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "FileNotFoundException",
+          "detail": "An unexpected error was encountered while processing this request, please try again.",
+          "status": "500"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 500
+  }
+}

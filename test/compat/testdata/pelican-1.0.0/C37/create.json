@@ -1,0 +1,24 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "C37",
+  "request": {
+    "body": {
+      "name": "maps",
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/create-folder"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

@@ -319,7 +319,7 @@ func (a *actor) effect(c *store.Command, step string, next *daemonv1.ServerSpec,
 	newLimit := resources.DiskLimit(next)
 	shared := !resources.Dedicated(a.spec) && !resources.Dedicated(next)
 	newNano := nanoCPUs(next, !shared)
-	newValues := cpuValues(next, !shared, o.Burst)
+	newValues := cpuValues(next, !shared, o.burst())
 	ctx, cancel := context.WithDeadline(a.ctx(), c.ExecutionDeadline)
 	defer cancel()
 	switch step {
@@ -602,7 +602,7 @@ func (a *actor) updatePlan(next *daemonv1.ServerSpec, live []daemonv1.ResourceFi
 	for _, f := range live {
 		switch f {
 		case daemonv1.ResourceField_RESOURCE_FIELD_CPU:
-			values := cpuValues(next, false, a.manager.options.Resources.Burst)
+			values := cpuValues(next, false, a.manager.options.Resources.burst())
 			p.CPUPercent, p.UnlimitedCPU, p.NanoCPUs, p.Weight, p.BurstUs, p.CPUGeneration = next.GetLimits().GetCpuPercent(), next.GetLimits().GetUnlimitedCpu(), nanoCPUs(next, false), values.Weight, values.BurstUs, gen
 		case daemonv1.ResourceField_RESOURCE_FIELD_MEMORY:
 			p.MemoryBytes, p.MemoryGeneration = int64(next.GetLimits().GetMemoryBytes()), gen //nolint:gosec // policy bounds memory

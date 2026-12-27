@@ -1,0 +1,29 @@
+{
+  "case": "locked",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C67",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/client/servers/91086551/backups/e9f6b3fa-d5ac-420d-8cdf-043cbf8002e5"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "BackupLockedException",
+          "detail": "Cannot delete a backup that is marked as locked.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

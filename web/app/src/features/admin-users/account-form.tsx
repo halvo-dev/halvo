@@ -224,7 +224,7 @@ export function AccountForm({
     setPending(true);
     await attempt(
       async () => {
-        // Marking an email verified needs a root session in sudo mode (D25); the
+        // A new password and marking an email verified need sudo mode (D25); the
         // sudo dialog asks after a sudo_required answer and the save runs once more.
         const next = await sudo.run(() => patch(body));
         setVerify(false);

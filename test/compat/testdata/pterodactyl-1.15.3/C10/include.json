@@ -1,0 +1,92 @@
+{
+  "case": "include",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C10",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account/activity",
+    "query": "include=actor&per_page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "user:user.create",
+            "has_additional_metadata": true,
+            "id": "da4b9237bacccdf19c0760cab7aec4a8359010b0",
+            "ip": null,
+            "is_api": false,
+            "properties": {
+              "admin": false,
+              "email": "owner@example.com",
+              "username": "owner"
+            },
+            "relationships": {
+              "actor": {
+                "attributes": null,
+                "object": "null_resource"
+              }
+            },
+            "timestamp": "2026-12-27T17:37:15+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "user:api-key.create",
+            "has_additional_metadata": false,
+            "id": "c5b76da3e608d34edb07244cd9b875ee86906328",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "identifier": "REDACTED_KEY"
+            },
+            "relationships": {
+              "actor": {
+                "attributes": {
+                  "2fa_enabled": false,
+                  "created_at": "2026-12-27T17:35:26+00:00",
+                  "email": "owner@example.com",
+                  "identifier": "user_3ekndchu4vfczbo5bkkvreuybi",
+                  "image": "https://gravatar.com/avatar/4cb1f144288e5d61695b0d3f9c63835c",
+                  "username": "owner",
+                  "uuid": "d914d188-f4e5-4a2c-85dd-0a955892980a"
+                },
+                "object": "user"
+              }
+            },
+            "timestamp": "2026-12-27T17:38:06+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {
+            "next": "http://pterodactyl.example.com/api/client/account/activity?include=actor&per_page=2&page=2"
+          },
+          "per_page": 2,
+          "total": 3,
+          "total_pages": 2
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

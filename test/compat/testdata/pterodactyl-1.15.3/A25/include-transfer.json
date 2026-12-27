@@ -1,0 +1,30 @@
+{
+  "case": "include-transfer",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A25",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/1",
+    "query": "include=transfer"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "TypeError",
+          "detail": "An unexpected error was encountered while processing this request, please try again.",
+          "status": "500"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 500
+  }
+}

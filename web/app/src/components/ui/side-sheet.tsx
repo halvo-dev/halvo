@@ -118,9 +118,9 @@ function SideSheetContent({
         data-slot="side-sheet-content"
         data-size={size}
         className={cn(
-          "fixed inset-y-0 right-0 z-50 flex h-dvh w-full flex-col bg-popover klarsicht:border-border-strong text-sm text-popover-foreground shadow-lg outline-none sm:border-l",
+          "fixed inset-y-0 end-0 z-50 flex h-dvh w-full flex-col bg-popover klarsicht:border-border-strong text-sm text-popover-foreground shadow-lg outline-none sm:border-s",
           sizeClass[size],
-          "data-open:animate-in data-open:slide-in-from-right-8 data-open:fade-in-0 data-closed:animate-out data-closed:slide-out-to-right-8 data-closed:fade-out-0 motion-reduce:animate-none",
+          "data-open:animate-in data-open:slide-in-from-end-8 data-open:fade-in-0 data-closed:animate-out data-closed:slide-out-to-end-8 data-closed:fade-out-0 motion-reduce:animate-none",
           className
         )}
         {...props}
@@ -144,7 +144,7 @@ function SideSheetHeader({ className, children, ...props }: React.ComponentProps
       <DialogPrimitive.Close
         data-slot="side-sheet-close"
         aria-label={t`Close`}
-        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-mt-1 -mr-2 shrink-0")}
+        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "-mt-1 -me-2 shrink-0")}
       >
         <XIcon aria-hidden="true" />
       </DialogPrimitive.Close>

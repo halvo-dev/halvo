@@ -2,6 +2,9 @@ package servers_test
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +16,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/daemonsettings"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
@@ -105,6 +109,26 @@ func TestNodeSettingsSizeReservedForCompleteSnapshot(t *testing.T) {
 	for i := 0; i < 64; i++ {
 		settings.ProtectedTuples = append(settings.ProtectedTuples, &daemonv1.ProtectedTuple{Address: "ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255", Port: 65535})
 	}
+	// TASK-0539: the largest daemon settings and 16 panel origins of 255 bytes.
+	names := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = strings.Repeat("x", 252) + fmt.Sprintf("%03d", i)
+		}
+		return out
+	}
+	const listener = "[2001:1db8:ffff:ffff:ffff:ffff:ffff:ffff]:65535"
+	var proxies []string
+	for i := range 64 {
+		proxies = append(proxies, fmt.Sprintf("2001:db8:ffff:ffff:ffff:ffff:ffff:ff%02x/128", i+16))
+	}
+	daemon := daemonsettings.Settings{Listen: new(listener), SFTPListen: new(listener), LogLevel: new("error"), LogMaxSizeMiB: new(int64(100)), LogMaxFile: new(int64(10)),
+		InstallerMemoryMiB: new(int64(16384)), Timezone: new(strings.Repeat("x", 64)), CPUBurst: new(true), DiskCheckIntervalSeconds: new(int64(3600)),
+		SearchSkip: new(names(32)), PullTimeoutSeconds: new(int64(86400)), PullMaxBytes: new(int64(1 << 40)), TrustedProxies: &proxies, Edge: new("cloudflare"), ExtraOrigins: new(names(16))}
+	if invalid := daemon.Invalid(); !slices.Equal(invalid, []string{daemonsettings.ExtraOrigins}) { // the names are no origins, but as long as one can be
+		t.Fatalf("not the largest valid settings: %v", invalid)
+	}
+	settings.Daemon, settings.PanelOrigins = daemon.Proto(), names(16)
 	if proto.Size(settings)+128 > servers.NodeSettingsReserveBytes {
 		t.Fatal("server-spec size gate cannot fit complete node settings")
 	}

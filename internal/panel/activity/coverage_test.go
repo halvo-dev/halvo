@@ -23,15 +23,14 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminIntegrationDisable:       "TASK-0543 (SPEC-0010 D56)",
-	genactivity.AdminIntegrationEnable:        "TASK-0543 (SPEC-0010 D56)",
-	genactivity.AdminLogsUpload:               "TASK-0543 (SPEC-0010 D57)",
-	genactivity.AdminNodeDaemonSettingsUpdate: "TASK-0539 (SPEC-0017 D9)",
-	genactivity.AdminNodeDiagnosticsUpload:    "TASK-0543 (SPEC-0010 D58)",
-	genactivity.AdminTelemetrySend:            "TASK-0543 (SPEC-0010 D59)",
-	genactivity.AccountAvatarDelete:           "TASK-0548 (SPEC-0009 D102)",
-	genactivity.AccountAvatarUpdate:           "TASK-0548 (SPEC-0009 D102)",
-	genactivity.AdminUserAvatarDelete:         "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AdminIntegrationDisable:    "TASK-0543 (SPEC-0010 D56)",
+	genactivity.AdminIntegrationEnable:     "TASK-0543 (SPEC-0010 D56)",
+	genactivity.AdminLogsUpload:            "TASK-0543 (SPEC-0010 D57)",
+	genactivity.AdminNodeDiagnosticsUpload: "TASK-0543 (SPEC-0010 D58)",
+	genactivity.AdminTelemetrySend:         "TASK-0543 (SPEC-0010 D59)",
+	genactivity.AccountAvatarDelete:        "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AccountAvatarUpdate:        "TASK-0548 (SPEC-0009 D102)",
+	genactivity.AdminUserAvatarDelete:      "TASK-0548 (SPEC-0009 D102)",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
