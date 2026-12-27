@@ -779,6 +779,9 @@ menu button instead of standing side by side.
 
 ## Keyboard and focus
 
+- Mixed navigation (TASK-0600): the everyday entries sit in the top bar and the
+  admin groups in the sidebar, each entry in one place; below `md` all of them
+  are in the one drawer.
 - One focus ring (2 px `--ring`, 2 px offset); headings that take focus after
   navigation are underlined in the same colour (`headingFocusClass`), regions
   keep the ring (`regionFocusClass`, `lib/focus.ts`).
