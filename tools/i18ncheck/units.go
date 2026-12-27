@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -118,7 +119,7 @@ func clip(s string) string {
 // templates, the string literals of Go and TypeScript sources and JSX text
 // (SPEC-0013 D17, D25(18); SPEC-0014 D40).
 func (r *run) checkUnits() {
-	for _, loc := range r.cfg.Locales {
+	for _, loc := range slices.Concat(r.cfg.Locales, r.cfg.Community) {
 		c := r.catalogs[loc]
 		if c == nil {
 			continue
@@ -132,16 +133,11 @@ func (r *run) checkUnits() {
 			}
 		}
 	}
-	tmplDir := r.path(r.cfg.MailTemplates)
-	entries, err := os.ReadDir(tmplDir)
-	if err != nil {
-		r.add("units", r.cfg.MailTemplates, 0, "cannot read the mail templates: %v", err)
+	templates, err := filepath.Glob(filepath.Join(r.path(r.cfg.MailTemplates), "*", "*.tmpl"))
+	if err != nil || len(templates) == 0 {
+		r.add("units", r.cfg.MailTemplates, 0, "cannot find the mail templates: %v", err)
 	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".tmpl") {
-			continue
-		}
-		p := filepath.Join(tmplDir, e.Name())
+	for _, p := range templates {
 		data, err := os.ReadFile(p) //nolint:gosec // a template of the repository
 		if err != nil {
 			r.add("units", r.rel(p), 0, "%v", err)

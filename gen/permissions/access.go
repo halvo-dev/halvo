@@ -780,6 +780,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "listAdminUserApiKeys":
 		return ClassAccountRead, true
+	case "listAdminUserIdentities":
+		return ClassAccountRead, true
 	case "listAdminUserSshKeys":
 		return ClassAccountRead, true
 	case "listAdminWebhookDeliveries":

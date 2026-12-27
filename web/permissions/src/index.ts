@@ -2527,6 +2527,13 @@ export const operationRules: readonly OperationRule[] = [
     permission: "admin.users.api_keys_read",
   },
   {
+    operationId: "listAdminUserIdentities",
+    method: "GET",
+    path: "/api/application/users/{user_id}/identities",
+    authenticated: true,
+    permission: "admin.users.identity_unlink",
+  },
+  {
     operationId: "listAdminUserSshKeys",
     method: "GET",
     path: "/api/application/users/{user_id}/ssh-keys",
@@ -3848,6 +3855,7 @@ export const operationAccess: { readonly [operationId: string]: RouteClass } = {
   "listAdminServerMounts": "application",
   "listAdminServers": "application",
   "listAdminUserApiKeys": "account_read",
+  "listAdminUserIdentities": "account_read",
   "listAdminUserSshKeys": "account_read",
   "listAdminWebhookDeliveries": "application",
   "listAdminWebhookEvents": "application",

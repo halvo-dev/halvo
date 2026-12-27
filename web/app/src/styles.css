@@ -676,20 +676,26 @@
 @utility table-inset {
   padding-inline: 0.75rem;
   &:where(:first-child) {
-    padding-left: 1rem;
+    padding-inline-start: 1rem;
   }
   &:where(:last-child) {
-    padding-right: 1rem;
+    padding-inline-end: 1rem;
   }
   @media (width >= 80rem) {
     padding-inline: 0.9375rem;
     &:where(:first-child) {
-      padding-left: 1.4375rem;
+      padding-inline-start: 1.4375rem;
     }
     &:where(:last-child) {
-      padding-right: 1.125rem;
+      padding-inline-end: 1.125rem;
     }
   }
+}
+
+/* Arabic letters are joined; tracking would tear them apart. The console sets
+   the spacing of its own cells. */
+[dir="rtl"] *:where(:not(.xterm, .xterm *)) {
+  letter-spacing: 0;
 }
 
 /* The arrow of a native select, drawn with two hairline gradients so it takes the
@@ -699,13 +705,18 @@
   @media (forced-colors: none) {
     &:is(select):not(.appearance-none) {
       appearance: none;
-      padding-right: 2.25rem;
+      padding-inline-end: 2.25rem;
       background-image:
         linear-gradient(45deg, transparent 41%, var(--muted-foreground) 41% 59%, transparent 59%),
         linear-gradient(-45deg, transparent 41%, var(--muted-foreground) 41% 59%, transparent 59%);
       background-position:
         right 17px center,
         right 12px center;
+      &:dir(rtl) {
+        background-position:
+          left 12px center,
+          left 17px center;
+      }
       background-size: 5.5px 5.5px;
       background-repeat: no-repeat;
     }
@@ -870,6 +881,50 @@
   pre,
   .font-mono {
     hyphens: manual;
+  }
+
+  /* Right-to-left languages (TASK-0602, `<html dir>` in src/lib/i18n.ts). Code,
+     addresses and identifiers stay left-to-right, at the side of the text
+     around them; pages of code start at the left. */
+  [dir="rtl"] :where(code, kbd, samp, .font-mono) {
+    direction: ltr;
+    unicode-bidi: isolate;
+    text-align: -webkit-match-parent;
+    @supports (text-align: match-parent) {
+      text-align: match-parent;
+    }
+  }
+  [dir="rtl"]
+    :where(
+      pre,
+      .xterm,
+      textarea.font-mono,
+      input:is(.font-mono, [type="url"], [type="email"], [type="tel"])
+    ) {
+    direction: ltr;
+    text-align: left;
+  }
+  /* Names people gave: their own letters decide. */
+  [dir="rtl"] :where([translate="no"]:not(.font-mono, code, kbd, samp, pre)) {
+    unicode-bidi: plaintext;
+    text-align: -webkit-match-parent;
+    @supports (text-align: match-parent) {
+      text-align: match-parent;
+    }
+  }
+  /* Arrows point the other way. Half a turn instead of a mirror image, so that
+     an open disclosure's `rotate-90` still points down. */
+  [dir="rtl"]
+    :where(
+      .lucide-chevron-right,
+      .lucide-chevron-left,
+      .lucide-arrow-right,
+      .lucide-arrow-left,
+      .lucide-panel-left,
+      .lucide-log-in,
+      .lucide-log-out
+    ) {
+    rotate: 180deg;
   }
 
   /* Checkboxes and radios are controls like any other: the surface and the 3:1

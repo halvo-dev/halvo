@@ -211,6 +211,26 @@ func (a Admin) DeleteSSHKey(ctx context.Context, actor AdminActor, targetID, key
 		})
 }
 
+// ListIdentities returns the providers linked to a user, oldest link first
+// (listAdminUserIdentities, TASK-0666). It is what an admin needs to call
+// UnlinkIdentity, so it has the same permission.
+func (a Admin) ListIdentities(ctx context.Context, actor AdminActor, targetID string) ([]Identity, error) {
+	var out []Identity
+	r := adminRule{op: permissions.AdminUsersIdentityUnlink, class: ClassCredentials, humanOnly: true}
+	err := a.run(ctx, actor, targetID, r, false, func(c *adminTx) error {
+		rows, err := c.q.ListUserIdentities(ctx, c.target.ID)
+		if err != nil {
+			return err
+		}
+		out = identityList(rows)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UnlinkIdentity removes the user's link to the provider idpID
 // (unlinkAdminUserIdentity) and records admin:user.identity-unlink. The last
 // way to sign in stays (ErrLastLoginMethodOfUser): the rule of the own account

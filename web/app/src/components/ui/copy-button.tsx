@@ -112,7 +112,7 @@ export function useMenuCopy(): {
     status: (
       <span
         role="status"
-        className="text-xs text-muted-foreground not-empty:pr-2"
+        className="text-xs text-muted-foreground not-empty:pe-2"
         data-copy-status=""
       >
         {message}

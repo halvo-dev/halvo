@@ -78,14 +78,14 @@ export function PaletteTrigger({ pages }: { pages: NavEntry[] }) {
           buttonVariants({ variant: "ghost", size: "icon-lg" }),
           "text-muted-foreground",
           // Alpenglow `.jump`: a quiet field on the page colour, up to 300 px wide.
-          "md:w-[min(27vw,18.75rem)] md:justify-start md:gap-2 md:border-border md:bg-background md:pr-2 md:pl-3 md:font-normal",
+          "md:w-[min(27vw,18.75rem)] md:justify-start md:gap-2 md:border-border md:bg-background md:pe-2 md:ps-3 md:font-normal",
         )}
       >
         <SearchIcon aria-hidden="true" className="size-4.5 md:size-4" />
         {/* TASK-0442 (WCAG 2.5.3, seen on integration/m6): the button is named
             by this text, read on phones too, never by an aria-label that the
             visible content would contradict; the kbd hint stays aria-hidden. */}
-        <span className="sr-only text-left md:not-sr-only md:min-w-0 md:flex-1 md:truncate">
+        <span className="sr-only text-start md:not-sr-only md:min-w-0 md:flex-1 md:truncate">
           {t`Jump to …`}
         </span>
         <Kbd className="hidden md:inline-grid" aria-hidden="true">

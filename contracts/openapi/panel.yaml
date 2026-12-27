@@ -7887,7 +7887,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update a user
-      description: "TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove."
+      description: "TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). password needs sudo mode in a session (403 sudo_required); an application key sets it without one and never for a root target (D49). It ends every session of the user and queues the password_changed mail; the second factors stay. email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). Without sudo mode no field of the request changes. suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.password-set (never the password), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove."
       # TASK-0509: Check admin.users.manage for each new identity field. Duplicate external IDs return 409 conflict at /external_id.
       x-halvo-permission: admin.users.manage
       x-halvo-access: application
@@ -9802,6 +9802,29 @@ paths:
           description: Completed.
         default:
           $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/identities:
+    get:
+      operationId: listAdminUserIdentities
+      tags: [application]
+      security:
+        - session: []
+      summary: "List a user\u2019s external identities"
+      description: "TASK-0666: the sign-in providers linked to the user, oldest link first, for unlinkAdminUserIdentity, whose permission it shares. Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Excludes the name, user ID and address at the provider. Records nothing."
+      x-halvo-permission: admin.users.identity_unlink
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, rate_limited, target_not_dominated, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      responses:
+        '200':
+          description: The requested result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserIdentityList'
+        default:
+          $ref: '#/components/responses/Problem'
   /api/application/users/{user_id}/identities/{idp_id}:
     delete:
       operationId: unlinkAdminUserIdentity
@@ -10502,6 +10525,36 @@ components:
             $ref: '#/components/schemas/AdminUserApiKey'
         next_cursor:
           $ref: '#/components/schemas/NullableString'
+    AdminUserIdentity:
+      description: "TASK-0666: a link of the user to a sign-in provider, without what the provider says about the user."
+      type: object
+      additionalProperties: false
+      required: [id, idp_id, idp_name, kind, created_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/IdentityID'
+        idp_id:
+          description: The provider, by which unlinkAdminUserIdentity takes the link. A user has at most one per provider.
+          $ref: '#/components/schemas/IdentityProviderID'
+        idp_name:
+          type: string
+          maxLength: 64
+        kind:
+          $ref: '#/components/schemas/IdentityProviderKind'
+        created_at:
+          description: When the identity was linked.
+          type: string
+          format: date-time
+    AdminUserIdentityList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/AdminUserIdentity'
     AdminUserApiKey:
       description: "Metadata only. Access to an API key value, its hash and IP policy is excluded."
       type: object
@@ -15751,6 +15804,8 @@ components:
       additionalProperties: false
       required: [id, username, email, root_admin, setup_pending, created_at]
       properties:
+        avatar_url:
+          $ref: '#/components/schemas/AvatarUrl'
         id:
           $ref: '#/components/schemas/UserID'
         username:
@@ -20337,6 +20392,12 @@ components:
       properties:
         avatar_url:
           $ref: '#/components/schemas/AvatarUrl'
+        avatar_upload_enabled:
+          description: "TASK-0666: app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent before TASK-0548."
+          type: boolean
+        has_uploaded_avatar:
+          description: "TASK-0666: the user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548."
+          type: boolean
         first_name:
           type: "string"
           maxLength: 64
@@ -20560,13 +20621,12 @@ components:
           type: boolean
     IdentityProviderKind:
       description: >-
-        SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by
-        TASK-0547; until then a provider of these kinds is refused with 422
-        validation_failed at /kind). Every kind but oidc has fixed endpoints:
-        facebook talks to www.facebook.com and graph.facebook.com, x to x.com and
-        api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket
-        Cloud). Nothing contacts a provider before a user clicks its button, and
-        only enabled providers have one.
+        SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed
+        at /kind. Every kind but oidc has fixed endpoints: facebook talks to
+        www.facebook.com and graph.facebook.com, x to x.com and api.x.com,
+        bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud).
+        Nothing contacts a provider before a user clicks its button, and only
+        enabled providers have one.
       type: string
       enum: [oidc, discord, github, steam, facebook, x, bitbucket]
     Identity:
@@ -21385,6 +21445,9 @@ components:
       properties:
         avatar_url:
           $ref: '#/components/schemas/AvatarUrl'
+        has_uploaded_avatar:
+          description: "TASK-0666: the user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548."
+          type: boolean
         timezone:
           $ref: "#/components/schemas/ScheduleTimezone"
         language:
@@ -21529,7 +21592,7 @@ components:
           description: true marks the email verified (a human root session in sudo mode only); false is refused.
           type: boolean
         password:
-          description: Sets the password and ends every session of the user (SPEC-0001 rules).
+          description: Sets the password and ends every session of the user (SPEC-0001 rules). A session needs sudo mode.
           type: string
           minLength: 1
           maxLength: 1024
