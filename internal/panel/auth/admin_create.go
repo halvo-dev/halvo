@@ -63,7 +63,7 @@ type AdminCreate struct {
 func (a Admin) Create(ctx context.Context, tx pgx.Tx, actor AdminActor, in AdminCreate) (User, error) {
 	username := NormalizeIdentifier(in.Username)
 	email := NormalizeIdentifier(in.Email)
-	fields := in.Validate()
+	fields := append(in.Validate(), in.ValidateNames("", "")...)
 	if ValidateUsername(username) != nil {
 		fields = append(fields, problem.Field("/username", apierrors.ValidationFailed))
 	}

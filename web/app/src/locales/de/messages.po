@@ -4151,6 +4151,10 @@ msgid "Another server already uses this external ID."
 msgstr "Ein anderer Server verwendet diese externe ID bereits."
 
 #: src/features/account/profile-section.tsx
+msgid "Another system has taken over this account. Changes you had not saved were discarded."
+msgstr "Ein anderes System hat dieses Konto übernommen. Nicht gespeicherte Änderungen wurden verworfen."
+
+#: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Ein anderes System verwaltet dieses Konto, zum Beispiel der Kundenbereich Ihres Hosters. Ändern Sie Benutzernamen, Namen und E-Mail-Adresse dort."
 
@@ -4834,6 +4838,10 @@ msgstr "Gesperrt"
 #: src/features/eggs/egg-editor.tsx
 msgid "Boolean"
 msgstr "Wahrheitswert"
+
+#: src/features/account/profile-section.tsx
+msgid "Both names are optional. Administrators of this panel can see them."
+msgstr "Beide Namen sind optional. Administratoren dieses Panels können sie sehen."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Bots and apps"
@@ -14569,10 +14577,6 @@ msgstr "Nur ein Admin kann die Limits dieses Servers ändern. Bitten Sie einen A
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Nur ein Admin kann einen gesperrten Port von seinem Server entfernen."
 
-#: src/features/account/profile-section.tsx
-msgid "Only an administrator can change your name."
-msgstr "Nur ein Administrator dieses Panels kann Ihren Namen ändern."
-
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
 msgid "Only backups of server <0>{0}</0>"
@@ -17065,6 +17069,10 @@ msgstr "Mount speichern"
 #: src/features/mounts/server-mounts.tsx
 msgid "Save mounts"
 msgstr "Mounts speichern"
+
+#: src/features/account/profile-section.tsx
+msgid "Save name"
+msgstr "Namen speichern"
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Save new password"
@@ -21574,6 +21582,7 @@ msgstr "Der Name ist zu lang."
 msgid "The name may have at most 191 characters."
 msgstr "Der Name darf höchstens 191 Zeichen haben."
 
+#: src/features/account/profile-section.tsx
 #: src/features/mounts/mount-editor.tsx
 msgid "The name may have at most 64 characters."
 msgstr "Der Name darf höchstens 64 Zeichen haben."
@@ -22170,6 +22179,10 @@ msgstr "Das Panel hat diesen Wert nicht akzeptiert."
 #: src/features/account/profile-section.tsx
 msgid "The panel does not accept this email address. Check it and try again."
 msgstr "Das Panel akzeptiert diese E-Mail-Adresse nicht. Prüfen Sie sie und versuchen Sie es erneut."
+
+#: src/features/account/profile-section.tsx
+msgid "The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it."
+msgstr "Das Panel akzeptiert diesen Namen nicht. Er enthält möglicherweise ein unsichtbares Zeichen. Tippen Sie den Namen ein, statt ihn einzufügen."
 
 #: src/features/account/account-page.tsx
 #: src/features/auth/set-password-form.tsx
@@ -24362,6 +24375,10 @@ msgstr "Das ist ein privater Schlüssel. Geben Sie ihn nie weiter: Fügen Sie st
 #: src/features/account/profile-section.tsx
 msgid "This is already the email address of your account."
 msgstr "Das ist bereits die E-Mail-Adresse Ihres Kontos."
+
+#: src/features/account/profile-section.tsx
+msgid "This is already your name."
+msgstr "Das ist bereits Ihr Name."
 
 #: src/features/account/profile-section.tsx
 msgid "This is already your username."
@@ -27278,6 +27295,14 @@ msgstr "Ihre Mail-Einstellungen konnten nicht gespeichert werden. Versuchen Sie 
 #: src/features/backups/backup-notifications.tsx
 msgid "Your mail settings were saved."
 msgstr "Ihre Mail-Einstellungen wurden gespeichert."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name could not be saved. Check your connection and try again."
+msgstr "Ihr Name konnte nicht gespeichert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name was saved."
+msgstr "Ihr Name wurde gespeichert."
 
 #: src/features/account/api-keys-page.tsx
 msgid "Your new API key"

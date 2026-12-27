@@ -4151,6 +4151,10 @@ msgid "Another server already uses this external ID."
 msgstr "Another server already uses this external ID."
 
 #: src/features/account/profile-section.tsx
+msgid "Another system has taken over this account. Changes you had not saved were discarded."
+msgstr "Another system has taken over this account. Changes you had not saved were discarded."
+
+#: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 
@@ -4834,6 +4838,10 @@ msgstr "Blocked"
 #: src/features/eggs/egg-editor.tsx
 msgid "Boolean"
 msgstr "Boolean"
+
+#: src/features/account/profile-section.tsx
+msgid "Both names are optional. Administrators of this panel can see them."
+msgstr "Both names are optional. Administrators of this panel can see them."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Bots and apps"
@@ -14569,10 +14577,6 @@ msgstr "Only an admin can change the limits of this server. Ask an admin for hel
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Only an admin can remove a locked port from its server."
 
-#: src/features/account/profile-section.tsx
-msgid "Only an administrator can change your name."
-msgstr "Only an administrator can change your name."
-
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
 msgid "Only backups of server <0>{0}</0>"
@@ -17065,6 +17069,10 @@ msgstr "Save mount"
 #: src/features/mounts/server-mounts.tsx
 msgid "Save mounts"
 msgstr "Save mounts"
+
+#: src/features/account/profile-section.tsx
+msgid "Save name"
+msgstr "Save name"
 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Save new password"
@@ -21574,6 +21582,7 @@ msgstr "The name is too long."
 msgid "The name may have at most 191 characters."
 msgstr "The name may have at most 191 characters."
 
+#: src/features/account/profile-section.tsx
 #: src/features/mounts/mount-editor.tsx
 msgid "The name may have at most 64 characters."
 msgstr "The name may have at most 64 characters."
@@ -22170,6 +22179,10 @@ msgstr "The panel did not accept this value."
 #: src/features/account/profile-section.tsx
 msgid "The panel does not accept this email address. Check it and try again."
 msgstr "The panel does not accept this email address. Check it and try again."
+
+#: src/features/account/profile-section.tsx
+msgid "The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it."
+msgstr "The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it."
 
 #: src/features/account/account-page.tsx
 #: src/features/auth/set-password-form.tsx
@@ -24362,6 +24375,10 @@ msgstr "This is a private key. Never share it: paste the public key instead (the
 #: src/features/account/profile-section.tsx
 msgid "This is already the email address of your account."
 msgstr "This is already the email address of your account."
+
+#: src/features/account/profile-section.tsx
+msgid "This is already your name."
+msgstr "This is already your name."
 
 #: src/features/account/profile-section.tsx
 msgid "This is already your username."
@@ -27278,6 +27295,14 @@ msgstr "Your mail settings could not be saved. Try again."
 #: src/features/backups/backup-notifications.tsx
 msgid "Your mail settings were saved."
 msgstr "Your mail settings were saved."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name could not be saved. Check your connection and try again."
+msgstr "Your name could not be saved. Check your connection and try again."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name was saved."
+msgstr "Your name was saved."
 
 #: src/features/account/api-keys-page.tsx
 msgid "Your new API key"
