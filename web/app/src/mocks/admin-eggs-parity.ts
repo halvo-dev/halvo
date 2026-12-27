@@ -5,12 +5,14 @@
 // Every scenario has export and duplicate. `?mock=<scenario>&mock-eggs=updates`
 // also runs a "daily check": the first imported eggs get an update, with a
 // different result each. Pasting or fetching an egg whose text contains
-// "shell" gives a preview in shell mode, as TASK-0564 returns it.
-import { type HttpHandler, HttpResponse, http } from "msw";
+// "shell" gives a preview in shell mode, as TASK-0564 returns it. An egg whose
+// name contains "old node" cannot be saved in shell mode or with a writable
+// installer: the panel names a server on a node with an older daemon.
+import { delay, type HttpHandler, HttpResponse, http } from "msw";
 import type { EggImportPreview, EggRecord, EggSummary, Schemas } from "@/lib/api";
 import type { CoreOpsContext } from "@/mocks/core-ops";
 import { makeEggRecord, makeImportPreview, makePaperDefinition } from "@/mocks/fixtures";
-import { json, onGet, onPost, problem } from "@/mocks/http";
+import { json, onGet, onPost, onPut, problem } from "@/mocks/http";
 
 type Lossy = Schemas["EggExportLossyEntry"];
 type Outcome = Pick<Schemas["EggBulkUpdateItem"], "outcome" | "error_code">;
@@ -165,6 +167,21 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
       return undefined;
     }),
 
+    onPut("/api/application/eggs/{egg_id}", async ({ params, request }) => {
+      if (!root() || find(params.egg_id) === undefined) return undefined;
+      // The handler of panel.ts reads the body again and saves the egg.
+      const { definition } = await request.clone().json();
+      const needsNewNode =
+        definition.startup_mode === "shell" || definition.install?.rootfs === "writable";
+      const server = ctx.servers()[0];
+      if (!needsNewNode || server === undefined || !/old node/i.test(definition.name)) {
+        return undefined;
+      }
+      return problem("feature_unavailable", {
+        detail: `${server.id}: The egg uses shell mode or a writable installer, which require a NodeLink v1.13 or newer Hello.`,
+      });
+    }),
+
     onGet("/api/application/eggs/{egg_id}/export/report", ({ params, request }) => {
       if (!root()) return refused();
       const egg = find(params.egg_id);
@@ -225,6 +242,8 @@ export function createEggParityHandlers(ctx: CoreOpsContext): HttpHandler[] {
 
     onPost("/api/application/egg-updates", async ({ request }) => {
       if (!root()) return refused();
+      // Long enough to see the progress.
+      await delay(300);
       const { egg_ids } = await request.json();
       const results = egg_ids.map((egg_id): Schemas["EggBulkUpdateItem"] => {
         const egg = find(egg_id);

@@ -91,6 +91,7 @@ test.describe("keyboard and flows", () => {
     const dialog = page.getByRole("alertdialog", { name: "Update 5 eggs?" });
     await dialog.getByRole("button", { name: "Update" }).focus();
     await page.keyboard.press("Enter");
+    await expect(dialog.locator("[data-egg-update-progress]")).toHaveText(/^[1-4] of 5 eggs done$/);
 
     const results = page.locator("[data-egg-update-results]");
     await expect(results.getByRole("heading", { name: "Results of the update" })).toBeFocused();
@@ -122,7 +123,53 @@ test.describe("keyboard and flows", () => {
     await expect(page.locator("li[data-egg]").getByRole("checkbox")).toHaveCount(0);
   });
 
-  // Task: TASK-0595: nothing switches without the confirmed preview.
+  // Task: TASK-0595, SPEC-0002 D63: the mode of a saved egg, from the keyboard.
+  test("switches a saved egg to shell mode and back", async ({ page }) => {
+    await page.goto(EGG);
+    await page.getByRole("tab", { name: "Startup and images" }).click();
+    await page.getByRole("radio", { name: "Argument list, without a shell" }).focus();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByRole("radio", { name: "Shell mode" })).toBeChecked();
+    await expect(page.locator("[data-shell-mode=draft]")).toBeVisible();
+    const line = page.getByLabel("Startup line").first();
+    await expect(line).toHaveValue(/^java /);
+    const save = page.getByRole("button", { name: "Save changes" });
+    await save.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Change how this egg starts?" });
+    await expect(dialog).toContainText("from their next start on");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(save).toBeFocused();
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("button", { name: "Save changes" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/^Saved as version/)).toBeVisible();
+    await page.reload();
+    await page.getByRole("tab", { name: "Startup and images" }).click();
+    await expect(page.locator("[data-shell-mode=egg]")).toBeVisible();
+    const saved = await line.inputValue();
+    await page.getByRole("radio", { name: "Argument list, without a shell" }).check();
+    await expect(page.getByLabel("Program").first()).toHaveValue(saved);
+  });
+
+  // Task: TASK-0595: the panel refuses the whole change and names a server.
+  test("says which server keeps the egg from shell mode", async ({ page }) => {
+    await page.goto(EGG);
+    await page.getByLabel("Name", { exact: true }).fill("Paper on an old node");
+    await page.getByRole("tab", { name: "Install" }).click();
+    await page.getByLabel("File system of the installer").selectOption("Writable");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    const dialog = page.getByRole("alertdialog", { name: "Change the installer of this egg?" });
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog).toBeHidden();
+    const alert = page.getByRole("alert").filter({ hasText: "Nothing was saved." });
+    await expect(alert.getByRole("link")).toHaveAttribute("href", /^\/admin\/servers\/srv_/);
+    await expect(alert.getByRole("link")).not.toHaveText(/^srv_/);
+    await expect(page.getByLabel("File system of the installer")).toHaveValue("writable");
+  });
+
+  // Task: TASK-0595
   test("turns shell mode on only with the confirmed preview", async ({ page }) => {
     await openShellPreview(page, "en");
     await page.getByText("What shell mode changes").focus();
@@ -189,6 +236,66 @@ const STATES = [
     path: EGG,
     ready: async (page: Page) => {
       await expect(page.locator("[data-egg-update]")).toBeVisible();
+    },
+  },
+  {
+    name: "list-progress",
+    path: LIST,
+    ready: async (page: Page) => {
+      // The third request never gets an answer, so the dialog stays as it is.
+      let calls = 0;
+      await page.exposeFunction("nextCall", () => (calls += 1));
+      await page.evaluate(() => {
+        const real = window.fetch;
+        window.fetch = async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (url.endsWith("/egg-updates")) {
+            const { nextCall } = window as unknown as { nextCall: () => Promise<number> };
+            if ((await nextCall()) > 2) return new Promise<Response>(() => {});
+          }
+          return real(input, init);
+        };
+      });
+      await page.getByRole("button", { name: "Alle mit Update auswählen" }).click();
+      await page.getByRole("button", { name: "5 Eggs aktualisieren" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByRole("button", { name: "Aktualisieren", exact: true }).click();
+      await expect(dialog.getByText("2 von 5 Eggs erledigt")).toBeVisible();
+    },
+  },
+  {
+    name: "egg-shell-draft",
+    path: EGG,
+    ready: async (page: Page) => {
+      await page.getByRole("tab", { name: /^Start & Images/ }).click();
+      await page.getByRole("radio", { name: "Shell-Modus" }).check();
+      await expect(page.getByLabel("Startzeile").first()).toBeVisible();
+    },
+  },
+  {
+    name: "egg-shell-confirm",
+    path: EGG,
+    ready: async (page: Page) => {
+      await page.getByRole("tab", { name: /^Start & Images/ }).click();
+      await page.getByRole("radio", { name: "Shell-Modus" }).check();
+      await page.getByRole("tab", { name: /^Install/ }).click();
+      await page.getByLabel("Dateisystem des Installers").selectOption("writable");
+      await page.getByRole("button", { name: "Änderungen speichern" }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+    },
+  },
+  {
+    name: "egg-shell-refused",
+    path: EGG,
+    ready: async (page: Page) => {
+      await page.getByLabel("Name", { exact: true }).fill("Paper on an old node");
+      await page.getByRole("tab", { name: /^Install/ }).click();
+      await page.getByLabel("Dateisystem des Installers").selectOption("writable");
+      await page.getByRole("button", { name: "Änderungen speichern" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.getByRole("button", { name: "Änderungen speichern" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText("Es wurde nichts gespeichert.")).toBeVisible();
     },
   },
   {
