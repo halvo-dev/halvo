@@ -296,8 +296,8 @@ func (s *Service) Update(ctx context.Context, sub authz.Subject, server, id stri
 			owner = v.owner
 		}
 		var oldName, owningServer string
-		var oldLocked bool
-		if err := tx.QueryRow(ctx, `SELECT name,locked,coalesce(server_id,'') FROM backups.backups WHERE id=$1 AND ($3 OR server_id=$2) AND deleted_at IS NULL FOR UPDATE`, id, server, admin).Scan(&oldName, &oldLocked, &owningServer); err != nil {
+		var oldLocked, deleting bool
+		if err := tx.QueryRow(ctx, `SELECT name,locked,coalesce(server_id,''),deletion_state IS NOT NULL FROM backups.backups WHERE id=$1 AND ($3 OR server_id=$2) AND deleted_at IS NULL FOR UPDATE`, id, server, admin).Scan(&oldName, &oldLocked, &owningServer, &deleting); err != nil {
 			return domainError(err)
 		}
 		// SPEC-0011 D29: the admin route too (the client route checked in
@@ -306,6 +306,11 @@ func (s *Service) Update(ctx context.Context, sub authz.Subject, server, id stri
 			if err := transferstate.BackupConflict(ctx, tx, owningServer); err != nil {
 				return err
 			}
+		}
+		// The job of an accepted deletion deletes the backup in any case, also
+		// after a failed attempt: a lock would promise what nobody keeps.
+		if deleting && locked != nil && *locked {
+			return validation("/locked")
 		}
 		tag, err := tx.Exec(ctx, `UPDATE backups.backups SET name=coalesce($3,name),locked=coalesce($4,locked) WHERE id=$1 AND ($5 OR server_id=$2) AND deleted_at IS NULL`, id, server, name, locked, admin)
 		if err != nil {

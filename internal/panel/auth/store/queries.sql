@@ -1125,3 +1125,18 @@ WHERE user_id = sqlc.arg(user_id);
 UPDATE auth.account_preferences SET
     console_font = NULL, console_font_mime = NULL, use_custom_console_font = false, updated_at = sqlc.arg(updated_at)
 WHERE user_id = sqlc.arg(user_id) AND console_font_mime IS NOT NULL;
+
+-- TASK-0545
+
+-- name: ListUserApiKeys :many
+-- One keyset page of the account keys a user owns and the application keys it
+-- created, as an admin may see them: no hash, prefix, scope or IP address
+-- (S-13).
+SELECT id, kind, description, expires_at, last_used_at, created_at
+FROM auth.api_keys
+WHERE user_id = sqlc.arg(user_id) AND id > sqlc.arg(after)
+ORDER BY id LIMIT sqlc.arg(n);
+
+-- name: DeleteUserApiKey :execrows
+-- A key of either kind; the caller holds the key user's row FOR UPDATE (D41).
+DELETE FROM auth.api_keys WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);

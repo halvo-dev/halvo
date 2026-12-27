@@ -925,7 +925,9 @@ func Describe(name Name) (Definition, bool) {
 			"username": {Type: "string", MaxLen: 32, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User delete.", DescriptionDE: "Benutzer: Löschen."}, true
 	case AdminUserIdentityUnlink:
-		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "identity_provider"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User identity unlinked.", DescriptionDE: "Externe Identität eines Benutzers getrennt."}, true
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "identity", "identity_provider"}, Properties: map[string]Property{
+			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User identity unlinked.", DescriptionDE: "Externe Identität eines Benutzers getrennt."}, true
 	case AdminUserMfaDisabled:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Second factors removed by the CLI.", DescriptionDE: "Zweite Faktoren: Über die Kommandozeile entfernt."}, true
 	case AdminUserMfaReset:
@@ -1644,7 +1646,7 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 	case AdminUserDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.username"}, true
 	case AdminUserIdentityUnlink:
-		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.kind"}, true
 	case AdminUserMfaDisabled:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserMfaReset:
@@ -4064,6 +4066,7 @@ func (p AdminUserDeleteProperties) Build() (map[string]any, error) {
 }
 
 type AdminUserIdentityUnlinkProperties struct {
+	Kind string `json:"kind"`
 }
 
 func (p AdminUserIdentityUnlinkProperties) Build() (map[string]any, error) {

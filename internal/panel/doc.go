@@ -17,8 +17,9 @@
 //     UPDATE, which is also the mode of the UPDATE of Hello and Enroll, or
 //     FOR SHARE for message processing, GetServer and the command sweep; a
 //     message that updates the node row itself, i.e. a resource report, the
-//     node runtime and the backup directory usage, takes LockNode; node rows
-//     of several nodes in ID order);
+//     node runtime, an answer to the node settings and the backup directory
+//     usage, takes LockNode; node rows of several nodes in ID order;
+//     infra.node_daemon_settings is only written under LockNode);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
 //  4. eggs.eggs (FOR SHARE after the node row in server create, GetServer,
@@ -98,6 +99,16 @@
 // effects and applies each in a savepoint; the locks are taken before the first
 // savepoint, so a refused entry does not give one back. It locks the transfers
 // of its entries in the same way (LockCommandTransfers).
+//
+// The suspension of every server of a user (SetOwnerSuspension) reaches servers
+// on several nodes and updates each of them twice. It locks the nodes of these
+// servers and of the commands they name FOR SHARE (a server keeps the install
+// command of a node it has left), their install and last commands and their
+// primary allocations FOR KEY SHARE, then the servers FOR UPDATE, each kind in
+// ID order, then the user rows of the admin and the owner, and takes the
+// revocation head last. The node rows hold back who locks a server before a
+// command or an allocation; a message and a power start hold them FOR SHARE,
+// too, and lock the commands and the allocations before the server.
 //
 // The node row is taken once, first, in the strongest mode the transaction
 // needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,
@@ -179,6 +190,13 @@
 // first. The cleanup of the expired Idempotency-Keys reaches the keys of many
 // users in no order and skips the ones that an account deletion holds.
 //
+// Cycles that are still open; one of the two transactions fails with 40P01:
+//
+//   - the suspension of one server holds no node row. Its second update of the
+//     server reaches the primary allocation and the install command through
+//     foreign keys. A power start holds the allocations and the result of an
+//     installation its command, and both wait for the server.
+//
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
 // TestTransferVersusEggUpdateLockOrder,
@@ -210,6 +228,8 @@
 // TestResourceReportLetsAStopQueueItsCommand,
 // TestServerCommandVersusForcedDeleteLockOrder,
 // TestSuspensionVersusDecommissionLockOrder,
+// TestSuspendAllLockOrder, TestSuspendAllVersusHelloLockOrder,
+// TestSuspendAllVersusOtherWriters,
 // TestTransferStartVersusSourceNodeLockOrder,
 // TestStopVersusNodeSettingsLockOrder,
 // TestNodeSettingsVersusMountRestrictionLockOrder,

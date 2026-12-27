@@ -2299,9 +2299,24 @@ export const activityCatalog = [
     "scope": "admin",
     "subjects": [
       "user",
+      "identity",
       "identity_provider"
     ],
-    "properties": {},
+    "properties": {
+      "kind": {
+        "type": "string",
+        "max_len": 16,
+        "values": [
+          "oidc",
+          "discord",
+          "github",
+          "steam",
+          "facebook",
+          "x",
+          "bitbucket"
+        ]
+      }
+    },
     "webhook": true,
     "mail": null,
     "node_allowed": false,
@@ -5508,7 +5523,8 @@ export const activityTemplatePlaceholders = {
     "actor.kind",
     "actor.id",
     "server.id",
-    "server.name"
+    "server.name",
+    "properties.kind"
   ],
   "admin:user.mfa-disabled": [
     "event",

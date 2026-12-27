@@ -9,8 +9,6 @@ import { ArrowRightIcon, CircleAlertIcon, PencilLineIcon } from "lucide-react";
 import { type FormEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   SideSheet,
@@ -23,6 +21,7 @@ import {
   SideSheetTitle,
 } from "@/components/ui/side-sheet";
 import { NODE_ALLOCATION_PAGE_SIZE } from "@/features/admin-servers/admin-queries";
+import { AddressField } from "@/features/allocations/address-field";
 import {
   canonicalIp,
   type IpChangePreview,
@@ -233,26 +232,17 @@ export function ChangeAddressDialog({
             <SideSheetBody className="gap-4">
               {step.kind !== "preview" ? (
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor={`${formId}-ip`}>{t`New address`}</Label>
-                  <Input
-                    ref={inputRef}
+                  <Label id={`${formId}-ip-label`} htmlFor={`${formId}-ip`}>{t`New address`}</Label>
+                  <AddressField
                     id={`${formId}-ip`}
                     name="new_ip"
+                    node={node}
+                    inputRef={inputRef}
                     value={target}
-                    onChange={(event) => setTarget(event.currentTarget.value)}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    translate="no"
-                    className="h-10 font-mono"
-                    aria-invalid={fieldError !== undefined}
-                    aria-describedby={fieldError !== undefined ? `${formId}-ip-error` : undefined}
+                    onChange={setTarget}
+                    error={fieldError}
+                    exclude={ip}
                   />
-                  {fieldError !== undefined && (
-                    <p id={`${formId}-ip-error`} className="text-sm break-words text-destructive">
-                      {fieldError}
-                    </p>
-                  )}
                 </div>
               ) : (
                 <PreviewStep ip={ip} to={step.to} preview={step.preview} />

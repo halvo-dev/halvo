@@ -55,6 +55,8 @@ function setup() {
   );
   act(() => {
     result.current.onTerminal({ reset() {}, writeLines() {} }, terminal as unknown as Terminal);
+    // The reader has scrolled up.
+    region.dispatchEvent(new Event("wheel"));
     onScroll();
   });
   return {
@@ -148,7 +150,7 @@ describe("the reading position after a height change", () => {
 
   // Task: TASK-0590 AC-02
   it("reaches the end when xterm believes to be there already", () => {
-    const { active, own, result, resize, drift } = setup();
+    const { active, own, result, region, resize, drift } = setup();
     act(() => result.current.setFollow(true));
     act(() => {
       resize();
@@ -157,8 +159,9 @@ describe("the reading position after a height change", () => {
     });
     for (let frame = 0; frame < 10; frame += 1) runFrames();
     expect(active.viewportY).toBe(active.baseY);
-    // The button that leads to the end needs the same.
+    // The button that leads a reader to the end needs the same.
     act(() => {
+      region.dispatchEvent(new Event("wheel"));
       drift(95);
       own.atEnd = true;
     });
@@ -166,6 +169,41 @@ describe("the reading position after a height change", () => {
     act(() => result.current.setFollow(true));
     expect(active.viewportY).toBe(active.baseY);
     expect(result.current.following).toBe(true);
+  });
+
+  // Task: TASK-0590 AC-02
+  it("keeps following when xterm moves the view long after a new size", () => {
+    const { active, result, resize, drift, write } = setup();
+    act(() => result.current.setFollow(true));
+    act(() => resize());
+    for (let frame = 0; frame < 10; frame += 1) runFrames();
+    expect(frames.size).toBe(0);
+    for (const line of [70, 40]) {
+      act(() => drift(line));
+      act(() => write("still followed"));
+      expect(result.current.newLines).toBe(0);
+      for (let frame = 0; frame < 10; frame += 1) runFrames();
+      expect(active.viewportY).toBe(active.baseY);
+      expect(result.current.following).toBe(true);
+      expect(frames.size).toBe(0);
+    }
+  });
+
+  // Task: TASK-0590 AC-02
+  it("offers the button when the view cannot be led back", () => {
+    const { active, result, drift } = setup();
+    act(() => result.current.setFollow(true));
+    act(() => drift(70));
+    for (let frame = 0; frame < 150; frame += 1) {
+      act(() => {
+        active.viewportY = 70;
+      });
+      runFrames();
+    }
+    active.viewportY = 70;
+    runFrames();
+    expect(frames.size).toBe(0);
+    expect(result.current.following).toBe(false);
   });
 
   // Task: TASK-0590 AC-02
