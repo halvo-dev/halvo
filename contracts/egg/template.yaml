@@ -29,7 +29,9 @@ keys:
   - {key: server.ip, type: string}
   # SPEC-0005 D6: the primary allocation's host address (canonical text; ""
   # without a primary) and host port (0 without a primary). SERVER_PORT stays
-  # the container port.
+  # the container port, except in network mode host (SPEC-0017 D3, TASK-0513):
+  # nothing is published there, so SERVER_PORT, SERVER_IP, server.container_port
+  # and server.ip carry the primary's host port and host address.
   - {key: server.primary_ip, type: string}
   - {key: server.primary_port, type: integer}
   - {key: node.gateway_ipv4, type: string}

@@ -328,6 +328,7 @@ const (
 	UrnHalvoProblemMountSharesFilesystem       ProblemType = "urn:halvo:problem:mount_shares_filesystem"
 	UrnHalvoProblemNameExhausted               ProblemType = "urn:halvo:problem:name_exhausted"
 	UrnHalvoProblemNetworkGuardFailed          ProblemType = "urn:halvo:problem:network_guard_failed"
+	UrnHalvoProblemNetworkModeUnavailable      ProblemType = "urn:halvo:problem:network_mode_unavailable"
 	UrnHalvoProblemNetworkUnavailable          ProblemType = "urn:halvo:problem:network_unavailable"
 	UrnHalvoProblemNoDeployableNode            ProblemType = "urn:halvo:problem:no_deployable_node"
 	UrnHalvoProblemNodeAuthFailed              ProblemType = "urn:halvo:problem:node_auth_failed"
@@ -671,6 +672,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemNameExhausted:
 		return true
 	case UrnHalvoProblemNetworkGuardFailed:
+		return true
+	case UrnHalvoProblemNetworkModeUnavailable:
 		return true
 	case UrnHalvoProblemNetworkUnavailable:
 		return true

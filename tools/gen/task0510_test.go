@@ -678,7 +678,7 @@ func TestTASK0510ConsoleFeatureParams(t *testing.T) {
 			t.Errorf("feature_detected.params = %+v", params)
 		}
 	}
-	const base = "auth,command,auth_ok,status,output,notice,feature_detected,stats,console_state,pull_progress,install_state,install_output,error"
+	const base = "auth,command,auth_ok,status,output,notice,feature_detected,stats,console_state,crash_report,pull_progress,install_state,install_output,error"
 	if got := strings.Join(types, ","); got != base {
 		t.Errorf("console type consts = %s, want the base order %s", got, base)
 	}

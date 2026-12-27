@@ -226,6 +226,19 @@ message ServerObservation {
 // drops an outcome that says anything but applied, so a rejection is never
 // read as an acknowledgement. Command 52–54 never go to it (503
 // feature_unavailable).
+// TASK-0513 amends the reserved v1.13 additively (SPEC-0017 D2–D6):
+// ServerSpec 35–36, CrashPolicy 3–4, ServerNetwork 4, NetworkMode 3–4,
+// NodeRuntimeReport 14–16 and ExitReason 8. For a node below v1.13 the panel
+// strips CrashPolicy 3–4 (such a daemon locks after 60 s and keeps no crash
+// excerpt), ServerSpec.timezone (it uses the node's zone) and
+// ServerSpec.autostart (it applies the crash policy after a reboot); a write
+// that would need one of them is refused before that (503
+// feature_unavailable, reason node_outdated). A ServerNetwork with HOST, CUSTOM or a
+// network_name is refused as a whole and never stripped: without it the
+// server would start on another network than the admin chose. From such a
+// node the panel strips NodeRuntimeReport 14–16, so host networking, custom
+// networks and data mount targets count as not allowed there, and drops a
+// message with EXIT_REASON_PORT_CONFLICT, which such a daemon never sends.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -1102,12 +1115,28 @@ message ServerSpec {
   // SPEC-0002 D63, D72 (TASK-0510, v1.13): UNSPECIFIED reads as ARGV; a
   // value the daemon does not know is validation_failed. In SHELL mode
   // startup_argv holds exactly one template, runtime is unset, and no
-  // environment key is in reserved_env or shell_reserved_env (D66).
+  // environment key is in reserved_env or shell_reserved_env (D66). The line is
+  // the egg's or, since TASK-0513, the server's own that an admin set
+  // (startup_command in the panel API); the daemon treats both alike and never
+  // runs a shell on the host: the rendered line is one environment value of the
+  // Docker create request (S-12).
   StartupMode startup_mode = 33;
   // SPEC-0011 D52 (TASK-0511, v1.13): the quota project ID of a server on a
   // shared storage pool, allocated by the panel for the whole pool; 0: the
   // server is not on a pool and the daemon allocates the project itself.
   uint32 pool_project_id = 34;
+  // F2-ER-05 (TASK-0513, v1.13): the IANA time zone name of the container, 1–64
+  // bytes; absent: the zone of the node. It becomes the value of the
+  // environment variable TZ and nothing else: the daemon looks the name up in
+  // its own zone list and never builds a path from it (S-12). An unknown name
+  // fails the start with daemon_timezone_unknown. Applied at the next start.
+  optional string timezone = 35;
+  // F2-ER-07 (TASK-0513, v1.13): what happens after the node itself restarted.
+  // Absent or true: the daemon starts the server again when it was starting or
+  // running before; never a server that was stopped, suspended or crash-locked.
+  // False: the server stays offline. Neither is a crash: no crash is recorded,
+  // the crash policy does not apply and the lock window does not start.
+  optional bool autostart = 36;
 }
 
 // SPEC-0014 D1, D38 (v1.10): what the daemon does when the server crashes.
@@ -1120,7 +1149,7 @@ message ServerSpec {
 // OOM kill is a crash; an exit code 0 is one only with clean_exit_is_crash.
 message CrashPolicy {
   // Restart a crashed server through the normal start path, unless the
-  // previous crash was less than 60 s ago: then it stays offline and
+  // previous crash was less than lock_seconds ago: then it stays offline and
   // crash_locked (the last crash time is persisted in the daemon store, so
   // the lock survives a daemon restart). Every StartServer and
   // RestartServer clears the lock. The panel sends them for a manual power
@@ -1130,6 +1159,18 @@ message CrashPolicy {
   // never defeats the lock.
   bool enabled = 1;
   bool clean_exit_is_crash = 2;
+  // SPEC-0017 D2 (TASK-0513, v1.13): 0–3600; absent reads as 60, the fixed
+  // window of an older daemon. 0 means "always restart": the server is never
+  // locked and the daemon spaces the restarts with a backoff of 1 s, doubling
+  // to at most 60 s and reset after 10 minutes without a crash. The panel
+  // resolves the node default and the server's override; the daemon knows
+  // neither.
+  optional uint32 lock_seconds = 3;
+  // SPEC-0017 D2 (TASK-0513, v1.13): 0–50; absent reads as 2. The last lines of
+  // the console backlog the daemon keeps with the last crash (each cut at
+  // 1 KiB, at most 8 KiB in total) for the console message crash_report. They
+  // never travel over NodeLink (SPEC-0008 D39). An older daemon keeps none.
+  optional uint32 excerpt_lines = 4;
 }
 
 // SPEC-0014 D1, D37, D63 (v1.10): the daemon's decision after an exit.
@@ -1165,7 +1206,8 @@ enum IoWeightState {
 // they keep their zero values until the first crash.
 message ServerRuntimeReport {
   string server_id = 1;
-  // Offline after a crash within 60 s of the previous one (D1).
+  // Offline after a crash within CrashPolicy.lock_seconds of the previous one
+  // (D1; 60 s below v1.13).
   bool crash_locked = 2;
   // The last crash's time; unset until the server has crashed once.
   google.protobuf.Timestamp last_crash_at = 3;
@@ -1256,6 +1298,44 @@ message NodeRuntimeReport {
   // without the bridges of Docker and Halvo. Suggestions for the allocation
   // form only; they never change what the daemon binds. More are not reported.
   repeated InterfaceAddress interface_addresses = 13;
+  // SPEC-0017 D3 (TASK-0513, v1.13): the daemon would start a server with
+  // NETWORK_MODE_HOST: it runs with the local flag --allow-host-network and
+  // does not reach the panel through an address of this node. The daemon checks
+  // both again at every start; the panel cannot override it (T-P04).
+  bool host_network_allowed = 14;
+  // SPEC-0017 D4 (TASK-0513, v1.13): the networks of the local flag
+  // --custom-network that exist and have an allowed driver, ≤ 32, sorted by
+  // name, each name once. A listed network that is missing or refused is left
+  // out and logged by the daemon.
+  repeated CustomNetwork custom_networks = 15;
+  // SPEC-0017 D6 (TASK-0513, v1.13): the daemon runs with
+  // --allow-data-mount-targets and accepts mount targets below /home/container.
+  bool data_mount_targets_allowed = 16;
+}
+
+// SPEC-0017 D4 (TASK-0513, v1.13): a Docker network of the operator that the
+// daemon allows for NETWORK_MODE_CUSTOM.
+message CustomNetwork {
+  // The Docker network name, 1–64 bytes, [a-zA-Z0-9][a-zA-Z0-9_.-]*. Never
+  // host, none, halvo or halvo-macvlan.
+  string name = 1;
+  CustomNetworkDriver driver = 2;
+  // MACVLAN and IPVLAN: the IPv4 configuration Docker reports for the network,
+  // in the form of MacvlanPool; ip_range is the subnet when the network has
+  // none. The panel picks each server's address from it. Empty for BRIDGE. A
+  // MACVLAN or IPVLAN network without an IPv4 subnet and gateway is left out.
+  string subnet = 3;
+  string gateway = 4;
+  string ip_range = 5;
+}
+
+// SPEC-0017 D4 (TASK-0513, v1.13): every other driver, overlay and plugins
+// included, is refused by the daemon.
+enum CustomNetworkDriver {
+  CUSTOM_NETWORK_DRIVER_UNSPECIFIED = 0;
+  CUSTOM_NETWORK_DRIVER_BRIDGE = 1;
+  CUSTOM_NETWORK_DRIVER_MACVLAN = 2;
+  CUSTOM_NETWORK_DRIVER_IPVLAN = 3;
 }
 
 // TASK-0512 (v1.13).
@@ -1355,18 +1435,62 @@ enum AdvisoryListState {
 // at all (dual-stack macvlan is post-v1, a later additive field).
 message ServerNetwork {
   NetworkMode mode = 1;
-  // MACVLAN: the server's IPv4 address in the pool's ip_range; empty for BRIDGE.
+  // MACVLAN: the server's IPv4 address in the pool's ip_range; empty for BRIDGE
+  // and HOST. CUSTOM: the address inside CustomNetwork.ip_range for the drivers
+  // macvlan and ipvlan, empty for the driver bridge.
   string address_v4 = 2;
   // MACVLAN: the pool's IPv4 gateway (equal to NodeSettings.macvlan.gateway);
-  // empty for BRIDGE.
+  // empty for BRIDGE and HOST. CUSTOM: CustomNetwork.gateway for the drivers
+  // macvlan and ipvlan, empty for the driver bridge.
   string gateway = 3;
+  // SPEC-0017 D4 (TASK-0513, v1.13): set if and only if mode is CUSTOM; a name
+  // of NodeRuntimeReport.custom_networks. The daemon accepts only a name of its
+  // own --custom-network list, whatever the panel sends (T-P04).
+  string network_name = 4;
 }
 
-// SPEC-0013 D1: BRIDGE is the default; UNSPECIFIED is read as BRIDGE.
+// SPEC-0013 D1: BRIDGE is the default; UNSPECIFIED is read as BRIDGE. A value
+// the daemon does not know is refused with validation_failed, never read as
+// BRIDGE.
 enum NetworkMode {
   NETWORK_MODE_UNSPECIFIED = 0;
   NETWORK_MODE_BRIDGE = 1;
   NETWORK_MODE_MACVLAN = 2;
+  // SPEC-0017 D3 (S-15; TASK-0513, v1.13; the daemon part is TASK-0558): the
+  // container shares the host's network namespace. The daemon starts it only
+  // while NodeRuntimeReport.host_network_allowed holds, otherwise StartServer
+  // fails with network_mode_unavailable. In place of the bridge, these isolate
+  // the tenants of the node: the container runs in its own systemd slice, and
+  // before its first instruction the daemon loads the table
+  // inet halvo_host_<server_id> for that slice, IPv4 and IPv6. Output drops
+  // every local destination except the node's allocation ports and the
+  // container_access tuples, and drops the service catalogue, link-local
+  // (metadata) addresses and the panel's non-public addresses; input accepts new
+  // connections only on the server's own allocation ports. The daemon verifies
+  // it every 10 s and stops the server when it deviates
+  // (EXIT_REASON_NETWORK_GUARD_FAILED). The process keeps the unprivileged host
+  // IDs of the userns mapping, but has no user namespace of its own.
+  // ServerSpec.ports holds the allocations. Nothing is published, but the
+  // start reports them as its applied port set, so a released port stays held
+  // while the server runs. The game binds the primary's host_port on its
+  // host_ip: SERVER_PORT, SERVER_IP and the template keys
+  // server.container_port and server.ip carry these two instead of
+  // container_port and the wildcard address; without a primary they keep their
+  // bridge values. egress_ip is empty (validation_failed otherwise). An
+  // installer never runs in this mode, it stays on the Halvo bridge.
+  NETWORK_MODE_HOST = 3;
+  // SPEC-0017 D4 (S-15; TASK-0513, v1.13; the daemon part is TASK-0558): the
+  // server joins the operator's Docker network network_name behind the sandbox
+  // of SPEC-0013: the guard table is in the sandbox's network namespace before
+  // the server starts and drops every address of the host, the network's
+  // gateway included, the service catalogue, link-local addresses and the panel's
+  // addresses. User namespaces stay on. With the driver bridge the sandbox
+  // publishes ServerSpec.ports; with macvlan and ipvlan ports is empty and
+  // address_v4 is the server's allocation. Other containers on that network
+  // are reachable by design: the operator decides who joins it. A name that is
+  // not allowed fails StartServer with network_mode_unavailable. egress_ip is
+  // empty. An installer stays on the Halvo bridge.
+  NETWORK_MODE_CUSTOM = 4;
 }
 
 // SPEC-0013 D10 (P-UI-04): the egg feature ids of SPEC-0002's EggFeature.
@@ -1405,14 +1529,21 @@ message MacvlanPool {
 // resolve beneath one of the daemon's --mount-root directories with
 // openat2(RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS) and no container-writable
 // parent; target_path is absolute, normalized and below /mnt/ (D32), never a
-// prefix or child of another mount of the same server. Every mount is
+// prefix or child of another mount of the same server. SPEC-0017 D6 (v1.13,
+// TASK-0559) replaces "below /mnt/" by a denylist, re-checked by the daemon:
+// refused are /; /proc, /sys, /dev and /tmp with everything below them; /etc,
+// /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and
+// /etc/resolv.conf; /home and /home/container themselves; and every ancestor
+// of a target the daemon manages. A target below /home/container needs
+// NodeRuntimeReport.data_mount_targets_allowed. A daemon below v1.13 accepts
+// only targets below /mnt/ and skips any other with mount_invalid. Every mount is
 // nosuid,nodev, writable ones also noexec; a writable mount on the
 // filesystem of --servers-dir, --backups-dir or --state-dir is skipped
 // (mount_shares_filesystem, D34).
 message Mount {
   string mount_id = 1; // mnt_…
   string source_path = 2; // absolute, normalized UTF-8, ≤ 255 bytes per segment, ≤ 4096 bytes in total
-  string target_path = 3; // absolute, normalized UTF-8 below /mnt/, ≤ 255 bytes per segment, ≤ 4096 bytes in total
+  string target_path = 3; // absolute, normalized UTF-8, allowed by the target rule above, ≤ 255 bytes per segment, ≤ 4096 bytes in total
   bool read_only = 4;
 }
 
@@ -1421,7 +1552,9 @@ message Mount {
 message SkippedMount {
   string mount_id = 1; // mnt_…
   // A code from contracts/errors.yaml: mount_invalid (source or target rule,
-  // D16, D32, D33) or mount_shares_filesystem (D34).
+  // D16, D32, D33), mount_shares_filesystem (D34) or, since v1.13,
+  // mount_not_allowed (a target below /home/container without
+  // --allow-data-mount-targets, SPEC-0017 D6).
   string reason = 2;
 }
 
@@ -1552,8 +1685,13 @@ enum ExitReason {
   // SPEC-0013 D6, D8, D23 (v1.9 amendment): a MACVLAN server stopped by the
   // network guard quarantine (guard or parent-filter deviation, sandbox exit
   // or restart, netns change, unverified host address change); the panel
-  // shows it as ServerExit.reason network_guard_failed (D32(1)).
+  // shows it as ServerExit.reason network_guard_failed (D32(1)). Since v1.13
+  // also a HOST or CUSTOM server whose guard deviates (SPEC-0017 D3, D4).
   EXIT_REASON_NETWORK_GUARD_FAILED = 7;
+  // SPEC-0017 D3 (TASK-0513, v1.13): the daemon stopped a HOST server that held
+  // a port one of the daemon's own listeners needs, and crash-locked it. The
+  // panel shows it as ServerExit.reason port_conflict.
+  EXIT_REASON_PORT_CONFLICT = 8;
 }
 
 message JvmPlan {
@@ -1614,7 +1752,8 @@ message ServerResources {
   bool quota_repair_pending = 16; // D61
   // SPEC-0014 D22, D57 (v1.10): cumulative counters of the container's
   // network namespace (/proc/<container init pid>/net/dev, every interface
-  // but lo), since the container start; 0 without a running container.
+  // but lo), since the container start; 0 without a running container and in
+  // NETWORK_MODE_HOST, where only the host's totals exist (SPEC-0017 D3).
   uint64 network_rx_bytes = 17;
   uint64 network_tx_bytes = 18;
   // TASK-0512 (v1.13): the sums of rbytes and wbytes over every device in the

@@ -1067,6 +1067,24 @@ func (e CpuMode) Valid() bool {
 	}
 }
 
+// Defines values for CrashPolicySource.
+const (
+	CrashPolicySourceNode   CrashPolicySource = "node"
+	CrashPolicySourceServer CrashPolicySource = "server"
+)
+
+// Valid indicates whether the value is a known member of the CrashPolicySource enum.
+func (e CrashPolicySource) Valid() bool {
+	switch e {
+	case CrashPolicySourceNode:
+		return true
+	case CrashPolicySourceServer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DatabaseHostEngine.
 const (
 	DatabaseHostEngineMariadb DatabaseHostEngine = "mariadb"
@@ -2540,6 +2558,8 @@ func (e MigrationPhase) Valid() bool {
 // Defines values for NetworkMode.
 const (
 	NetworkModeBridge  NetworkMode = "bridge"
+	NetworkModeCustom  NetworkMode = "custom"
+	NetworkModeHost    NetworkMode = "host"
 	NetworkModeMacvlan NetworkMode = "macvlan"
 )
 
@@ -2547,6 +2567,10 @@ const (
 func (e NetworkMode) Valid() bool {
 	switch e {
 	case NetworkModeBridge:
+		return true
+	case NetworkModeCustom:
+		return true
+	case NetworkModeHost:
 		return true
 	case NetworkModeMacvlan:
 		return true
@@ -2669,6 +2693,27 @@ func (e NodeCheckStatus) Valid() bool {
 	case NodeCheckStatusOk:
 		return true
 	case NodeCheckStatusWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NodeCustomNetworkDriver.
+const (
+	NodeCustomNetworkDriverBridge  NodeCustomNetworkDriver = "bridge"
+	NodeCustomNetworkDriverIpvlan  NodeCustomNetworkDriver = "ipvlan"
+	NodeCustomNetworkDriverMacvlan NodeCustomNetworkDriver = "macvlan"
+)
+
+// Valid indicates whether the value is a known member of the NodeCustomNetworkDriver enum.
+func (e NodeCustomNetworkDriver) Valid() bool {
+	switch e {
+	case NodeCustomNetworkDriverBridge:
+		return true
+	case NodeCustomNetworkDriverIpvlan:
+		return true
+	case NodeCustomNetworkDriverMacvlan:
 		return true
 	default:
 		return false
@@ -3302,6 +3347,7 @@ const (
 	UrnHalvoProblemMountSharesFilesystem       ProblemType = "urn:halvo:problem:mount_shares_filesystem"
 	UrnHalvoProblemNameExhausted               ProblemType = "urn:halvo:problem:name_exhausted"
 	UrnHalvoProblemNetworkGuardFailed          ProblemType = "urn:halvo:problem:network_guard_failed"
+	UrnHalvoProblemNetworkModeUnavailable      ProblemType = "urn:halvo:problem:network_mode_unavailable"
 	UrnHalvoProblemNetworkUnavailable          ProblemType = "urn:halvo:problem:network_unavailable"
 	UrnHalvoProblemNoDeployableNode            ProblemType = "urn:halvo:problem:no_deployable_node"
 	UrnHalvoProblemNodeAuthFailed              ProblemType = "urn:halvo:problem:node_auth_failed"
@@ -3645,6 +3691,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemNameExhausted:
 		return true
 	case UrnHalvoProblemNetworkGuardFailed:
+		return true
+	case UrnHalvoProblemNetworkModeUnavailable:
 		return true
 	case UrnHalvoProblemNetworkUnavailable:
 		return true
@@ -4720,6 +4768,7 @@ const (
 	ServerExitReasonKilled             ServerExitReason = "killed"
 	ServerExitReasonNetworkGuardFailed ServerExitReason = "network_guard_failed"
 	ServerExitReasonOutOfMemory        ServerExitReason = "out_of_memory"
+	ServerExitReasonPortConflict       ServerExitReason = "port_conflict"
 	ServerExitReasonStopped            ServerExitReason = "stopped"
 )
 
@@ -4737,6 +4786,8 @@ func (e ServerExitReason) Valid() bool {
 	case ServerExitReasonNetworkGuardFailed:
 		return true
 	case ServerExitReasonOutOfMemory:
+		return true
+	case ServerExitReasonPortConflict:
 		return true
 	case ServerExitReasonStopped:
 		return true
@@ -7402,11 +7453,17 @@ type AdminServer struct {
 	AllocationLimit *int                `json:"allocation_limit,omitempty"`
 	Allocations     *[]ServerAllocation `json:"allocations,omitempty"`
 
+	// Autostart TASK-0513 (F2-ER-07, implemented by TASK-0557): what happens after the node itself restarted. True (default): the server is started again when it was starting or running before, never when it was stopped, suspended or crash-locked. False: it stays offline. Neither is recorded as a crash, and the crash policy does not apply.
+	Autostart *bool `json:"autostart,omitempty"`
+
 	// ContainerSettings TASK-0508. Admin-only game container overrides. Omitted values inherit node defaults. Changes apply at the next container creation.
 	ContainerSettings *ServerContainerSettings `json:"container_settings,omitempty"`
 
-	// CrashPolicy SPEC-0014 D1 (admin.servers.details); the defaults until an admin changes it.
+	// CrashPolicy SPEC-0014 D1, SPEC-0017 D2; the policy in force: each value is the server's own (admin.servers.details) or else the crash_defaults of its node, see crash_policy_sources.
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
+
+	// CrashPolicySources SPEC-0017 D2 (TASK-0513): where each value of crash_policy comes from.
+	CrashPolicySources *CrashPolicySources `json:"crash_policy_sources,omitempty"`
 
 	// CustomImage An admin-set image reference instead of an egg image label (D26), or null.
 	CustomImage *string         `json:"custom_image,omitempty"`
@@ -7425,9 +7482,21 @@ type AdminServer struct {
 	Jvm *ServerJvmSettings `json:"jvm,omitempty"`
 
 	// NetworkMode SPEC-0013 D1; bridge until an admin changes it.
-	NetworkMode *NetworkMode          `json:"network_mode,omitempty"`
-	Server      Server                `json:"server"`
-	Variables   []AdminServerVariable `json:"variables"`
+	NetworkMode *NetworkMode `json:"network_mode,omitempty"`
+
+	// NetworkName SPEC-0017 D4 (TASK-0513): the Docker network of a server with network_mode custom, null in every other mode.
+	NetworkName *CustomNetworkName `json:"network_name,omitempty"`
+	Server      Server             `json:"server"`
+
+	// SkipInstall TASK-0513 (F2-ER-04, implemented by TASK-0535; Pelican and Pterodactyl skip_scripts): while true, an install or reinstall of this server runs no script and ends with install_state skipped. Set by createServer and updateAdminServerStartup. A change starts nothing by itself.
+	SkipInstall *bool `json:"skip_install,omitempty"`
+
+	// StartupCommand SPEC-0002 D66, D72 (TASK-0513): the server's own startup line, unrendered, or null while the line of the egg is in force.
+	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
+
+	// Timezone TASK-0513 (F2-ER-05): the server's own time zone, or null for the time zone of its node.
+	Timezone  *ServerTimezone       `json:"timezone,omitempty"`
+	Variables []AdminServerVariable `json:"variables"`
 }
 
 // AdminServerList defines model for AdminServerList.
@@ -7478,12 +7547,21 @@ type AdminStartupUpdate struct {
 	ExpectedGeneration int       `json:"expected_generation"`
 	ImageLabel         *EggLabel `json:"image_label,omitempty"`
 
-	// NetworkMode SPEC-0013 D1, D3 (TASK-0123): bridge or macvlan; absent keeps the mode. See updateAdminServerStartup.
+	// NetworkMode SPEC-0013 D1, D3 (TASK-0123), SPEC-0017 D3, D4 (TASK-0513): absent keeps the mode. host and custom need admin.servers.allocations in addition and the consent of the node's operator. See updateAdminServerStartup.
 	NetworkMode *NetworkMode `json:"network_mode,omitempty"`
 
+	// NetworkName SPEC-0017 D4: required when network_mode is custom, also allowed alone to move a custom server to another allowed network; refused otherwise (422 /network_name).
+	NetworkName *CustomNetworkName `json:"network_name,omitempty"`
+
 	// Reinstall Queue InstallServer (reinstall) in the same transaction.
-	Reinstall    *bool     `json:"reinstall,omitempty"`
-	StartupLabel *EggLabel `json:"startup_label,omitempty"`
+	Reinstall *bool `json:"reinstall,omitempty"`
+
+	// SkipInstall F2-ER-04: see AdminServer.skip_install; absent keeps it. With reinstall true in the same request the new value already applies.
+	SkipInstall *bool `json:"skip_install,omitempty"`
+
+	// StartupCommand SPEC-0002 D66, D72 (F2-ER-04): the server's own startup line; null goes back to the line of the egg, absent keeps it. An egg_id change clears it unless the same request sets it.
+	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
+	StartupLabel   *EggLabel             `json:"startup_label,omitempty"`
 
 	// Variables Variable values by environment name; at most 64, each at most 4096 bytes of UTF-8 without control characters.
 	Variables *StartupVariableValues `json:"variables,omitempty"`
@@ -7698,7 +7776,7 @@ type AllocationCreateResult struct {
 // AllocationID defines model for AllocationID.
 type AllocationID = string
 
-// AllocationKind SPEC-0013 D3, D25(19), D31(1), D32(3): port is a (node, ip, port) host-port allocation; macvlan is the pool address of a macvlan server, unique per node pool (node_id, ip), with no host port published. Its port is the server's container port, the port the game binds on that address (informational: neither unique nor published); SPEC-0005 D59 holds apply to the address. Lifecycle (D32(3)): updateAdminServerStartup switching network_mode to macvlan takes one free pool address as the server's only, primary allocation and switching back releases it; a transfer of a macvlan server takes a pool address on the target at admission and releases the source address at commit (a revert in commit_failed restores it, SPEC-0011 D36, D49); deleting the server releases it. A released macvlan allocation is held under D59 and deleted when its hold clears; it never becomes a free row. No selection path ever picks a kind=macvlan row (createAdminServer, updateServerAllocations, createServerAllocation, transfer auto selection of a bridge server), and no kind=port allocation may use an address inside a pool's ip_range. The node allocation operations refuse to change or delete a macvlan allocation (409 allocation_in_use); while a server is in macvlan mode, client and admin allocation creation for it is refused (409 allocation_in_use).
+// AllocationKind SPEC-0013 D3, D25(19), D31(1), D32(3): port is a (node, ip, port) host-port allocation; macvlan is the pool address of a macvlan server, unique per node pool (node_id, ip), with no host port published. Its port is the server's container port, the port the game binds on that address (informational: neither unique nor published); SPEC-0005 D59 holds apply to the address. Lifecycle (D32(3)): updateAdminServerStartup switching network_mode to macvlan takes one free pool address as the server's only, primary allocation and switching back releases it; a transfer of a macvlan server takes a pool address on the target at admission and releases the source address at commit (a revert in commit_failed restores it, SPEC-0011 D36, D49); deleting the server releases it. A released macvlan allocation is held under D59 and deleted when its hold clears; it never becomes a free row. No selection path ever picks a kind=macvlan row (createAdminServer, updateServerAllocations, createServerAllocation, transfer auto selection of a bridge server), and no kind=port allocation may use an address inside a pool's ip_range. The node allocation operations refuse to change or delete a macvlan allocation (409 allocation_in_use); while a server is in macvlan mode, client and admin allocation creation for it is refused (409 allocation_in_use). SPEC-0017 D4 (TASK-0513): the address of a server on a custom network with the driver macvlan or ipvlan is kind macvlan too, with the same rules; it comes from NodeCustomNetwork.ip_range and is unique per node and network.
 type AllocationKind string
 
 // AllocationList defines model for AllocationList.
@@ -8385,8 +8463,40 @@ type CrashPolicy struct {
 	// CleanExitIsCrash Default true.
 	CleanExitIsCrash bool `json:"clean_exit_is_crash"`
 
-	// Enabled Restart a crashed server unless it crashed less than 60 s before (then crash_locked); default true.
+	// Enabled Restart a crashed server unless it crashed less than lock_seconds before (then crash_locked); default true.
 	Enabled bool `json:"enabled"`
+
+	// ExcerptLines SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); how many last console lines the node keeps with a crash. Read only like lock_seconds. The lines reach only the console of the server (message crash_report), never the panel, activity, webhooks or mail. Absent before the implementation.
+	ExcerptLines *int `json:"excerpt_lines,omitempty"`
+
+	// LockSeconds SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); the lock window. Read only: set it with crash_overrides; a request with it is 422 validation_failed. 0: the server is always restarted and never locked, with a pause between the restarts that grows from 1 s to 60 s. Absent before the implementation, which means 60.
+	LockSeconds *int `json:"lock_seconds,omitempty"`
+}
+
+// CrashPolicyOverrides SPEC-0017 D2 (TASK-0513): the server's own values of its crash policy. An absent property keeps the value, null gives it back to the crash_defaults of the node. At least one property (422 validation_failed).
+type CrashPolicyOverrides struct {
+	CleanExitIsCrash *bool `json:"clean_exit_is_crash,omitempty"`
+	Enabled          *bool `json:"enabled,omitempty"`
+	ExcerptLines     *int  `json:"excerpt_lines,omitempty"`
+	LockSeconds      *int  `json:"lock_seconds,omitempty"`
+}
+
+// CrashPolicySource SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+type CrashPolicySource string
+
+// CrashPolicySources SPEC-0017 D2 (TASK-0513).
+type CrashPolicySources struct {
+	// CleanExitIsCrash SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	CleanExitIsCrash CrashPolicySource `json:"clean_exit_is_crash"`
+
+	// Enabled SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	Enabled CrashPolicySource `json:"enabled"`
+
+	// ExcerptLines SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	ExcerptLines CrashPolicySource `json:"excerpt_lines"`
+
+	// LockSeconds SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value).
+	LockSeconds CrashPolicySource `json:"lock_seconds"`
 }
 
 // CronPreview Exactly five next UTC instants.
@@ -8405,6 +8515,9 @@ type CronPreviewRequest struct {
 	// Timezone Valid IANA zone, validated with time.LoadLocation; defaults to UTC.
 	Timezone *ScheduleTimezone `json:"timezone,omitempty"`
 }
+
+// CustomNetworkName SPEC-0017 D4 (TASK-0513): the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed.
+type CustomNetworkName = string
 
 // DashboardHealth The health badge (D10).
 type DashboardHealth struct {
@@ -8653,7 +8766,7 @@ type DatabaseTLSMode string
 // DeletionState pending and failed while the daemon deletes; forced is a tombstone (D32).
 type DeletionState string
 
-// DeployPortRange SPEC-0014 D21; start ≤ end (422 /deploy/port_range otherwise).
+// DeployPortRange SPEC-0014 D21; start ≤ end (422 at the range otherwise).
 type DeployPortRange struct {
 	// End A host port; 1024 is allowed (D3).
 	End Port `json:"end"`
@@ -9894,7 +10007,7 @@ type Mount struct {
 	// SourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 	SourcePath MountSourcePath `json:"source_path"`
 
-	// TargetPath An absolute, normalized container path below /mnt/ (D32), never /mnt itself, with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)).
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath MountTargetPath `json:"target_path"`
 
 	// UserMountable Users with server.mounts.update may enable and disable it on fitting servers (P-UI-12).
@@ -9919,7 +10032,7 @@ type MountCreate struct {
 	// SourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 	SourcePath MountSourcePath `json:"source_path"`
 
-	// TargetPath An absolute, normalized container path below /mnt/ (D32), never /mnt itself, with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)).
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath MountTargetPath `json:"target_path"`
 
 	// UserMountable Defaults to false.
@@ -9944,7 +10057,7 @@ type MountName = string
 // MountSourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 type MountSourcePath = string
 
-// MountTargetPath An absolute, normalized container path below /mnt/ (D32), never /mnt itself, with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)).
+// MountTargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A panel without the implementation refuses those targets with 422 mount_invalid.
 type MountTargetPath = string
 
 // MountUpdate defines model for MountUpdate.
@@ -9959,12 +10072,12 @@ type MountUpdate struct {
 	// SourcePath An absolute, normalized host path (D16, D47(5)): UTF-8, every segment at most 255 bytes, at most 4096 bytes in total; no empty, . or .. segment, no trailing slash, no control character (C0, DEL and C1, U+0080–U+009F); spaces, non-ASCII and dot-prefixed names are allowed. maxLength and the pattern bound characters (at most 255 per segment, 4096 in total); the panel and the daemon additionally count UTF-8 bytes per segment and in total and refuse more with mount_invalid. The daemon re-validates the path beneath its --mount-root allowlist (no symlink, no container-writable parent) and never mounts a forbidden root (D33).
 	SourcePath *MountSourcePath `json:"source_path,omitempty"`
 
-	// TargetPath An absolute, normalized container path below /mnt/ (D32), never /mnt itself, with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)).
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath    *MountTargetPath `json:"target_path,omitempty"`
 	UserMountable *bool            `json:"user_mountable,omitempty"`
 }
 
-// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04).
+// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and TASK-0558) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
 type NetworkMode string
 
 // Node A daemon node. Never contains a token or key.
@@ -9990,11 +10103,17 @@ type Node struct {
 	CpuCores           *[]NodeCpuCore `json:"cpu_cores,omitempty"`
 
 	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
-	CpuOverallocationPercent *int            `json:"cpu_overallocation_percent,omitempty"`
-	DaemonVersion            *NullableString `json:"daemon_version"`
+	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
+
+	// CustomNetworks SPEC-0017 D4 (S-15; TASK-0513, implemented by TASK-0558): the Docker networks the node's operator allows for network_mode custom with the local flag --custom-network. The panel cannot change the list. Servers on such a network reach every other container on it. Null until a node with NodeLink v1.13 or newer reported it, which counts as none.
+	CustomNetworks *[]NodeCustomNetwork `json:"custom_networks,omitempty"`
+	DaemonVersion  *NullableString      `json:"daemon_version"`
 
 	// DataDirectories SPEC-0017 D13 (TASK-0512, implemented by TASK-0583): the daemon's data directories as configured and as resolved at its last start. The panel cannot change them. Null until a node with NodeLink v1.13 or newer reported them.
 	DataDirectories *[]NodeDataDirectory `json:"data_directories,omitempty"`
+
+	// DataMountTargetsAllowed SPEC-0017 D6 (TASK-0513, implemented by TASK-0559): the node's operator allows mount targets below /home/container with the local flag --allow-data-mount-targets. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed.
+	DataMountTargetsAllowed *bool `json:"data_mount_targets_allowed,omitempty"`
 
 	// DecommissionedAt SPEC-0006 D114 (TASK-0218): when the node was decommissioned (fenced, its servers purged); null otherwise and after a re-enrollment.
 	DecommissionedAt *time.Time `json:"decommissioned_at,omitempty"`
@@ -10010,7 +10129,10 @@ type Node struct {
 	// DockerMode SPEC-0017 D15 (TASK-0512, implemented by TASK-0585): whether the node's Docker daemon runs as root or rootless. A rootless node offers no macvlan, no egress IP and no host network mode. Null until a node with NodeLink v1.13 or newer reported it.
 	DockerMode *NodeDockerMode   `json:"docker_mode,omitempty"`
 	EnrolledAt *NullableDateTime `json:"enrolled_at"`
-	Id         NodeID            `json:"id"`
+
+	// HostNetworkAllowed SPEC-0017 D3 (S-15; TASK-0513, implemented by TASK-0558): the node's operator allows servers with network_mode host: the daemon runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The panel cannot change it. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed.
+	HostNetworkAllowed *bool  `json:"host_network_allowed,omitempty"`
+	Id                 NodeID `json:"id"`
 
 	// InterfaceAddresses TASK-0512 (implemented by TASK-0580): the addresses of the node's own interfaces, without loopback, link-local addresses and the bridges of Docker and Halvo. Suggestions for the allocation form; they never change what the daemon binds. Null until a node with NodeLink v1.13 or newer reported them.
 	InterfaceAddresses *[]NodeInterfaceAddress `json:"interface_addresses,omitempty"`
@@ -10037,6 +10159,9 @@ type Node struct {
 	// Public Eligible for automatic placement, subject to availability and capacity. Defaults to true.
 	Public    *bool  `json:"public,omitempty"`
 	PublicUrl string `json:"public_url"`
+
+	// ReducedIsolation SPEC-0017 D3 (TASK-0513, implemented by TASK-0557): true while at least one server of this node has network_mode host. The panel marks the node with it.
+	ReducedIsolation *bool `json:"reduced_isolation,omitempty"`
 
 	// RemoteSettingsDisabled SPEC-0014 D7, D37, D59; null until the node reported it.
 	RemoteSettingsDisabled *bool `json:"remote_settings_disabled,omitempty"`
@@ -10143,6 +10268,14 @@ type NodeCpuCore struct {
 	ServerId               *ServerID `json:"server_id"`
 }
 
+// NodeCrashDefaults SPEC-0017 D2 (TASK-0513); see NodeSettings.crash_defaults. Defaults: true, true, 60 and 2.
+type NodeCrashDefaults struct {
+	CleanExitIsCrash bool `json:"clean_exit_is_crash"`
+	Enabled          bool `json:"enabled"`
+	ExcerptLines     int  `json:"excerpt_lines"`
+	LockSeconds      int  `json:"lock_seconds"`
+}
+
 // NodeCreateRequest defines model for NodeCreateRequest.
 type NodeCreateRequest struct {
 	// CpuCapacityPercent 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit.
@@ -10173,6 +10306,27 @@ type NodeCreated struct {
 	// Node A daemon node. Never contains a token or key.
 	Node Node `json:"node"`
 }
+
+// NodeCustomNetwork SPEC-0017 D4 (TASK-0513), as the node reports it; see Node.custom_networks.
+type NodeCustomNetwork struct {
+	// Driver Every other driver, overlay included, is refused by the daemon.
+	Driver NodeCustomNetworkDriver `json:"driver"`
+
+	// Gateway macvlan and ipvlan: the IPv4 gateway; null for bridge.
+	Gateway *string `json:"gateway"`
+
+	// IpRange macvlan and ipvlan: the IPv4 range the panel takes server addresses from, as canonical CIDR text; null for bridge.
+	IpRange *string `json:"ip_range"`
+
+	// Name SPEC-0017 D4 (TASK-0513): the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed.
+	Name CustomNetworkName `json:"name"`
+
+	// Subnet macvlan and ipvlan: the IPv4 subnet as canonical CIDR text; null for bridge.
+	Subnet *string `json:"subnet"`
+}
+
+// NodeCustomNetworkDriver Every other driver, overlay included, is refused by the daemon.
+type NodeCustomNetworkDriver string
 
 // NodeDaemonEdge defines model for NodeDaemonEdge.
 type NodeDaemonEdge string
@@ -10376,6 +10530,15 @@ type NodeDecommissionResult struct {
 	TransfersFinished int `json:"transfers_finished"`
 }
 
+// NodeDefaultNetwork SPEC-0017 D5 (TASK-0513); see NodeSettings.default_network.
+type NodeDefaultNetwork struct {
+	// Mode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and TASK-0558) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
+	Mode NetworkMode `json:"mode"`
+
+	// NetworkName Required with mode custom, refused otherwise (422 validation_failed).
+	NetworkName *CustomNetworkName `json:"network_name,omitempty"`
+}
+
 // NodeDeployment SPEC-0017 D14 (TASK-0512); see Node.deployment.
 type NodeDeployment string
 
@@ -10550,6 +10713,12 @@ type NodeSettings struct {
 	// ConsoleLinesPerSecond TASK-0508 F2-ER-14 (Pelican Wings throttles.lines and line_reset_interval). Effective default 2000, with burst twice this rate. Throttling stays enabled.
 	ConsoleLinesPerSecond *int `json:"console_lines_per_second,omitempty"`
 
+	// CrashDefaults SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart.
+	CrashDefaults *NodeCrashDefaults `json:"crash_defaults,omitempty"`
+
+	// DefaultNetwork SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable).
+	DefaultNetwork *NodeDefaultNetwork `json:"default_network,omitempty"`
+
 	// DiskOverallocationPercent Enforced by the daemon for disk admission and by the panel pre-check (D60).
 	DiskOverallocationPercent int `json:"disk_overallocation_percent"`
 
@@ -10653,6 +10822,12 @@ type NodeSettingsUpdate struct {
 
 	// CpuOverallocationPercent Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores.
 	CpuOverallocationPercent *int `json:"cpu_overallocation_percent,omitempty"`
+
+	// CrashDefaults SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart. Absent or null preserves the configured value.
+	CrashDefaults *NodeCrashDefaults `json:"crash_defaults,omitempty"`
+
+	// DefaultNetwork SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). Absent or null preserves the configured value.
+	DefaultNetwork *NodeDefaultNetwork `json:"default_network,omitempty"`
 
 	// Description Operator description. Null clears it.
 	Description *string `json:"description,omitempty"`
@@ -11571,7 +11746,7 @@ type Server struct {
 	ContainerPort   *int       `json:"container_port,omitempty"`
 	Cpu             *ServerCpu `json:"cpu,omitempty"`
 
-	// CrashLocked SPEC-0014 D1, D37 (TASK-0136) from ServerRuntimeReport; the server stays offline after a crash within 60 s of the previous one until a manual start (the panel shows "crash loop").
+	// CrashLocked SPEC-0014 D1, D37 (TASK-0136) from ServerRuntimeReport; the server stays offline after a crash within CrashPolicy.lock_seconds of the previous one until a manual start (the panel shows "crash loop").
 	CrashLocked   *bool     `json:"crash_locked,omitempty"`
 	CreatedAt     time.Time `json:"created_at"`
 	DatabaseLimit *int64    `json:"database_limit,omitempty"`
@@ -11625,7 +11800,10 @@ type Server struct {
 	NodeOnline      bool  `json:"node_online"`
 
 	// NodeOutdated SPEC-0014 D56: the server's node reports v1.9, which lacks the file denylist, crash policy and IO weight as well as copy, search, pull, download sessions, archive download, install log and install stream. Clients can fall back to downloadFile for an older panel reporting such a node. TASK-0508: v1.10 keeps these features and uses legacy container defaults. Non-default TASK-0508 container or node settings require v1.11. TASK-0510 (SPEC-0002 D72): true also when the server's egg uses shell mode, a writable installer, stop kind native, SIGABRT or SIGKILL, the hytale_oauth feature, when_current_matches, an array path or path_template, and the node has no negotiated NodeLink v1.13; create, start, install and reinstall of such a server answer 503 feature_unavailable and the node receives none of these fields.
-	NodeOutdated          *bool                  `json:"node_outdated,omitempty"`
+	NodeOutdated *bool `json:"node_outdated,omitempty"`
+
+	// OomKiller SPEC-0017 D1 (TASK-0513, implemented by TASK-0535): stored and returned unchanged, true by default, and without any effect. Every node runs cgroup v2, where the OOM killer cannot be switched off for a container, so the value is never sent to the node. A server that exceeds its memory limit is killed, which counts as a crash.
+	OomKiller             *bool                  `json:"oom_killer,omitempty"`
 	OwnerId               UserID                 `json:"owner_id"`
 	PendingResourceUpdate *PendingResourceUpdate `json:"pending_resource_update,omitempty"`
 
@@ -11852,6 +12030,9 @@ type ServerCreateRequest struct {
 	// Allocations SPEC-0005 D5; without it the server has no host ports.
 	Allocations *ServerAllocationSelection `json:"allocations,omitempty"`
 
+	// Autostart See AdminServer.autostart. Defaults to true.
+	Autostart *bool `json:"autostart,omitempty"`
+
 	// BackupLimit Optional; when absent the server sets backup_limit to 0 (backups disabled), SPEC-0006 D18/D94.
 	BackupLimit *int64 `json:"backup_limit,omitempty"`
 
@@ -11866,6 +12047,9 @@ type ServerCreateRequest struct {
 
 	// Cpu Defaults to shared. Dedicated mode requires 1–64 whole cores and cpu_percent = dedicated_cores × 100; shared requires null.
 	Cpu *ServerCpuRequest `json:"cpu,omitempty"`
+
+	// CrashOverrides SPEC-0017 D2; absent: the server follows the crash_defaults of its node.
+	CrashOverrides *CrashPolicyOverrides `json:"crash_overrides,omitempty"`
 
 	// DatabaseLimit Optional; absent means 0 (databases disabled).
 	DatabaseLimit *int64 `json:"database_limit,omitempty"`
@@ -11901,20 +12085,35 @@ type ServerCreateRequest struct {
 	Limits ServerLimits `json:"limits"`
 	Name   string       `json:"name"`
 
+	// NetworkMode SPEC-0017 D3–D5; absent: the default_network of the node. host and custom need admin.servers.allocations in addition and the consent of the node's operator, see createServer. allocations and force_outgoing_ip follow the rules of the mode in updateAdminServerStartup.
+	NetworkMode *NetworkMode `json:"network_mode,omitempty"`
+
+	// NetworkName Required with network_mode custom, refused otherwise (422 /network_name).
+	NetworkName *CustomNetworkName `json:"network_name,omitempty"`
+
 	// NodeId Required unless deploy is set; never together with deploy.
 	NodeId *NodeID `json:"node_id,omitempty"`
+
+	// OomKiller SPEC-0017 D1; see Server.oom_killer. Defaults to true.
+	OomKiller *bool `json:"oom_killer,omitempty"`
 
 	// OwnerId Defaults to the caller.
 	OwnerId *UserID `json:"owner_id,omitempty"`
 
-	// SkipInstall Do not run the egg's install script; install_state becomes skipped.
+	// SkipInstall Do not run the egg's install script; install_state becomes skipped. From TASK-0535 on the value is stored and also applies to every later install, see AdminServer.skip_install.
 	SkipInstall *bool `json:"skip_install,omitempty"`
 
 	// StartOnCompletion TASK-0508 F2-API-11 (Pelican ServerCreationService). Queue one start after successful provisioning, including provisioning with the install script skipped. Authorize this provisioning option with admin.servers.create on the selected node. The option permits only the initial start of the newly created server. An unsuccessful create or install queues no start. An absent value preserves manual start.
 	StartOnCompletion *bool `json:"start_on_completion,omitempty"`
 
+	// StartupCommand SPEC-0002 D66, D72; needs admin.servers.startup in addition (S-01). Absent or null: the line of the egg.
+	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
+
 	// StartupLabel Defaults to the egg's first startup command.
 	StartupLabel *string `json:"startup_label,omitempty"`
+
+	// Timezone Absent or null: the time zone of the node.
+	Timezone *ServerTimezone `json:"timezone,omitempty"`
 
 	// Variables Values of egg variables; a missing variable gets its default.
 	Variables *[]ServerVariableInput `json:"variables,omitempty"`
@@ -11934,8 +12133,11 @@ type ServerDeploy struct {
 	// DedicatedIp The primary allocation's IP address is used by no other server; default false.
 	DedicatedIp *bool `json:"dedicated_ip,omitempty"`
 
-	// PortRange SPEC-0014 D21; start ≤ end (422 /deploy/port_range otherwise).
+	// PortRange SPEC-0014 D21; start ≤ end (422 at the range otherwise).
 	PortRange *DeployPortRange `json:"port_range,omitempty"`
+
+	// PortRanges SPEC-0017 D8 (TASK-0513, implemented by TASK-0535); a free allocation matches when its port lies in any of the ranges, overlapping ranges count once and their order has no meaning. Never together with port_range (422 /deploy/port_ranges).
+	PortRanges *[]DeployPortRange `json:"port_ranges,omitempty"`
 
 	// Tags The node must carry every tag (AND).
 	Tags []NodeTag `json:"tags"`
@@ -11952,8 +12154,14 @@ type ServerDescriptionUpdate struct {
 
 // ServerDetailsResult defines model for ServerDetailsResult.
 type ServerDetailsResult struct {
+	// Autostart TASK-0513 (F2-ER-07); see AdminServer.autostart.
+	Autostart *bool `json:"autostart,omitempty"`
+
 	// CrashPolicy SPEC-0014 D1 (TASK-0136).
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
+
+	// CrashPolicySources SPEC-0017 D2; see AdminServer.crash_policy_sources.
+	CrashPolicySources *CrashPolicySources `json:"crash_policy_sources,omitempty"`
 
 	// Description At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
 	Description ServerDescription `json:"description"`
@@ -11962,12 +12170,24 @@ type ServerDetailsResult struct {
 	ExternalId *NullableExternalID `json:"external_id"`
 	Id         ServerID            `json:"id"`
 	Name       string              `json:"name"`
-	OwnerId    UserID              `json:"owner_id"`
+
+	// OomKiller SPEC-0017 D1; see Server.oom_killer.
+	OomKiller *bool  `json:"oom_killer,omitempty"`
+	OwnerId   UserID `json:"owner_id"`
+
+	// Timezone TASK-0513 (F2-ER-05); null: the time zone of the node. Applies at the next start.
+	Timezone *ServerTimezone `json:"timezone,omitempty"`
 }
 
 // ServerDetailsUpdate At least one property (checked by the panel, 422 /). Body limit 64 KiB.
 type ServerDetailsUpdate struct {
-	// CrashPolicy SPEC-0014 D1 (TASK-0136); replaces the policy.
+	// Autostart TASK-0513 (F2-ER-07); see AdminServer.autostart.
+	Autostart *bool `json:"autostart,omitempty"`
+
+	// CrashOverrides SPEC-0017 D2; never together with crash_policy (422 /crash_overrides).
+	CrashOverrides *CrashPolicyOverrides `json:"crash_overrides,omitempty"`
+
+	// CrashPolicy SPEC-0014 D1 (TASK-0136); sets the server's own enabled and clean_exit_is_crash. SPEC-0017 D2: crash_overrides sets all four values and can give one back to the node.
 	CrashPolicy *CrashPolicy `json:"crash_policy,omitempty"`
 
 	// Description At most 500 characters of valid UTF-8; no control characters except a line feed (D24).
@@ -11976,7 +12196,13 @@ type ServerDetailsUpdate struct {
 	// ExternalId Unique across servers; null clears it (D24).
 	ExternalId *NullableExternalID `json:"external_id,omitempty"`
 	Name       *string             `json:"name,omitempty"`
-	OwnerId    *UserID             `json:"owner_id,omitempty"`
+
+	// OomKiller SPEC-0017 D1; see Server.oom_killer.
+	OomKiller *bool   `json:"oom_killer,omitempty"`
+	OwnerId   *UserID `json:"owner_id,omitempty"`
+
+	// Timezone TASK-0513 (F2-ER-05); null: the time zone of the node. Applies at the next start.
+	Timezone *ServerTimezone `json:"timezone,omitempty"`
 }
 
 // ServerExit defines model for ServerExit.
@@ -11984,11 +12210,11 @@ type ServerExit struct {
 	ExitCode   *int      `json:"exit_code"`
 	OccurredAt time.Time `json:"occurred_at"`
 
-	// Reason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23).
+	// Reason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3, TASK-0513) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start.
 	Reason ServerExitReason `json:"reason"`
 }
 
-// ServerExitReason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23).
+// ServerExitReason SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3, TASK-0513) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start.
 type ServerExitReason string
 
 // ServerID defines model for ServerID.
@@ -12040,7 +12266,7 @@ type ServerMount struct {
 	Name     MountName `json:"name"`
 	ReadOnly bool      `json:"read_only"`
 
-	// TargetPath An absolute, normalized container path below /mnt/ (D32), never /mnt itself, with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)).
+	// TargetPath An absolute, normalized container path with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422 mount_invalid are /; /proc, /sys, /dev and /tmp with everything below them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts, /etc/hostname and /etc/resolv.conf; /home and /home/container themselves; and every ancestor of a path the daemon manages in the container. A target below /home/container, the data directory of the server, works only on a node whose operator allows it (Node.data_mount_targets_allowed). The daemon checks the rule again at every start and skips a failing mount; a node below NodeLink v1.13 skips every target that is not below /mnt/. A panel without the implementation refuses those targets with 422 mount_invalid.
 	TargetPath    MountTargetPath `json:"target_path"`
 	UserMountable bool            `json:"user_mountable"`
 }
@@ -12131,6 +12357,9 @@ type ServerStartup struct {
 	Variables    []StartupVariable `json:"variables"`
 }
 
+// ServerStartupCommand SPEC-0002 D63–D66, D72 (S-12; TASK-0513, F2-ER-04): a server's own startup line, or null. Only an admin sets it, with admin.servers.startup; no client operation and no subuser permission can. It follows the startup mode of the egg: a server whose egg is not in shell mode refuses it (422 validation_failed at /startup_command). One line under the rules of a shell-mode EggStartupCommand: at most 4096 bytes of UTF-8 without a newline, NUL or another control character except tab, with the {{key}} placeholders of the template location startup_shell. The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it. The text is visible to everyone who may read the server's startup, so it is no place for a secret.
+type ServerStartupCommand = string
+
 // ServerStartupUpdate variables may name only write variables; image_label needs server.startup.image in addition (S-01). An absent property keeps its value. Body limit 64 KiB.
 type ServerStartupUpdate struct {
 	ImageLabel *EggLabel `json:"image_label,omitempty"`
@@ -12151,6 +12380,9 @@ type ServerStateCounts struct {
 	Total      int64 `json:"total"`
 	Unknown    int64 `json:"unknown"`
 }
+
+// ServerTimezone TASK-0513 (F2-ER-05, implemented by TASK-0557): an IANA time zone name, or null for the time zone of the node. It becomes the value of the container's environment variable TZ and nothing else: the node looks it up in its own zone list and never builds a path from it (S-12). A name the node does not know fails the start with daemon_timezone_unknown. Applies at the next start.
+type ServerTimezone = string
 
 // ServerTombstone defines model for ServerTombstone.
 type ServerTombstone struct {
@@ -12502,10 +12734,15 @@ type StartupUpdateResult struct {
 	Generation  int     `json:"generation"`
 	ImageLabel  *string `json:"image_label"`
 
-	// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04).
-	NetworkMode        *NetworkMode `json:"network_mode,omitempty"`
-	ReinstallCommandId *CommandID   `json:"reinstall_command_id"`
-	StartupLabel       EggLabel     `json:"startup_label"`
+	// NetworkMode SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and TASK-0558) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it.
+	NetworkMode        *NetworkMode       `json:"network_mode,omitempty"`
+	NetworkName        *CustomNetworkName `json:"network_name,omitempty"`
+	ReinstallCommandId *CommandID         `json:"reinstall_command_id"`
+	SkipInstall        *bool              `json:"skip_install,omitempty"`
+
+	// StartupCommand SPEC-0002 D63–D66, D72 (S-12; TASK-0513, F2-ER-04): a server's own startup line, or null. Only an admin sets it, with admin.servers.startup; no client operation and no subuser permission can. It follows the startup mode of the egg: a server whose egg is not in shell mode refuses it (422 validation_failed at /startup_command). One line under the rules of a shell-mode EggStartupCommand: at most 4096 bytes of UTF-8 without a newline, NUL or another control character except tab, with the {{key}} placeholders of the template location startup_shell. The panel and the daemon never pass it to a shell on the host: it reaches the container as one environment value of the Docker create request, and only the shell inside the server's own container reads it. The text is visible to everyone who may read the server's startup, so it is no place for a secret.
+	StartupCommand *ServerStartupCommand `json:"startup_command,omitempty"`
+	StartupLabel   EggLabel              `json:"startup_label"`
 }
 
 // StartupVariable A variable with user_access read or write; hidden variables are never listed (D27).

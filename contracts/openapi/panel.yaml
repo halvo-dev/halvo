@@ -238,11 +238,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update node settings
-      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed."
+      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed. TASK-0513 (SPEC-0017 D2, D5; implemented by TASK-0535): crash_defaults and default_network are panel data that every server without a value of its own follows; neither is ever sent as a node setting. crash_defaults with lock_seconds other than 60 or excerpt_lines other than 2 needs a node with a negotiated v1.13 or newer contract (503 feature_unavailable with reason node_outdated). default_network host or custom needs the consent of the node's operator, see NetworkMode (422 network_mode_unavailable); macvlan needs the node's macvlan pool (409 macvlan_unavailable). A panel without the implementation refuses both with 422 validation_failed."
       x-halvo-permission: admin.nodes.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_conflict, allocation_in_use, api_key_ip_denied, api_key_not_allowed, bad_request, cpu_cores_unavailable, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, remote_settings_disabled, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_conflict, allocation_in_use, api_key_ip_denied, api_key_not_allowed, bad_request, cpu_cores_unavailable, cross_origin_rejected, feature_unavailable, forbidden, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, not_found, not_implemented, rate_limited, remote_settings_disabled, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/NodeID'
       requestBody:
@@ -672,13 +672,27 @@ paths:
         it, P-PERM-04). Recorded by admin:server.create like an explicit
         node.
         Non-default TASK-0508 settings require NodeLink v1.11 or later. An older node answers 503 feature_unavailable.
+        TASK-0513 (SPEC-0017 D1, D2, D5, D8): oom_killer, crash_overrides,
+        network_mode, network_name, startup_command, timezone, autostart and
+        deploy.port_ranges are implemented by TASK-0535 and TASK-0557; a panel
+        without the implementation refuses each with 422 validation_failed and
+        creates nothing. Two of them need a permission in addition to
+        admin.servers.create, checked on the same node before anything else is
+        read or created (S-01, 403 forbidden): startup_command needs
+        admin.servers.startup, and network_mode host or custom needs
+        admin.servers.allocations. Independent of any permission, host and
+        custom also need the consent of the node's operator, see NetworkMode
+        (422 network_mode_unavailable). timezone, autostart false and a
+        crash_overrides value for lock_seconds other than 60 or excerpt_lines
+        other than 2 need NodeLink v1.13 or later; an older node answers 503
+        feature_unavailable with reason node_outdated.
       x-halvo-permission: admin.servers.create
       x-halvo-permission-by-field:
         field: from_backup_id
         present: admin.backups.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_not_ready, backup_repository_busy, backup_target_unavailable, backup_wrong_node, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, idempotency_key_reused, internal, mfa_required, no_deployable_node, node_capacity_exceeded, node_full, not_found, not_implemented, rate_limited, storage_pool_capacity_exceeded, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_not_ready, backup_repository_busy, backup_target_unavailable, backup_wrong_node, bad_request, conflict, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, feature_unavailable, forbidden, force_outgoing_ip_macvlan, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, no_deployable_node, node_capacity_exceeded, node_full, not_found, not_implemented, rate_limited, storage_pool_capacity_exceeded, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1905,10 +1919,19 @@ paths:
         SPEC-0014 D1, D38 (TASK-0136): crash_policy is stored and sent as
         ServerSpec.crash_policy with the next SyncServer; recorded by
         admin:server.details with changed [crash_policy].
+        TASK-0513 (SPEC-0017 D1, D2, F2-ER-05, F2-ER-07; implemented by
+        TASK-0535 and TASK-0557): crash_overrides, oom_killer, timezone and
+        autostart are recorded in the same way, by their field names. A
+        crash_overrides value for lock_seconds other than 60 or excerpt_lines
+        other than 2, a timezone other than null and autostart false need a
+        node with a negotiated v1.13 or newer contract (503
+        feature_unavailable with reason node_outdated); no part of a refused
+        update is saved. A panel without the implementation refuses each of the
+        four with 422 validation_failed.
       x-halvo-permission: admin.servers.details
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_deleting, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, server_deleting, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -1943,6 +1966,10 @@ paths:
         SPEC-0013 D3, D31(1), D32(3) (TASK-0123): add_ids of a macvlan server is 409 allocation_in_use, a kind=macvlan row is never selectable for another server; a macvlan server keeps its one macvlan
         allocation; any other change is 409 allocation_in_use, and
         force_outgoing_ip true is 422 force_outgoing_ip_macvlan.
+        SPEC-0017 D3, D4 (TASK-0513): the same holds for the one address of a
+        server on a custom macvlan or ipvlan network, and force_outgoing_ip true
+        is 422 validation_failed at /force_outgoing_ip for a server with
+        network_mode host or custom.
       x-halvo-permission: admin.servers.allocations
       x-halvo-access: application
       x-halvo-transfer: conflict
@@ -1987,10 +2014,32 @@ paths:
         transaction the server's port allocations are released and a macvlan
         allocation from the pool becomes its only, primary allocation; bridge releases the address and takes one allocation as AutoAllocationRequest with ip null, never on a pool address (SPEC-0005 D5, D46; 409 auto_allocation_unavailable) (D32(3)). Recorded by admin:server.startup with
         network_mode in changed.
+        SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and
+        TASK-0558): network_mode host and custom need two independent consents.
+        The caller needs admin.servers.allocations on the server's node in
+        addition to admin.servers.startup, checked before anything is changed
+        (S-01, 403 forbidden), also for a new network_name of a server that
+        already is in custom mode. The node's operator must have allowed host
+        networking or that network on the node itself with a local flag, see
+        NetworkMode (422 network_mode_unavailable); no permission and no panel
+        setting replaces it. network_name is required with custom and refused
+        with every other mode (422 /network_name). host and a custom network
+        with the driver bridge keep the server's port allocations; on a custom
+        network with the driver macvlan or ipvlan they are released and a free
+        address of the network's ip_range becomes the only, primary allocation
+        (409 allocation_unavailable), as for macvlan. force_outgoing_ip must be
+        off (422 validation_failed at /force_outgoing_ip). The change applies at
+        the next start.
+        SPEC-0002 D66, D72 (S-12; TASK-0513, implemented by TASK-0535):
+        startup_command sets the server's own startup line and skip_install the
+        stored install switch, see the properties. No client operation and no
+        subuser permission can set either. A panel without the implementation
+        refuses host, custom, network_name, startup_command and skip_install
+        with 422 validation_failed and changes nothing.
       x-halvo-permission: admin.servers.startup
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, bad_request, conflict, cross_origin_rejected, forbidden, force_outgoing_ip_macvlan, internal, macvlan_unavailable, mfa_required, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, bad_request, conflict, cross_origin_rejected, forbidden, force_outgoing_ip_macvlan, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_offline, not_found, not_implemented, rate_limited, server_busy, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_suspended, server_transferring, token_invalid, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
       requestBody:
@@ -2435,7 +2484,9 @@ paths:
       description: >-
         Image labels, the startup label with its unrendered argv templates and
         the variables with user_access read or write; hidden variables are
-        omitted entirely (D27).
+        omitted entirely (D27). While an admin's startup_command is in force
+        (TASK-0513, implemented by TASK-0535), startup_argv is that one line; no
+        client operation can change it.
       x-halvo-permission: server.startup.read
       x-halvo-access: client
       x-halvo-transfer: allowed
@@ -8343,11 +8394,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Move the server to another node
-      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, D1, D2, D26, D29). Needs admin.servers.transfer on the source and on the target node (D2; 403 forbidden otherwise). In one transaction under the target node row FOR UPDATE: the target is another, online node whose Hello reported the current contract version and a data_tls_spki_sha256 (else 503 transfer_target_unavailable); admission of memory, disk and dedicated cores on the target counts the transfer as pending (409 node_capacity_exceeded, cpu_cores_unavailable, disk_allocation_exceeded); the target allocations (explicit free allocations of the target node, or automatic selection of as many allocations as the server has, primary first) get pending holds tied to the transfer (409 allocation_in_use, allocation_unavailable, auto_allocation_unavailable, node_full); the transfer row and a PrepareTransferIn command. A transfer of the server in the conflict state (see TransferState, D49) answers 409 server_transferring (one per server, a partial unique index over the conflict states); a committed or source_cleaned transfer whose source cleanup is still pending does not block a new one; a running backup, restore, prune or download lease of the server 409 server_busy and a running exclusive repository operation 409 backup_repository_busy (D26, D41(4)). take_node_local_repository moves the server's node-local repository along; without it the repository is deleted with the source cleanup (D7, D26; the dialog warns). start_on_completion starts the server on the target after done, only on success (D9). Records admin:server.transfer-start. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. TASK-0511 (SPEC-0011 D51, D52): take_backup_ids is implemented by TASK-0552 and mode by TASK-0553. A panel without the implementation refuses them with 422 validation_failed. A target storage pool without room answers 409 storage_pool_capacity_exceeded."
+      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, D1, D2, D26, D29). Needs admin.servers.transfer on the source and on the target node (D2; 403 forbidden otherwise). In one transaction under the target node row FOR UPDATE: the target is another, online node whose Hello reported the current contract version and a data_tls_spki_sha256 (else 503 transfer_target_unavailable); admission of memory, disk and dedicated cores on the target counts the transfer as pending (409 node_capacity_exceeded, cpu_cores_unavailable, disk_allocation_exceeded); the target allocations (explicit free allocations of the target node, or automatic selection of as many allocations as the server has, primary first) get pending holds tied to the transfer (409 allocation_in_use, allocation_unavailable, auto_allocation_unavailable, node_full); the transfer row and a PrepareTransferIn command. A transfer of the server in the conflict state (see TransferState, D49) answers 409 server_transferring (one per server, a partial unique index over the conflict states); a committed or source_cleaned transfer whose source cleanup is still pending does not block a new one; a running backup, restore, prune or download lease of the server 409 server_busy and a running exclusive repository operation 409 backup_repository_busy (D26, D41(4)). take_node_local_repository moves the server's node-local repository along; without it the repository is deleted with the source cleanup (D7, D26; the dialog warns). start_on_completion starts the server on the target after done, only on success (D9). Records admin:server.transfer-start. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. SPEC-0017 D3, D4 (TASK-0513): a server with network_mode host or custom needs a target node whose operator allows the same mode, and for custom a network of the same name and driver (422 network_mode_unavailable), or a switch to bridge first. TASK-0511 (SPEC-0011 D51, D52): take_backup_ids is implemented by TASK-0552 and mode by TASK-0553. A panel without the implementation refuses them with 422 validation_failed. A target storage pool without room answers 409 storage_pool_capacity_exceeded."
       x-halvo-permission: admin.servers.transfer
       x-halvo-access: application
       x-halvo-transfer: conflict
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_locked, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, server_transferring, storage_pool_capacity_exceeded, token_invalid, transfer_shared_unavailable, transfer_target_unavailable, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_locked, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, server_transferring, storage_pool_capacity_exceeded, token_invalid, transfer_shared_unavailable, transfer_target_unavailable, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/ServerID'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -8451,11 +8502,11 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Move up to 100 servers to one node
-      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, P-BASE-09, D12). Needs admin.servers.transfer on the target node and on every server's node. Atomic: one transfer per server with the batch's ID, each validated and admitted as startServerTransfer under the target node lock; any refusal refuses the whole batch with that server's problem, and a listed server with a transfer in the conflict state (D49) answers 409 transfer_exists. At most transfers.concurrency (1–10, default 2) streams run per source and per target node; the rest wait pending. Records admin:server.transfer-start once per server. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable."
+      description: "TASK-0105 implements this SPEC-0011 operation (P-SRV-07, P-BASE-09, D12). Needs admin.servers.transfer on the target node and on every server's node. Atomic: one transfer per server with the batch's ID, each validated and admitted as startServerTransfer under the target node lock; any refusal refuses the whole batch with that server's problem, and a listed server with a transfer in the conflict state (D49) answers 409 transfer_exists. At most transfers.concurrency (1–10, default 2) streams run per source and per target node; the rest wait pending. Records admin:server.transfer-start once per server. SPEC-0013 D3, D32(3) (TASK-0123): a macvlan server needs a macvlan pool on the target node with a free address (409 macvlan_unavailable, 409 allocation_unavailable) or a switch to bridge first; see TransferCreate.allocations. The panel cannot know whether the target daemon runs with --macvlan-parent (T-P04), so a start after commit (start_on_completion) can still fail with macvlan_unavailable. SPEC-0017 D3, D4 (TASK-0513): a server with network_mode host or custom needs a target node whose operator allows the same mode, and for custom a network of the same name and driver (422 network_mode_unavailable), or a switch to bridge first."
       x-halvo-permission: admin.servers.transfer
       x-halvo-access: application
       x-halvo-transfer: allowed
-      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, token_invalid, transfer_exists, transfer_target_unavailable, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, allocation_in_use, allocation_unavailable, api_key_ip_denied, api_key_not_allowed, auto_allocation_unavailable, backup_repository_busy, bad_request, cpu_cores_unavailable, cross_origin_rejected, disk_allocation_exceeded, forbidden, idempotency_key_reused, internal, macvlan_unavailable, mfa_required, network_mode_unavailable, node_capacity_exceeded, node_full, not_found, rate_limited, server_busy, server_deleting, server_installing, token_invalid, transfer_exists, transfer_target_unavailable, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -8553,7 +8604,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Create a mount
-      description: "TASK-0106 implements this SPEC-0011 operation (D15–D17, D32). source_path is an absolute, normalized host path; target_path is absolute, normalized and below /mnt/ (never /mnt itself); both are UTF-8 with every segment at most 255 bytes and at most 4096 bytes in total (the panel counts bytes, not characters), without an empty, . or .. segment, a trailing slash or a control character (C0, DEL, C1); spaces, non-ASCII and dot-prefixed names are allowed (D47(5); 422 mount_invalid). The panel never resolves the host path: every daemon re-validates it against its own --mount-root allowlist at each start and skips a failing mount (D16, D33, D34). node_ids and egg_ids restrict the mount (empty = all). Names are unique (409 conflict); at most 256 mounts (409 conflict). Records admin:mount.create."
+      description: "TASK-0106 implements this SPEC-0011 operation (D15–D17, D32). source_path is an absolute, normalized host path; target_path is absolute, normalized and follows the rule of MountTargetPath (SPEC-0017 D6, implemented by TASK-0559; a panel without the implementation refuses every target that is not below /mnt/ with 422 mount_invalid); both are UTF-8 with every segment at most 255 bytes and at most 4096 bytes in total (the panel counts bytes, not characters), without an empty, . or .. segment, a trailing slash or a control character (C0, DEL, C1); spaces, non-ASCII and dot-prefixed names are allowed (D47(5); 422 mount_invalid). The panel never resolves the host path: every daemon re-validates it against its own --mount-root allowlist at each start and skips a failing mount (D16, D33, D34). node_ids and egg_ids restrict the mount (empty = all). Names are unique (409 conflict); at most 256 mounts (409 conflict). Records admin:mount.create."
       x-halvo-permission: admin.mounts.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -8676,7 +8727,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Set the mounts of any server
-      description: "TASK-0106 implements this SPEC-0011 operation (D15, D17, D19). Replaces the server's enabled mounts with mount_ids (at most 32, unique). The server must be readable (admin.servers.read on its node, else 404 not_found). Every mount must fit the server's node and egg (409 mount_not_allowed), and no target_path may equal, contain or lie inside another's (422 mount_invalid). Applies at the next start (config_pending_restart). While the server transfers 409 server_transferring (D29). Records admin:server.mounts."
+      description: "TASK-0106 implements this SPEC-0011 operation (D15, D17, D19). Replaces the server's enabled mounts with mount_ids (at most 32, unique). The server must be readable (admin.servers.read on its node, else 404 not_found). Every mount must fit the server's node and egg, and a target below /home/container needs a node that allows it, Node.data_mount_targets_allowed (409 mount_not_allowed), and no target_path may equal, contain or lie inside another's (422 mount_invalid). Applies at the next start (config_pending_restart). While the server transfers 409 server_transferring (D29). Records admin:server.mounts."
       x-halvo-permission: admin.mounts.manage
       x-halvo-access: application
       x-halvo-transfer: conflict
@@ -10573,6 +10624,7 @@ components:
             - urn:halvo:problem:daemon_port_in_use
             - urn:halvo:problem:daemon_timezone_unknown
             - urn:halvo:problem:daemon_setting_out_of_range
+            - urn:halvo:problem:network_mode_unavailable
         title:
           type: string
         status:
@@ -10587,7 +10639,7 @@ components:
         code:
           description: Stable extension member from contracts/errors.yaml.
           type: string
-          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded, integration_not_configured, integration_disabled, preview_stale, integration_failed, daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range]
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded, integration_not_configured, integration_disabled, preview_stale, integration_failed, daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range, network_mode_unavailable]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
@@ -10905,6 +10957,25 @@ components:
         io_weight_supported:
           description: SPEC-0014 D23, D49; null until the node reported it.
           type: ["boolean", "null"]
+        host_network_allowed:
+          description: "SPEC-0017 D3 (S-15; TASK-0513, implemented by TASK-0558): the node's operator allows servers with network_mode host: the daemon runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The panel cannot change it. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed."
+          readOnly: true
+          type: ["boolean", "null"]
+        custom_networks:
+          description: "SPEC-0017 D4 (S-15; TASK-0513, implemented by TASK-0558): the Docker networks the node's operator allows for network_mode custom with the local flag --custom-network. The panel cannot change the list. Servers on such a network reach every other container on it. Null until a node with NodeLink v1.13 or newer reported it, which counts as none."
+          readOnly: true
+          type: ["array", "null"]
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/NodeCustomNetwork'
+        data_mount_targets_allowed:
+          description: "SPEC-0017 D6 (TASK-0513, implemented by TASK-0559): the node's operator allows mount targets below /home/container with the local flag --allow-data-mount-targets. Null until a node with NodeLink v1.13 or newer reported it, which counts as not allowed."
+          readOnly: true
+          type: ["boolean", "null"]
+        reduced_isolation:
+          description: "SPEC-0017 D3 (TASK-0513, implemented by TASK-0557): true while at least one server of this node has network_mode host. The panel marks the node with it."
+          readOnly: true
+          type: boolean
         swap_accounting:
           description: "TASK-0512 (implemented by TASK-0580): whether the kernel of the node accounts swap per container, so that a server's swap limit is enforced. unknown until a node with NodeLink v1.13 or newer reported it; only unsupported is a reason for a warning."
           readOnly: true
@@ -12122,7 +12193,7 @@ components:
           items:
             $ref: '#/components/schemas/ServerVariableInput'
         skip_install:
-          description: Do not run the egg's install script; install_state becomes skipped.
+          description: "Do not run the egg's install script; install_state becomes skipped. From TASK-0535 on the value is stored and also applies to every later install, see AdminServer.skip_install."
           type: boolean
         cpu:
           $ref: "#/components/schemas/ServerCpuRequest"
@@ -12146,6 +12217,27 @@ components:
           $ref: '#/components/schemas/ServerDescription'
         external_id:
           $ref: '#/components/schemas/NullableExternalID'
+        oom_killer:
+          description: "SPEC-0017 D1; see Server.oom_killer. Defaults to true."
+          type: boolean
+        crash_overrides:
+          description: "SPEC-0017 D2; absent: the server follows the crash_defaults of its node."
+          $ref: '#/components/schemas/CrashPolicyOverrides'
+        network_mode:
+          description: "SPEC-0017 D3–D5; absent: the default_network of the node. host and custom need admin.servers.allocations in addition and the consent of the node's operator, see createServer. allocations and force_outgoing_ip follow the rules of the mode in updateAdminServerStartup."
+          $ref: '#/components/schemas/NetworkMode'
+        network_name:
+          description: Required with network_mode custom, refused otherwise (422 /network_name).
+          $ref: '#/components/schemas/CustomNetworkName'
+        startup_command:
+          description: "SPEC-0002 D66, D72; needs admin.servers.startup in addition (S-01). Absent or null: the line of the egg."
+          $ref: '#/components/schemas/ServerStartupCommand'
+        timezone:
+          description: "Absent or null: the time zone of the node."
+          $ref: '#/components/schemas/ServerTimezone'
+        autostart:
+          description: "See AdminServer.autostart. Defaults to true."
+          type: boolean
     LastCommand:
       type: object
       additionalProperties: false
@@ -12339,8 +12431,11 @@ components:
         network_mode:
           description: SPEC-0013 D1; bridge until an admin changes it.
           $ref: '#/components/schemas/NetworkMode'
+        oom_killer:
+          description: "SPEC-0017 D1 (TASK-0513, implemented by TASK-0535): stored and returned unchanged, true by default, and without any effect. Every node runs cgroup v2, where the OOM killer cannot be switched off for a container, so the value is never sent to the node. A server that exceeds its memory limit is killed, which counts as a crash."
+          type: boolean
         crash_locked:
-          description: SPEC-0014 D1, D37 (TASK-0136) from ServerRuntimeReport; the server stays offline after a crash within 60 s of the previous one until a manual start (the panel shows "crash loop").
+          description: SPEC-0014 D1, D37 (TASK-0136) from ServerRuntimeReport; the server stays offline after a crash within CrashPolicy.lock_seconds of the previous one until a manual start (the panel shows "crash loop").
           type: boolean
         last_crash:
           description: SPEC-0014 D37, D63; null until the server crashed once.
@@ -13685,8 +13780,29 @@ components:
         network_mode:
           description: SPEC-0013 D1; bridge until an admin changes it.
           $ref: '#/components/schemas/NetworkMode'
+        network_name:
+          description: "SPEC-0017 D4 (TASK-0513): the Docker network of a server with network_mode custom, null in every other mode."
+          oneOf:
+            - $ref: '#/components/schemas/CustomNetworkName'
+            - type: 'null'
+        startup_command:
+          description: "SPEC-0002 D66, D72 (TASK-0513): the server's own startup line, unrendered, or null while the line of the egg is in force."
+          $ref: '#/components/schemas/ServerStartupCommand'
+        skip_install:
+          description: "TASK-0513 (F2-ER-04, implemented by TASK-0535; Pelican and Pterodactyl skip_scripts): while true, an install or reinstall of this server runs no script and ends with install_state skipped. Set by createServer and updateAdminServerStartup. A change starts nothing by itself."
+          type: boolean
+        timezone:
+          description: "TASK-0513 (F2-ER-05): the server's own time zone, or null for the time zone of its node."
+          $ref: '#/components/schemas/ServerTimezone'
+        autostart:
+          description: "TASK-0513 (F2-ER-07, implemented by TASK-0557): what happens after the node itself restarted. True (default): the server is started again when it was starting or running before, never when it was stopped, suspended or crash-locked. False: it stays offline. Neither is recorded as a crash, and the crash policy does not apply."
+          type: boolean
+        crash_policy_sources:
+          description: "SPEC-0017 D2 (TASK-0513): where each value of crash_policy comes from."
+          readOnly: true
+          $ref: '#/components/schemas/CrashPolicySources'
         crash_policy:
-          description: SPEC-0014 D1 (admin.servers.details); the defaults until an admin changes it.
+          description: "SPEC-0014 D1, SPEC-0017 D2; the policy in force: each value is the server's own (admin.servers.details) or else the crash_defaults of its node, see crash_policy_sources."
           $ref: '#/components/schemas/CrashPolicy'
         io_weight:
           description: SPEC-0014 D23 (admin.servers.resources); 500 until an admin changes it.
@@ -13807,6 +13923,12 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        crash_defaults:
+          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart."
+          $ref: '#/components/schemas/NodeCrashDefaults'
+        default_network:
+          description: "SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable)."
+          $ref: '#/components/schemas/NodeDefaultNetwork'
         pull_private_allowlist:
           description: "SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15)."
           type: "array"
@@ -13984,6 +14106,16 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        crash_defaults:
+          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535); the crash policy of every server of this node that has no value of its own. A change reaches those servers without a restart. Absent or null preserves the configured value."
+          oneOf:
+            - $ref: '#/components/schemas/NodeCrashDefaults'
+            - type: 'null'
+        default_network:
+          description: "SPEC-0017 D5 (TASK-0513, implemented by TASK-0535); the network mode of a new server on this node when its createServer request names none. Defaults to bridge. Existing servers keep their mode. host and custom need the consent of the node's operator (422 network_mode_unavailable), macvlan the node's pool (409 macvlan_unavailable). Absent or null preserves the configured value."
+          oneOf:
+            - $ref: '#/components/schemas/NodeDefaultNetwork'
+            - type: 'null'
         advertised_ips:
           description: "TASK-0512 (implemented by TASK-0580); see Node.advertised_ips. Literal addresses, compared canonically; the wildcards, loopback, link-local and multicast addresses are 422. Absent or null preserves the list. An empty list removes every address."
           type: ["array", "null"]
@@ -14208,9 +14340,9 @@ components:
       properties:
         reason:
           type: "string"
-          description: "SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23)."
-          enum: ["exited", "out_of_memory", "stopped", "killed", "disk_quota_exceeded", "disk_reserve_reached", "network_guard_failed"]
-          x-enum-varnames: ["ServerExitReasonExited", "ServerExitReasonOutOfMemory", "ServerExitReasonStopped", "ServerExitReasonKilled", "ServerExitReasonDiskQuotaExceeded", "ServerExitReasonDiskReserveReached", "ServerExitReasonNetworkGuardFailed"]
+          description: "SPEC-0013 D32(1): network_guard_failed is NodeLink ExitReason.EXIT_REASON_NETWORK_GUARD_FAILED = 7, a macvlan server stopped by the network guard quarantine (D6, D8, D23), or a host or custom server whose guard failed (SPEC-0017 D3, D4). port_conflict (SPEC-0017 D3, TASK-0513) is EXIT_REASON_PORT_CONFLICT = 8: the daemon stopped a host-mode server that held a port the node itself needs; it stays offline until a manual start."
+          enum: ["exited", "out_of_memory", "stopped", "killed", "disk_quota_exceeded", "disk_reserve_reached", "network_guard_failed", "port_conflict"]
+          x-enum-varnames: ["ServerExitReasonExited", "ServerExitReasonOutOfMemory", "ServerExitReasonStopped", "ServerExitReasonKilled", "ServerExitReasonDiskQuotaExceeded", "ServerExitReasonDiskReserveReached", "ServerExitReasonNetworkGuardFailed", "ServerExitReasonPortConflict"]
         exit_code:
           type: ["integer", "null"]
         occurred_at:
@@ -15062,8 +15194,20 @@ components:
         owner_id:
           $ref: '#/components/schemas/UserID'
         crash_policy:
-          description: SPEC-0014 D1 (TASK-0136); replaces the policy.
+          description: "SPEC-0014 D1 (TASK-0136); sets the server's own enabled and clean_exit_is_crash. SPEC-0017 D2: crash_overrides sets all four values and can give one back to the node."
           $ref: '#/components/schemas/CrashPolicy'
+        oom_killer:
+          description: "SPEC-0017 D1; see Server.oom_killer."
+          type: boolean
+        timezone:
+          description: "TASK-0513 (F2-ER-05); null: the time zone of the node. Applies at the next start."
+          $ref: '#/components/schemas/ServerTimezone'
+        autostart:
+          description: "TASK-0513 (F2-ER-07); see AdminServer.autostart."
+          type: boolean
+        crash_overrides:
+          description: "SPEC-0017 D2; never together with crash_policy (422 /crash_overrides)."
+          $ref: '#/components/schemas/CrashPolicyOverrides'
     ServerDetailsResult:
       type: object
       additionalProperties: false
@@ -15084,6 +15228,18 @@ components:
         crash_policy:
           description: SPEC-0014 D1 (TASK-0136).
           $ref: '#/components/schemas/CrashPolicy'
+        oom_killer:
+          description: "SPEC-0017 D1; see Server.oom_killer."
+          type: boolean
+        timezone:
+          description: "TASK-0513 (F2-ER-05); null: the time zone of the node. Applies at the next start."
+          $ref: '#/components/schemas/ServerTimezone'
+        autostart:
+          description: "TASK-0513 (F2-ER-07); see AdminServer.autostart."
+          type: boolean
+        crash_policy_sources:
+          description: "SPEC-0017 D2; see AdminServer.crash_policy_sources."
+          $ref: '#/components/schemas/CrashPolicySources'
     ServerAllocationsResult:
       type: object
       additionalProperties: false
@@ -15142,8 +15298,17 @@ components:
           description: Queue InstallServer (reinstall) in the same transaction.
           type: boolean
         network_mode:
-          description: "SPEC-0013 D1, D3 (TASK-0123): bridge or macvlan; absent keeps the mode. See updateAdminServerStartup."
+          description: "SPEC-0013 D1, D3 (TASK-0123), SPEC-0017 D3, D4 (TASK-0513): absent keeps the mode. host and custom need admin.servers.allocations in addition and the consent of the node's operator. See updateAdminServerStartup."
           $ref: '#/components/schemas/NetworkMode'
+        network_name:
+          description: "SPEC-0017 D4: required when network_mode is custom, also allowed alone to move a custom server to another allowed network; refused otherwise (422 /network_name)."
+          $ref: '#/components/schemas/CustomNetworkName'
+        startup_command:
+          description: "SPEC-0002 D66, D72 (F2-ER-04): the server's own startup line; null goes back to the line of the egg, absent keeps it. An egg_id change clears it unless the same request sets it."
+          $ref: '#/components/schemas/ServerStartupCommand'
+        skip_install:
+          description: "F2-ER-04: see AdminServer.skip_install; absent keeps it. With reinstall true in the same request the new value already applies."
+          type: boolean
     StartupUpdateResult:
       description: Never carries a variable value (D53).
       type: object
@@ -15171,6 +15336,14 @@ components:
             - type: 'null'
         network_mode:
           $ref: '#/components/schemas/NetworkMode'
+        network_name:
+          oneOf:
+            - $ref: '#/components/schemas/CustomNetworkName'
+            - type: 'null'
+        startup_command:
+          $ref: '#/components/schemas/ServerStartupCommand'
+        skip_install:
+          type: boolean
     StartupImage:
       type: object
       additionalProperties: false
@@ -21744,11 +21917,25 @@ components:
       maxLength: 4096
       pattern: '^(/([^/.\x00-\x1f\x7f-\x9f][^/\x00-\x1f\x7f-\x9f]{0,254}|\.[^/.\x00-\x1f\x7f-\x9f][^/\x00-\x1f\x7f-\x9f]{0,253}|\.\.[^/\x00-\x1f\x7f-\x9f]{1,253}))+$'
     MountTargetPath:
-      description: An absolute, normalized container path below /mnt/ (D32), never /mnt itself, with the segment and byte rules of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096 bytes in total, D47(5)).
+      description: >-
+        An absolute, normalized container path with the segment and byte rules
+        of MountSourcePath (every segment at most 255 UTF-8 bytes, at most 4096
+        bytes in total, D47(5)). SPEC-0017 D6 (TASK-0513, implemented by
+        TASK-0559) replaces "below /mnt/" (D32) by a denylist. Refused with 422
+        mount_invalid are /; /proc, /sys, /dev and /tmp with everything below
+        them; /etc, /etc/passwd, /etc/group, /etc/machine-id, /etc/hosts,
+        /etc/hostname and /etc/resolv.conf; /home and /home/container
+        themselves; and every ancestor of a path the daemon manages in the
+        container. A target below /home/container, the data directory of the
+        server, works only on a node whose operator allows it
+        (Node.data_mount_targets_allowed). The daemon checks the rule again at
+        every start and skips a failing mount; a node below NodeLink v1.13 skips
+        every target that is not below /mnt/. A panel without the
+        implementation refuses those targets with 422 mount_invalid.
       type: string
-      minLength: 6
+      minLength: 2
       maxLength: 4096
-      pattern: '^/mnt(/([^/.\x00-\x1f\x7f-\x9f][^/\x00-\x1f\x7f-\x9f]{0,254}|\.[^/.\x00-\x1f\x7f-\x9f][^/\x00-\x1f\x7f-\x9f]{0,253}|\.\.[^/\x00-\x1f\x7f-\x9f]{1,253}))+$'
+      pattern: '^(/([^/.\x00-\x1f\x7f-\x9f][^/\x00-\x1f\x7f-\x9f]{0,254}|\.[^/.\x00-\x1f\x7f-\x9f][^/\x00-\x1f\x7f-\x9f]{0,253}|\.\.[^/\x00-\x1f\x7f-\x9f]{1,253}))+$'
     Mount:
       type: object
       additionalProperties: false
@@ -22487,12 +22674,54 @@ components:
     # SPEC-0013 (M6 network modes, egg features, notifications and banners;
     # TASK-0120, § Contract delta).
     NetworkMode:
-      description: "SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04)."
+      description: "SPEC-0013 D1, D3: bridge (default) publishes host ports through the Halvo bridge; macvlan gives the server its own IPv4 address from the node's macvlan pool (no host ports, no force_outgoing_ip, no IPv6 in v1, D32(2)). The daemon still decides: without --macvlan-parent a start fails with macvlan_unavailable (T-P04). SPEC-0017 D3, D4 (S-15; TASK-0513, implemented by TASK-0557 and TASK-0558) add host and custom, which need two independent consents. First, only an admin sets them, with admin.servers.allocations in addition to the permission of the operation; no client operation and no subuser permission can. Second, the operator allows them on the node itself: host with the local flag --allow-host-network on a node that does not reach the panel through one of its own addresses (Node.host_network_allowed), custom with --custom-network for each network (Node.custom_networks). The installer sets neither flag, the panel cannot set them, and the daemon checks them again at every start (422 network_mode_unavailable). host: the server shares the network namespace of the host and has no user namespace of its own. The tenants of the node stay isolated by a firewall table that the daemon loads for the server's own systemd slice before its first instruction, for IPv4 and IPv6, and verifies every 10 s: the server reaches no address of the host except allocation ports and granted container access, no metadata or link-local address, no service of the node and not the panel on a non-public address, and it accepts connections only on its own allocation ports; when the check fails, the server is stopped (network_guard_failed). What remains is reduced isolation: the server sees the socket tables and abstract UNIX sockets of the host and can occupy free host ports. Nothing is published in this mode, so SERVER_PORT, SERVER_IP and the matching template keys carry the port and address of the primary allocation instead of the container port; without a primary allocation nothing can connect to the server. No force_outgoing_ip, no macvlan and no network counters. custom: the server joins the operator's Docker network network_name behind a guard inside its own network namespace, in place before the start, that drops every address of the host, the gateway of the network included, metadata and link-local addresses, the services of the node and the panel; user namespaces stay on. With the driver bridge the allocation ports are published; with macvlan and ipvlan the allocation is the server's own IPv4 address on that network. Servers reach every other container on that network by design, so the operator decides what else joins it."
       type: string
-      enum: [bridge, macvlan]
-      x-enum-varnames: [NetworkModeBridge, NetworkModeMacvlan]
+      enum: [bridge, macvlan, host, custom]
+      x-enum-varnames: [NetworkModeBridge, NetworkModeMacvlan, NetworkModeHost, NetworkModeCustom]
+    CustomNetworkName:
+      description: "SPEC-0017 D4 (TASK-0513): the name of a Docker network in Node.custom_networks. Never a path, an option or a shell word: the daemon compares it with its own list (S-12). host, none, halvo, halvo-macvlan and container: forms are never allowed."
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$'
+    NodeCustomNetwork:
+      description: "SPEC-0017 D4 (TASK-0513), as the node reports it; see Node.custom_networks."
+      type: object
+      additionalProperties: false
+      required: [name, driver, subnet, gateway, ip_range]
+      properties:
+        name:
+          $ref: '#/components/schemas/CustomNetworkName'
+        driver:
+          description: Every other driver, overlay included, is refused by the daemon.
+          type: string
+          enum: [bridge, macvlan, ipvlan]
+          x-enum-varnames: [NodeCustomNetworkDriverBridge, NodeCustomNetworkDriverMacvlan, NodeCustomNetworkDriverIpvlan]
+        subnet:
+          description: "macvlan and ipvlan: the IPv4 subnet as canonical CIDR text; null for bridge."
+          type: [string, 'null']
+          maxLength: 18
+        gateway:
+          description: "macvlan and ipvlan: the IPv4 gateway; null for bridge."
+          type: [string, 'null']
+          maxLength: 15
+        ip_range:
+          description: "macvlan and ipvlan: the IPv4 range the panel takes server addresses from, as canonical CIDR text; null for bridge."
+          type: [string, 'null']
+          maxLength: 18
+    NodeDefaultNetwork:
+      description: "SPEC-0017 D5 (TASK-0513); see NodeSettings.default_network."
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          $ref: '#/components/schemas/NetworkMode'
+        network_name:
+          description: Required with mode custom, refused otherwise (422 validation_failed).
+          $ref: '#/components/schemas/CustomNetworkName'
     AllocationKind:
-      description: "SPEC-0013 D3, D25(19), D31(1), D32(3): port is a (node, ip, port) host-port allocation; macvlan is the pool address of a macvlan server, unique per node pool (node_id, ip), with no host port published. Its port is the server's container port, the port the game binds on that address (informational: neither unique nor published); SPEC-0005 D59 holds apply to the address. Lifecycle (D32(3)): updateAdminServerStartup switching network_mode to macvlan takes one free pool address as the server's only, primary allocation and switching back releases it; a transfer of a macvlan server takes a pool address on the target at admission and releases the source address at commit (a revert in commit_failed restores it, SPEC-0011 D36, D49); deleting the server releases it. A released macvlan allocation is held under D59 and deleted when its hold clears; it never becomes a free row. No selection path ever picks a kind=macvlan row (createAdminServer, updateServerAllocations, createServerAllocation, transfer auto selection of a bridge server), and no kind=port allocation may use an address inside a pool's ip_range. The node allocation operations refuse to change or delete a macvlan allocation (409 allocation_in_use); while a server is in macvlan mode, client and admin allocation creation for it is refused (409 allocation_in_use)."
+      description: "SPEC-0013 D3, D25(19), D31(1), D32(3): port is a (node, ip, port) host-port allocation; macvlan is the pool address of a macvlan server, unique per node pool (node_id, ip), with no host port published. Its port is the server's container port, the port the game binds on that address (informational: neither unique nor published); SPEC-0005 D59 holds apply to the address. Lifecycle (D32(3)): updateAdminServerStartup switching network_mode to macvlan takes one free pool address as the server's only, primary allocation and switching back releases it; a transfer of a macvlan server takes a pool address on the target at admission and releases the source address at commit (a revert in commit_failed restores it, SPEC-0011 D36, D49); deleting the server releases it. A released macvlan allocation is held under D59 and deleted when its hold clears; it never becomes a free row. No selection path ever picks a kind=macvlan row (createAdminServer, updateServerAllocations, createServerAllocation, transfer auto selection of a bridge server), and no kind=port allocation may use an address inside a pool's ip_range. The node allocation operations refuse to change or delete a macvlan allocation (409 allocation_in_use); while a server is in macvlan mode, client and admin allocation creation for it is refused (409 allocation_in_use). SPEC-0017 D4 (TASK-0513): the address of a server on a custom network with the driver macvlan or ipvlan is kind macvlan too, with the same rules; it comes from NodeCustomNetwork.ip_range and is unique per node and network."
       type: string
       enum: [port, macvlan]
       x-enum-varnames: [AllocationKindPort, AllocationKindMacvlan]
@@ -22920,8 +23149,15 @@ components:
           type: boolean
         port_range:
           $ref: '#/components/schemas/DeployPortRange'
+        port_ranges:
+          description: "SPEC-0017 D8 (TASK-0513, implemented by TASK-0535); a free allocation matches when its port lies in any of the ranges, overlapping ranges count once and their order has no meaning. Never together with port_range (422 /deploy/port_ranges)."
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/DeployPortRange'
     DeployPortRange:
-      description: SPEC-0014 D21; start ≤ end (422 /deploy/port_range otherwise).
+      description: SPEC-0014 D21; start ≤ end (422 at the range otherwise).
       type: object
       additionalProperties: false
       required: [start, end]
@@ -22941,7 +23177,7 @@ components:
         reason:
           description: A code from contracts/errors.yaml.
           type: string
-          enum: [node_offline, node_capacity_exceeded, disk_allocation_exceeded, cpu_cores_unavailable, allocation_unavailable]
+          enum: [node_offline, node_capacity_exceeded, disk_allocation_exceeded, cpu_cores_unavailable, allocation_unavailable, macvlan_unavailable, network_mode_unavailable]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
@@ -22953,11 +23189,102 @@ components:
       required: [enabled, clean_exit_is_crash]
       properties:
         enabled:
-          description: Restart a crashed server unless it crashed less than 60 s before (then crash_locked); default true.
+          description: Restart a crashed server unless it crashed less than lock_seconds before (then crash_locked); default true.
           type: boolean
         clean_exit_is_crash:
           description: Default true.
           type: boolean
+        lock_seconds:
+          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); the lock window. Read only: set it with crash_overrides; a request with it is 422 validation_failed. 0: the server is always restarted and never locked, with a pause between the restarts that grows from 1 s to 60 s. Absent before the implementation, which means 60."
+          readOnly: true
+          type: integer
+          minimum: 0
+          maximum: 3600
+        excerpt_lines:
+          description: "SPEC-0017 D2 (TASK-0513, implemented by TASK-0535 and TASK-0557); how many last console lines the node keeps with a crash. Read only like lock_seconds. The lines reach only the console of the server (message crash_report), never the panel, activity, webhooks or mail. Absent before the implementation."
+          readOnly: true
+          type: integer
+          minimum: 0
+          maximum: 50
+    NodeCrashDefaults:
+      description: "SPEC-0017 D2 (TASK-0513); see NodeSettings.crash_defaults. Defaults: true, true, 60 and 2."
+      type: object
+      additionalProperties: false
+      required: [enabled, clean_exit_is_crash, lock_seconds, excerpt_lines]
+      properties:
+        enabled:
+          type: boolean
+        clean_exit_is_crash:
+          type: boolean
+        lock_seconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+        excerpt_lines:
+          type: integer
+          minimum: 0
+          maximum: 50
+    CrashPolicyOverrides:
+      description: "SPEC-0017 D2 (TASK-0513): the server's own values of its crash policy. An absent property keeps the value, null gives it back to the crash_defaults of the node. At least one property (422 validation_failed)."
+      type: object
+      additionalProperties: false
+      properties:
+        enabled:
+          type: [boolean, 'null']
+        clean_exit_is_crash:
+          type: [boolean, 'null']
+        lock_seconds:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 3600
+        excerpt_lines:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 50
+    CrashPolicySource:
+      description: "SPEC-0017 D2 (TASK-0513): node (the crash_defaults of the node) or server (its own value)."
+      type: string
+      enum: [node, server]
+      x-enum-varnames: [CrashPolicySourceNode, CrashPolicySourceServer]
+    CrashPolicySources:
+      description: "SPEC-0017 D2 (TASK-0513)."
+      type: object
+      additionalProperties: false
+      required: [enabled, clean_exit_is_crash, lock_seconds, excerpt_lines]
+      properties:
+        enabled:
+          $ref: '#/components/schemas/CrashPolicySource'
+        clean_exit_is_crash:
+          $ref: '#/components/schemas/CrashPolicySource'
+        lock_seconds:
+          $ref: '#/components/schemas/CrashPolicySource'
+        excerpt_lines:
+          $ref: '#/components/schemas/CrashPolicySource'
+    ServerStartupCommand:
+      description: >-
+        SPEC-0002 D63–D66, D72 (S-12; TASK-0513, F2-ER-04): a server's own
+        startup line, or null. Only an admin sets it, with
+        admin.servers.startup; no client operation and no subuser permission
+        can. It follows the startup mode of the egg: a server whose egg is not
+        in shell mode refuses it (422 validation_failed at /startup_command).
+        One line under the rules of a shell-mode EggStartupCommand: at most 4096
+        bytes of UTF-8 without a newline, NUL or another control character
+        except tab, with the {{key}} placeholders of the template location
+        startup_shell. The panel and the daemon never pass it to a shell on the
+        host: it reaches the container as one environment value of the Docker
+        create request, and only the shell inside the server's own container
+        reads it. The text is visible to everyone who may read the server's
+        startup, so it is no place for a secret.
+      type: [string, 'null']
+      minLength: 1
+      maxLength: 4096
+      pattern: '^[^\x00-\x08\x0a-\x1f\x7f-\x9f]*$'
+    ServerTimezone:
+      description: "TASK-0513 (F2-ER-05, implemented by TASK-0557): an IANA time zone name, or null for the time zone of the node. It becomes the value of the container's environment variable TZ and nothing else: the node looks it up in its own zone list and never builds a path from it (S-12). A name the node does not know fails the start with daemon_timezone_unknown. Applies at the next start."
+      type: [string, 'null']
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*){0,2}$'
     ServerCrash:
       description: SPEC-0014 D37, D63; the last crash, from NodeLink ServerRuntimeReport fields 3–6 (an exit that is not a crash leaves it unchanged).
       type: object
