@@ -234,17 +234,25 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 			return true, validation("/snapshots")
 		}
 		clean.Snapshots = &daemonv1.SnapshotList{Truncated: list.Truncated, NextCursor: list.NextCursor, CursorReset: list.CursorReset}
+		malformed := 0
 		for _, info := range list.Snapshots {
 			if info == nil || !snapshotID(info.Id) || info.Time.CheckValid() != nil || len(info.Tags) > 32 {
 				return true, validation("/snapshots")
+			}
+			// An error here would refuse the node's whole Hello.
+			tree := info.TreeId
+			if _, ok := contentDigest(tree); !ok {
+				tree = ""
+				malformed++
 			}
 			for _, tag := range info.Tags {
 				if len(tag) > 512 || strings.ContainsAny(tag, "\x00\r\n") {
 					return true, validation("/snapshots")
 				}
 			}
-			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: info.Time, Tags: info.Tags})
+			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: info.Time, Tags: info.Tags, TreeId: tree})
 		}
+		s.malformedDigests(ctx, res.GetCommandId(), malformed)
 	}
 	data, err := proto.Marshal(clean)
 	if err != nil {

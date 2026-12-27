@@ -364,7 +364,8 @@ func (s *Service) Execute(ctx context.Context, c *store.Command, b *daemonv1.Bac
 		out := &daemonv1.BackupOutcome{SnapshotId: summary.SnapshotID, BytesAdded: summary.BytesAdded, TotalBytes: summary.TotalBytes, Files: summary.Files, DurationMs: uint64(summary.DurationSeconds * 1000), Incomplete: summary.ExitCode == 3, Receipt: &daemonv1.BackupReceipt{AttemptId: c.Backup.ID, SnapshotId: summary.SnapshotID, ExitCode: wireExit, UnreadableFiles: summary.UnreadableFiles, Summary: raw},
 			// D111: the panel warns at backup time when a restore of this
 			// snapshot must exceed the restore index budget.
-			Entries: summary.Entries(), RestorableEntryCeiling: uint64(fs.MaxRestorableEntries)}
+			Entries: summary.Entries(), RestorableEntryCeiling: uint64(fs.MaxRestorableEntries),
+			TreeId: treeID(summary.Tree)}
 		if b.GetRepository().GetKind() == daemonv1.RepositoryKind_REPOSITORY_KIND_NODE_LOCAL {
 			stats, e := r.Stats(ctx, repo, "", restic.StatsRawData)
 			if e != nil {
@@ -729,6 +730,16 @@ func (s *Service) terminal(c *store.Command, cause error) (*daemonv1.CommandResu
 		return nil, e
 	}
 	return result, nil
+}
+
+// treeID is a snapshot's root tree, the backup's content digest (SPEC-0006
+// D125), as the contract allows it, or empty. It is metadata: a backup without
+// it still succeeds, and the panel takes it from a snapshot listing.
+func treeID(tree string) string {
+	if !hexID.MatchString(tree) {
+		return ""
+	}
+	return tree
 }
 
 type sandboxedRunner struct {

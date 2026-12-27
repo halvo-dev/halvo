@@ -442,7 +442,7 @@ func listSnapshots(ctx context.Context, r Runner, repo restic.Repo, x *daemonv1.
 					return nil, invalid()
 				}
 			}
-			list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID, Time: timestamppb.New(snap.Time), Tags: snap.Tags})
+			list.Snapshots = append(list.Snapshots, &daemonv1.SnapshotInfo{Id: snap.ID, Time: timestamppb.New(snap.Time), Tags: snap.Tags, TreeId: treeID(snap.Tree)})
 		}
 		result := &daemonv1.CommandResult{Snapshots: list}
 		if proto.Size(result) <= 384<<10 {

@@ -79,31 +79,35 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.ServerNetwork": {4: 0},
 }
 
-// v113Built are the v113Fields whose feature exists: a v1.13 node sends and
-// receives them, no other node does. The task that builds another feature adds
-// its fields here. TASK-0622: DeleteServerFiles and its outcome.
+// v113Built are the fields of v113Fields and v113Dropped whose feature exists:
+// a v1.13 node sends and receives them, no other node does. The task that
+// builds another feature adds its fields here. TASK-0622: DeleteServerFiles and
+// its outcome. TASK-0550: the tree_id of a backup and of a listed snapshot.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":       {48},
 	"halvo.daemon.v1.CommandResult": {20},
+	"halvo.daemon.v1.BackupOutcome": {11},
+	"halvo.daemon.v1.SnapshotInfo":  {5},
 }
 
-// v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract strips with
-// any value: node setting overrides, which never refuse a snapshot (the panel
-// reports them as node_outdated), resumable_export, without which the node
-// streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
-// rolled back from v1.13 still sends it from its journal, and the result of a
-// finished backup must not be lost over it. Such a daemon also repeats an
-// unacknowledged export event (OperationEvent 5 and 6) until the panel
-// acknowledges it: without the payload the event has no effect but keeps its
-// sequence number, so it is rejected and acknowledged like any other invalid
-// event, and the lease and download events behind it arrive. The informative rows of the
-// runtime and resource reports must not cost the rest of a report either: a
-// node whose host_network_allowed, custom_networks and
-// data_mount_targets_allowed are stripped counts as one that allows none of
-// them. The crash lock window and excerpt, the time zone and the autostart of
-// a server (TASK-0513) never cost a start: an older daemon locks after 60 s,
-// uses the node's zone and starts by its crash policy, and the panel refuses
-// to store another value for a server on such a node.
+// v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract
+// strips with any value unless v113Built passes them: node setting overrides,
+// which never refuse a snapshot (the panel reports them as node_outdated),
+// resumable_export, without which the node streams the download (SPEC-0006
+// D124), and the informative tree_id: a daemon rolled back from v1.13 still
+// sends it from its journal, and the result of a finished backup must not be
+// lost over it. Such a daemon also repeats an unacknowledged export event
+// (OperationEvent 5 and 6) until the panel acknowledges it: without the
+// payload the event has no effect but keeps its sequence number, so it is
+// rejected and acknowledged like any other invalid event, and the lease and
+// download events behind it arrive. The informative rows of the runtime and
+// resource reports must not cost the rest of a report either: a node whose
+// host_network_allowed, custom_networks and data_mount_targets_allowed are
+// stripped counts as one that allows none of them. The crash lock window and
+// excerpt, the time zone and the autostart of a server (TASK-0513) never cost
+// a start: an older daemon locks after 60 s, uses the node's zone and starts
+// by its crash policy, and the panel refuses to store another value for a
+// server on such a node.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
