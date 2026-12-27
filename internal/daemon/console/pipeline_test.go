@@ -174,6 +174,25 @@ func TestTASK0557CrashReportIsHeldAndSentOnce(t *testing.T) {
 	(*Pipeline)(nil).CrashReport(first)
 }
 
+// Task: TASK-0557 AC-01
+func TestTASK0557MaskCodes(t *testing.T) {
+	const url = "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code="
+	for line, want := range map[string]string{
+		"":                                   "",
+		"Done (1.2s)!":                       "Done (1.2s)!",
+		"user_code=ABCD":                     "user_code=ABCD",
+		url:                                  url,
+		url + "&x=1":                         url + "&x=1",
+		url + "ABCD-EFGH":                    url + "[redacted]",
+		"a " + url + "AB1&b " + url + "CD2.": "a " + url + "[redacted]&b " + url + "[redacted].",
+		url + strings.Repeat("A", 33) + "\"": url + "[redacted]\"",
+	} {
+		if got := MaskCodes(line); got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
+
 // A client whose queue is full is disconnected instead of missing the report:
 // it gets it when it connects again.
 //

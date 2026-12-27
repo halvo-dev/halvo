@@ -9,6 +9,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/gen/ws"
 	"github.com/halvo/halvo/internal/daemon/activity"
+	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/egg/configfile"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
@@ -116,10 +117,12 @@ func (a *actor) crashDelay(now time.Time) time.Duration {
 }
 
 // crashExcerpt bounds the console lines kept with a crash: each line is cut
-// at 1 KiB, and the oldest ones go until 8 KiB remain.
+// at 1 KiB, and the oldest ones go until 8 KiB remain. Sign-in codes are
+// masked.
 func crashExcerpt(lines []string) []string {
 	out, total := make([]string, 0, len(lines)), 0
 	for _, line := range slices.Backward(lines) {
+		line = console.MaskCodes(line) // the record is stored
 		if len(line) > maxExcerptLine {
 			// The backlog is valid UTF-8, so only the cut can split a rune.
 			line = strings.Clone(strings.ToValidUTF8(line[:maxExcerptLine], ""))

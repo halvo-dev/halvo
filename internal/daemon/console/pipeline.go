@@ -157,6 +157,32 @@ func (p *Pipeline) Tail(n int) []string {
 	return append([]string{}, p.lines[max(len(p.lines)-max(n, 0), 0):]...)
 }
 
+// MaskCodes replaces every sign-in code a feature captures (SPEC-0013 D35) in a
+// line that leaves the memory of the daemon: a code is never stored. It does
+// not depend on the features of the server, and masks the whole run of code
+// characters, also one that is too long to be captured.
+func MaskCodes(line string) string {
+	for _, patterns := range featurePatterns {
+		for _, pattern := range patterns {
+			if pattern.Capture == "" || !strings.Contains(line, pattern.Contains) {
+				continue
+			}
+			parts := strings.Split(line, pattern.Contains)
+			for i, part := range parts[1:] {
+				if rest := strings.TrimLeftFunc(part, codeRune); rest != part {
+					parts[i+1] = "[redacted]" + rest
+				}
+			}
+			line = strings.Join(parts, pattern.Contains)
+		}
+	}
+	return line
+}
+
+func codeRune(r rune) bool {
+	return r == '-' || '0' <= r && r <= '9' || 'A' <= r && r <= 'Z' || 'a' <= r && r <= 'z'
+}
+
 // BufferedLines is the number of console lines in the backlog (the count
 // server:crashed reports, never the lines, SPEC-0008 D39). Nil has none.
 func (p *Pipeline) BufferedLines() int {

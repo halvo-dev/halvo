@@ -204,6 +204,9 @@ func TestTASK0557CrashExcerptBounds(t *testing.T) {
 		"2 KiB line":     {[]string{"x", long}, []string{"x", long[:1<<10]}},
 		"cut in a rune":  {[]string{euro}, []string{euro[:1023]}},
 		"9 KiB in total": {nine, nine[1:]},
+		// The crash record is on disk, where a sign-in code never is (SPEC-0013 D35).
+		"sign-in code":    {[]string{"open " + hytaleURL + "ABCD-EFGH now"}, []string{"open " + hytaleURL + "[redacted] now"}},
+		"code at the cut": {[]string{long[:1<<10-len(hytaleURL)-4] + hytaleURL + "ABCD-EFGH"}, []string{long[:1<<10-len(hytaleURL)-4] + hytaleURL + "[red"}},
 	} {
 		if got := crashExcerpt(c.in); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %d lines, want %d: %.40q", name, len(got), len(c.want), got)
