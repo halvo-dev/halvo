@@ -906,6 +906,10 @@ msgid "{actor} changed the container image of {object}"
 msgstr "{actor} changed the container image of {object}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the daemon settings of {object}"
+msgstr "{actor} changed the daemon settings of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the description of {object}"
 msgstr "{actor} changed the description of {object}"
 
@@ -990,6 +994,10 @@ msgid "{actor} changed the username"
 msgstr "{actor} changed the username"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} checked {object} for unused images"
+msgstr "{actor} checked {object} for unused images"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} cleaned up"
 msgstr "{actor} cleaned up"
 
@@ -1064,6 +1072,10 @@ msgstr "{actor} deleted the user {object}"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} downloaded {object}"
 msgstr "{actor} downloaded {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} downloaded the diagnostics of {object}"
+msgstr "{actor} downloaded the diagnostics of {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} duplicated {object}"
@@ -1202,6 +1214,10 @@ msgid "{actor} removed unused images"
 msgstr "{actor} removed unused images"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed unused images on {object}"
+msgstr "{actor} removed unused images on {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} renamed {object}"
 msgstr "{actor} renamed {object}"
 
@@ -1244,6 +1260,10 @@ msgstr "{actor} requested a new email address"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} requested a password reset"
 msgstr "{actor} requested a password reset"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} requested diagnostics of {object}"
+msgstr "{actor} requested diagnostics of {object}"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} resent the setup mail to {object}"
@@ -1354,8 +1374,32 @@ msgid "{actor} turned off a second factor"
 msgstr "{actor} turned off a second factor"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off telemetry"
+msgstr "{actor} turned off telemetry"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off the external service {detail}"
+msgstr "{actor} turned off the external service {detail}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off uploads to the paste service"
+msgstr "{actor} turned off uploads to the paste service"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} turned on {object}"
 msgstr "{actor} turned on {object}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on telemetry"
+msgstr "{actor} turned on telemetry"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on the external service {detail}"
+msgstr "{actor} turned on the external service {detail}"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on uploads to the paste service"
+msgstr "{actor} turned on uploads to the paste service"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unlinked an external account"
@@ -1384,6 +1428,14 @@ msgstr "{actor} unsuspended the user {object}"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
 msgstr "{actor} uploaded {object} over SFTP"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded the diagnostics of {object} to the paste service"
+msgstr "{actor} uploaded the diagnostics of {object} to the paste service"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded the panel log of {detail} to the paste service"
+msgstr "{actor} uploaded the panel log of {detail} to the paste service"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} used a recovery code"
@@ -16614,6 +16666,10 @@ msgstr "Sending"
 msgid "Sending …"
 msgstr "Sending …"
 
+#: src/features/activity/activity-sentences.ts
+msgid "Sending telemetry failed"
+msgstr "Sending telemetry failed"
+
 #: src/features/admin-settings/mail-status.tsx
 msgid "sending the mail"
 msgstr "sending the mail"
@@ -18581,6 +18637,10 @@ msgstr "Technical names of the selected events ({0})"
 #: src/features/admin-settings/settings-text.ts
 msgid "Telemetry target"
 msgstr "Telemetry target"
+
+#: src/features/activity/activity-sentences.ts
+msgid "Telemetry was sent"
+msgstr "Telemetry was sent"
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."

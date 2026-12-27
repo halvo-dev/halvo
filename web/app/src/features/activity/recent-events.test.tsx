@@ -55,6 +55,49 @@ describe("RecentEvents", () => {
     expect(backup).toHaveTextContent(/^Backup Night failed.*Lobby/);
   });
 
+  it("names an outside service, telemetry and a trial prune (TASK-0512)", () => {
+    const node = { type: "node" as const, id: "node_1", name: "Frankfurt-1" };
+    const [service, telemetry, send, trial] = rows([
+      {
+        event: makeActivityEvent({
+          id: 4,
+          event: "admin:integration.enable",
+          actor: admin,
+          properties: { integration: "recaptcha" },
+        }),
+      },
+      {
+        event: makeActivityEvent({
+          id: 3,
+          event: "admin:integration.disable",
+          actor: admin,
+          properties: { integration: "telemetry" },
+        }),
+      },
+      {
+        event: makeActivityEvent({
+          id: 2,
+          event: "admin:telemetry.send",
+          actor: { kind: "system", id: null, name: null },
+          properties: { bytes: 0, status: "failed" },
+        }),
+      },
+      {
+        event: makeActivityEvent({
+          id: 1,
+          event: "admin:node.image_prune",
+          actor: admin,
+          subjects: [node],
+          properties: { dry_run: true },
+        }),
+      },
+    ]);
+    expect(service).toHaveTextContent(/^admin turned on the external service Google reCAPTCHA/);
+    expect(telemetry).toHaveTextContent(/^admin turned off telemetry/);
+    expect(send).toHaveTextContent(/^Sending telemetry failed/);
+    expect(trial).toHaveTextContent(/^admin checked .*Frankfurt-1 for unused images/);
+  });
+
   it("never shows the IP address, which only the audit log's own rows show", () => {
     const [row] = rows([
       {

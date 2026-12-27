@@ -906,6 +906,10 @@ msgid "{actor} changed the container image of {object}"
 msgstr "{actor} hat das Container-Image von {object} geändert"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the daemon settings of {object}"
+msgstr "{actor} hat die Daemon-Einstellungen von {object} geändert"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the description of {object}"
 msgstr "{actor} hat die Beschreibung von {object} geändert"
 
@@ -990,6 +994,10 @@ msgid "{actor} changed the username"
 msgstr "{actor} hat den Benutzernamen geändert"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} checked {object} for unused images"
+msgstr "{actor} hat {object} auf ungenutzte Images geprüft"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} cleaned up"
 msgstr "{actor} hat aufgeräumt"
 
@@ -1064,6 +1072,10 @@ msgstr "{actor} hat den Benutzer {object} gelöscht"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} downloaded {object}"
 msgstr "{actor} hat {object} heruntergeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} downloaded the diagnostics of {object}"
+msgstr "{actor} hat die Diagnose von {object} heruntergeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} duplicated {object}"
@@ -1202,6 +1214,10 @@ msgid "{actor} removed unused images"
 msgstr "{actor} hat ungenutzte Images entfernt"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed unused images on {object}"
+msgstr "{actor} hat ungenutzte Images auf {object} entfernt"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} renamed {object}"
 msgstr "{actor} hat {object} umbenannt"
 
@@ -1244,6 +1260,10 @@ msgstr "{actor} hat eine neue E-Mail-Adresse angefordert"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} requested a password reset"
 msgstr "{actor} hat das Zurücksetzen des Passworts angefordert"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} requested diagnostics of {object}"
+msgstr "{actor} hat eine Diagnose von {object} angefordert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} resent the setup mail to {object}"
@@ -1354,8 +1374,32 @@ msgid "{actor} turned off a second factor"
 msgstr "{actor} hat einen zweiten Faktor ausgeschaltet"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off telemetry"
+msgstr "{actor} hat die Telemetrie ausgeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off the external service {detail}"
+msgstr "{actor} hat den externen Dienst {detail} ausgeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off uploads to the paste service"
+msgstr "{actor} hat das Hochladen an den Paste-Dienst ausgeschaltet"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} turned on {object}"
 msgstr "{actor} hat {object} eingeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on telemetry"
+msgstr "{actor} hat die Telemetrie eingeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on the external service {detail}"
+msgstr "{actor} hat den externen Dienst {detail} eingeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on uploads to the paste service"
+msgstr "{actor} hat das Hochladen an den Paste-Dienst eingeschaltet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unlinked an external account"
@@ -1384,6 +1428,14 @@ msgstr "{actor} hat den Benutzer {object} entsperrt"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
 msgstr "{actor} hat {object} per SFTP hochgeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded the diagnostics of {object} to the paste service"
+msgstr "{actor} hat die Diagnose von {object} an den Paste-Dienst hochgeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded the panel log of {detail} to the paste service"
+msgstr "{actor} hat das Panel-Protokoll vom {detail} an den Paste-Dienst hochgeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} used a recovery code"
@@ -16614,6 +16666,10 @@ msgstr "Wird gesendet"
 msgid "Sending …"
 msgstr "Wird gesendet …"
 
+#: src/features/activity/activity-sentences.ts
+msgid "Sending telemetry failed"
+msgstr "Senden der Telemetrie fehlgeschlagen"
+
 #: src/features/admin-settings/mail-status.tsx
 msgid "sending the mail"
 msgstr "beim Senden der Mail"
@@ -18581,6 +18637,10 @@ msgstr "Technische Namen der ausgewählten Ereignisse ({0})"
 #: src/features/admin-settings/settings-text.ts
 msgid "Telemetry target"
 msgstr "Telemetrie-Ziel"
+
+#: src/features/activity/activity-sentences.ts
+msgid "Telemetry was sent"
+msgstr "Telemetrie wurde gesendet"
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."
