@@ -150,6 +150,44 @@ describe("Wegweiser palette", () => {
     expect(peekStart("srv_lobby")).toBeUndefined();
   });
 
+  // Task: TASK-0660 AC-02
+  it("says beside Stop what the server page says for the same state", async () => {
+    const CRASH_NOTE = "Stop cancels an automatic restart that is still waiting.";
+    const RUNNING_NOTE = /^Players on the server are disconnected\./;
+    const crashed = makeServer({
+      ...survival,
+      last_crash: { at: "2026-11-27T08:15:00Z", exit_code: 1, oom: false, decision: "restarted" },
+      last_exit: { reason: "exited", exit_code: 1, occurred_at: "2026-11-27T08:15:00Z" },
+    });
+    signIn();
+    serve();
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [lobby, crashed], next_cursor: null })),
+      onGet("/api/client/servers/{server_id}", () => json(crashed)),
+    );
+    const { user } = renderApp("/servers/srv_survival");
+    // The server page's own words, beside its Stop button.
+    expect(await screen.findByText(CRASH_NOTE)).toBeInTheDocument();
+
+    async function askToStop(query: string, name: string) {
+      await user.keyboard("{Control>}k{/Control}");
+      const dialog = await screen.findByRole("dialog", { name: "Jump to" });
+      await user.type(within(dialog).getByRole("combobox"), query);
+      await user.click(
+        await within(dialog).findByRole("option", { name: named(`${name}, with confirmation`) }),
+      );
+      return await screen.findByRole("alertdialog", { name: `${name}?` });
+    }
+
+    const waiting = await askToStop("surv sto", "Stop Survival");
+    expect(waiting).toHaveAccessibleDescription(CRASH_NOTE);
+    await user.click(within(waiting).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    const running = await askToStop("lob sto", "Stop Lobby");
+    expect(running).toHaveAccessibleDescription(RUNNING_NOTE);
+  });
+
   // Task: TASK-0443 AC-01
   it("asks before it stops a server, and shows a refusal in the palette", async () => {
     signIn();

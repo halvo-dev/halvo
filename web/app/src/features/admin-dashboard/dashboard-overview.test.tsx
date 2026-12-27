@@ -491,6 +491,8 @@ describe("the notices", () => {
     expect(
       failed.compareDocumentPosition(eggs) & window.Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    // Task: TASK-0660: a panel can also send through a mail service, not only by SMTP.
+    expect(mail).toHaveTextContent("Until mail is set up, Halvo sends no password reset");
     expect(within(mail).getByRole("link", { name: "Set up mail" })).toHaveAttribute(
       "href",
       "/admin/settings/mail",

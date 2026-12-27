@@ -23,8 +23,8 @@ const MAX_EVENTS = 50;
 /** One `stats` frame with its parsed sample time (SPEC-0014 D57). */
 export type StatsSample = Omit<ServerStats, "type"> & { at: number };
 
-/** Ring buffer limit: one sample every 10 s for 60 minutes, plus a margin. */
-const MAX_SAMPLES = 400;
+/** Ring buffer limit: one sample every second for 60 minutes (SPEC-0017 D7). */
+const MAX_SAMPLES = 3_600;
 /** The daemon closes with this after a permission is missing for a fatal action. */
 const PERMISSION_CLOSE_CODE = 4403;
 

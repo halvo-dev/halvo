@@ -432,7 +432,7 @@ export interface paths {
         };
         /**
          * Download the session's backup export, in full or one byte range
-         * @description TASK-0551 implements this SPEC-0006 operation (D124); until then every request answers 404 download_session_invalid. Authorized only by the session cookie __Secure-halvo_dl of downloadBackup, never by a token. The session is bound to the user, server, backup, export and the jti of the exchange, accepts new requests for 10 minutes after it and is revocable (S-03). Every refusal (no or another user's cookie, another session or backup, a rebuilt export, expiry, a revocation, the server's deletion) answers the same 404 download_session_invalid without a reason, before any server state is read. One bytes= range answers 206 with Content-Range; several ranges answer 200 with the full body; an unsatisfiable range answers 416 with Content-Range bytes *\/<size>; If-Range with the current ETag keeps the range, any other value answers 200 with the full body. The session records no activity event: the panel records server:backup.download once per grant, never per session or Range request.
+         * @description SPEC-0006 D124 (TASK-0551). Authorized only by the session cookie __Secure-halvo_dl of downloadBackup, never by a token. The session is bound to the user, server, backup, export and the jti of the exchange, accepts new requests for 10 minutes after it and is revocable (S-03). Every refusal (no or another user's cookie, another session or backup, a rebuilt export, expiry, a revocation, the server's deletion) answers the same 404 download_session_invalid without a reason, before any server state is read. One bytes= range answers 206 with Content-Range; several ranges answer 200 with the full body; an unsatisfiable range answers 416 with Content-Range bytes *\/<size>; If-Range with the current ETag keeps the range, any other value answers 200 with the full body. The session records no activity event: the panel records server:backup.download once per grant, never per session or Range request.
          */
         get: operations["getBackupDownloadSession"];
         put?: never;
@@ -441,7 +441,7 @@ export interface paths {
         options?: never;
         /**
          * Read the headers of the session's backup export
-         * @description TASK-0551 implements this SPEC-0006 operation (D124); until then every request answers 404 download_session_invalid. The headers of getBackupDownloadSession without a body, under the same cookie binding, the same range rules and the same uniform 404; not recorded.
+         * @description SPEC-0006 D124 (TASK-0551). The headers of getBackupDownloadSession without a body, under the same cookie binding, the same range rules and the same uniform 404; not recorded.
          */
         head: operations["headBackupDownloadSession"];
         patch?: never;

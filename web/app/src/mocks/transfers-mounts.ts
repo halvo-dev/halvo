@@ -311,6 +311,18 @@ export function createTransferMountHandlers(
     return undefined;
   }
 
+  /**
+   * TASK-0654: Survival has backups in two node-local targets, and a transfer
+   * can take only one along. Only the detail names the server.
+   */
+  function repositoryProblem(subject: Server, take: boolean) {
+    if (!take || subject.id !== SURVIVAL) return undefined;
+    return problem("validation_failed", {
+      errors: [{ pointer: "/take_node_local_repository", code: "validation_failed" }],
+      detail: `Server ${subject.id} has backups in more than one node-local backup target, and a transfer can take only one along.`,
+    });
+  }
+
   function create(subject: Server, overrides: Partial<Transfer>): Transfer {
     const transfer = makeTransfer({
       id: ctx.nextId("trf"),
@@ -409,7 +421,9 @@ export function createTransferMountHandlers(
       if (subject === undefined) return problem("not_found");
       if (active(subject.id) !== undefined) return problem("server_transferring");
       const body = await request.json();
-      const refused = startProblem(subject, body.target_node_id);
+      const refused =
+        startProblem(subject, body.target_node_id) ??
+        repositoryProblem(subject, body.take_node_local_repository === true);
       if (refused !== undefined) return refused;
       if ("primary_id" in body.allocations) {
         const ids = [body.allocations.primary_id, ...body.allocations.additional_ids];
@@ -475,6 +489,8 @@ export function createTransferMountHandlers(
       if (subjects.some((subject) => subject === undefined)) return problem("not_found");
       for (const [index, subject] of subjects.entries()) {
         if (subject === undefined) continue;
+        const repositories = repositoryProblem(subject, body.take_node_local_repository === true);
+        if (repositories !== undefined) return repositories;
         // The whole batch is refused with that server's problem, pointing at it (D12).
         const at = [{ pointer: `/server_ids/${index}`, code: "transfer_exists" }];
         if (active(subject.id) !== undefined) return problem("transfer_exists", { errors: at });

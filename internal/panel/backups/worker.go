@@ -28,9 +28,9 @@ const JobTimeout = 6*time.Hour + 15*time.Minute
 // Short delivery and credential jobs must not inherit a prune's budget.
 func (w *Worker) Timeout(job *river.Job[JobArgs]) time.Duration {
 	switch job.Args.Operation {
-	case "operation_deliver", "node_deliver", "gateway_sync", "gateway_refusals", "credential_rotate", "epoch_rotate", "measure", "scan":
+	case "operation_deliver", "node_deliver", "export_drop", "gateway_sync", "gateway_refusals", "credential_rotate", "epoch_rotate", "measure", "scan":
 		return 15 * time.Minute
-	case "forget_backup":
+	case "forget_backup", opForgetTransferred:
 		return ExclusiveDuration("forget") + 10*time.Minute
 	case "delete_repository":
 		return ExclusiveDuration("delete") + 10*time.Minute
@@ -53,8 +53,12 @@ func (s *Service) Work(ctx context.Context, args JobArgs) error {
 	switch args.Operation {
 	case "operation_deliver":
 		return s.DeliverOperation(ctx, args.CommandID)
+	case "export_drop":
+		return s.DeliverExportDrop(ctx, args.CommandID)
 	case "forget_backup":
 		return s.ForgetBackup(ctx, args.CommandID)
+	case opForgetTransferred:
+		return s.forgetTransferred(ctx, args)
 	case "delete_repository":
 		return s.DeleteRepository(ctx, args.RepositoryID)
 	case "gateway_refusals":

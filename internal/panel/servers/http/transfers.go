@@ -26,6 +26,9 @@ func TransferJSON(t servers.Transfer) openapi.Transfer {
 		TakeNodeLocalRepository: t.TakeRepository, StartOnCompletion: t.StartOnCompletion, RequestedBy: t.RequestedBy,
 		CreatedAt: t.CreatedAt.UTC(),
 	}
+	if t.TakeBackupIDs != nil {
+		out.TakeBackupIds = &t.TakeBackupIDs
+	}
 	if t.Phase != nil {
 		p := openapi.TransferPhase(*t.Phase)
 		out.Phase = &p
@@ -80,7 +83,7 @@ func writeAccepted(w http.ResponseWriter, body []byte) {
 // parseTransferCreate reads a TransferCreate strictly (S-01, E1).
 func parseTransferCreate(obj jsonbody.Object) (servers.TransferInput, error) {
 	var f jsonbody.Fields
-	f.Only("", obj, "target_node_id", "allocations", "take_node_local_repository", "start_on_completion")
+	f.Only("", obj, "target_node_id", "allocations", "take_node_local_repository", "take_backup_ids", "start_on_completion")
 	var in servers.TransferInput
 	if id, ok := f.String("", obj, "target_node_id", true); ok {
 		if !ids.Valid(ids.Node, id) {
@@ -107,7 +110,34 @@ func parseTransferCreate(obj jsonbody.Object) (servers.TransferInput, error) {
 	if _, present := obj["start_on_completion"]; present {
 		in.StartOnCompletion = boolMember(&f, "", obj, "start_on_completion")
 	}
+	parseSelectedBackups(&f, obj, &in)
 	return in, f.Err()
+}
+
+// parseSelectedBackups reads take_backup_ids (D51): with it the node-local
+// repository is taken, so an explicit false contradicts it.
+func parseSelectedBackups(f *jsonbody.Fields, obj jsonbody.Object, in *servers.TransferInput) {
+	const field = "/take_backup_ids"
+	if _, present := obj["take_backup_ids"]; !present {
+		return
+	}
+	if _, present := obj["take_node_local_repository"]; present && !in.TakeRepository {
+		f.Add(field, apierrors.ValidationFailed)
+	}
+	in.TakeRepository = true
+	in.TakeBackupIDs = allocIDsOf(f, obj, "take_backup_ids", ids.Backup, servers.MaxSelectedBackups)
+	if in.TakeBackupIDs == nil {
+		return // not an array, or too long
+	}
+	list, _ := obj["take_backup_ids"].([]any)
+	seen := make(map[string]bool, len(list))
+	for i, v := range list {
+		id, ok := v.(string)
+		if ok && seen[id] {
+			f.Add(jsonbody.Pointer(field, itoa(i)), apierrors.ValidationFailed)
+		}
+		seen[id] = true
+	}
 }
 
 // parseBatchCreate reads a TransferBatchCreate strictly.
