@@ -3,15 +3,127 @@ package servers
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	genactivity "github.com/halvo/halvo/gen/activity"
+	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers/store"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
+
+// SuspensionResult is SuspensionResult (D53).
+type SuspensionResult struct {
+	Suspended     bool
+	Generation    int64
+	StopCommandID *string
+}
+
+// SetSuspension suspends or unsuspends a server (D30, admin.servers.suspend).
+// Suspend, in one transaction: suspended_at, generation + 1, RevokeServer
+// (S-03) and a StopServer command unless the server is offline. Unsuspend:
+// suspended_at cleared, generation + 1, nothing started. install_state is
+// never touched (D29). A request for the current state changes nothing.
+func (s *Service) SetSuspension(ctx context.Context, subj authz.Subject, serverID string, suspended bool) (SuspensionResult, error) {
+	if err := s.adminServerCheck(ctx, subj, permissions.AdminServersSuspend, serverID); err != nil {
+		return SuspensionResult{}, err
+	}
+	if _, err := s.load(ctx, s.Pool, serverID); err != nil {
+		return SuspensionResult{}, err
+	}
+	var out SuspensionResult
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		cur, err := s.lockAndLoad(ctx, tx, serverID)
+		if err != nil {
+			return err
+		}
+		if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersSuspend); err != nil {
+			return err
+		}
+		change, err := s.checkSuspension(ctx, tx, cur, suspended)
+		if err != nil {
+			return err
+		}
+		if !change {
+			out = SuspensionResult{Suspended: suspended, Generation: cur.Generation}
+			return nil
+		}
+		if out, err = s.writeSuspension(ctx, tx, subj, cur, suspended); err != nil {
+			return err
+		}
+		return s.runBeforeCommit(ctx, tx)
+	})
+	return out, err
+}
+
+// checkSuspension decides whether the locked server cur can take the state
+// suspended. It writes nothing; change is false when cur has that state.
+func (s *Service) checkSuspension(ctx context.Context, tx pgx.Tx, cur Server, suspended bool) (change bool, err error) {
+	// SPEC-0011 D29: 409 server_transferring before any change.
+	if err := transferstate.Conflict(ctx, tx, cur.ID); err != nil {
+		return false, err
+	}
+	if cur.DeletionState != nil {
+		return false, errDeleting
+	}
+	if (cur.SuspendedAt != nil) == suspended {
+		return false, nil
+	}
+	// The generation bump would make an open resource update's success
+	// outdated (as an egg update, SPEC-0004 D88).
+	if open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
+		return false, err
+	} else if open {
+		return false, problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
+	}
+	return true, nil
+}
+
+// writeSuspension writes the state that checkSuspension allowed for the locked
+// server cur: the revocation, the stop command and the event of the server.
+func (s *Service) writeSuspension(ctx context.Context, tx pgx.Tx, subj authz.Subject, cur Server, suspended bool) (SuspensionResult, error) {
+	now := s.Clock.Now()
+	var at *time.Time
+	if suspended {
+		at = &now
+	}
+	q := store.New(tx)
+	gen, err := q.SetSuspended(ctx, store.SetSuspendedParams{ID: cur.ID, SuspendedAt: at})
+	if err != nil {
+		return SuspensionResult{}, dbErr("set suspended", err)
+	}
+	out := SuspensionResult{Suspended: suspended, Generation: gen}
+	if !suspended {
+		return out, s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerUnsuspend, map[string]any{}, serverSubject(cur.ID))
+	}
+	if err := s.revoke(ctx, tx, cur.ID); err != nil {
+		return SuspensionResult{}, err
+	}
+	if cur.RuntimeState != "offline" {
+		cmdID := ids.New(ids.Command)
+		cur.Generation = gen
+		if err := s.insertCommand(ctx, tx, cmdID, cur, ActionStop, now.Add(PowerExpiry), now); err != nil {
+			return SuspensionResult{}, err
+		}
+		if err := q.SetLastCommand(ctx, store.SetLastCommandParams{ID: cur.ID, LastCommandID: &cmdID}); err != nil {
+			return SuspensionResult{}, dbErr("set last command", err)
+		}
+		out.StopCommandID = &cmdID
+	}
+	// T-P07: the suspension's stop command, if one was queued.
+	p, err := activity.Properties(genactivity.AdminServerSuspendProperties{CommandId: deref(out.StopCommandID)})
+	if err != nil {
+		return SuspensionResult{}, err
+	}
+	return out, s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerSuspend, p, serverSubject(cur.ID))
+}
 
 // recheckPower preserves the suspended resource for authz.Check. D76 permits
 // only manual root-admin stop/kill to pass the suspension gate; fresh grants
