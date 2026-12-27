@@ -7,8 +7,8 @@
 // Registered after the account handlers of account-preferences-parity.ts and
 // before the handlers whose answers these complete.
 import { getResponse, HttpHandler, HttpResponse, http, type WebSocketHandler } from "msw";
-import cabin from "@/assets/alpenglow/tile-cabin.webp";
-import meadow from "@/assets/alpenglow/tile-meadow.webp";
+import cabin from "@/assets/alpenglow/tile-cabin.webp?inline";
+import meadow from "@/assets/alpenglow/tile-meadow.webp?inline";
 import type { Account, OAuthProvider, Schemas } from "@/lib/api";
 import { json, onGet, problem } from "@/mocks/http";
 
@@ -27,6 +27,7 @@ const PICTURES: Readonly<Record<string, string>> = {
   sub_01jd0000000000000000000001: PLAYER,
   sub_01jd0000000000000000000002: GONE,
 };
+/** Data URLs: the shipped sources never call `fetch` themselves (AGENTS.md §8). */
 const FILES: Readonly<Record<string, string>> = { [ADMIN]: cabin, [PLAYER]: meadow };
 
 export const MOCK_LOGIN_PROVIDERS: OAuthProvider[] = [
@@ -82,11 +83,14 @@ export function createAvatarProviderHandlers(
     onGet("/api/client/servers/{server_id}/activity", ({ request }) => completed(request, events)),
     onGet("/api/client/account/activity", ({ request }) => completed(request, events)),
     onGet("/api/application/activity", ({ request }) => completed(request, events)),
-    http.get("/api/client/avatars/:id", async ({ request }) => {
+    http.get("/api/client/avatars/:id", ({ request }) => {
       const { pathname, search } = new URL(request.url);
       const file = scenario() === "avatars" ? FILES[`${pathname}${search}`] : undefined;
       if (file === undefined) return problem("not_found");
-      return new HttpResponse(await (await fetch(file)).arrayBuffer(), {
+      const bytes = Uint8Array.from(atob(file.slice(file.indexOf(",") + 1)), (char) =>
+        char.charCodeAt(0),
+      );
+      return new HttpResponse(bytes, {
         headers: { "Content-Type": "image/webp", "X-Content-Type-Options": "nosniff" },
       });
     }),
