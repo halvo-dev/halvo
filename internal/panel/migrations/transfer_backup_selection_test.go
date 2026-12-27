@@ -2,6 +2,10 @@ package migrations_test
 
 import (
 	"errors"
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -12,6 +16,21 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
+
+// transferSelectionMigrationVersion derives the version from the file name, so
+// a renumbering at merge time needs no test change.
+func transferSelectionMigrationVersion(t *testing.T) int64 {
+	t.Helper()
+	names, err := fs.Glob(migrations.FS(), "*_transfer_backup_selection.sql")
+	if err != nil || len(names) != 1 {
+		t.Fatalf("transfer backup selection migration: %v %v", names, err)
+	}
+	v, err := strconv.ParseInt(strings.SplitN(path.Base(names[0]), "_", 2)[0], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
 
 // The selection of a transfer is two nullable columns that belong together. A
 // running panel of the previous version keeps inserting transfers without
@@ -28,7 +47,8 @@ func TestMigrationTransferBackupSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const before, version = 127, 130
+	version := transferSelectionMigrationVersion(t)
+	before := version - 1
 	if _, err := provider.UpTo(ctx, before); err != nil {
 		t.Fatal(err)
 	}

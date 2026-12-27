@@ -85,8 +85,8 @@ func (s *Service) TransferSelectionTx(ctx context.Context, tx pgx.Tx, serverID, 
 // deletion, records each deletion and queues the job, all in the transaction
 // that ends the conflict state: a transfer that does not get there deletes
 // nothing, and one that does cannot lose the deletion. In doubt a backup is
-// kept: one that was locked since the start, that a restore or a new server
-// reads, or that somebody already deleted.
+// kept, and the log says so: one that was locked since the start, or that a
+// restore or a new server reads. One that somebody already deleted is theirs.
 func (s *Service) TransferDropTx(ctx context.Context, tx pgx.Tx, transferID, serverID string, drop []string) error {
 	if len(drop) == 0 {
 		return nil
@@ -101,17 +101,33 @@ func (s *Service) TransferDropTx(ctx context.Context, tx pgx.Tx, transferID, ser
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `SELECT b.id FROM backups.backups b WHERE b.repository_id=$1 AND b.server_id=$2 AND b.id=ANY($3)
- AND b.state='succeeded' AND b.snapshot_id IS NOT NULL AND NOT b.locked AND b.deletion_state IS NULL AND b.deleted_at IS NULL
- AND NOT EXISTS(SELECT 1 FROM backups.restores r JOIN servers.servers s ON s.restore_id=r.id WHERE r.backup_id=b.id AND s.restore_state IS NOT NULL)
- AND NOT EXISTS(SELECT 1 FROM servers.servers s WHERE s.from_backup_id=b.id AND s.provisioning='pending')
+	rows, err := tx.Query(ctx, `SELECT b.id, b.locked
+ OR EXISTS(SELECT 1 FROM backups.restores r JOIN servers.servers s ON s.restore_id=r.id WHERE r.backup_id=b.id AND s.restore_state IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM servers.servers s WHERE s.from_backup_id=b.id AND s.provisioning='pending')
+ FROM backups.backups b WHERE b.repository_id=$1 AND b.server_id=$2 AND b.id=ANY($3)
+ AND b.state='succeeded' AND b.snapshot_id IS NOT NULL AND b.deletion_state IS NULL AND b.deleted_at IS NULL
  ORDER BY b.id FOR UPDATE OF b`, repo, serverID, drop)
 	if err != nil {
 		return err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(list) == 0 {
+	var list, kept []string
+	var id string
+	var inUse bool
+	if _, err := pgx.ForEachRow(rows, []any{&id, &inUse}, func() error {
+		if inUse {
+			kept = append(kept, id)
+		} else {
+			list = append(list, id)
+		}
+		return nil
+	}); err != nil {
 		return err
+	}
+	if len(kept) > 0 {
+		s.Logger.WarnContext(ctx, "Transfer kept backups that were not selected: they are locked or in use", "transfer_id", transferID, "server_id", serverID, "backup_ids", kept)
+	}
+	if len(list) == 0 {
+		return nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE backups.backups SET deletion_state='pending', deletion_reason='admin' WHERE id=ANY($1)`, list); err != nil {
 		return err

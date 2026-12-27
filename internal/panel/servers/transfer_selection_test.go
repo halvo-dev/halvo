@@ -318,7 +318,7 @@ func TestTransferSelectionRefusals(t *testing.T) {
 
 // In doubt a backup is kept: one that was locked, that is being restored or
 // that a new server is made from when the transfer commits. One that somebody
-// deleted in between is not deleted a second time.
+// deleted in between is not deleted a second time. The log names the kept ones.
 //
 // Task: TASK-0552 AC-01
 func TestTransferKeepsBackupsInUse(t *testing.T) {
@@ -335,6 +335,22 @@ func TestTransferKeepsBackupsInUse(t *testing.T) {
 	w.exec(`UPDATE servers.servers SET from_backup_id=$2, provisioning='pending' WHERE id=$1`, third, source)
 	w.exec(`UPDATE backups.backups SET deletion_state='pending', deletion_reason='user' WHERE id=$1`, gone)
 	w.commit(id)
+	var line struct {
+		TransferID string   `json:"transfer_id"`
+		BackupIDs  []string `json:"backup_ids"`
+	}
+	said := 0
+	for text := range strings.Lines(w.p.Logs.String()) {
+		if strings.Contains(text, "Transfer kept backups that were not selected") {
+			said++
+			if err := json.Unmarshal([]byte(text), &line); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if said != 1 || line.TransferID != id || !slices.Equal(line.BackupIDs, sorted(locked, restoring, source)) {
+		t.Errorf("said %d times: %+v, want the three kept backups of %s", said, line, id)
+	}
 	if got := w.deleting(); !slices.Equal(got, []string{drop}) {
 		t.Fatalf("deleting %v, want %s", got, drop)
 	}
