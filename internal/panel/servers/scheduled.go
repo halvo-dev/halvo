@@ -40,9 +40,9 @@ func (s *Service) ScheduledPower(ctx context.Context, sub authz.Subject, server,
 // (SPEC-0014 D67).
 var ErrCrashLocked = problem.New(apierrors.CrashLocked, "The server is crash-locked; start it manually.")
 
-// Online reports whether the server is up for a schedule: running, or still
-// starting without an open start command, for example because its started line
-// never matches (SPEC-0007 D81).
+// Online reports whether the server is up for a schedule and for a console
+// command: running, or still starting without an open start command, for
+// example because its started line never matches (SPEC-0007 D81).
 func Online(ctx context.Context, q db.DBTX, server string) (bool, error) {
 	var online bool
 	err := q.QueryRow(ctx, `SELECT s.runtime_state='running' OR s.runtime_state='starting' AND NOT EXISTS(SELECT 1 FROM servers.commands c WHERE c.server_id=s.id AND c.action IN ('start','restart') AND c.status IN ('pending','sent','accepted')) FROM servers.servers s WHERE s.id=$1`, server).Scan(&online)
