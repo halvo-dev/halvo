@@ -39,8 +39,9 @@ export function ShellModeCallout({ context }: { context: "preview" | "egg" | "dr
           </Trans>
         ) : context === "draft" ? (
           <Trans>
-            Every startup command is now one line below, with the same words. Check it before you
-            save.
+            Every startup command is now one line below. Check it before you save: the start script
+            of Java images splits arguments at blanks, even inside quotes, and leaves out empty
+            ones.
           </Trans>
         ) : (
           <Trans>The start script of the image runs the startup command as one line.</Trans>
@@ -85,9 +86,12 @@ export function ShellModeCallout({ context }: { context: "preview" | "egg" | "dr
 /** The choice in the egg editor; the editor writes every command for the chosen mode. */
 export function StartupModeChoice({
   mode,
+  keepsArguments,
   onChange,
 }: {
   mode: StartupMode | undefined;
+  /** The argument list would give back arguments from before the change to shell mode. */
+  keepsArguments: boolean;
   onChange: (mode: StartupMode | undefined) => void;
 }) {
   const { t } = useLingui();
@@ -107,7 +111,10 @@ export function StartupModeChoice({
         {
           value: "argv",
           label: t`Argument list, without a shell`,
-          hint: t`Halvo starts the program itself. It never splits a startup line for you and refuses shell syntax.`,
+          hint:
+            mode === "shell" && keepsArguments
+              ? t`Halvo starts the program itself. The arguments of this egg come back as they were. Changes to the startup line do not go into them.`
+              : t`Halvo starts the program itself. It never splits a startup line for you and refuses shell syntax.`,
         },
       ]}
     />

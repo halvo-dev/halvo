@@ -67,8 +67,12 @@ export interface DraftStartup {
   argv: Item<string>[];
   /** The one startup line of shell mode; kept beside the arguments while the mode is chosen. */
   line: string;
-  /** The last pair that says the same in both modes, so switching back and forth loses nothing. */
-  twin?: { argv: readonly string[]; line: string };
+  /**
+   * The arguments and the line that belong together, so switching back and forth
+   * loses nothing. `raw`: the arguments are only the line in one piece, not a
+   * list that somebody wrote.
+   */
+  twin?: { argv: readonly string[]; line: string; raw: boolean };
 }
 
 export interface DraftEdit {
@@ -210,22 +214,33 @@ const SHELL_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Writes `text` between two `quote`s so that no pair of braces is left in it: the
+ * start scripts replace every `{{` and `}}`, not only those of a placeholder.
+ */
+function splitBraces(text: string, quote: "'" | '"'): string {
+  return text.replaceAll(/\{(?=\{)|\}(?=\})/g, `$&${quote}${quote}`);
+}
+
+/**
  * One argument as a POSIX shell reads it back. A placeholder stays as it is and
  * always stands in double quotes: single quotes would hide it from the start
  * script, and without quotes a value with blanks would become several arguments.
  */
 function shellWord(argument: string, first: boolean): string {
-  if (argument.includes("{{")) {
-    const parts = argument.split(/(\{\{.*?\}\})/);
-    const escaped = parts.map((part, index) =>
-      index % 2 === 1 ? part : part.replaceAll(/[\\"$`]/g, "\\$&"),
-    );
-    return `"${escaped.join("")}"`;
+  const parts = argument.split(/(\{\{[^{}]*\}\})/);
+  if (parts.length > 1) {
+    const written = parts.map((part, index) => {
+      if (index % 2 === 1) return part;
+      const text = splitBraces(part.replaceAll(/[\\"$`]/g, "\\$&"), '"');
+      // A brace right before a placeholder would pair up with its first one.
+      return text.endsWith("{") && index < parts.length - 1 ? `${text}""` : text;
+    });
+    return `"${written.join("")}"`;
   }
   const plain = /^[A-Za-z0-9_@%+=:,./-]+$/.test(argument);
   // At the start, `a=b` sets a variable and a keyword begins a command of the shell.
   const special = first && (argument.includes("=") || SHELL_KEYWORDS.has(argument));
-  return plain && !special ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
+  return plain && !special ? argument : `'${splitBraces(argument.replaceAll("'", "'\\''"), "'")}'`;
 }
 
 /** The argument list as one startup line for shell mode. */
@@ -239,22 +254,28 @@ function sameWords(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((word, index) => word === b[index]);
 }
 
-/** Writes a command for the other startup mode. A line is never split: only the admin can. */
+/**
+ * Writes a command for the other startup mode. A line is never split: only the admin
+ * can. Arguments that somebody wrote stay as they are beside the line, however the line
+ * is edited.
+ */
 export function convertStartup(command: DraftStartup, mode: "argv" | "shell"): DraftStartup {
   const argv = unkeyed(command.argv);
+  const { twin, line } = command;
   if (mode === "shell") {
-    const line =
-      command.twin !== undefined && sameWords(command.twin.argv, argv)
-        ? command.twin.line
-        : shellLine(argv);
-    return { ...command, line, twin: { argv, line } };
+    const same = twin !== undefined && sameWords(twin.argv, argv);
+    const next = same ? twin.line : shellLine(argv);
+    const raw = same ? twin.raw : argv.every((argument) => argument === "");
+    return { ...command, line: next, twin: { argv, line: next, raw } };
   }
-  if (command.twin?.line === command.line) return command;
-  return {
-    ...command,
-    argv: keyed([command.line]),
-    twin: { argv: [command.line], line: command.line },
-  };
+  if (twin !== undefined && !twin.raw) return { ...command, twin: { ...twin, line } };
+  if (twin?.line === line) return command;
+  return { ...command, argv: keyed([line]), twin: { argv: [line], line, raw: true } };
+}
+
+/** Whether going back to argument lists gives back at least one that was kept beside its line. */
+export function keepsArguments(draft: Pick<EggDraft, "startup">): boolean {
+  return draft.startup.some(({ value }) => value.twin?.raw === false);
 }
 
 /**
@@ -327,7 +348,9 @@ export function toDraft(definition: EggDefinition): EggDraft {
         argv: keyed(command.argv),
         // Shell mode has exactly one element, the line (SPEC-0002 D63).
         line: shell ? command.argv.join(" ") : "",
-        ...(shell ? { twin: { argv: [...command.argv], line: command.argv.join(" ") } } : {}),
+        ...(shell
+          ? { twin: { argv: [...command.argv], line: command.argv.join(" "), raw: true } }
+          : {}),
       })),
     ),
     default_port: String(definition.default_port),
@@ -482,12 +505,14 @@ export function fromDraft(
     features: [...draft.features],
     ...(draft.runtime !== undefined && !withoutRuntime ? { runtime: draft.runtime } : {}),
     images: draft.images.map(({ value: image }, index): EggImage => {
-      const javaMajor = optionalInt(image.java_major, `/images/${index}/java_major`);
+      // Only the Java runtime may have it; what is left out is not checked either.
+      const javaMajor = withoutRuntime
+        ? null
+        : optionalInt(image.java_major, `/images/${index}/java_major`);
       return {
         label: image.label,
         ref: image.ref,
-        // Only the Java runtime may have it.
-        ...(javaMajor !== null && !withoutRuntime ? { java_major: javaMajor } : {}),
+        ...(javaMajor !== null ? { java_major: javaMajor } : {}),
       };
     }),
     ...(draft.startup_mode !== undefined ? { startup_mode: draft.startup_mode } : {}),

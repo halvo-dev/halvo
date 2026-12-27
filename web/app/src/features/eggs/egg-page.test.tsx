@@ -714,6 +714,12 @@ describe("startup mode and installer of a saved egg (TASK-0595)", () => {
     ],
   };
   const LINES = [`java "-Xmx{{server.memory_mib}}M" -jar 'my server.jar'`, "./test '$x'"];
+  const java: EggDefinition = {
+    ...paper,
+    runtime: "jvm",
+    images: [{ label: "Java 21", ref: "ghcr.io/example/java:21", java_major: 21 }],
+    startup: [{ label: "Default", argv: ["java", "{{JVM_OPTS}}", "-jar", "server.jar"] }],
+  };
   const save = () => screen.getByRole("button", { name: "Save changes" });
 
   // Task: TASK-0595, SPEC-0002 D63
@@ -893,14 +899,7 @@ describe("startup mode and installer of a saved egg (TASK-0595)", () => {
   // Task: TASK-0595, SPEC-0002 D63: shell mode excludes the Java runtime.
   it("says that Halvo no longer sets the Java options and refuses their placeholder", async () => {
     const bodies = captureUpdates();
-    const { user } = await openEditor({
-      definition: {
-        ...paper,
-        runtime: "jvm",
-        images: [{ label: "Java 21", ref: "ghcr.io/example/java:21", java_major: 21 }],
-        startup: [{ label: "Default", argv: ["java", "{{JVM_OPTS}}", "-jar", "server.jar"] }],
-      },
-    });
+    const { user } = await openEditor({ definition: java });
     const startup = await region("Startup");
     await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
     expect(
@@ -912,7 +911,9 @@ describe("startup mode and installer of a saved egg (TASK-0595)", () => {
     fireEvent.change(line, { target: { value: "java -Xmx{{server.heap_mib}}M -jar server.jar" } });
     await user.click(save());
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Halvo no longer sets the Java options of these servers.");
+    expect(dialog).toHaveTextContent(
+      "The runtime jvm and the Java versions of the images are removed from the saved egg. Halvo no longer sets the Java options of these servers.",
+    );
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(bodies).toHaveLength(1));
     expect(bodies[0]?.definition).toEqual({
@@ -921,6 +922,80 @@ describe("startup mode and installer of a saved egg (TASK-0595)", () => {
       startup_mode: "shell",
       startup: [{ label: "Default", argv: ["java -Xmx{{server.heap_mib}}M -jar server.jar"] }],
     });
+    // It is saved, so nothing is announced for "when you save" any more.
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(within(startup).getByText("This egg runs in shell mode")).toBeInTheDocument();
+    expect(document.querySelector("[data-loses-runtime]")).toBeNull();
+  });
+
+  // Task: TASK-0595: the arguments of the egg must not be lost on a look at the other mode.
+  it("gives the arguments and the Java runtime back, also after a save", async () => {
+    const bodies = captureUpdates();
+    const { user } = await openEditor({ definition: java });
+    const startup = await region("Startup");
+    const list = () =>
+      within(startup).getByRole("radio", { name: "Argument list, without a shell" });
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    fireEvent.change(within(startup).getByLabelText("Startup line"), {
+      target: { value: "java -Xmx1G -jar server.jar" },
+    });
+    expect(list()).toHaveAccessibleDescription(
+      /The arguments of this egg come back as they were\. Changes to the startup line do not go into them\./,
+    );
+    await user.click(list());
+    expect(within(startup).getByLabelText("Argument 2")).toHaveValue("{{JVM_OPTS}}");
+    expect(within(startup).getByLabelText("Argument 4")).toHaveValue("server.jar");
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    expect(within(startup).getByLabelText("Startup line")).toHaveValue(
+      "java -Xmx1G -jar server.jar",
+    );
+
+    const confirm = async () => {
+      await user.click(save());
+      const dialog = await screen.findByRole("alertdialog");
+      const text = dialog.textContent;
+      await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      return text;
+    };
+    await confirm();
+    await user.click(list());
+    expect(await confirm()).toContain(
+      "The runtime jvm and the Java versions of the images are saved again. Halvo sets the Java options of these servers.",
+    );
+    expect(bodies[1]?.definition).toEqual(java);
+  });
+
+  // Task: TASK-0595: an error must lead to a field that is there.
+  it("does not stop at a Java version that shell mode leaves out", async () => {
+    const bodies = captureUpdates();
+    const { user } = await openEditor({ definition: java });
+    const version = within(await region("Images")).getByLabelText("Java version");
+    fireEvent.change(version, { target: { value: "21a" } });
+    await user.click(save());
+    expect(version).toHaveAccessibleDescription(/Enter a whole number without decimals\./);
+    const startup = await region("Startup");
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    expect(screen.queryByRole("link", { name: "/images/0/java_major" })).toBeNull();
+    fireEvent.change(within(startup).getByLabelText("Startup line"), {
+      target: { value: "java -jar server.jar" },
+    });
+    await user.click(save());
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
+  // Task: TASK-0595: their start script splits quoted blanks and drops empty arguments.
+  it("says what the start script of Java images does to the line", async () => {
+    const { user } = await openEditor({ definition: argv });
+    const startup = await region("Startup");
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    const callout = startup.querySelector("[data-shell-mode=draft]");
+    expect(callout).toHaveTextContent(
+      "Every startup command is now one line below. Check it before you save: the start script of Java images splits arguments at blanks, even inside quotes, and leaves out empty ones.",
+    );
   });
 
   // Task: TASK-0595

@@ -5,6 +5,7 @@ import {
   convertStartup,
   diffVariables,
   emptyDefinition,
+  emptyStartup,
   fromDraft,
   moveItem,
   pointer,
@@ -299,17 +300,19 @@ describe("diffVariables (update preview)", () => {
 });
 
 describe("startup modes (TASK-0595, SPEC-0002 D63)", () => {
-  /** What a POSIX shell makes of `line`: the start script puts ${NAME} for {{NAME}}. */
+  /**
+   * What a POSIX shell makes of `line` after the step of the start scripts that
+   * turns {{NAME}} into ${NAME}: they replace every `{{` and every `}}`.
+   */
   function words(line: string, env: Record<string, string> = {}): string[] {
-    const script = line.replaceAll(/\{\{(?:var\.)?(\w+)\}\}/g, (_, name) => `\${${name}}`);
-    const out = execFileSync(
-      "/bin/sh",
-      ["-c", `for word in ${script}; do printf '%s\\0' "$word"; done`],
-      {
-        env,
-        encoding: "utf8",
-      },
-    );
+    const script = [
+      `replaced=$(printf '%s' "$STARTUP" | sed -e 's/{{/\${/g' -e 's/}}/}/g')`,
+      `eval "for word in $replaced; do printf '%s\\0' \\"\\$word\\"; done"`,
+    ].join("\n");
+    const out = execFileSync("/bin/sh", ["-c", script], {
+      env: { PATH: "/usr/bin:/bin", ...env, STARTUP: line.replaceAll("{{var.", "{{") },
+      encoding: "utf8",
+    });
     return out.split("\0").slice(0, -1);
   }
 
@@ -341,6 +344,20 @@ describe("startup modes (TASK-0595, SPEC-0002 D63)", () => {
     ]);
   });
 
+  // The start scripts replace every pair of braces, also one that is not a placeholder.
+  it.each([
+    [["./start", '{"a":{"b":1}}'], `./start '{"a":{"b":1}''}'`],
+    [["./start", "}}}", "}}}}", "{{", "a{{b"], undefined],
+    [["./start", '{"w":{"name":"{{var.WORLD}}"}}'], undefined],
+    [["./start", "{{{var.WORLD}}}", "{{var.WORLD}}}}", "}}{{var.WORLD}}{{"], undefined],
+  ])("keeps the braces of %j", (argv, line) => {
+    const written = shellLine(argv);
+    if (line !== undefined) expect(written).toBe(line);
+    expect(words(written, { WORLD: "my  world" })).toEqual(
+      argv.map((argument) => argument.replaceAll("{{var.WORLD}}", "my  world")),
+    );
+  });
+
   it("quotes a first word that the shell would not run as a program", () => {
     expect(shellLine(["a=b", "c=d"])).toBe("'a=b' c=d");
     expect(shellLine(["time", "time"])).toBe("'time' time");
@@ -353,16 +370,38 @@ describe("startup modes (TASK-0595, SPEC-0002 D63)", () => {
   };
   const list = (value: ReturnType<typeof convertStartup>) => value.argv.map((item) => item.value);
 
-  it("never splits a line and gives back what was not edited", () => {
-    const shell = convertStartup(command(["./start", "two words"]), "shell");
-    expect(shell.line).toBe("./start 'two words'");
-    // Untouched: the list as it was. Edited: the line as it is, in one piece.
-    expect(list(convertStartup(shell, "argv"))).toEqual(["./start", "two words"]);
-    const edited = convertStartup({ ...shell, line: "./start a && b" }, "argv");
+  it("never splits a line", () => {
+    const [saved] = toDraft({
+      ...emptyDefinition(),
+      startup_mode: "shell",
+      startup: [{ label: "", argv: ["./start a"] }],
+    }).startup;
+    if (saved === undefined) throw new Error("startup");
+    expect(list(convertStartup(saved.value, "argv"))).toEqual(["./start a"]);
+    const edited = convertStartup({ ...saved.value, line: "./start a && b" }, "argv");
     expect(list(edited)).toEqual(["./start a && b"]);
     expect(convertStartup(edited, "shell").line).toBe("./start a && b");
+    // The same for a command that was added in shell mode.
+    expect(list(convertStartup({ ...emptyStartup(), line: "./new b" }, "argv"))).toEqual([
+      "./new b",
+    ]);
     // A command without anything in it stays empty.
     expect(convertStartup(command([""]), "shell").line).toBe("");
+  });
+
+  it("keeps the arguments and the edited line, each for its own mode", () => {
+    const shell = convertStartup(command(["./start", "two words"]), "shell");
+    expect(shell.line).toBe("./start 'two words'");
+    const back = convertStartup({ ...shell, line: "./start a && b" }, "argv");
+    expect(list(back)).toEqual(["./start", "two words"]);
+    expect(convertStartup(back, "shell").line).toBe("./start a && b");
+    // One argument alone is still a list that somebody wrote.
+    const single = convertStartup(command(["./start"]), "shell");
+    expect(list(convertStartup({ ...single, line: "./start -x" }, "argv"))).toEqual(["./start"]);
+    // Arguments that were edited since are written as a new line.
+    const [first] = back.argv;
+    if (first === undefined) throw new Error("argv");
+    expect(convertStartup({ ...back, argv: [first] }, "shell").line).toBe("./start");
   });
 
   it("leaves the Java runtime out in shell mode, and only there", () => {
@@ -386,5 +425,17 @@ describe("startup modes (TASK-0595, SPEC-0002 D63)", () => {
       startup: [{ label: "Default", argv: ["java -jar server.jar"] }],
     });
     expect(fromDraft({ ...draft, startup_mode: undefined }).definition).toEqual(definition);
+
+    // What is left out is not checked either: its field is not shown.
+    const images = draft.images.map((item) => ({
+      ...item,
+      value: { ...item.value, java_major: "21a" },
+    }));
+    expect(
+      fromDraft({ ...draft, images, startup: line("java -jar server.jar") }).problems,
+    ).toBeUndefined();
+    expect(fromDraft({ ...draft, images, startup_mode: undefined }).problems).toEqual(
+      new Map([["/images/0/java_major", "integer"]]),
+    );
   });
 });

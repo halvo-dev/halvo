@@ -32,6 +32,7 @@ import {
   emptyVariable,
   FEATURES,
   fromDraft,
+  keepsArguments,
   losesRuntime,
   STOP_SIGNALS,
   toDraft,
@@ -70,10 +71,12 @@ export type SubmitOutcome =
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const ARGV0 = /^\/startup\/\d+\/argv\/0$/;
 const STARTUP_LINE = /^(\/startup\/\d+\/argv)(\/\d+)?$/;
+const JAVA_VERSION = /^\/images\/\d+\/java_major$/;
 // Examples for the startup hint; kept out of the message text (ICU braces).
 const memoryPlaceholder = "{{server.memory_mib}}";
 const variablePlaceholder = "{{var.NAME}}";
 const javaOptions = "{{JVM_OPTS}}";
+const javaRuntime = "jvm";
 const heapOption = "-Xmx{{server.heap_mib}}M";
 const VARIABLE_NAME = /^\/variables\/\d+\/env_name$/;
 /** The panel names the server whose node is too old in front of its reason. */
@@ -223,8 +226,8 @@ function draftErrors(
 interface StartupChange {
   mode?: StartupMode;
   rootfs?: "read_only" | "writable";
-  /** The egg gives up the Java runtime, which shell mode excludes. */
-  runtime?: true;
+  /** The egg gives up the Java runtime, which shell mode excludes, or takes it back. */
+  runtime?: "removed" | "restored";
 }
 
 function startupChange(before: EggDefinition, after: EggDefinition): StartupChange | undefined {
@@ -234,10 +237,12 @@ function startupChange(before: EggDefinition, after: EggDefinition): StartupChan
   const rootfsChanged =
     after.install !== null && rootfs !== (before.install?.rootfs ?? "read_only");
   if (!modeChanged && !rootfsChanged) return undefined;
+  const had = before.runtime !== undefined;
+  const has = after.runtime !== undefined;
   return {
     ...(modeChanged ? { mode } : {}),
     ...(rootfsChanged ? { rootfs } : {}),
-    ...(before.runtime !== undefined && after.runtime === undefined ? { runtime: true } : {}),
+    ...(had !== has ? { runtime: has ? "restored" : "removed" } : {}),
   };
 }
 
@@ -336,7 +341,7 @@ export function EggEditor({
     }
   }
 
-  /** Every command is written for the other mode; errors about the old form go away. */
+  /** Every command is written for the other mode; errors about fields that go away go too. */
   function changeStartupMode(mode: StartupMode | undefined) {
     if ((mode ?? "argv") === (draft.startup_mode ?? "argv")) return;
     setDraft((current) => ({
@@ -352,7 +357,10 @@ export function EggEditor({
       (current) =>
         new Map(
           [...current].filter(
-            ([pointer]) => pointer !== "/startup_mode" && !STARTUP_LINE.test(pointer),
+            ([pointer]) =>
+              pointer !== "/startup_mode" &&
+              !STARTUP_LINE.test(pointer) &&
+              !JAVA_VERSION.test(pointer),
           ),
         ),
     );
@@ -552,9 +560,21 @@ function StartupChangeText({ change }: { change: StartupChange }) {
           </Trans>
         </li>
       )}
-      {change.runtime === true && (
+      {change.runtime === "removed" && (
         <li>
-          <Trans>Halvo no longer sets the Java options of these servers.</Trans>
+          <Trans>
+            The runtime <code translate="no">{javaRuntime}</code> and the Java versions of the
+            images are removed from the saved egg. Halvo no longer sets the Java options of these
+            servers.
+          </Trans>
+        </li>
+      )}
+      {change.runtime === "restored" && (
+        <li>
+          <Trans>
+            The runtime <code translate="no">{javaRuntime}</code> and the Java versions of the
+            images are saved again. Halvo sets the Java options of these servers.
+          </Trans>
         </li>
       )}
       {change.rootfs === "writable" && (
@@ -903,9 +923,14 @@ function StartupSection({
         hint={<Trans>The port the game binds inside the container, 1024 to 65535.</Trans>}
         className="sm:max-w-xs"
       />
-      <StartupModeChoice mode={draft.startup_mode} onChange={onStartupMode} />
+      <StartupModeChoice
+        mode={draft.startup_mode}
+        keepsArguments={keepsArguments(draft)}
+        onChange={onStartupMode}
+      />
       {shell && <ShellModeCallout context={savedMode === "shell" ? "egg" : "draft"} />}
-      {losesRuntime(draft) && (
+      {/* Once shell mode is saved, the egg has no runtime left to lose. */}
+      {losesRuntime(draft) && savedMode !== "shell" && (
         <Callout
           variant="warning"
           data-loses-runtime=""
