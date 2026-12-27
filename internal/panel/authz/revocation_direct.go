@@ -28,7 +28,9 @@ const (
 	// RevocationChannel carries the IDs of new revocation commands.
 	RevocationChannel = "halvo_revocation"
 	// RevocationQueue is the River queue of the delivery jobs: a full default
-	// queue cannot delay them.
+	// queue cannot delay them. After a rollback to a panel without this queue
+	// its rows stay unworked: their commands expire, and a node gets the
+	// entries with its next Hello.
 	RevocationQueue = "authz_revocations"
 
 	// revocationSendTimeout bounds handing a command to a node's stream.
@@ -45,13 +47,21 @@ const (
 	listenCheckInterval  = time.Minute
 	listenBackoffMin     = time.Second
 	listenBackoffMax     = time.Minute
+	// listenSettled is how long a new connection has to hold until an outage
+	// is over: one that breaks again at once goes on with the growing pause.
+	listenSettled = time.Minute
+	// malformedLogEvery bounds the log lines about malformed announcements,
+	// which every login of the database can cause.
+	malformedLogEvery = time.Minute
 )
 
-// RevocationQueueConfig is the layout of RevocationQueue. One worker is
-// enough, because a delivery only writes to a stream; the short cooldown lets
-// it start up to 100 jobs per second instead of River's default of 10.
+// RevocationQueueConfig is the layout of RevocationQueue. While the direct
+// delivery is interrupted, all nodes share it, also those that are offline and
+// tried again every second. Several workers keep a node that is slow to take
+// its command from holding up the others; the short cooldown lets the queue
+// fetch up to 100 times per second instead of River's default of 10.
 func RevocationQueueConfig() river.QueueConfig {
-	return river.QueueConfig{MaxWorkers: 1, FetchCooldown: 10 * time.Millisecond}
+	return river.QueueConfig{MaxWorkers: 4, FetchCooldown: 10 * time.Millisecond}
 }
 
 // notifyCommands announces the commands at the commit of tx. The channel is a
@@ -84,6 +94,8 @@ type DirectDelivery struct {
 
 	mu   sync.Mutex
 	busy map[string]bool // nodes a direct attempt is sending to
+
+	malformedAt time.Time // the last log line about one; only Run uses it
 }
 
 // NewDirectDelivery returns the direct delivery of r's revocations.
@@ -109,8 +121,9 @@ func wait(ctx context.Context, d time.Duration) error {
 }
 
 // Run listens until ctx ends and returns once its attempts have ended. A lost
-// connection is opened again with a growing pause and logged once. What was
-// announced in between is not looked up: the jobs deliver it.
+// connection is opened again with a growing pause and logged once, until one
+// has held for listenSettled. What was announced in between is not looked up:
+// the jobs deliver it.
 func (d *DirectDelivery) Run(ctx context.Context) {
 	commands := make(chan string, directBacklog)
 	var workers sync.WaitGroup
@@ -146,7 +159,8 @@ func (d *DirectDelivery) Run(ctx context.Context) {
 }
 
 // listen hands announced commands to the workers until the connection fails.
-func (d *DirectDelivery) listen(ctx context.Context, commands chan<- string, connected func()) error {
+// It calls settled when the connection has held for listenSettled.
+func (d *DirectDelivery) listen(ctx context.Context, commands chan<- string, settled func()) error {
 	conn, err := d.connect(ctx)
 	if err != nil {
 		return err
@@ -156,15 +170,23 @@ func (d *DirectDelivery) listen(ctx context.Context, commands chan<- string, con
 		defer cancel()
 		_ = conn.Close(closing)
 	}()
-	connected()
+	since := d.Revoker.Clock.Now()
 	for {
+		// A silent connection comes back here after every CheckInterval.
 		n, err := d.waitForNotification(ctx, conn)
+		if d.Revoker.Clock.Now().Sub(since) >= listenSettled {
+			settled()
+		}
 		if err != nil {
 			return err
 		}
 		// Every login of the database can notify the channel, so the payload
 		// is only a hint: an ID that names no open command does nothing.
-		if n == nil || !ids.Valid(ids.Command, n.Payload) {
+		if n == nil {
+			continue
+		}
+		if !ids.Valid(ids.Command, n.Payload) {
+			d.logMalformed(ctx)
 			continue
 		}
 		select {
@@ -173,6 +195,16 @@ func (d *DirectDelivery) listen(ctx context.Context, commands chan<- string, con
 			d.Logger.DebugContext(ctx, "Direct delivery of a revocation left to its job: too many at once", "command_id", n.Payload)
 		}
 	}
+}
+
+// logMalformed logs without the payload, which anybody may have written.
+func (d *DirectDelivery) logMalformed(ctx context.Context) {
+	now := d.Revoker.Clock.Now()
+	if !d.malformedAt.IsZero() && now.Sub(d.malformedAt) < malformedLogEvery {
+		return
+	}
+	d.malformedAt = now
+	d.Logger.WarnContext(ctx, "Ignored a malformed announcement on the database channel of revocations", "channel", RevocationChannel)
 }
 
 func (d *DirectDelivery) connect(ctx context.Context) (*pgx.Conn, error) {

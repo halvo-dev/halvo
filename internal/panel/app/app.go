@@ -923,9 +923,9 @@ func (m authMailer) SendEmailChangeNotice(ctx context.Context, tx pgx.Tx, userID
 }
 
 // riverQueues is the River queue layout: workers on the default queue plus
-// the one-worker node-settings, webhook and revocation queues. Each worker
-// holds a pool connection while it runs, so db.RiverWorkerBudget must match
-// this layout.
+// the one-worker node-settings and webhook queues and the revocation queue.
+// Each worker holds a pool connection while it runs, so db.RiverWorkerBudget
+// must match this layout.
 func riverQueues(workers int) map[string]river.QueueConfig {
 	return map[string]river.QueueConfig{
 		river.QueueDefault:    {MaxWorkers: workers},

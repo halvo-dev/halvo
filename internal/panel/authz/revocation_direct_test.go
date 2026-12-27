@@ -3,6 +3,7 @@ package authz_test
 import (
 	"context"
 	"errors"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -36,7 +37,9 @@ type nodeStreams struct {
 	got    chan sent
 	before func(node string)
 	stuck  map[string]bool
-	fail   atomic.Bool
+	// The nodes in offline are not connected, and with fail none is.
+	offline map[string]bool
+	fail    atomic.Bool
 
 	open, most     atomic.Int32
 	held, mostHeld atomic.Int32 // the same for the nodes in stuck
@@ -61,7 +64,7 @@ func (s *nodeStreams) Send(ctx context.Context, node string, cmd *daemonv1.Comma
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	if s.fail.Load() {
+	if s.fail.Load() || s.offline[node] {
 		return nodelink.ErrNotConnected
 	}
 	s.got <- sent{node, cmd.GetCommandId()}
@@ -115,6 +118,13 @@ func newDirectWorld(t *testing.T, o paneltest.Options, nodes ...string) *directW
 // that stops it.
 func (w *directWorld) listen(change func(d *authz.DirectDelivery)) (stop func()) {
 	w.t.Helper()
+	stop = w.run(change)
+	w.listening()
+	return stop
+}
+
+func (w *directWorld) run(change func(d *authz.DirectDelivery)) (stop func()) {
+	w.t.Helper()
 	d := authz.NewDirectDelivery(w.r)
 	if change != nil {
 		change(d)
@@ -124,7 +134,6 @@ func (w *directWorld) listen(change func(d *authz.DirectDelivery)) (stop func())
 	go func() { defer close(done); d.Run(ctx) }()
 	stop = func() { cancel(); paneltest.Wait(w.t, done) }
 	w.t.Cleanup(stop)
-	w.listening()
 	return stop
 }
 
@@ -217,7 +226,7 @@ func (w *directWorld) work(busy ...string) {
 		if queue == river.QueueDefault {
 			want += 2
 		} else {
-			want++
+			want += authz.RevocationQueueConfig().MaxWorkers
 		}
 		for i := range 20 {
 			if _, err := client.Insert(w.t.Context(), blockerArgs{N: i}, &river.InsertOpts{Queue: queue}); err != nil {
@@ -273,6 +282,45 @@ func TestRevocationJobHasItsOwnQueue(t *testing.T) {
 	w.revoke()
 	if got := w.s.next(t); !slices.Equal([]string{got.command}, w.commands("pending", "sent")) {
 		t.Fatalf("delivered %s", got.command)
+	}
+}
+
+// Without the direct attempt the jobs of all nodes share the queue. Many
+// nodes that are offline, whose jobs try again every second, and some that are
+// slow to take their command do not hold up an online one.
+//
+// Task: TASK-0659 AC-01
+func TestOfflineNodesDoNotHoldUpTheQueue(t *testing.T) {
+	t.Parallel()
+	const slow, offline = 3, 50
+	nodes := make(fixedNodes, slow+offline)
+	for i := range nodes {
+		nodes[i] = ids.New(ids.Node)
+	}
+	w := newDirectWorld(t, paneltest.Options{}, nodes...)
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	var held atomic.Int32
+	w.s.offline = map[string]bool{}
+	for _, id := range nodes[slow:] {
+		w.s.offline[id] = true
+	}
+	w.s.before = func(node string) {
+		if slices.Contains(nodes[:slow], node) {
+			held.Add(1)
+			<-hold
+		}
+	}
+	w.work()
+	w.revoke()
+	w.eventually("the slow nodes hold their jobs", func() bool { return held.Load() == slow })
+	online := ids.New(ids.Node)
+	w.r.Nodes = fixedNodes{online}
+	for range 3 {
+		w.revoke()
+		if got := w.s.next(t); got.node != online {
+			t.Fatalf("delivered to %s", got.node)
+		}
 	}
 }
 
@@ -451,21 +499,35 @@ func TestRevocationBurstIsBounded(t *testing.T) {
 }
 
 // The payload of a notification is only a hint. Garbage and unknown commands
-// do nothing, and the listener goes on.
+// do nothing, and the listener goes on. Garbage is logged at most once a
+// minute and never with what it says.
 //
 // Task: TASK-0659 AC-01
 func TestRevocationAnnouncementIsUntrusted(t *testing.T) {
 	t.Parallel()
 	w := newDirectWorld(t, paneltest.Options{}, ids.New(ids.Node))
 	w.listen(nil)
-	for _, payload := range []string{"", "x", "'; DROP TABLE authz.revocation_commands; --", ids.New(ids.Node), ids.New(ids.Command), strings.Repeat("a", 7999)} {
-		if _, err := w.p.Pool.Exec(t.Context(), `SELECT pg_notify($1, $2)`, authz.RevocationChannel, payload); err != nil {
-			t.Fatal(err)
+	malformed := []string{"", "x", "'; DROP TABLE authz.revocation_commands; --", ids.New(ids.Node), strings.Repeat("a", 7999)}
+	for lines := 1; lines <= 2; lines++ {
+		for _, payload := range append(malformed, ids.New(ids.Command)) {
+			if _, err := w.p.Pool.Exec(t.Context(), `SELECT pg_notify($1, $2)`, authz.RevocationChannel, payload); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	w.revoke()
-	if got := w.s.next(t); !ids.Valid(ids.Command, got.command) || len(w.s.got) != 0 {
-		t.Fatalf("delivered %+v", got)
+		w.revoke()
+		if got := w.s.next(t); !ids.Valid(ids.Command, got.command) || len(w.s.got) != 0 {
+			t.Fatalf("delivered %+v", got)
+		}
+		log := w.p.Logs.String()
+		if n := strings.Count(log, "Ignored a malformed announcement"); n != lines {
+			t.Errorf("%d lines after minute %d", n, lines)
+		}
+		for _, payload := range malformed[2:] {
+			if strings.Contains(log, payload) {
+				t.Errorf("the log holds %.50q", payload)
+			}
+		}
+		w.p.Clock.Advance(time.Minute)
 	}
 }
 
@@ -520,16 +582,118 @@ func TestDirectDeliveryReconnects(t *testing.T) {
 			goOn <- struct{}{}
 		}
 		w.listening()
-		w.eventually("the end of the outage is logged", func() bool { return strings.Count(w.p.Logs.String(), back) == outage })
-		if n := strings.Count(w.p.Logs.String(), lost); n != outage {
-			t.Fatalf("%d outages logged after %d", n, outage)
-		}
 		missed := w.commands("pending")
+		w.p.Clock.Advance(time.Minute)
 		w.revoke()
 		if got := w.s.next(t); slices.Contains(missed, got.command) || len(missed) != outage {
 			t.Fatalf("delivered %s, missed %v", got.command, missed)
 		}
+		w.eventually("the end of the outage is logged", func() bool { return strings.Count(w.p.Logs.String(), back) == outage })
+		if n := strings.Count(w.p.Logs.String(), lost); n != outage {
+			t.Fatalf("%d outages logged after %d", n, outage)
+		}
 	}
+}
+
+// A connection that breaks again soon after it was opened is still the same
+// outage: the pause goes on growing, and the log stays quiet.
+//
+// Task: TASK-0659 AC-02
+func TestDirectDeliveryOnAFlappingConnection(t *testing.T) {
+	t.Parallel()
+	w := newDirectWorld(t, paneltest.Options{}, ids.New(ids.Node))
+	pauses := make(chan time.Duration, 64)
+	w.listen(func(d *authz.DirectDelivery) {
+		d.Wait = func(_ context.Context, pause time.Duration) error { pauses <- pause; return nil }
+	})
+	w.p.Clock.Advance(time.Minute)
+	last := 0
+	for i, want := range []time.Duration{1, 2, 4, 8, 16, 32, 60, 60} {
+		w.eventually("the next connection listens", func() bool { pid := w.listener(); return pid != 0 && pid != last })
+		last = w.listener()
+		// It works as long as it holds.
+		w.revoke()
+		w.s.next(t)
+		if _, err := w.p.Pool.Exec(t.Context(), `SELECT pg_terminate_backend($1)`, last); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-pauses:
+			if got != want*time.Second {
+				t.Fatalf("pause %d is %s, want %d s", i, got, want)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("the lost connection was not noticed")
+		}
+		w.p.Clock.Advance(time.Second)
+	}
+	log := w.p.Logs.String()
+	if lost, back := strings.Count(log, "Direct delivery of revocations is interrupted"), strings.Count(log, "works again"); lost != 1 || back != 0 {
+		t.Errorf("logged %d interruptions and %d ends", lost, back)
+	}
+}
+
+// deadConn is a connection whose other end is gone without a word: nothing
+// arrives, and the first write fails.
+type deadConn struct {
+	net.Conn
+	dead *atomic.Bool
+}
+
+func (c deadConn) Write(b []byte) (int, error) {
+	if c.dead.Load() {
+		return 0, errors.New("the line is dead")
+	}
+	return c.Conn.Write(b)
+}
+
+// A connection that died in silence is noticed by the check, which also says
+// why, and replaced.
+//
+// Task: TASK-0659 AC-02
+func TestDirectDeliveryReplacesADeadConnection(t *testing.T) {
+	t.Parallel()
+	w := newDirectWorld(t, paneltest.Options{}, ids.New(ids.Node))
+	var dead atomic.Bool
+	var connects atomic.Int32
+	w.run(func(d *authz.DirectDelivery) {
+		d.CheckInterval = 10 * time.Millisecond
+		d.Wait = func(context.Context, time.Duration) error { return nil }
+		connect := d.Connect
+		d.Connect = func(ctx context.Context) (*pgx.Conn, error) {
+			if connects.Add(1) > 1 {
+				return connect(ctx)
+			}
+			cfg := w.p.Pool.Config().ConnConfig
+			dial := cfg.DialFunc
+			cfg.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := dial(ctx, network, addr)
+				return deadConn{conn, &dead}, err
+			}
+			return pgx.ConnectConfig(ctx, cfg)
+		}
+	})
+	delivers := func() {
+		t.Helper()
+		node := ids.New(ids.Node)
+		w.r.Nodes = fixedNodes{node}
+		w.eventually("a node gets its revocation", func() bool {
+			w.revoke()
+			for len(w.s.got) > 0 {
+				if (<-w.s.got).node == node {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	delivers()
+	dead.Store(true)
+	w.eventually("a new connection is opened", func() bool { return connects.Load() == 2 })
+	if log := w.p.Logs.String(); !strings.Contains(log, "the line is dead") {
+		t.Errorf("the log does not say why: %s", log)
+	}
+	delivers()
 }
 
 // A silent connection that still answers is kept.
