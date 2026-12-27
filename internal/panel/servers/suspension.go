@@ -3,6 +3,8 @@ package servers
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -123,6 +125,159 @@ func (s *Service) writeSuspension(ctx context.Context, tx pgx.Tx, subj authz.Sub
 		return SuspensionResult{}, err
 	}
 	return out, s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerSuspend, p, serverSubject(cur.ID))
+}
+
+// MaxOwnerSuspension bounds one suspension of all servers of a user: its
+// transaction holds the revocation head until it commits.
+const MaxOwnerSuspension = 1000
+
+// errOwnedChanged: the servers of the user changed between the read that named
+// the locks and the lock of the user row; the transaction starts again.
+var errOwnedChanged = errors.New("servers: servers of the owner changed")
+
+// errOwnedForbidden names no server: the caller may not see the one it is about.
+var errOwnedForbidden = problem.New(apierrors.Forbidden, "You lack the permission to suspend servers on every node of this user's servers.")
+
+// ownedAttempts bounds the restarts of errOwnedChanged.
+const ownedAttempts = 3
+
+// SetOwnerSuspension suspends or unsuspends every server that ownerID owns
+// (TASK-0545, setAdminUserServersSuspension) by the rules of SetSuspension. One
+// transaction decides and writes: every check of every server comes before the
+// first write, so one refused server (in a transfer, in a deletion or with an
+// open resource update) refuses the call, and the answer names it. A server
+// that has the requested state is not touched and refuses nothing, so a repeated
+// call succeeds and changes nothing. Each changed server records its own event,
+// and admin:user.servers-suspension counts them.
+//
+// authorize is the decision of the auth module about the caller and the owner
+// (auth.Admin.ServersSuspension); it locks both accounts. admin.servers.suspend
+// is checked here, on the locked node of every server.
+//
+// Lock order (internal/panel/doc.go): the nodes, the install and last commands
+// and the primary allocations of the servers FOR KEY SHARE, the servers FOR
+// UPDATE, each kind in ID order, then the accounts, and the revocation head
+// last. The first three are the rows that the second update of a server reaches
+// through its foreign keys; the holder of such a row can wait for one of these
+// servers (Hello and a command result hold the command, a node power action the
+// allocations), and two servers can be on different nodes. It reaches the eggs
+// too, but an egg update does not exclude that key share, and an egg must not
+// be locked before its servers. A server is created
+// for the owner, or given to them, only with their user row FOR KEY SHARE: one
+// that committed before the lock is found by the second read and starts the
+// transaction again, a later one waits and keeps its own state.
+func (s *Service) SetOwnerSuspension(ctx context.Context, subj authz.Subject, ownerID string, suspended bool, authorize func(ctx context.Context, tx pgx.Tx) error) error {
+	if authorize == nil {
+		return errors.New("servers: no account decision; refusing a suspension of all servers of a user")
+	}
+	for range ownedAttempts {
+		err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+			return s.setOwnerSuspension(ctx, tx, subj, ownerID, suspended, authorize)
+		})
+		if !errors.Is(err, errOwnedChanged) {
+			return err
+		}
+	}
+	return problem.New(apierrors.Conflict, "The servers of the user changed meanwhile; retry.")
+}
+
+func (s *Service) setOwnerSuspension(ctx context.Context, tx pgx.Tx, subj authz.Subject, ownerID string, suspended bool, authorize func(ctx context.Context, tx pgx.Tx) error) error {
+	owned, err := ownedServers(ctx, tx, ownerID)
+	if err != nil {
+		return err
+	}
+	tooMany := len(owned) > MaxOwnerSuspension
+	if !tooMany {
+		if err := lockOwnedServers(ctx, tx, owned); err != nil {
+			return err
+		}
+	}
+	// Decided after the last wait for a lock.
+	if err := authorize(ctx, tx); err != nil {
+		return err
+	}
+	if tooMany {
+		return problem.New(apierrors.Conflict, fmt.Sprintf("The user owns more than %d servers.", MaxOwnerSuspension))
+	}
+	if now, err := ownedServers(ctx, tx, ownerID); err != nil {
+		return err
+	} else if !slices.Equal(owned, now) {
+		return errOwnedChanged
+	}
+	list := make([]Server, 0, len(owned))
+	for _, o := range owned {
+		cur, err := s.load(ctx, tx, o.ID)
+		if err != nil {
+			return err
+		}
+		if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersSuspend); err != nil {
+			if code := problem.CodeOf(err); code == apierrors.Forbidden || code == apierrors.NotFound {
+				return errOwnedForbidden
+			}
+			return err
+		}
+		list = append(list, cur)
+	}
+	list = slices.DeleteFunc(list, func(cur Server) bool { return (cur.SuspendedAt != nil) == suspended })
+	for _, cur := range list {
+		if _, err := s.checkSuspension(ctx, tx, cur, suspended); err != nil {
+			return refusedTarget(cur.ID, true, err)
+		}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	for _, cur := range list {
+		if _, err := s.writeSuspension(ctx, tx, subj, cur, suspended); err != nil {
+			return err
+		}
+	}
+	p, err := activity.Properties(genactivity.AdminUserServersSuspensionProperties{Suspended: suspended, Count: int64(len(list))})
+	if err != nil {
+		return err
+	}
+	if err := s.recordAdmin(ctx, tx, subj, "", genactivity.AdminUserServersSuspension, p, subject("user", ownerID)); err != nil {
+		return err
+	}
+	return s.runBeforeCommit(ctx, tx)
+}
+
+// ownedServer is a server of a user with the rows that its second update
+// reaches through foreign keys ("" for none).
+type ownedServer struct{ ID, NodeID, InstallCommandID, LastCommandID, AllocationID string }
+
+func ownedServers(ctx context.Context, tx pgx.Tx, ownerID string) ([]ownedServer, error) {
+	rows, err := tx.Query(ctx, `SELECT id, node_id, coalesce(install_command_id, ''), coalesce(last_command_id, ''), coalesce(primary_allocation_id, '')
+ FROM servers.servers WHERE owner_id = $1 ORDER BY id LIMIT $2`, ownerID, MaxOwnerSuspension+1)
+	if err != nil {
+		return nil, dbErr("servers of owner", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ownedServer])
+	if err != nil {
+		return nil, dbErr("servers of owner", err)
+	}
+	return list, nil
+}
+
+func lockOwnedServers(ctx context.Context, tx pgx.Tx, list []ownedServer) error {
+	for _, l := range []struct {
+		sql string
+		ids func(o ownedServer) []string
+	}{
+		{`SELECT id FROM infra.nodes WHERE id = ANY ($1) ORDER BY id FOR KEY SHARE`, func(o ownedServer) []string { return []string{o.NodeID} }},
+		{`SELECT id FROM servers.commands WHERE id = ANY ($1) ORDER BY id FOR KEY SHARE`, func(o ownedServer) []string { return []string{o.InstallCommandID, o.LastCommandID} }},
+		{`SELECT id FROM infra.allocations WHERE id = ANY ($1) ORDER BY id FOR KEY SHARE`, func(o ownedServer) []string { return []string{o.AllocationID} }},
+		{`SELECT id FROM servers.servers WHERE id = ANY ($1) ORDER BY id FOR UPDATE`, func(o ownedServer) []string { return []string{o.ID} }},
+	} {
+		keys := make([]string, 0, len(list))
+		for _, o := range list {
+			keys = append(keys, l.ids(o)...)
+		}
+		if _, err := tx.Exec(ctx, l.sql, keys); err != nil {
+			return dbErr("lock servers of owner", err)
+		}
+	}
+	return nil
 }
 
 // recheckPower preserves the suspended resource for authz.Check. D76 permits
