@@ -3076,18 +3076,21 @@ func (q *Queries) SetProvisioning(ctx context.Context, arg SetProvisioningParams
 }
 
 const setQuotaRepairPending = `-- name: SetQuotaRepairPending :exec
-UPDATE servers.servers SET quota_repair_pending = $1
-WHERE id = $2 AND node_id = $3
+UPDATE servers.servers s SET quota_repair_pending = (s.id = ANY ($1::text[]))
+WHERE s.id = ANY ($2::text[]) AND s.node_id = $3
+  AND s.quota_repair_pending <> (s.id = ANY ($1::text[]))
 `
 
 type SetQuotaRepairPendingParams struct {
-	Pending bool
-	ID      string
-	NodeID  string
+	PendingIds []string
+	Ids        []string
+	NodeID     string
 }
 
+// The flag of the listed servers of a node: set for pending_ids, else
+// cleared. Only a server whose flag changes is written.
 func (q *Queries) SetQuotaRepairPending(ctx context.Context, arg SetQuotaRepairPendingParams) error {
-	_, err := q.db.Exec(ctx, setQuotaRepairPending, arg.Pending, arg.ID, arg.NodeID)
+	_, err := q.db.Exec(ctx, setQuotaRepairPending, arg.PendingIds, arg.Ids, arg.NodeID)
 	return err
 }
 
@@ -3331,7 +3334,11 @@ func (q *Queries) UncertainUpdatesOfNode(ctx context.Context, nodeID string) ([]
 
 const upsertResourceHistory = `-- name: UpsertResourceHistory :exec
 INSERT INTO servers.resource_history (server_id, minute, cpu_percent, memory_bytes, disk_bytes, rx_bytes_per_s, tx_bytes_per_s)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+SELECT u.id, $1, u.cpu, u.memory, CASE WHEN u.disk >= 0 THEN u.disk END, u.rx, u.tx
+FROM (SELECT unnest($2::text[]) AS id, unnest($3::double precision[]) AS cpu,
+             unnest($4::bigint[]) AS memory, unnest($5::bigint[]) AS disk,
+             unnest($6::double precision[]) AS rx, unnest($7::double precision[]) AS tx) u
+ORDER BY u.id
 ON CONFLICT (server_id, minute) DO UPDATE
 SET cpu_percent = greatest(resource_history.cpu_percent, EXCLUDED.cpu_percent),
     memory_bytes = EXCLUDED.memory_bytes,
@@ -3341,19 +3348,21 @@ SET cpu_percent = greatest(resource_history.cpu_percent, EXCLUDED.cpu_percent),
 `
 
 type UpsertResourceHistoryParams struct {
-	ServerID    string
 	Minute      time.Time
-	CpuPercent  float64
-	MemoryBytes int64
-	DiskBytes   *int64
-	RxBytesPerS float64
-	TxBytesPerS float64
+	Ids         []string
+	CpuPercent  []float64
+	MemoryBytes []int64
+	DiskBytes   []int64
+	RxBytesPerS []float64
+	TxBytesPerS []float64
 }
 
+// One minute of several servers: element n of every array belongs to ids[n].
+// A negative disk_bytes is an unknown one (NULL).
 func (q *Queries) UpsertResourceHistory(ctx context.Context, arg UpsertResourceHistoryParams) error {
 	_, err := q.db.Exec(ctx, upsertResourceHistory,
-		arg.ServerID,
 		arg.Minute,
+		arg.Ids,
 		arg.CpuPercent,
 		arg.MemoryBytes,
 		arg.DiskBytes,
@@ -3363,33 +3372,51 @@ func (q *Queries) UpsertResourceHistory(ctx context.Context, arg UpsertResourceH
 	return err
 }
 
-const upsertSample = `-- name: UpsertSample :execrows
+const upsertSamples = `-- name: UpsertSamples :many
 INSERT INTO servers.resource_samples (server_id, sampled_at, sample)
-SELECT s.id, $1, $2 FROM servers.servers s
-WHERE s.id = $3 AND s.node_id = $4
+SELECT s.id, $1, u.sample
+FROM (SELECT unnest($2::text[]) AS id, unnest($3::jsonb[]) AS sample) u
+JOIN servers.servers s ON s.id = u.id
+WHERE s.node_id = $4
+ORDER BY s.id
 ON CONFLICT (server_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, sample = EXCLUDED.sample
 WHERE servers.resource_samples.sampled_at < EXCLUDED.sampled_at
+RETURNING server_id
 `
 
-type UpsertSampleParams struct {
+type UpsertSamplesParams struct {
 	SampledAt time.Time
-	Sample    []byte
-	ServerID  string
+	Ids       []string
+	Samples   [][]byte
 	NodeID    string
 }
 
-// The latest sample wins (only a newer sampled_at replaces it).
-func (q *Queries) UpsertSample(ctx context.Context, arg UpsertSampleParams) (int64, error) {
-	result, err := q.db.Exec(ctx, upsertSample,
+// The samples of one report (samples[n] is the one of ids[n]) for the
+// servers that belong to the node; returns the stored ones. The latest
+// sample wins (only a newer sampled_at replaces it).
+func (q *Queries) UpsertSamples(ctx context.Context, arg UpsertSamplesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, upsertSamples,
 		arg.SampledAt,
-		arg.Sample,
-		arg.ServerID,
+		arg.Ids,
+		arg.Samples,
 		arg.NodeID,
 	)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var server_id string
+		if err := rows.Scan(&server_id); err != nil {
+			return nil, err
+		}
+		items = append(items, server_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertServerIcon = `-- name: UpsertServerIcon :exec

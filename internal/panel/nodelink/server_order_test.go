@@ -189,23 +189,24 @@ func TestHelloVersusTransferBatchCancelLockOrder(t *testing.T) {
 	}
 }
 
+// A report stores its samples and flags in one statement each; the migrations
+// it lists follow one by one, in the daemon's order.
 // Task: TASK-0641 AC-01
 func TestResourceReportVersusEggUpdateLockOrder(t *testing.T) {
 	t.Parallel()
 	w := newOrderWorld(t)
 	ready, release := make(chan struct{}), make(chan struct{})
-	h := w.link(t, pauseNth("-- name: UpsertSample ", 2, ready, release))
+	h := w.link(t, pauseNth("-- name: SetStorageMigration ", 2, ready, release))
 	report := &daemonv1.ResourceReport{SampledAt: timestamppb.New(w.p.Clock.Now()), Epoch: w.d.Epoch,
 		Node: &daemonv1.NodeResources{MemoryAvailableBytes: 1 << 30, DataCapacityBytes: 10 << 30, DataFreeBytes: 6 << 30, DataCommittedBytes: 1 << 30}}
 	for _, id := range []string{w.srvs[1], w.srvs[0]} {
-		report.Servers = append(report.Servers, &daemonv1.ServerResources{ServerId: id, WindowSeconds: 30, QuotaRepairPending: true,
-			DiskState: daemonv1.DiskState_DISK_STATE_OK, DiskSource: daemonv1.DiskSource_DISK_SOURCE_SCAN, CpuBurst: daemonv1.CpuBurstState_CPU_BURST_STATE_ENABLED})
+		report.Migrations = append(report.Migrations, &daemonv1.MigrationStatus{ServerId: id, Phase: daemonv1.MigrationPhase_MIGRATION_PHASE_COPYING})
 	}
 	w.race(t, ready, release, func() error {
 		return w.process(h, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_ResourceReport{ResourceReport: report}})
 	}, w.updateEgg)
-	if n := w.count(t, `SELECT count(*) FROM servers.servers WHERE id = ANY($1) AND quota_repair_pending`, w.srvs); n != 2 {
-		t.Errorf("%d servers with the reported flag, want 2", n)
+	if n := w.count(t, `SELECT count(*) FROM servers.servers WHERE id = ANY($1) AND storage_migration IS NOT NULL`, w.srvs); n != 2 {
+		t.Errorf("%d servers with the reported migration, want 2", n)
 	}
 }
 

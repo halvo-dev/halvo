@@ -400,8 +400,11 @@ UPDATE servers.servers SET storage_migration = NULL
 WHERE node_id = sqlc.arg(node_id) AND storage_migration IS NOT NULL AND NOT (id = ANY (sqlc.arg(keep)::text[]));
 
 -- name: SetQuotaRepairPending :exec
-UPDATE servers.servers SET quota_repair_pending = sqlc.arg(pending)
-WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+-- The flag of the listed servers of a node: set for pending_ids, else
+-- cleared. Only a server whose flag changes is written.
+UPDATE servers.servers s SET quota_repair_pending = (s.id = ANY (sqlc.arg(pending_ids)::text[]))
+WHERE s.id = ANY (sqlc.arg(ids)::text[]) AND s.node_id = sqlc.arg(node_id)
+  AND s.quota_repair_pending <> (s.id = ANY (sqlc.arg(pending_ids)::text[]));
 
 -- name: SetLastExit :exec
 UPDATE servers.servers
@@ -414,13 +417,19 @@ UPDATE servers.servers SET effective_startup = sqlc.arg(effective_startup) WHERE
 -- name: GetApplied :one
 SELECT applied_resources FROM servers.servers WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
 
--- name: UpsertSample :execrows
--- The latest sample wins (only a newer sampled_at replaces it).
+-- name: UpsertSamples :many
+-- The samples of one report (samples[n] is the one of ids[n]) for the
+-- servers that belong to the node; returns the stored ones. The latest
+-- sample wins (only a newer sampled_at replaces it).
 INSERT INTO servers.resource_samples (server_id, sampled_at, sample)
-SELECT s.id, sqlc.arg(sampled_at), sqlc.arg(sample) FROM servers.servers s
-WHERE s.id = sqlc.arg(server_id) AND s.node_id = sqlc.arg(node_id)
+SELECT s.id, sqlc.arg(sampled_at), u.sample
+FROM (SELECT unnest(sqlc.arg(ids)::text[]) AS id, unnest(sqlc.arg(samples)::jsonb[]) AS sample) u
+JOIN servers.servers s ON s.id = u.id
+WHERE s.node_id = sqlc.arg(node_id)
+ORDER BY s.id
 ON CONFLICT (server_id) DO UPDATE SET sampled_at = EXCLUDED.sampled_at, sample = EXCLUDED.sample
-WHERE servers.resource_samples.sampled_at < EXCLUDED.sampled_at;
+WHERE servers.resource_samples.sampled_at < EXCLUDED.sampled_at
+RETURNING server_id;
 
 -- name: Samples :many
 SELECT server_id, sample FROM servers.resource_samples WHERE server_id = ANY (sqlc.arg(ids)::text[]);
@@ -431,8 +440,14 @@ JOIN servers.servers s ON s.id = rs.server_id
 WHERE s.node_id = sqlc.arg(node_id) AND s.id = ANY (sqlc.arg(ids)::text[]);
 
 -- name: UpsertResourceHistory :exec
+-- One minute of several servers: element n of every array belongs to ids[n].
+-- A negative disk_bytes is an unknown one (NULL).
 INSERT INTO servers.resource_history (server_id, minute, cpu_percent, memory_bytes, disk_bytes, rx_bytes_per_s, tx_bytes_per_s)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+SELECT u.id, sqlc.arg(minute), u.cpu, u.memory, CASE WHEN u.disk >= 0 THEN u.disk END, u.rx, u.tx
+FROM (SELECT unnest(sqlc.arg(ids)::text[]) AS id, unnest(sqlc.arg(cpu_percent)::double precision[]) AS cpu,
+             unnest(sqlc.arg(memory_bytes)::bigint[]) AS memory, unnest(sqlc.arg(disk_bytes)::bigint[]) AS disk,
+             unnest(sqlc.arg(rx_bytes_per_s)::double precision[]) AS rx, unnest(sqlc.arg(tx_bytes_per_s)::double precision[]) AS tx) u
+ORDER BY u.id
 ON CONFLICT (server_id, minute) DO UPDATE
 SET cpu_percent = greatest(resource_history.cpu_percent, EXCLUDED.cpu_percent),
     memory_bytes = EXCLUDED.memory_bytes,
