@@ -384,8 +384,8 @@ func TestSPEC0005Schemas(t *testing.T) {
 		{"SubuserList", "data", "data"},
 		{"SubuserCreateRequest", "email permissions", "email permissions"},
 		{"SubuserUpdateRequest", "permissions", "permissions"},
-		// SPEC-0010 D8 adds the optional suspended and roles.
-		{"UserDirectoryEntry", "id username email root_admin setup_pending created_at suspended roles", "id username email root_admin setup_pending created_at"},
+		// SPEC-0010 D8 adds the optional suspended and roles, TASK-0666 avatar_url.
+		{"UserDirectoryEntry", "avatar_url id username email root_admin setup_pending created_at suspended roles", "id username email root_admin setup_pending created_at"},
 		{"UserDirectoryList", "data next_cursor", "data next_cursor"},
 	} {
 		closedObject(t, schemas, c.name, c.properties, c.required)

@@ -4,6 +4,8 @@
 // as German and notices truncation (a cut-off "]"). Used by the mock build
 // (pseudo-locale.ts) and by the e2e specs to find texts; never shipped. No
 // imports, so Playwright can load it directly.
+// TASK-0602: ar-XB, English in Arabic letters, shows the UI right-to-left
+// before an Arabic translation exists.
 
 const ACCENTS: Record<string, string> = {
   a: "á",
@@ -62,6 +64,8 @@ const ACCENTS: Record<string, string> = {
 
 /** The pseudo-locale's tag (a private-use region of BCP 47). */
 export const PSEUDO_LOCALE = "en-XA";
+/** The right-to-left pseudo-locale: Arabic rules, English in Arabic letters. */
+export const PSEUDO_RTL_LOCALE = "ar-XB";
 /** Added per message: 40 % of its text length, at least one. */
 export const PSEUDO_PAD = "~";
 export const PSEUDO_OPEN = "[";
@@ -72,6 +76,16 @@ export function accent(text: string): string {
   let out = "";
   for (const char of text) out += ACCENTS[char] ?? char;
   return out;
+}
+
+const ARABIC = "ابتثجحخدذرزسشصضطظعغفقكلمنه";
+
+/** Writes the letters of `text` in Arabic, which makes it right-to-left. */
+export function arabicLetters(text: string): string {
+  return text.replace(
+    /[a-z]/gi,
+    (letter) => ARABIC[letter.toLowerCase().charCodeAt(0) - "a".charCodeAt(0)] ?? letter,
+  );
 }
 
 /** The padding of a message whose text parts have `length` characters. */

@@ -14,7 +14,8 @@
 //   - every permission of permissions.yaml has description_en and
 //     description_de;
 //   - every mail template exists in every locale (subject, text, HTML)
-//     with the same placeholders per define;
+//     with the same placeholders per define; the community-reviewed
+//     locales may lack some, but what they have fits the English one;
 //   - German copy uses the formal "Sie" (SPEC-0009 D81);
 //   - catalogs, mail templates, the string literals of Go and TypeScript
 //     sources and the JSX text of .tsx files carry no unit, binary (KiB,
@@ -33,20 +34,27 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/panel/notifications"
 )
 
 // DefaultConfig is the repository layout.
 func DefaultConfig(root string) Config {
+	maintained := []string{"en", "de"}
+	catalogs := map[string]string{}
+	for _, l := range i18n.Locales {
+		catalogs[l] = "web/app/src/locales/" + i18n.Directory(l) + "/messages.po"
+	}
 	return Config{
 		Root:    root,
-		Locales: []string{"en", "de"},
-		Catalogs: map[string]string{
-			"en": "web/app/src/locales/en/messages.po",
-			"de": "web/app/src/locales/de/messages.po",
-		},
+		Locales: maintained,
+		Community: slices.DeleteFunc(slices.Clone(i18n.Locales), func(l string) bool {
+			return slices.Contains(maintained, l)
+		}),
+		Catalogs:             catalogs,
 		Errors:               "contracts/errors.yaml",
 		Permissions:          "contracts/permissions.yaml",
 		OpenAPI:              "contracts/openapi/panel.yaml",
@@ -55,7 +63,7 @@ func DefaultConfig(root string) Config {
 		BannerMessages:       Keyed{File: "web/app/src/lib/notification-messages.ts", Object: "systemBannerMessages"},
 		NotificationParams:   NotificationParams,
 		BannerParams:         BannerParams,
-		MailTemplates:        "internal/panel/mail/templates",
+		MailTemplates:        "internal/panel/i18n",
 		MailTemplateNames:    MailTemplates,
 		Allowlist:            "tools/i18ncheck/allowlist.txt",
 		GoRoots:              []string{"cmd", "internal"},

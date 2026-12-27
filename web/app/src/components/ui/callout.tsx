@@ -62,7 +62,7 @@ function Callout({
     <div
       data-slot="callout"
       className={cn(
-        "@container/callout w-full rounded-xl border px-4 py-3 text-left text-sm",
+        "@container/callout w-full rounded-xl border px-4 py-3 text-start text-sm",
         alertToneVariants({ variant }),
         className
       )}

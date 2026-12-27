@@ -340,7 +340,9 @@ export function UsageHistoryChart({
           <span>{t`No samples in this range yet.`}</span>
         )}
       </p>
+      {/* Time runs from left to right in every language, and so do its labels. */}
       <div
+        dir="ltr"
         className={cn(
           "relative",
           large && "flex gap-2.5",
@@ -531,7 +533,7 @@ export function UsageHistoryChart({
         </div>
       </div>
       {large ? (
-        <figcaption className="flex gap-2.5 text-xs text-muted-foreground tabular-nums">
+        <figcaption dir="ltr" className="flex gap-2.5 text-xs text-muted-foreground tabular-nums">
           {/* The width of the axis labels, so the times start where the plot does. */}
           <span aria-hidden="true" className="invisible flex h-0 shrink-0 flex-col">
             {AXIS.map((fraction) => (
@@ -542,7 +544,10 @@ export function UsageHistoryChart({
           <TimeAxis key={times.join("|")} labels={times} />
         </figcaption>
       ) : (
-        <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+        <figcaption
+          dir="ltr"
+          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums"
+        >
           <span>{timeFormat.format(from)}</span>
           <span data-history-scale="">
             {hasLimit
