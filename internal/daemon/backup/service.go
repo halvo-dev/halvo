@@ -540,21 +540,24 @@ func (s *Service) execute(parent context.Context, c *store.Command, access *daem
 				}
 				return
 			case <-tick.C:
-				if e := s.event(ctx, c, daemonv1.LeaseEventKind_LEASE_EVENT_KIND_RENEWED, false); e != nil {
+				e := s.hook("operation:before-renew")
+				if e == nil {
+					e = s.event(ctx, c, daemonv1.LeaseEventKind_LEASE_EVENT_KIND_RENEWED, false)
+				}
+				full := false
+				if e == nil && repoDir != nil && !repositoryReader(c) {
+					var u *daemonv1.BackupsDirUsage
+					if u, e = s.Measure(ctx); e == nil && u.UsedBytes > u.MaxBytes {
+						full, e = true, runtime.Failure("backup_storage_limit")
+					}
+				}
+				if e != nil && !full && ctx.Err() != nil {
+					continue // the operation ended meanwhile, which is no failure of it
+				}
+				if e != nil {
 					watchErr <- e
 					cancel()
 					return
-				}
-				if repoDir != nil && !repositoryReader(c) {
-					u, e := s.Measure(ctx)
-					if e != nil || u.UsedBytes > u.MaxBytes {
-						if e == nil {
-							e = runtime.Failure("backup_storage_limit")
-						}
-						watchErr <- e
-						cancel()
-						return
-					}
 				}
 			}
 		}

@@ -36,9 +36,10 @@ const (
 	exportsDir = "exports"
 	// exportWindow is the step in which a build takes budget and disk.
 	exportWindow = 64 << 20
-	// exportBuildsPerNode builds run at once, one per server.
+	// exportBuildsPerNode builds run at once, one per server. As many downloads
+	// at once, one per server again, measure their snapshot before a build.
 	exportBuildsPerNode = 2
-	// exportSlotWait is how long a download waits for a build slot before it
+	// exportSlotWait is how long a download waits for its slots before it
 	// streams. A small backup is built within it. A big one takes hours at the
 	// download limit, and its server must not hold up the others: whoever
 	// clicked "download" rather gets a stream now than an export later.
@@ -53,6 +54,9 @@ const (
 	// exportHandover protects a finished export from eviction until the
 	// panel's token for it arrives.
 	exportHandover = time.Minute
+	// exportRetry is how long an export whose file could not be removed is left
+	// alone: evictions take the next one meanwhile.
+	exportRetry = time.Minute
 	// An export no token arrived for (a canceled download) goes after
 	// exportUnclaimed, a used one exportIdle after its last use, and every one
 	// exportMaxAge after it was built; never while something uses it.
@@ -101,6 +105,19 @@ type exportFile struct {
 	// against the budget, but nothing finds it any more.
 	removing chan struct{}
 	gone     atomic.Bool // reads fail
+	// stuck: the file could not be removed, no eviction tries again before;
+	// guarded by exportArea.mu.
+	stuck time.Time
+	// partial is the name of an unfinished file that could not be removed. It
+	// belongs to no server, so nothing finds it, but it takes budget.
+	partial string
+}
+
+func (e *exportFile) path() string {
+	if e.partial != "" {
+		return e.partial
+	}
+	return exportPath(e.ID)
 }
 
 // expires is the end of the retention of an unused export.
@@ -116,7 +133,8 @@ type exportArea struct {
 	files    map[string]*exportFile
 	reserved uint64          // budget taken by running builds
 	building map[string]bool // servers with a running build
-	freed    chan struct{}   // closed when a build ends
+	sizing   map[string]bool // servers whose snapshot is being measured
+	freed    chan struct{}   // closed when a slot of either kind is free again
 	timer    *time.Timer
 	closed   bool
 	// link gives a finished file its name; it never replaces another file.
@@ -124,6 +142,9 @@ type exportArea struct {
 	// off: every download streams until the next start, because the
 	// filesystem has no hard links or the area could not be recovered.
 	off bool
+	// unrecovered: the area holds files that nothing knows, so nobody can say
+	// that an export is gone.
+	unrecovered bool
 }
 
 func exportPath(id string) string { return path.Join(exportsDir, id+".tar.gz") }
@@ -133,7 +154,7 @@ func exportPath(id string) string { return path.Join(exportsDir, id+".tar.gz") }
 // daemon.
 func (s *Service) startExports(ctx context.Context) {
 	if err := s.recoverExports(ctx); err != nil {
-		s.exports.off = true
+		s.exports.off, s.exports.unrecovered = true, true
 		slog.Error("backup downloads are not resumable until the next start: files in the exports directory may take space that no budget counts",
 			"directory", path.Join(s.o.BackupsDir, exportsDir), "error", err.Error())
 	} else {
@@ -148,7 +169,7 @@ func (s *Service) startExports(ctx context.Context) {
 func (s *Service) recoverExports(ctx context.Context) error {
 	a := &s.exports
 	a.link = s.root.Link
-	a.files, a.building, a.freed = map[string]*exportFile{}, map[string]bool{}, make(chan struct{})
+	a.files, a.building, a.sizing, a.freed = map[string]*exportFile{}, map[string]bool{}, map[string]bool{}, make(chan struct{})
 	if err := s.root.Mkdir(exportsDir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
@@ -297,7 +318,7 @@ func (e *exportFile) markRemovingLocked() {
 func (s *Service) deleteMarkedExport(e *exportFile) error {
 	err := s.hook("export:remove")
 	if err == nil {
-		err = s.root.Remove(exportPath(e.ID))
+		err = s.root.Remove(e.path())
 	}
 	removed := err == nil || errors.Is(err, os.ErrNotExist)
 	if removed {
@@ -312,6 +333,7 @@ func (s *Service) deleteMarkedExport(e *exportFile) error {
 		delete(a.files, e.ID)
 	} else {
 		e.gone.Store(false)
+		e.stuck = time.Now().Add(exportRetry)
 	}
 	close(e.removing)
 	e.removing = nil
@@ -381,6 +403,9 @@ func (s *Service) dropExport(ctx context.Context, c *daemonv1.Command) (*daemonv
 	if err := s.removeExports(func(e store.BackupExport) bool { return e.ServerID == server && e.BackupID == d.GetBackupId() }); err != nil {
 		return nil, runtime.Failure("backup_failed")
 	}
+	if s.exports.unrecovered {
+		return nil, runtime.Failure("backup_failed") // the panel sends it again
+	}
 	return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: &daemonv1.CommandResult{
 		CommandId: c.GetCommandId(), Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, CompletedAt: timestamppb.Now()}}}, nil
 }
@@ -434,12 +459,14 @@ func (s *Service) exportRoom(ctx context.Context) (uint64, error) {
 }
 
 func (e *exportFile) evictable() bool {
-	return e.uses == 0 && e.removing == nil && !time.Now().Before(e.pinned)
+	now := time.Now()
+	return e.uses == 0 && e.removing == nil && !now.Before(e.pinned) && !now.Before(e.stuck)
 }
 
 // evictExport removes the export that was unused for the longest time, or
 // waits for one that is being removed. It reports whether trying again makes
-// sense.
+// sense: also after an export that could not be removed, because the next call
+// takes another one.
 func (s *Service) evictExport() bool {
 	var oldest *exportFile
 	var running chan struct{}
@@ -460,7 +487,11 @@ func (s *Service) evictExport() bool {
 		<-running
 		return true
 	}
-	return oldest != nil && s.deleteMarkedExport(oldest) == nil
+	if oldest == nil {
+		return false
+	}
+	_ = s.deleteMarkedExport(oldest) // logged there
+	return true
 }
 
 func lastUse(e *exportFile) time.Time {
@@ -783,12 +814,19 @@ func (s *Service) exportFor(ctx context.Context, g *downloadGrant) (*exportFile,
 	if e := s.findExport(b.GetServerId(), b.GetBackupId(), b.GetSnapshotId()); e != nil {
 		return e, nil
 	}
-	// A backup that never fits streams at once instead of waiting for a slot.
-	size, err := s.exportSize(ctx, g)
+	wait := time.NewTimer(exportSlotWait)
+	defer wait.Stop()
+	// A backup that never fits streams at once instead of waiting for a build.
+	measured, err := s.exportSlot(ctx, s.exports.sizing, b.GetServerId(), wait.C)
 	if err != nil {
 		return nil, err
 	}
-	done, err := s.exportSlot(ctx, b.GetServerId())
+	size, err := s.exportSize(ctx, g)
+	measured()
+	if err != nil {
+		return nil, err
+	}
+	done, err := s.exportSlot(ctx, s.exports.building, b.GetServerId(), wait.C)
 	if err != nil {
 		return nil, err
 	}
@@ -837,24 +875,23 @@ func (s *Service) readForExport(ctx context.Context, g *downloadGrant, step func
 	return nil
 }
 
-// exportSlot takes a build slot. Without a free one in time the download
-// streams, by the same code as without room for its export.
-func (s *Service) exportSlot(ctx context.Context, server string) (func(), error) {
+// exportSlot takes a slot in held, the servers that measure or build. Without a
+// free one before late the download streams, by the same code as without room
+// for its export.
+func (s *Service) exportSlot(ctx context.Context, held map[string]bool, server string, late <-chan time.Time) (func(), error) {
 	a := &s.exports
-	timer := time.NewTimer(exportSlotWait)
-	defer timer.Stop()
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		a.mu.Lock()
-		if !a.building[server] && len(a.building) < exportBuildsPerNode {
-			a.building[server] = true
+		if !held[server] && len(held) < exportBuildsPerNode {
+			held[server] = true
 			a.mu.Unlock()
 			return func() {
 				a.mu.Lock()
 				defer a.mu.Unlock()
-				delete(a.building, server)
+				delete(held, server)
 				close(a.freed)
 				a.freed = make(chan struct{})
 			}, nil
@@ -863,7 +900,7 @@ func (s *Service) exportSlot(ctx context.Context, server string) (func(), error)
 		a.mu.Unlock()
 		select {
 		case <-freed:
-		case <-timer.C:
+		case <-late:
 			return nil, runtime.Failure("backup_storage_limit")
 		case <-ctx.Done():
 		}
@@ -1003,19 +1040,31 @@ func (s *Service) newExportWriter(ctx context.Context, download string) (*export
 	return w, nil
 }
 
-// discard removes what a build left and returns its reservations.
+// discard removes what a build left and returns its reservations. A file that
+// cannot be removed stays in the budget, and the sweeps try again.
 func (w *exportWriter) discard() {
 	_ = w.file.Close()
-	if err := w.s.root.Remove(w.name); err != nil && !errors.Is(err, os.ErrNotExist) {
+	err := w.s.hook("export:discard")
+	if err == nil {
+		err = w.s.root.Remove(w.name)
+	}
+	left := err != nil && !errors.Is(err, os.ErrNotExist)
+	if left {
 		slog.Error("partial backup export not removed", "export_id", w.id, "error_code", "backup_failed")
 	}
 	if w.space != nil {
 		w.space.Release()
 	}
-	w.s.exports.mu.Lock()
-	w.s.exports.reserved -= w.budget
+	a := &w.s.exports
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.reserved -= w.budget
 	w.budget = 0
-	w.s.exports.mu.Unlock()
+	if left {
+		id := path.Base(w.name)
+		a.files[id] = &exportFile{BackupExport: store.BackupExport{ID: id, Size: w.written}, partial: w.name, stuck: time.Now().Add(exportRetry)}
+		w.s.armExportsLocked()
+	}
 }
 
 // admit refuses a snapshot whose size does not fit now, instead of filling

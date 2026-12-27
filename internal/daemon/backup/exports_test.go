@@ -36,9 +36,15 @@ type exportRunner struct {
 	size  uint64
 	dumps atomic.Int32
 	dump  func(context.Context, io.Writer) error
+	stats func(context.Context) error
 }
 
-func (r *exportRunner) Stats(context.Context, restic.Repo, string, restic.StatsMode) (restic.Stats, error) {
+func (r *exportRunner) Stats(ctx context.Context, _ restic.Repo, _ string, _ restic.StatsMode) (restic.Stats, error) {
+	if r.stats != nil {
+		if err := r.stats(ctx); err != nil {
+			return restic.Stats{}, err
+		}
+	}
 	return restic.Stats{TotalBytes: r.size}, nil
 }
 
@@ -1452,4 +1458,225 @@ func TestExportWithoutItsEndProofReportsNothing(t *testing.T) {
 	if names, _, _ := f.downloadEvents(t, b); !slices.Equal(names, []string{"progress", "started"}) {
 		t.Fatal("claimed an end without a fence", names)
 	}
+}
+
+// Downloads measure their snapshots two at a time on the whole node and one at
+// a time per server. One that gets no turn in time streams, and the wait is
+// the same one as for a build.
+//
+// Task: TASK-0551 AC-01 (S-08)
+func TestExportSizesAreMeasuredInTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		var running, most, all atomic.Int32
+		measure := make(chan struct{})
+		r.stats = func(ctx context.Context) error {
+			all.Add(1)
+			defer running.Add(-1)
+			if n := running.Add(1); n > most.Load() {
+				most.Store(n)
+			}
+			select {
+			case <-measure:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		first := ids.New(ids.Server)
+		var downloads []*daemonv1.PrepareBackupDownload
+		for i := range 20 {
+			server := first
+			if i >= 10 {
+				server = ids.New(ids.Server)
+			}
+			downloads = append(downloads, prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload())
+		}
+		synctest.Wait()
+		if n := running.Load(); n != exportBuildsPerNode {
+			t.Fatalf("%d snapshots are measured at once", n)
+		}
+		synctest.Sleep(exportSlotWait)
+		streams := 0
+		for _, b := range downloads {
+			if _, _, code := f.downloadEvents(t, b); code == "backup_storage_limit" {
+				streams++
+			}
+		}
+		if streams != len(downloads)-exportBuildsPerNode || all.Load() != exportBuildsPerNode {
+			t.Fatal("waiting downloads", streams, all.Load())
+		}
+		close(measure)
+		f.joinDownloads(t)
+		if n := len(f.exportNames(t)); n != exportBuildsPerNode || most.Load() != exportBuildsPerNode {
+			t.Fatal("exports", n, most.Load())
+		}
+		// The slots are free again.
+		b := prepareDownload(t, f, first, 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		if _, ready, code := f.downloadEvents(t, b); ready == nil {
+			t.Fatal(code)
+		}
+	})
+}
+
+// A build that ends while its lease is renewed succeeds: the end cancels the
+// renewal, and that is no failure of the build.
+//
+// Task: TASK-0551 AC-01
+func TestExportThatEndsDuringARenewal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		finish := make(chan struct{})
+		r.dump = func(ctx context.Context, w io.Writer) error {
+			select {
+			case <-finish:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			_, err := w.Write(r.tar)
+			return err
+		}
+		f.s.o.Hook = func(point string) error {
+			if point == "operation:before-renew" {
+				close(finish)
+				synctest.Wait() // the build has ended and waits for this renewal
+			}
+			return nil
+		}
+		b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		if names, ready, code := f.downloadEvents(t, b); ready == nil {
+			t.Fatal(names, code)
+		}
+	})
+}
+
+// An export whose file cannot be removed does not stop the evictions: the next
+// one goes instead, and the first stays in the budget until it can be removed.
+//
+// Task: TASK-0551 AC-01 (S-06)
+func TestExportEvictionPassesAStuckFile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		build := func() (string, string) {
+			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			_, ready, code := f.downloadEvents(t, b)
+			synctest.Sleep(time.Second)
+			return ready.GetExportId(), code
+		}
+		r.tar = make([]byte, 1<<20)
+		_, _ = rand.Read(r.tar)
+		stuck, _ := build()
+		next, _ := build()
+		synctest.Sleep(exportHandover)
+		f.setExportBudget(t, exportWindow+3<<19) // a build and one of the two
+		var free atomic.Bool
+		f.s.o.Hook = func(point string) error {
+			f.s.exports.mu.Lock()
+			defer f.s.exports.mu.Unlock()
+			if e := f.s.exports.files[stuck]; point == "export:remove" && !free.Load() && e != nil && e.removing != nil {
+				return errors.New("busy")
+			}
+			return nil
+		}
+		third, code := build()
+		if third == "" {
+			t.Fatal("the stuck export stopped the eviction", code)
+		}
+		left := f.exportNames(t)
+		if !slices.Contains(left, stuck+".tar.gz") || slices.Contains(left, next+".tar.gz") {
+			t.Fatal(left)
+		}
+		if len(readExport(t, f.s, stuck)) == 0 {
+			t.Fatal("the export that stayed cannot be read")
+		}
+		free.Store(true)
+		synctest.Sleep(exportMaxAge)
+		if left := f.exportNames(t); len(left) != 0 {
+			t.Fatal("left after the retention", left)
+		}
+	})
+}
+
+// While the area is not recovered, nobody knows whether a file of a dropped
+// export is left: the drop fails, so the panel sends it again.
+//
+// Task: TASK-0551 AC-02
+func TestDropExportFailsWithoutARecoveredArea(t *testing.T) {
+	f, _ := newExportFixture(t)
+	b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	f.ownServer(t, b.ServerId)
+	f.s.Close()
+	area := filepath.Join(f.dir, "backups", exportsDir)
+	if err := errors.Join(os.Rename(area, area+".aside"), os.WriteFile(area, nil, 0600)); err != nil {
+		t.Fatal(err)
+	}
+	options := f.s.o
+	var err error
+	if f.s, err = New(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	c := &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)), Action: &daemonv1.Command_DropBackupExport{DropBackupExport: &daemonv1.DropBackupExport{ServerId: b.ServerId, BackupId: b.BackupId}}}
+	if report, err := f.s.Submit(t.Context(), c); runtime.Code(err) != "backup_failed" {
+		t.Fatal("the drop reports success", report, err)
+	}
+	f.s.Close()
+	if err = errors.Join(os.Remove(area), os.Rename(area+".aside", area)); err != nil {
+		t.Fatal(err)
+	}
+	if f.s, err = New(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	f.dropExport(t, b.ServerId, b.BackupId)
+	if left := f.exportNames(t); len(left) != 0 {
+		t.Fatal(left)
+	}
+}
+
+// The unfinished file of a failed build counts against the budget until it can
+// be removed.
+//
+// Task: TASK-0551 AC-01 (S-06)
+func TestPartialExportThatStaysIsCounted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		r.dump = func(_ context.Context, w io.Writer) error {
+			noise := make([]byte, 1<<20)
+			_, _ = rand.Read(noise)
+			_, err := w.Write(noise)
+			return errors.Join(err, errors.New("repository trouble"))
+		}
+		var free atomic.Bool
+		f.s.o.Hook = func(point string) error {
+			if (point == "export:discard" || point == "export:remove") && !free.Load() {
+				return errors.New("busy")
+			}
+			return nil
+		}
+		prepareDownload(t, f, ids.New(ids.Server), 3600, resumable)
+		f.joinDownloads(t)
+		left := f.exportNames(t)
+		if len(left) != 1 || !strings.HasSuffix(left[0], ".partial") || f.reservedBytes() != 0 {
+			t.Fatal(left, f.reservedBytes())
+		}
+		st, err := os.Stat(filepath.Join(f.dir, "backups", exportsDir, left[0]))
+		if err != nil || st.Size() == 0 {
+			t.Fatal(st, err)
+		}
+		f.setExportBudget(t, 1<<30)
+		if room, err := f.s.exportRoom(t.Context()); err != nil || int64(room) != 1<<30-st.Size() { //nolint:gosec // at most the budget
+			t.Fatal("the partial file does not count", room, err)
+		}
+		free.Store(true)
+		synctest.Sleep(exportUnclaimed)
+		if left := f.exportNames(t); len(left) != 0 {
+			t.Fatal("not removed later", left)
+		}
+		if room, err := f.s.exportRoom(t.Context()); err != nil || room != 1<<30 {
+			t.Fatal(room, err)
+		}
+	})
 }
