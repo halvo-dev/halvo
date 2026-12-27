@@ -30,13 +30,14 @@ func validUserName(name string) bool {
 		strings.IndexFunc(name, unicode.IsControl) == -1
 }
 
-// newDirectionalName reports a name that replaces another one and contains a
-// character that controls the writing direction (U+202E and the like): shown
-// to other people, it could disguise the text around it. Other invisible
-// characters stay allowed, because some scripts need joiners inside a name.
-func newDirectionalName(name *string, stored string) bool {
+// newUnsafeName reports a name that replaces another one and contains a
+// character that controls the writing direction (U+202E and the like) or
+// breaks the line (U+2028, U+2029): shown to other people, it could disguise
+// the text around it. Other invisible characters stay allowed, because some
+// scripts need joiners inside a name.
+func newUnsafeName(name *string, stored string) bool {
 	return name != nil && *name != stored &&
-		strings.ContainsFunc(*name, func(r rune) bool { return unicode.Is(unicode.Bidi_Control, r) })
+		strings.ContainsFunc(*name, func(r rune) bool { return unicode.In(r, unicode.Bidi_Control, unicode.Zl, unicode.Zp) })
 }
 
 var (
@@ -83,15 +84,16 @@ func (in AdminIdentityUpdate) Validate() []problem.FieldError {
 	return fields
 }
 
-// ValidateNames refuses direction characters in a name that differs from the
-// stored one (firstName, lastName; empty for a new account). A name stored
-// before this rule stays valid, so it does not block a change of other fields.
+// ValidateNames refuses direction characters and line separators in a name
+// that differs from the stored one (firstName, lastName; empty for a new
+// account). A name stored before this rule stays valid, so it does not block a
+// change of other fields.
 func (in AdminIdentityUpdate) ValidateNames(firstName, lastName string) []problem.FieldError {
 	var fields []problem.FieldError
-	if newDirectionalName(in.FirstName, firstName) {
+	if newUnsafeName(in.FirstName, firstName) {
 		fields = append(fields, problem.Field("/first_name", apierrors.ValidationFailed))
 	}
-	if newDirectionalName(in.LastName, lastName) {
+	if newUnsafeName(in.LastName, lastName) {
 		fields = append(fields, problem.Field("/last_name", apierrors.ValidationFailed))
 	}
 	return fields

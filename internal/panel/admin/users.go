@@ -465,6 +465,9 @@ func (u *Users) precheckUpdate(ctx context.Context, actor auth.AdminActor, subj 
 	if err != nil {
 		return err
 	}
+	// Before the dominance check, so the answer tells whether the sent name is
+	// the stored one. That is harmless: admin.users.manage implies
+	// admin.users.read, so the caller may read the name anyway.
 	if fields := in.ValidateNames(target.FirstName, target.LastName); len(fields) > 0 {
 		return problem.Validation(fields...)
 	}

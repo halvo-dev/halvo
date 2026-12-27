@@ -70,6 +70,7 @@ func TestAccountOwnNames(t *testing.T) {
 		for name, value := range map[string]any{
 			"65 characters": strings.Repeat("綾", 65), "line break": "line\nbreak", "C1 control": "control\u0085",
 			"right-to-left override": "Ad\u202ea", "isolate": "Ad\u2066a", "right-to-left mark": "Ad\u200fa", "Arabic letter mark": "Ad\u061ca",
+			"line separator": "Ad\u2028a", "paragraph separator": "Ad\u2029a",
 			"null": nil, "number": 7,
 		} {
 			t.Run(field+" "+name, func(t *testing.T) {
@@ -170,12 +171,17 @@ func TestAccountOwnNamesManagedExternally(t *testing.T) {
 	}
 }
 
-// The admin API and the own account share one rule for direction characters: a
-// new name with one is refused before anything of the request is stored, and a
-// name that was stored before the rule never blocks a change of other fields.
+// The admin API and the own account share one rule for direction characters and
+// line separators: a new name with one is refused before anything of the
+// request is stored, and a name that was stored before the rule never blocks a
+// change of other fields.
 // Task: TASK-0639 AC-01
 func TestNamesWithDirectionCharacters(t *testing.T) {
-	const stored = "Ad\u202ea"
+	t.Run("direction", func(t *testing.T) { testStoredUnsafeName(t, "Ad\u202ea") })
+	t.Run("line separator", func(t *testing.T) { testStoredUnsafeName(t, "Ad\u2028a") })
+}
+
+func testStoredUnsafeName(t *testing.T, stored string) {
 	p := paneltest.New(t, paneltest.Options{})
 	root, u := p.CreateUser("direction-root", true), p.CreateUser("direction-user", false)
 	rootCookie, cookie := p.SudoLogin(root), p.Login(u)
