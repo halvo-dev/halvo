@@ -1,0 +1,137 @@
+{
+  "case": "filter-external-id",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client",
+    "query": "filter[external_id]=srv-1001"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "__deprecated_uuid_short": "91086551",
+            "description": "Recorded server Alpha",
+            "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+            "egg_features": [
+              "eula"
+            ],
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "identifier": "91086551",
+            "internal_id": 1,
+            "invocation": "sh ./serve.sh 25565 hello",
+            "is_installing": false,
+            "is_node_under_maintenance": false,
+            "is_suspended": false,
+            "is_transferring": false,
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Alpha",
+            "node": "node1",
+            "relationships": {
+              "allocations": {
+                "data": [
+                  {
+                    "attributes": {
+                      "id": 1,
+                      "ip": "192.0.2.10",
+                      "ip_alias": "play.example.com",
+                      "is_default": true,
+                      "notes": null,
+                      "port": 25565
+                    },
+                    "object": "allocation"
+                  },
+                  {
+                    "attributes": {
+                      "id": 2,
+                      "ip": "192.0.2.10",
+                      "ip_alias": "play.example.com",
+                      "is_default": false,
+                      "notes": null,
+                      "port": 25566
+                    },
+                    "object": "allocation"
+                  }
+                ],
+                "object": "list"
+              },
+              "variables": {
+                "data": [
+                  {
+                    "attributes": {
+                      "default_value": "hello",
+                      "description": "A variable of the recording.",
+                      "env_variable": "GREETING",
+                      "is_editable": true,
+                      "name": "Greeting",
+                      "rules": "required|string|max:20",
+                      "server_value": "hello"
+                    },
+                    "object": "egg_variable"
+                  },
+                  {
+                    "attributes": {
+                      "default_value": "7",
+                      "description": "A variable of the recording.",
+                      "env_variable": "BUILD_NUMBER",
+                      "is_editable": false,
+                      "name": "Build number",
+                      "rules": "required|string|max:20",
+                      "server_value": "7"
+                    },
+                    "object": "egg_variable"
+                  }
+                ],
+                "object": "list"
+              }
+            },
+            "server_identifier": "serv_seegkuoztbey5h5roayboefniy",
+            "server_owner": true,
+            "sftp_details": {
+              "ip": "node1.pterodactyl.example.com",
+              "port": 2022
+            },
+            "skip_scripts": false,
+            "status": null,
+            "uuid": "91086551-d998-498e-9fb1-70301710ad46"
+          },
+          "object": "server"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 1,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

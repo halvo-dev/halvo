@@ -138,6 +138,7 @@ var pathRules = []rule{
 	{globs{"**/*_test.go", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.bats", "test/ac-*.yaml", "docs/architecture/**", "docs/security/**", "AGENTS.md"},
 		jobs("release-evidence"), "tests and documents behind the release evidence"},
 
+	{globs{"test/compat/**"}, nil, "recorded answers of other panels; the Go tests that read them are in outsideReads"},
 	{globs{"test/perf/**", "test/upgrade/**"}, nil, "manual measurements; their Go tests follow the import graph"},
 	{globs{"docs/**", "**/*.md", "LICENSE", "web/app/docs/**"}, nil, "documentation"},
 	{globs{".editorconfig", ".gitignore", ".gitleaks.toml", ".halvo-public", "renovate.json", "scripts/split/**"}, nil, "repository settings"},
@@ -210,6 +211,8 @@ var outsideReads = []outsideRead{
 	{Package: "internal/panel/admin", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
 	{Package: "internal/panel/activity", Reads: globs{"internal/**/*.go", "cmd/**/*.go"}, Why: "TestCatalogCoverage scans the tests of both programs"},
 	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources and the shared packages it logs from"},
+	{Package: "test/compat/record", Reads: globs{"test/compat/testdata/**"}, Why: "checks the recorded answers against the inventory", NoFuzz: true},
+	{Package: "test/compat/redact", Reads: globs{"test/compat/testdata/**"}, Why: "searches the recorded answers for private values", NoFuzz: true},
 	{Package: "internal/panel/auth/http", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/profile", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},

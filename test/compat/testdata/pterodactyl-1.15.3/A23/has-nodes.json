@@ -1,0 +1,30 @@
+{
+  "case": "has-nodes",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-location-in-use",
+  "id": "A23",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/locations/1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "HasActiveNodesException",
+          "detail": "Cannot delete a location that has active nodes attached to it.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

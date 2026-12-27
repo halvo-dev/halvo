@@ -1,0 +1,24 @@
+{
+  "case": "create",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C37",
+  "request": {
+    "body": {
+      "name": "maps",
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/files/create-folder"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

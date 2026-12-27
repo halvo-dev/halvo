@@ -1,0 +1,24 @@
+{
+  "case": "rename",
+  "dialect": "pelican-1.0.0",
+  "id": "C70",
+  "request": {
+    "body": {
+      "description": "A new description",
+      "name": "Alpha renamed"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/settings/rename"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

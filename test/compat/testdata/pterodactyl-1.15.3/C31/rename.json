@@ -1,0 +1,29 @@
+{
+  "case": "rename",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C31",
+  "request": {
+    "body": {
+      "files": [
+        {
+          "from": "notes copy.txt",
+          "to": "renamed.txt"
+        }
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PUT",
+    "path": "/api/client/servers/91086551/files/rename"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

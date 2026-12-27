@@ -1,0 +1,30 @@
+{
+  "case": "key-without-resource",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-forbidden",
+  "id": "A09",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "AccessDeniedHttpException",
+          "detail": "This action is unauthorized.",
+          "status": "403"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 403
+  }
+}

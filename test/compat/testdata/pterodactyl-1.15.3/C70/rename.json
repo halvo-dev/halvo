@@ -1,0 +1,24 @@
+{
+  "case": "rename",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C70",
+  "request": {
+    "body": {
+      "description": "A new description",
+      "name": "Alpha renamed"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/settings/rename"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

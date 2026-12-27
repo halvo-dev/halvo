@@ -1,0 +1,85 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C10",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account/activity"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "user:user.create",
+            "has_additional_metadata": true,
+            "id": "da4b9237bacccdf19c0760cab7aec4a8359010b0",
+            "ip": null,
+            "is_api": false,
+            "properties": {
+              "admin": false,
+              "email": "owner@example.com",
+              "username": "owner"
+            },
+            "timestamp": "2026-12-27T17:37:15+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "user:api-key.create",
+            "has_additional_metadata": false,
+            "id": "c5b76da3e608d34edb07244cd9b875ee86906328",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "identifier": "REDACTED_KEY"
+            },
+            "timestamp": "2026-12-27T17:38:06+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "user:api-key.delete",
+            "has_additional_metadata": false,
+            "id": "80e28a51cbc26fa4bd34938c5e593b36146f5e0c",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "identifier": "REDACTED_KEY"
+            },
+            "timestamp": "2026-12-27T17:38:07+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 3,
+          "current_page": 1,
+          "links": {},
+          "per_page": 25,
+          "total": 3,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "case": "one",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A44",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nests/1"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "author": "author@example.com",
+        "created_at": "2026-12-27T17:35:27+00:00",
+        "description": "Recorded nest games",
+        "id": 1,
+        "name": "games",
+        "updated_at": "2026-12-27T17:35:27+00:00",
+        "uuid": "44444444-4444-4444-8444-444444444444"
+      },
+      "object": "nest"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

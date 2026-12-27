@@ -1,0 +1,24 @@
+{
+  "case": "decompress",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C35",
+  "request": {
+    "body": {
+      "file": "archive-2026-12-27T173656Z.tar.gz",
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/files/decompress"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

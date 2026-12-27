@@ -1,0 +1,72 @@
+{
+  "case": "details",
+  "dialect": "pelican-1.0.0",
+  "id": "A27",
+  "request": {
+    "body": {
+      "description": "Changed",
+      "external_id": "srv-1002",
+      "name": "Beta renamed",
+      "user": 2
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/servers/2/details"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 3,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "7",
+            "GREETING": "hello",
+            "P_SERVER_UUID": "731e6753-a355-4bfe-9945-9eedf342243e",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 1,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:41+00:00",
+        "description": "Changed",
+        "egg": 1,
+        "external_id": "srv-1002",
+        "feature_limits": {
+          "allocations": 3,
+          "backups": 3,
+          "databases": 2
+        },
+        "id": 2,
+        "identifier": "731e6753",
+        "limits": {
+          "cpu": 50,
+          "disk": 1024,
+          "io": 500,
+          "memory": 128,
+          "oom_disabled": false,
+          "oom_killer": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Beta renamed",
+        "node": 1,
+        "status": null,
+        "suspended": false,
+        "updated_at": "2026-12-27T17:38:38+00:00",
+        "user": 2,
+        "uuid": "731e6753-a355-4bfe-9945-9eedf342243e"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
