@@ -291,17 +291,27 @@ const NEVER_SENT: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The paths a step of `run` worked on, or undefined when the run cannot tell:
- * a run stores no payloads, so the schedule's own task counts only while the
- * schedule has not been saved since the run started.
+ * How long before a run the schedule must have been saved for its tasks to be
+ * the ones that ran: `updated_at` is taken before the save is committed.
+ */
+const SETTLED_BEFORE_RUN_MS = 60_000;
+
+/**
+ * The paths a step of `run` worked on, or undefined when the run cannot tell.
+ * The panel copies the tasks when it creates the run, but reports neither the
+ * copy nor that moment; `started_at` is up to 15 minutes later, after the
+ * wait of the first task. It never creates a run before `scheduled_for`, so
+ * the schedule's own task counts only when it was saved well before that. A
+ * manual run has no such time and never names paths.
  */
 export function deletedPathsOf(
   schedule: Pick<Schedule, "tasks" | "updated_at">,
-  run: Pick<ScheduleRun, "started_at">,
+  run: Pick<ScheduleRun, "scheduled_for">,
   sequence: number,
 ): string[] | undefined {
-  if (run.started_at === null) return undefined;
-  if (Date.parse(schedule.updated_at) > Date.parse(run.started_at)) return undefined;
+  if (run.scheduled_for === null) return undefined;
+  const settled = Date.parse(run.scheduled_for) - Date.parse(schedule.updated_at);
+  if (!(settled >= SETTLED_BEFORE_RUN_MS)) return undefined;
   const task = schedule.tasks.find((candidate) => candidate.sequence === sequence);
   return task !== undefined && "delete_files" in task.payload
     ? task.payload.delete_files

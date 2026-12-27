@@ -192,7 +192,14 @@ describe("the delete-files task", () => {
         // Older than the last save: its paths are not known any more.
         makeRun({
           id: "run_d",
-          started_at: "2026-11-22T03:00:00Z",
+          scheduled_for: "2026-11-22T03:00:00Z",
+          steps: [{ ...step, state: "succeeded", error_type: null }],
+        }),
+        // Started by hand: the page cannot tell which tasks it took.
+        makeRun({
+          id: "run_e",
+          kind: "manual",
+          scheduled_for: null,
           steps: [{ ...step, state: "succeeded", error_type: null }],
         }),
       ],
@@ -210,6 +217,8 @@ describe("the delete-files task", () => {
     expect(items("run_b")[0]).toBe("logs/old.logUnknown: it may still be there");
     expect(items("run_c")[0]).toBe("logs/old.logNot touched");
     expect(items("run_d")).toEqual([]);
+    expect(items("run_e")).toEqual([]);
+    expect(history.querySelector("[data-run=run_e] [data-step-state=succeeded]")).not.toBeNull();
   });
 });
 

@@ -91,12 +91,22 @@ describe("the paths of a delete-files task", () => {
         makeTask({ sequence: 2, action: "delete_files", payload: { delete_files: ["logs/a"] } }),
       ],
     });
-    const run = makeRun({ started_at: "2026-11-24T03:00:02Z" });
+    // Its first task waited for ten minutes, so it started long after it was created.
+    const run = makeRun({
+      scheduled_for: "2026-11-24T03:00:00Z",
+      started_at: "2026-11-24T03:10:00Z",
+    });
     expect(deletedPathsOf(schedule, run, 2)).toEqual(["logs/a"]);
     expect(deletedPathsOf(schedule, run, 1)).toBeUndefined();
-    expect(deletedPathsOf(schedule, makeRun({ started_at: null }), 2)).toBeUndefined();
-    const saved = { ...schedule, updated_at: "2026-11-24T03:00:03Z" };
-    expect(deletedPathsOf(saved, run, 2)).toBeUndefined();
+    // Saved during that wait: the run still has the old paths.
+    const savedAt = (updated_at: string) => ({ ...schedule, updated_at });
+    expect(deletedPathsOf(savedAt("2026-11-24T03:05:00Z"), run, 2)).toBeUndefined();
+    // Saved in the last minute before the run: either could have come first.
+    expect(deletedPathsOf(savedAt("2026-11-24T02:59:01Z"), run, 2)).toBeUndefined();
+    expect(deletedPathsOf(savedAt("2026-11-24T02:59:00Z"), run, 2)).toEqual(["logs/a"]);
+    // Nobody can tell when a manual run took its tasks.
+    const manual = makeRun({ kind: "manual", scheduled_for: null });
+    expect(deletedPathsOf(schedule, manual, 2)).toBeUndefined();
   });
 });
 
