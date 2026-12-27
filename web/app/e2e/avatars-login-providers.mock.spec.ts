@@ -1,10 +1,11 @@
 // Pictures of accounts, the sign-in with Facebook, X and Bitbucket, and the
 // reCAPTCHA check in the mock build (SPEC-0009 AC-34). The preview sends the
-// panel's CSP without the hosts of a third party, so Google's script cannot
-// load here: the check has to say so. Task: TASK-0601.
+// panel's CSP with the captcha off. `allowGooglePolicies` adds the names of the
+// Trusted Types policies that reCAPTCHA needs, never Google's hosts: its script
+// cannot load here, and the check has to say so. Task: TASK-0601.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
-import { MOCK_PASSWORD } from "./helpers";
+import { MOCK_PASSWORD, recordCspViolations } from "./helpers";
 
 const LOBBY = "srv_01jd0000000000000000000001";
 const PLAYER = "usr_01jd0000000000000000000002";
@@ -17,6 +18,19 @@ function recordForeign(page: Page): string[] {
     if (url.protocol.startsWith("http") && url.hostname !== "localhost") seen.push(url.href);
   });
   return seen;
+}
+
+/** The Trusted Types directive of a panel whose captcha is reCAPTCHA. */
+async function allowGooglePolicies(page: Page) {
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() !== "document") return route.fallback();
+    const response = await route.fetch();
+    const headers = response.headers();
+    const csp = headers["content-security-policy"] ?? "";
+    const allowed = csp.replace("trusted-types halvo;", "trusted-types halvo default goog#html;");
+    expect(allowed).not.toBe(csp);
+    return route.fulfill({ response, headers: { ...headers, "content-security-policy": allowed } });
+  });
 }
 
 const avatar = (page: Page, within: string) => page.locator(`${within} [data-slot=avatar]`);
@@ -74,6 +88,53 @@ test.describe("pictures of accounts", () => {
   });
 
   // Task: TASK-0601 AC-01
+  test("an own picture is uploaded, shown everywhere and removed, by keyboard", async ({
+    page,
+  }) => {
+    const violations = await recordCspViolations(page);
+    await page.goto("/account?mock=avatars");
+    const profile = page.getByRole("region", { name: "Profile", exact: true });
+    const own = avatar(page, "[data-account-block]").locator("img");
+    const before = await own.getAttribute("src");
+    // A wide picture, so that a crop would show.
+    const wide = await page.screenshot({ clip: { x: 0, y: 0, width: 400, height: 100 } });
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      profile.getByRole("button", { name: "Replace the picture" }).press("Enter"),
+    ]);
+    await chooser.setFiles({ name: "me.png", mimeType: "image/png", buffer: wide });
+    await expect(profile.getByRole("status").filter({ hasText: "replaced" })).toBeVisible();
+    await expect(own).not.toHaveAttribute("src", before ?? "");
+    await expectPicture(page, "[data-account-block]");
+    // The preview shows all of it.
+    const preview = page.locator("[data-own-picture] img");
+    await expect(preview).toHaveCSS("object-fit", "contain");
+    await expect
+      .poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBe(400);
+    await profile.getByRole("button", { name: "Remove the picture" }).press("Enter");
+    await page.keyboard.press("Tab");
+    const confirm = page.getByRole("alertdialog").getByRole("button", {
+      name: "Remove the picture",
+    });
+    await confirm.press("Enter");
+    await expect(profile.getByText("Your picture was removed.")).toBeVisible();
+    await expect(profile.getByRole("button", { name: "Upload a picture" })).toBeFocused();
+    await expect(own).toHaveCount(0);
+    expect(await violations()).toEqual([]);
+  });
+
+  // Task: TASK-0601 AC-01
+  test("the list of users shows pictures without higher rows", async ({ page }) => {
+    await page.goto("/admin/users?mock=avatars");
+    await expectPicture(page, `[data-user='${PLAYER}']`);
+    const heights = await page
+      .locator("[data-user]")
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+    expect(Math.max(...heights)).toBeLessThan(72);
+  });
+
+  // Task: TASK-0601 AC-01
   test("a panel without pictures gets the initials and no request for one", async ({ page }) => {
     const pictures: string[] = [];
     page.on("request", (request) => {
@@ -121,6 +182,7 @@ test.describe("the login page", () => {
       page,
     }) => {
       const foreign = recordForeign(page);
+      await allowGooglePolicies(page);
       await page.goto(`${path}?mock=captcha-recaptcha`);
       const check = page.getByRole("group", { name: "Security check" });
       await expect(check).toHaveAttribute("data-captcha-state", "failed");
@@ -138,6 +200,20 @@ test.describe("the login page", () => {
       await expect(check).toHaveAttribute("data-captcha-state", "failed");
     });
   }
+
+  // Task: TASK-0601 AC-02
+  test("where the CSP does not allow reCAPTCHA to run, Google is not contacted", async ({
+    page,
+  }) => {
+    const foreign = recordForeign(page);
+    await page.goto("/login?mock=captcha-recaptcha");
+    const check = page.getByRole("group", { name: "Security check" });
+    await expect(check).toHaveAttribute("data-captcha-state", "failed");
+    await expect(check.getByRole("status")).toContainText(
+      "The Google security check could not be loaded.",
+    );
+    expect(foreign).toEqual([]);
+  });
 
   // Task: TASK-0601 AC-02
   test("a required reCAPTCHA that cannot load sends nothing", async ({ page }) => {
@@ -159,20 +235,31 @@ test.describe("the login page", () => {
   });
 });
 
+/** The kind of address Google's loader adds as a plain string. */
+const RELEASE =
+  "https://www.gstatic.com/recaptcha/releases/vkEz2a5PS9ZpSUjuCxBMkWnH/recaptcha__en.js";
+
 /**
  * Stands in for Google's script, which cannot load here (see above): the element
- * the app adds for it "loads" at once. The badge has Google's size, and the
- * check answers only when the test calls `window.passRecaptcha`.
+ * the app adds for it "loads" at once. Like Google's it adds a second script and
+ * writes HTML through a policy of its own, so the browser's Trusted Types decide
+ * whether it works. The badge has Google's size, and the check answers only when
+ * the test calls `window.passRecaptcha`.
  */
-function installFakeGoogle() {
+function installFakeGoogle(release: string) {
+  type Policy = { createHTML: (html: string) => string };
+  type Factory = {
+    createPolicy: (name: string, rules: { createHTML: (html: string) => string }) => Policy;
+  };
   const widgets: { callback: (token: string) => void }[] = [];
+  let policy: Policy | undefined;
   const google = {
     ready: (callback: () => void) => callback(),
     render: (element: HTMLElement, options: { callback: (token: string) => void }) => {
       const badge = document.createElement("div");
       badge.style.width = "256px";
       badge.style.height = "60px";
-      badge.textContent = "badge";
+      if (policy !== undefined) badge.innerHTML = policy.createHTML("<span>badge</span>");
       element.append(badge);
       return widgets.push(options) - 1;
     },
@@ -186,6 +273,10 @@ function installFakeGoogle() {
   Element.prototype.append = function (...nodes) {
     const [node] = nodes;
     if (node instanceof HTMLScriptElement && node.dataset.captcha === "recaptcha") {
+      // Both throw where the browser refuses them; the script then never starts.
+      document.createElement("script").src = release;
+      const { trustedTypes } = window as unknown as { trustedTypes: Factory };
+      policy = trustedTypes.createPolicy("goog#html", { createHTML: (html) => html });
       Object.assign(window, { grecaptcha: google });
       node.dispatchEvent(new Event("load"));
       return;
@@ -195,7 +286,10 @@ function installFakeGoogle() {
 }
 
 test.describe("reCAPTCHA with a script that loads", () => {
-  test.beforeEach(({ page }) => page.addInitScript(installFakeGoogle));
+  test.beforeEach(async ({ page }) => {
+    await allowGooglePolicies(page);
+    await page.addInitScript(installFakeGoogle, RELEASE);
+  });
 
   async function send(page: Page) {
     await page.goto("/login?mock=captcha-recaptcha");
@@ -215,6 +309,37 @@ test.describe("reCAPTCHA with a script that loads", () => {
     await expect(check).toContainText("The security check is running.");
     await pass(page);
     await expect(page).not.toHaveURL(/login/);
+  });
+
+  // Task: TASK-0601 AC-02
+  test("once it has loaded, plain strings are refused again, that script included", async ({
+    page,
+  }) => {
+    await page.goto("/login?mock=captcha-recaptcha");
+    const check = page.getByRole("group", { name: "Security check" });
+    await expect(check).toContainText("The security check runs when you continue.");
+    const refused = await page.evaluate((release) => {
+      const attempt = (run: () => void) => {
+        try {
+          run();
+          return "allowed";
+        } catch (error) {
+          return error instanceof TypeError ? "refused" : String(error);
+        }
+      };
+      return [
+        attempt(() => {
+          document.createElement("script").src = release;
+        }),
+        attempt(() => {
+          document.createElement("div").innerHTML = "<b>x</b>";
+        }),
+        attempt(() => {
+          document.createElement("script").text = "1";
+        }),
+      ];
+    }, RELEASE);
+    expect(refused).toEqual(["refused", "refused", "refused"]);
   });
 
   // Task: TASK-0601 AC-02
@@ -240,7 +365,7 @@ test.describe("reCAPTCHA with a script that loads", () => {
       await expect(badge).toBeVisible();
       // Nothing of it is cut off: its place clips what is wider.
       const cut = await badge.evaluate((element) => {
-        const place = element.parentElement?.parentElement;
+        const place = element.parentElement?.parentElement?.parentElement;
         if (place == null) throw new Error("no place");
         return place.scrollWidth - place.clientWidth;
       });
@@ -265,6 +390,11 @@ const views: { name: string; path: string; ready: (page: Page) => Promise<void> 
     name: "user page",
     path: `/admin/users/${PLAYER}?mock=avatars`,
     ready: (page) => expectPicture(page, "[data-slot=page-header]"),
+  },
+  {
+    name: "user list",
+    path: "/admin/users?mock=avatars",
+    ready: (page) => expectPicture(page, `[data-user='${PLAYER}']`),
   },
   {
     name: "activity",
