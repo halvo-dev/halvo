@@ -1,6 +1,7 @@
 package servers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -107,18 +108,23 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 	if err != nil {
 		return err
 	}
+	// Unlocked: the create locks the egg after the node and checks it again.
+	def, err := s.eggOf(ctx, tx, deref(in.EggID))
+	if err != nil {
+		return err
+	}
 	auto := AutoSelection{PortStart: d.PortStart, PortEnd: d.PortEnd, Dedicated: d.DedicatedIP, Count: 1}
 	var best *deployCandidate
 	rejections := []problem.DeployRejection{}
 	var outdated error
 	for _, id := range nodes {
-		// A node that cannot run the server's container settings is no
+		// A node that cannot run the server's container settings or egg is no
 		// candidate; the contract has no rejection reason for it.
 		node, err := s.Infra.GetNode(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if err := requireContainerSupport(node, srv); err != nil && node.Online(s.Clock.Now()) {
+		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def)); err != nil && node.Online(s.Clock.Now()) {
 			outdated = err
 			continue
 		}

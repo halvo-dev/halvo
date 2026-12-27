@@ -2672,11 +2672,12 @@ func (q *Queries) ServersCores(ctx context.Context, ids []string) ([]ServersCore
 }
 
 const serversOfEggForUpdate = `-- name: ServersOfEggForUpdate :many
-SELECT id, image_label, startup_label FROM servers.servers WHERE egg_id = $1 ORDER BY id FOR UPDATE
+SELECT id, node_id, image_label, startup_label FROM servers.servers WHERE egg_id = $1 ORDER BY id FOR UPDATE
 `
 
 type ServersOfEggForUpdateRow struct {
 	ID           string
+	NodeID       string
 	ImageLabel   *string
 	StartupLabel *string
 }
@@ -2692,7 +2693,12 @@ func (q *Queries) ServersOfEggForUpdate(ctx context.Context, eggID *string) ([]S
 	items := []ServersOfEggForUpdateRow{}
 	for rows.Next() {
 		var i ServersOfEggForUpdateRow
-		if err := rows.Scan(&i.ID, &i.ImageLabel, &i.StartupLabel); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.ImageLabel,
+			&i.StartupLabel,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

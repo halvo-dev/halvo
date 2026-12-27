@@ -82,6 +82,8 @@ var (
 	Parsers       = []string{"properties", "file", "json", "yaml", "ini", "xml", "toml"} // ini, xml, toml: SPEC-0014 D17, D35
 	EditTypes     = []string{"string", "integer", "boolean", "auto"}
 	Shells        = []string{"bash", "ash", "sh"}
+	StartupModes  = []string{StartupModeArgv, StartupModeShell} // D63
+	Rootfses      = []string{RootfsReadOnly, RootfsWritable}    // D68
 	UserAccess    = []string{"hidden", "read", "write"}
 	VariableTypes = []string{"string", "integer", "boolean", "enum"}
 )
@@ -110,6 +112,29 @@ type Definition struct {
 	// canonical form when absent, so stored SPEC-0002 definitions stay
 	// byte-identical.
 	Runtime *string `json:"runtime,omitempty"`
+	// StartupMode is "argv", "shell" or absent, which means argv (D63). The
+	// canonical form has it only for shell, so every argv egg stays
+	// byte-identical.
+	StartupMode *string `json:"startup_mode,omitempty"`
+}
+
+// Startup modes (D63) and installer root filesystems (D68).
+const (
+	StartupModeArgv  = "argv"
+	StartupModeShell = "shell"
+	RootfsReadOnly   = "read_only"
+	RootfsWritable   = "writable"
+)
+
+// Shell reports whether d is in shell mode: every startup command is one line
+// that the image's own entrypoint runs through a shell in the container (D63,
+// D64). It is never tokenized, and no variable value is ever part of it (D65).
+func (d Definition) Shell() bool { return d.StartupMode != nil && *d.StartupMode == StartupModeShell }
+
+// WritableInstaller reports whether the installer has its own writable
+// container layer (D68).
+func (d Definition) WritableInstaller() bool {
+	return d.Install != nil && d.Install.Rootfs != nil && *d.Install.Rootfs == RootfsWritable
 }
 
 // RuntimeJVM is the only runtime value (SPEC-0004 D20).
@@ -131,7 +156,8 @@ type Image struct {
 	JavaMajor *int64 `json:"java_major,omitempty"`
 }
 
-// StartupCommand is a labeled argv of templates (D34).
+// StartupCommand is a labeled argv of templates (D34). In shell mode Argv has
+// exactly one element, the startup line (D63).
 type StartupCommand struct {
 	Label string   `json:"label"`
 	Argv  []string `json:"argv"`
@@ -173,6 +199,9 @@ type Install struct {
 	Shell          string `json:"shell"`
 	Script         string `json:"script"`
 	TimeoutSeconds int64  `json:"timeout_seconds"`
+	// Rootfs is "read_only", "writable" or absent, which means read_only
+	// (D68). The canonical form has it only for writable.
+	Rootfs *string `json:"rootfs,omitempty"`
 }
 
 // Variable is an egg variable.
@@ -232,7 +261,8 @@ func nonNil[T any](s []T) []T {
 }
 
 // normalized replaces nil slices by empty ones, so the JSON form never has
-// null where the schema has an array.
+// null where the schema has an array, and drops the defaults of the optional
+// members startup_mode and rootfs (D63, D68).
 func (d Definition) normalized() Definition {
 	d.Tags = nonNil(d.Tags)
 	d.Features = nonNil(d.Features)
@@ -253,6 +283,14 @@ func (d Definition) normalized() Definition {
 		d.Variables[i].Rules.Values = nonNil(d.Variables[i].Rules.Values)
 	}
 	d.FileDenylist = nonNil(d.FileDenylist)
+	if d.StartupMode != nil && *d.StartupMode == StartupModeArgv {
+		d.StartupMode = nil
+	}
+	if d.Install != nil && d.Install.Rootfs != nil && *d.Install.Rootfs == RootfsReadOnly {
+		in := *d.Install // the caller's value stays unchanged
+		in.Rootfs = nil
+		d.Install = &in
+	}
 	return d
 }
 

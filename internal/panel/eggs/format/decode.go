@@ -84,6 +84,20 @@ func (d *decoder) nstr(ptr string, o jsonbody.Object, key string) *string {
 	return &s
 }
 
+// ostr decodes a member that is optional and not nullable; the validator
+// checks its enum.
+func (d *decoder) ostr(ptr string, o jsonbody.Object, key string) *string {
+	v, present := o[key]
+	if !present {
+		return nil
+	}
+	if v == nil {
+		d.fail(jsonbody.Pointer(ptr, key))
+		return nil
+	}
+	return d.nstr(ptr, o, key)
+}
+
 func (d *decoder) boolean(ptr string, o jsonbody.Object, key string) bool {
 	v, p, ok := d.member(ptr, o, key)
 	if !ok {
@@ -165,7 +179,7 @@ func (d *decoder) definition(ptr string, v any) Definition {
 	var def Definition
 	o, ok := d.object(ptr, v, "format", "name", "author", "description", "tags", "features", "images", "startup",
 		"default_port", "stop", "stop_timeout_seconds", "startup_timeout_seconds", "started", "config_files",
-		"install", "variables", "file_denylist", "runtime")
+		"install", "variables", "file_denylist", "runtime", "startup_mode")
 	if !ok {
 		return def
 	}
@@ -216,9 +230,10 @@ func (d *decoder) definition(ptr string, v any) Definition {
 		def.ConfigFiles = append(def.ConfigFiles, d.configFile(idx(p, i), e))
 	}
 	if v, ip, ok := d.member(ptr, o, "install"); ok && v != nil {
-		if io, ok := d.object(ip, v, "image", "shell", "script", "timeout_seconds"); ok {
+		if io, ok := d.object(ip, v, "image", "shell", "script", "timeout_seconds", "rootfs"); ok {
 			def.Install = &Install{Image: d.str(ip, io, "image"), Shell: d.str(ip, io, "shell"),
-				Script: d.str(ip, io, "script"), TimeoutSeconds: d.integer(ip, io, "timeout_seconds")}
+				Script: d.str(ip, io, "script"), TimeoutSeconds: d.integer(ip, io, "timeout_seconds"),
+				Rootfs: d.ostr(ip, io, "rootfs")}
 		}
 	}
 	vars, p := d.array(ptr, o, "variables")
@@ -226,14 +241,8 @@ func (d *decoder) definition(ptr string, v any) Definition {
 		def.Variables = append(def.Variables, d.variable(idx(p, i), e))
 	}
 	def.FileDenylist = d.strings(ptr, o, "file_denylist")
-	if _, present := o["runtime"]; present {
-		// Optional and not nullable; the validator checks the enum.
-		if r := d.nstr(ptr, o, "runtime"); r != nil {
-			def.Runtime = r
-		} else if o["runtime"] == nil {
-			d.fail(jsonbody.Pointer(ptr, "runtime"))
-		}
-	}
+	def.Runtime = d.ostr(ptr, o, "runtime")
+	def.StartupMode = d.ostr(ptr, o, "startup_mode")
 	return def
 }
 

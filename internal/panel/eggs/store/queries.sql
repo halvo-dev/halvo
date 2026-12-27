@@ -163,3 +163,9 @@ DELETE FROM eggs.egg_icons WHERE egg_id = $1;
 INSERT INTO eggs.egg_icons (egg_id, png, sha256, width, height, updated_at)
 SELECT sqlc.arg(id)::text, o.png, o.sha256, o.width, o.height, sqlc.arg(now)::timestamptz
 FROM eggs.egg_icons o WHERE o.egg_id = sqlc.arg(original_id)::text;
+
+-- TASK-0564
+-- name: EggStartupModes :many
+-- One statement for a page of eggs; an egg in argv mode has no row.
+SELECT id, (definition ->> 'startup_mode')::text AS startup_mode FROM eggs.eggs
+WHERE id = ANY (sqlc.arg(egg_ids)::text[]) AND definition ? 'startup_mode';

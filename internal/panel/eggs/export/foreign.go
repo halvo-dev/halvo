@@ -118,7 +118,16 @@ func (x *exporter) foreign(in Input) any {
 		x.lose(CodeFieldUnsupported, iconPointer)
 	}
 	images := x.images(d.Images)
-	startup := x.startup(d.Startup)
+	startup := x.startup(d)
+	// Upstream runs every line in a shell and knows no mode; an importer reads
+	// the mode from the lines, and every installer upstream is writable.
+	shell := slices.ContainsFunc(startup, func(m member) bool {
+		line, _ := m.value.(string)
+		return importer.NeedsShell(line)
+	})
+	if shell != d.Shell() {
+		x.lose(CodeFieldUnsupported, "/startup_mode")
+	}
 	if d.DefaultPort != importer.DefaultPort {
 		x.lose(CodeFieldUnsupported, "/default_port")
 	}
@@ -131,7 +140,7 @@ func (x *exporter) foreign(in Input) any {
 	}
 	cfg.Startup = x.started(d.Started)
 	cfg.Files = x.files(d.ConfigFiles)
-	inst := x.install(d.Install)
+	inst := x.install(d.Install, d.WritableInstaller() == shell)
 	vars := make([]variable, 0, len(d.Variables))
 	rules := make([][]string, 0, len(d.Variables))
 	for i, v := range d.Variables {
@@ -318,11 +327,39 @@ func word(segs []segment) (string, bool) {
 	return b.String(), true
 }
 
+// argument is one argv element in upstream form; ok is false if it has none.
+func argument(el string) (string, bool) {
+	segs, ok := segments(el, startupKey)
+	if !ok || el == format.SpliceJVMOpts {
+		return "", false
+	}
+	return word(segs)
+}
+
+// shellLine is the line of a shell-mode command (SPEC-0002 D63) in upstream
+// form. It is shell code already, so nothing is quoted. exact is false if a
+// placeholder has no upstream form and is left out.
+func shellLine(line string) (up string, exact bool) {
+	exact = true
+	segs, _ := segments(line, func(key string) (string, bool) {
+		k, ok := startupKey(key)
+		exact = exact && ok
+		return k, true
+	})
+	var b strings.Builder
+	for _, s := range segs {
+		if !s.placeholder || s.text != "{{}}" {
+			b.WriteString(s.text)
+		}
+	}
+	return b.String(), exact
+}
+
 // startup returns the commands by label; PTDL_v2 has only the default one
 // and no label for it.
-func (x *exporter) startup(list []format.StartupCommand) object {
+func (x *exporter) startup(d format.Definition) object {
 	out := object{}
-	for i, c := range list {
+	for i, c := range d.Startup {
 		p := at("/startup", i)
 		if i > 0 && !x.pelican() {
 			x.lose(CodeStartupExtraDropped, p)
@@ -334,13 +371,16 @@ func (x *exporter) startup(list []format.StartupCommand) object {
 		}
 		var words []string
 		for j, el := range c.Argv {
-			if segs, ok := segments(el, startupKey); ok && el != format.SpliceJVMOpts {
-				if w, ok := word(segs); ok {
-					words = append(words, w)
-					continue
-				}
+			w, ok := argument(el)
+			if d.Shell() {
+				w, ok = shellLine(el)
 			}
-			x.lose(CodeFieldUnsupported, at(p+"/argv", j))
+			if ok || d.Shell() {
+				words = append(words, w)
+			}
+			if !ok {
+				x.lose(CodeFieldUnsupported, at(p+"/argv", j))
+			}
 		}
 		line := strings.Join(words, " ")
 		same := slices.ContainsFunc(out, func(m member) bool { return m.value == line }) // Pelican wants distinct commands
@@ -517,7 +557,9 @@ func (x *exporter) edit(parser string, e format.ConfigEdit) (value any, typed, o
 	return b.String(), e.Type == "auto", true
 }
 
-func (x *exporter) install(in *format.Install) installation {
+// install returns the install script. sameRootfs is false if an importer would
+// give the installer the other kind of root file system.
+func (x *exporter) install(in *format.Install, sameRootfs bool) installation {
 	if in == nil {
 		return installation{Container: noInstallImage, Entrypoint: noInstallShell}
 	}
@@ -527,6 +569,9 @@ func (x *exporter) install(in *format.Install) installation {
 	}
 	if in.TimeoutSeconds != importer.DefaultInstallTimeout {
 		x.lose(CodeFieldUnsupported, "/install/timeout_seconds")
+	}
+	if !sameRootfs {
+		x.lose(CodeFieldUnsupported, "/install/rootfs")
 	}
 	return installation{Script: in.Script, Container: in.Image, Entrypoint: in.Shell}
 }

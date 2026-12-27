@@ -790,16 +790,25 @@ func (s *Service) completed(ctx context.Context, tx pgx.Tx, t *Transfer, now tim
 	if srv.DeletionState != nil || srv.SuspendedAt != nil || srv.NodeID != t.TargetNodeID {
 		return nil
 	}
+	node, err := s.Infra.GetNode(ctx, tx, t.TargetNodeID)
+	if err != nil {
+		return err
+	}
 	// SPEC-0013 review F2: no macvlan start on a previous-minor target.
-	if srv.NetworkMode == NetworkMacvlan {
-		node, err := s.Infra.GetNode(ctx, tx, t.TargetNodeID)
-		if err != nil {
-			return err
-		}
-		if !node.Supported() {
-			s.Logger.WarnContext(ctx, "Transfer start_on_completion skipped: macvlan needs NodeLink v1.9 or later", "server_id", srv.ID)
-			return nil
-		}
+	if srv.NetworkMode == NetworkMacvlan && !node.Supported() {
+		s.Logger.WarnContext(ctx, "Transfer start_on_completion skipped: macvlan needs NodeLink v1.9 or later", "server_id", srv.ID)
+		return nil
+	}
+	// SPEC-0002 D72: the target can go back to an older daemon after its
+	// admission.
+	def, err := s.eggOf(ctx, tx, srv.EggID)
+	if err != nil {
+		return err
+	}
+	if !eggSupported(node, def) {
+		s.Logger.WarnContext(ctx, "Transfer start_on_completion skipped: the egg's shell mode or writable installer needs NodeLink "+
+			infra.DeleteFilesContractVersion+" or later", "server_id", srv.ID)
+		return nil
 	}
 	cmdID := ids.New(ids.Command)
 	if err := s.insertCommand(ctx, tx, cmdID, srv, ActionStart, now.Add(PowerExpiry), now); err != nil {

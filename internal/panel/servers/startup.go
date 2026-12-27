@@ -529,8 +529,13 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		} else if open {
 			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
 		}
+		// SPEC-0002 D72: also without a reinstall, because the node could not
+		// read the new generation of the spec.
+		if err := s.requireEggOnServers(ctx, tx, []store.ServersOfEggForUpdateRow{{ID: cur.ID, NodeID: cur.NodeID}}, newDef); err != nil {
+			return err
+		}
 		if in.Reinstall {
-			if err := s.reinstallGate(ctx, tx, cur); err != nil {
+			if err := s.reinstallGate(ctx, tx, next); err != nil {
 				return err
 			}
 		}

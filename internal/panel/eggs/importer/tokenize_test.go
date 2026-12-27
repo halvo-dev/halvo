@@ -93,15 +93,17 @@ func TestStartupTokenizationRows(t *testing.T) {
 	}
 }
 
-// AC-46: every rejected construct becomes a startup_shell_construct error
-// issue naming the construct and the offset.
+// AC-46: every rejected construct becomes a startup_shell_construct issue
+// naming the construct and the offset; it is a warning, because the egg is
+// imported in shell mode (D67).
 // AC: SPEC-0002 AC-46
+// Task: TASK-0564 AC-01
 func TestStartupTokenizationIssue(t *testing.T) {
 	res := run(t, source(t, func(m map[string]any) { m["startup"] = "java -jar x.jar & echo $(id)" }))
-	expectIssue(t, res, "error", "startup_shell_construct", "/startup", "/startup/0/argv")
+	expectIssue(t, res, "warning", "startup_shell_construct", "/startup", "/startup/0/argv")
 	for _, i := range res.Issues {
-		if i.Code == "startup_shell_construct" && (!strings.Contains(i.Detail, "operator &") || !strings.Contains(i.Detail, "byte 16")) {
-			t.Errorf("detail lacks construct and offset: %s", i.Detail)
+		if i.Code == "startup_shell_construct" && (!strings.Contains(i.Detail, "operator &") || !strings.Contains(i.Detail, "byte 16") || !strings.Contains(i.Detail, "imported in shell mode")) {
+			t.Errorf("detail lacks construct, offset or mode: %s", i.Detail)
 		}
 	}
 	empty := run(t, source(t, func(m map[string]any) { m["startup"] = "" }))
@@ -127,7 +129,8 @@ func sourceWord(a string) string {
 }
 
 // AC-46 / AC-52 (importer part): the shared program rule table gives the
-// same accept/reject result after tokenization (startup_shell_interpreter).
+// same accept/reject result after tokenization (startup_shell_interpreter);
+// a rejected argv is imported in shell mode, an accepted one stays an argv.
 // AC: SPEC-0002 AC-46
 // AC: SPEC-0002 AC-52
 func TestProgramRuleImporter(t *testing.T) {
@@ -154,15 +157,16 @@ func TestProgramRuleImporter(t *testing.T) {
 					"default_value": "", "user_viewable": true, "user_editable": true, "rules": "nullable|string"})
 			}
 		}))
-		rejected := hasIssue(res, "error", "startup_shell_interpreter", "/startup", "/startup/0/argv/0")
-		if rejected == c.OK {
+		rejected := hasIssue(res, "warning", "startup_shell_interpreter", "/startup", "/startup/0/argv/0")
+		if rejected == c.OK || def(t, res).Shell() == c.OK {
 			t.Errorf("%q (%s) as %s: rejected=%v, want ok=%v\n%s", c.Argv, c.Why, startup, rejected, c.OK, dump(res))
 		}
 	}
 }
 
 // D56 regression (TASK-0017 review): community startup strings that hide a
-// shell behind a wrapper are startup_shell_interpreter errors.
+// shell behind a wrapper are startup_shell_interpreter issues and never an
+// argv egg.
 func TestProgramRuleWrapperBypass(t *testing.T) {
 	for _, startup := range []string{
 		"env -u UNUSED sh -c 'echo bypass'",
@@ -171,7 +175,7 @@ func TestProgramRuleWrapperBypass(t *testing.T) {
 		"/usr/bin/env -i java -jar x.jar",
 	} {
 		res := run(t, source(t, func(m map[string]any) { m["startup"] = startup }))
-		if !hasIssue(res, "error", "startup_shell_interpreter", "/startup", "/startup/0/argv/0") {
+		if !hasIssue(res, "warning", "startup_shell_interpreter", "/startup", "/startup/0/argv/0") || !def(t, res).Shell() {
 			t.Errorf("%q imported without startup_shell_interpreter:\n%s", startup, dump(res))
 		}
 	}

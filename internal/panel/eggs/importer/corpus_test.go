@@ -40,11 +40,14 @@ func corpusFiles(t *testing.T) []string {
 }
 
 type summaryEntry struct {
-	File     string   `json:"file"`
-	Format   string   `json:"format"`
-	Encoding string   `json:"encoding"`
-	Outcome  string   `json:"outcome"` // "clean" (no error issues) or "errors"
-	Codes    []string `json:"codes"`   // sorted unique severity:code
+	File     string `json:"file"`
+	Format   string `json:"format"`
+	Encoding string `json:"encoding"`
+	Outcome  string `json:"outcome"` // "clean" (no error issues) or "errors"
+	// Mode is the startup mode if it is shell; the entry of an argv egg has
+	// none (D67).
+	Mode  string   `json:"startup_mode,omitempty"`
+	Codes []string `json:"codes"` // sorted unique severity:code
 }
 
 func importFile(t *testing.T, name string) importer.Result {
@@ -110,6 +113,9 @@ func TestCorpus(t *testing.T) {
 			if errs := format.Validate(*res.Definition); len(errs) > 0 {
 				t.Errorf("%s: clean import fails validation: %v", f, errs)
 			}
+		}
+		if res.Definition != nil && res.Definition.Shell() {
+			e.Mode = format.StartupModeShell
 		}
 		seen := map[string]bool{}
 		for _, i := range res.Issues {

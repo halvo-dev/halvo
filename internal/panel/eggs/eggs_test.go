@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"strings"
@@ -19,6 +20,8 @@ import (
 	"github.com/halvo/halvo/internal/panel/eggs"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/panel/httpapi"
+	"github.com/halvo/halvo/internal/panel/infra"
+	"github.com/halvo/halvo/internal/panel/nodelink"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/icon/icontest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -100,6 +103,24 @@ func newEnv(t *testing.T) *env {
 func (e *env) do(method, path string, body any) paneltest.Response {
 	e.t.Helper()
 	return e.p.Do(paneltest.Request{Method: method, Path: path, Cookie: e.admin, Body: body})
+}
+
+// delegate returns the session of a new admin whose role has only keys.
+func (e *env) delegate(name string, keys ...string) string {
+	e.t.Helper()
+	res := e.do(http.MethodPost, "/api/application/roles", map[string]any{"name": name, "permissions": keys})
+	var role struct {
+		ID string `json:"id"`
+	}
+	res.JSON(e.t, &role)
+	if res.Status != http.StatusCreated {
+		e.t.Fatalf("role %s: %d %s", name, res.Status, res.Body)
+	}
+	u := e.p.CreateUser(name, false)
+	if _, err := e.p.App.Roles.AssignRoles(context.Background(), paneltest.Subject(e.root), u.ID, []string{role.ID}); err != nil {
+		e.t.Fatal(err)
+	}
+	return e.p.Login(u)
 }
 
 func (e *env) importContent(content string) paneltest.Response {
@@ -1144,29 +1165,14 @@ func TestEggDuplicate(t *testing.T) {
 func TestEggExportPermissions(t *testing.T) {
 	e := newEnv(t)
 	egg := e.p.CreateEgg(e.root, format.TestServer())
-	delegate := func(name string, keys ...string) string {
-		res := e.do(http.MethodPost, "/api/application/roles", map[string]any{"name": name, "permissions": keys})
-		var role struct {
-			ID string `json:"id"`
-		}
-		res.JSON(t, &role)
-		if res.Status != http.StatusCreated {
-			t.Fatalf("role %s: %d %s", name, res.Status, res.Body)
-		}
-		u := e.p.CreateUser(name, false)
-		if _, err := e.p.App.Roles.AssignRoles(context.Background(), paneltest.Subject(e.root), u.ID, []string{role.ID}); err != nil {
-			t.Fatal(err)
-		}
-		return e.p.Login(u)
-	}
 	for _, c := range []struct {
 		name, cookie      string
 		export, duplicate int
 	}{
 		{"user", e.p.Login(e.p.CreateUser("user", false)), http.StatusForbidden, http.StatusForbidden},
-		{"other role", delegate("nodes", "admin.nodes.read"), http.StatusForbidden, http.StatusForbidden},
-		{"egg reader", delegate("reader", "admin.eggs.read"), http.StatusOK, http.StatusForbidden},
-		{"egg manager", delegate("manager", "admin.eggs.read", "admin.eggs.manage"), http.StatusOK, http.StatusCreated},
+		{"other role", e.delegate("nodes", "admin.nodes.read"), http.StatusForbidden, http.StatusForbidden},
+		{"egg reader", e.delegate("reader", "admin.eggs.read"), http.StatusOK, http.StatusForbidden},
+		{"egg manager", e.delegate("manager", "admin.eggs.read", "admin.eggs.manage"), http.StatusOK, http.StatusCreated},
 		{"no session", "", http.StatusUnauthorized, http.StatusUnauthorized},
 	} {
 		for _, path := range []string{"/export", "/export?format=ptdl_v2&include_hidden_defaults=true", "/export/report"} {
@@ -1180,4 +1186,289 @@ func TestEggExportPermissions(t *testing.T) {
 			t.Errorf("%s duplicate: %d %s", c.name, res.Status, res.Body)
 		}
 	}
+}
+
+// shellSource is sourceEgg with a startup line that needs a shell.
+func shellSource(name string) string {
+	return strings.Replace(sourceEgg(name, "X"), `"java -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}}"`, `"./update.sh && java -jar {{SERVER_JARFILE}} | tee $(date +%F).log"`, 1)
+}
+
+const shellTemplate = `./update.sh && java -jar {{var.SERVER_JARFILE}} | tee $(date +%F).log`
+
+// modeOf reads the startup mode and the installer rootfs of a definition.
+func modeOf(t *testing.T, raw json.RawMessage) (mode, rootfs, line string) {
+	t.Helper()
+	var d struct {
+		StartupMode string `json:"startup_mode"`
+		Install     *struct {
+			Rootfs string `json:"rootfs"`
+		} `json:"install"`
+		Startup []struct {
+			Argv []string `json:"argv"`
+		} `json:"startup"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Install != nil {
+		rootfs = d.Install.Rootfs
+	}
+	return d.StartupMode, rootfs, strings.Join(d.Startup[0].Argv, "\x00")
+}
+
+// negotiateV113 adds v1.13 for one test, as the release that builds all of
+// its features will. The tests that use it do not run in parallel.
+func negotiateV113(t *testing.T) {
+	t.Helper()
+	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
+	infra.SupportedContractVersions = append([]string{infra.DeleteFilesContractVersion}, node...)
+	nodelink.SupportedContractVersions = infra.SupportedContractVersions
+	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
+}
+
+// AC-02: an egg reaches shell mode only by an admin with admin.eggs.manage
+// who confirms a preview that shows it, or sets it through the egg API. An
+// import and an update from the source change no egg by themselves, and the
+// mode is visible in the preview, the egg and the list (SPEC-0002 D63, D67).
+// Task: TASK-0564 AC-02
+func TestEggShellMode(t *testing.T) {
+	e := newEnv(t)
+	manager := e.delegate("manager", "admin.eggs.read", "admin.eggs.manage")
+	reader := e.delegate("reader", "admin.eggs.read")
+	as := func(cookie, method, path string, body any) paneltest.Response {
+		return e.p.Do(paneltest.Request{Method: method, Path: path, Cookie: cookie, Body: body})
+	}
+	get := func(id string) record {
+		t.Helper()
+		var r record
+		res := e.do(http.MethodGet, "/api/application/eggs/"+id, nil)
+		if res.Status != http.StatusOK {
+			t.Fatalf("get egg: %d %s", res.Status, res.Body)
+		}
+		res.JSON(t, &r)
+		return r
+	}
+	listed := func() map[string]string {
+		t.Helper()
+		var list struct {
+			Data []struct {
+				ID          string  `json:"id"`
+				StartupMode *string `json:"startup_mode"`
+			} `json:"data"`
+		}
+		res := e.do(http.MethodGet, "/api/application/eggs", nil)
+		res.JSON(t, &list)
+		out := map[string]string{}
+		for _, r := range list.Data {
+			if out[r.ID] = "absent"; r.StartupMode != nil {
+				out[r.ID] = *r.StartupMode
+			}
+		}
+		return out
+	}
+
+	// An argv egg with a source URL and a server.
+	e.mu.Lock()
+	e.serve = sourceEgg("Served", "X")
+	e.mu.Unlock()
+	res := e.confirm(e.previewOf(e.importURL("https://example.com/egg.json")).ID, nil)
+	var egg record
+	res.JSON(t, &egg)
+	if res.Status != http.StatusCreated {
+		t.Fatalf("confirm: %d %s", res.Status, res.Body)
+	}
+	if mode, rootfs, _ := modeOf(t, egg.Definition); mode != "" || rootfs != "" || listed()[egg.ID] != "absent" {
+		t.Fatalf("argv egg shows mode %q, rootfs %q, list %v", mode, rootfs, listed())
+	}
+	negotiateV113(t)
+	d := e.p.EnrollNode("shell")
+	d.Contract = "v1.12"
+	d.MustHello(t)
+	res = e.do(http.MethodPost, "/api/application/servers", map[string]any{"name": "s", "node_id": d.NodeID, "egg": "egg_id", "egg_id": egg.ID,
+		"limits": map[string]int{"memory_mib": 1024, "cpu_percent": 100, "disk_mib": 2048}})
+	var srv struct {
+		ID         string `json:"id"`
+		Generation int64  `json:"generation"`
+	}
+	res.JSON(t, &srv)
+	if res.Status != http.StatusCreated {
+		t.Fatalf("create server: %d %s", res.Status, res.Body)
+	}
+	generation := func() (g int64) {
+		if err := e.p.Pool.QueryRow(context.Background(), "SELECT generation FROM servers.servers WHERE id = $1", srv.ID).Scan(&g); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+
+	// The source moves to a line that needs a shell. The refresh shows it and
+	// changes nothing.
+	e.mu.Lock()
+	e.serve = shellSource("Served")
+	e.mu.Unlock()
+	if res := as(reader, http.MethodPost, "/api/application/eggs/"+egg.ID+"/refresh", nil); res.Status != http.StatusForbidden {
+		t.Fatalf("refresh as reader: %d", res.Status)
+	}
+	p := e.previewOf(as(manager, http.MethodPost, "/api/application/eggs/"+egg.ID+"/refresh", nil))
+	mode, rootfs, line := modeOf(t, p.Definition)
+	if mode != "shell" || rootfs != "writable" || line != shellTemplate || p.ErrorCount != 0 || p.Match == nil || p.Match.EggID != egg.ID {
+		t.Fatalf("preview: mode %q rootfs %q line %q errors %d match %+v", mode, rootfs, line, p.ErrorCount, p.Match)
+	}
+	shown := false
+	for _, i := range p.Issues {
+		shown = shown || i.Severity == "warning" && i.Code == "startup_shell_construct"
+	}
+	if !shown {
+		t.Errorf("the preview does not report the shell construct: %+v", p.Issues)
+	}
+	if now := get(egg.ID); string(now.Definition) != string(egg.Definition) || now.Version != 1 || generation() != srv.Generation || listed()[egg.ID] != "absent" {
+		t.Fatalf("the refresh alone changed the egg: %s", now.Definition)
+	}
+
+	// Without admin.eggs.manage no request sets the mode, also not on a
+	// preview someone else opened.
+	shell := map[string]any{}
+	if err := json.Unmarshal(p.Definition, &shell); err != nil {
+		t.Fatal(err)
+	}
+	user := e.p.Login(e.p.CreateUser("user", false))
+	for who, cookie := range map[string]string{"reader": reader, "user": user} {
+		for _, r := range []struct {
+			method, path string
+			body         any
+		}{
+			{http.MethodPost, "/api/application/eggs", map[string]any{"definition": shell}},
+			{http.MethodPut, "/api/application/eggs/" + egg.ID, map[string]any{"expected_version": 1, "definition": shell}},
+			{http.MethodPost, "/api/application/egg-imports", map[string]any{"source_kind": "content", "content": shellSource("Other"), "url": nil}},
+			{http.MethodPost, "/api/application/egg-imports/" + p.ID + "/confirm", map[string]any{"target_egg_id": egg.ID, "expected_version": 1, "definition": nil}},
+		} {
+			if res := as(cookie, r.method, r.path, r.body); res.Status != http.StatusForbidden {
+				t.Errorf("%s: %s %s: %d %s", who, r.method, r.path, res.Status, res.Body)
+			}
+		}
+	}
+
+	// No server endpoint knows the mode or a startup line (S-01).
+	for _, r := range []struct {
+		method, path string
+		body         map[string]any
+	}{
+		{http.MethodPost, "/api/application/servers", map[string]any{"name": "s", "node_id": d.NodeID, "egg": "egg_id", "egg_id": egg.ID,
+			"limits": map[string]int{"memory_mib": 1024, "cpu_percent": 100, "disk_mib": 2048}}},
+		{http.MethodPatch, "/api/application/servers/" + srv.ID + "/startup", map[string]any{}},
+		{http.MethodPatch, "/api/client/servers/" + srv.ID + "/startup", map[string]any{}},
+	} {
+		for member, value := range map[string]any{"startup_mode": "shell", "startup": "id; ls", "argv": []string{"id; ls"}, "rootfs": "writable"} {
+			body := maps.Clone(r.body)
+			body[member] = value
+			if res := e.do(r.method, r.path, body); res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), `"pointer":"/`+member+`"`) {
+				t.Errorf("%s %s with %s: %d %s", r.method, r.path, member, res.Status, res.Body)
+			}
+		}
+	}
+	if now := get(egg.ID); string(now.Definition) != string(egg.Definition) || generation() != srv.Generation {
+		t.Fatalf("a refused request changed the egg: %s", now.Definition)
+	}
+
+	// The server's node cannot run the egg yet, so neither way in is open; the
+	// answer names the server (D72).
+	for _, r := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodPut, "/api/application/eggs/" + egg.ID, map[string]any{"expected_version": 1, "definition": shell}},
+		{http.MethodPost, "/api/application/egg-imports/" + p.ID + "/confirm", map[string]any{"target_egg_id": nil, "expected_version": 1, "definition": nil}},
+	} {
+		res := as(manager, r.method, r.path, r.body)
+		if body := string(res.Body); res.Status != http.StatusServiceUnavailable || res.Code() != "feature_unavailable" ||
+			!strings.Contains(body, `"node_outdated"`) || !strings.Contains(body, srv.ID) {
+			t.Errorf("%s %s on an older node: %d %s", r.method, r.path, res.Status, body)
+		}
+	}
+	if now := get(egg.ID); string(now.Definition) != string(egg.Definition) || now.Version != 1 || generation() != srv.Generation {
+		t.Fatalf("a refused update changed the egg: %s", now.Definition)
+	}
+	d.Contract = "v1.13"
+	d.MustHello(t)
+
+	// The admin action: confirming the preview. It is an egg update (D17).
+	res = as(manager, http.MethodPost, "/api/application/egg-imports/"+p.ID+"/confirm", map[string]any{"target_egg_id": nil, "expected_version": 1, "definition": nil})
+	if res.Status != http.StatusOK {
+		t.Fatalf("confirm: %d %s", res.Status, res.Body)
+	}
+	now := get(egg.ID)
+	if mode, rootfs, line := modeOf(t, now.Definition); mode != "shell" || rootfs != "writable" || line != shellTemplate || string(now.Definition) != string(p.Definition) {
+		t.Fatalf("confirmed egg: %s", now.Definition)
+	}
+	if listed()[egg.ID] != "shell" || now.Version != 2 || generation() != srv.Generation+1 {
+		t.Fatalf("list %v version %d generation %d", listed(), now.Version, generation())
+	}
+	updates := func(changed ...string) {
+		t.Helper()
+		activitytest.AssertOne(t, e.p.Pool, genactivity.AdminEggUpdate, activitytest.HasSubject("egg", egg.ID), activitytest.Props(map[string]any{"changed": changed}))
+	}
+	updates("definition", "source", "startup_mode")
+
+	// The editor is the other way in and out; the explicit default is argv.
+	put := func(version int, def map[string]any) {
+		t.Helper()
+		if res := as(manager, http.MethodPut, "/api/application/eggs/"+egg.ID, map[string]any{"expected_version": version, "definition": def}); res.Status != http.StatusOK {
+			t.Fatalf("update: %d %s", res.Status, res.Body)
+		}
+	}
+	argv := map[string]any{}
+	if err := json.Unmarshal(egg.Definition, &argv); err != nil {
+		t.Fatal(err)
+	}
+	argv["startup_mode"] = "argv"
+	put(2, argv)
+	if now := get(egg.ID); string(now.Definition) != string(egg.Definition) || listed()[egg.ID] != "absent" {
+		t.Fatalf("argv definition after the round trip: %s", now.Definition)
+	}
+	updates("definition", "startup_mode")
+	shell["description"] = "again"
+	put(3, shell)
+	shell["description"] = "same mode"
+	put(4, shell)
+	updates("definition")
+	if listed()[egg.ID] != "shell" || generation() != srv.Generation+4 {
+		t.Fatalf("list %v generation %d", listed(), generation())
+	}
+
+	// A new egg from an import is confirmed the same way.
+	other := e.previewOf(e.importContent(strings.Replace(shellSource("Second"), plcnUUID, "6da37ef6-58da-4169-90a6-e683e1721247", 1)))
+	if len(listed()) != 1 {
+		t.Fatalf("an unconfirmed import is listed: %v", listed())
+	}
+	res = e.confirm(other.ID, nil)
+	var second record
+	res.JSON(t, &second)
+	if res.Status != http.StatusCreated || listed()[second.ID] != "shell" {
+		t.Fatalf("second egg: %d %s", res.Status, res.Body)
+	}
+
+	// The validator's pointers reach the editor.
+	for pointer, mut := range map[string]func(d map[string]any){
+		"/definition/startup_mode":         func(d map[string]any) { d["startup_mode"] = "bash" },
+		"/definition/startup/0/argv":       func(d map[string]any) { d["startup"] = []any{map[string]any{"label": "x", "argv": []any{"a", "b"}}} },
+		"/definition/startup/0/argv/0":     func(d map[string]any) { d["startup"] = []any{map[string]any{"label": "x", "argv": []any{"a\nb"}}} },
+		"/definition/variables/0/env_name": func(d map[string]any) { shellVariable(d, "BASH_ENV") },
+		"/definition/runtime":              func(d map[string]any) { d["runtime"] = "jvm" },
+		"/definition/install/rootfs":       func(d map[string]any) { d["install"].(map[string]any)["rootfs"] = "rw" }, //nolint:forcetypeassert // test fixture
+	} {
+		var def map[string]any
+		if err := json.Unmarshal(second.Definition, &def); err != nil {
+			t.Fatal(err)
+		}
+		mut(def)
+		res := e.do(http.MethodPut, "/api/application/eggs/"+second.ID, map[string]any{"expected_version": 1, "definition": def})
+		if res.Status != http.StatusUnprocessableEntity || !strings.Contains(string(res.Body), `"pointer":"`+pointer+`"`) {
+			t.Errorf("%s: %d %s", pointer, res.Status, res.Body)
+		}
+	}
+}
+
+// shellVariable renames the first variable of a definition.
+func shellVariable(d map[string]any, name string) {
+	d["variables"].([]any)[0].(map[string]any)["env_name"] = name //nolint:forcetypeassert // test fixture
 }
