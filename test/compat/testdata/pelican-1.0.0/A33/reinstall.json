@@ -1,0 +1,19 @@
+{
+  "case": "reinstall",
+  "dialect": "pelican-1.0.0",
+  "id": "A33",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "POST",
+    "path": "/api/application/servers/2/reinstall"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

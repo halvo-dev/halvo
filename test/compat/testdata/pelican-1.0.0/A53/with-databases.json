@@ -1,0 +1,87 @@
+{
+  "case": "with-databases",
+  "dialect": "pelican-1.0.0",
+  "id": "A53",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/database-hosts",
+    "query": "include=databases,nodes"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:35:34+00:00",
+            "host": "db.example.com",
+            "id": 1,
+            "name": "Main",
+            "port": 3306,
+            "relationships": {
+              "databases": {
+                "data": [
+                  {
+                    "attributes": {
+                      "created_at": "2026-12-27T17:37:23+00:00",
+                      "database": "s1_world",
+                      "host": 1,
+                      "id": 1,
+                      "max_connections": 0,
+                      "remote": "%",
+                      "server": 1,
+                      "updated_at": "2026-12-27T17:37:28+00:00",
+                      "username": "u1_mhVmATEJ3O"
+                    },
+                    "object": "server_database"
+                  },
+                  {
+                    "attributes": {
+                      "created_at": "2026-12-27T17:38:40+00:00",
+                      "database": "s2_shop",
+                      "host": 1,
+                      "id": 2,
+                      "max_connections": 0,
+                      "remote": "%",
+                      "server": 2,
+                      "updated_at": "2026-12-27T17:38:40+00:00",
+                      "username": "u2_bsLN6raBbd"
+                    },
+                    "object": "server_database"
+                  }
+                ],
+                "object": "list"
+              },
+              "nodes": {
+                "data": [],
+                "object": "list"
+              }
+            },
+            "updated_at": "2026-12-27T17:35:34+00:00",
+            "username": "dbhost"
+          },
+          "object": "database_host"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {},
+          "per_page": 10,
+          "total": 1,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

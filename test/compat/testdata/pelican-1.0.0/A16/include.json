@@ -1,0 +1,228 @@
+{
+  "case": "include",
+  "dialect": "pelican-1.0.0",
+  "id": "A16",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes/1/allocations",
+    "query": "include=node,server&per_page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 1,
+            "ip": "192.0.2.20",
+            "notes": null,
+            "port": 25565,
+            "relationships": {
+              "node": {
+                "attributes": {
+                  "allocated_resources": {
+                    "cpu": 200,
+                    "disk": 4096,
+                    "memory": 512
+                  },
+                  "behind_proxy": false,
+                  "cpu": 400,
+                  "cpu_overallocate": 0,
+                  "created_at": "2026-12-27T17:35:35+00:00",
+                  "daemon_base": "/var/lib/pelican/volumes",
+                  "daemon_config": null,
+                  "daemon_connect": 8080,
+                  "daemon_listen": 8080,
+                  "daemon_sftp": 2022,
+                  "daemon_sftp_alias": null,
+                  "description": null,
+                  "disk": 20480,
+                  "disk_overallocate": 0,
+                  "fqdn": "node1.pelican.example.com",
+                  "id": 1,
+                  "maintenance_mode": false,
+                  "memory": 4096,
+                  "memory_overallocate": 0,
+                  "name": "node1",
+                  "public": true,
+                  "scheme": "http",
+                  "tags": [
+                    "fra"
+                  ],
+                  "updated_at": "2026-12-27T17:35:35+00:00",
+                  "upload_size": 100,
+                  "uuid": "cd2afaa7-bf5b-4676-9501-f5644aae07f1"
+                },
+                "object": "node"
+              },
+              "server": {
+                "attributes": {
+                  "allocation": 1,
+                  "container": {
+                    "environment": {
+                      "BUILD_NUMBER": "7",
+                      "GREETING": "hello",
+                      "P_SERVER_UUID": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7",
+                      "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                    },
+                    "image": "ghcr.io/pterodactyl/yolks:alpine",
+                    "installed": 1,
+                    "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                  },
+                  "created_at": "2026-12-27T17:35:40+00:00",
+                  "description": "Recorded server Alpha",
+                  "egg": 1,
+                  "external_id": "srv-1001",
+                  "feature_limits": {
+                    "allocations": 3,
+                    "backups": 3,
+                    "databases": 2
+                  },
+                  "id": 1,
+                  "identifier": "d6c1afa9",
+                  "limits": {
+                    "cpu": 50,
+                    "disk": 1024,
+                    "io": 500,
+                    "memory": 128,
+                    "oom_disabled": false,
+                    "oom_killer": true,
+                    "swap": 0,
+                    "threads": null
+                  },
+                  "name": "Alpha",
+                  "node": 1,
+                  "status": null,
+                  "suspended": false,
+                  "updated_at": "2026-12-27T17:36:24+00:00",
+                  "user": 2,
+                  "uuid": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7"
+                },
+                "object": "server"
+              }
+            }
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 2,
+            "ip": "192.0.2.20",
+            "notes": null,
+            "port": 25566,
+            "relationships": {
+              "node": {
+                "attributes": {
+                  "allocated_resources": {
+                    "cpu": 200,
+                    "disk": 4096,
+                    "memory": 512
+                  },
+                  "behind_proxy": false,
+                  "cpu": 400,
+                  "cpu_overallocate": 0,
+                  "created_at": "2026-12-27T17:35:35+00:00",
+                  "daemon_base": "/var/lib/pelican/volumes",
+                  "daemon_config": null,
+                  "daemon_connect": 8080,
+                  "daemon_listen": 8080,
+                  "daemon_sftp": 2022,
+                  "daemon_sftp_alias": null,
+                  "description": null,
+                  "disk": 20480,
+                  "disk_overallocate": 0,
+                  "fqdn": "node1.pelican.example.com",
+                  "id": 1,
+                  "maintenance_mode": false,
+                  "memory": 4096,
+                  "memory_overallocate": 0,
+                  "name": "node1",
+                  "public": true,
+                  "scheme": "http",
+                  "tags": [
+                    "fra"
+                  ],
+                  "updated_at": "2026-12-27T17:35:35+00:00",
+                  "upload_size": 100,
+                  "uuid": "cd2afaa7-bf5b-4676-9501-f5644aae07f1"
+                },
+                "object": "node"
+              },
+              "server": {
+                "attributes": {
+                  "allocation": 1,
+                  "container": {
+                    "environment": {
+                      "BUILD_NUMBER": "7",
+                      "GREETING": "hello",
+                      "P_SERVER_UUID": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7",
+                      "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                    },
+                    "image": "ghcr.io/pterodactyl/yolks:alpine",
+                    "installed": 1,
+                    "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                  },
+                  "created_at": "2026-12-27T17:35:40+00:00",
+                  "description": "Recorded server Alpha",
+                  "egg": 1,
+                  "external_id": "srv-1001",
+                  "feature_limits": {
+                    "allocations": 3,
+                    "backups": 3,
+                    "databases": 2
+                  },
+                  "id": 1,
+                  "identifier": "d6c1afa9",
+                  "limits": {
+                    "cpu": 50,
+                    "disk": 1024,
+                    "io": 500,
+                    "memory": 128,
+                    "oom_disabled": false,
+                    "oom_killer": true,
+                    "swap": 0,
+                    "threads": null
+                  },
+                  "name": "Alpha",
+                  "node": 1,
+                  "status": null,
+                  "suspended": false,
+                  "updated_at": "2026-12-27T17:36:24+00:00",
+                  "user": 2,
+                  "uuid": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7"
+                },
+                "object": "server"
+              }
+            }
+          },
+          "object": "allocation"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {
+            "next": "http://pelican.example.com/api/application/nodes/1/allocations?page=2"
+          },
+          "per_page": 2,
+          "total": 11,
+          "total_pages": 6
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

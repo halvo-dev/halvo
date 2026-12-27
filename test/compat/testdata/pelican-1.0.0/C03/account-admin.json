@@ -1,0 +1,35 @@
+{
+  "case": "account-admin",
+  "dialect": "pelican-1.0.0",
+  "id": "C03",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa_enabled": false,
+        "admin": true,
+        "created_at": "2026-12-27T17:35:28+00:00",
+        "email": "admin@example.com",
+        "image": "https://gravatar.com/avatar/e64c7d89f26bd1972efa854d13d7dd61",
+        "language": "en",
+        "root_admin": true,
+        "updated_at": "2026-12-27T17:35:28+00:00",
+        "username": "admin",
+        "uuid": "acb54d9f-8cde-4bf9-a81d-a9bdacfb106d"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

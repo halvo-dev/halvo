@@ -1,0 +1,63 @@
+{
+  "case": "no-node",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-no-deployable-node",
+  "id": "A30",
+  "request": {
+    "body": {
+      "deploy": {
+        "dedicated_ip": false,
+        "locations": [],
+        "port_range": [],
+        "tags": []
+      },
+      "description": "Recorded server Too big",
+      "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+      "egg": 1,
+      "environment": {
+        "BUILD_NUMBER": "7",
+        "GREETING": "hello"
+      },
+      "feature_limits": {
+        "allocations": 3,
+        "backups": 3,
+        "databases": 2
+      },
+      "limits": {
+        "cpu": 50,
+        "disk": 256,
+        "io": 500,
+        "memory": 900000,
+        "swap": 0,
+        "threads": null
+      },
+      "name": "Too big",
+      "oom_killer": true,
+      "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+      "user": 2
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/servers"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NoViableNodeException",
+          "detail": "No nodes satisfying the requirements specified for automatic deployment could be found.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

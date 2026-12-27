@@ -1,0 +1,72 @@
+{
+  "case": "page-2",
+  "dialect": "pelican-1.0.0",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users",
+    "query": "per_page=2&page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "2fa": false,
+            "2fa_enabled": false,
+            "created_at": "2026-12-27T17:35:31+00:00",
+            "email": "member@example.com",
+            "external_id": null,
+            "id": 3,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:31+00:00",
+            "username": "member",
+            "uuid": "0b1ed90f-af9a-4224-9bc3-794c3d868390"
+          },
+          "object": "user"
+        },
+        {
+          "attributes": {
+            "2fa": true,
+            "2fa_enabled": true,
+            "created_at": "2026-12-27T17:35:32+00:00",
+            "email": "totp@example.com",
+            "external_id": null,
+            "id": 4,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:32+00:00",
+            "username": "totp",
+            "uuid": "22df44f8-6cf0-48ef-a31e-8ee1463ea22f"
+          },
+          "object": "user"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 2,
+          "links": {
+            "previous": "http://pelican.example.com/api/application/users?page=1"
+          },
+          "per_page": 2,
+          "total": 4,
+          "total_pages": 2
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

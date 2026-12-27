@@ -1,0 +1,40 @@
+{
+  "case": "update",
+  "dialect": "pelican-1.0.0",
+  "id": "A56",
+  "request": {
+    "body": {
+      "host": "db.example.com",
+      "name": "Second renamed",
+      "password": "REDACTED_PASSWORD",
+      "port": 3306,
+      "username": "dbhost"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/database-hosts/2"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:55+00:00",
+        "host": "db.example.com",
+        "id": 2,
+        "name": "Second renamed",
+        "port": 3306,
+        "updated_at": "2026-12-27T17:38:55+00:00",
+        "username": "dbhost"
+      },
+      "object": "database_host"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

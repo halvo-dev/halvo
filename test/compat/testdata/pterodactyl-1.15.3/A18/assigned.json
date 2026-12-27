@@ -1,0 +1,30 @@
+{
+  "case": "assigned",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-allocation-in-use",
+  "id": "A18",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/nodes/1/allocations/1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ServerUsingAllocationException",
+          "detail": "A server is currently assigned to this allocation. An allocation can only be deleted if no server is currently assigned.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

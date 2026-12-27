@@ -1,0 +1,71 @@
+{
+  "case": "list",
+  "dialect": "pelican-1.0.0",
+  "id": "C02",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/permissions"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "permissions": [
+          "websocket.connect",
+          "control.console",
+          "control.start",
+          "control.stop",
+          "control.restart",
+          "file.read",
+          "file.read-content",
+          "file.create",
+          "file.update",
+          "file.delete",
+          "file.archive",
+          "file.sftp",
+          "backup.read",
+          "backup.create",
+          "backup.delete",
+          "backup.download",
+          "backup.restore",
+          "schedule.read",
+          "schedule.create",
+          "schedule.update",
+          "schedule.delete",
+          "user.read",
+          "user.create",
+          "user.update",
+          "user.delete",
+          "database.read",
+          "database.create",
+          "database.update",
+          "database.delete",
+          "database.view-password",
+          "allocation.read",
+          "allocation.create",
+          "allocation.update",
+          "allocation.delete",
+          "activity.read",
+          "mount.read",
+          "mount.update",
+          "startup.read",
+          "startup.update",
+          "startup.docker-image",
+          "settings.rename",
+          "settings.description",
+          "settings.reinstall",
+          "settings.change-icon"
+        ]
+      },
+      "object": "system_permissions"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
