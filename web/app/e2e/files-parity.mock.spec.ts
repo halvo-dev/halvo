@@ -32,7 +32,10 @@ async function openPull(page: Page) {
   const item = page.getByRole("menuitem", { name: "From a URL" });
   await item.focus();
   await page.keyboard.press("Enter");
-  return page.getByRole("dialog", { name: "Download a file from a URL" });
+  const pull = page.getByRole("dialog", { name: "Download a file from a URL" });
+  // The dialog starts in the address field; keys pressed before that are lost.
+  await expect(pull.getByLabel("File address (URL)")).toBeFocused();
+  return pull;
 }
 
 /** The state in light and dark: no axe finding, and the pictures of the review if asked for. */

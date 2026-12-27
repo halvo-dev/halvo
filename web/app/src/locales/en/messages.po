@@ -22942,13 +22942,13 @@ msgstr "This account cannot be used right now. Please contact an admin."
 msgid "This action is not available with an API key."
 msgstr "This action is not available with an API key."
 
-#: src/features/files/file-remainder.tsx
-msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
-msgstr "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
-
 #: src/lib/problem-messages.ts
 msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
 msgstr "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
+
+#: src/features/files/file-remainder.tsx
+msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
+msgstr "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
 
 #: src/lib/problem-messages.ts
 msgid "This API key cannot be used from this address."

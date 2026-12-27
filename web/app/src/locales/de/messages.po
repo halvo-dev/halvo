@@ -22942,13 +22942,13 @@ msgstr "Dieses Konto kann derzeit nicht verwendet werden. Bitte wenden Sie sich 
 msgid "This action is not available with an API key."
 msgstr "Diese Aktion ist mit einem API-Schlüssel nicht verfügbar."
 
-#: src/features/files/file-remainder.tsx
-msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
-msgstr "Diese Adresse ist unverschlüsselt: Unterwegs kann jeder die Datei lesen oder verändern. Sie funktioniert nur, wenn ein Admin unverschlüsseltes http auf dem Knoten erlaubt hat."
-
 #: src/lib/problem-messages.ts
 msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
 msgstr "Diese Adresse gibt es auf dem Knoten nicht. Verwenden Sie eine IP-Adresse des Knotens oder lassen Sie sie weg, um auf allen Adressen zu lauschen."
+
+#: src/features/files/file-remainder.tsx
+msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
+msgstr "Diese Adresse ist unverschlüsselt: Unterwegs kann jeder die Datei lesen oder verändern. Sie funktioniert nur, wenn ein Admin unverschlüsseltes http auf dem Knoten erlaubt hat."
 
 #: src/lib/problem-messages.ts
 msgid "This API key cannot be used from this address."
