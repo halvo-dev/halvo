@@ -5,6 +5,7 @@ The contracts between Halvo's components. Code is generated from these files; th
 | Path | Contract | Used by |
 |---|---|---|
 | `openapi/` | Panel HTTP API (`panel.yaml`), OpenAPI first (ADR-0020); daemon File API on the data path (`daemon.yaml`, SPEC-0003 D22) | panel handlers, daemon File API, generated TS clients in `web/` |
+| `openapi/compat/` | API that is compatible with Pterodactyl and Pelican (SPEC-0016): route inventory, requests and answers, closed tables of errors, permissions and activity names ([openapi/README.md](openapi/README.md)) | panel compat handlers and their permission matrix tests, through `gen/compat` |
 | `proto/` | Panel ↔ daemon control channel (Protobuf, ConnectRPC) | panel, daemon |
 | `ws/` | WebSocket messages on the data path (JSON Schema) | daemon, `web/` |
 | `egg/` | Egg templating contract (`template.yaml`) and its conformance vectors (`template-vectors.yaml`); the egg schema `EggDefinition` lives in `openapi/panel.yaml`, its standalone copy in `gen/egg/egg.v1.schema.json` (ADR-0012, SPEC-0002 D1) | panel, daemon |
