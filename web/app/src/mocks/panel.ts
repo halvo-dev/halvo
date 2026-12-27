@@ -78,6 +78,7 @@ import {
   ROPE_SCENARIOS,
   type RopeScenario,
 } from "@/mocks/safety-rope-scenarios";
+import { createLifecycleParityHandlers } from "@/mocks/schedules-backups-parity";
 import {
   createScheduleDbHandlers,
   initialScheduleDb,
@@ -1957,6 +1958,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ...createIconHandlers(core),
     ...createCoreOpsHandlers(core),
     ...createResourceHistoryHandlers(core, () => state.scenario),
+    ...createLifecycleParityHandlers(core, () => state),
     ...createBackupHandlers(core, () => state.backups),
     ...createScheduleDbHandlers(core, () => state.scheduleDb),
     ...createTransferMountHandlers(core, () => state.transfers),

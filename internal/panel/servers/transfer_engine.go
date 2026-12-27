@@ -26,13 +26,14 @@ import (
 
 // The transfer engine (SPEC-0011 D1–D13, D24–D27, D30, D36, D37): every
 // transition runs in Advance, one transaction that locks both node rows
-// (ID order), then the transfer row, then whatever the step changes. The
-// NodeLink side (results, acceptances, progress, Hello entries) only
-// completes the command rows and wakes the engine; the command rows are the
-// source of truth for each attempt, and a command that is not the
-// transfer's current one never moves it (fencing, D10, SPEC-0006 D63).
-// Results are bound to their node by the command row (S-04, D27): a result
-// of another node never finds the command.
+// (ID order), then the server, its owner and the requester
+// (lockTransferParties), then the transfer row, then whatever the step
+// changes. The NodeLink side (results, acceptances, progress, Hello
+// entries) only completes the command rows and wakes the engine; the
+// command rows are the source of truth for each attempt, and a command that
+// is not the transfer's current one never moves it (fencing, D10, SPEC-0006
+// D63). Results are bound to their node by the command row (S-04, D27): a
+// result of another node never finds the command.
 
 // TransferAdvanceArgs is the River job that advances one transfer.
 type TransferAdvanceArgs struct {
@@ -243,6 +244,12 @@ func (s *Service) Advance(ctx context.Context, transferID string) error {
 				return err
 			}
 		}
+		// The transfer row comes last (doc.go): the deletion of the
+		// requester's account holds the servers of its memberships and the
+		// user when it reaches the row.
+		if err := s.lockTransferParties(ctx, tx, ref); err != nil {
+			return err
+		}
 		t, err := getTransfer(ctx, tx, transferID, true)
 		if err != nil {
 			return err
@@ -280,6 +287,23 @@ func (s *Service) Advance(ctx context.Context, transferID string) error {
 		return s.wakePending(ctx, ref.SourceNodeID, ref.TargetNodeID)
 	}
 	return nil
+}
+
+// lockTransferParties locks what a step reaches from its transfer row, before
+// it locks that row: the server and then, FOR KEY SHARE, its owner and the
+// requester, in ID order. A step writes the server and the transfer more than
+// once, so PostgreSQL checks their foreign keys to these users again. The
+// requester of a transfer changes only to none, with the deletion of the
+// account.
+func (s *Service) lockTransferParties(ctx context.Context, tx pgx.Tx, t Transfer) error {
+	if _, err := store.New(tx).LockServer(ctx, t.ServerID); db.IsNoRows(err) {
+		return errTransferNotFound // deleted with its server
+	} else if err != nil {
+		return dbErr("lock server", err)
+	}
+	_, err := tx.Exec(ctx, `SELECT id FROM auth.users WHERE id=$2 OR id=(SELECT owner_id FROM servers.servers WHERE id=$1)
+ ORDER BY id FOR KEY SHARE`, t.ServerID, t.RequestedBy)
+	return dbErr2("lock owner and requester", err)
 }
 
 func (s *Service) wakePending(ctx context.Context, nodes ...string) error {
@@ -1011,7 +1035,8 @@ func cleanupDone(ctx context.Context, q db.DBTX, transferID, nodeID string) (boo
 
 // reconcileTransferCleanups re-queues the open cleanup records of a node
 // whose command ended without success, after their backoff (D27, D37,
-// SPEC-0005 D49); it runs in Hello and in the sweep under the node row.
+// SPEC-0005 D49); it runs in Hello and in the sweep under the node row and
+// the server rows (LockNodeServers).
 func (s *Service) reconcileTransferCleanups(ctx context.Context, tx pgx.Tx, nodeID string) error {
 	now := s.Clock.Now()
 	rows, err := tx.Query(ctx, `SELECT c.transfer_id, c.server_id, c.kind FROM servers.transfer_cleanups c
@@ -1501,6 +1526,9 @@ func (s *Service) SweepTransfers(ctx context.Context) error {
 	for _, n := range nodes {
 		if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 			if err := s.Infra.LockNode(ctx, tx, n); err != nil {
+				return err
+			}
+			if err := s.LockNodeServers(ctx, tx, n, nil); err != nil {
 				return err
 			}
 			return s.reconcileTransferCleanups(ctx, tx, n)

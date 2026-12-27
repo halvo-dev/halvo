@@ -244,6 +244,8 @@ type Service struct {
 	recorder genactivity.Recorder
 	// stats keeps the node samples of the last hour (SPEC-0014 D57).
 	stats *Stats
+	// runs are the node operations admins started (TASK-0581).
+	runs *nodeRuns
 	// cert is the panel's served certificate (nil: no automatic TLS, so
 	// no pin; TASK-0186).
 	cert atomic.Pointer[PanelCertificate]
@@ -327,7 +329,7 @@ func NewService(pool *pgxpool.Pool, clk clock.Clock, logger *slog.Logger, cfg Co
 	}
 	// Match the precision of PostgreSQL's last_seen_at and the write-side cutoff.
 	startedAt := clk.Now().Truncate(time.Microsecond)
-	return &Service{pool: pool, clock: clk, startedAt: startedAt, logger: logger, cfg: cfg, stats: NewStats()}, nil
+	return &Service{pool: pool, clock: clk, startedAt: startedAt, logger: logger, cfg: cfg, stats: NewStats(), runs: newNodeRuns(clk)}, nil
 }
 
 // SetStreamCloser wires the NodeLink registry (set once at startup).

@@ -37,6 +37,15 @@ export function failureText(i18n: I18n, error: unknown, fallback: string): strin
   return problemMessage(i18n, error.code);
 }
 
+/**
+ * Whether the panel may have done the work although the request failed: the
+ * connection broke, or a gateway answered in its place. A problem document, or
+ * a refusal of any kind, is an answer.
+ */
+export function outcomeUnknown(error: unknown): boolean {
+  return !(error instanceof ApiError) || (error.code === undefined && error.status >= 500);
+}
+
 /** A new Idempotency-Key unless the same body is sent again (SPEC-0001; SPEC-0005 § 7.3). */
 export function idempotencyKey(
   last: { current: { key: string; body: string } | undefined },

@@ -62,32 +62,37 @@ func counterRate(current, previous *uint64, elapsed time.Duration) float64 {
 	return float64(*current-*previous) / elapsed.Seconds()
 }
 
-func writeResourceHistory(ctx context.Context, q *store.Queries, id string, current, previous SampleJSON) error {
-	// Validation bounds these at ingestion; keep this helper safe for callers
-	// of ApplyReportServers as well as the validated NodeLink entry point.
-	if current.MemoryBytes > 1<<63-1 {
-		return ErrInvalidMessage
+// writeResourceHistory adds the samples of one report to the minute of
+// sampled, for the servers in stored; previous holds their last samples.
+func writeResourceHistory(ctx context.Context, q *store.Queries, sampled time.Time, stored []string, samples, previous map[string]SampleJSON) error {
+	if len(stored) == 0 {
+		return nil
 	}
-	var disk *int64
-	if current.DiskUsedBytes != nil {
-		used := *current.DiskUsedBytes
-		if used > 1<<63-1 {
+	rows := store.UpsertResourceHistoryParams{Minute: sampled.UTC().Truncate(time.Minute)}
+	for _, id := range stored {
+		current, before := samples[id], previous[id]
+		// Validation bounds these at ingestion; keep this helper safe for callers
+		// of ApplyReportServers as well as the validated NodeLink entry point.
+		if current.MemoryBytes > 1<<63-1 {
 			return ErrInvalidMessage
 		}
-		value := int64(used)
-		disk = &value
+		disk := int64(-1) // unknown
+		if current.DiskUsedBytes != nil {
+			used := *current.DiskUsedBytes
+			if used > 1<<63-1 {
+				return ErrInvalidMessage
+			}
+			disk = int64(used)
+		}
+		elapsed := current.SampledAt.Sub(before.SampledAt)
+		rows.Ids = append(rows.Ids, id)
+		rows.CpuPercent = append(rows.CpuPercent, current.CPUUsagePercent)
+		rows.MemoryBytes = append(rows.MemoryBytes, int64(current.MemoryBytes))
+		rows.DiskBytes = append(rows.DiskBytes, disk)
+		rows.RxBytesPerS = append(rows.RxBytesPerS, counterRate(current.NetworkRxBytes, before.NetworkRxBytes, elapsed))
+		rows.TxBytesPerS = append(rows.TxBytesPerS, counterRate(current.NetworkTxBytes, before.NetworkTxBytes, elapsed))
 	}
-	elapsed := current.SampledAt.Sub(previous.SampledAt)
-	err := q.UpsertResourceHistory(ctx, store.UpsertResourceHistoryParams{
-		ServerID: id, Minute: current.SampledAt.UTC().Truncate(time.Minute),
-		CpuPercent: current.CPUUsagePercent, MemoryBytes: int64(current.MemoryBytes), DiskBytes: disk,
-		RxBytesPerS: counterRate(current.NetworkRxBytes, previous.NetworkRxBytes, elapsed),
-		TxBytesPerS: counterRate(current.NetworkTxBytes, previous.NetworkTxBytes, elapsed),
-	})
-	if err != nil {
-		return dbErr("upsert resource history", err)
-	}
-	return nil
+	return dbErr2("upsert resource history", q.UpsertResourceHistory(ctx, rows))
 }
 
 // History checks client console visibility or application node scope before

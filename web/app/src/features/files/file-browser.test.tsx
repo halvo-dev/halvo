@@ -334,6 +334,32 @@ describe("write actions (AC-41)", () => {
     expect(screen.getByText("A folder cannot be moved into itself.")).toBeInTheDocument();
   });
 
+  // Task: TASK-0589
+  it("counts one deleted entry in the singular and more in the plural", async () => {
+    const { user } = await openFiles();
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/deletions", async ({ request }) => {
+        const { paths } = await request.json();
+        return json({
+          results: paths.map((path) => ({ path, error: null, partial: false, deleted_entries: 1 })),
+        });
+      }),
+    );
+    await waitForTable();
+    await openActions(user, "world");
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    const one = await screen.findByRole("alertdialog");
+    await user.click(within(one).getByRole("button", { name: "Delete entry" }));
+    expect(await screen.findByText("Deleted 1 entry.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "Select world" }));
+    await user.click(screen.getByRole("checkbox", { name: "Select server.properties" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    const two = await screen.findByRole("alertdialog");
+    await user.click(within(two).getByRole("button", { name: /^Delete/ }));
+    expect(await screen.findByText("Deleted 2 entries.")).toBeInTheDocument();
+  });
+
   // AC: SPEC-0003 AC-41
   it("reports a partial directory delete with the deleted count (N1)", async () => {
     const { user } = await openFiles();

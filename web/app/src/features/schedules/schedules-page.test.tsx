@@ -319,6 +319,8 @@ describe("/servers/$serverId/schedules (AC-15)", () => {
     const nightly = (await scheduleRows())[0] as HTMLElement;
     // The nightly schedule restarts and backs up: the subuser may not run, pause or save it.
     const run = within(nightly).getByRole("button", { name: "Run now: Nightly restart" });
+    // Its name comes from the label alone: a native title would show a second one.
+    expect(run).not.toHaveAttribute("title");
     expect(run).toBeDisabled();
     expect(run).toHaveAccessibleDescription(/You lack the permission of at least one task/);
     expect(await expandRow(user, "Nightly restart")).toHaveTextContent(

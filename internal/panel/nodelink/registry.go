@@ -36,6 +36,9 @@ type Registry interface {
 	Send(ctx context.Context, nodeID string, cmd *daemonv1.Command) error
 	// SendEpoch queues only on the exact enrollment epoch, atomically with lookup.
 	SendEpoch(ctx context.Context, nodeID string, epoch int64, cmd *daemonv1.Command) error
+	// ConnectedEpoch reports whether the node has an active stream of the
+	// exact enrollment epoch.
+	ConnectedEpoch(nodeID string, epoch int64) bool
 	// CloseNode closes every stream of the node (re-enrollment, D19).
 	CloseNode(nodeID string)
 	// Attach registers a new stream of node in epoch; an older stream of
@@ -266,6 +269,14 @@ func (r *MemRegistry) SendEpoch(_ context.Context, node string, epoch int64, cmd
 	default:
 		return ErrQueueFull
 	}
+}
+
+// ConnectedEpoch implements Registry.
+func (r *MemRegistry) ConnectedEpoch(nodeID string, epoch int64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c := r.conns[nodeID]
+	return c != nil && c.Epoch == epoch
 }
 
 // Connected reports whether the node has an active stream (tests).
