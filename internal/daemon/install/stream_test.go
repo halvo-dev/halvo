@@ -47,3 +47,59 @@ func TestPullProgressForgesNothing(t *testing.T) {
 		t.Fatalf("log = %s, %v", b, err)
 	}
 }
+
+// Task: TASK-0560 AC-02. A pull line or a follow that comes too late, after a
+// quarantine or a deletion finished the install, does not start it again.
+func TestStreamIgnoresAFinishedInstall(t *testing.T) {
+	server, first, second := ids.New(ids.Server), ids.New(ids.Command), ids.New(ids.Command)
+	s := &Stream{}
+	_, _, events, unsubscribe := s.Subscribe(server)
+	defer unsubscribe()
+	expect := func(step string, running bool, command string, want ...Event) {
+		t.Helper()
+		for _, w := range want {
+			select {
+			case got := <-events:
+				if got != w {
+					t.Fatalf("%s: event %+v, want %+v", step, got, w)
+				}
+			default:
+				t.Fatalf("%s: no event, want %+v", step, w)
+			}
+		}
+		select {
+		case got := <-events:
+			t.Fatalf("%s: unexpected event %+v", step, got)
+		default:
+		}
+		r, c, _, done := s.Subscribe(server)
+		done()
+		if r != running || c != command || s.Running(server) != running {
+			t.Fatalf("%s: running %t %s, want %t %s", step, r, c, running, command)
+		}
+	}
+	// The pull and the installer output of one install both begin it.
+	s.Begin(server, first)
+	s.Begin(server, first)
+	begun := Event{CommandID: first, State: StateRunning}
+	expect("begin", true, first, begun, begun)
+	s.Finish(server, first, false)
+	expect("finish", false, first, Event{CommandID: first, State: StateFailed})
+	s.Begin(server, first)
+	s.Line(server, first, "late", 1)
+	expect("late begin", false, first)
+	// The next install runs, and the late one does not replace it.
+	s.Begin(server, second)
+	expect("next", true, second, Event{CommandID: second, State: StateRunning})
+	s.Begin(server, first)
+	s.Line(server, second, "output", 2)
+	expect("late begin during the next", true, second, Event{CommandID: second, Line: "output", End: 2})
+
+	// An install that finished before its first output counts as finished too.
+	other := ids.New(ids.Server)
+	s.Finish(other, first, false)
+	s.Begin(other, first)
+	if s.Running(other) {
+		t.Fatal("an install that finished before it began is running")
+	}
+}
