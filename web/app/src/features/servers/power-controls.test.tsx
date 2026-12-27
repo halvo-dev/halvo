@@ -11,6 +11,7 @@ import {
   serverPollInterval,
 } from "@/features/servers/server-queries";
 import type { Server } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import { makeLastCommand, makeServer, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -780,6 +781,8 @@ function crashedServer(overrides: Partial<Server> = {}): Server {
 }
 
 const NOTE = "Stop cancels an automatic restart that is still waiting.";
+const AFTER_CRASH = { reason: "crash_backoff", next_attempt_at: null } as const;
+const AFTER_HOST = { reason: "host_restart", next_attempt_at: null } as const;
 
 // Task: TASK-0643 AC-01
 describe("Stop while a server may restart by itself", () => {
@@ -820,6 +823,77 @@ describe("Stop while a server may restart by itself", () => {
     ["suspended", { suspended: true }, false],
   ] as [string, Partial<Server>, boolean][])("%s → %s", (_name, overrides, expected) => {
     expect(mayRestartByItself(crashedServer(overrides))).toBe(expected);
+  });
+
+  // With the field the node's word counts, not the last crash.
+  // Task: TASK-0653 AC-02
+  it.each([
+    ["a waiting start", { pending_start: AFTER_CRASH }, true],
+    ["a waiting start without a crash", { last_crash: null, pending_start: AFTER_HOST }, true],
+    [
+      "a waiting start after an old stop",
+      {
+        pending_start: AFTER_HOST,
+        last_command: makeLastCommand({ action: "stop", status: "succeeded" }),
+      },
+      true,
+    ],
+    ["none waits", { pending_start: null }, false],
+    ["running", { runtime_state: "running", pending_start: AFTER_CRASH }, false],
+    ["node offline", { node_online: false, pending_start: AFTER_HOST }, false],
+    ["suspended", { suspended: true, pending_start: AFTER_HOST }, false],
+  ] as [string, Partial<Server>, boolean][])("reported: %s → %s", (_name, overrides, expected) => {
+    expect(mayRestartByItself(crashedServer(overrides))).toBe(expected);
+  });
+
+  // Task: TASK-0653 AC-02
+  it.each([
+    [
+      "after a crash, with its time",
+      { reason: "crash_backoff", next_attempt_at: "2126-11-27T08:15:32Z" },
+      `The server crashed and starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}. Stop cancels this start.`,
+    ],
+    [
+      "after a crash, its time has passed",
+      { reason: "crash_backoff", next_attempt_at: "2026-11-27T08:15:32Z" },
+      "The server crashed and starts again by itself. Stop cancels this start.",
+    ],
+    [
+      "after a host restart, with its time",
+      { reason: "host_restart", next_attempt_at: "2126-11-27T08:15:32Z" },
+      `The node was restarted. The server starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}. Stop cancels this start.`,
+    ],
+    [
+      "after a host restart",
+      AFTER_HOST,
+      "The node was restarted. The server starts again by itself. Stop cancels this start.",
+    ],
+  ] as [string, NonNullable<Server["pending_start"]>, string][])(
+    "names why the server waits: %s",
+    async (_name, pending_start, note) => {
+      signIn();
+      serveServer([makeServer({ runtime_state: "offline", pending_start })]);
+      renderApp(`/servers/${SERVER_ID}`);
+      expect(await screen.findByText(note)).not.toHaveClass("sr-only");
+      expect(screen.getByRole("button", { name: "Stop" })).toHaveAccessibleDescription(note);
+      expect(screen.queryByText(NOTE)).toBeNull();
+    },
+  );
+
+  // Task: TASK-0653 AC-02
+  it("reads the server again while a start waits", () => {
+    const at = Date.parse("2026-11-27T08:15:00Z");
+    const every = (pending_start: Server["pending_start"]) =>
+      serverPollInterval(crashedServer(pending_start !== undefined ? { pending_start } : {}), at);
+    const due = (seconds: number) =>
+      every({
+        reason: "crash_backoff",
+        next_attempt_at: new Date(at + seconds * 1_000).toISOString(),
+      });
+    expect(every(undefined)).toBe(false);
+    expect(every(null)).toBe(false);
+    expect(every(AFTER_HOST)).toBe(30_000);
+    expect([due(-5), due(1), due(8), due(60)]).toEqual([30_000, 1_500, 8_000, 30_000]);
   });
 
   // Task: TASK-0643 AC-02
