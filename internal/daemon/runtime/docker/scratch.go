@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // The writable layer of a package-mode installer (SPEC-0002 D69). Docker
@@ -58,6 +61,36 @@ func (r *Runtime) ProbeScratch(ctx context.Context, size uint64) (ScratchSupport
 	}
 	s.Quota = err == nil
 	return s, nil
+}
+
+// ContainerdConfig is the configuration of the system's containerd.
+const ContainerdConfig = "/etc/containerd/config.toml"
+
+// ContainerdRoot is where containerd keeps the layers of its image store: root
+// in its configuration, or its default. Docker does not report the directory,
+// and its data-root does not move it. A root given as a flag or in an imported
+// file is not seen.
+func ContainerdRoot(config string) string {
+	const fallback = "/var/lib/containerd"
+	f, err := os.Open(config) //nolint:gosec // ContainerdConfig, or a test's file
+	if err != nil {
+		return fallback
+	}
+	defer func() { _ = f.Close() }()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return fallback
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	if err != nil {
+		return fallback
+	}
+	var parsed struct {
+		Root string `toml:"root"`
+	}
+	if err = toml.Unmarshal(b, &parsed); err != nil || !filepath.IsAbs(parsed.Root) {
+		return fallback
+	}
+	return filepath.Clean(parsed.Root)
 }
 
 func (r *Runtime) createScratchProbe(ctx context.Context, size uint64) error {

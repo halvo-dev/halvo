@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"sync"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/daemon/console"
+	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/fs"
@@ -144,6 +146,19 @@ func Run(ctx context.Context, c config.Config) error {
 		case "log":
 			logAdmission.Restore(commitment.Key, commitment.Bytes)
 		}
+	}
+	// SPEC-0002 D69: the installers that outlived the last daemon keep the
+	// reservation of their layers, too.
+	scratch, scratchState, err := installerScratch(ctx, c, rt, admission, disks, probePath, docker.ContainerdRoot(docker.ContainerdConfig))
+	if err != nil {
+		return err
+	}
+	if err = scratch.Restore(ctx, rt); err != nil {
+		return err
+	}
+	logger.Info("installer scratch", "kernel_limit", scratchState.Kernel, "limit_bytes", scratchState.LimitBytes, "reason", scratchState.Reason, "paths", scratchState.Paths)
+	if err := persistStateFile(c.StateDir, doctor.ScratchStateFile, scratchState.Record()); err != nil {
+		logger.Warn("installer scratch not recorded for halvod doctor", "error", err.Error())
 	}
 	public, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3})
 	if err != nil {
@@ -302,7 +317,7 @@ func Run(ctx context.Context, c config.Config) error {
 	installStream := &install.Stream{}
 	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Apply, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
-		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, InstallerMemory: c.InstallerMemory, Timezone: rp.timezone.Name, StateDisk: stateAdmission, LogDisk: logAdmission,
+		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, InstallerMemory: c.InstallerMemory, Scratch: scratch, Timezone: rp.timezone.Name, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})
 	if err != nil {
@@ -338,6 +353,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6, s.ApiPort = c.BridgeIPv6.IsValid(), uint32(apiPort)
+		s.InstallerScratch = reportedScratch(enroll.ContractVersion, scratch)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -645,4 +661,46 @@ func Run(ctx context.Context, c config.Config) error {
 		return nil
 	}
 	return err
+}
+
+// installerScratch is the budget of writable installers (SPEC-0002 D69). Their
+// layers are on Docker's storage, which admission guards at dataRoot. With the
+// containerd image store they are in containerd's directory instead; if that is
+// on another filesystem, the budget is reserved and watched there as well.
+func installerScratch(ctx context.Context, c config.Config, rt interface {
+	ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error)
+	LayerBytes(ctx context.Context, id string) (uint64, error)
+}, admission *runtime.Admission, disks *diskAdmissions, dataRoot, containerdRoot string) (*server.Scratch, doctor.ScratchState, error) {
+	support, err := rt.ProbeScratch(ctx, c.InstallerScratch)
+	if err != nil {
+		return nil, doctor.ScratchState{}, err
+	}
+	disk := func(a *runtime.Admission, path string) server.ScratchDisk {
+		return server.ScratchDisk{Admission: a, Free: func(context.Context) (uint64, error) { return FreeSpace(path) }}
+	}
+	s := &server.Scratch{Limit: c.InstallerScratch, Kernel: support.Quota, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes, Disks: []server.ScratchDisk{disk(admission, dataRoot)}}
+	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{dataRoot}}
+	if support.Containerd {
+		if _, err := os.Stat(containerdRoot); !errors.Is(err, os.ErrNotExist) {
+			state.Paths = append(state.Paths, containerdRoot)
+			if a := disks.For(containerdRoot); a != admission {
+				s.Disks = append(s.Disks, disk(a, containerdRoot))
+			}
+		}
+	}
+	return s, state, nil
+}
+
+// reportedScratch is SystemInfo.installer_scratch, which exists from NodeLink
+// v1.13 on.
+func reportedScratch(contract string, s *server.Scratch) *daemonv1.InstallerScratch {
+	var major, minor int
+	if n, err := fmt.Sscanf(contract, "v%d.%d", &major, &minor); n != 2 || err != nil || major < 1 || major == 1 && minor < 13 {
+		return nil
+	}
+	mode := daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_MEASURED
+	if s.Kernel {
+		mode = daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL
+	}
+	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.Limit}
 }

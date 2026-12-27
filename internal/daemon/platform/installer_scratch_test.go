@@ -1,0 +1,158 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/doctor"
+	"github.com/halvo/halvo/internal/daemon/platform/config"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/runtime/docker"
+	"github.com/halvo/halvo/internal/daemon/server"
+)
+
+type fakeScratchDocker struct {
+	support docker.ScratchSupport
+	err     error
+	size    uint64
+}
+
+func (f *fakeScratchDocker) ProbeScratch(_ context.Context, size uint64) (docker.ScratchSupport, error) {
+	f.size = size
+	return f.support, f.err
+}
+
+func (*fakeScratchDocker) LayerBytes(context.Context, string) (uint64, error) { return 0, nil }
+
+// D69, S-06: the budget of a writable installer is reserved on the filesystem
+// that holds container layers, which with the containerd image store is not
+// the one of Docker's data-root.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestAttackInstallerScratchDisks(t *testing.T) {
+	c := config.Config{InstallerScratch: 4 << 30, DiskReserve: 1 << 30}
+	free := func(bytes uint64) func(context.Context) (uint64, error) {
+		return func(context.Context) (uint64, error) { return bytes, nil }
+	}
+	// /dev and the temporary directory are distinct real filesystems.
+	const dataRoot = "/dev"
+	other := t.TempDir()
+	missing := filepath.Join(other, "missing")
+	for name, tc := range map[string]struct {
+		support    docker.ScratchSupport
+		containerd string
+		paths      []string
+		disks      int
+	}{
+		"kernel quota":                {docker.ScratchSupport{Quota: true}, other, []string{dataRoot}, 1},
+		"no quota":                    {docker.ScratchSupport{Reason: "no quota"}, other, []string{dataRoot}, 1},
+		"image store elsewhere":       {docker.ScratchSupport{Containerd: true, Reason: "no quota"}, other, []string{dataRoot, other}, 2},
+		"image store on the same one": {docker.ScratchSupport{Containerd: true, Reason: "no quota"}, dataRoot, []string{dataRoot, dataRoot}, 1},
+		"image store of dockerd":      {docker.ScratchSupport{Containerd: true, Reason: "no quota"}, missing, []string{dataRoot}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := runtime.NewAdmission(free(100<<30), c.DiskReserve, 0)
+			disks := newDiskAdmissions(base, dataRoot, c.DiskReserve)
+			fake := &fakeScratchDocker{support: tc.support}
+			s, state, err := installerScratch(t.Context(), c, fake, base, disks, dataRoot, tc.containerd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fake.size != c.InstallerScratch || s.Limit != c.InstallerScratch || s.Reserve != c.DiskReserve || s.Kernel != tc.support.Quota || s.LayerBytes == nil || len(s.Disks) != tc.disks {
+				t.Fatalf("%+v", s)
+			}
+			if state.Kernel != tc.support.Quota || state.LimitBytes != c.InstallerScratch || state.Reason != tc.support.Reason || !slices.Equal(state.Paths, tc.paths) {
+				t.Fatalf("%+v", state)
+			}
+			for i, d := range s.Disks {
+				if got, err := d.Free(t.Context()); err != nil || got == 0 && i > 0 {
+					t.Errorf("disk %d: %d bytes free, %v", i, got, err)
+				}
+			}
+			if tc.disks == 2 {
+				// The second filesystem has its own account, which refuses.
+				disks.For(other).Free = free(c.DiskReserve + c.InstallerScratch - 1)
+				if err := s.Disks[1].Admission.Hold(t.Context(), "scratch:x", c.InstallerScratch); !errors.Is(err, runtime.Failure("disk_reserve_exceeded")) {
+					t.Errorf("image store without room: %v", err)
+				}
+				if err := s.Disks[0].Admission.Hold(t.Context(), "scratch:x", c.InstallerScratch); err != nil {
+					t.Errorf("data-root: %v", err)
+				}
+			}
+		})
+	}
+	down := errors.New("no answer")
+	if _, _, err := installerScratch(t.Context(), c, &fakeScratchDocker{err: down}, nil, nil, dataRoot, other); !errors.Is(err, down) {
+		t.Errorf("the daemon starts without knowing its storage: %v", err)
+	}
+}
+
+// D69, D72: the panel hears of the budget from NodeLink v1.13 on.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61, AC-63
+func TestReportedScratch(t *testing.T) {
+	s := &server.Scratch{Limit: 4 << 30}
+	for contract, want := range map[string]bool{"v1.10": false, "v1.12": false, "v1.13": true, "v1.14": true, "v2.0": true, "v0.13": false, "": false, "v1": false} {
+		if got := reportedScratch(contract, s); (got != nil) != want {
+			t.Errorf("%q: %v", contract, got)
+		}
+	}
+	if got := reportedScratch("v1.13", s); got.GetMode() != daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_MEASURED || got.GetLimitBytes() != 4<<30 {
+		t.Errorf("%v", got)
+	}
+	s.Kernel = true
+	if got := reportedScratch("v1.13", s); got.GetMode() != daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL {
+		t.Errorf("%v", got)
+	}
+}
+
+// D69: `halvod doctor` reads what the running daemon recorded and writes
+// nothing itself.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestDoctorReadsTheScratchRecord(t *testing.T) {
+	dir := t.TempDir()
+	check := func() doctor.Check {
+		t.Helper()
+		return doctorChecks(t, "--state-dir", dir)["installer_scratch"]
+	}
+	if c := check(); c.Status != doctor.OK || c.Detail == "" {
+		t.Fatalf("before the first start: %+v", c)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("the doctor wrote %v, %v", entries, err)
+	}
+	record := func(s doctor.ScratchState) {
+		t.Helper()
+		if err := persistStateFile(dir, doctor.ScratchStateFile, s.Record()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(doctor.ScratchState{LimitBytes: 4 << 30, Reason: "no quota", Paths: []string{"/var/lib/docker"}})
+	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Fix, "pquota") {
+		t.Fatalf("measured: %+v", c)
+	}
+	record(doctor.ScratchState{Kernel: true, LimitBytes: 4 << 30, Paths: []string{"/var/lib/docker"}})
+	if c := check(); c.Status != doctor.OK {
+		t.Fatalf("kernel: %+v", c)
+	}
+	if err := os.Remove(filepath.Join(dir, doctor.ScratchStateFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, doctor.ScratchStateFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if c := check(); c.Status != doctor.Warning {
+		t.Fatalf("unreadable: %+v", c)
+	}
+}

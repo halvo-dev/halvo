@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -206,6 +208,40 @@ func TestProbeScratch(t *testing.T) {
 			t.Fatalf("%+v, %v", got, err)
 		}
 	})
+}
+
+// D69: the image store's directory is read from containerd's configuration, and
+// nothing in that file can stop the daemon.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestContainerdRoot(t *testing.T) {
+	dir := t.TempDir()
+	const fallback = "/var/lib/containerd"
+	for name, c := range map[string]struct{ config, want string }{
+		"moved":         {"version = 3\nroot = \"/data/containerd/\"\n[plugins]\nroot = \"/other\"\n", "/data/containerd"},
+		"default":       {"disabled_plugins = [\"cri\"]\n#root = \"/data\"\n", fallback},
+		"of a plugin":   {"[plugins.x]\nroot = \"/other\"\n", fallback},
+		"relative":      {"root = \"data\"", fallback},
+		"no string":     {"root = 5", fallback},
+		"broken":        {"root = ", fallback},
+		"cut at a MiB":  {"root = \"/data\"\nx = \"" + strings.Repeat("x", 1<<20) + "\"", fallback},
+		"empty":         {"", fallback},
+		"another field": {"state = \"/run/x\"", fallback},
+	} {
+		path := filepath.Join(dir, "config.toml")
+		if err := os.WriteFile(path, []byte(c.config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := ContainerdRoot(path); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	for _, path := range []string{filepath.Join(dir, "missing"), dir} {
+		if got := ContainerdRoot(path); got != fallback {
+			t.Errorf("%s: %q", path, got)
+		}
+	}
 }
 
 // D69: a container without a layer size is not an empty one.
