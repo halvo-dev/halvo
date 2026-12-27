@@ -306,6 +306,11 @@ FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, Defau
 		return out, err
 	}
 	container.addTo(st)
+	exports, err := ReadBackupExports(ctx, tx, node)
+	if err != nil {
+		return out, err
+	}
+	exports.addTo(st)
 	if daemon != nil {
 		var configured daemonsettings.Settings
 		if err := json.Unmarshal(daemon, &configured); err != nil {

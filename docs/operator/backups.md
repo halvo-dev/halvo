@@ -64,6 +64,16 @@ The file has one pattern per line, as in `.gitignore`: `#` starts a comment, `!`
 
 The first name that exists must be a regular file. If it is a directory, a symbolic link, a file with a second hard link or a file larger than 64 KiB, the backup fails with `backup_failed` and saves nothing. Halvo does not go on to the next name, because the backup would then contain other files than you expect. Rename or delete the entry, or put a regular file in its place, and start the backup again.
 
+## SHA-256 of a backup archive
+
+A download of a backup gets the SHA-256 of its archive once a node has built the archive as a file. With `backup_archive_digest` set to `after_backup`, a node setting in the API, the node builds it right after every successful backup, so the SHA-256 is known before anybody downloads. This reads the whole backup once more.
+
+- A node builds one such archive at a time, and only while nobody downloads from it and no deletion, restore, check or prune waits for the repository.
+- Everything that needs the repository for itself goes first and stops a running build: a deletion, also the one that makes room for the next scheduled backup, a restore from a node-local target, a transfer of the server, a new repository credential or recovery key. A restore waits a few seconds for the end of the build; deleting all backups, starting a transfer or changing the credential answers that the repository or the server is busy once, and works on the next try. Checks and prunes wait for the build instead.
+- The panel tries a backup up to three times; after that the SHA-256 comes with the first download.
+- A download that a user starts while the node builds an archive for the same server is streamed: it works, but it cannot be resumed after an interruption, and it has no SHA-256.
+- With `backup_export_max_bytes` set to 0 the node builds no archives at all.
+
 ## Recovery words
 
 Create them once, on the panel host, during the wizard or later:
