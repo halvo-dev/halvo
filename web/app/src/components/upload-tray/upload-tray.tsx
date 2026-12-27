@@ -310,7 +310,7 @@ function FileRow({ item }: { item: UploadItem }) {
           className="col-start-2 col-end-4 h-[3px] overflow-hidden rounded-xs bg-track"
         >
           <span
-            className="block h-full origin-left bg-primary motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-linear"
+            className="block h-full origin-left rtl:origin-right bg-primary motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-linear"
             style={{ transform: `scaleX(${item.loaded / Math.max(item.size, 1)})` }}
           />
         </span>
@@ -446,12 +446,12 @@ export function UploadTray() {
         data-expanded={expanded ? "" : undefined}
         className={cn(
           "mb-5 overflow-hidden rounded-lg border border-border-strong bg-popover text-popover-foreground shadow-sm",
-          "md:fixed md:right-6 md:bottom-6 md:z-30 md:mb-0 md:max-w-[calc(100vw-3rem)] md:shadow-lg",
+          "md:fixed md:end-6 md:bottom-6 md:z-30 md:mb-0 md:max-w-[calc(100vw-3rem)] md:shadow-lg",
           expanded ? "md:w-[380px]" : "md:w-auto md:min-w-[250px]",
           "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200",
         )}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 py-2.5 pr-2 pl-3.5">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-1 py-2.5 pe-2 ps-3.5">
           <div className="min-w-0">
             <h2 className="truncate text-[13.5px] leading-snug font-semibold">{title}</h2>
             {(subParts.length > 0 || showFolder) && (
@@ -526,7 +526,7 @@ export function UploadTray() {
         >
           <div
             className={cn(
-              "h-full origin-left motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-linear",
+              "h-full origin-left rtl:origin-right motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-linear",
               lineColor,
             )}
             style={{ transform: `scaleX(${linePercent / 100})` }}

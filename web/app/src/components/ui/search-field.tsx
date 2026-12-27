@@ -86,7 +86,7 @@ export function SearchField({
         <div className="relative min-w-0 flex-1 basis-48">
           <SearchIcon
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             id={`${id}-input`}
@@ -100,7 +100,7 @@ export function SearchField({
             }}
             autoComplete="off"
             spellCheck={false}
-            className={cn("h-10 pl-9 pointer-coarse:h-11", mono === true && "font-mono")}
+            className={cn("h-10 ps-9 pointer-coarse:h-11", mono === true && "font-mono")}
             {...(placeholder !== undefined ? { placeholder } : {})}
             {...(maxLength !== undefined ? { maxLength } : {})}
             aria-invalid={error !== undefined}

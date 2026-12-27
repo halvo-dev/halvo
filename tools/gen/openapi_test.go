@@ -129,7 +129,7 @@ func TestContractOperationsValidate(t *testing.T) {
 		want = append(want, op.ID)
 	}
 	want = append(want, task0491Operation.ID)
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations, task0666Operations) {
 		want = append(want, op.ID)
 	}
 	for id := range spec0007Operations {

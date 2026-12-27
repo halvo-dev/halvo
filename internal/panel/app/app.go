@@ -141,6 +141,7 @@ type App struct {
 	Backups   *backups.Service
 	Handler   http.Handler
 	River     *river.Client[pgx.Tx]
+	Jobs      *Jobs
 	Auth      *auth.Service
 	Authz     *authz.Authorizer
 	Revoker   *authz.Revoker
@@ -724,6 +725,7 @@ func New(o Options) (*App, error) {
 		return nil, fmt.Errorf("app: river: %w", err)
 	}
 	inserter.client = a.River
+	a.Jobs = &Jobs{river: a.River, direct: authz.NewDirectDelivery(a.Revoker)}
 
 	// SPEC-0010 (TASK-0092): admin user management over the auth owner's
 	// services and the branding images.
@@ -921,13 +923,15 @@ func (m authMailer) SendEmailChangeNotice(ctx context.Context, tx pgx.Tx, userID
 }
 
 // riverQueues is the River queue layout: workers on the default queue plus
-// the one-worker node-settings and webhook queues. Each worker holds a pool
-// connection while it runs, so db.RiverWorkerBudget must match this layout.
+// the one-worker node-settings and webhook queues and the revocation queue.
+// Each worker holds a pool connection while it runs, so db.RiverWorkerBudget
+// must match this layout.
 func riverQueues(workers int) map[string]river.QueueConfig {
 	return map[string]river.QueueConfig{
-		river.QueueDefault: {MaxWorkers: workers},
-		nodesettings.Queue: {MaxWorkers: 1},
-		webhooks.Queue:     webhooks.QueueConfig(),
+		river.QueueDefault:    {MaxWorkers: workers},
+		nodesettings.Queue:    {MaxWorkers: 1},
+		webhooks.Queue:        webhooks.QueueConfig(),
+		authz.RevocationQueue: authz.RevocationQueueConfig(),
 	}
 }
 

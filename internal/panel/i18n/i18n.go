@@ -5,21 +5,58 @@
 // (account language, then the instance default) and a signed-out page load
 // by Accept-Language, then the instance default.
 //
-// Accept-Language is parsed here, bounded, without golang.org/x/text: only
-// the primary language subtag decides, since the panel ships one catalog
-// per language (de-AT and de-CH read as de).
+// Accept-Language is parsed here, bounded, without golang.org/x/text: the
+// panel ships one catalog per language (de-AT and de-CH read as de), and only
+// Portuguese and Chinese have one per region or script.
+//
+// A locale's files live in the directory named by Directory. The panel's own
+// texts are the mail templates; a locale is Supported once it has them.
 package i18n
 
 import (
+	"embed"
+	"io/fs"
+	"slices"
 	"strconv"
 	"strings"
 )
 
+//go:embed */mail.*.tmpl
+var files embed.FS
+
+// Files holds <directory>/mail.{txt,html}.tmpl of every translated locale.
+func Files() fs.FS { return files }
+
 // Default is the fallback locale when nothing else matches.
 const Default = "en"
 
-// Supported are the shipped locales in catalog order.
-var Supported = []string{"en", "de"}
+// Locales are the languages of Halvo (ADR-0046 §8) as BCP 47 tags, English
+// and German first. The web app has the same list
+// (web/app/src/locales/locales.json); a test compares the two.
+var Locales = []string{
+	"en", "de",
+	"ar", "be", "bg", "cs", "da", "el", "es", "fi", "fr", "hu", "id", "it", "ja", "ko", "lt",
+	"nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi", "zh-CN", "zh-TW",
+}
+
+// Supported are the Locales whose texts are translated (both mail files
+// exist), in the same order.
+// Only these are chosen for a mail or a page; everything else ends at Default.
+var Supported = supported(files)
+
+func supported(fsys fs.FS) []string {
+	var out []string
+	for _, l := range Locales {
+		found, err := fs.Glob(fsys, Directory(l)+"/mail.*.tmpl")
+		if err == nil && len(found) == 2 {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// Directory names the directory of a locale's files: pt-BR is in pt_BR.
+func Directory(locale string) string { return strings.ReplaceAll(locale, "-", "_") }
 
 // Bounds of the Accept-Language parser (S-07): at most MaxHeaderBytes of
 // the header and MaxRanges language ranges are read; the rest is ignored.
@@ -28,21 +65,50 @@ const (
 	MaxRanges      = 32
 )
 
-// Normalize returns the supported locale of a language tag ("de-DE" is
-// "de", "EN" is "en"); ok is false for an unsupported or malformed tag.
-func Normalize(tag string) (string, bool) {
-	primary, _, _ := strings.Cut(strings.TrimSpace(tag), "-")
-	primary, _, _ = strings.Cut(primary, "_")
-	if len(primary) < 2 || len(primary) > 8 {
+// Match returns the locale of a language tag, translated or not: "de-AT" is
+// "de", "pt_br" is "pt-BR", "nb" is "no" and "zh-Hant-HK" is "zh-TW". ok is
+// false for an unknown or malformed tag.
+func Match(tag string) (string, bool) {
+	matches := match(tag)
+	if len(matches) == 0 {
 		return "", false
 	}
-	primary = strings.ToLower(primary)
-	for _, l := range Supported {
-		if l == primary {
+	return matches[0], true
+}
+
+// Normalize returns the supported locale of a language tag: the one Match
+// finds, or the general one when only that is translated ("pt" for "pt-BR").
+func Normalize(tag string) (string, bool) {
+	for _, l := range match(tag) {
+		if slices.Contains(Supported, l) {
 			return l, true
 		}
 	}
 	return "", false
+}
+
+// match lists the Locales a tag stands for, the closest first.
+func match(tag string) []string {
+	subtags := strings.Split(strings.ToLower(strings.ReplaceAll(strings.TrimSpace(tag), "_", "-")), "-")
+	primary, rest := subtags[0], subtags[1:]
+	switch primary {
+	case "pt":
+		if slices.Contains(rest, "br") {
+			return []string{"pt-BR", "pt"}
+		}
+	case "zh":
+		if slices.Contains(rest, "hant") || !slices.Contains(rest, "hans") &&
+			slices.ContainsFunc(rest, func(s string) bool { return s == "tw" || s == "hk" || s == "mo" }) {
+			return []string{"zh-TW"}
+		}
+		return []string{"zh-CN"}
+	case "nb", "nn":
+		primary = "no"
+	}
+	if slices.Contains(Locales, primary) {
+		return []string{primary}
+	}
+	return nil
 }
 
 // Resolve returns the first candidate that is a supported locale, else

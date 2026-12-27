@@ -152,8 +152,8 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "table-inset py-2.5 text-left align-middle text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground",
-        numeric && "text-right tabular-nums",
+        "table-inset py-2.5 text-start align-middle text-[13px] leading-5 font-medium whitespace-nowrap text-muted-foreground",
+        numeric && "text-end tabular-nums",
         className
       )}
       {...props}
@@ -172,7 +172,7 @@ function TableCell({
       data-slot="table-cell"
       className={cn(
         "table-inset align-middle",
-        numeric && "text-right whitespace-nowrap tabular-nums",
+        numeric && "text-end whitespace-nowrap tabular-nums",
         className
       )}
       {...props}
@@ -204,7 +204,7 @@ const stackedTable = {
   head: "@max-3xl/rows:hidden",
   body: "@max-3xl/rows:block",
   row: "@max-3xl/rows:grid @max-3xl/rows:grid-cols-2 @max-3xl/rows:gap-x-4 @max-3xl/rows:gap-y-2.5 @max-3xl/rows:px-4 @max-3xl/rows:py-3.5",
-  cell: "@max-3xl/rows:block @max-3xl/rows:min-w-0 @max-3xl/rows:p-0 pointer-coarse:@max-3xl/rows:p-0 @max-3xl/rows:text-left @max-3xl/rows:whitespace-normal @max-3xl/rows:before:block @max-3xl/rows:before:text-xs @max-3xl/rows:before:font-normal @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
+  cell: "@max-3xl/rows:block @max-3xl/rows:min-w-0 @max-3xl/rows:p-0 pointer-coarse:@max-3xl/rows:p-0 @max-3xl/rows:text-start @max-3xl/rows:whitespace-normal @max-3xl/rows:before:block @max-3xl/rows:before:text-xs @max-3xl/rows:before:font-normal @max-3xl/rows:before:text-muted-foreground @max-3xl/rows:before:content-[attr(data-label)]",
   wide: "@max-3xl/rows:col-span-2",
   /** The actions cell: shrinks to its buttons in the table, full width when stacked. */
   actions: "w-0 py-1.5 @max-3xl/rows:w-auto",
