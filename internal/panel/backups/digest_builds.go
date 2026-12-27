@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,10 +30,11 @@ import (
 // Nobody waits for the digest, so it gives way: a build starts only while the
 // node serves no download somebody asked for and no exclusive work waits for the
 // repository, one at a time for each node, and its failure changes nothing about
-// the backup. A build that already runs is stopped when a deletion needs the
-// repository (interruptDigestBuild), because the next scheduled backup may need
-// the place of the deleted one. What it still costs: a download that somebody
-// starts for the same server meanwhile streams and cannot be resumed.
+// the backup. A build that already runs is stopped as soon as something else
+// needs the repository for itself (stopDigestBuild): a deletion, a restore, a
+// transfer, another key. Only routine maintenance waits for it. What a build
+// still costs: a download that somebody starts for the same server meanwhile
+// streams and cannot be resumed.
 
 const (
 	// A build that failed, also because the export had no room or the node was
@@ -49,6 +51,9 @@ const (
 	// digestBuildTries bounds the backups one sweep looks at for each node, when
 	// the ones before them were put off.
 	digestBuildTries = 20
+	// digestBuildStop is how often a restore looks whether the build it stopped
+	// has ended.
+	digestBuildStop = 5 * time.Second
 )
 
 // openDownload holds for a command c, with its lease l, of a download that the
@@ -195,33 +200,110 @@ func (s *Service) digestBuildAdmittedTx(ctx context.Context, tx pgx.Tx, v server
 // digestExclusiveJobs are the jobs that need a repository for themselves and
 // that a build would keep waiting. Measuring and scanning are missing: they
 // follow every backup and take minutes.
-var digestExclusiveJobs = []string{opForgetTransferred, "prune", "check", "sample", "delete_repository", "suspicious_delete", "recovery"}
+var digestExclusiveJobs = []string{opForgetTransferred, "prune", "check", "sample", "delete_repository", "suspicious_delete", "recovery", "credential_rotate"}
 
 // digestRepositoryFreeTx refuses a build while exclusive work holds the
-// repository or waits for it: a deleted backup, also one that is rotated out by
-// a backup that still runs, or a job. It locks the repository row, as whoever
+// repository or somebody waits for it. It locks the repository row, as whoever
 // asks for such work does.
 func (s *Service) digestRepositoryFreeTx(ctx context.Context, tx pgx.Tx, repo string) error {
 	if err := s.checkSharedAdmissionTx(ctx, tx, repo); err != nil {
 		return err
 	}
-	var waiting bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND deletion_state='pending' AND deleted_at IS NULL)
- OR EXISTS(SELECT 1 FROM river_job WHERE kind=$2 AND state IN ('available','pending','running','retryable','scheduled') AND args @> jsonb_build_object('repository_id',$1::text) AND args->>'operation'=ANY($3))`,
-		repo, JobArgs{}.Kind(), digestExclusiveJobs).Scan(&waiting); err != nil {
+	wanted, err := repositoryWanted(ctx, tx, repo)
+	if err != nil {
 		return err
 	}
-	if waiting {
+	if wanted {
 		return busy()
 	}
 	return nil
 }
 
-// interruptDigestBuild asks the node to stop the digest build that alone keeps
-// a deletion from the repository, with the DropBackupExport of its backup. The
-// node ends the lease only when the build has ended. The attempt counts, so
-// that frequent backups do not make the node build in vain all day.
+// repositoryWanted reports whether something waits for the repository that a
+// build would be in the way of: a deleted backup, also one that is rotated out
+// by a backup that still runs, a restore, whose size the node measures alone in
+// a node_local repository, a server that is created from a backup, or a job.
+func repositoryWanted(ctx context.Context, q db.DBTX, repo string) (wanted bool, err error) {
+	err = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND deletion_state='pending' AND deleted_at IS NULL)
+ OR EXISTS(SELECT 1 FROM backups.restores x JOIN backups.backups b ON b.id=x.backup_id WHERE b.repository_id=$1 AND x.state IN ('pending','running','uncertain'))
+ OR EXISTS(SELECT 1 FROM servers.servers v JOIN backups.backups b ON b.id=v.from_backup_id WHERE b.repository_id=$1 AND v.provisioning='pending')
+ OR EXISTS(SELECT 1 FROM river_job WHERE kind=$2 AND state IN ('available','pending','running','retryable','scheduled') AND args @> jsonb_build_object('repository_id',$1::text) AND args->>'operation'=ANY($3))`,
+		repo, JobArgs{}.Kind(), digestExclusiveJobs).Scan(&wanted)
+	return wanted, err
+}
+
+// digestHeldError is a refusal for the sake of a digest build alone.
+type digestHeldError struct {
+	error
+	repository string
+}
+
+func (e *digestHeldError) Unwrap() error { return e.error }
+
+// digestHeldTx makes a refusal a digestHeldError when no lease but that of a
+// digest build may still run. The caller holds the repository row, which the
+// end of a lease locks, too, so the answer belongs to the refusal.
+func (s *Service) digestHeldTx(ctx context.Context, tx pgx.Tx, repo string, refusal error) error {
+	var only bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation_id=g.download_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.repository_id=$1 AND `+openDownload+`)
+ AND NOT EXISTS(SELECT 1 FROM backups.repository_leases o WHERE o.repository_id=$1 AND o.ended_at IS NULL AND $2<=coalesce(o.confirmed_deadline,o.command_expires_at+make_interval(secs=>o.max_duration_seconds::double precision))+interval '2 minutes'
+ AND NOT EXISTS(SELECT 1 FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id WHERE c.lease_id=o.id))`, repo, s.Clock.Now()).Scan(&only); err != nil {
+		return err
+	}
+	if only {
+		return &digestHeldError{refusal, repo}
+	}
+	return refusal
+}
+
+// lockFreeTx is lockIdle for work that goes before a digest build. Its caller
+// hands a refusal to StopDigestBuild after the end of the transaction.
+func (s *Service) lockFreeTx(ctx context.Context, tx pgx.Tx, repo string) error {
+	err := s.lockIdle(ctx, tx, repo)
+	if problem.CodeOf(err) == apierrors.BackupRepositoryBusy {
+		return s.digestHeldTx(ctx, tx, repo, err)
+	}
+	return err
+}
+
+// StopDigestBuild stops the digest build that alone was the reason of a
+// refusal, so that the next try succeeds. It does nothing for any other error.
+// It must run outside the refused transaction, which holds the server.
+func (s *Service) StopDigestBuild(ctx context.Context, refusal error) {
+	var held *digestHeldError
+	if !errors.As(refusal, &held) {
+		return
+	}
+	if err := s.interruptDigestBuild(ctx, held.repository); err != nil {
+		s.Logger.WarnContext(ctx, "Backup digest build not stopped", "repository_id", held.repository, "error", err.Error())
+	}
+}
+
+// withdrawDigestBuild ends the build of a repository whose Prepare no
+// connection ever got. The node knows nothing of it, so the repository is free
+// at once.
+func (s *Service) withdrawDigestBuild(ctx context.Context, repo string) error {
+	var command string
+	err := s.Pool.QueryRow(ctx, `SELECT c.id FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id
+ WHERE c.repository_id=$1 AND c.state='pending' AND (c.unsent OR c.lease_id IS NULL)`, repo).Scan(&command)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.failPendingOperation(ctx, command, apierrors.BackupRepositoryBusy, func(c operationCommand) bool { return c.unsent || c.lease == nil })
+}
+
+// interruptDigestBuild ends the digest build that alone holds the repository.
+// When the node may have its Prepare, the DropBackupExport of its backup asks
+// the node to stop it, and the node ends the lease only when the build has
+// ended. That attempt counts, so that frequent backups do not make the node
+// build in vain all day.
 func (s *Service) interruptDigestBuild(ctx context.Context, repo string) error {
+	if err := s.withdrawDigestBuild(ctx, repo); err != nil {
+		return err
+	}
 	command, now := ids.New(ids.Command), s.Clock.Now()
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO backups.export_drops(command_id,node_id,epoch,server_id,backup_id,created_at,download_id)
@@ -300,9 +382,9 @@ func (s *Service) digestBuildFailed(ctx context.Context, q db.DBTX, download str
 	return err
 }
 
-// putOffDigestBuild gives a build back whose Prepare was never built because the
-// repository was taken meanwhile. That says nothing about the export, so it
-// costs no attempt.
+// putOffDigestBuild gives a build back whose Prepare never left the panel
+// because the repository was taken meanwhile. That says nothing about the
+// export, so it costs no attempt.
 func (s *Service) putOffDigestBuild(ctx context.Context, q db.DBTX, download string) error {
 	_, err := q.Exec(ctx, `UPDATE backups.digest_builds SET download_id=NULL,attempts=attempts-1,next_at=$2 WHERE download_id=$1`, download, s.Clock.Now().Add(digestBuildPutOff))
 	return err

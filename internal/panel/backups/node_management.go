@@ -114,6 +114,9 @@ func (s *Service) nodeEffect(ctx context.Context, r Repository, effect, operatio
 		return s.enqueue(ctx, tx, JobArgs{Operation: "node_deliver", CommandID: command})
 	})
 	if err != nil {
+		if operation != "prune" && !routineNodeEffect(effect, operation) {
+			s.StopDigestBuild(ctx, err)
+		}
 		return nil, err
 	}
 	return nil, errNodePending

@@ -190,8 +190,8 @@ func (s *Service) RotateCredential(ctx context.Context, subj authz.Subject, id s
 	if !ids.Valid(ids.BackupRepository, id) {
 		return missing()
 	}
-	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if err := s.lockIdle(ctx, tx, id); err != nil {
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		if err := s.lockFreeTx(ctx, tx, id); err != nil {
 			return err
 		}
 		// SPEC-0011 D25, D29: a transfer rotates the credential itself.
@@ -214,6 +214,8 @@ func (s *Service) RotateCredential(ctx context.Context, subj authz.Subject, id s
 		}
 		return s.recordAdmin(ctx, tx, subj, "", genactivity.AdminBackupTargetRotateCredential, map[string]any{}, subject("backup_target", target))
 	})
+	s.StopDigestBuild(ctx, err)
+	return err
 }
 
 // RotateNodeCredentialsTx is called on enrollment after locking the node. It

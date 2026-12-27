@@ -247,14 +247,18 @@ var (
 )
 
 // TransferBackups is the backup module's side of a transfer (D25, D26,
-// D47(1)); every method but the two Access ones runs in the caller's
-// transaction without network I/O.
+// D47(1)); every method but the two Access ones and StopDigestBuild runs in
+// the caller's transaction without network I/O.
 type TransferBackups interface {
 	// TransferAdmissionTx refuses a transfer while a backup, restore,
 	// prune or download of the server runs or is admitted (server_busy) or
 	// an exclusive repository operation runs (backup_repository_busy). With
 	// takeLocal it returns TransferRepository.
 	TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, node string, takeLocal bool) (localRepository string, localBytes int64, err error)
+	// StopDigestBuild runs after the transaction that TransferAdmissionTx
+	// refused. If only a checksum that nobody waits for was in the way, it is
+	// stopped and the next start succeeds.
+	StopDigestBuild(ctx context.Context, refusal error)
 	// TransferRepository is the node-local repository on node that travels
 	// (empty without one) with its size bound for the target admission; an
 	// error if the server has backups in several (TASK-0654).
@@ -528,9 +532,16 @@ func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverI
 		if transferUniqueViolation(err) {
 			return TransferResult{}, transferstate.ErrTransferring // a concurrent start won (D1)
 		}
+		s.stopDigestBuild(ctx, err)
 		return TransferResult{}, err
 	}
 	return res, nil
+}
+
+func (s *Service) stopDigestBuild(ctx context.Context, refusal error) {
+	if s.TransferBackups != nil {
+		s.TransferBackups.StopDigestBuild(ctx, refusal)
+	}
 }
 
 func hashTransfer(serverID string, in any) [32]byte {
@@ -1013,6 +1024,7 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 		if transferUniqueViolation(err) {
 			return TransferResult{}, errTransferExists
 		}
+		s.stopDigestBuild(ctx, err)
 		return TransferResult{}, err
 	}
 	return res, nil

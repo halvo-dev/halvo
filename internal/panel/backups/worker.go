@@ -228,6 +228,9 @@ func (s *Service) beginExclusive(ctx context.Context, r Repository, operation st
 		_, err = tx.Exec(ctx, `UPDATE backups.repositories SET exclusive_op=$2 WHERE id=$1`, r.ID, lease)
 		return err
 	})
+	if operation != "prune" && operation != "check" && operation != "sample" {
+		s.StopDigestBuild(ctx, err)
+	}
 	return lease, err
 }
 
@@ -335,7 +338,7 @@ func (s *Service) rotateCredential(ctx context.Context, id string, reenroll bool
 			}
 		}
 		if !reenroll {
-			if err := s.lockIdle(ctx, tx, id); err != nil {
+			if err := s.lockFreeTx(ctx, tx, id); err != nil {
 				return err
 			}
 		}
@@ -363,6 +366,7 @@ func (s *Service) rotateCredential(ctx context.Context, id string, reenroll bool
 		_, err = tx.Exec(ctx, `UPDATE backups.targets SET gateway_config_version=gateway_config_version+1 WHERE id=$1`, target)
 		return err
 	})
+	s.StopDigestBuild(ctx, err)
 	if err != nil {
 		return err
 	}

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/riverqueue/river"
+
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -745,5 +747,256 @@ func TestDownloadLimitWithoutTheirRows(t *testing.T) {
 	}
 	if res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: strings.TrimSuffix(w.path(""), "s/"), Cookie: w.cookie}); res.Status != http.StatusTooManyRequests {
 		t.Fatalf("third download: %d %s", res.Status, res.Body)
+	}
+}
+
+// local puts the repository on the node, where the panel cannot measure the
+// size of a restore itself.
+func (w *digestWorld) local(t *testing.T) {
+	t.Helper()
+	w.exec(t, `UPDATE backups.targets SET kind='node_local',root=NULL,gateway_url=NULL WHERE id=$1`, w.target)
+}
+
+// wantWaiting delivers a restore that has to wait for a build.
+func (w *digestWorld) wantWaiting(t *testing.T, restore string) {
+	t.Helper()
+	var snooze *river.JobSnoozeError
+	if err := w.s.DeliverOperation(t.Context(), operationID(t, w.world, restore)); !errors.As(err, &snooze) {
+		t.Fatalf("beside a build: %v", err)
+	}
+	if got := w.str(t, `SELECT state||' '||coalesce(error_code,'-') FROM backups.restores WHERE id=$1`, restore); got != "pending -" {
+		t.Fatalf("the restore is %s", got)
+	}
+}
+
+// wantRestored lets the node measure the restore and expects its command.
+func (w *digestWorld) wantRestored(t *testing.T, restore string) {
+	t.Helper()
+	sender := &operationSender{}
+	w.s.Sender = sender
+	command := operationID(t, w.world, restore)
+	_ = w.s.DeliverOperation(t.Context(), command)
+	stats := w.str(t, `SELECT coalesce(max(command_id),'') FROM backups.management_commands WHERE effect='restore-size/'||$1`, restore)
+	if stats == "" {
+		t.Fatal("the node is not asked for the size of the restore")
+	}
+	res := &daemonv1.CommandResult{CommandId: stats, Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, Management: &daemonv1.ManagementOutcome{RestoreSizeBytes: 1 << 20}}
+	if _, err := w.p.App.NodeLink.Process(t.Context(), w.node, 1, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: res}}); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.s.DeliverOperation(t.Context(), command)
+	if sender.cmd.GetRestoreBackup().GetRestoreId() != restore {
+		t.Fatalf("sent %v", sender.cmd)
+	}
+}
+
+func (w *digestWorld) restore(t *testing.T, backup string) string {
+	t.Helper()
+	r, err := w.s.Restore(t.Context(), w.subj, w.server, backup, "replace", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Id
+}
+
+// The node measures a restore of a node_local repository alone. A build that
+// runs is stopped and the restore waits for its end; it does not fail for the
+// sake of a digest. The same holds for a server that is created from a backup.
+//
+// Task: TASK-0637 AC-02
+func TestRestoreStopsTheDigestBuild(t *testing.T) {
+	for name, admit := range map[string]func(*testing.T, *digestWorld, string) string{
+		"restore": func(t *testing.T, w *digestWorld, backup string) string { return w.restore(t, backup) },
+		"new server": func(t *testing.T, w *digestWorld, backup string) string {
+			res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/servers", Cookie: w.cookie,
+				Body: map[string]any{"name": "from backup", "node_id": w.node, "egg": "halvo-test-server", "from_backup_id": backup, "limits": map[string]int{"memory_mib": 128, "cpu_percent": 10, "disk_mib": 256}}})
+			if res.Status != http.StatusCreated {
+				t.Fatalf("%d %s", res.Status, res.Body)
+			}
+			var created openapi.Server
+			res.JSON(t, &created)
+			w.result(t, w.str(t, `SELECT id FROM servers.commands WHERE server_id=$1 AND action='create'`, created.Id), "")
+			w.exec(t, `UPDATE servers.servers SET runtime_state='offline' WHERE id=$1`, created.Id)
+			return w.str(t, `SELECT id FROM backups.restores WHERE server_id=$1`, created.Id)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newDigestWorld(t)
+			w.local(t)
+			backup := w.succeed(t)
+			download, prepare := w.started(t, backup)
+			restore := admit(t, w, backup)
+			w.wantWaiting(t, restore)
+			w.wantWaiting(t, restore)
+			drops := w.drops(t)
+			if len(drops) != 1 {
+				t.Fatalf("%d commands", len(drops))
+			}
+			if d := w.drop(t, drops[0]).GetDropBackupExport(); d.GetBackupId() != backup {
+				t.Fatal(d)
+			}
+			w.failed(t, download, "operation_interrupted")
+			w.lease(t, prepare, leaseEnded)
+			w.wantRestored(t, restore)
+		})
+	}
+}
+
+// No build starts while a restore waits for its server to stop, or while a
+// server is being created from a backup.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildWaitsBehindARestore(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	w.exec(t, `UPDATE servers.servers SET from_backup_id=$2,provisioning='pending' WHERE id=$1`, w.server, w.backup.Id)
+	w.sweep(t)
+	w.wantBuild(t, "a server is created", backup, "waiting 0")
+	w.exec(t, `UPDATE servers.servers SET provisioning='ready' WHERE id=$1`, w.server)
+	restore := w.restore(t, w.backup.Id)
+	for _, state := range []string{"pending", "running", "uncertain"} {
+		w.exec(t, `UPDATE backups.restores SET state=$2 WHERE id=$1`, restore, state)
+		w.p.Clock.Advance(5 * time.Minute)
+		w.sweep(t)
+		w.wantBuild(t, "a restore is "+state, backup, "waiting 0")
+	}
+	w.exec(t, `UPDATE backups.restores SET state='succeeded' WHERE id=$1`, restore)
+	w.p.Clock.Advance(5 * time.Minute)
+	w.sweep(t)
+	w.wantBuild(t, "after the restore", backup, "running 1")
+}
+
+// The node never got the Prepare. It is withdrawn, and the repository is free
+// at once: when a restore needs it, and when the connection is back after
+// somebody asked for the restore. It costs the build no attempt.
+//
+// Task: TASK-0637 AC-02
+func TestUndeliveredDigestBuildIsWithdrawn(t *testing.T) {
+	for _, reconnected := range []bool{false, true} {
+		w := newDigestWorld(t)
+		w.local(t)
+		backup := w.succeed(t)
+		w.sweep(t)
+		download, _ := w.build(t, backup)
+		w.s.Sender = offlineSender{}
+		if err := w.s.DeliverOperation(t.Context(), w.commands(t, download)[0]); err == nil {
+			t.Fatal("delivered")
+		}
+		restore := w.restore(t, backup)
+		if reconnected {
+			if cmd := w.deliver(t, download); cmd != nil {
+				t.Fatalf("sent %v", cmd)
+			}
+		} else {
+			w.wantWaiting(t, restore)
+		}
+		w.wantBuild(t, "withdrawn", backup, "waiting 0")
+		if leases, drops := w.openLeases(t, download), len(w.drops(t)); leases != "0" || drops != 0 {
+			t.Errorf("%s leases, %d commands", leases, drops)
+		}
+		w.wantRestored(t, restore)
+	}
+}
+
+// A digest is background work that nobody asked for. What an admin asked for
+// stops it, routine maintenance waits.
+//
+// Task: TASK-0637 AC-02
+func TestWhatStopsADigestBuild(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	repo := w.str(t, `SELECT repository_id FROM backups.backups WHERE id=$1`, backup)
+	w.started(t, backup)
+	w.exec(t, `INSERT INTO backups.suspicious_snapshots(id,repository_id,snapshot_id,time,first_seen_at) VALUES(7,$1,$2,now(),now())`, repo, strings.Repeat("c", 64))
+	job := func(op string) func() error {
+		return func() error {
+			return w.s.Work(t.Context(), backups.JobArgs{Operation: op, RepositoryID: repo, SuspiciousID: 7})
+		}
+	}
+	for _, c := range []struct {
+		name string
+		run  func() error
+		want int
+	}{
+		{"credential", func() error { return w.s.RotateCredential(t.Context(), w.subj, repo) }, 1},
+		{"credential job", job("credential_rotate"), 1},
+		{"suspicious data", func() error { return w.s.ReviewSuspicious(t.Context(), w.subj, 7, "delete") }, 1},
+		{"suspicious data job", job("suspicious_delete"), 1},
+		{"unlock", job("unlock"), 1},
+		{"prune", job("prune"), 0},
+		{"check", job("check"), 0},
+		{"sample", job("sample"), 0},
+	} {
+		w.exec(t, `DELETE FROM backups.export_drops`)
+		if err := c.run(); problem.CodeOf(err) != apierrors.BackupRepositoryBusy {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if n := len(w.drops(t)); n != c.want {
+			t.Errorf("%s: %d commands, want %d", c.name, n, c.want)
+		}
+	}
+}
+
+// The export of a download failed, and its second Prepare streams. The first
+// one is over, but stopping the build would cancel the stream.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildIsNotStoppedBelowAFallbackStream(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	w.started(t, backup)
+	if err := w.s.DeleteAll(t.Context(), w.subj, w.server); err == nil {
+		t.Fatal("deleted beside a build")
+	}
+	stop := w.drops(t)[0]
+	w.backup.Id = backup
+	id, first := w.building(t)
+	w.failed(t, id, "backup_storage_limit")
+	w.lease(t, first, leaseEnded)
+	stream := w.deliver(t, id)
+	w.lease(t, stream, leaseStarted)
+	w.result(t, stream.CommandId, "")
+	w.wantState(t, "stream", id, "ready", "")
+	w.p.Clock.Advance(time.Hour) // the token is over, the stream is not
+	w.sweep(t)
+	if cmd := w.drop(t, stop); cmd != nil {
+		t.Fatal("stopped below the stream")
+	}
+	w.lease(t, stream, leaseEnded)
+	if cmd := w.drop(t, stop); cmd == nil {
+		t.Fatal("not stopped after the stream")
+	}
+}
+
+// markSender reads the mark of a command while it is being sent.
+type markSender struct{ read func(command string) string }
+
+func (s markSender) SendEpoch(_ context.Context, _ string, _ int64, cmd *daemonv1.Command) error {
+	return errors.New(s.read(cmd.GetCommandId()))
+}
+
+// The mark goes before the send: a panel that stops in between must not take a
+// Prepare for unsent that the node has.
+//
+// Task: TASK-0637 AC-02
+func TestPrepareCountsAsSentDuringTheSend(t *testing.T) {
+	w := newDigestWorld(t)
+	command := w.commands(t, w.create(t))[0]
+	var during []string
+	w.s.Sender = markSender{func(id string) string {
+		mark := w.str(t, `SELECT unsent::text FROM backups.operation_commands WHERE id=$1`, id)
+		during = append(during, mark)
+		return "not connected"
+	}}
+	for range 2 {
+		if err := w.s.DeliverOperation(t.Context(), command); err == nil {
+			t.Fatal("delivered")
+		}
+		if got := w.str(t, `SELECT unsent::text FROM backups.operation_commands WHERE id=$1`, command); got != "true" {
+			t.Errorf("unsent is %s after a send that failed", got)
+		}
+	}
+	if strings.Join(during, " ") != "false false" {
+		t.Errorf("unsent during the sends: %v", during)
 	}
 }

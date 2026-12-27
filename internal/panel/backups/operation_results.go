@@ -791,7 +791,7 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		return err
 	case "download":
 		end := s.digestBuildFailed
-		if code == string(apierrors.BackupRepositoryBusy) && c.lease == nil {
+		if code == string(apierrors.BackupRepositoryBusy) && (c.lease == nil || c.unsent) {
 			end = s.putOffDigestBuild
 		}
 		if err := end(ctx, tx, c.op); err != nil {

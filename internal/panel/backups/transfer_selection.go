@@ -151,9 +151,6 @@ func (s *Service) forgetTransferred(ctx context.Context, args JobArgs) error {
 	if err != nil {
 		return err
 	}
-	if err := s.interruptDigestBuild(ctx, r.ID); err != nil {
-		return err
-	}
 	n := 0
 	for part := range slices.Chunk(args.BackupIDs, maxForgetSnapshots) {
 		if err := s.forgetPart(ctx, r, "transfer-forget/"+args.CommandID+"/"+strconv.Itoa(n), part); err != nil {

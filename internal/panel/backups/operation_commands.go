@@ -279,16 +279,35 @@ func (s *Service) DeliverOperation(ctx context.Context, id string) error {
 			return river.JobSnooze(time.Second)
 		}
 		if err := s.prepareRestoreSize(ctx, c); err != nil {
+			var held *digestHeldError
+			if errors.As(err, &held) {
+				return river.JobSnooze(digestBuildStop) // the build is asked to stop
+			}
 			if problem.CodeOf(err) == apierrors.BackupRepositoryBusy {
-				return s.failPendingOperation(ctx, id, apierrors.BackupRepositoryBusy)
+				return s.failPendingOperation(ctx, id, apierrors.BackupRepositoryBusy, nil)
 			}
 			// The node refused the restore-size stats repeatedly: the
 			// restore fails before anything was written, so restore_state
 			// is released instead of staying pending until expiry.
 			if errors.Is(err, errNodeRefused) {
-				return s.failPendingOperation(ctx, id, apierrors.BackupTargetUnavailable)
+				return s.failPendingOperation(ctx, id, apierrors.BackupTargetUnavailable, nil)
 			}
 			return err
+		}
+	}
+	if c.payload != nil && c.unsent {
+		// The connection was gone. A digest build gives way to whatever has
+		// been asked for since then.
+		var wanted bool
+		err := s.Pool.QueryRow(ctx, `SELECT for_digest FROM backups.operation_commands WHERE id=$1`, id).Scan(&wanted)
+		if err == nil && wanted {
+			wanted, err = repositoryWanted(ctx, s.Pool, c.repo)
+		}
+		if err != nil {
+			return err
+		}
+		if wanted {
+			return s.withdrawDigestBuild(ctx, c.repo)
 		}
 	}
 	cmd := &daemonv1.Command{}
@@ -379,7 +398,9 @@ func (s *Service) DeliverOperation(ctx context.Context, id string) error {
 	return river.JobSnooze(5 * time.Second)
 }
 
-func (s *Service) failPendingOperation(ctx context.Context, id string, code apierrors.Code) error {
+// failPendingOperation settles an operation that is still pending. only, if not
+// nil, is asked again under the locks.
+func (s *Service) failPendingOperation(ctx context.Context, id string, code apierrors.Code, only func(operationCommand) bool) error {
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		c, err := readCommand(ctx, tx, id)
 		if err != nil {
@@ -390,7 +411,7 @@ func (s *Service) failPendingOperation(ctx context.Context, id string, code apie
 			return err
 		}
 		c, _, err = s.lockOperationTx(ctx, tx, c.node, c.epoch, id)
-		if err != nil || c.state != "pending" {
+		if err != nil || c.state != "pending" || only != nil && !only(c) {
 			return err
 		}
 		return s.failOperationTx(ctx, tx, c, string(code), false)
