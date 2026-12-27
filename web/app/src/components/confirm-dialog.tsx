@@ -149,7 +149,7 @@ export function ConfirmDialog({
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
+          <AlertDialogClose render={<Button variant="outline" />} aria-disabled={pending}>
             {dismissLabel ?? <Trans>Cancel</Trans>}
           </AlertDialogClose>
           <Button
