@@ -8,6 +8,7 @@ import (
 
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/hook"
+	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
@@ -20,6 +21,16 @@ func (w *tokenWorld) exec(query string, args ...any) {
 	if _, err := w.p.Pool.Exec(context.Background(), query, args...); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+// subuser returns the session of a new subuser of the server with the stored
+// permissions; server.details.read is implicit.
+func (w *tokenWorld) subuser(name, permissions string) string {
+	w.t.Helper()
+	user := w.p.CreateUser(name, false)
+	w.exec(`INSERT INTO authz.subusers (id, server_id, user_id, permissions, created_at, updated_at) VALUES ($1, $2, $3, $4, now(), now())`,
+		ids.New(ids.Subuser), w.serverID, user.ID, permissions)
+	return w.p.Login(user)
 }
 
 // createConsoleLogToken signs console.read without perms for a caller with
@@ -86,6 +97,11 @@ func TestConsoleLogToken(t *testing.T) {
 			t.Errorf("%s seen %s ago: %d %s, want %d %s", tc.version, tc.seen, res.Status, res.Body, tc.status, tc.code)
 		}
 	}
+	// Without server.console.read the answer does not depend on the node: it
+	// would tell the caller about a console they cannot read.
+	if res := w.consoleLogToken(w.subuser("blind", "{}"), nil); res.Status != http.StatusNotFound || res.Code() != "not_found" {
+		t.Errorf("subuser without server.console.read, node offline: %d %s", res.Status, res.Body)
+	}
 	node("v1.11", "0")
 	w.exec(`UPDATE servers.servers SET suspended_at = now() WHERE id = $1`, w.serverID)
 	if res := w.consoleLogToken(owner, nil); res.Status != http.StatusConflict || res.Code() != "server_suspended" {
@@ -101,6 +117,7 @@ func TestConsoleLogTokenRechecksUnderTheLock(t *testing.T) {
 	w := newTokenWorld(t)
 	heir := w.p.CreateUser("heir", false)
 	owner := w.p.Login(w.owner)
+	member := w.subuser("member", "{server.console.read}")
 	var change func()
 	w.p.App.Servers.Hooks.Set(func(_ context.Context, point string) {
 		if point == hook.TokenChecked && change != nil {
@@ -108,25 +125,29 @@ func TestConsoleLogTokenRechecksUnderTheLock(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct {
-		name, do, undo string
-		args           []any
-		status         int
-		code           string
+		name, cookie, do, undo string
+		args                   []any
+		status                 int
+		code                   string
 	}{
-		{"maintenance", `UPDATE infra.nodes SET maintenance_mode = true WHERE id = $1`, `UPDATE infra.nodes SET maintenance_mode = false WHERE id = $1`, []any{w.a.NodeID}, http.StatusConflict, "node_maintenance"},
-		{"suspended", `UPDATE servers.servers SET suspended_at = now() WHERE id = $1`, `UPDATE servers.servers SET suspended_at = NULL WHERE id = $1`, []any{w.serverID}, http.StatusConflict, "server_suspended"},
-		{"access lost", `UPDATE servers.servers SET owner_id = $2 WHERE id = $1`, "", []any{w.serverID, heir.ID}, http.StatusNotFound, "not_found"},
+		{"maintenance", owner, `UPDATE infra.nodes SET maintenance_mode = true WHERE id = $1`, `UPDATE infra.nodes SET maintenance_mode = false WHERE id = $1`, []any{w.a.NodeID}, http.StatusConflict, "node_maintenance"},
+		{"suspended", owner, `UPDATE servers.servers SET suspended_at = now() WHERE id = $1`, `UPDATE servers.servers SET suspended_at = NULL WHERE id = $1`, []any{w.serverID}, http.StatusConflict, "server_suspended"},
+		// The member still sees the server, only its console no longer.
+		{"permission removed", member, `UPDATE authz.subusers SET permissions = '{}' WHERE server_id = $1`, `UPDATE authz.subusers SET permissions = '{server.console.read}' WHERE server_id = $1`, []any{w.serverID}, http.StatusNotFound, "not_found"},
+		// A token for the new node must not come with the old node's log_url.
+		{"moved to another node", owner, `UPDATE servers.servers SET node_id = $2 WHERE id = $1 AND node_id = $3`, `UPDATE servers.servers SET node_id = $3 WHERE id = $1 AND node_id = $2`, []any{w.serverID, w.b.NodeID, w.a.NodeID}, http.StatusNotFound, "not_found"},
+		{"access lost", owner, `UPDATE servers.servers SET owner_id = $2 WHERE id = $1`, "", []any{w.serverID, heir.ID}, http.StatusNotFound, "not_found"},
 	} {
 		ran := false
 		change = func() { ran = true; w.exec(tc.do, tc.args...) }
-		res := w.consoleLogToken(owner, nil)
+		res := w.consoleLogToken(tc.cookie, nil)
 		change = nil
 		if !ran || res.Status != tc.status || res.Code() != tc.code {
 			t.Errorf("%s: %d %s, want %d %s (changed %t)", tc.name, res.Status, res.Body, tc.status, tc.code, ran)
 		}
 		if tc.undo != "" {
 			w.exec(tc.undo, tc.args...)
-			w.verify(w.consoleLogToken(owner, nil), tokens.ScopeConsoleRead)
+			w.verify(w.consoleLogToken(tc.cookie, nil), tokens.ScopeConsoleRead)
 		}
 	}
 }
