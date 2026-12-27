@@ -33,6 +33,9 @@
 //	GET  /userinfo                          the access token's subject and email
 //	GET  /e2e/stats                         request and refusal counters (JSON)
 //
+// It also plays Facebook, X and Bitbucket Cloud (social.go), whose adapters
+// have fixed endpoints: only a Go test of the panel can point them here.
+//
 // Exit codes: 0 after SIGINT/SIGTERM, 1 usage or startup error.
 package main
 
@@ -251,13 +254,16 @@ type user struct {
 	Subject       string
 	Email         string
 	EmailVerified bool
+	// Name is set for the providers of social.go only.
+	Name string
 }
 
-// grant is one issued code.
+// grant is one issued code. kind is the provider of social.go that issued it
+// ("" for OpenID Connect).
 type grant struct {
 	user
-	redirectURI, nonce, challenge string
-	expires                       time.Time
+	kind, redirectURI, nonce, challenge string
+	expires                             time.Time
 }
 
 // Stats are the counters of GET /e2e/stats: requests per endpoint and
@@ -301,6 +307,7 @@ func newProvider(issuer, clientID, clientSecret string, log *slog.Logger) (*prov
 	p.mux.HandleFunc("POST /token", p.token)
 	p.mux.HandleFunc("GET /userinfo", p.userinfo)
 	p.mux.HandleFunc("GET /e2e/stats", p.statsHandler)
+	p.socialRoutes()
 	return p, nil
 }
 
@@ -402,9 +409,8 @@ func (p *provider) authorize(w http.ResponseWriter, r *http.Request) {
 		p.refuse(w, http.StatusBadRequest, "invalid_request", "pkce")
 		return
 	}
-	redirect, err := url.Parse(q.Get("redirect_uri"))
-	if err != nil || (redirect.Scheme != "https" && redirect.Scheme != "http") || redirect.Host == "" || redirect.RawQuery != "" || redirect.Fragment != "" ||
-		!strings.HasPrefix(redirect.String(), p.redirectPrefix) {
+	redirect, ok := p.redirectURI(q.Get("redirect_uri"))
+	if !ok {
 		p.refuse(w, http.StatusBadRequest, "invalid_request", "redirect_uri")
 		return
 	}
@@ -416,12 +422,22 @@ func (p *provider) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	code := randomToken()
 	p.mu.Lock()
-	p.codes[code] = grant{user: u, redirectURI: redirect.String(), nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), expires: p.now().Add(codeTTL)}
+	p.codes[code] = grant{user: u, redirectURI: redirect, nonce: q.Get("nonce"), challenge: q.Get("code_challenge"), expires: p.now().Add(codeTTL)}
 	p.mu.Unlock()
 	back := url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {p.issuer}}
-	w.Header().Set("Location", redirect.String()+"?"+back.Encode())
+	w.Header().Set("Location", redirect+"?"+back.Encode())
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusFound)
+}
+
+// redirectURI checks the redirect_uri of an authorization.
+func (p *provider) redirectURI(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" ||
+		!strings.HasPrefix(u.String(), p.redirectPrefix) {
+		return "", false
+	}
+	return u.String(), true
 }
 
 func hasScope(scope, want string) bool {
@@ -475,7 +491,7 @@ func (p *provider) token(w http.ResponseWriter, r *http.Request) {
 	g, ok := p.codes[code]
 	delete(p.codes, code) // single use, also when the rest fails
 	p.mu.Unlock()
-	if !ok || p.now().After(g.expires) {
+	if !ok || g.kind != "" || p.now().After(g.expires) {
 		p.refuse(w, http.StatusBadRequest, "invalid_grant", "code")
 		return
 	}

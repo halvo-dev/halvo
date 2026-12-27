@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"net/url"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,11 +32,58 @@ func TotpCheck(ctx context.Context, s *Service, tx pgx.Tx, userID string, code s
 // endpoints at base (the idptest server; TASK-0083).
 func SetAdapterEndpoints(s *Service, base string) {
 	s.endpoints = adapterEndpoints{
+		private: s.endpoints.private, caPEM: s.endpoints.caPEM,
 		discordAuth: base + "/discord/oauth2/authorize", discordExchange: base + "/discord/oauth2/token",
 		discordUser: base + "/discord/users/@me", githubAuth: base + "/github/login/oauth/authorize",
 		githubExchange: base + "/github/login/oauth/access_token", githubUser: base + "/github/user",
 		githubEmails: base + "/github/user/emails", steamLogin: base + "/steam/openid/login",
 	}
+}
+
+// SetSocialEndpoints points the Facebook, X and Bitbucket endpoints at the
+// command test/e2e/tools/fakeidp: "https://" becomes "<issuer>/", so the host and
+// the path of every production constant are the ones the fake answers
+// (TASK-0547).
+func SetSocialEndpoints(s *Service, issuer string) {
+	at := func(u string) string { return strings.Replace(u, "https://", issuer+"/", 1) }
+	f := fixedEndpoints
+	e := &s.endpoints
+	e.facebookAuth, e.facebookExchange, e.facebookUser = at(f.facebookAuth), at(f.facebookExchange), at(f.facebookUser)
+	e.xAuth, e.xExchange, e.xUser = at(f.xAuth), at(f.xExchange), at(f.xUser)
+	e.bitbucketAuth, e.bitbucketExchange = at(f.bitbucketAuth), at(f.bitbucketExchange)
+	e.bitbucketUser, e.bitbucketEmails = at(f.bitbucketUser), at(f.bitbucketEmails)
+}
+
+// SetFixedKindNetwork lets the kinds with fixed endpoints (not Steam) reach a
+// server on this machine, and trust the certificates of caPEM instead of the
+// system's. Their providers have no setting for either (D99).
+func SetFixedKindNetwork(s *Service, private bool, caPEM *string) {
+	s.endpoints.private, s.endpoints.caPEM = private, caPEM
+}
+
+// ProductionNetwork reports what the production endpoints allow of it.
+func ProductionNetwork() (private bool, caPEM *string) {
+	return fixedEndpoints.private, fixedEndpoints.caPEM
+}
+
+// AdapterIdentity runs only the adapter of a provider, with consent as the user's
+// browser, and returns what the flow would get about the user.
+func AdapterIdentity(ctx context.Context, s *Service, idpID string, consent func(loc string) url.Values) (subject, email string, verified bool, err error) {
+	p, err := s.loadProvider(ctx, s.pool, idpID)
+	if err != nil {
+		return "", "", false, err
+	}
+	a, err := s.adapterFor(p)
+	if err != nil {
+		return "", "", false, err
+	}
+	r := authRequest{state: NewBrowserBinding().Reveal(), verifier: NewBrowserBinding().Reveal(), redirect: s.RedirectURI(idpID)}
+	loc, err := a.authURL(nil, r)
+	if err != nil {
+		return "", "", false, err
+	}
+	ext, err := a.exchange(ctx, callbackRequest{query: consent(loc), state: r.state, verifier: r.verifier, redirect: r.redirect})
+	return ext.subject, ext.email, ext.emailVerified, err
 }
 
 // FixedSteamEndpoint is the production Steam OP endpoint (D44).
