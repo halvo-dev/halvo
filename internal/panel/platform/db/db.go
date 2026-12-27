@@ -25,7 +25,7 @@ type DBTX interface {
 
 // Open connects a pool to the database URL. The URL may hold a password, so
 // it is a secret.Secret (S-13) and never part of an error message.
-// The pool allows 32 connections unless pool_max_conns explicitly overrides
+// The pool allows 33 connections unless pool_max_conns explicitly overrides
 // the panel's worker, HTTP/NodeLink and coordination budget below.
 func Open(ctx context.Context, url secret.Secret) (*pgxpool.Pool, error) {
 	cfg, err := poolConfig(url)
@@ -47,9 +47,9 @@ func Open(ctx context.Context, url secret.Secret) (*pgxpool.Pool, error) {
 const RiverWorkers = 20
 
 // RiverWorkerBudget is the total River worker count of `halvo serve`: the
-// default queue plus the one-worker node-settings and webhook queues. The
-// app package's queue test fails when its queues stop matching it.
-const RiverWorkerBudget = RiverWorkers + 1 + 1
+// default queue plus the one-worker node-settings, webhook and revocation
+// queues. The app package's queue test fails when its queues stop matching it.
+const RiverWorkerBudget = RiverWorkers + 1 + 1 + 1
 
 // defaultMaxConns budgets one connection per River worker, six for
 // HTTP/NodeLink and four for River coordination and headroom.

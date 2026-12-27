@@ -254,6 +254,12 @@
 //     is commit order);
 //  5. authz.revocation_log and authz.revocation_commands (inserts).
 //
+// The revocation also notifies authz.RevocationChannel. PostgreSQL delivers
+// that at the commit, and authz.DirectDelivery then makes the first delivery
+// attempt outside any transaction; the job in authz.RevocationQueue makes the
+// others. Two attempts for one command may overlap: they take no row lock
+// besides the single-statement update that marks the command sent.
+//
 // Against the node-ordered transactions: a transaction that inserts a server
 // row, or updates one a second time, takes FOR KEY SHARE on the owner's user
 // row through its foreign key, which conflicts only with the FOR UPDATE of a
