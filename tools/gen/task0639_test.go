@@ -7,6 +7,21 @@ import (
 	"testing"
 )
 
+// task0639AccessNote names the first and last name in the note of the class
+// account_settings.
+const task0639AccessNote = "      The first and last name need no sudo either.\n"
+
+// withoutTask0639AccessNote drops that sentence, so that the "access matrix
+// unchanged" tests keep pinning every other byte.
+func withoutTask0639AccessNote(t *testing.T, text string) string {
+	t.Helper()
+	before, after, ok := strings.Cut(text, task0639AccessNote)
+	if !ok {
+		t.Fatal("the note of account_settings does not name the first and last name")
+	}
+	return before + after
+}
+
 // Task: TASK-0639 AC-01, AC-02. AccountUpdate takes the two names with the
 // limits of Account. Both stay optional and neither is nullable: an absent
 // name stays, an empty one clears it.
@@ -34,9 +49,17 @@ func TestTASK0639AccountUpdateNames(t *testing.T) {
 			t.Errorf("%s: unexpected pattern %q", name, re)
 		}
 	}
-	for _, text := range []string{"Null is refused", "writing direction", "is_managed_externally", "409 conflict"} {
-		if !strings.Contains(strings.Join(strings.Fields(lookup(update, "description").Value), " "), text) {
-			t.Errorf("the description of AccountUpdate does not mention %q", text)
+	// The admin API refuses the same characters and says so too.
+	for schema, texts := range map[string][]string{
+		"AccountUpdate":   {"Null is refused", "writing direction", "U+2028", "unless it is the stored name", "is_managed_externally", "409 conflict"},
+		"AdminUserCreate": {"writing direction", "U+2028"},
+		"AdminUserUpdate": {"writing direction", "U+2028", "unless it is the stored name"},
+	} {
+		description := strings.Join(strings.Fields(lookup(lookup(schemas, schema), "description").Value), " ")
+		for _, text := range texts {
+			if !strings.Contains(description, text) {
+				t.Errorf("the description of %s does not mention %q", schema, text)
+			}
 		}
 	}
 	operation := operationNode(t, lookup(document, "paths"), "updateAccount")

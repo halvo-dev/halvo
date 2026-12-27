@@ -9810,7 +9810,7 @@ export interface components {
             /** Format: int64 */
             count: number;
         };
-        /** @description Absent fields stay unchanged; username needs sudo (D9, D25). first_name and last_name need no sudo; an empty value clears a name. Null is refused for every field except preferences.units. A name with a character that controls the writing direction (such as U+202E) is refused like one with a control character (422 validation_failed at the field), unless it is the stored name. While Account.is_managed_externally is true, a request with username, first_name or last_name is refused with 409 conflict and none of its fields is stored. */
+        /** @description Absent fields stay unchanged; username needs sudo (D9, D25). first_name and last_name need no sudo; an empty value clears a name. Null is refused for every field except preferences.units. A name with a line separator (U+2028, U+2029) or a character that controls the writing direction (such as U+202E) is refused like one with a control character (422 validation_failed at the field), unless it is the stored name. While Account.is_managed_externally is true, a request with username, first_name or last_name is refused with 409 conflict and none of its fields is stored. */
         AccountUpdate: {
             first_name?: string;
             last_name?: string;
@@ -10189,7 +10189,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
-        /** @description Without password the user gets the SPEC-0008 account-setup mail (setup_pending; 409 mail_not_configured without SMTP). A root admin is created with setAdminUserRoot afterwards (D25). */
+        /** @description Without password the user gets the SPEC-0008 account-setup mail (setup_pending; 409 mail_not_configured without SMTP). A root admin is created with setAdminUserRoot afterwards (D25). A name with a line separator (U+2028, U+2029) or a character that controls the writing direction (such as U+202E) is refused like one with a control character (422 validation_failed at the field). */
         AdminUserCreate: {
             /** @description Unique across users, compared exactly. Null clears it. */
             external_id?: string | null;
@@ -10204,7 +10204,7 @@ export interface components {
             password?: string;
             role_ids?: components["schemas"]["RoleID"][];
         };
-        /** @description Absent fields stay unchanged; at least one field. The root flag changes only through setAdminUserRoot. */
+        /** @description Absent fields stay unchanged; at least one field. The root flag changes only through setAdminUserRoot. A name with a line separator (U+2028, U+2029) or a character that controls the writing direction (such as U+202E) is refused like one with a control character (422 validation_failed at the field), unless it is the stored name. */
         AdminUserUpdate: {
             /** @description Unique across users, compared exactly. Null clears it. */
             external_id?: string | null;
