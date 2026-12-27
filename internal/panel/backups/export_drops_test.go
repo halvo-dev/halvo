@@ -203,6 +203,29 @@ func TestExportDropNeedsACapableNode(t *testing.T) {
 	}
 }
 
+// A command whose job was discarded goes with the maintenance sweep once the
+// export has outlived its retention.
+//
+// Task: TASK-0551 AC-02 (SPEC-0006 D124)
+func TestExportDropWithoutItsJobIsSwept(t *testing.T) {
+	w := newExportWorld(t)
+	add := func() string {
+		id := ids.New(ids.Command)
+		w.exec(t, `INSERT INTO backups.export_drops(command_id,node_id,epoch,server_id,backup_id,created_at) VALUES($1,$2,1,$3,$4,$5)`, id, w.node, w.server, w.backup.Id, w.p.Clock.Now())
+		return id
+	}
+	add()
+	w.p.Clock.Advance(time.Second)
+	kept := add()
+	w.p.Clock.Advance(24*time.Hour - time.Second)
+	if err := w.s.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if left := w.str(t, `SELECT string_agg(command_id,',') FROM backups.export_drops`); left != kept {
+		t.Fatal(left)
+	}
+}
+
 // The export of a node_local backup goes with ForgetSnapshots; the node gets no
 // second command for it.
 //

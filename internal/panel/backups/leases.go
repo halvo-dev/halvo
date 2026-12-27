@@ -249,10 +249,11 @@ func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string,
 // FenceAttemptTx accepts only a same-or-later epoch Hello proving this node's
 // attempt has no processes left. Re-enrollment itself never calls this method.
 // Both commands of a download name the same attempt: the end of its export
-// build must not end the lease of the stream that replaced it.
+// build must not end the lease of the stream that replaced it. The first
+// command has the attempt of the lease, so both lookups have an index.
 func (s *Service) FenceAttemptTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, command, attempt string) error {
 	_, err := tx.Exec(ctx, `UPDATE backups.repository_leases l SET state='fenced',ended_at=$4 WHERE l.node_id=$1 AND l.epoch<=$2 AND l.attempt_id=$3 AND l.ended_at IS NULL
- AND (l.kind<>'download' OR NOT EXISTS(SELECT 1 FROM backups.operation_commands c WHERE c.lease_id=l.id) OR EXISTS(SELECT 1 FROM backups.operation_commands c WHERE c.lease_id=l.id AND c.id=$5))`, node, epoch, attempt, s.Clock.Now(), command)
+ AND (l.kind<>'download' OR NOT EXISTS(SELECT 1 FROM backups.operation_commands c WHERE c.operation='download' AND c.attempt_id=l.attempt_id) OR EXISTS(SELECT 1 FROM backups.operation_commands c WHERE c.id=$5 AND c.lease_id=l.id))`, node, epoch, attempt, s.Clock.Now(), command)
 	return err
 }
 

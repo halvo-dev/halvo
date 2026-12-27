@@ -661,6 +661,10 @@ func (s *Service) sweepOperationHistory(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// A drop whose job was discarded has nothing left to drop either.
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM backups.export_drops WHERE created_at<=$1`, s.Clock.Now().Add(-exportDropAge)); err != nil {
+		return err
+	}
 	// Discard tree summaries after fifteen minutes. Keep one hour of rate
 	// history and unsupported-node evidence only for that daemon connection.
 	if _, err := s.Pool.Exec(ctx, `UPDATE backups.comparisons SET result=NULL WHERE created_at<=$1 AND result IS NOT NULL`, s.Clock.Now().Add(-15*time.Minute)); err != nil {
@@ -720,7 +724,7 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		_, err := tx.Exec(ctx, `UPDATE backups.comparisons SET state='failed',error_code=$2,finished_at=$3 WHERE id=$1 AND state='pending'`, c.op, code, s.Clock.Now())
 		return err
 	case "download":
-		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$3,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, code)
+		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$5,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, code)
 		return err
 	}
 	return nil

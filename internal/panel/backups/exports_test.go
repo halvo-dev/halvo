@@ -430,6 +430,59 @@ func TestCancelBackupDownload(t *testing.T) {
 	w.wantState(t, "late receipt", id, "failed", "operation_canceled")
 }
 
+// Canceled builds, whose nodes work on for hours, count for their own server
+// but take no place of the node: another server gets its download. A canceled
+// stream may still be sent, so it counts for the node.
+//
+// Task: TASK-0551 AC-02 (S-09, S-11)
+func TestCanceledBuildsLeaveTheNodeToOthers(t *testing.T) {
+	w := newExportWorld(t)
+	// Every row moves to a server of its own on the same node, so the limit
+	// of a server does not hide the one of the node.
+	fill := func(n int, cancel bool) []string {
+		var grants []string
+		for range n {
+			id, _ := w.building(t)
+			grants = append(grants, id)
+			if cancel {
+				if status := w.p.Do(paneltest.Request{Method: http.MethodDelete, Path: w.path(id), Cookie: w.cookie}).Status; status != http.StatusNoContent {
+					t.Fatal(status)
+				}
+			}
+			w.exec(t, `UPDATE backups.operation_commands SET server_id=NULL WHERE operation_id=$1`, id)
+		}
+		return grants
+	}
+	limited := func() bool {
+		t.Helper()
+		status := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: strings.TrimSuffix(w.path(""), "s/"), Cookie: w.cookie}).Status
+		if status != http.StatusAccepted && status != http.StatusTooManyRequests {
+			t.Fatal(status)
+		}
+		return status == http.StatusTooManyRequests
+	}
+	canceled := fill(4, true)
+	w.p.Clock.Advance(20 * time.Minute) // no token counts any more, the builds go on
+	if n := w.str(t, `SELECT count(*)::text FROM backups.repository_leases WHERE kind='download' AND ended_at IS NULL`); n != "4" {
+		t.Fatal("builds", n)
+	}
+	if limited() {
+		t.Fatal("canceled builds of others hold up a download")
+	}
+	// The same grants as streams.
+	w.exec(t, `UPDATE backups.downloads SET resumable=false WHERE id=ANY($1)`, canceled)
+	if !limited() {
+		t.Fatal("canceled streams do not count")
+	}
+	// Of one server the canceled builds still count.
+	w.exec(t, `UPDATE backups.downloads SET resumable=true WHERE id=ANY($1)`, canceled)
+	w.exec(t, `UPDATE backups.repository_leases SET ended_at=$1 WHERE attempt_id<>ALL($2) AND ended_at IS NULL`, w.p.Clock.Now(), canceled[:2])
+	w.exec(t, `UPDATE backups.operation_commands SET server_id=$1 WHERE operation_id=ANY($2)`, w.server, canceled[:2])
+	if !limited() {
+		t.Fatal("a server starts builds without end by canceling them")
+	}
+}
+
 // A server has at most eight export tokens on its node. Each counts until it
 // expires there, also when its grant was canceled, and builds count as well.
 //

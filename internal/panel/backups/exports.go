@@ -57,14 +57,16 @@ func (s *Service) checkExportTokensTx(ctx context.Context, tx pgx.Tx, server str
 const exportTokenLeeway = 10 * time.Second
 
 // downloadCommandCurrent holds for the command that decides over download d:
-// once a second Prepare ($2 is another command) exists, the first no longer.
-const downloadCommandCurrent = `NOT EXISTS(SELECT 1 FROM backups.operation_commands n WHERE n.operation='download' AND n.operation_id=d.id AND n.attempt_id<>d.id AND n.id<>$2)`
+// once a second Prepare exists, the first no longer. $2 is the id of the
+// command, $3 its node and $4 its creation: the second one goes to the same
+// node later, and only these columns have an index, not operation_id.
+const downloadCommandCurrent = `NOT EXISTS(SELECT 1 FROM backups.operation_commands n WHERE n.node_id=$3 AND n.expires_at>=$4 AND n.operation_id=d.id AND n.attempt_id<>d.id AND n.id<>$2)`
 
 // settleDownloadTx applies the receipt of a Prepare. The first one of a node
 // that may build an export decides nothing on its own (settleStreamTx).
 func (s *Service) settleDownloadTx(ctx context.Context, tx pgx.Tx, c operationCommand, code *string) error {
-	_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state=CASE WHEN $3>=d.expires_at-interval '30 seconds' THEN 'expired' WHEN $4::text IS NULL THEN 'ready' ELSE 'failed' END,error_code=$4
- WHERE d.id=$1 AND d.state='preparing' AND ($4::text IS NOT NULL OR d.resumable IS FALSE OR d.size_bytes IS NOT NULL) AND `+downloadCommandCurrent, c.op, c.id, s.Clock.Now(), code)
+	_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state=CASE WHEN $5>=d.expires_at-interval '30 seconds' THEN 'expired' WHEN $6::text IS NULL THEN 'ready' ELSE 'failed' END,error_code=$6
+ WHERE d.id=$1 AND d.state='preparing' AND ($6::text IS NOT NULL OR d.resumable IS FALSE OR d.size_bytes IS NOT NULL) AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, s.Clock.Now(), code)
 	return err
 }
 
