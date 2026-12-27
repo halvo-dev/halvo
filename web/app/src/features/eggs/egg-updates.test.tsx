@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import type { EggSummary, Schemas } from "@/lib/api";
 import { makeEggRecord, makeEggSummary, makeImportPreview, makeUser } from "@/mocks/fixtures";
-import { json, onPost, problem } from "@/mocks/http";
+import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { serveEggs } from "@/test/eggs";
 import { server } from "@/test/msw";
@@ -136,7 +137,7 @@ describe("bulk update (TASK-0595)", () => {
     await user.click(within(dialog).getByRole("button", { name: "Update" }));
 
     const results = await screen.findByRole("region", { name: "Results of the update" });
-    expect(calls).toEqual([[id(1), id(2), id(3), id(4)]]);
+    await waitFor(() => expect(calls).toEqual([[id(1)], [id(2)], [id(3)], [id(4)]]));
     await waitFor(() =>
       expect(within(results).getByRole("heading", { name: "Results of the update" })).toHaveFocus(),
     );
@@ -177,23 +178,121 @@ describe("bulk update (TASK-0595)", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Update 1 egg" })).toHaveFocus());
   });
 
-  // Task: TASK-0595 AC-02
-  it("sends at most 50 eggs per request and names the ones without a result", async () => {
+  // Task: TASK-0595 AC-02: one egg can take 20 s, the panel ends a request after 30 s.
+  it("sends one egg per request and shows the progress and each result", async () => {
     signIn();
-    serve(Array.from({ length: 52 }, (_, n) => egg(n, `Egg ${n}`)));
-    const calls = captureUpdates(() => ({ outcome: "updated", version: 4, error_code: null }), 2);
+    serve([egg(1, "Paper"), egg(2, "Purpur"), egg(3, "Fabric")]);
+    const steps: (() => void)[] = [];
+    const calls: string[][] = [];
+    server.use(
+      onPost("/api/application/egg-updates", async ({ request }) => {
+        const { egg_ids } = await request.json();
+        calls.push(egg_ids);
+        await new Promise<void>((resolve) => steps.push(resolve));
+        return json({
+          results: egg_ids.map((egg_id) => ({
+            egg_id,
+            outcome: "updated" as const,
+            version: 4,
+            error_code: null,
+          })),
+        });
+      }),
+    );
     const { user } = renderApp("/admin/eggs");
     await user.click(await screen.findByRole("button", { name: "Select all with an update" }));
-    await user.click(screen.getByRole("button", { name: "Update 52 eggs" }));
+    await user.click(screen.getByRole("button", { name: "Update 3 eggs" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    expect(await within(dialog).findByText("0 of 3 eggs done")).toBeInTheDocument();
+    await waitFor(() => expect(steps).toHaveLength(1));
+    steps[0]?.();
+    expect(await within(dialog).findByText("1 of 3 eggs done")).toBeInTheDocument();
+    // The finished egg already has its line behind the dialog.
+    expect(document.querySelectorAll("[data-egg-result=updated]")).toHaveLength(1);
+
+    // The rest can be left alone; the egg that is running still finishes.
+    await user.click(within(dialog).getByRole("button", { name: "Stop after this egg" }));
+    await waitFor(() => expect(steps).toHaveLength(2));
+    steps[1]?.();
+    const results = await screen.findByRole("region", { name: "Results of the update" });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(calls).toEqual([[id(1)], [id(2)]]);
+    expect(within(results).getAllByText("Updated to version 4")).toHaveLength(2);
+    expect(within(results).getByText("Not started")).toBeInTheDocument();
+    // What was not started stays selected.
+    expect(screen.getByRole("button", { name: "Update 1 egg" })).toBeInTheDocument();
+  });
+
+  // Task: TASK-0595 AC-02
+  it("loads the eggs again and names the open ones when a request dies", async () => {
+    signIn();
+    const list = [egg(1, "Paper"), egg(2, "Purpur"), egg(3, "Fabric")];
+    serve(list);
+    let calls = 0;
+    server.use(
+      http.post("/api/application/egg-updates", () => {
+        calls += 1;
+        // The panel saved the egg, but its answer never arrives.
+        list[0] = egg(1, "Paper", { version: 9, update_available: false });
+        return HttpResponse.error();
+      }),
+    );
+    const { user } = renderApp("/admin/eggs");
+    await user.click(await screen.findByRole("button", { name: "Select all with an update" }));
+    await user.click(screen.getByRole("button", { name: "Update 3 eggs" }));
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Update" }),
     );
     const results = await screen.findByRole("region", { name: "Results of the update" });
-    expect(calls.map((ids) => ids.length)).toEqual([50, 2]);
-    expect(within(results).getAllByText("No result")).toHaveLength(2);
-    expect(
-      within(results).getByText("50 updated, 0 already up to date, 0 to review, 2 not updated."),
-    ).toBeInTheDocument();
+    expect(calls).toBe(1);
+    expect(within(results).getByRole("alert")).toHaveTextContent(
+      "The connection failed. The update stopped. Eggs without a result may already be updated.",
+    );
+    expect(within(results).getAllByText("No result")).toHaveLength(1);
+    expect(within(results).getAllByText("Not started")).toHaveLength(2);
+    // The list is the panel's current one: Paper has no update any more.
+    expect(await screen.findByText("Updates are available for 2 eggs")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update 2 eggs" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(results).getByRole("heading", { name: "Results of the update" })).toHaveFocus(),
+    );
+  });
+
+  // Task: TASK-0595 AC-02
+  it("keeps the number in the title while the list loads again", async () => {
+    signIn();
+    let list = [egg(1, "Paper"), egg(2, "Purpur")];
+    serve(list);
+    server.use(
+      onGet("/api/application/eggs", () => json({ data: list, next_cursor: null })),
+      onPost("/api/application/egg-updates", async ({ request }) => {
+        const { egg_ids } = await request.json();
+        list = list.map((entry) => ({ ...entry, update_available: false }));
+        return json({
+          results: egg_ids.map((egg_id) => ({
+            egg_id,
+            outcome: "updated" as const,
+            version: 4,
+            error_code: null,
+          })),
+        });
+      }),
+    );
+    const { user } = renderApp("/admin/eggs");
+    await user.click(await screen.findByRole("button", { name: "Select all with an update" }));
+    await user.click(screen.getByRole("button", { name: "Update 2 eggs" }));
+    const dialog = await screen.findByRole("alertdialog");
+    const titles = new Set<string>();
+    const seen = new MutationObserver(() => {
+      const title = dialog.querySelector("h2")?.textContent;
+      if (title != null) titles.add(title);
+    });
+    seen.observe(dialog, { subtree: true, childList: true, characterData: true });
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    seen.disconnect();
+    expect([...titles]).toEqual(["Update 2 eggs?"]);
   });
 
   // Task: TASK-0595 AC-02

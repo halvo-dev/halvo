@@ -27,55 +27,89 @@ import { RefreshEggButton } from "@/features/eggs/egg-refresh-button";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import { Pill, type Tone } from "@/features/resources/resource-ui";
 import { useFocusTarget } from "@/lib/action-focus";
-import { api, type EggSummary, type Schemas, unwrap } from "@/lib/api";
+import { ApiError, api, type EggSummary, type Schemas, unwrap } from "@/lib/api";
 import { headingFocusClass } from "@/lib/focus";
 import { failureText } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
 
-/** EggBulkUpdateRequest.egg_ids takes at most this many. */
-export const EGGS_PER_REQUEST = 50;
+/**
+ * The contract takes 50 eggs per request, but the panel handles them one after
+ * another: one source may take 20 s to answer and the panel ends a request
+ * after 30 s. Only a request with a single egg is sure to get its answer, and
+ * it gives a result per egg while the rest still runs.
+ */
+const EGGS_PER_REQUEST = 1;
 
 type UpdateItem = Schemas["EggBulkUpdateItem"];
 
-/** One egg of a run; without an item the request that held it failed. */
+/**
+ * One egg of a run. `unknown`: its request got no answer, so the panel may have
+ * saved it. `not_started`: the run ended before it.
+ */
 interface EggResult {
   id: string;
   name: string;
-  item: UpdateItem | undefined;
-  /** Why there is no item. */
+  item: UpdateItem | "unknown" | "not_started";
+}
+
+interface Run {
+  results: readonly EggResult[];
+  /** Why the run ended early. */
   failure?: string;
 }
 
+function outcomeOf(result: EggResult): UpdateItem["outcome"] | "unknown" | "not_started" {
+  return typeof result.item === "string" ? result.item : result.item.outcome;
+}
+
+/** The panel refused the request before it looked at an egg. */
+function isRefusal(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status < 500 || error.code === "not_implemented" || error.code === "feature_unavailable")
+  );
+}
+
 /**
- * Sends the eggs in requests of at most 50. A request that fails ends the run:
- * the eggs before it have their results, the rest is listed without one.
+ * Updates the eggs request by request; `onProgress` gets the results so far.
+ * A request that fails ends the run, and so does `stopped`.
  */
 async function runUpdates(
   eggs: readonly EggSummary[],
-  text: (error: unknown) => string,
-): Promise<{ done: EggResult[]; failure?: string }> {
-  const done: EggResult[] = [];
+  options: {
+    text: (error: unknown) => string;
+    stopped: () => boolean;
+    onProgress: (results: readonly EggResult[]) => void;
+  },
+): Promise<Run> {
+  const results: EggResult[] = [];
+  const rest = (from: number): EggResult[] =>
+    eggs.slice(from).map(({ id, name }) => ({ id, name, item: "not_started" }));
   for (let start = 0; start < eggs.length; start += EGGS_PER_REQUEST) {
+    if (options.stopped()) return { results: [...results, ...rest(start)] };
     const batch = eggs.slice(start, start + EGGS_PER_REQUEST);
     try {
-      const { results } = await unwrap(
+      const answer = await unwrap(
         api.POST("/api/application/egg-updates", {
           body: { egg_ids: batch.map((egg) => egg.id) },
         }),
       );
       for (const { id, name } of batch) {
-        done.push({ id, name, item: results.find((item) => item.egg_id === id) });
+        const item = answer.results.find((entry) => entry.egg_id === id);
+        results.push({ id, name, item: item ?? "unknown" });
       }
+      options.onProgress([...results]);
     } catch (error) {
-      const failure = text(error);
-      if (done.length === 0) return { done, failure };
-      for (const { id, name } of eggs.slice(start)) {
-        done.push({ id, name, item: undefined, failure });
-      }
-      return { done, failure };
+      const open = isRefusal(error)
+        ? rest(start)
+        : [
+            ...batch.map(({ id, name }): EggResult => ({ id, name, item: "unknown" })),
+            ...rest(start + batch.length),
+          ];
+      return { results: [...results, ...open], failure: options.text(error) };
     }
   }
-  return { done };
+  return { results };
 }
 
 /** The marker in lists and on the egg page; absent or false shows nothing. */
@@ -128,7 +162,14 @@ export function EggUpdates({
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
-  const [results, setResults] = useState<readonly EggResult[] | undefined>(undefined);
+  // What the dialog is about. The list below loads again while it is open, so the
+  // selection of that moment is kept.
+  const [batch, setBatch] = useState<readonly EggSummary[]>([]);
+  const [done, setDone] = useState<number | undefined>(undefined);
+  const [stopping, setStopping] = useState(false);
+  const stopRef = useRef(false);
+  const ranRef = useRef(false);
+  const [run, setRun] = useState<Run | undefined>(undefined);
   const [status, setStatus] = useState("");
   // WCAG 2.2 SC 2.4.11: rows reached with Tab scroll clear of the sticky bar
   // (measured, it wraps on phones), as in the list of ports.
@@ -151,8 +192,10 @@ export function EggUpdates({
   const selectAllRef = useRef<HTMLButtonElement>(null);
   const updateRef = useRef<HTMLButtonElement>(null);
   const resultsRef = useRef<HTMLHeadingElement>(null);
-  // After a run the bar is gone: the results take the focus. After a cancel, its button.
-  const finalFocus = useFocusTarget(() => updateRef.current ?? resultsRef.current);
+  // After a run the results take the focus; after a cancel, the button of the bar.
+  const finalFocus = useFocusTarget(() =>
+    ranRef.current ? resultsRef.current : updateRef.current,
+  );
 
   const updatable = eggs.filter((egg) => egg.update_available === true);
   const chosen = updatable.filter((egg) => selected.has(egg.id));
@@ -168,17 +211,39 @@ export function EggUpdates({
     });
   }
 
+  function ask() {
+    setBatch(chosen);
+    setDone(undefined);
+    setStopping(false);
+    stopRef.current = false;
+    ranRef.current = false;
+    setConfirming(true);
+  }
+
   async function update(): Promise<string | undefined> {
-    const { done, failure } = await runUpdates(chosen, (error) =>
-      failureText(i18n, error, t`The connection failed.`),
+    setDone(0);
+    const next = await runUpdates(batch, {
+      text: (error) => failureText(i18n, error, t`The connection failed.`),
+      stopped: () => stopRef.current,
+      onProgress: (results) => {
+        setDone(results.length);
+        setRun({ results });
+      },
+    });
+    setDone(undefined);
+    const started = next.results.filter((result) => result.item !== "not_started");
+    // Nothing ran: the dialog shows the reason and can try again.
+    if (started.length === 0 && next.failure !== undefined) return next.failure;
+    ranRef.current = true;
+    setRun(next);
+    // What is still open stays selected; an egg without an update drops out by itself.
+    setSelected(
+      new Set(next.results.filter((result) => typeof result.item === "string").map(({ id }) => id)),
     );
-    // Nothing ran yet: the dialog shows the reason and can try again.
-    if (done.length === 0) return failure;
-    const updated = done.filter((result) => result.item?.outcome === "updated").length;
-    setResults(done);
-    setSelected(new Set());
-    setStatus(t`The update has finished. ${updated} of ${done.length} eggs were updated.`);
-    await queryClient.invalidateQueries({ queryKey: eggKeys.all });
+    const updated = next.results.filter((result) => outcomeOf(result) === "updated").length;
+    setStatus(t`The update has finished. ${updated} of ${next.results.length} eggs were updated.`);
+    // Also after a failure: the panel may have saved an egg whose answer was lost.
+    void queryClient.invalidateQueries({ queryKey: eggKeys.all });
     return undefined;
   }
 
@@ -187,7 +252,7 @@ export function EggUpdates({
       <p role="status" className="sr-only">
         {status}
       </p>
-      {results !== undefined && <UpdateResults results={results} headingRef={resultsRef} />}
+      {run !== undefined && <UpdateResults run={run} headingRef={resultsRef} />}
       {available > 0 && (
         <Callout
           data-egg-updates=""
@@ -248,7 +313,7 @@ export function EggUpdates({
               <XIcon aria-hidden="true" />
               <Trans>Clear selection</Trans>
             </Button>
-            <Button ref={updateRef} onClick={() => setConfirming(true)}>
+            <Button ref={updateRef} onClick={ask}>
               <CircleArrowUpIcon aria-hidden="true" />
               {t`${plural(count, { one: "Update # egg", other: "Update # eggs" })}`}
             </Button>
@@ -260,7 +325,7 @@ export function EggUpdates({
         open={confirming}
         onOpenChange={setConfirming}
         finalFocus={finalFocus}
-        title={t`${plural(count, { one: "Update # egg?", other: "Update # eggs?" })}`}
+        title={t`${plural(batch.length, { one: "Update # egg?", other: "Update # eggs?" })}`}
         description={
           <Trans>
             Halvo fetches the source of each egg and saves its new version. Your own changes to
@@ -271,38 +336,77 @@ export function EggUpdates({
         confirmLabel={t`Update`}
         pendingLabel={t`Updating…`}
         onConfirm={update}
-      />
+      >
+        {done !== undefined && (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p
+              role="status"
+              className="text-sm font-medium tabular-nums"
+              data-egg-update-progress=""
+            >
+              {t`${done} of ${plural(batch.length, { one: "# egg", other: "# eggs" })} done`}
+            </p>
+            {batch.length > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-disabled={stopping}
+                onClick={() => {
+                  stopRef.current = true;
+                  setStopping(true);
+                }}
+              >
+                {stopping ? <Trans>Stopping…</Trans> : <Trans>Stop after this egg</Trans>}
+              </Button>
+            )}
+          </div>
+        )}
+      </ConfirmDialog>
     </SelectionContext>
   );
 }
 
-const ORDER: Record<UpdateItem["outcome"], number> = {
+const ORDER: Record<ReturnType<typeof outcomeOf>, number> = {
   needs_review: 0,
   failed: 1,
-  updated: 2,
-  unchanged: 3,
+  unknown: 2,
+  not_started: 3,
+  updated: 4,
+  unchanged: 5,
 };
 
 function UpdateResults({
-  results,
+  run,
   headingRef,
 }: {
-  results: readonly EggResult[];
+  run: Run;
   headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const { t } = useLingui();
   const headingId = useId();
   const errorText = useUpdateErrorText();
+  const { results, failure } = run;
   const number = (outcome: UpdateItem["outcome"]) =>
-    results.filter((result) => result.item?.outcome === outcome).length;
+    results.filter((result) => outcomeOf(result) === outcome).length;
   const updated = number("updated");
   const unchanged = number("unchanged");
   const review = number("needs_review");
   const failed = results.length - updated - unchanged - review;
+  const lost = results.some((result) => result.item === "unknown");
 
-  function view(result: EggResult): { tone: Tone; label: string; detail?: string } {
-    const item = result.item;
-    switch (item?.outcome) {
+  function view({ item }: EggResult): { tone: Tone; label: string; detail?: string } {
+    if (item === "unknown") {
+      return {
+        tone: "bad",
+        label: t`No result`,
+        detail: t`Check the version of this egg before you try again.`,
+      };
+    }
+    if (item === "not_started") {
+      return { tone: "neutral", label: t`Not started`, detail: t`The egg is unchanged.` };
+    }
+    switch (item.outcome) {
       case "updated":
         return {
           tone: "good",
@@ -318,20 +422,11 @@ function UpdateResults({
         };
       case "failed":
         return { tone: "bad", label: t`Not updated`, detail: errorText(item.error_code) };
-      default:
-        return {
-          tone: "bad",
-          label: t`No result`,
-          detail:
-            `${result.failure ?? ""} ${t`Check the version of this egg before you try again.`}`.trim(),
-        };
     }
   }
 
   // What needs a decision comes first; otherwise the order of the request.
-  const sorted = results.toSorted(
-    (a, b) => ORDER[a.item?.outcome ?? "failed"] - ORDER[b.item?.outcome ?? "failed"],
-  );
+  const sorted = results.toSorted((a, b) => ORDER[outcomeOf(a)] - ORDER[outcomeOf(b)]);
   return (
     <section
       aria-labelledby={headingId}
@@ -350,6 +445,16 @@ function UpdateResults({
         <p className="text-sm text-muted-foreground" data-egg-update-summary="">
           {t`${updated} updated, ${unchanged} already up to date, ${review} to review, ${failed} not updated.`}
         </p>
+        {failure !== undefined && (
+          <p role="alert" className="text-sm break-words text-destructive">
+            {failure}{" "}
+            {lost ? (
+              <Trans>The update stopped. Eggs without a result may already be updated.</Trans>
+            ) : (
+              <Trans>The update stopped.</Trans>
+            )}
+          </p>
+        )}
       </div>
       <ul aria-labelledby={headingId} className="flex min-w-0 flex-col divide-y">
         {sorted.map((result) => {
@@ -358,7 +463,7 @@ function UpdateResults({
           return (
             <li
               key={result.id}
-              data-egg-result={result.item?.outcome ?? "no_result"}
+              data-egg-result={outcomeOf(result)}
               className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3 last:pb-0"
             >
               <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
@@ -376,7 +481,7 @@ function UpdateResults({
                   <p className="text-sm break-words text-muted-foreground">{detail}</p>
                 )}
               </div>
-              {result.item?.outcome === "needs_review" && (
+              {outcomeOf(result) === "needs_review" && (
                 <RefreshEggButton eggId={result.id} label={t`Review update: ${name}`}>
                   <Trans>Review update</Trans>
                 </RefreshEggButton>
