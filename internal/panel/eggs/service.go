@@ -909,9 +909,8 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		// Lock order (doc.go): the matched egg (FOR SHARE) before the quota
-		// row and the preview. A deleted egg leaves the preview without a
-		// match.
+		// Lock order (doc.go): the matched egg (FOR SHARE) before the preview
+		// and the quota row. A deleted egg leaves the preview without a match.
 		matchID := ""
 		switch {
 		case match != nil:
@@ -936,6 +935,21 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 			}
 		}
 		s.at("preview:egg-locked")
+		ip := store.InsertPreviewParams{
+			ID: p.ID, CreatedBy: subj.UserID, Format: p.Format, Encoding: p.Encoding, Sha256: p.SHA256,
+			SourceUuid: p.SourceUUID, UpdateUrl: p.UpdateURL, Definition: canon, Issues: issueJSON,
+			IssuesTruncated: p.Truncated, ErrorCount: int32(p.ErrorCount), WarningCount: int32(p.WarningCount), //nolint:gosec // counts are bounded by the source size
+			ExpiresAt: p.ExpiresAt, CreatedAt: now,
+		}
+		if p.Match != nil {
+			ip.MatchEggID, ip.MatchVersion = &p.Match.EggID, &p.Match.Version
+		}
+		// The preview comes before the quota row: its foreign key locks the
+		// user, and the deletion of the account holds the user when it reaches
+		// the quota row. The count under the lock includes the new preview.
+		if err := q.InsertPreview(ctx, ip); err != nil {
+			return err
+		}
 		if err := q.EnsureQuotaRow(ctx, subj.UserID); err != nil {
 			return err
 		}
@@ -946,20 +960,8 @@ func (s *Service) preview(ctx context.Context, subj authz.Subject, data []byte, 
 		if err != nil {
 			return err
 		}
-		if open >= MaxOpenPreviews {
+		if open > MaxOpenPreviews {
 			return problem.RateLimited(PreviewTTL)
-		}
-		ip := store.InsertPreviewParams{
-			ID: p.ID, CreatedBy: subj.UserID, Format: p.Format, Encoding: p.Encoding, Sha256: p.SHA256,
-			SourceUuid: p.SourceUUID, UpdateUrl: p.UpdateURL, Definition: canon, Issues: issueJSON,
-			IssuesTruncated: p.Truncated, ErrorCount: int32(p.ErrorCount), WarningCount: int32(p.WarningCount), //nolint:gosec // counts are bounded by the source size
-			ExpiresAt: p.ExpiresAt, CreatedAt: now,
-		}
-		if p.Match != nil {
-			ip.MatchEggID, ip.MatchVersion = &p.Match.EggID, &p.Match.Version
-		}
-		if err := q.InsertPreview(ctx, ip); err != nil {
-			return err
 		}
 		// SPEC-0008 D5, D56: a refresh (match given) records
 		// admin:egg.refresh of the egg; an import preview records

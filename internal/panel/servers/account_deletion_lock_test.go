@@ -21,8 +21,10 @@ import (
 // holds such a row must not wait for one of these servers or for the user.
 
 const (
-	serversOfEgg = "-- name: ServersOfEggForUpdate "
-	lockPreview  = "-- name: LockPreview "
+	serversOfEgg  = "-- name: ServersOfEggForUpdate "
+	lockPreview   = "-- name: LockPreview "
+	insertPreview = "-- name: InsertPreview "
+	lockQuotaRow  = "-- name: LockQuotaRow "
 )
 
 func deleteAccount(p *paneltest.Panel, user paneltest.User) error {
@@ -98,6 +100,44 @@ func TestImportConfirmVersusAccountDeletionLockOrder(t *testing.T) {
 			}
 			if n := w.count("SELECT count(*) FROM eggs.import_previews"); n != 0 {
 				t.Errorf("%d previews left, want 0", n)
+			}
+		})
+	}
+}
+
+// A new preview refers to the user and counts under the quota row of the user,
+// which the deletion of the account deletes after the user.
+// Task: TASK-0641 AC-01
+func TestImportPreviewVersusAccountDeletionLockOrder(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, pause string
+		gone        bool // the deletion is first, so there is no user to refer to
+	}{
+		{"before the preview", insertPreview, true},
+		{"before the quota row", lockQuotaRow, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newMW(t)
+			user := w.p.CreateUser("second", true)
+			subj := authz.Subject{UserID: user.ID, RootAdmin: true}
+			// The quota row exists since the first preview.
+			if _, err := w.p.App.Eggs.ImportContent(t.Context(), subj, []byte(importSource)); err != nil {
+				t.Fatal(err)
+			}
+			s, ready, release := pausedEggs(t, w.p, tc.pause)
+			errPreview, errDelete := raceNodeLock(t, w.p, ready, release,
+				func() error {
+					_, err := s.ImportContent(context.Background(), subj, []byte(importSource))
+					return err
+				},
+				func() error { return deleteAccount(w.p, user) })
+			if errDelete != nil || (errPreview != nil) != tc.gone {
+				t.Fatalf("preview: %v, account deletion: %v", errPreview, errDelete)
+			}
+			if n := w.count("SELECT count(*) FROM eggs.import_previews") + w.count("SELECT count(*) FROM eggs.import_quota"); n != 0 {
+				t.Errorf("%d previews and quota rows left, want 0", n)
 			}
 		})
 	}
