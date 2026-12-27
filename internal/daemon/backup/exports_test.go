@@ -1,0 +1,749 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/restic"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// exportRunner dumps fixed bytes and counts the dumps. dump, when set, writes
+// them instead.
+type exportRunner struct {
+	*fakeRunner
+	tar   []byte
+	size  uint64
+	dumps atomic.Int32
+	dump  func(context.Context, io.Writer) error
+}
+
+func (r *exportRunner) Stats(context.Context, restic.Repo, string, restic.StatsMode) (restic.Stats, error) {
+	return restic.Stats{TotalBytes: r.size}, nil
+}
+
+func (r *exportRunner) Dump(ctx context.Context, _ restic.Repo, _, _ string, w io.Writer) error {
+	r.dumps.Add(1)
+	if r.dump != nil {
+		return r.dump(ctx, w)
+	}
+	_, err := w.Write(r.tar)
+	return err
+}
+
+func newExportFixture(t *testing.T) (*fixture, *exportRunner) {
+	t.Helper()
+	f := newFixture(t)
+	r := &exportRunner{fakeRunner: f.r, tar: restoreTar(t, "world/level.dat", "snapshot bytes"), size: 14}
+	f.s.o.Factory = func(Mounts, *os.File) (Runner, func(), error) { return r, func() {}, nil }
+	return f, r
+}
+
+func resumable(b *daemonv1.PrepareBackupDownload) { b.ResumableExport = true }
+
+// sameBackup asks for the backup and snapshot of an earlier download.
+func sameBackup(of *daemonv1.PrepareBackupDownload) func(*daemonv1.PrepareBackupDownload) {
+	return func(b *daemonv1.PrepareBackupDownload) {
+		b.ServerId, b.BackupId, b.SnapshotId = of.ServerId, of.BackupId, of.SnapshotId
+	}
+}
+
+// nextPrepare is the panel's second Prepare of a download: the same grant and
+// lease with a new token.
+func nextPrepare(b *daemonv1.PrepareBackupDownload, export bool) *daemonv1.Command {
+	next := proto.CloneOf(b)
+	next.TokenJti = strings.TrimPrefix(ids.New(ids.Command), "cmd_")[:22]
+	next.ExpiresAt = timestamppb.New(time.Now().Add(10 * time.Minute))
+	next.ResumableExport = export
+	return &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)), Action: &daemonv1.Command_PrepareBackupDownload{PrepareBackupDownload: next}}
+}
+
+func (f *fixture) prepareNext(t *testing.T, b *daemonv1.PrepareBackupDownload, export bool) *daemonv1.PrepareBackupDownload {
+	t.Helper()
+	c := nextPrepare(b, export)
+	report, err := f.s.PrepareDownload(t.Context(), c)
+	if err != nil || report.GetCommandResult().GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		t.Fatal("second Prepare", report, err)
+	}
+	return c.GetPrepareBackupDownload()
+}
+
+// joinDownloads waits until no download waits for an export any more.
+func (f *fixture) joinDownloads(t *testing.T) {
+	t.Helper()
+	f.s.mu.Lock()
+	var done []chan struct{}
+	for _, g := range f.s.downloads {
+		if g.exporting {
+			done = append(done, g.done)
+		}
+	}
+	f.s.mu.Unlock()
+	for _, d := range done {
+		<-d
+	}
+}
+
+func (f *fixture) downloadEvents(t *testing.T, b *daemonv1.PrepareBackupDownload) (names []string, ready *daemonv1.BackupExportReady, failure string) {
+	t.Helper()
+	events, err := f.db.OperationEvents(t.Context(), 0, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		switch {
+		case e.GetExportProgress().GetDownloadId() == b.DownloadId:
+			names = append(names, "progress")
+		case e.GetExportReady().GetDownloadId() == b.DownloadId:
+			names = append(names, "ready")
+			ready = e.GetExportReady()
+		case e.GetDownload().GetDownloadId() == b.DownloadId:
+			names = append(names, "outcome")
+			failure = e.GetDownload().GetErrorCode()
+		case e.GetLease().GetAttemptId() == b.DownloadId:
+			names = append(names, strings.ToLower(strings.TrimPrefix(e.GetLease().GetKind().String(), "LEASE_EVENT_KIND_")))
+		}
+	}
+	return names, ready, failure
+}
+
+func (f *fixture) exportNames(t *testing.T) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(f.dir, "backups", exportsDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func (f *fixture) setExportBudget(t *testing.T, bytes uint64) {
+	t.Helper()
+	if err := f.db.SetNodeSettings(t.Context(), &daemonv1.NodeSettings{BackupExportMaxBytes: &bytes}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) reservedBytes() uint64 {
+	f.s.exports.mu.Lock()
+	defer f.s.exports.mu.Unlock()
+	return f.s.exports.reserved
+}
+
+func readExport(t *testing.T, s *Service, id string) []byte {
+	t.Helper()
+	r, err := s.OpenExport(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	b, err := io.ReadAll(io.NewSectionReader(r, 0, 1<<40))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Task: TASK-0551 AC-01
+func TestSupportsExports(t *testing.T) {
+	for contract, want := range map[string]bool{"v1.9": false, "v1.11": false, "v1.12": false, "v1.13": true, "v1.14": true, "v2.0": true, "": false, "v1": false, "vx.y": false} {
+		if SupportsExports(contract) != want {
+			t.Errorf("%q: want %v", contract, want)
+		}
+	}
+}
+
+// An export has exactly the bytes of the stream, is announced with its size
+// and digest under its lease, and opens only with the token prepared for it.
+//
+// Task: TASK-0551 AC-01 AC-02 (SPEC-0006 AC-70)
+func TestExportHasTheStreamsBytesAndItsOwnToken(t *testing.T) {
+	f, r := newExportFixture(t)
+	first := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	names, ready, _ := f.downloadEvents(t, first)
+	if !slices.Equal(names, []string{"progress", "started", "ready", "ended"}) {
+		t.Fatal(names)
+	}
+	var stream bytes.Buffer
+	s := prepareDownload(t, f, first.ServerId, 3600, sameBackup(first)).GetPrepareBackupDownload()
+	if export, _, err := f.s.ExchangeExport(s.ServerId, s.BackupId, s.TokenJti); export != nil || err != nil {
+		t.Fatal("a streamed download was exchanged", export, err)
+	}
+	if err := f.s.Download(t.Context(), s.ServerId, s.BackupId, s.TokenJti, &stream, func(string) {}, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(stream.Bytes())
+	got := readExport(t, f.s, ready.GetExportId())
+	if !bytes.Equal(got, stream.Bytes()) || ready.GetSizeBytes() != uint64(len(got)) || ready.GetSha256() != hex.EncodeToString(sum[:]) || len(ready.GetExportId()) > 64 {
+		t.Fatal("the export differs from the stream", ready, len(got), stream.Len())
+	}
+	if st, err := os.Stat(filepath.Join(f.dir, "backups", exportsDir)); err != nil || st.Mode().Perm() != 0700 {
+		t.Fatal(st, err)
+	}
+	if st, err := os.Stat(filepath.Join(f.dir, "backups", exportPath(ready.GetExportId()))); err != nil || st.Mode().Perm() != 0600 {
+		t.Fatal(st, err)
+	}
+	if f.reservedBytes() != 0 {
+		t.Fatal("the build kept its reservation")
+	}
+
+	// The token of the first Prepare opens nothing.
+	if export, _, err := f.s.ExchangeExport(first.ServerId, first.BackupId, first.TokenJti); export != nil || runtime.Code(err) != "not_found" {
+		t.Fatal(export, err)
+	}
+	// A second Prepare gets the export of its download only for the same
+	// server, backup and snapshot.
+	for _, change := range []func(*daemonv1.PrepareBackupDownload){
+		func(b *daemonv1.PrepareBackupDownload) { b.ServerId = ids.New(ids.Server) },
+		func(b *daemonv1.PrepareBackupDownload) { b.BackupId = ids.New(ids.Backup) },
+		func(b *daemonv1.PrepareBackupDownload) { b.SnapshotId = strings.Repeat("e", 64) },
+	} {
+		c := nextPrepare(first, true)
+		change(c.GetPrepareBackupDownload())
+		if _, err := f.s.PrepareDownload(t.Context(), c); runtime.Code(err) != "operation_interrupted" {
+			t.Fatal("a foreign Prepare got the export", err)
+		}
+	}
+	next := f.prepareNext(t, first, true)
+	for _, id := range [][3]string{{ids.New(ids.Server), next.BackupId, next.TokenJti}, {next.ServerId, ids.New(ids.Backup), next.TokenJti}, {next.ServerId, next.BackupId, first.TokenJti}} {
+		if export, _, err := f.s.ExchangeExport(id[0], id[1], id[2]); export != nil || runtime.Code(err) != "not_found" {
+			t.Fatal("foreign token", export, err)
+		}
+	}
+	if err := f.s.Download(t.Context(), next.ServerId, next.BackupId, next.TokenJti, io.Discard, func(string) { t.Error("streamed an export token") }, func() {}); runtime.Code(err) != "not_found" {
+		t.Fatal(err)
+	}
+	export, release, err := f.s.ExchangeExport(next.ServerId, next.BackupId, next.TokenJti)
+	if err != nil || export.ID != ready.GetExportId() || export.SHA256 != ready.GetSha256() || export.Size != int64(len(got)) || export.LimitKiB != 17 || export.Name != first.ServerId+"-"+first.BackupId+".tar.gz" {
+		t.Fatal(export, err)
+	}
+	release()
+	if export, _, err := f.s.ExchangeExport(next.ServerId, next.BackupId, next.TokenJti); export != nil || runtime.Code(err) != "token_invalid" {
+		t.Fatal("a token was exchanged twice", export, err)
+	}
+	// The second Prepare neither renews the lease nor reads the repository.
+	if names, _, _ = f.downloadEvents(t, first); len(names) != 4 || r.dumps.Load() != 2 {
+		t.Fatal(names, r.dumps.Load())
+	}
+}
+
+// Task: TASK-0551 AC-01 AC-02 (SPEC-0006 AC-70)
+func TestExportIsReusedOnlyForItsOwnBackup(t *testing.T) {
+	f, r := newExportFixture(t)
+	first := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	_, built, _ := f.downloadEvents(t, first)
+	again := prepareDownload(t, f, first.ServerId, 3600, resumable, sameBackup(first)).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	names, ready, _ := f.downloadEvents(t, again)
+	if ready.GetExportId() != built.GetExportId() || ready.GetSha256() != built.GetSha256() || !slices.Equal(names, []string{"progress", "started", "ready", "ended"}) || r.dumps.Load() != 1 {
+		t.Fatal("the export was not reused", names, ready, r.dumps.Load())
+	}
+	f.setExportBudget(t, 0)
+	off := prepareDownload(t, f, first.ServerId, 3600, resumable, sameBackup(first)).GetPrepareBackupDownload()
+	if names, _, _ = f.downloadEvents(t, off); !slices.Equal(names, []string{"started"}) {
+		t.Fatal("exports are off, but one was reused", names)
+	}
+	f.setExportBudget(t, 1<<30)
+	for name, change := range map[string]func(*daemonv1.PrepareBackupDownload){
+		"server":   func(b *daemonv1.PrepareBackupDownload) { b.ServerId = ids.New(ids.Server) },
+		"backup":   func(b *daemonv1.PrepareBackupDownload) { b.BackupId = ids.New(ids.Backup) },
+		"snapshot": func(b *daemonv1.PrepareBackupDownload) { b.SnapshotId = strings.Repeat("d", 64) },
+	} {
+		other := prepareDownload(t, f, first.ServerId, 3600, resumable, sameBackup(first), change).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		if _, ready, _ = f.downloadEvents(t, other); ready == nil || ready.GetExportId() == built.GetExportId() {
+			t.Errorf("another %s got the export of the first: %v", name, ready)
+		}
+	}
+}
+
+// Without room for an export the download streams: at once when exports are
+// off, else after the build ended with a code the panel answers with a
+// stream. Nothing of the build is left.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportFallsBackToTheStream(t *testing.T) {
+	noise := func(n int) []byte {
+		b := make([]byte, n)
+		_, _ = rand.Read(b)
+		return b
+	}
+	for name, c := range map[string]struct {
+		setup func(*testing.T, *fixture, *exportRunner)
+		code  string // "": the first Prepare already streams
+	}{
+		"exports off": {func(t *testing.T, f *fixture, _ *exportRunner) { f.setExportBudget(t, 0) }, ""},
+		"snapshot over the budget": {func(t *testing.T, f *fixture, r *exportRunner) {
+			f.setExportBudget(t, exportWindow)
+			r.size = exportWindow + 1
+			r.dump = func(context.Context, io.Writer) error { t.Error("dumped a snapshot that cannot fit"); return nil }
+		}, "backup_storage_limit"},
+		"build over the budget": {func(t *testing.T, f *fixture, _ *exportRunner) {
+			f.setExportBudget(t, exportWindow-1)
+		}, "backup_storage_limit"},
+		"disk reserve": {func(_ *testing.T, f *fixture, _ *exportRunner) { f.s.o.Reserve = 1 << 60 }, "disk_reserve_exceeded"},
+		"larger than its snapshot": {func(_ *testing.T, _ *fixture, r *exportRunner) {
+			r.size, r.tar = 1<<20, noise(18<<20)
+		}, "backup_storage_limit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, r := newExportFixture(t)
+			c.setup(t, f, r)
+			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			names, _, code := f.downloadEvents(t, b)
+			if c.code == "" {
+				if !slices.Equal(names, []string{"started"}) {
+					t.Fatal(names)
+				}
+			} else {
+				if code != c.code || !slices.Equal(names, []string{"progress", "started", "outcome", "ended"}) {
+					t.Fatal(names, code)
+				}
+				b.Lease.LeaseId = ids.New(ids.RepositoryLease)
+				b = f.prepareNext(t, b, false)
+			}
+			if left := f.exportNames(t); len(left) != 0 || f.reservedBytes() != 0 {
+				t.Fatal("the build left", left, f.reservedBytes())
+			}
+			r.dump = nil
+			var out bytes.Buffer
+			if err := f.s.Download(t.Context(), b.ServerId, b.BackupId, b.TokenJti, &out, func(string) {}, func() {}); err != nil || out.Len() == 0 {
+				t.Fatal("no stream", out.Len(), err)
+			}
+		})
+	}
+}
+
+// Every window is reserved before it is written, and a build that cannot get
+// the next one writes no byte of it (S-06).
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportReservesBeforeItWrites(t *testing.T) {
+	f, r := newExportFixture(t)
+	f.setExportBudget(t, 2*exportWindow)
+	r.size, r.tar = 3*exportWindow/2, make([]byte, 3*exportWindow/2)
+	_, _ = rand.Read(r.tar)
+	windows := 0
+	f.s.o.Hook = func(point string) error {
+		if point != "export:reserve" {
+			return nil
+		}
+		windows++
+		entries := f.exportNames(t)
+		st, err := os.Stat(filepath.Join(f.dir, "backups", exportsDir, entries[0]))
+		if err != nil || uint64(max(st.Size(), 0)) > f.reservedBytes() {
+			t.Error("written without a reservation", st.Size(), f.reservedBytes(), err)
+		}
+		if windows == 2 {
+			f.setExportBudget(t, exportWindow)
+		}
+		return nil
+	}
+	b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	if _, _, code := f.downloadEvents(t, b); code != "backup_storage_limit" || windows != 2 {
+		t.Fatal(code, windows)
+	}
+	if left := f.exportNames(t); len(left) != 0 || f.reservedBytes() != 0 {
+		t.Fatal("the build left", left, f.reservedBytes())
+	}
+}
+
+// A restart ends a build and removes its file; a complete export survives it
+// together with its download. Files the journal does not know, and exports of
+// an earlier enrollment, go at start.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportRestart(t *testing.T) {
+	f, r := newExportFixture(t)
+	done := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	_, ready, _ := f.downloadEvents(t, done)
+	want := readExport(t, f.s, ready.GetExportId())
+	entered := make(chan struct{})
+	r.dump = func(ctx context.Context, w io.Writer) error {
+		_, _ = w.Write(make([]byte, 1<<20))
+		close(entered)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	command := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable)
+	running := command.GetPrepareBackupDownload()
+	<-entered
+	if left := f.exportNames(t); len(left) != 2 {
+		t.Fatal(left)
+	}
+	f.s.Close()
+	// The daemon died: neither the end of the build nor its cleanup happened.
+	old, err := f.db.Command(t.Context(), command.CommandId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Backup.Fenced = false
+	if err = f.db.CommitOperation(t.Context(), old, nil); err != nil {
+		t.Fatal(err)
+	}
+	area := filepath.Join(f.dir, "backups", exportsDir)
+	for _, name := range []string{"0123.partial", strings.Repeat("0", 32) + ".tar.gz"} {
+		if err = os.WriteFile(filepath.Join(area, name), []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	options := f.s.o
+	if f.s, err = New(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	if left := f.exportNames(t); !slices.Equal(left, []string{ready.GetExportId() + ".tar.gz"}) {
+		t.Fatal(left)
+	}
+	if names, _, code := f.downloadEvents(t, running); code != "operation_interrupted" || names[len(names)-1] != "ended" {
+		t.Fatal(names, code)
+	}
+	next := f.prepareNext(t, done, true)
+	export, release, err := f.s.ExchangeExport(next.ServerId, next.BackupId, next.TokenJti)
+	if err != nil || !bytes.Equal(readExport(t, f.s, export.ID), want) {
+		t.Fatal("the export did not survive", err)
+	}
+	release()
+
+	// A new enrollment starts without exports.
+	f.s.Close()
+	if err = f.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if f.db, err = store.Open(t.Context(), filepath.Join(f.dir, "state"), 2); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.db.Close() })
+	options.Store = f.db
+	if f.s, err = New(t.Context(), options); err != nil {
+		t.Fatal(err)
+	}
+	if left := f.exportNames(t); len(left) != 0 {
+		t.Fatal("exports of an earlier enrollment", left)
+	}
+}
+
+// One build per server and two per node; a waiting download of the same
+// backup takes the finished export instead of building it again.
+//
+// Task: TASK-0551 AC-02 (SPEC-0006 AC-70)
+func TestExportBuildLimits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		started, finish := make(chan struct{}, 8), make(chan struct{})
+		r.dump = func(ctx context.Context, w io.Writer) error {
+			started <- struct{}{}
+			select {
+			case <-finish:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		running := func() int { synctest.Wait(); return len(started) }
+		first := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		synctest.Wait()
+		same := prepareDownload(t, f, first.ServerId, 3600, resumable, sameBackup(first)).GetPrepareBackupDownload()
+		prepareDownload(t, f, first.ServerId, 3600, resumable)
+		if n := running(); n != 1 {
+			t.Fatalf("%d builds of one server", n)
+		}
+		prepareDownload(t, f, ids.New(ids.Server), 3600, resumable)
+		synctest.Wait()
+		last := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		if n := running(); n != 2 {
+			t.Fatalf("%d builds on the node", n)
+		}
+		// A server's deletion ends its waiting download.
+		if err := f.s.CancelDownloads(t.Context(), last.ServerId); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, code := f.downloadEvents(t, last); code != "operation_canceled" {
+			t.Fatal(code)
+		}
+		close(finish)
+		f.joinDownloads(t)
+		_, a, _ := f.downloadEvents(t, first)
+		_, b, _ := f.downloadEvents(t, same)
+		if a == nil || a.GetExportId() != b.GetExportId() || running() != 3 {
+			t.Fatal(a, b, running())
+		}
+	})
+}
+
+// Progress comes at most every five seconds, and a build that outlives its
+// lease is killed with it.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportProgressAndDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		r.size = 1 << 30
+		r.dump = func(ctx context.Context, w io.Writer) error {
+			noise := make([]byte, 64<<10)
+			_, _ = rand.Read(noise)
+			for {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(time.Second):
+				}
+				if _, err := w.Write(noise); err != nil {
+					return err
+				}
+			}
+		}
+		b := prepareDownload(t, f, ids.New(ids.Server), 121, resumable).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		events, err := f.db.OperationEvents(t.Context(), 0, 128)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var last uint64
+		count := 0
+		for _, e := range events {
+			if p := e.GetExportProgress(); p != nil {
+				if count++; count > 1 && p.GetBytes() <= last {
+					t.Fatal("progress went back", last, p.GetBytes())
+				}
+				last = p.GetBytes()
+			}
+		}
+		names, _, code := f.downloadEvents(t, b)
+		if count < 10 || count > 25 || code != "backup_timeout" || names[len(names)-1] != "killed_at_deadline" {
+			t.Fatal(count, code, names)
+		}
+		if left := f.exportNames(t); len(left) != 0 {
+			t.Fatal(left)
+		}
+	})
+}
+
+// Task: TASK-0551 AC-02 (SPEC-0006 AC-70)
+func TestExportRetention(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _ := newExportFixture(t)
+		build := func() (*daemonv1.PrepareBackupDownload, string) {
+			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			_, ready, _ := f.downloadEvents(t, b)
+			return b, ready.GetExportId()
+		}
+		exists := func(id string) bool {
+			synctest.Wait()
+			return slices.Contains(f.exportNames(t), id+".tar.gz")
+		}
+		// A canceled download: the panel sends no token for the export.
+		_, canceled := build()
+		synctest.Sleep(exportUnclaimed - time.Second)
+		if !exists(canceled) {
+			t.Fatal("removed before its token could arrive")
+		}
+		synctest.Sleep(2 * time.Second)
+		if exists(canceled) {
+			t.Fatal("the export of a canceled download stayed")
+		}
+		// A reused export waits for the token of its new download.
+		b, reused := build()
+		synctest.Sleep(exportUnclaimed - time.Second)
+		prepareDownload(t, f, b.ServerId, 3600, resumable, sameBackup(b))
+		f.joinDownloads(t)
+		synctest.Sleep(exportUnclaimed)
+		if !exists(reused) {
+			t.Fatal("a reused export went before its token could arrive")
+		}
+		// A prepared token that is never used expires after 10 min; the
+		// export goes an hour later.
+		b, unused := build()
+		f.prepareNext(t, b, true)
+		synctest.Sleep(10*time.Minute + 6*time.Second + exportIdle - 2*time.Second)
+		if !exists(unused) {
+			t.Fatal("removed within an hour of its last use")
+		}
+		synctest.Sleep(3 * time.Second)
+		if exists(unused) {
+			t.Fatal("an unused export stayed over an hour")
+		}
+		// In use it stays beyond a day, but a day is the end once it is free.
+		b, used := build()
+		next := f.prepareNext(t, b, true)
+		_, release, err := f.s.ExchangeExport(next.ServerId, next.BackupId, next.TokenJti)
+		if err != nil {
+			t.Fatal(err)
+		}
+		synctest.Sleep(2 * exportIdle)
+		build() // its removal sweeps the area
+		synctest.Sleep(exportMaxAge - 2*exportIdle + time.Minute)
+		if !exists(used) {
+			t.Fatal("removed while in use")
+		}
+		if e := f.s.findExport(b.ServerId, b.BackupId, b.SnapshotId); e != nil {
+			t.Fatal("reused after its last day")
+		}
+		release()
+		synctest.Sleep(time.Minute + time.Second)
+		if exists(used) {
+			t.Fatal("an export older than a day stayed")
+		}
+	})
+}
+
+// A new export evicts the ones unused for the longest time, never one in use
+// or one whose token is on its way.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportEviction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		r.size, r.tar = 1<<20, make([]byte, 1<<20)
+		_, _ = rand.Read(r.tar)
+		// Room for one build next to one export.
+		f.setExportBudget(t, exportWindow+3<<19)
+		build := func() (string, string) {
+			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			_, ready, code := f.downloadEvents(t, b)
+			return ready.GetExportId(), code
+		}
+		a, _ := build()
+		synctest.Sleep(2 * time.Second)
+		b, _ := build()
+		if _, code := build(); code != "backup_storage_limit" {
+			t.Fatal("evicted an export before its token could arrive", code)
+		}
+		synctest.Sleep(exportHandover)
+		e, release := f.s.useExport(a)
+		if e == nil {
+			t.Fatal("no export")
+		}
+		c, code := build()
+		if left := f.exportNames(t); code != "" || len(left) != 2 || !slices.Contains(left, a+".tar.gz") || !slices.Contains(left, c+".tar.gz") {
+			t.Fatal("evicted", left, "want without", b, code)
+		}
+		release()
+	})
+}
+
+// An export goes with its backup, its repository and its server, also while
+// it is read.
+//
+// Task: TASK-0551 AC-02 (SPEC-0006 AC-70)
+func TestExportIsDeletedWithItsBackup(t *testing.T) {
+	for name, remove := range map[string]func(*testing.T, *fixture, *daemonv1.PrepareBackupDownload){
+		"backup": func(t *testing.T, f *fixture, b *daemonv1.PrepareBackupDownload) {
+			c := &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)), Action: &daemonv1.Command_ForgetSnapshots{ForgetSnapshots: &daemonv1.ForgetSnapshots{Repository: f.repo, SnapshotIds: []string{b.SnapshotId}}}}
+			if err := f.db.RegisterBackupRepository(t.Context(), f.repo.RepositoryId); err != nil {
+				t.Fatal(err)
+			}
+			if row := f.run(t, c); row.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+				t.Fatal(row.ErrorCode)
+			}
+		},
+		"server": func(t *testing.T, f *fixture, b *daemonv1.PrepareBackupDownload) {
+			if err := f.s.CancelDownloads(t.Context(), b.ServerId); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, _ := newExportFixture(t)
+			b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+			other := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable, func(b *daemonv1.PrepareBackupDownload) { b.SnapshotId = strings.Repeat("d", 64) }).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			_, ready, _ := f.downloadEvents(t, b)
+			_, kept, _ := f.downloadEvents(t, other)
+			reader, err := f.s.OpenExport(ready.GetExportId())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = reader.Close() }()
+			remove(t, f, b)
+			if _, err = reader.ReadAt(make([]byte, 1), 0); err == nil {
+				t.Error("a removed export is still read")
+			}
+			if _, err = f.s.OpenExport(ready.GetExportId()); runtime.Code(err) != "not_found" {
+				t.Error(err)
+			}
+			if left := f.exportNames(t); !slices.Equal(left, []string{kept.GetExportId() + ".tar.gz"}) {
+				t.Error(left)
+			}
+			if name == "server" {
+				return
+			}
+			// A token that arrives late starts no build without a lease.
+			if _, err = f.s.PrepareDownload(t.Context(), nextPrepare(b, true)); runtime.Code(err) != "operation_interrupted" {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+// Exports have a budget of their own and never count against the one of the
+// node-local repositories.
+//
+// Task: TASK-0551 AC-01 (SPEC-0006 AC-70)
+func TestExportsAreOutsideTheRepositoryBudget(t *testing.T) {
+	f, r := newExportFixture(t)
+	before, err := f.s.Measure(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.size, r.tar = 1<<20, make([]byte, 1<<20)
+	_, _ = rand.Read(r.tar)
+	b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	if _, ready, _ := f.downloadEvents(t, b); ready.GetSizeBytes() < 1<<20 {
+		t.Fatal(ready)
+	}
+	after, err := f.s.Measure(t.Context())
+	if err != nil || after.UsedBytes >= before.UsedBytes+1<<20 {
+		t.Fatal(before.UsedBytes, after.UsedBytes, err)
+	}
+}
+
+// Task: TASK-0551 AC-01
+func TestExportWithoutItsEndProofReportsNothing(t *testing.T) {
+	f, r := newExportFixture(t)
+	r.dump = func(context.Context, io.Writer) error { return errors.New("repository unavailable") }
+	b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	if names, _, code := f.downloadEvents(t, b); code != "backup_failed" || names[len(names)-1] != "ended" {
+		t.Fatal(names, code)
+	}
+	r.dump = func(context.Context, io.Writer) error {
+		f.g.mu.Lock()
+		f.g.fail = true
+		f.g.mu.Unlock()
+		return nil
+	}
+	b = prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+	f.joinDownloads(t)
+	if names, _, _ := f.downloadEvents(t, b); !slices.Equal(names, []string{"progress", "started"}) {
+		t.Fatal("claimed an end without a fence", names)
+	}
+}

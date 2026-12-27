@@ -120,6 +120,7 @@ type Service struct {
 	// SPEC-0011: the repair gates of transferred repositories.
 	transferMu    sync.Mutex
 	transferGates map[string]*fs.RepairGate
+	exports       exportArea // SPEC-0006 D124
 }
 
 var ErrCrash = errors.New("backup: injected crash")
@@ -169,7 +170,10 @@ func New(ctx context.Context, o Options) (*Service, error) {
 			return &sandboxedRunner{r, b}, b.Close, e
 		}
 	}
-	if err = s.recover(ctx); err != nil {
+	if err = s.recover(ctx); err == nil {
+		err = s.recoverExports(ctx)
+	}
+	if err != nil {
 		cancel()
 		_ = r.Close()
 		return nil, err
@@ -182,6 +186,7 @@ func (s *Service) Close() {
 	s.cancel()
 	s.workersMu.Unlock()
 	s.wg.Wait()
+	s.closeExports()
 	for _, h := range s.restores {
 		if h.hold != nil {
 			h.hold.Release()

@@ -145,7 +145,14 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 	case *daemonv1.Command_UnlockRepository:
 		err = r.Unlock(ctx, repo)
 	case *daemonv1.Command_ForgetSnapshots:
-		err = r.Forget(ctx, repo, v.ForgetSnapshots.GetSnapshotIds())
+		// An export goes with its backup (D124).
+		x := v.ForgetSnapshots
+		err = s.removeExports(func(e store.BackupExport) bool {
+			return e.RepositoryID == x.GetRepository().GetRepositoryId() && slices.Contains(x.GetSnapshotIds(), e.SnapshotID)
+		})
+		if err == nil {
+			err = r.Forget(ctx, repo, x.GetSnapshotIds())
+		}
 	case *daemonv1.Command_RepositoryStats:
 		x := v.RepositoryStats
 		mode := restic.StatsRawData
@@ -184,7 +191,10 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 	case *daemonv1.Command_ListSnapshots:
 		return listSnapshots(ctx, r, repo, v.ListSnapshots)
 	case *daemonv1.Command_DeleteRepository:
-		err = s.deleteRepository(ctx, v.DeleteRepository.GetRepository().GetRepositoryId())
+		id := v.DeleteRepository.GetRepository().GetRepositoryId()
+		if err = s.removeExports(func(e store.BackupExport) bool { return e.RepositoryID == id }); err == nil {
+			err = s.deleteRepository(ctx, id)
+		}
 	default:
 		return nil, invalid()
 	}

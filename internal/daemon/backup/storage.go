@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,7 +52,8 @@ func (s *Service) Measure(ctx context.Context) (*daemonv1.BackupsDirUsage, error
 	s.mu.Lock()
 	profileMark := s.profileCommitted
 	s.mu.Unlock()
-	used, err := treeBytes(ctx, s.root, ".")
+	// Exports have their own budget (D124).
+	used, err := treeBytes(ctx, s.root, ".", exportsDir)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +100,8 @@ func (s *Service) Measure(ctx context.Context) (*daemonv1.BackupsDirUsage, error
 
 // treeBytes counts every entry, including unknown layout content. It never
 // follows symlinks, and time/entry/depth budgets make measurement fail closed.
-func treeBytes(ctx context.Context, r *os.Root, name string) (uint64, error) {
+// Entries named skip directly below name are left out.
+func treeBytes(ctx context.Context, r *os.Root, name string, skip ...string) (uint64, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	var total uint64
@@ -144,6 +147,9 @@ func treeBytes(ctx context.Context, r *os.Root, name string) (uint64, error) {
 				return e
 			}
 			for _, v := range entries {
+				if depth == 0 && slices.Contains(skip, v.Name()) {
+					continue
+				}
 				if err := walk(path.Join(name, v.Name()), depth+1); err != nil {
 					return err
 				}
