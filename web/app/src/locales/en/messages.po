@@ -24119,10 +24119,6 @@ msgstr "These eggs come with Halvo and need no egg index, so they work without i
 msgid "These nodes carry all of the tags but cannot take the server:"
 msgstr "These nodes carry all of the tags but cannot take the server:"
 
-#: src/features/transfers/backup-choice.tsx
-msgid "They are removed from the source node once the transfer has finished. This cannot be undone."
-msgstr "They are removed from the source node once the transfer has finished. This cannot be undone."
-
 #: src/components/upload-tray/leave-guard.tsx
 msgid "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
 msgstr "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
@@ -26271,6 +26267,10 @@ msgstr "What the panel reports about the transfer since you opened this page. Th
 #: src/features/servers/deploy-fields.tsx
 msgid "What you can do"
 msgstr "What you can do"
+
+#: src/features/transfers/backup-choice.tsx
+msgid "What you leave out is removed from the source node once the transfer has finished. This cannot be undone."
+msgstr "What you leave out is removed from the source node once the transfer has finished. This cannot be undone."
 
 #: src/features/activity/activity-event-list.tsx
 msgid "When"

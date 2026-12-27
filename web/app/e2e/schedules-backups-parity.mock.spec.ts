@@ -175,6 +175,8 @@ test("a file with problems names each place and saves nothing", async ({ page })
   await expect(input).toHaveAccessibleDescription(/larger than/);
   await input.setInputFiles(file("broken.json", JSON.stringify(FOREIGN)));
   await expect(sheet.getByText(/is not a setting of a schedule/)).toBeVisible();
+  // A problem of a task stands at the task.
+  await expect(sheet.getByText(/Path 1: “\.”, “\.\.”/)).toBeVisible();
   // Markup of the file is text.
   await expect(sheet.getByText("say <img src=x onerror=alert(1)>")).toBeVisible();
   await expect(sheet.locator("img")).toHaveCount(0);

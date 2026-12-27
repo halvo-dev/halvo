@@ -152,10 +152,13 @@ export function BackupChoice({
           id={id}
           tabIndex={-1}
           aria-describedby={described}
-          className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:pl-6"
+          className="-mx-2 flex min-w-0 flex-col gap-2 rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-4"
           data-backup-choice=""
         >
-          <legend className="mb-2 text-sm leading-none font-medium">{t`Backups that move along`}</legend>
+          {/* Floated, a legend is an ordinary flex item, so the focus ring goes around it. */}
+          <legend className="float-left mb-1 text-sm leading-none font-medium">
+            {t`Backups that move along`}
+          </legend>
           <p id={`${id}-hint`} className="text-sm break-words text-muted-foreground">
             <Trans>
               Backups you do not select are deleted after the transfer. A selection does not make
@@ -163,7 +166,7 @@ export function BackupChoice({
               starts nothing.
             </Trans>
           </p>
-          <ul className="flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto p-0.5">
+          <ul className="-mx-1.5 flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto p-1.5">
             {selectable.map((backup) => (
               <BackupOption
                 key={backup.id}
@@ -199,8 +202,8 @@ export function BackupChoice({
               </AlertTitle>
               <AlertDescription className="break-words">
                 <Trans>
-                  They are removed from the source node once the transfer has finished. This cannot
-                  be undone.
+                  What you leave out is removed from the source node once the transfer has finished.
+                  This cannot be undone.
                 </Trans>
               </AlertDescription>
             </Alert>

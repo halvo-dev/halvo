@@ -24119,10 +24119,6 @@ msgstr "Diese Eggs werden mit Halvo ausgeliefert und brauchen keinen Egg-Index, 
 msgid "These nodes carry all of the tags but cannot take the server:"
 msgstr "Diese Knoten tragen alle Tags, können den Server aber nicht aufnehmen:"
 
-#: src/features/transfers/backup-choice.tsx
-msgid "They are removed from the source node once the transfer has finished. This cannot be undone."
-msgstr "Sie werden vom Quellknoten entfernt, sobald die Übertragung abgeschlossen ist. Das lässt sich nicht rückgängig machen."
-
 #: src/components/upload-tray/leave-guard.tsx
 msgid "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
 msgstr "Sie können weiterlaufen, während Sie anderswo im Panel arbeiten, oder Sie brechen sie ab. Den Tab bitte offen lassen."
@@ -26271,6 +26267,10 @@ msgstr "Was das Panel über die Übertragung meldet, seit Sie diese Seite geöff
 #: src/features/servers/deploy-fields.tsx
 msgid "What you can do"
 msgstr "Was Sie tun können"
+
+#: src/features/transfers/backup-choice.tsx
+msgid "What you leave out is removed from the source node once the transfer has finished. This cannot be undone."
+msgstr "Was Sie weglassen, wird vom Quellknoten entfernt, sobald die Übertragung abgeschlossen ist. Das lässt sich nicht rückgängig machen."
 
 #: src/features/activity/activity-event-list.tsx
 msgid "When"
