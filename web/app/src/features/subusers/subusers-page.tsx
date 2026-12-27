@@ -2,7 +2,7 @@
 // list, the invite by email with the permission matrix, editing, removing and
 // leaving. Emails are rendered as text (T-B07). The membership ID is opaque
 // (D52); the caller's own row is `Server.subuser_id` and is read-only (D16).
-// Page audit P-03 (TASK-0294): a table with initials, area chips instead of a
+// Page audit P-03 (TASK-0294): a table with pictures, area chips instead of a
 // key count, and the invite/edit dialogs start from presets.
 
 import type { Permission } from "@halvo/permissions";
@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronRightIcon, LogOutIcon, PencilIcon, Trash2Icon, UserPlusIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { Avatar } from "@/components/avatar";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Button } from "@/components/ui/button";
@@ -343,17 +344,6 @@ function formatDate(iso: string, locale: string): string {
   }).format(date);
 }
 
-/** Two letters for the initials avatar: the start of the local part of the email. */
-export function initials(email: string): string {
-  const local = email.split("@")[0] ?? email;
-  const parts = local.split(/[._\-+]+/).filter((part) => part.length > 0);
-  const letters =
-    parts.length >= 2
-      ? `${[...(parts[0] ?? "")][0] ?? ""}${[...(parts[1] ?? "")][0] ?? ""}`
-      : [...local].slice(0, 2).join("");
-  return letters.toLocaleUpperCase() || "?";
-}
-
 /**
  * The list as a table (MWG `responsive-table`): the person is the row header;
  * below a 48 rem container the rows stack into blocks and each cell names its
@@ -461,12 +451,7 @@ function SubuserRow({
         )}
       >
         <div className="flex min-w-0 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border-strong bg-secondary text-xs font-semibold text-foreground"
-          >
-            {initials(email)}
-          </span>
+          <Avatar name={email} src={subuser.avatar_url} />
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span translate="no" className="min-w-0 font-medium wrap-anywhere">
               {email}

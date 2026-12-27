@@ -32,7 +32,7 @@ func TestAlgoFinalControlOverflowRepairsState(t *testing.T) {
 				select {
 				case message, ok := <-queue:
 					if !ok {
-						if p.Attached() {
+						if len(p.clients) != 0 {
 							t.Fatal("closed subscriber still registered")
 						}
 						return

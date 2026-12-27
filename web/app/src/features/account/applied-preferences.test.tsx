@@ -132,7 +132,17 @@ describe("preference mapping", () => {
         console_font_size: 300,
         console_scrollback: "lots",
       }),
-    ).toEqual({ fontFamily: "fira_code", fontSize: 24, scrollback: 5000 });
+    ).toEqual({ fontFamily: "fira_code", fontSize: 24, scrollback: 5000, ownFont: false });
+  });
+
+  // Task: TASK-0590 AC-02
+  it("uses the own font only when it is chosen and there", () => {
+    const own = (use: unknown, has: unknown) =>
+      consoleSettingsOf({ use_custom_console_font: use, has_custom_console_font: has }).ownFont;
+    expect(own(true, true)).toBe(true);
+    expect(own(true, false)).toBe(false);
+    expect(own(false, true)).toBe(false);
+    expect(own("true", 1)).toBe(false);
   });
 });
 

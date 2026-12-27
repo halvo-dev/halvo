@@ -4,8 +4,8 @@
 // admin setting changes the login page. `pow` issues real v1 challenges
 // (prefix ‖ purpose ‖ difficulty ‖ expires_at ‖ random, then a random stand-in
 // for the MAC) and checks proofs like the panel: the issued challenge, its
-// purpose, its expiry, single use and the leading zero bits. Turnstile tokens
-// are accepted as they come (the e2e suite stands in for Cloudflare).
+// purpose, its expiry, single use and the leading zero bits. Turnstile and
+// reCAPTCHA tokens are accepted as they come: nothing here asks a third party.
 import type { HttpHandler } from "msw";
 import {
   base64UrlDecode,
@@ -22,7 +22,7 @@ const PURPOSE_BYTE: Record<Purpose, number> = { login: 0, reset: 1, setup: 2 };
 const LIFETIME_MS = 5 * 60_000;
 
 export interface CaptchaMockContext {
-  kind: () => "off" | "pow" | "turnstile";
+  kind: () => "off" | "pow" | "turnstile" | "recaptcha";
   difficulty: () => number;
   siteKey: () => string;
   /** `captcha-limited`: the first challenge request is rate-limited. */
@@ -75,7 +75,7 @@ export function createCaptchaMock(ctx: CaptchaMockContext): {
       challenge: null,
       difficulty: null,
       expires_at: null,
-      site_key: kind === "turnstile" ? ctx.siteKey() : null,
+      site_key: kind === "off" ? null : ctx.siteKey(),
     };
   }
 
@@ -102,7 +102,7 @@ export function createCaptchaMock(ctx: CaptchaMockContext): {
       const kind = ctx.kind();
       if (kind === "off") return true;
       if (solution === undefined || solution.kind !== kind) return false;
-      if (kind === "turnstile") return typeof solution.token === "string" && solution.token !== "";
+      if (kind !== "pow") return typeof solution.token === "string" && solution.token !== "";
       const record = solution.challenge === undefined ? undefined : issued.get(solution.challenge);
       const raw =
         solution.challenge === undefined ? undefined : base64UrlDecode(solution.challenge);
