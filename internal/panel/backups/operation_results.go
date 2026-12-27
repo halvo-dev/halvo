@@ -751,6 +751,8 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 	// A reserved safety-restore lease whose command was never built cannot
 	// have reached a node. Release it when preparation expires or is refused.
 	// The same holds for a Prepare that was never handed to a connection.
+	// One that was handed over and got lost with its connection keeps its
+	// lease for the whole time, because the node may have started it.
 	if c.state == "pending" && c.lease != nil && (c.kind == "restore" && c.payload == nil || c.unsent) {
 		if _, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1 AND ended_at IS NULL`, c.lease, s.Clock.Now()); err != nil {
 			return err
