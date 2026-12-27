@@ -45,7 +45,7 @@ test.describe("settings areas", () => {
     await expect(saveBar(page)).toContainText("1 unsaved change");
     page.once("dialog", (dialog) => void dialog.accept());
     await nav.getByRole("link", { name: "Network and API" }).click();
-    await expect(page.getByRole("region", { name: "Daemon connection" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "API rate limits" })).toBeVisible();
     await expect(saveBar(page)).toHaveCount(0);
 
     // An old section link still lands in its area.

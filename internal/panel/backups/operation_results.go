@@ -43,13 +43,18 @@ func lockCommandTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id 
 }
 
 // lockSubjectTx locks what a locked command writes: its server, if there is
-// one, and then its repository.
+// one, and then its repository. The end of a safety backup starts the restore
+// that waits for it, whose backup may be in another repository
+// (startSafetyRestoreTx), hence the recovery lock between them.
 func lockSubjectTx(ctx context.Context, tx pgx.Tx, c operationCommand) error {
 	if c.server != "" {
 		var server string
 		if err := tx.QueryRow(ctx, `SELECT id FROM servers.servers WHERE id=$1 FOR UPDATE`, c.server).Scan(&server); err != nil {
 			return err
 		}
+	}
+	if err := shareRecoveryTx(ctx, tx); err != nil {
+		return err
 	}
 	var repo string
 	return tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, c.repo).Scan(&repo)

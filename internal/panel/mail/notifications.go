@@ -127,6 +127,11 @@ func (n *Notifications) Get(ctx context.Context, sub authz.Subject, serverID str
 
 // Update stores the caller's settings for serverID. It records no activity
 // event (SPEC-0008 D59: updateNotificationSettings is not_recorded).
+//
+// The row names the user and the server, and PostgreSQL checks these foreign
+// keys in that order. The deletion of an account locks the servers of its
+// memberships before the user, so the server is locked first
+// (internal/panel/doc.go).
 func (n *Notifications) Update(ctx context.Context, sub authz.Subject, serverID string, in openapi.NotificationSettings) (openapi.NotificationSettings, error) {
 	if err := n.access(ctx, sub, serverID); err != nil {
 		return openapi.NotificationSettings{}, err
@@ -135,10 +140,18 @@ func (n *Notifications) Update(ctx context.Context, sub authz.Subject, serverID 
 	if clk == nil {
 		clk = clock.System{}
 	}
-	row, err := store.New(n.Pool).UpsertServerNotificationSettings(ctx, store.UpsertServerNotificationSettingsParams{
-		UserID: sub.UserID, ServerID: serverID,
-		BackupFinishedManual: in.BackupFinishedManual, BackupFinishedScheduled: in.BackupFinishedScheduled,
-		UpdatedAt: clk.Now(),
+	var row store.UpsertServerNotificationSettingsRow
+	err := db.InTx(ctx, n.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT id FROM servers.servers WHERE id = $1 FOR KEY SHARE`, serverID); err != nil {
+			return err
+		}
+		var err error
+		row, err = store.New(tx).UpsertServerNotificationSettings(ctx, store.UpsertServerNotificationSettingsParams{
+			UserID: sub.UserID, ServerID: serverID,
+			BackupFinishedManual: in.BackupFinishedManual, BackupFinishedScheduled: in.BackupFinishedScheduled,
+			UpdatedAt: clk.Now(),
+		})
+		return err
 	})
 	// A user or server deleted after the access check (foreign key).
 	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23503" {

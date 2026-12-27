@@ -134,6 +134,7 @@ Without a pre-staged package the download comes first: about 40 MB, a few second
 
 The 5 minutes are only the limit for the reconnect. A node that does not come back takes those 5 minutes before the rollback starts, so such an update ends after about 5 to 6 minutes as `rolled_back`, with the failing step and its output. A daemon that reconnects but fails the doctor is rolled back within seconds; one that crashes during the watch is rolled back as soon as that is seen.
 
+- If a data directory of a node is behind a symlink, [check the links](configuration.md#check-the-links-before-an-update) before the first update from 1.0.0-beta.1: newer versions refuse links that another user could change.
 - The panel refuses to update a node to a release whose contract is newer than the panel's own (`update_panel_first`): update the panel first.
 - Nodes one contract minor behind the panel keep working; the update page shows them as **Previous version, still supported** (**Vorherige Version, weiter unterstützt**) ([Nodes](nodes.md#node-versions)). Older ones show **Outdated** (**Veraltet**), are refused and show the `node.sh` command to re-run.
 

@@ -20,6 +20,8 @@ import (
 	"github.com/halvo/halvo/internal/shared/acmecert"
 )
 
+const testDomain = "node.halvo.test"
+
 func TestNewCreatesPrivateCacheAndRefusesUnknownChallenges(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a", "acme")
 	if _, err := acmecert.New(acmecert.Config{CacheDir: dir}); err != nil {
