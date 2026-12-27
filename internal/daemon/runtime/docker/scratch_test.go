@@ -184,7 +184,7 @@ func TestProbeScratch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := &scratchDocker{info: c.info, createErr: c.createErr}
 			got, err := scratchRuntime(t, d).ProbeScratch(t.Context(), 4<<30)
-			if err != nil || got.Quota != c.quota || got.Containerd != c.containerd || !strings.Contains(got.Reason, c.reason) || (got.Reason == "") != c.quota {
+			if err != nil || got.Quota != c.quota || got.Store.Containerd != c.containerd || !strings.Contains(got.Reason, c.reason) || (got.Reason == "") != c.quota {
 				t.Fatalf("%+v, %v", got, err)
 			}
 			asked := !c.containerd && strings.Contains(c.info, `"overlay2"`)

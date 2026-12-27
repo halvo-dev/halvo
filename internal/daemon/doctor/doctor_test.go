@@ -11,8 +11,7 @@ import (
 )
 
 func healthy() Facts {
-	yes := true
-	return Facts{QuotaMode: "project_quota", Probed: true, MemoryBytes: 4 << 30, DockerReachable: true, DockerRootSeparate: &yes,
+	return Facts{QuotaMode: "project_quota", Probed: true, MemoryBytes: 4 << 30, DockerReachable: true, ImageDirs: []ImageDir{{Path: "/var/lib/docker", Separate: true}},
 		Userland: resources.UserlandDisabled, THP: resources.THPMadvise, Controllers: []string{"cpuset", "cpu", "io", "memory", "pids"}, ControllersKnown: true, Burst: true}
 }
 
@@ -32,7 +31,6 @@ func TestChecksTable(t *testing.T) {
 	if c := Checks(healthy()); ExitCode(c) != 0 || len(c) != 7 {
 		t.Fatal(c)
 	}
-	no := false
 	cases := []struct {
 		id, want string
 		mutate   func(*Facts)
@@ -43,7 +41,10 @@ func TestChecksTable(t *testing.T) {
 		{"disk_quota", Failed, func(f *Facts) { f.ProbeFailed = true }},
 		{"memory", Failed, func(f *Facts) { f.MemoryBytes = 2047 << 20 }},
 		{"memory", OK, func(f *Facts) { f.MemoryBytes = 2048 << 20 }},
-		{"docker_data_root", Warning, func(f *Facts) { f.DockerRootSeparate = &no }},
+		{"docker_data_root", Warning, func(f *Facts) { f.ImageDirs[0].Separate = false }},
+		{"docker_data_root", Warning, func(f *Facts) { f.ImageDirs = append(f.ImageDirs, ImageDir{Path: "/var/lib/containerd"}) }},
+		{"docker_data_root", Warning, func(f *Facts) { f.ImageDoubt = "a guess" }},
+		{"docker_data_root", Warning, func(f *Facts) { f.ImageDirs = nil }},
 		{"docker_data_root", Failed, func(f *Facts) { f.DockerReachable = false }},
 		{"userland_proxy", Warning, func(f *Facts) { f.Userland = resources.UserlandEnabled }},
 		{"userland_proxy", Warning, func(f *Facts) { f.Userland = resources.UserlandUnknown }},
@@ -109,6 +110,39 @@ func TestQuickChecks(t *testing.T) {
 	} {
 		if checks := QuickChecks(q); ExitCode(checks) != 2 {
 			t.Errorf("%+v: %+v", q, checks)
+		}
+	}
+}
+
+// ADR-0040 item 3: the check names the directories with images that are on the
+// filesystem of /, and says if it is not certain that these are the right ones.
+//
+// Task: TASK-0642 AC-02
+func TestDockerDataRootNamesTheDirectories(t *testing.T) {
+	docker, containerd := ImageDir{Path: "/var/lib/docker"}, ImageDir{Path: "/var/lib/containerd"}
+	own := ImageDir{Path: "/data/docker", Separate: true}
+	for name, c := range map[string]struct {
+		dirs        []ImageDir
+		doubt       string
+		detail, fix string
+	}{
+		"own":             {[]ImageDir{own}, "", "", ""},
+		"data-root":       {[]ImageDir{docker}, "", "not on a filesystem of its own: /var/lib/docker", "put /var/lib/docker on another filesystem than / (ADR-0040 item 3)"},
+		"containerd":      {[]ImageDir{own, containerd}, "", "not on a filesystem of its own: /var/lib/containerd", "put /var/lib/containerd on another filesystem than / (ADR-0040 item 3)"},
+		"both":            {[]ImageDir{docker, containerd}, "", "not on a filesystem of its own: /var/lib/docker, /var/lib/containerd", "put /var/lib/docker and /var/lib/containerd on another filesystem than / (ADR-0040 item 3)"},
+		"a guess":         {[]ImageDir{own}, "no socket", "it is not certain that the images are there: no socket", "see the check image_storage"},
+		"a guess, shared": {[]ImageDir{containerd}, "no socket", "not on a filesystem of its own: /var/lib/containerd; it is not certain that the images are there: no socket", "put /var/lib/containerd on another filesystem than / (ADR-0040 item 3); see the check image_storage"},
+		"unreadable":      {[]ImageDir{own, {Path: "/x", Unreadable: true}, {Path: "/y", Unreadable: true}}, "", "cannot read which filesystem this is on: /x, /y", "run halvod doctor as root on the host of Docker"},
+		"one of each": {[]ImageDir{own, docker, {Path: "/x", Unreadable: true}}, "no socket", "not on a filesystem of its own: /var/lib/docker; cannot read which filesystem this is on: /x; it is not certain that the images are there: no socket",
+			"put /var/lib/docker on another filesystem than / (ADR-0040 item 3); run halvod doctor as root on the host of Docker; see the check image_storage"},
+		"unknown": {nil, "", "it is not certain that the images are there: no directory is known", "see the check image_storage"},
+	} {
+		f := healthy()
+		f.ImageDirs, f.ImageDoubt = c.dirs, c.doubt
+		for _, got := range Checks(f) {
+			if got.ID == "docker_data_root" && (got.Detail != c.detail || got.Fix != c.fix || (got.Status == OK) != (c.detail == "")) {
+				t.Errorf("%s: %+v", name, got)
+			}
 		}
 	}
 }
