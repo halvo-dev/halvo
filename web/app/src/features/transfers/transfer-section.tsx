@@ -14,6 +14,7 @@ import { SudoConfirmDialog } from "@/features/account/account-ui";
 import { PreviewSection } from "@/features/eggs/egg-preview";
 import { serverKeys } from "@/features/servers/server-queries";
 import { StartTransferDialog } from "@/features/transfers/transfer-dialog";
+import { TransferLog } from "@/features/transfers/transfer-log-view";
 import {
   cancelAvailability,
   canRevert,
@@ -44,6 +45,9 @@ export function TransferSection({
   const [status, setStatus] = useState("");
   const transfer = query.data ?? null;
   const active = transfer !== null && !isTerminal(transfer.state);
+  // The log stays after the end of a transfer that this page has seen running.
+  const [watched, setWatched] = useState<string | undefined>(undefined);
+  if (active && watched !== transfer.id) setWatched(transfer.id);
   // admin.servers.transfer is node-scoped (SPEC-0010 D4): a start needs it on
   // the server's node (the dialog offers only permitted targets), cancel and
   // revert on the source and the target node of the transfer (D2, D9, D24).
@@ -118,6 +122,7 @@ export function TransferSection({
         )}
         {active && <TransferProgress transfer={transfer} />}
         <TransferFacts transfer={transfer} />
+        {watched === transfer.id && <TransferLog key={transfer.id} transfer={transfer} />}
         {active && !canAct && canPerform(user, "admin.servers.transfer") && (
           <p className="text-sm break-words text-muted-foreground" data-reason="transfer-scope">
             <Trans>
