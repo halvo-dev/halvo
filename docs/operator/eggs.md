@@ -67,7 +67,11 @@ An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls 
 
 **Stop.** The egg says how a server is stopped: with a console command, with a signal, or with the stop signal of the image (`STOPSIGNAL`, or SIGTERM without one). If the server still runs after the stop timeout, Halvo kills it, and it may lose what it has not saved. A restart of `halvod` during the stop does not start the time again.
 
+If Halvo itself stops a server to protect the node, it waits for the stop timeout but at most 30 seconds. It does so when the server is above its disk limit, when the disk of the node is almost full and the server has no disk limit, and when the network rules of the node are not in place. If the server is already stopping at that moment, it also has at most 30 seconds left.
+
 An egg that you import gets a stop timeout of 600 seconds. Eggs that you imported before the update that brought this keep their 30 seconds until you import or update them again, or change **Stop timeout (seconds)** (**Stopp-Zeitlimit (Sekunden)**) in the egg. That is worth it for servers with a large world.
+
+A schedule allows for these times. A power task fails with `schedule_step_timeout` only after the stop timeout (stop, restart) plus the start timeout (start, restart) plus 5 minutes, and never before 10 minutes. All tasks of a run together have one hour, not counting their delays.
 
 ## Halvo's egg catalog
 
