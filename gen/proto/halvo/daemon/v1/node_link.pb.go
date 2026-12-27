@@ -3886,8 +3886,10 @@ func (x *ServerObservation) GetState() ServerState {
 // streams, SPEC-0006 D124), and refuses ServerSpec 34. From such a node it
 // strips BackupOutcome 11 and SnapshotInfo 5 (tree_id, informative only; a
 // daemon rolled back from v1.13 still has it in its journal) and applies the
-// rest of the result; a stream message or a Hello command entry with any other
-// v1.13 field is dropped, and so are SystemInfo 19 and HelloRequest 16–17.
+// rest of the result; OperationEvent 5–6 is acknowledged without any effect,
+// so that the events behind it arrive; a stream message or a Hello command
+// entry with any other v1.13 field is dropped, and so are SystemInfo 19 and
+// HelloRequest 16–17.
 // TASK-0512 amends the reserved v1.13 additively (SPEC-0017 D9, D13–D15):
 // NodeSettings 34 (daemon), NodeSettingsOutcome 2–3, NodeRuntimeReport 10–13,
 // SystemInfo 20–22, NodeResources 10–15, ServerResources 19–20, Command

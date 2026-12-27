@@ -68,7 +68,6 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0, 24: 0, 25: 0, 26: 0},
 	"halvo.daemon.v1.ConnectRequest": {27: 0},
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
-	"halvo.daemon.v1.OperationEvent": {5: 0, 6: 0},
 	// TASK-0512: an outcome that says rejected or rolled back must never be
 	// read as the plain acknowledgement of an older daemon. Below v1.13 applied
 	// is that acknowledgement. From a v1.13 node an outcome without a status
@@ -93,7 +92,11 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 // reports them as node_outdated), resumable_export, without which the node
 // streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
 // rolled back from v1.13 still sends it from its journal, and the result of a
-// finished backup must not be lost over it. The informative rows of the
+// finished backup must not be lost over it. Such a daemon also repeats an
+// unacknowledged export event (OperationEvent 5 and 6) until the panel
+// acknowledges it: without the payload the event has no effect but keeps its
+// sequence number, so it is rejected and acknowledged like any other invalid
+// event, and the lease and download events behind it arrive. The informative rows of the
 // runtime and resource reports must not cost the rest of a report either: a
 // node whose host_network_allowed, custom_networks and
 // data_mount_targets_allowed are stripped counts as one that allows none of
@@ -111,6 +114,7 @@ var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
 	"halvo.daemon.v1.BackupOutcome":         {11},
 	"halvo.daemon.v1.SnapshotInfo":          {5},
+	"halvo.daemon.v1.OperationEvent":        {5, 6},
 }
 
 // v113Values are the enum values TASK-0510 and TASK-0513 add to existing
