@@ -1,8 +1,12 @@
 package platform
 
 import (
+	"log/slog"
 	"slices"
 	"testing"
+
+	"github.com/halvo/halvo/internal/daemon/enroll"
+	"github.com/halvo/halvo/internal/daemon/platform/config"
 )
 
 // AC-31 (D3): SystemInfo.api_port is the --listen port; the API and SFTP
@@ -14,10 +18,10 @@ func TestListenPortAndOwnPorts(t *testing.T) {
 			t.Fatal(listen, got, want)
 		}
 	}
-	if got := ownPorts(8443, 2022); !slices.Equal(got, []uint16{8443, 2022}) {
-		t.Fatal(got)
-	}
-	if got := ownPorts(8443, 0); !slices.Equal(got, []uint16{8443}) {
-		t.Fatal(got)
+	for sftp, want := range map[string][]uint16{":2022": {8443, 2022}, "": {8443}} {
+		c := config.Config{StateDir: t.TempDir(), Listen: ":8443", SftpListen: sftp}
+		if got := newRemoteSettings(c, enroll.ContractVersion, "node", 1, slog.New(slog.DiscardHandler)).ownPorts(); !slices.Equal(got, want) {
+			t.Fatal(got)
+		}
 	}
 }

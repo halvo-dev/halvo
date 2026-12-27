@@ -1,0 +1,43 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "A55",
+  "request": {
+    "body": {
+      "host": "db.example.com",
+      "name": "Second",
+      "password": "REDACTED_PASSWORD",
+      "port": 3306,
+      "username": "dbhost"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/database-hosts"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:55+00:00",
+        "host": "db.example.com",
+        "id": 2,
+        "name": "Second",
+        "port": 3306,
+        "updated_at": "2026-12-27T17:38:55+00:00",
+        "username": "dbhost"
+      },
+      "meta": {
+        "resource": "http://pelican.example.com/api/application/database-hosts/2"
+      },
+      "object": "database_host"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

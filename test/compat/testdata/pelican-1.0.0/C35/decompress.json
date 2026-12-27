@@ -1,0 +1,24 @@
+{
+  "case": "decompress",
+  "dialect": "pelican-1.0.0",
+  "id": "C35",
+  "request": {
+    "body": {
+      "file": "archive-2026-12-27T173716Z.tar.gz",
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/decompress"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

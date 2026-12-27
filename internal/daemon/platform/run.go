@@ -46,7 +46,12 @@ import (
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/tokens"
+	"golang.org/x/sys/unix"
 )
+
+// newBackups opens the backup service; tests replace it, because it needs the
+// pinned restic.
+var newBackups = backup.New
 
 func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0017 D13: from here on c has the real paths of the daemon's
@@ -87,7 +92,10 @@ func Run(ctx context.Context, c config.Config) error {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Timezone: rp.timezone.Name, Identity: rp.accounts, NodeSettings: db.NodeSettings})
+	// SPEC-0017 D9: the values the panel may change come from remote, not
+	// from c.
+	remote := newRemoteSettings(c, contractVersion, state.NodeID, state.Epoch, slog.Default())
+	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Values: remote.containerValues, Identity: rp.accounts, NodeSettings: db.NodeSettings})
 	if err != nil {
 		return err
 	}
@@ -111,7 +119,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// (SPEC-0003 D5, S1): container headroom, volume images, installer
 	// scratch and every server root.
 	ledger := fs.NewLedger()
-	admission := runtime.NewLedgerAdmission(&sync.Mutex{}, ledger, probePath, c.DiskReserve, runtime.ContainerHeadroom(c.LogBytes))
+	admission := runtime.NewLedgerAdmission(&sync.Mutex{}, ledger, probePath, c.DiskReserve, runtime.ContainerHeadroom(remote.config().LogBytes))
 	logger := slog.Default()
 	if err = RequireDocker(rt.ServerVersion); err != nil {
 		return err
@@ -164,13 +172,24 @@ func Run(ctx context.Context, c config.Config) error {
 			logAdmission.Restore(commitment.Key, commitment.Bytes)
 		}
 	}
+	// SPEC-0002 D69: the installers that outlived the last daemon keep the
+	// reservation of their layers, too.
+	images := &imageStorage{docker: rt, dataRoot: probePath, host: localHost(), logger: logger}
+	scratch, err := newInstallerScratch(ctx, c, rt, mapping.Remapped, images, logger)
+	if err != nil {
+		return err
+	}
+	installers := scratch.budget(disks)
+	if err = installers.Restore(ctx, rt); err != nil {
+		return err
+	}
 	public, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3})
 	if err != nil {
 		return err
 	}
 	defer public.CloseIdleConnections()
 	// SPEC-0014 D53: the node's registry credentials, for checks and pulls.
-	puller := &image.Puller{Set: policy.Images, Engine: rt, Registry: image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, Disk: admission, MaxCompressed: int64(c.ImageMaxCompressed)} //nolint:gosec // config bounds it to 1 TiB
+	puller := newPuller(c, policy.Images, rt, image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, images, disks, logger)
 	panelHost, panelPort, err := panelEndpoint(state.Panel)
 	if err != nil {
 		return err
@@ -196,7 +215,6 @@ func Run(ctx context.Context, c config.Config) error {
 	if runtime.ValidContainerDefaults(storedSettings) {
 		guard.SetBridgeMTU(storedSettings.GetBridgeMtu())
 	}
-	apiPort, sftpPort := listenPort(c.Listen), listenPort(c.SftpListen)
 	// Stored grants stay inactive until a fresh authenticated snapshot arrives.
 	// SPEC-0005 D48: the egress set is derived from the running containers
 	// before the table is checked and applied.
@@ -215,6 +233,7 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0004: host facts, the placement lock and the cgroup seam.
 	facts := gatherHost(rt.RootDir, c.ServersDir)
+	remote.attach(facts, db, guard, admission)
 	dirs.SetScan(scanner(dirs, owner, ledger))
 	placement := &server.Placement{Topology: func() []resources.Core { return facts.Cores }, Runtime: rt, Tasks: rt, Updater: rt}
 	// SPEC-0014 D23, D49: the start-time IO weight probe of the data device.
@@ -224,7 +243,7 @@ func Run(ctx context.Context, c config.Config) error {
 	} else {
 		logger.Warn("IO weight not supported on this node; io_weight is ignored", "detail", ioWeight.Detail)
 	}
-	resourceOptions := server.ResourceOptions{IOWeight: func() bool { return ioWeight.Supported }, Placement: placement, Cgroups: resources.HostCgroups{}, Burst: c.CPUBurst, RepairPending: dirs.RepairPending, Update: updateStorage{dirs: dirs, db: db, retry: job.Wake}, Started: func(id string) { go job.Started(ctx, id) },
+	resourceOptions := server.ResourceOptions{IOWeight: func() bool { return ioWeight.Supported }, Placement: placement, Cgroups: resources.HostCgroups{}, Burst: remote.cpuBurst, RepairPending: dirs.RepairPending, Update: updateStorage{dirs: dirs, db: db, retry: job.Wake}, Started: func(id string) { go job.Started(ctx, id) },
 		Disk: func(id string) (int64, daemonv1.DiskQuotaMode, daemonv1.MigrationPhase) {
 			phase := daemonv1.MigrationPhase_MIGRATION_PHASE_UNSPECIFIED
 			if m, err := db.Migration(ctx, id); err == nil && m != nil {
@@ -233,7 +252,7 @@ func Run(ctx context.Context, c config.Config) error {
 			return dirs.Applied(id), quotaModeProto(storage.quota.Mode()), phase
 		}}
 	ports := server.PortOptions{BridgeIPv6: c.BridgeIPv6.IsValid(), Egress: egressRecorder{guard: guard},
-		OwnPorts: func() []uint16 { return ownPorts(apiPort, sftpPort) }}
+		OwnPorts: remote.ownPorts}
 	if err = ensureDir(c.BackupsDir); err != nil {
 		return err
 	}
@@ -247,7 +266,7 @@ func Run(ctx context.Context, c config.Config) error {
 		// SPEC-0014 D59: the locked backup limits replace the commands'.
 		backupOptions.LockedLimits = lockedBackupLimits(db)
 	}
-	backups, err := backup.New(ctx, backupOptions)
+	backups, err := newBackups(ctx, backupOptions)
 	if err != nil {
 		return err
 	}
@@ -296,7 +315,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// the first snapshot of the panel.
 	consoleLimits := &console.Limits{}
 	consoleLimits.Set(storedSettings.GetConsoleLinesPerSecond(), storedSettings.GetConsoleBacklogLines())
-	settingsController := &nodeSettingsController{console: consoleLimits, origins: origins, db: db, guard: guard, ownPorts: ownPorts(apiPort, sftpPort), macvlan: macvlans, locked: c.NoRemoteSettings, stateDir: c.StateDir, logger: logger}
+	settingsController := &nodeSettingsController{console: consoleLimits, origins: origins, db: db, guard: guard, ownPorts: remote.ownPorts, remote: remote, macvlan: macvlans, locked: c.NoRemoteSettings, stateDir: c.StateDir, logger: logger}
 	applySettings := settingsController.Snapshot
 	client.HelloSettings = settingsController.Hello
 	client.Settings = func(ctx context.Context, s *daemonv1.NodeSettings) {
@@ -324,9 +343,9 @@ func Run(ctx context.Context, c config.Config) error {
 	denylists := roots.NewDenylists(logger)
 	// SPEC-0014 D60: the live install output for the install stream.
 	installStream := &install.Stream{}
-	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Apply, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
+	manager, err := server.New(ctx, server.Options{ConsoleLimits: consoleLimits, Denylist: denylists.Set, Updates: updateBackend, Backups: backups, Store: db, Runtime: rt, Policy: policy, Admission: admission, GetSpec: client.GetSpec, ApplyNodeSettings: applySettings, NodeSettings: settingsController.Outcome, ValidNodeSettings: settingsController.ValidSnapshot, Resources: resourceOptions, Ports: ports, Mounts: mountStager, DeferDelete: true, Activity: recorder, Transfers: transfers, Macvlan: macvlans, Egg: server.EggOptions{
 		Volumes: volumeOps, Images: puller, Network: guard, Tasks: rt, Roots: eggRoots(layouts, dirs, owner, ledger, db.Manifest(), int64(c.DiskReserve)), StateDir: c.StateDir, InstallLogDir: c.InstallLogDir, InstallStream: installStream,
-		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, InstallerMemory: c.InstallerMemory, Timezone: rp.timezone.Name, StateDisk: stateAdmission, LogDisk: logAdmission,
+		ContainerIDs: idmap.IDs{UID: int(c.UID), GID: int(c.GID)}, Installer: remote.installer, Scratch: installers, StateDisk: stateAdmission, LogDisk: logAdmission,
 		Storage: dirs, Facts: func() resources.Facts { return resources.Facts{THPMadvise: facts.THP == resources.THPMadvise} },
 	}})
 	if err != nil {
@@ -345,23 +364,26 @@ func Run(ctx context.Context, c config.Config) error {
 	advisories := newAdvisoryChecker(c, rt, facts.Kernel, recorder, logger)
 	nodeState.advisories = advisories
 	host := newHostCollector(c, probePath, rt.SwapAccountingSupported(), nodeState.signal, logger)
-	if speaksRuntimeReports(enroll.ContractVersion) {
-		client.NodeRuntime, client.NodeRuntimeChanged = host.nodeRuntime(nodeState.report), nodeState.changed
+	remote.report, remote.hello = nodeState.signal, client.Reconnect
+	if speaksRuntimeReports(contractVersion) {
+		client.NodeRuntime, client.NodeRuntimeChanged = remote.nodeRuntime(db.NodeSettings, host.nodeRuntime(nodeState.report)), nodeState.changed
 		client.ServerRuntime, client.ServerRuntimeChanged = manager.ServerRuntime, manager.ServerRuntimeChanged()
 	}
 	// SPEC-0004: node checks (the doctor's code), the node settings of Hello
 	// and GetServer (D48), AppliedResources and MigrationStatus in Hello
 	// (D74) and the resource report (D15).
 	client.System = func() *daemonv1.SystemInfo {
-		checks := runChecks(ctx, facts, storage, db)
-		if speaksRuntimeReports(enroll.ContractVersion) {
+		limit, imageDirs := scratch.current(ctx)
+		checks := runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db)
+		if speaksRuntimeReports(contractVersion) {
 			checks = append(checks, advisories.Result(ctx).Check())
 		}
 		// TASK-0240 (audit J-10): the doctor's read-only firewall check.
-		checks = append(checks, linkFirewallChecks(ctx, enroll.ContractVersion, c, hostFirewall)...)
+		checks = append(checks, linkFirewallChecks(ctx, contractVersion, remote.config().Config, hostFirewall)...)
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
-		s.BridgeIpv6, s.ApiPort = c.BridgeIPv6.IsValid(), uint32(apiPort)
+		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
+		s.InstallerScratch = reportedScratch(contractVersion, limit)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -370,10 +392,11 @@ func Run(ctx context.Context, c config.Config) error {
 	client.HelloExtra = func(ctx context.Context, r *daemonv1.HelloRequest) error {
 		r.AppliedResources = manager.Applied(ctx)
 		r.Migrations = migrationStatus(ctx, db)
+		remote.announce(r) // the ports (SPEC-0005 D3, D40)
 		// Resumable backup downloads are v1.13 (SPEC-0006 D124). A v1.11
 		// panel ignores the field and warns about it, so the bump of
 		// enroll.ContractVersion turns it on.
-		r.SupportsBackupExports = backup.SupportsExports(enroll.ContractVersion)
+		r.SupportsBackupExports = backup.SupportsExports(contractVersion)
 		return nil
 	}
 	client.Report = func(ctx context.Context) *daemonv1.ResourceReport {
@@ -410,11 +433,11 @@ func Run(ctx context.Context, c config.Config) error {
 	operations := &fileops.Manager{Store: db, Manifest: db.Manifest(), Roots: registry, Authority: authority, Limits: archive.DefaultLimits(), Logger: logger}
 	operations.Fenced = registry.FenceWrites
 	// SPEC-0014 D13, D39, D76: pulls from a URL.
-	pulls, pullHTTP, err := pullClient(ownPorts(apiPort, sftpPort), db.NodeSettings)
+	pulls, pullHTTP, err := pullClient(remote.ownPorts, db.NodeSettings)
 	if err != nil {
 		return err
 	}
-	operations.Pull = fileops.PullConfig{Client: pulls, Timeout: c.PullTimeout, MaxBytes: c.PullMaxBytes, Progress: func(op *store.FileOperation) {
+	operations.Pull = fileops.PullConfig{Client: pulls, Limits: remote.pullLimits, Progress: func(op *store.FileOperation) {
 		if p, ok := manager.Pipeline(op.ServerID); ok {
 			p.PullProgress(pullProgress(op))
 		}
@@ -450,7 +473,11 @@ func Run(ctx context.Context, c config.Config) error {
 	}})
 	var sftpServer *sftp.Server
 	var sftpListener net.Listener
-	if c.SftpListen != "" {
+	if err = remote.open(ctx); err != nil {
+		return err
+	}
+	defer remote.close()
+	if remote.usesSFTP() {
 		signer, e := HostKey(c.StateDir)
 		if e != nil {
 			return e
@@ -464,19 +491,11 @@ func Run(ctx context.Context, c config.Config) error {
 		if e = settingsController.attachSftp(ctx, sftpServer); e != nil {
 			return e
 		}
-		raw, e := (&net.ListenConfig{}).Listen(ctx, "tcp", c.SftpListen)
-		if e != nil {
-			return fmt.Errorf("halvod: SFTP listener: %w", e)
-		}
 		// SPEC-0014 D3: over 20 % of the descriptor limit a new SFTP
 		// connection is closed.
-		sftpListener = connlimit.SFTP(raw, rp.limits.SFTP)
+		sftpListener = connlimit.SFTP(remote.sftp.listener, rp.limits.SFTP)
 		defer func() { _ = sftpListener.Close() }()
-		bound, e := netip.ParseAddrPort(sftpListener.Addr().String())
-		if e != nil {
-			return e
-		}
-		client.Sftp = link.SftpInfo(bound, sftpServer.HostKeyFingerprint())
+		remote.hostKey = sftpServer.HostKeyFingerprint()
 	}
 	var tlsConfig *tls.Config
 	var cert *dataCert
@@ -507,6 +526,7 @@ func Run(ctx context.Context, c config.Config) error {
 	console.Authority = authority
 	console.Activity = recorder
 	console.InstallLogDir, console.Installs = c.InstallLogDir, installStream
+	origins.Extra = remote.extraOrigins
 	files := &api.Files{Verifier: verifier, Authority: authority, Roots: registry, Ops: operations, Origin: state.PanelOrigin, Origins: origins, SingleUse: db.SingleUse(), Logger: logger}
 	files.Backups, files.Exports = manager, manager
 	files.Console = manager
@@ -514,7 +534,7 @@ func Run(ctx context.Context, c config.Config) error {
 	files.WriteFenced = registry.FenceWrites
 	files.TransferFenced = transfers.Fenced
 	files.Transfers = transfers
-	files.SearchSkip, files.InstallLogDir, files.PullHTTP = c.SearchSkip, c.InstallLogDir, pullHTTP
+	files.SearchSkip, files.InstallLogDir, files.PullHTTP = remote.searchSkip, c.InstallLogDir, pullHTTP
 	files.PullDisabled = func() bool {
 		if c.NoRemoteDownload {
 			return true
@@ -524,7 +544,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s, e := db.NodeSettings(ctx)
 		return e != nil || s.GetPullDisabled()
 	}
-	httpServer, err := httpserver.New(httpserver.Config{Handler: api.Handler(console, files), TLSConfig: tlsConfig, Dev: c.Dev})
+	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
 	if err != nil {
 		return err
 	}
@@ -552,24 +572,19 @@ func Run(ctx context.Context, c config.Config) error {
 			}
 		}
 	}()
-	slog.Info("halvod running", "node_id", state.NodeID, "panel", state.Panel, "listen", c.Listen, "sftp_listen", c.SftpListen, "dev", c.Dev, "disk_probe_path", probePath)
-	var listenConfig net.ListenConfig
-	rawAPI, err := listenConfig.Listen(ctx, "tcp", c.Listen)
-	if err != nil {
-		cancel()
-		return err
-	}
+	slog.Info("halvod running", "node_id", state.NodeID, "panel", state.Panel, "listen", remote.config().Listen, "sftp_listen", remote.config().SftpListen, "dev", c.Dev, "disk_probe_path", probePath)
 	// SPEC-0014 D3: the data path takes 40 % of the descriptor limit; over
 	// it a connection waits up to 1 s, then gets 503.
-	apiListener := connlimit.HTTP(rawAPI, rp.limits.HTTP, tlsConfig)
+	apiListener := remote.limitedData(rp.limits.HTTP, tlsConfig)
 	go func() { defer close(done); errs <- httpServer.Serve(apiListener) }()
 	// TASK-0581: disk usage, image prune and diagnostics for the panel. Closed
 	// before the store, and after the link that submits to it.
 	client.Operations = link.NewNodeOperations(ctx, nodeOperator{
 		usage: rt.DiskUsage, pruner: imagePruner{rt: rt, set: policy.Images, db: db}, logger: logger,
-		bundle: newDiagnostics(c, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
-			checks := append(runChecks(ctx, facts, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, c, hostFirewall), quotaDirectoryCheck(c))
-			return append(append(checks, runtimeChecks(c)...), lifecycleChecks(c)...)
+		bundle: newDiagnostics(remote.config, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
+			_, imageDirs := scratch.current(ctx)
+			checks := append(runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
+			return append(append(checks, runtimeChecks(remote.config().Config)...), lifecycleChecks(c)...)
 		}, tail),
 	}, db, logger)
 	defer client.Operations.Close()
@@ -580,9 +595,13 @@ func Run(ctx context.Context, c config.Config) error {
 		if updates != nil {
 			updates.Connected(ctx)
 		}
+		remote.connected()
 	}
-	if updates != nil {
-		client.Disconnected = updates.Disconnected
+	client.Disconnected = func() {
+		if updates != nil {
+			updates.Disconnected()
+		}
+		remote.disconnected()
 	}
 	go func() { defer close(linkDone); errs <- client.Run(ctx) }()
 	macvlanDone := make(chan struct{})
@@ -599,7 +618,8 @@ func Run(ctx context.Context, c config.Config) error {
 	guardDone := make(chan struct{})
 	go func() { defer close(guardDone); guard.Run(ctx) }()
 	var monitorsDone sync.WaitGroup
-	monitors(ctx, &monitorsDone, monitor, manager, dirs, c.DiskCheckInterval, logger)
+	monitors(ctx, &monitorsDone, monitor, manager, dirs, remote, logger)
+	monitorsDone.Go(func() { remote.run(ctx) })
 	// SPEC-0014 D2: the orphan containers, listed every sample interval.
 	monitorsDone.Go(func() {
 		ticker := time.NewTicker(server.SampleInterval)
@@ -665,6 +685,7 @@ func Run(ctx context.Context, c config.Config) error {
 		err = ctx.Err()
 	case err = <-errs:
 	case err = <-manager.Errors:
+	case err = <-remote.lost:
 	}
 	cancel()
 	_ = httpServer.Close()
@@ -685,4 +706,31 @@ func Run(ctx context.Context, c config.Config) error {
 		return nil
 	}
 	return err
+}
+
+// scratchSpace is what is left for container layers on path's filesystem.
+func scratchSpace(path string) (server.ScratchSpace, error) {
+	free, err := FreeSpace(path)
+	if err != nil {
+		return server.ScratchSpace{}, err
+	}
+	var stat unix.Statfs_t
+	if err = unix.Statfs(path, &stat); err != nil {
+		return server.ScratchSpace{}, err
+	}
+	return server.ScratchSpace{Bytes: free, Inodes: stat.Ffree, TotalInodes: stat.Files}, nil
+}
+
+// reportedScratch is SystemInfo.installer_scratch, which exists from NodeLink
+// v1.13 on.
+func reportedScratch(contract string, s doctor.ScratchState) *daemonv1.InstallerScratch {
+	var major, minor int
+	if n, err := fmt.Sscanf(contract, "v%d.%d", &major, &minor); n != 2 || err != nil || major < 1 || major == 1 && minor < 13 {
+		return nil
+	}
+	mode := daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_MEASURED
+	if s.Kernel {
+		mode = daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL
+	}
+	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.LimitBytes}
 }

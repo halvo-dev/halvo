@@ -2299,9 +2299,24 @@
       "scope": "admin",
       "subjects": [
         "user",
+        "identity",
         "identity_provider"
       ],
-      "properties": {},
+      "properties": {
+        "kind": {
+          "type": "string",
+          "max_len": 16,
+          "values": [
+            "oidc",
+            "discord",
+            "github",
+            "steam",
+            "facebook",
+            "x",
+            "bitbucket"
+          ]
+        }
+      },
       "webhook": true,
       "mail": null,
       "description_en": "User identity unlinked.",
@@ -2348,6 +2363,20 @@
       "mail": null,
       "description_en": "User password reset email queued.",
       "description_de": "E-Mail zum Zurücksetzen des Benutzerpassworts eingereiht.",
+      "node_allowed": false,
+      "emitted_by": "panel/auth"
+    },
+    {
+      "name": "admin:user.password-set",
+      "scope": "admin",
+      "subjects": [
+        "user"
+      ],
+      "properties": {},
+      "webhook": true,
+      "mail": "password_changed",
+      "description_en": "Password of a user set.",
+      "description_de": "Passwort eines Benutzers gesetzt.",
       "node_allowed": false,
       "emitted_by": "panel/auth"
     },

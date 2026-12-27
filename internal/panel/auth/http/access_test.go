@@ -14,10 +14,10 @@ import (
 
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/auth"
-	"github.com/halvo/halvo/internal/panel/auth/clientip"
 	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/shared/clientip"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 

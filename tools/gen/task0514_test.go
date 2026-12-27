@@ -109,8 +109,8 @@ func TestTASK0514Enums(t *testing.T) {
 			}
 		}
 	}
-	if lists != 4 {
-		t.Errorf("%d activity lists of provider kinds, want 4", lists)
+	if lists != 5 {
+		t.Errorf("%d activity lists of provider kinds, want 5", lists)
 	}
 }
 
@@ -167,7 +167,7 @@ func TestTASK0514AvatarShapes(t *testing.T) {
 	}
 
 	// Exactly these models carry the address, optional, with one shape.
-	carriers := map[string]string{"Account": "$ref", "AdminUser": "$ref", "Subuser": "$ref", "ActivityActor": "allOf", "ServerActivityActor": "allOf"}
+	carriers := map[string]string{"Account": "$ref", "AdminUser": "$ref", "UserDirectoryEntry": "$ref", "Subuser": "$ref", "ActivityActor": "allOf", "ServerActivityActor": "allOf"}
 	optional := map[string][]string{}
 	for i := 0; i < len(schemas.Content); i += 2 {
 		schema := schemas.Content[i].Value

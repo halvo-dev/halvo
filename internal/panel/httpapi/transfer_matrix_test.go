@@ -153,9 +153,8 @@ func (w *world) transferRequests() map[string]func(string, paneltest.User) panel
 }
 
 // SPEC-0011 AC-03, D29: the conflict matrix generated from x-halvo-transfer.
-// During a non-terminal transfer, implemented conflict operations answer
-// 409 server_transferring for a root admin. Contract stubs stay closed
-// with 501. Neither path may enqueue a command.
+// During a non-terminal transfer every conflict operation answers 409
+// server_transferring for a root admin and enqueues no command.
 // AC: SPEC-0011 AC-03
 func TestTransferConflictMatrix(t *testing.T) {
 	parallelPanelTest(t)
@@ -198,11 +197,7 @@ func TestTransferConflictMatrix(t *testing.T) {
 			for _, srv := range touched {
 				w.resetTransfers(srv)
 			}
-			requestCookie := cookie
-			if op == "setAdminUserServersSuspension" {
-				requestCookie = p.SudoLogin(root)
-			}
-			req := build(requestCookie, root)
+			req := build(cookie, root)
 			if op == "rotateBackupRepositoryCredential" {
 				// The matrix fixture is an orphan repository; bind it to the
 				// transferring server (an orphan has no transfer, D25).
@@ -217,15 +212,15 @@ func TestTransferConflictMatrix(t *testing.T) {
 			if op == "startServerTransfer" {
 				req.Path = "/api/application/servers/" + w.serverID + "/transfer"
 			}
+			if op == "setAdminUserServersSuspension" {
+				// The matrix fixture is a user of its own; the owner of the
+				// transferring servers is the one to refuse (TASK-0545).
+				req.Path = "/api/application/users/" + w.owner.ID + "/servers/suspension"
+			}
 			before := commandCount(t, p)
 			res := p.Do(req)
-			wantStatus, wantCode := http.StatusConflict, apierrors.ServerTransferring
-			if task0509StubbedOperations[op] {
-				// TASK-0509 AC-03: stubs cannot inspect transfer state.
-				wantStatus, wantCode = http.StatusNotImplemented, apierrors.NotImplemented
-			}
-			if res.Status != wantStatus || res.Code() != string(wantCode) {
-				t.Errorf("%s while transferring: %d %s, want %d %s", ruleKey(r), res.Status, strings.TrimSpace(string(res.Body)), wantStatus, wantCode)
+			if res.Status != http.StatusConflict || res.Code() != string(apierrors.ServerTransferring) {
+				t.Errorf("%s while transferring: %d %s, want 409 server_transferring", ruleKey(r), res.Status, strings.TrimSpace(string(res.Body)))
 			}
 			if after := commandCount(t, p); after != before {
 				t.Errorf("%s while transferring created %d commands", ruleKey(r), after-before)

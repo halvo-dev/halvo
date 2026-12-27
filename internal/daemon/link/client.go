@@ -713,7 +713,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 // Bounds of NodeRuntimeReport (node_link.proto, S-07).
 const (
 	maxOrphans            = 100
-	maxLockedFields       = 16
+	maxLockedFields       = 64 // of v1.13; 16 names exist before it
 	maxInterfaceAddresses = 64
 )
 

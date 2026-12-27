@@ -116,7 +116,7 @@ func (f *Files) streamTransfer(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &se) {
 			code = apierrors.Code(se.Code)
 		}
-		f.logger().Warn("transfer stream refused", "transfer_id", id, "server_id", serverID, "error_code", string(code))
+		f.requestLogger(r).Warn("transfer stream refused", "transfer_id", id, "server_id", serverID, "error_code", string(code))
 		f.problem(w, r, code, nil, true)
 		return
 	}

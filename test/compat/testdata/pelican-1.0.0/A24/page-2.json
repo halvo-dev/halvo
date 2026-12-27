@@ -1,0 +1,129 @@
+{
+  "case": "page-2",
+  "dialect": "pelican-1.0.0",
+  "id": "A24",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers",
+    "query": "per_page=2&page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "allocation": 4,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "6017160d-ada9-4af9-95de-44d3e2ee8979",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:42+00:00",
+            "description": "Recorded server Gamma",
+            "egg": 1,
+            "external_id": null,
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 3,
+            "identifier": "6017160d",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Gamma",
+            "node": 1,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:23+00:00",
+            "user": 3,
+            "uuid": "6017160d-ada9-4af9-95de-44d3e2ee8979"
+          },
+          "object": "server"
+        },
+        {
+          "attributes": {
+            "allocation": 12,
+            "container": {
+              "environment": {
+                "BUILD_NUMBER": "7",
+                "GREETING": "hello",
+                "P_SERVER_UUID": "77bc757f-0275-4d86-94a1-4e751fcb40e2",
+                "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+              },
+              "image": "ghcr.io/pterodactyl/yolks:alpine",
+              "installed": 1,
+              "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+            },
+            "created_at": "2026-12-27T17:35:43+00:00",
+            "description": "Recorded server Delta",
+            "egg": 1,
+            "external_id": null,
+            "feature_limits": {
+              "allocations": 3,
+              "backups": 3,
+              "databases": 2
+            },
+            "id": 4,
+            "identifier": "77bc757f",
+            "limits": {
+              "cpu": 50,
+              "disk": 1024,
+              "io": 500,
+              "memory": 128,
+              "oom_disabled": false,
+              "oom_killer": true,
+              "swap": 0,
+              "threads": null
+            },
+            "name": "Delta",
+            "node": 2,
+            "status": null,
+            "suspended": false,
+            "updated_at": "2026-12-27T17:36:25+00:00",
+            "user": 2,
+            "uuid": "77bc757f-0275-4d86-94a1-4e751fcb40e2"
+          },
+          "object": "server"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 2,
+          "links": {
+            "next": "http://pelican.example.com/api/application/servers?page=3",
+            "previous": "http://pelican.example.com/api/application/servers?page=1"
+          },
+          "per_page": 2,
+          "total": 5,
+          "total_pages": 3
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

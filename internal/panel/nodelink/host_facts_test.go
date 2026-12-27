@@ -224,7 +224,7 @@ func TestInvalidHostFactsAreLeftOut(t *testing.T) {
 	if node := w.get(t, d.NodeID); node["io_weight_supported"] != true {
 		t.Errorf("the rest of the runtime report is lost: %v", node["io_weight_supported"])
 	}
-	const line = "invalid host facts of a report left out"
+	const line = "invalid host facts or settings of a report left out"
 	if logs := p.Logs.String(); strings.Count(logs, line) != 1 || strings.Contains(logs, evil) || strings.Contains(logs, "invalid ResourceReport dropped") {
 		t.Errorf("want one line without the text of the node:\n%s", logs)
 	}

@@ -12,13 +12,13 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/gen/permissions"
-	"github.com/halvo/halvo/internal/panel/auth/clientip"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/eggindex"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/setup"
+	"github.com/halvo/halvo/internal/shared/clientip"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 

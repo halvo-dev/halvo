@@ -1,0 +1,141 @@
+package docker
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+	"github.com/pelletier/go-toml/v2"
+	"golang.org/x/sys/unix"
+)
+
+// The writable layer of a package-mode installer (SPEC-0002 D69). Docker
+// bounds it itself only on a storage backend with quotas.
+
+const (
+	scratchProbeName    = "halvo-scratch-probe"
+	scratchProbeImage   = "halvo/scratch-probe:empty"
+	scratchProbeTimeout = 30 * time.Second
+	// The driver whose --storage-opt size is a kernel quota, on xfs mounted
+	// with pquota. Containerd's snapshotter accepts the option and ignores it,
+	// so a successful create alone proves nothing.
+	quotaDriver = "overlay2"
+)
+
+// ScratchSupport is what Docker offers for the layers of containers.
+type ScratchSupport struct {
+	// Quota: Docker enforces the size that a container was created with, as
+	// long as it uses Store.
+	Quota bool
+	// Store is the image store that was asked.
+	Store ImageStore
+	// Reason says why there is no quota.
+	Reason string
+}
+
+// ProbeScratch asks Docker once whether it can bound a container's layer: it
+// creates a container with a size from an empty image, never starts it and
+// removes both. Every doubt means no quota.
+func (r *Runtime) ProbeScratch(ctx context.Context, size uint64) (ScratchSupport, error) {
+	ctx, cancel := context.WithTimeout(ctx, scratchProbeTimeout)
+	defer cancel()
+	store, err := r.ImageStore(ctx)
+	if err != nil {
+		return ScratchSupport{}, err
+	}
+	s := ScratchSupport{Store: store}
+	if store.Containerd || store.Driver != quotaDriver {
+		s.Reason = "the storage driver " + store.Driver + " has no size limit for containers"
+		return s, nil
+	}
+	if err = r.createScratchProbe(ctx, size); err != nil {
+		s.Reason = err.Error()
+	}
+	s.Quota = err == nil
+	return s, nil
+}
+
+// ContainerdConfig is the configuration of the system's containerd.
+const ContainerdConfig = "/etc/containerd/config.toml"
+
+// ContainerdRoot is where containerd keeps the layers of its image store as far
+// as its configuration says it: root in that file, or the default. A root given
+// as a flag or in an imported file is not seen, see ImageStore.Dirs.
+func ContainerdRoot(config string) string {
+	const fallback = "/var/lib/containerd"
+	// Without O_NONBLOCK, opening a FIFO in its place would wait for a writer.
+	f, err := os.OpenFile(config, os.O_RDONLY|unix.O_NONBLOCK, 0) //nolint:gosec // ContainerdConfig, or a test's file
+	if err != nil {
+		return fallback
+	}
+	defer func() { _ = f.Close() }()
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		return fallback
+	}
+	b, err := io.ReadAll(io.LimitReader(f, 1<<20))
+	if err != nil {
+		return fallback
+	}
+	var parsed struct {
+		Root string `toml:"root"`
+	}
+	if err = toml.Unmarshal(b, &parsed); err != nil || !filepath.IsAbs(parsed.Root) {
+		return fallback
+	}
+	return filepath.Clean(parsed.Root)
+}
+
+func (r *Runtime) createScratchProbe(ctx context.Context, size uint64) error {
+	remove := func(ctx context.Context) error {
+		_, err := r.client.ContainerRemove(ctx, scratchProbeName, client.ContainerRemoveOptions{Force: true})
+		if isNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	// A daemon that died during its probe leaves the container behind.
+	if err := remove(ctx); err != nil {
+		return err
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), scratchProbeTimeout)
+		defer cancel()
+		_ = remove(cleanup)
+		_, _ = r.client.ImageRemove(cleanup, scratchProbeImage, client.ImageRemoveOptions{})
+	}()
+	// Two empty blocks are the end of a tar archive, here of an empty one.
+	image, err := r.client.ImageImport(ctx, client.ImageImportSource{Source: bytes.NewReader(make([]byte, 1024)), SourceName: "-"}, scratchProbeImage, client.ImageImportOptions{})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(io.Discard, io.LimitReader(image, 1<<20))
+	if err = errors.Join(err, image.Close()); err != nil {
+		return err
+	}
+	_, err = r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: scratchProbeName,
+		Config:     &container.Config{Image: scratchProbeImage, Entrypoint: []string{"/never-started"}},
+		HostConfig: &container.HostConfig{NetworkMode: "none", StorageOpt: scratchOption(size)},
+	})
+	return err
+}
+
+func scratchOption(size uint64) map[string]string {
+	return map[string]string{"size": strconv.FormatUint(size, 10)}
+}
+
+// scratchBytes is the size in a container's storage options; 0 is none, or one
+// that this daemon did not write, which it then measures.
+func scratchBytes(options map[string]string) uint64 {
+	n, err := strconv.ParseUint(options["size"], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}

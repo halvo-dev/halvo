@@ -91,6 +91,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const refindQueued = useRef(false);
   // The output was followed when its size changed: it is led back to the end.
   const holdingEndRef = useRef(false);
+  // Only a reader, or a match that is shown, leaves the end of a followed output.
+  const mayLeaveEndRef = useRef(false);
   // Drops a restore of the reading position, or of the end, that waits for its frame.
   const cancelRestoreRef = useRef<() => void>(() => undefined);
 
@@ -115,6 +117,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     setMatch(match);
     if (terminal === undefined || match === undefined) return;
     cancelRestoreRef.current();
+    mayLeaveEndRef.current = true;
     terminal.scrollToLine(Math.max(0, match.row - Math.floor(terminal.rows / 2)));
     setViewportY(terminal.buffer.active.viewportY);
   }, []);
@@ -265,6 +268,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         return () => undefined;
       }
       terminalRef.current = terminal;
+      mayLeaveEndRef.current = false;
       let cols = terminal.cols;
       let frame = 0;
       let restoring = false;
@@ -273,12 +277,21 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       const place = () => {
         if (restoring) return;
         const top = terminal.buffer.active.viewportY;
-        topRef.current = pausedRef.current || !atBottom() ? top : undefined;
+        const reading = pausedRef.current || !atBottom();
+        // Back at the end: the next one to leave it is a reader again.
+        if (!reading && topRef.current !== undefined) mayLeaveEndRef.current = false;
+        topRef.current = reading ? top : undefined;
       };
       const update = () => {
         setViewportY(terminal.buffer.active.viewportY);
         // Off the end for a moment, but not by the reader.
         if (holdingEndRef.current) return;
+        // The same, longer after another size than holdEnd looked.
+        const followed = topRef.current === undefined && !pausedRef.current;
+        if (followed && !restoring && !atBottom() && !mayLeaveEndRef.current) {
+          holdEnd();
+          return;
+        }
         place();
         const bottom = atBottom();
         setScrolledUp(!bottom);
@@ -304,6 +317,8 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
           frames += 1;
           if (settled >= SETTLED_FRAMES || frames >= HOLD_FRAMES_MAX) {
             holdingEndRef.current = false;
+            // It cannot be led back: show the button instead of trying for ever.
+            if (settled === 0) mayLeaveEndRef.current = true;
             update();
             return;
           }
@@ -357,6 +372,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       // The reader takes over at once; the region around the terminal has the keys.
       const region = element?.closest("section") ?? element;
       const onReader = () => {
+        mayLeaveEndRef.current = true;
         if (holdingEndRef.current) cancelRestore();
       };
       for (const name of READER_EVENTS) {
@@ -405,6 +421,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       // Following again wins over a place a height change was about to restore.
       cancelRestoreRef.current();
       topRef.current = undefined;
+      mayLeaveEndRef.current = false;
       setPaused(false);
       if (heldOverflowRef.current) {
         redraw();

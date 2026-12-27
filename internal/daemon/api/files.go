@@ -133,9 +133,10 @@ type Files struct {
 	PullHTTP bool
 	// InstallLogDir is --install-log-dir (SPEC-0014 D19: getInstallLog).
 	InstallLogDir string
-	// SearchSkip is --search-skip (SPEC-0014 D11); nil is
+	// SearchSkip returns --search-skip (SPEC-0014 D11) or the value of the
+	// panel (SPEC-0017 D9). A nil function or list is
 	// fs.DefaultSearchSkip().
-	SearchSkip []string
+	SearchSkip func() []string
 	// PreParseTimeout and DeleteDeadline override the § Limits values (tests).
 	PreParseTimeout time.Duration
 	DeleteDeadline  time.Duration
@@ -250,8 +251,12 @@ func (f *Files) Register(mux *http.ServeMux) {
 		}
 		mux.Handle(ep.Method+" "+ep.Path, routed)
 	}
-	mux.Handle("OPTIONS /api/servers/{server_id}/fs/", http.HandlerFunc(f.preflight))
-	mux.Handle("OPTIONS /api/servers/{server_id}/console/log", http.HandlerFunc(f.preflight))
+	for _, path := range []string{"fs/", "console/log", "install/log"} {
+		mux.Handle("OPTIONS /api/servers/{server_id}/"+path, f.preflight(allowedOrigin))
+	}
+	for _, path := range []string{"fs/download-sessions", "fs/download-sessions/{session_id}"} {
+		mux.Handle("OPTIONS /api/servers/{server_id}/"+path, f.preflight(allowedPanelOrigin))
+	}
 	// SPEC-0011 D21 (TASK-0103): the node-to-node transfer stream.
 	f.registerPeer(mux)
 	// SPEC-0014 D29, D61 (TASK-0128): the download-session reads.
@@ -354,22 +359,6 @@ func baseHeaders(w http.ResponseWriter) {
 
 const exposedHeaders = "Content-Length, Last-Modified, ETag, X-Halvo-File-Mode"
 
-// preflight answers CORS preflights for the panel origin only (D17).
-func (f *Files) preflight(w http.ResponseWriter, r *http.Request) {
-	baseHeaders(w)
-	if !allowedOrigin(f.Origins, f.Origin, r.Header.Get("Origin")) {
-		f.problem(w, r, apierrors.CrossOriginRejected, nil, true)
-		return
-	}
-	h := w.Header()
-	h.Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
-	h.Set("Vary", "Origin")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT")
-	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match")
-	h.Set("Access-Control-Max-Age", "600")
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // serve is the common order of § 3 before any work: Origin → (download:
 // bounded form pre-parse) → token → freshness → register → watermark →
 // perms → rate and concurrency limits; the handler then looks up the
@@ -386,7 +375,11 @@ func (f *Files) serve(w http.ResponseWriter, r *http.Request, ep datapath.Endpoi
 		// of its prepared backup grant. Every other route rejects null.
 		origin = ""
 	}
-	if origin != "" && !allowedOrigin(f.Origins, f.Origin, origin) {
+	allowed := allowedOrigin
+	if startsSession(ep.OperationID) {
+		allowed = allowedPanelOrigin
+	}
+	if origin != "" && !allowed(f.Origins, f.Origin, origin) {
 		f.problem(w, r, apierrors.CrossOriginRejected, nil, true)
 		return
 	}
@@ -395,7 +388,7 @@ func (f *Files) serve(w http.ResponseWriter, r *http.Request, ep datapath.Endpoi
 		w.Header().Set("Vary", "Origin")
 		w.Header().Set("Access-Control-Expose-Headers", exposedHeaders)
 	}
-	ip, err := clientIP(r.RemoteAddr)
+	ip, err := limitKey(requestOrigin(r).Client)
 	if err != nil {
 		f.problem(w, r, apierrors.BadRequest, nil, true)
 		return
@@ -753,6 +746,10 @@ var errFormTooLarge = errors.New("api: form too large")
 // problem writes an RFC 9457 problem with a catalog code; closing marks a
 // request rejected before any work (Connection: close).
 func (f *Files) problem(w http.ResponseWriter, _ *http.Request, code apierrors.Code, fields []daemonapi.FieldError, closing bool) {
+	writeProblem(w, code, fields, closing)
+}
+
+func writeProblem(w http.ResponseWriter, code apierrors.Code, fields []daemonapi.FieldError, closing bool) {
 	def, ok := apierrors.Describe(code)
 	if !ok {
 		code = apierrors.Internal

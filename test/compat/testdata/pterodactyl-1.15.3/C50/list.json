@@ -1,0 +1,47 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C50",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/network/allocations"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "id": 1,
+            "ip": "192.0.2.10",
+            "ip_alias": "play.example.com",
+            "is_default": true,
+            "notes": null,
+            "port": 25565
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "id": 2,
+            "ip": "192.0.2.10",
+            "ip_alias": "play.example.com",
+            "is_default": false,
+            "notes": null,
+            "port": 25566
+          },
+          "object": "allocation"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

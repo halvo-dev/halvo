@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,13 +49,22 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		}
 		return quickDoctor(ctx, c, w, extra...)
 	}
+	c = withStoredRemote(contractVersion, c) // SPEC-0017 D9
 	f := doctor.Facts{Probed: c.Probe}
 	dockerRoot, remapped := "", false
 	var mappingErr error
 	var components componentVersions
-	var cgroupChecks []doctor.Check
+	var cgroupChecks, imageChecks []doctor.Check
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
+		// SPEC-0002 D33: read now, like the daemon does at every pull.
+		images := &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), host: localHost()}
+		store, dirs, err := images.find(ctx)
+		imageChecks = append(imageChecks, imageStorageCheck(store, dirs, err, images.host.ContainerdConfig))
+		if err != nil {
+			dirs.Doubt = err
+		}
+		f.ImageDirs, f.ImageDoubt = imageFacts(images.dataRoot, dirs)
 		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 		remapped, mappingErr = mapping.Remapped, err
 		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))
@@ -62,14 +72,13 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	}
 	h := gatherHost(dockerRoot, c.ServersDir)
 	f.MemoryBytes, f.Userland, f.THP, f.Controllers, f.ControllersKnown, f.Burst = h.MemTotal, h.Userland, h.THP, h.Controllers, h.ControllersKnown, h.Burst
-	f.DockerRootSeparate = h.DockerRootSeparate
 	if c.Probe {
 		f.QuotaMode = probeMode(ctx, c, remapped, &f)
 	} else {
 		f.QuotaMode = mountMode(c.ServersDir, remapped)
 	}
 	f.Migrations = legacyImages(c.VolumeDir)
-	checks := doctor.Checks(f)
+	checks := append(doctor.Checks(f), imageChecks...)
 	if f.DockerReachable && !remapped {
 		if _, err := os.Stat(filepath.Join(c.StateDir, dockerConfiguredMarker)); err == nil {
 			check := doctor.Check{
@@ -89,6 +98,12 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if status, err := os.ReadFile(filepath.Join(c.StateDir, "container-access.status")); err == nil && (string(status) == "container_access_protected" || string(status) == "network_unavailable") {
 		checks = append(checks, doctor.Check{ID: "container_access", Status: doctor.Warning, Detail: string(status), Fix: "correct the DNS servers and the database host access in the node settings and save them again"})
 	}
+	// SPEC-0002 D69: as the running daemon found it out.
+	scratch, err := os.ReadFile(filepath.Join(c.StateDir, doctor.ScratchStateFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		scratch = []byte(err.Error())
+	}
+	checks = append(checks, doctor.InstallerScratch(scratch))
 	checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
 	// Audit J-10: read only; the fix prints the allow commands.
 	checks = append(checks, firewallCheck(ctx, c, hostFirewall))
@@ -111,6 +126,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 type doctorRuntime interface {
 	idmap.DockerInfo
 	componentVersions
+	ImageStore(ctx context.Context) (docker.ImageStore, error)
 	Root() string
 	Version() string
 	// Unsealed counts the running containers whose cgroup is not root's.

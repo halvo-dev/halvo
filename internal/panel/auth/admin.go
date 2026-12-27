@@ -16,7 +16,6 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
-	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // User administration in the auth owner (SPEC-0010 D7–D9, D25–D27, D33,
@@ -50,8 +49,9 @@ import (
 // permission unrestricted (admin.users.manage, admin.users.setup for the
 // setup resend; users are node-independent, D4); root changes and marking
 // an address verified need a human root admin (403 root_session_required)
-// in sudo mode (403 sudo_required), and the MFA reset a session in sudo
-// mode; then the dominance rule (dominance.go, 403 target_not_dominated).
+// in sudo mode (403 sudo_required), the MFA reset a session in sudo mode
+// and a new password sudo mode from a session (admin_password.go); then the
+// dominance rule (dominance.go, 403 target_not_dominated).
 // The CLI (SystemAdmin, D41) has no session: it is exempt from the
 // session, sudo, permission and dominance rules, never from the root
 // guard (409 last_root_admin).
@@ -564,42 +564,6 @@ func (a Admin) SetEmail(ctx context.Context, actor AdminActor, targetID, email s
 			}
 		}
 		props, err := activity.AdminUserUpdateProperties{Changed: changed}.Build()
-		if err != nil {
-			return err
-		}
-		if err := a.s.record(ctx, c.tx, c.event(activity.AdminUserUpdate, props, actor.Client)); err != nil {
-			return err
-		}
-		return a.revokeTarget(ctx, c, av)
-	})
-}
-
-// SetPassword sets a user's password (D8; a setup-pending account leaves
-// setup_pending): auth_version + 1, every session, ticket and open
-// one-time token deleted, admin:user.update with changed [password],
-// revoked.
-func (a Admin) SetPassword(ctx context.Context, actor AdminActor, targetID string, password secret.Secret) error {
-	if err := ValidatePassword(password); err != nil {
-		return problem.Validation(problem.Field("/password", apierrors.ValidationFailed))
-	}
-	r := adminRule{op: permissions.AdminUsersManage, class: ClassCredentials}
-	if err := a.precheck(actor, targetID, r); err != nil {
-		return err
-	}
-	hash, err := a.s.hashPassword(ctx, password)
-	if err != nil {
-		return err
-	}
-	return a.run(ctx, actor, targetID, r, false, func(c *adminTx) error {
-		now := c.now
-		av, err := c.q.SetPassword(ctx, store.SetPasswordParams{PasswordHash: &hash, Now: &now, ID: c.target.ID, AuthVersion: c.target.AuthVersion})
-		if err != nil {
-			return err
-		}
-		if _, err := c.q.DeleteOpenTokens(ctx, c.target.ID); err != nil {
-			return err
-		}
-		props, err := activity.AdminUserUpdateProperties{Changed: []string{"password"}}.Build()
 		if err != nil {
 			return err
 		}

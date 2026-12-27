@@ -1,0 +1,22 @@
+{
+  "case": "text",
+  "dialect": "pelican-1.0.0",
+  "id": "C29",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/files/contents",
+    "query": "file=/serve.sh"
+  },
+  "response": {
+    "body_text": "echo \"listening on port $1\"\necho \"ready\"\nwhile read -r line; do\n  [ \"$line\" = stop ] && exit 0\n  echo \"$2: $line\"\ndone\n",
+    "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

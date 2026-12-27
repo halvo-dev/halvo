@@ -1,0 +1,37 @@
+{
+  "case": "running",
+  "dialect": "pelican-1.0.0",
+  "id": "C20",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/resources"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "current_state": "running",
+        "is_suspended": false,
+        "resources": {
+          "cpu_absolute": 0,
+          "disk_bytes": 0,
+          "disk_io_read_bytes": 0,
+          "disk_io_write_bytes": 0,
+          "memory_bytes": 700416,
+          "network_rx_bytes": 386,
+          "network_tx_bytes": 324,
+          "uptime": 1495
+        }
+      },
+      "object": "stats"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

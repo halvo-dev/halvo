@@ -486,7 +486,7 @@ tasks:
         # TASK-0197: production S-16 packages, including generated SQL
         # binding boundaries and the revocation job scheduling decision.
         - ./internal/daemon/selfupdate FuzzDaemonUpdatePlatform
-        - ./internal/panel/auth/clientip FuzzClientIPResolve
+        - ./internal/shared/clientip FuzzClientIPResolve
         - ./internal/panel/auth/store FuzzAuthIdentityBindings
         - ./internal/panel/authz/jobs FuzzRevocationScheduling
         - ./internal/panel/authz/store FuzzSubuserDeleteBindings
@@ -513,6 +513,7 @@ tasks:
         - FuzzStartupTokenize
         - FuzzTemplateValidate
         - FuzzRender
+        - FuzzRenderShell
         - FuzzProperties
         - FuzzFileParser
         - FuzzJSONConfig

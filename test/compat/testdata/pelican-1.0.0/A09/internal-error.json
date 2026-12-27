@@ -1,0 +1,30 @@
+{
+  "case": "internal-error",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-internal",
+  "id": "A09",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "QueryException",
+          "detail": "An unexpected error was encountered while processing this request, please try again.",
+          "status": "500"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 500
+  }
+}

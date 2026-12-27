@@ -28,7 +28,7 @@ Internally the panel is split into **modules by domain**. Each module has:
 | `system` | Health, panel logs, self-update, installer (P-BASE-03/05/06/07) |
 | `platform` (shared within the panel) | DB pool, transactions, clock, config, crypto. IDs, error codes, tokens and the safe HTTP client come from `internal/shared` (`ids`, `errors`, `tokens`, `safehttp`; 07 §1) |
 
-**Security-critical paths** (S-16, AGENTS.md §6): `internal/daemon/fs`, `internal/daemon/sftp`, `internal/daemon/archive`, `internal/daemon/egg/template`, `internal/panel/auth`, `internal/panel/authz`, `internal/shared/tokens`, `internal/shared/safehttp`, `internal/shared/release`, `internal/daemon/selfupdate`, `internal/panel/platform/updates`, `deploy/install`, `tools/gen`, `gen/`, `contracts/`. In the panel these are the modules `auth`, `authz` and `platform/updates`.
+**Security-critical paths** (S-16, AGENTS.md §6): `internal/daemon/fs`, `internal/daemon/sftp`, `internal/daemon/archive`, `internal/daemon/egg/template`, `internal/panel/auth`, `internal/panel/authz`, `internal/shared/tokens`, `internal/shared/safehttp`, `internal/shared/clientip`, `internal/shared/release`, `internal/daemon/selfupdate`, `internal/panel/platform/updates`, `deploy/install`, `tools/gen`, `gen/`, `contracts/`. In the panel these are the modules `auth`, `authz` and `platform/updates`.
 
 **Why no microservice split:** one operator, one database, little load. Network boundaries would mostly add failure cases and operational overhead. What matters for agents is that a task touches exactly one module; we get that more cheaply with import boundaries.
 

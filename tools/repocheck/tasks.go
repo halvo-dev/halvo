@@ -24,6 +24,7 @@ var securityCriticalPaths = []string{
 	"internal/panel/authz/**",
 	"internal/shared/tokens/**",
 	"internal/shared/safehttp/**",
+	"internal/shared/clientip/**",
 	"internal/shared/release/**",
 	// Audit GA-01: the updaters running as root, the installer, and the
 	// generator and generated tables that decide Authenticated per route
