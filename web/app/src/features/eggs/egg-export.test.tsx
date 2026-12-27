@@ -227,8 +227,46 @@ describe("export of an egg (TASK-0595)", () => {
     await user.click(within(sheet).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(download).toBeEnabled());
     await user.click(download);
-    expect(await within(sheet).findByRole("alert")).not.toBeEmptyDOMElement();
+    expect(await within(sheet).findByRole("alert")).toHaveTextContent("This egg no longer exists.");
     expect(saveTextFile).not.toHaveBeenCalled();
+  });
+
+  // Task: TASK-0595 AC-01
+  it("says that the saved version is exported", async () => {
+    serveExport(() => EMPTY);
+    const { sheet } = await openExport();
+    expect(sheet).toHaveAccessibleDescription(
+      /The saved version is exported, without unsaved changes on this page\./,
+    );
+  });
+
+  // Task: TASK-0595 AC-01, AC-02: the catalog text of not_found speaks of a server.
+  it("says that the egg is gone in the report, the copy and the update", async () => {
+    signIn();
+    serveEggs([makeEggRecord()]);
+    server.use(
+      onGet("/api/application/eggs/{egg_id}/export/report", () => problem("not_found")),
+      onPost("/api/application/eggs/{egg_id}/duplicate", () => problem("not_found")),
+      onPost("/api/application/eggs/{egg_id}/refresh", () => problem("not_found")),
+    );
+    const { user } = renderApp(PATH);
+    await user.click(await screen.findByRole("button", { name: "Update from source" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("This egg no longer exists.");
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    const sheet = await screen.findByRole("dialog", { name: "Export Paper" });
+    expect((await within(sheet).findByRole("alert")).textContent).toBe(
+      "This egg no longer exists.",
+    );
+    // Trying again cannot bring it back.
+    expect(within(sheet).queryByRole("button", { name: "Try again" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    const copy = await screen.findByRole("dialog", { name: "Duplicate Paper" });
+    await user.click(within(copy).getByRole("button", { name: "Duplicate egg" }));
+    expect((await within(copy).findByRole("alert")).textContent).toBe("This egg no longer exists.");
   });
 
   // Task: TASK-0595 AC-01
@@ -275,7 +313,8 @@ describe("duplicate of an egg (TASK-0595)", () => {
     await user.click(await screen.findByRole("button", { name: "Duplicate" }));
     const sheet = await screen.findByRole("dialog", { name: "Duplicate Paper" });
     const name = within(sheet).getByLabelText("Name of the copy");
-    expect(name).toHaveFocus();
+    // The sheet moves the focus a moment after it appears.
+    await waitFor(() => expect(name).toHaveFocus());
     expect(name).toHaveValue("Copy of Paper");
 
     // An empty or too long name is refused here, without cutting what was typed.
@@ -295,6 +334,43 @@ describe("duplicate of an egg (TASK-0595)", () => {
     await user.click(within(sheet).getByRole("button", { name: "Duplicate egg" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/admin/eggs/${copy.id}`));
     expect(await screen.findByRole("heading", { level: 1, name: "Paper Lobby" })).toBeVisible();
+  });
+
+  // Task: TASK-0595 AC-01
+  it("says that the copy exists when unsaved changes keep the admin on the page", async () => {
+    const copy = makeEggRecord({ id: "egg_01jd0000000000000000000077", version: 1, source: null });
+    copy.definition = { ...copy.definition, name: "Copy of Paper" };
+    signIn();
+    serveEggs([makeEggRecord(), copy]);
+    let copies = 0;
+    server.use(
+      onPost("/api/application/eggs/{egg_id}/duplicate", () => {
+        copies += 1;
+        return json(copy, 201);
+      }),
+    );
+    const leave = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { user, router } = renderApp(PATH);
+    await screen.findByRole("region", { name: "General" });
+    await user.type(screen.getByLabelText("Description"), "x");
+    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    const sheet = await screen.findByRole("dialog", { name: "Duplicate Paper" });
+    await user.click(within(sheet).getByRole("button", { name: "Duplicate egg" }));
+    await waitFor(() => expect(leave).toHaveBeenCalledTimes(1));
+
+    expect(await within(sheet).findByRole("status")).toHaveTextContent(
+      "“Copy of Paper” was created.",
+    );
+    expect(router.state.location.pathname).toBe(PATH);
+    // The button that would make a second copy is gone; the link takes the focus.
+    expect(within(sheet).queryByRole("button", { name: "Duplicate egg" })).toBeNull();
+    const link = within(sheet).getByRole("link", { name: "Open the copy" });
+    await waitFor(() => expect(link).toHaveFocus());
+    leave.mockReturnValue(true);
+    await user.click(link);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/admin/eggs/${copy.id}`));
+    expect(copies).toBe(1);
+    leave.mockRestore();
   });
 
   // Task: TASK-0595 AC-01

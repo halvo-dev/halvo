@@ -23,10 +23,17 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { eggExportReportQueryOptions } from "@/features/eggs/egg-queries";
 import { CheckboxField, RadioField } from "@/features/eggs/form-fields";
-import { api, type EggDefinition, type EggRecord, type Schemas, unwrap } from "@/lib/api";
+import { EGG_GONE, eggFailureText } from "@/features/eggs/import-errors";
+import {
+  api,
+  type EggDefinition,
+  type EggRecord,
+  isApiError,
+  type Schemas,
+  unwrap,
+} from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { saveTextFile } from "@/lib/download";
-import { failureText } from "@/lib/form-errors";
 
 type ExportFormat = Schemas["EggExportFormat"];
 type ExportEncoding = Schemas["EggExportEncoding"];
@@ -56,7 +63,7 @@ export function EggExportSheet({ record }: { record: EggRecord }) {
           <SideSheetDescription>
             <Trans>
               The file holds the egg only: no servers, no values of servers and no address of this
-              panel.
+              panel. The saved version is exported, without unsaved changes on this page.
             </Trans>
           </SideSheetDescription>
         </SideSheetHeader>
@@ -106,7 +113,7 @@ function ExportForm({ record }: { record: EggRecord }) {
         onError: (error) =>
           setDownload({
             kind: "error",
-            text: failureText(i18n, error, t`The egg could not be exported. Try again.`),
+            text: eggFailureText(i18n, error, t`The egg could not be exported. Try again.`),
           }),
       },
     );
@@ -169,6 +176,8 @@ function ExportForm({ record }: { record: EggRecord }) {
         >
           {report.data !== undefined ? (
             <ReportView report={report.data} definition={record.definition} />
+          ) : isApiError(report.error, "not_found") ? (
+            <LoadError compact title={i18n._(EGG_GONE)} />
           ) : report.isError ? (
             <LoadError
               compact
