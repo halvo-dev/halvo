@@ -81,3 +81,13 @@ Jonas delegated the open residual decisions to the coordinator on 2026-12-04; [A
 
 - **mitigated:** T-P07. ADR-0045 narrows the countermeasure to panel-side correlation: command IDs link panel activity (with actor) to the daemon log (`command_id`, action, server), and the actor is resolved through the panel activity log. Proven by TestActivityLinksActorToCommand and TestG2CommandIDLink (CI run 47231170275). SPEC-0001:603 is superseded on this point by ADR-0045.
 - **gap:** none in this file.
+
+## TASK-0507 rows (2026-12-27)
+
+These rows belong to threats that the parity specs added to `docs/architecture/threat-model.md`. Every file:line below is at `2e7e83d16`. The Results above do not count them.
+
+The threat model marks the countermeasure of T-P08 as planned: `main` does not have the feature yet. For this row, `mitigated` describes the code as it is, where the feature is missing or refused, so the threat cannot occur through it. The task named in the note builds the feature and replaces the row with its own countermeasure and tests.
+
+| ID | P | Countermeasure (as specified) | Implementing file:line | Proving test / AC (CI job) | Status | Note | fix task | re-checked at | re-check evidence |
+|---|---|---|---|---|---|---|---|---|---|
+| T-P08 | m | A typed list without paths, executables, secrets, trust roots or subnets; a value set on the node wins; every value is checked again; all or nothing; back to the previous settings when the control channel does not return (SPEC-0017 D9) | The daemon reads these settings only from its flags, its environment and its env file: `internal/daemon/platform/config/config.go:175`; no code reads the block from the panel. The operations of the panel answer 501: `internal/panel/httpapi/spec0015_wow_stubs.go:18` | `TestTASK0512StubsReachTheRouter` (`internal/panel/httpapi/task0512_stubs_test.go:49`) (go-tests) | mitigated | Planned with TASK-0539 and TASK-0582. The residual in the threat model (a hostile but valid value) starts with them | |  | |
