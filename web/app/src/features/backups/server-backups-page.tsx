@@ -1,9 +1,10 @@
 // `/servers/$serverId/backups` (SPEC-0006 AC-28, P-UI-07): the backups of a
 // server with their states and progress (D98), create with name, ignore list
 // and lock (D17), rename and lock (D39), delete (D27), restore with merge or
-// replace (D32) and download (D37, D82). Actions follow the caller's
+// replace (D32), download (D37, D82, D124) and the checksums (D125). Actions follow the caller's
 // effective_permissions; the panel decides every request (S-01).
 
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -34,6 +35,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LoadError } from "@/components/load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import {
   Dialog,
   DialogClose,
@@ -68,7 +70,8 @@ import {
   formatAdminBackupTime,
 } from "@/features/backups/admin-backups-model";
 import { AdminServerBackups } from "@/features/backups/admin-server-backups";
-import { useBackupDownload } from "@/features/backups/backup-download";
+import { BackupChecksums, FileChecksumHelp } from "@/features/backups/backup-checksums";
+import { type DownloadFile, useBackupDownload } from "@/features/backups/backup-download";
 import {
   BACKUP_NAME_MAX,
   BACKUP_POLL_MS,
@@ -92,6 +95,7 @@ import {
   OperationProgress,
   RestoreSkipWarning,
 } from "@/features/backups/backup-ui";
+import { DeleteAllBackups } from "@/features/backups/delete-all-backups";
 import {
   ComparisonDisclosure,
   type RestoreFlow,
@@ -111,6 +115,8 @@ import { isRestoring, serverKeys } from "@/features/servers/server-queries";
 import {
   type FocusTarget,
   type RemovalFocus,
+  useFocusKeeper,
+  useFocusTarget,
   useRemovalFocus,
   useRowRemovalFocus,
 } from "@/lib/action-focus";
@@ -221,6 +227,8 @@ function ServerBackups({ server }: { server: Server }) {
   const counted = backups.filter(countsTowardLimit).length;
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   const disabled = limit === 0;
+  const canDeleteAll =
+    canPerform(user, "server.backups.delete", server) && query.isSuccess && backups.length > 0;
 
   return (
     <RestoreFlowContext value={flow}>
@@ -271,15 +279,33 @@ function ServerBackups({ server }: { server: Server }) {
               </Trans>
             }
             action={
-              !disabled && (
+              (!disabled || canDeleteAll) && (
                 <div className="flex flex-wrap items-start gap-2">
-                  <BackupNotifications server={server} />
-                  {canCreate && (
+                  {!disabled && <BackupNotifications server={server} />}
+                  {!disabled && canCreate && (
                     <CreateBackupDialog
                       server={server}
                       disabled={restoring}
                       describedBy={restoring ? blockedId : undefined}
                       onCreated={refresh}
+                    />
+                  )}
+                  {canDeleteAll && (
+                    <DeleteAllBackups
+                      server={server}
+                      backups={backups}
+                      restoring={restoring}
+                      blockedId={blockedId}
+                      removal={removal}
+                      onDeleted={async (count) => {
+                        setRestoreStatus(
+                          t`${plural(count, {
+                            one: "The deletion of # backup has started.",
+                            other: "The deletion of # backups has started.",
+                          })}`,
+                        );
+                        await refresh();
+                      }}
                     />
                   )}
                 </div>
@@ -648,7 +674,7 @@ function BackupRow({
               />
             </div>
           )}
-          {offerDownload && <DownloadStatus name={name} download={download} />}
+          {offerDownload && <DownloadStatus name={name} download={download} menuRef={menuRef} />}
           {/* §3.7 (TASK-0290): the list says this once below; here it only describes the menu entry. */}
           {canDelete && active && !deleting && (
             <div className="sr-only">
@@ -898,6 +924,7 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
           </ul>
         )}
       </div>
+      {backup.state === "succeeded" && <BackupChecksums backup={backup} />}
       <Disclosure label={<Trans>Technical details</Trans>}>
         <dl className="grid pt-2 pl-5.5 min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-xs text-muted-foreground">{t`Backup ID`}</dt>
@@ -926,36 +953,84 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
 function DownloadStatus({
   name,
   download,
+  menuRef,
 }: {
   name: string;
   download: ReturnType<typeof useBackupDownload>;
+  menuRef: FocusTarget;
 }) {
   const { t, i18n } = useLingui();
-  const { state, prepare, save } = download;
+  const units = useSyncExternalStore(subscribeUnitSystem, getUnitSystem);
+  const { state, prepare, save, cancel } = download;
+  // The button of a state goes away with it: Cancel, Save the file.
+  const actionRef = useRef<HTMLSpanElement>(null);
+  const action = useFocusTarget(() => actionRef.current?.querySelector("button") ?? null);
+  const keeper = useFocusKeeper(action, menuRef);
   let status = "";
-  let action: ReactNode = null;
+  let control: ReactNode = null;
+  let note: ReactNode = null;
+  let file: DownloadFile | undefined;
   switch (state.kind) {
     case "idle":
       break;
     case "started":
-      status = t`The download has started.`;
+      status = state.file.resumable
+        ? t`The download has started. If it breaks off, continue it in your browser's download list.`
+        : t`The download has started.`;
+      file = state.file;
       break;
     case "preparing":
-      status = t`The node is preparing the download of ${name}.`;
+      control = state.cancelable && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void cancel()}
+          aria-label={t`Cancel the preparation of ${name}`}
+        >
+          <Trans>Cancel</Trans>
+        </Button>
+      );
+      status = state.cancelError ?? t`The node is preparing the download of ${name}.`;
+      // Outside the status line: it changes every second.
+      if (state.written !== undefined) {
+        const written = formatBytes(state.written, i18n.locale, units);
+        note = <span data-download-progress="">{t`${written} written so far.`}</span>;
+      }
+      break;
+    case "canceled":
+      status = state.onNode
+        ? t`The preparation was canceled.`
+        : t`This panel cannot stop the node yet: it finishes the preparation, and the unused link expires.`;
       break;
     case "ready": {
       const until = formatDateTime(state.expiresAt, i18n.locale);
-      action = (
+      file = state.file;
+      control = (
         <Button size="sm" onClick={save} aria-label={t`Save the file of ${name}`}>
           <DownloadIcon aria-hidden="true" />
           <Trans>Save the file</Trans>
         </Button>
       );
       status = t`The download of ${name} is ready until ${until}.`;
+      if (file.resumable) {
+        const size = file.bytes !== undefined ? formatBytes(file.bytes, i18n.locale, units) : "";
+        note = (
+          <span data-download-resumable="true">
+            {size !== "" && <>{size}. </>}
+            <Trans>An interrupted download can be continued.</Trans>
+          </span>
+        );
+      } else {
+        note = (
+          <span data-download-resumable="false">
+            <Trans>If the download breaks off, it starts again from the beginning.</Trans>
+          </span>
+        );
+      }
       break;
     }
     case "expired":
-      action = (
+      control = (
         <Button size="sm" variant="outline" onClick={() => void prepare()}>
           <DownloadIcon aria-hidden="true" />
           <Trans>Prepare again</Trans>
@@ -964,7 +1039,7 @@ function DownloadStatus({
       status = t`The download link of ${name} expired. Prepare it again.`;
       break;
     case "failed":
-      action = (
+      control = (
         <Button size="sm" variant="outline" onClick={() => void prepare()}>
           <DownloadIcon aria-hidden="true" />
           <Trans>Try the download again</Trans>
@@ -973,23 +1048,43 @@ function DownloadStatus({
       status = state.message;
       break;
   }
+  const failed =
+    state.kind === "failed" || (state.kind === "preparing" && state.cancelError !== undefined);
   return (
-    <div
-      className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1",
-        state.kind !== "idle" && "mt-1.5",
+    <div className={cn("flex min-w-0 flex-col gap-1", state.kind !== "idle" && "mt-1.5")}>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" {...keeper}>
+        <span ref={actionRef} className="contents">
+          {control}
+        </span>
+        <p
+          role="status"
+          className={cn(
+            "text-xs break-words empty:sr-only",
+            failed ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {status}
+        </p>
+        {note !== null && <p className="text-xs text-muted-foreground tabular-nums">{note}</p>}
+      </div>
+      {file?.sha256 !== undefined && (
+        <div className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+          <p className="flex min-w-0 items-start gap-1.5" data-download-sha256="">
+            <span className="min-w-0">
+              SHA-256: <Mono>{file.sha256}</Mono>
+            </span>
+            <CopyButton
+              value={file.sha256}
+              label={t`Copy the checksum of the download file`}
+              iconOnly
+              className="-my-1.5"
+            />
+          </p>
+          <p className="max-w-[70ch]">
+            <FileChecksumHelp />
+          </p>
+        </div>
       )}
-    >
-      {action}
-      <p
-        role="status"
-        className={cn(
-          "text-xs break-words empty:sr-only",
-          state.kind === "failed" ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {status}
-      </p>
     </div>
   );
 }
