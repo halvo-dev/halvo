@@ -8,7 +8,7 @@ import {
   pointer,
   toDraft,
 } from "@/features/eggs/egg-model";
-import type { EggVariableRules } from "@/lib/api";
+import type { EggDefinition, EggVariableRules } from "@/lib/api";
 import { makePaperDefinition, makeTestEggDefinition, makeVariable } from "@/mocks/fixtures";
 
 const rules = (overrides: Partial<EggVariableRules>): EggVariableRules => ({
@@ -25,6 +25,66 @@ const rules = (overrides: Partial<EggVariableRules>): EggVariableRules => ({
   ...overrides,
 });
 
+/** Every field present, at every level (a union keeps its members). */
+type Full<T> = T extends readonly (infer Item)[]
+  ? Full<Item>[]
+  : T extends object
+    ? { [Key in keyof T]-?: Full<Exclude<T[Key], undefined>> }
+    : T;
+
+const FULL: Full<EggDefinition> = {
+  format: "halvo.egg/v1",
+  name: "Every field",
+  author: "eggs@example.com",
+  description: "One of each.",
+  tags: ["steam"],
+  features: ["eula", "hytale_oauth"],
+  images: [{ label: "Java 21", ref: "ghcr.io/example/java:21", java_major: 21 }],
+  startup: [{ label: "Default", argv: ["./start.sh && echo {{var.WORLD}}"] }],
+  default_port: 25565,
+  stop: { kind: "signal", signal: "SIGABRT", command: null },
+  stop_timeout_seconds: 600,
+  startup_timeout_seconds: 300,
+  started: { substrings: ["Done"], regexes: ["^ready"], strip_ansi: true },
+  config_files: [
+    {
+      path: "{{var.WORLD}}.toml",
+      parser: "toml",
+      create: false,
+      path_template: true,
+      edits: [
+        {
+          key: "servers[0].port",
+          value: "$1:{{server.container_port}}",
+          type: "string",
+          when_current_equals: null,
+          when_current_matches: "^(.*):[0-9]+$",
+        },
+      ],
+    },
+  ],
+  install: {
+    image: "ghcr.io/example/installer:debian",
+    shell: "bash",
+    script: "apt-get update",
+    timeout_seconds: 1800,
+    rootfs: "writable",
+  },
+  variables: [
+    {
+      env_name: "WORLD",
+      name: "World",
+      description: "",
+      default: "world",
+      user_access: "write",
+      rules: rules({ required: true }),
+    },
+  ],
+  file_denylist: ["*.key"],
+  runtime: "jvm",
+  startup_mode: "shell",
+};
+
 describe("draft round trip (AC-35: every definition field)", () => {
   it.each([
     ["Paper", makePaperDefinition()],
@@ -32,6 +92,66 @@ describe("draft round trip (AC-35: every definition field)", () => {
     ["empty", emptyDefinition()],
   ])("%s survives toDraft → fromDraft unchanged", (_, definition) => {
     expect(fromDraft(toDraft(definition))).toEqual({ definition });
+  });
+
+  // Task: TASK-0595. The type makes the fixture name every field of the
+  // contract, so a new optional field cannot get lost on save unnoticed.
+  it("keeps every optional field of the contract", () => {
+    expect(fromDraft(toDraft(FULL))).toEqual({ definition: FULL });
+  });
+
+  // Task: TASK-0595
+  it("does not add an optional field the egg does not have", () => {
+    const definition = fromDraft(toDraft(makePaperDefinition())).definition;
+    expect(definition).toBeDefined();
+    expect(Object.keys(definition ?? {})).not.toContain("startup_mode");
+    expect(Object.keys(definition ?? {})).not.toContain("runtime");
+    expect(Object.keys(definition?.install ?? {})).not.toContain("rootfs");
+    expect(Object.keys(definition?.config_files[0] ?? {})).not.toContain("path_template");
+    expect(Object.keys(definition?.config_files[0]?.edits[0] ?? {})).not.toContain(
+      "when_current_matches",
+    );
+  });
+
+  // Task: TASK-0595
+  it.each([
+    ["native", { kind: "native", signal: null, command: null }],
+    ["SIGABRT", { kind: "signal", signal: "SIGABRT", command: null }],
+    ["SIGKILL", { kind: "signal", signal: "SIGKILL", command: null }],
+  ] as const)("keeps the stop method %s", (_, stop) => {
+    const definition = makePaperDefinition({ stop });
+    expect(fromDraft(toDraft(definition))).toEqual({ definition });
+  });
+
+  // Task: TASK-0595
+  it("keeps both the startup line and the arguments while the mode is chosen", () => {
+    const line = "bash start.sh && echo {{var.SERVER_JARFILE}}";
+    const shell = makePaperDefinition({
+      startup_mode: "shell",
+      startup: [{ label: "Default", argv: [line] }],
+    });
+    const draft = toDraft(shell);
+    // Without a shell nothing splits the line: the admin writes the arguments.
+    draft.startup_mode = undefined;
+    const argv = fromDraft(draft).definition;
+    expect(argv).not.toHaveProperty("startup_mode");
+    expect(argv?.startup).toEqual([{ label: "Default", argv: [line] }]);
+    draft.startup_mode = "shell";
+    expect(fromDraft(draft).definition).toEqual(shell);
+  });
+
+  // Task: TASK-0595
+  it("reports a startup line with a line break instead of joining it", () => {
+    const draft = toDraft(
+      makePaperDefinition({
+        startup_mode: "shell",
+        startup: [{ label: "Default", argv: ["./start.sh"] }],
+      }),
+    );
+    const command = draft.startup[0];
+    if (command === undefined) throw new Error("no startup command");
+    command.value.line = "./start.sh\n./other.sh";
+    expect(fromDraft(draft).problems).toEqual(new Map([["/startup/0/argv/0", "line_break"]]));
   });
 
   // AC: SPEC-0002 AC-35
@@ -72,7 +192,7 @@ describe("draft round trip (AC-35: every definition field)", () => {
     if (edit === undefined) throw new Error("fixture has an edit");
     edit.value.when_current_equals = "25565";
     expect(fromDraft(draft).definition?.config_files[0]?.edits[0]?.when_current_equals).toBeNull();
-    edit.value.conditional = true;
+    edit.value.condition = "equals";
     expect(fromDraft(draft).definition?.config_files[0]?.edits[0]?.when_current_equals).toBe(
       "25565",
     );

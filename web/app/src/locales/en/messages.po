@@ -3792,6 +3792,10 @@ msgstr "Already imported"
 msgid "always"
 msgstr "always"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Always"
+msgstr "Always"
+
 #: src/features/subusers/permission-matrix.tsx
 msgid "always included"
 msgstr "always included"
@@ -3895,6 +3899,10 @@ msgstr "An interrupted download can be resumed in your browser for 10 minutes. A
 #: src/features/activity/event-sentence.tsx
 msgid "an object"
 msgstr "an object"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "An RE2 regular expression. The value above replaces every match; $1 stands for the first group."
+msgstr "An RE2 regular expression. The value above replaces every match; $1 stands for the first group."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "An S3-compatible bucket behind the gateway."
@@ -8350,6 +8358,10 @@ msgstr "Enter the secret access key."
 msgid "Enter the setup code"
 msgstr "Enter the setup code"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Enter the startup command on one line, without a line break."
+msgstr "Enter the startup command on one line, without a line break."
+
 #: src/features/files/file-browser.tsx
 msgid "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
 msgstr "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
@@ -8794,6 +8806,10 @@ msgstr "File name (optional)"
 #: src/features/files/operations-panel.tsx
 msgid "File operations"
 msgstr "File operations"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "File system of the installer"
+msgstr "File system of the installer"
 
 #: src/features/activity/event-sentence.tsx
 msgid "files"
@@ -14081,6 +14097,10 @@ msgstr "Only when the current value equals"
 msgid "only when the current value is"
 msgstr "only when the current value is"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Only when the current value matches"
+msgstr "Only when the current value matches"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Only when the server is online"
 msgstr "Only when the server is online"
@@ -14646,6 +14666,10 @@ msgid "pattern {n}"
 msgstr "pattern {n}"
 
 #: src/features/eggs/egg-editor.tsx
+msgid "Pattern of the current value"
+msgstr "Pattern of the current value"
+
+#: src/features/eggs/egg-editor.tsx
 msgid "Patterns"
 msgstr "Patterns"
 
@@ -15175,6 +15199,7 @@ msgstr "Read only: you do not have permission to change variables."
 msgid "Read the Minecraft EULA (opens in a new tab)"
 msgstr "Read the Minecraft EULA (opens in a new tab)"
 
+#: src/features/eggs/egg-editor.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
@@ -15352,6 +15377,10 @@ msgstr "Reinstall the server after saving"
 #: src/features/activity/activity-sentences.ts
 msgid "Reinstalling {object} failed"
 msgstr "Reinstalling {object} failed"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Relative to the server directory; may contain placeholders."
+msgstr "Relative to the server directory; may contain placeholders."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Relative to the server directory; no placeholders."
@@ -15658,6 +15687,10 @@ msgstr "Replace {0}"
 #: src/features/backups/server-backups-page.tsx
 msgid "Replace all files without a backup"
 msgstr "Replace all files without a backup"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Replace placeholders in the path"
+msgstr "Replace placeholders in the path"
 
 #: src/features/files/file-dialogs.tsx
 msgid "Replace the existing file with the uploaded one, or skip this file."
@@ -17497,6 +17530,10 @@ msgstr "Shares the filesystem with the system"
 msgid "Shell"
 msgstr "Shell"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Shell mode: each command is one line that the start script of the image runs in the container. Placeholders such as <0>{variablePlaceholder}</0> stay in the line; the script takes the values from the environment."
+msgstr "Shell mode: each command is one line that the start script of the image runs in the container. Placeholders such as <0>{variablePlaceholder}</0> stay in the line; the script takes the values from the environment."
+
 #: src/components/upload-tray/upload-tray.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/servers/server-list-toolbar.tsx
@@ -18327,6 +18364,10 @@ msgstr "startup command {n}"
 #: src/features/eggs/egg-editor.tsx
 msgid "Startup commands"
 msgstr "Startup commands"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Startup line"
+msgstr "Startup line"
 
 #: src/features/startup/startup-page.tsx
 msgid "Startup saved; the reinstall was queued."
@@ -20580,6 +20621,10 @@ msgstr "The mail server is set up"
 #: src/features/nodes/node-maintenance.tsx
 msgid "The maintenance mode could not be changed. Check your connection and try again."
 msgstr "The maintenance mode could not be changed. Check your connection and try again."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "The major version in this image, for example 21."
+msgstr "The major version in this image, for example 21."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The master key encrypts the secrets Halvo stores. Export it into a file only root can read, copy that file to a safe place outside this server and delete it from the server afterwards."
@@ -23638,6 +23683,10 @@ msgstr "This setup session ends at {expires}."
 msgid "This sign-in step has ended"
 msgstr "This sign-in step has ended"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "This startup line is not accepted. Check its placeholders."
+msgstr "This startup line is not accepted. Check its placeholders."
+
 #: src/lib/problem-messages.ts
 msgid "This step expired or was already used. Please start it again."
 msgstr "This step expired or was already used. Please start it again."
@@ -24722,6 +24771,10 @@ msgstr "Use the secret of a Velocity proxy on this node"
 msgid "Use the selected profile; the heap still follows the RAM."
 msgstr "Use the selected profile; the heap still follows the RAM."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Use the stop signal of the image"
+msgstr "Use the stop signal of the image"
+
 #: src/features/account/preferences-page.tsx
 msgid "Use the time zone of this device (<0>{device}</0>)"
 msgstr "Use the time zone of this device (<0>{device}</0>)"
@@ -25176,6 +25229,10 @@ msgstr "When off, only root admins with a second factor can log in with a passwo
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
 msgstr "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "When the edit applies"
+msgstr "When the edit applies"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "When the server is not running at the start of a run, the run is skipped."
 msgstr "When the server is not running at the start of a run, the run is skipped."
@@ -25387,10 +25444,15 @@ msgstr "Working…"
 msgid "Works only from other servers on the same node, for example as a Velocity backend."
 msgstr "Works only from other servers on the same node, for example as a Velocity backend."
 
+#: src/features/eggs/egg-editor.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
 msgid "Writable"
 msgstr "Writable"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Writable lets the script install packages in its own container. Only the files in /mnt/server are kept."
+msgstr "Writable lets the script install packages in its own container. Only the files in /mnt/server are kept."
 
 #: src/features/eggs/new-egg-page.tsx
 msgid "Write an egg in the Halvo format."

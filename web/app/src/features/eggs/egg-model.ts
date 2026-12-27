@@ -8,6 +8,8 @@ type EggImage = Schemas["EggImage"];
 type EggInstall = Schemas["EggInstall"];
 type EggConfigEdit = Schemas["EggConfigEdit"];
 type EggConfigFile = Schemas["EggConfigFile"];
+type EggFeature = Schemas["EggFeature"];
+type EggStopSignal = Schemas["EggStopSignal"];
 type EggVariable = Schemas["EggVariable"];
 type EggVariableRules = Schemas["EggVariableRules"];
 
@@ -54,23 +56,33 @@ export interface DraftVariable {
   rules: DraftRules;
 }
 
+export interface DraftImage {
+  label: string;
+  ref: string;
+  java_major: string;
+}
+
 export interface DraftStartup {
   label: string;
   argv: Item<string>[];
+  /** The one startup line of shell mode; kept beside the arguments while the mode is chosen. */
+  line: string;
 }
 
 export interface DraftEdit {
   key: string;
   value: string;
   type: EggConfigEdit["type"];
-  conditional: boolean;
+  condition: "always" | "equals" | "matches";
   when_current_equals: string;
+  when_current_matches: string;
 }
 
 export interface DraftConfigFile {
   path: string;
   parser: EggConfigFile["parser"];
   create: boolean;
+  path_template: boolean | undefined;
   edits: Item<DraftEdit>[];
 }
 
@@ -79,6 +91,17 @@ export interface DraftInstall {
   shell: EggInstall["shell"];
   script: string;
   timeout_seconds: string;
+  rootfs: EggInstall["rootfs"];
+}
+
+/**
+ * Values the egg came with that not every panel version accepts. The editor offers
+ * them for this egg only: nothing tells it whether the panel takes them for another.
+ */
+export interface CarriedValues {
+  features: readonly EggFeature[];
+  signals: readonly EggStopSignal[];
+  nativeStop: boolean;
 }
 
 export interface EggDraft {
@@ -87,7 +110,10 @@ export interface EggDraft {
   description: string;
   tags: Item<string>[];
   features: EggDefinition["features"];
-  images: Item<EggImage>[];
+  runtime: EggDefinition["runtime"];
+  images: Item<DraftImage>[];
+  /** Absent means argv (SPEC-0002 D63); written back as it came. */
+  startup_mode: EggDefinition["startup_mode"];
   startup: Item<DraftStartup>[];
   default_port: string;
   stopKind: Schemas["EggStop"]["kind"];
@@ -103,17 +129,20 @@ export interface EggDraft {
   install: DraftInstall;
   variables: Item<DraftVariable>[];
   file_denylist: Item<string>[];
+  readonly carried: CarriedValues;
 }
 
-export const FEATURES: readonly EggDefinition["features"][number][] = [
+export const FEATURES: readonly EggFeature[] = [
   "eula",
   "java_version",
   "gsl_token",
   "pid_limit",
   "steam_disk_space",
 ];
+export const STOP_SIGNALS: readonly EggStopSignal[] = ["SIGTERM", "SIGINT"];
 
-const numberText = (value: number | null): string => (value === null ? "" : String(value));
+const numberText = (value: number | null | undefined): string =>
+  value === null || value === undefined ? "" : String(value);
 
 export function emptyRules(type: EggVariableRules["type"] = "string"): DraftRules {
   return {
@@ -142,15 +171,32 @@ export function emptyVariable(): DraftVariable {
 }
 
 export function emptyEdit(): DraftEdit {
-  return { key: "", value: "", type: "auto", conditional: false, when_current_equals: "" };
+  return {
+    key: "",
+    value: "",
+    type: "auto",
+    condition: "always",
+    when_current_equals: "",
+    when_current_matches: "",
+  };
 }
 
 export function emptyConfigFile(): DraftConfigFile {
-  return { path: "", parser: "properties", create: true, edits: keyed([emptyEdit()]) };
+  return {
+    path: "",
+    parser: "properties",
+    create: true,
+    path_template: undefined,
+    edits: keyed([emptyEdit()]),
+  };
+}
+
+export function emptyImage(): DraftImage {
+  return { label: "", ref: "", java_major: "" };
 }
 
 export function emptyStartup(label = ""): DraftStartup {
-  return { label, argv: keyed([""]) };
+  return { label, argv: keyed([""]), line: "" };
 }
 
 /** A new, blank definition with the import defaults of § Import translation. */
@@ -192,15 +238,30 @@ function rulesToDraft(rules: EggVariableRules): DraftRules {
 }
 
 export function toDraft(definition: EggDefinition): EggDraft {
+  const shell = definition.startup_mode === "shell";
+  const signal = definition.stop.signal;
   return {
     name: definition.name,
     author: definition.author,
     description: definition.description,
     tags: keyed(definition.tags),
     features: [...definition.features],
-    images: keyed(definition.images.map((image) => ({ ...image }))),
+    runtime: definition.runtime,
+    images: keyed(
+      definition.images.map((image) => ({
+        label: image.label,
+        ref: image.ref,
+        java_major: numberText(image.java_major),
+      })),
+    ),
+    startup_mode: definition.startup_mode,
     startup: keyed(
-      definition.startup.map((command) => ({ label: command.label, argv: keyed(command.argv) })),
+      definition.startup.map((command) => ({
+        label: command.label,
+        argv: keyed(command.argv),
+        // Shell mode has exactly one element, the line (SPEC-0002 D63).
+        line: shell ? command.argv.join(" ") : "",
+      })),
     ),
     default_port: String(definition.default_port),
     stopKind: definition.stop.kind,
@@ -216,13 +277,20 @@ export function toDraft(definition: EggDefinition): EggDraft {
         path: file.path,
         parser: file.parser,
         create: file.create,
+        path_template: file.path_template,
         edits: keyed(
           file.edits.map((edit) => ({
             key: edit.key,
             value: edit.value,
             type: edit.type,
-            conditional: edit.when_current_equals !== null,
+            condition:
+              edit.when_current_equals !== null
+                ? "equals"
+                : typeof edit.when_current_matches === "string"
+                  ? "matches"
+                  : "always",
             when_current_equals: edit.when_current_equals ?? "",
+            when_current_matches: edit.when_current_matches ?? "",
           })),
         ),
       })),
@@ -230,8 +298,14 @@ export function toDraft(definition: EggDefinition): EggDraft {
     hasInstall: definition.install !== null,
     install:
       definition.install !== null
-        ? { ...definition.install, timeout_seconds: String(definition.install.timeout_seconds) }
-        : { image: "", shell: "bash", script: "", timeout_seconds: "1800" },
+        ? {
+            image: definition.install.image,
+            shell: definition.install.shell,
+            script: definition.install.script,
+            timeout_seconds: String(definition.install.timeout_seconds),
+            rootfs: definition.install.rootfs,
+          }
+        : { image: "", shell: "bash", script: "", timeout_seconds: "1800", rootfs: undefined },
     variables: keyed(
       definition.variables.map((variable) => ({
         env_name: variable.env_name,
@@ -243,17 +317,34 @@ export function toDraft(definition: EggDefinition): EggDraft {
       })),
     ),
     file_denylist: keyed(definition.file_denylist),
+    carried: {
+      features: definition.features.filter((feature) => !FEATURES.includes(feature)),
+      signals: signal !== null && !STOP_SIGNALS.includes(signal) ? [signal] : [],
+      nativeStop: definition.stop.kind === "native",
+    },
   };
 }
 
+function stopFromDraft(draft: EggDraft): EggDefinition["stop"] {
+  switch (draft.stopKind) {
+    case "signal":
+      return { kind: "signal", signal: draft.stopSignal, command: null };
+    case "command":
+      return { kind: "command", signal: null, command: draft.stopCommand };
+    case "native":
+      return { kind: "native", signal: null, command: null };
+  }
+}
+
 /** A client-side problem with one field, by JSON Pointer into the definition. */
-export type DraftProblem = "integer" | "required";
+export type DraftProblem = "integer" | "required" | "line_break";
 
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 
 /**
  * Converts the draft back into a definition. Only text that cannot become a
- * number is reported here; every other rule is the panel's (422 pointers).
+ * number and a startup line with a line break are reported here; every other
+ * rule is the panel's (422 pointers).
  */
 export function fromDraft(
   draft: EggDraft,
@@ -275,6 +366,12 @@ export function fromDraft(
   };
   const optionalInt = (text: string, pointer: string): number | null =>
     text.trim() === "" ? null : int(text, pointer);
+
+  if (draft.startup_mode === "shell") {
+    for (const [index, { value }] of draft.startup.entries()) {
+      if (/[\r\n]/.test(value.line)) problems.set(`/startup/${index}/argv/0`, "line_break");
+    }
+  }
 
   const variables = draft.variables.map(({ value: variable }, index): EggVariable => {
     const base = `/variables/${index}/rules`;
@@ -302,6 +399,8 @@ export function fromDraft(
     };
   });
 
+  // An optional field of the contract is written only when the egg has it: a panel that
+  // does not know the field refuses the whole egg.
   const definition: EggDefinition = {
     format: "halvo.egg/v1",
     name: draft.name,
@@ -309,13 +408,22 @@ export function fromDraft(
     description: draft.description,
     tags: unkeyed(draft.tags),
     features: [...draft.features],
-    images: unkeyed(draft.images),
-    startup: draft.startup.map(({ value }) => ({ label: value.label, argv: unkeyed(value.argv) })),
+    ...(draft.runtime !== undefined ? { runtime: draft.runtime } : {}),
+    images: draft.images.map(({ value: image }, index): EggImage => {
+      const javaMajor = optionalInt(image.java_major, `/images/${index}/java_major`);
+      return {
+        label: image.label,
+        ref: image.ref,
+        ...(javaMajor !== null ? { java_major: javaMajor } : {}),
+      };
+    }),
+    ...(draft.startup_mode !== undefined ? { startup_mode: draft.startup_mode } : {}),
+    startup: draft.startup.map(({ value }) => ({
+      label: value.label,
+      argv: draft.startup_mode === "shell" ? [value.line] : unkeyed(value.argv),
+    })),
     default_port: int(draft.default_port, "/default_port"),
-    stop:
-      draft.stopKind === "signal"
-        ? { kind: "signal", signal: draft.stopSignal, command: null }
-        : { kind: "command", signal: null, command: draft.stopCommand },
+    stop: stopFromDraft(draft),
     stop_timeout_seconds: int(draft.stop_timeout_seconds, "/stop_timeout_seconds"),
     startup_timeout_seconds: int(draft.startup_timeout_seconds, "/startup_timeout_seconds"),
     started: {
@@ -327,11 +435,15 @@ export function fromDraft(
       path: file.path,
       parser: file.parser,
       create: file.create,
+      ...(file.path_template !== undefined ? { path_template: file.path_template } : {}),
       edits: file.edits.map(({ value: edit }) => ({
         key: edit.key,
         value: edit.value,
         type: edit.type,
-        when_current_equals: edit.conditional ? edit.when_current_equals : null,
+        when_current_equals: edit.condition === "equals" ? edit.when_current_equals : null,
+        ...(edit.condition === "matches"
+          ? { when_current_matches: edit.when_current_matches }
+          : {}),
       })),
     })),
     install: draft.hasInstall
@@ -340,6 +452,7 @@ export function fromDraft(
           shell: draft.install.shell,
           script: draft.install.script,
           timeout_seconds: int(draft.install.timeout_seconds, "/install/timeout_seconds"),
+          ...(draft.install.rootfs !== undefined ? { rootfs: draft.install.rootfs } : {}),
         }
       : null,
     variables,

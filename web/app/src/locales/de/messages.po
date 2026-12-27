@@ -3792,6 +3792,10 @@ msgstr "Bereits importiert"
 msgid "always"
 msgstr "always (immer)"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Always"
+msgstr "Immer"
+
 #: src/features/subusers/permission-matrix.tsx
 msgid "always included"
 msgstr "immer enthalten"
@@ -3895,6 +3899,10 @@ msgstr "Einen unterbrochenen Download können Sie 10 Minuten lang in Ihrem Brows
 #: src/features/activity/event-sentence.tsx
 msgid "an object"
 msgstr "ein Objekt"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "An RE2 regular expression. The value above replaces every match; $1 stands for the first group."
+msgstr "Ein regulärer Ausdruck nach RE2. Der Wert oben ersetzt jede Fundstelle; $1 steht für die erste Gruppe."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "An S3-compatible bucket behind the gateway."
@@ -8350,6 +8358,10 @@ msgstr "Geben Sie den Secret Access Key ein."
 msgid "Enter the setup code"
 msgstr "Einrichtungscode eingeben"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Enter the startup command on one line, without a line break."
+msgstr "Geben Sie den Startbefehl in einer Zeile ohne Zeilenumbruch ein."
+
 #: src/features/files/file-browser.tsx
 msgid "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
 msgstr "Geben Sie den Zielordner relativ zu den Serverdateien ein, zum Beispiel \"plugins/old\". Verwenden Sie \".\" für den obersten Ordner. Der Ordner muss existieren."
@@ -8794,6 +8806,10 @@ msgstr "Dateiname (optional)"
 #: src/features/files/operations-panel.tsx
 msgid "File operations"
 msgstr "Dateivorgänge"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "File system of the installer"
+msgstr "Dateisystem des Installers"
 
 #: src/features/activity/event-sentence.tsx
 msgid "files"
@@ -14081,6 +14097,10 @@ msgstr "Nur wenn der aktuelle Wert gleich ist"
 msgid "only when the current value is"
 msgstr "nur wenn der aktuelle Wert lautet"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Only when the current value matches"
+msgstr "Nur wenn der aktuelle Wert zum Muster passt"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Only when the server is online"
 msgstr "Nur wenn der Server online ist"
@@ -14646,6 +14666,10 @@ msgid "pattern {n}"
 msgstr "Muster {n}"
 
 #: src/features/eggs/egg-editor.tsx
+msgid "Pattern of the current value"
+msgstr "Muster des aktuellen Werts"
+
+#: src/features/eggs/egg-editor.tsx
 msgid "Patterns"
 msgstr "Muster"
 
@@ -15175,6 +15199,7 @@ msgstr "Nur lesbar: Sie dürfen keine Variablen ändern."
 msgid "Read the Minecraft EULA (opens in a new tab)"
 msgstr "Minecraft-EULA lesen (öffnet sich in einem neuen Tab)"
 
+#: src/features/eggs/egg-editor.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
@@ -15352,6 +15377,10 @@ msgstr "Server nach dem Speichern neu installieren"
 #: src/features/activity/activity-sentences.ts
 msgid "Reinstalling {object} failed"
 msgstr "Neuinstallation von {object} fehlgeschlagen"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Relative to the server directory; may contain placeholders."
+msgstr "Relativ zum Serververzeichnis; Platzhalter sind möglich."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Relative to the server directory; no placeholders."
@@ -15658,6 +15687,10 @@ msgstr "{0} ersetzen"
 #: src/features/backups/server-backups-page.tsx
 msgid "Replace all files without a backup"
 msgstr "Ohne Backup alle Dateien ersetzen"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Replace placeholders in the path"
+msgstr "Platzhalter im Pfad ersetzen"
 
 #: src/features/files/file-dialogs.tsx
 msgid "Replace the existing file with the uploaded one, or skip this file."
@@ -17497,6 +17530,10 @@ msgstr "Teilt sich das Dateisystem mit dem System"
 msgid "Shell"
 msgstr "Shell"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Shell mode: each command is one line that the start script of the image runs in the container. Placeholders such as <0>{variablePlaceholder}</0> stay in the line; the script takes the values from the environment."
+msgstr "Shell-Modus: Jeder Befehl ist eine Zeile, die das Startskript des Images im Container ausführt. Platzhalter wie <0>{variablePlaceholder}</0> bleiben in der Zeile stehen; das Skript nimmt die Werte aus der Umgebung."
+
 #: src/components/upload-tray/upload-tray.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/servers/server-list-toolbar.tsx
@@ -18327,6 +18364,10 @@ msgstr "Startbefehl {n}"
 #: src/features/eggs/egg-editor.tsx
 msgid "Startup commands"
 msgstr "Startbefehle"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Startup line"
+msgstr "Startzeile"
 
 #: src/features/startup/startup-page.tsx
 msgid "Startup saved; the reinstall was queued."
@@ -20580,6 +20621,10 @@ msgstr "Der Mailserver ist eingerichtet"
 #: src/features/nodes/node-maintenance.tsx
 msgid "The maintenance mode could not be changed. Check your connection and try again."
 msgstr "Der Wartungsmodus konnte nicht geändert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "The major version in this image, for example 21."
+msgstr "Die Hauptversion in diesem Image, zum Beispiel 21."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The master key encrypts the secrets Halvo stores. Export it into a file only root can read, copy that file to a safe place outside this server and delete it from the server afterwards."
@@ -23638,6 +23683,10 @@ msgstr "Diese Einrichtungssitzung endet am {expires}."
 msgid "This sign-in step has ended"
 msgstr "Dieser Anmeldeschritt ist beendet"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "This startup line is not accepted. Check its placeholders."
+msgstr "Diese Startzeile wird nicht angenommen. Prüfen Sie die Platzhalter."
+
 #: src/lib/problem-messages.ts
 msgid "This step expired or was already used. Please start it again."
 msgstr "Dieser Schritt ist abgelaufen oder wurde schon verwendet. Bitte starten Sie ihn erneut."
@@ -24722,6 +24771,10 @@ msgstr "Secret eines Velocity-Proxys auf diesem Knoten verwenden"
 msgid "Use the selected profile; the heap still follows the RAM."
 msgstr "Das gewählte Profil verwenden; der Heap richtet sich weiter nach dem RAM."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Use the stop signal of the image"
+msgstr "Stopp-Signal des Images verwenden"
+
 #: src/features/account/preferences-page.tsx
 msgid "Use the time zone of this device (<0>{device}</0>)"
 msgstr "Zeitzone dieses Geräts verwenden (<0>{device}</0>)"
@@ -25176,6 +25229,10 @@ msgstr "Wenn ausgeschaltet, können sich nur Root-Admins mit zweitem Faktor per 
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
 msgstr "Wenn an, sehen Besitzer und Unterbenutzer auch, was ein Admin auf ihrem Server getan hat. Admin-Aktionen stehen immer im Audit-Log."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "When the edit applies"
+msgstr "Wann die Änderung gilt"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "When the server is not running at the start of a run, the run is skipped."
 msgstr "Läuft der Server beim Start eines Durchlaufs nicht, wird der Durchlauf übersprungen."
@@ -25387,10 +25444,15 @@ msgstr "Wird ausgeführt …"
 msgid "Works only from other servers on the same node, for example as a Velocity backend."
 msgstr "Funktioniert nur von anderen Servern auf demselben Knoten, zum Beispiel als Velocity-Backend."
 
+#: src/features/eggs/egg-editor.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
 msgid "Writable"
 msgstr "Beschreibbar"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Writable lets the script install packages in its own container. Only the files in /mnt/server are kept."
+msgstr "Mit „Beschreibbar“ kann das Skript Pakete in seinem eigenen Container installieren. Behalten werden nur die Dateien in /mnt/server."
 
 #: src/features/eggs/new-egg-page.tsx
 msgid "Write an egg in the Halvo format."

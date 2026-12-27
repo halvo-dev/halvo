@@ -129,11 +129,14 @@ export function TextAreaField({
   value,
   onChange,
   mono = false,
+  wrap = false,
   rows = 4,
 }: BaseProps & {
   value: string;
   onChange: (value: string) => void;
   mono?: boolean;
+  /** Code that is one long line: it wraps instead of scrolling sideways. */
+  wrap?: boolean;
   rows?: number;
 }) {
   const { id, error, errorId, hintId } = useField(pointer);
@@ -146,7 +149,13 @@ export function TextAreaField({
         rows={rows}
         onChange={(event) => onChange(event.currentTarget.value)}
         spellCheck={!mono}
-        className={cn(textareaClass, "grow", mono && "font-mono whitespace-pre")}
+        className={cn(
+          textareaClass,
+          "grow",
+          mono && "font-mono",
+          mono && !wrap && "whitespace-pre",
+          wrap && "break-all",
+        )}
         aria-invalid={error !== undefined}
         aria-describedby={describedBy(hint !== undefined && hintId, error !== undefined && errorId)}
       />

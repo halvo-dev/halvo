@@ -12,17 +12,20 @@ import { type AdminTab, AdminTabs } from "@/features/admin/admin-tabs";
 import {
   type DraftConfigFile,
   type DraftEdit,
+  type DraftImage,
   type DraftRules,
   type DraftStartup,
   type DraftVariable,
   type EggDraft,
   emptyConfigFile,
   emptyEdit,
+  emptyImage,
   emptyRules,
   emptyStartup,
   emptyVariable,
   FEATURES,
   fromDraft,
+  STOP_SIGNALS,
   toDraft,
 } from "@/features/eggs/egg-model";
 import {
@@ -49,6 +52,7 @@ export type SubmitOutcome =
 /** EggVariable.env_name of the contract. */
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const ARGV0 = /^\/startup\/\d+\/argv\/0$/;
+const STARTUP_LINE = /^(\/startup\/\d+\/argv)(\/0)?$/;
 // Examples for the startup hint; kept out of the message text (ICU braces).
 const memoryPlaceholder = "{{server.memory_mib}}";
 const variablePlaceholder = "{{var.NAME}}";
@@ -99,13 +103,16 @@ export type EggEditorTab = (typeof EGG_EDITOR_TABS)[number];
 
 // Which tab holds a draft key (marks the tab as changed) and a field pointer
 // (sends an error link to its tab).
-const TAB_OF_KEY: Record<keyof EggDraft, EggEditorTab> = {
+type DraftKey = Exclude<keyof EggDraft, "carried">;
+const TAB_OF_KEY: Record<DraftKey, EggEditorTab> = {
   name: "general",
   author: "general",
   description: "general",
   tags: "general",
   features: "general",
+  runtime: "startup",
   images: "startup",
+  startup_mode: "startup",
   startup: "startup",
   default_port: "startup",
   stopKind: "startup",
@@ -133,7 +140,9 @@ const TAB_OF_POINTER: readonly [string, EggEditorTab][] = [
   ["/default_port", "startup"],
   ["/startup_timeout_seconds", "startup"],
   ["/stop_timeout_seconds", "startup"],
+  ["/startup_mode", "startup"],
   ["/startup", "startup"],
+  ["/runtime", "startup"],
   ["/stop", "startup"],
   ["/started", "startup"],
   ["/variables", "variables"],
@@ -217,7 +226,7 @@ export function EggEditor({
     else setOwnTab(next);
   }
 
-  function change<K extends keyof EggDraft>(key: K, value: EggDraft[K]) {
+  function change<K extends DraftKey>(key: K, value: EggDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
     const owner = TAB_OF_KEY[key];
     setChanged((current) => (current.has(owner) ? current : new Set([...current, owner])));
@@ -229,6 +238,19 @@ export function EggEditor({
     if (first !== undefined && ![...next.keys()].some((p) => tabOfPointer(p) === tab)) {
       selectTab(first);
     }
+  }
+
+  /** In shell mode the one element of argv is the startup line, in a field of its own. */
+  function startupLineErrors(next: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+    if (draft.startup_mode !== "shell") return next;
+    return new Map(
+      [...next].map(([pointer, message]) => {
+        const line = STARTUP_LINE.exec(pointer);
+        return line === null
+          ? [pointer, message]
+          : [`${line[1]}/0`, t`This startup line is not accepted. Check its placeholders.`];
+      }),
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -254,9 +276,11 @@ export function EggEditor({
       for (const [pointer, problem] of result.problems) {
         next.set(
           pointer,
-          problem === "required"
-            ? t`Enter a whole number.`
-            : t`Enter a whole number without decimals.`,
+          problem === "line_break"
+            ? t`Enter the startup command on one line, without a line break.`
+            : problem === "required"
+              ? t`Enter a whole number.`
+              : t`Enter a whole number without decimals.`,
         );
       }
     }
@@ -269,7 +293,7 @@ export function EggEditor({
     try {
       const outcome = await onSubmit(result.definition);
       if (!outcome.ok) {
-        showErrors(outcome.fieldErrors ?? new Map());
+        showErrors(startupLineErrors(outcome.fieldErrors ?? new Map()));
         setFormError(outcome.formError);
         setFocusSummary((count) => count + 1);
       } else {
@@ -468,7 +492,7 @@ function ErrorSummary({
   );
 }
 
-type Change = <K extends keyof EggDraft>(key: K, value: EggDraft[K]) => void;
+type Change = <K extends DraftKey>(key: K, value: EggDraft[K]) => void;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -496,6 +520,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
     steam_disk_space: t`Steam disk space`,
     hytale_oauth: t`Hytale sign-in`,
   };
+  const features = [...FEATURES, ...draft.carried.features];
   return (
     <Section title={t`General`}>
       {/* TASK-0313 (density rule 3): identity on the left, tags and features
@@ -555,7 +580,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
               <Trans>Stored with the egg; nothing acts on them yet.</Trans>
             </p>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {FEATURES.map((feature, index) => (
+              {features.map((feature, index) => (
                 <CheckboxField
                   key={feature}
                   pointer={`/features/${index}`}
@@ -565,7 +590,7 @@ function GeneralSection({ draft, change }: { draft: EggDraft; change: Change }) 
                     change(
                       "features",
                       checked
-                        ? FEATURES.filter((f) => f === feature || draft.features.includes(f))
+                        ? features.filter((f) => f === feature || draft.features.includes(f))
                         : draft.features.filter((f) => f !== feature),
                     )
                   }
@@ -583,14 +608,14 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
   const { t } = useLingui();
   return (
     <Section title={t`Images`}>
-      <ListField
+      <ListField<DraftImage>
         legend={t`Container images`}
         description={<Trans>A server uses one image; the first one is the default.</Trans>}
         pointer="/images"
         layout="block"
         items={draft.images}
         onChange={(items) => change("images", items)}
-        create={() => ({ label: "", ref: "" })}
+        create={emptyImage}
         itemName={(n) => t`image ${n}`}
         itemTitle={(item) => item.value.label}
         hideLegend
@@ -615,6 +640,16 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
               placeholder="ghcr.io/pterodactyl/yolks:java_21"
               hint={<Trans>With a tag or a digest. The node must allow the image.</Trans>}
             />
+            {/* The Java runtime needs the major version of every image. */}
+            {(draft.runtime === "jvm" || item.value.java_major !== "") && (
+              <NumberField
+                pointer={`/images/${index}/java_major`}
+                label={t`Java version`}
+                value={item.value.java_major}
+                onChange={(java_major) => update({ ...item.value, java_major })}
+                hint={<Trans>The major version in this image, for example 21.</Trans>}
+              />
+            )}
           </div>
         )}
       />
@@ -624,6 +659,7 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
 
 function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) {
   const { t } = useLingui();
+  const shell = draft.startup_mode === "shell";
   return (
     <Section title={t`Startup`}>
       <NumberField
@@ -637,11 +673,19 @@ function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) 
       <ListField<DraftStartup>
         legend={t`Startup commands`}
         description={
-          <Trans>
-            Each command is a list of arguments without a shell. Placeholders such as{" "}
-            <code>{memoryPlaceholder}</code> or <code>{variablePlaceholder}</code> become exactly
-            one argument each.
-          </Trans>
+          shell ? (
+            <Trans>
+              Shell mode: each command is one line that the start script of the image runs in the
+              container. Placeholders such as <code>{variablePlaceholder}</code> stay in the line;
+              the script takes the values from the environment.
+            </Trans>
+          ) : (
+            <Trans>
+              Each command is a list of arguments without a shell. Placeholders such as{" "}
+              <code>{memoryPlaceholder}</code> or <code>{variablePlaceholder}</code> become exactly
+              one argument each.
+            </Trans>
+          )
         }
         pointer="/startup"
         layout="block"
@@ -663,36 +707,48 @@ function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) 
               maxLength={64}
               className="max-w-md"
             />
-            <ListField
-              legend={t`Arguments`}
-              pointer={`/startup/${index}/argv`}
-              items={item.value.argv}
-              onChange={(argv) => update({ ...item.value, argv })}
-              create={() => ""}
-              itemName={(n) => t`argument ${n}`}
-              addLabel={t`Add argument`}
-              min={1}
-              max={64}
-              renderItem={(arg, argIndex, updateArg) => (
-                <TextField
-                  pointer={`/startup/${index}/argv/${argIndex}`}
-                  label={argIndex === 0 ? t`Program` : t`Argument ${argIndex + 1}`}
-                  value={arg.value}
-                  onChange={updateArg}
-                  mono
-                  {...(argIndex === 0
-                    ? {
-                        hint: (
-                          <Trans>
-                            A literal program path such as java or ./bedrock_server. Placeholders
-                            and shell interpreters are refused here.
-                          </Trans>
-                        ),
-                      }
-                    : {})}
-                />
-              )}
-            />
+            {shell ? (
+              <TextAreaField
+                pointer={`/startup/${index}/argv/0`}
+                label={t`Startup line`}
+                value={item.value.line}
+                onChange={(line) => update({ ...item.value, line })}
+                mono
+                wrap
+                rows={3}
+              />
+            ) : (
+              <ListField
+                legend={t`Arguments`}
+                pointer={`/startup/${index}/argv`}
+                items={item.value.argv}
+                onChange={(argv) => update({ ...item.value, argv })}
+                create={() => ""}
+                itemName={(n) => t`argument ${n}`}
+                addLabel={t`Add argument`}
+                min={1}
+                max={64}
+                renderItem={(arg, argIndex, updateArg) => (
+                  <TextField
+                    pointer={`/startup/${index}/argv/${argIndex}`}
+                    label={argIndex === 0 ? t`Program` : t`Argument ${argIndex + 1}`}
+                    value={arg.value}
+                    onChange={updateArg}
+                    mono
+                    {...(argIndex === 0
+                      ? {
+                          hint: (
+                            <Trans>
+                              A literal program path such as java or ./bedrock_server. Placeholders
+                              and shell interpreters are refused here.
+                            </Trans>
+                          ),
+                        }
+                      : {})}
+                  />
+                )}
+              />
+            )}
           </div>
         )}
       />
@@ -710,7 +766,10 @@ function StopSection({ draft, change }: { draft: EggDraft; change: Change }) {
           <Trans>How the server is stopped</Trans>
         </legend>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {(["signal", "command"] as const).map((kind) => (
+          {(draft.carried.nativeStop
+            ? (["signal", "command", "native"] as const)
+            : (["signal", "command"] as const)
+          ).map((kind) => (
             <div key={kind} className="flex items-center gap-2">
               <input
                 id={`${id}-${kind}`}
@@ -722,25 +781,30 @@ function StopSection({ draft, change }: { draft: EggDraft; change: Change }) {
                 className={checkboxClass}
               />
               <label htmlFor={`${id}-${kind}`} className="text-sm">
-                {kind === "signal" ? t`Send a signal` : t`Send a console command`}
+                {kind === "signal"
+                  ? t`Send a signal`
+                  : kind === "command"
+                    ? t`Send a console command`
+                    : t`Use the stop signal of the image`}
               </label>
             </div>
           ))}
         </div>
       </fieldset>
       <div className="grid gap-4 sm:grid-cols-2">
-        {draft.stopKind === "signal" ? (
+        {draft.stopKind === "signal" && (
           <SelectField
             pointer="/stop/signal"
             label={t`Signal`}
             value={draft.stopSignal}
             onChange={(value) => change("stopSignal", value)}
-            options={[
-              { value: "SIGTERM", label: "SIGTERM" },
-              { value: "SIGINT", label: "SIGINT" },
-            ]}
+            options={[...STOP_SIGNALS, ...draft.carried.signals].map((signal) => ({
+              value: signal,
+              label: signal,
+            }))}
           />
-        ) : (
+        )}
+        {draft.stopKind === "command" && (
           <TextField
             pointer="/stop/command"
             label={t`Stop command`}
@@ -847,7 +911,13 @@ function ConfigFilesSection({ draft, change }: { draft: EggDraft; change: Change
                   onChange={(path) => update({ ...file, path })}
                   mono
                   maxLength={255}
-                  hint={<Trans>Relative to the server directory; no placeholders.</Trans>}
+                  hint={
+                    file.path_template === true ? (
+                      <Trans>Relative to the server directory; may contain placeholders.</Trans>
+                    ) : (
+                      <Trans>Relative to the server directory; no placeholders.</Trans>
+                    )
+                  }
                 />
                 <SelectField
                   pointer={`${base}/parser`}
@@ -859,6 +929,9 @@ function ConfigFilesSection({ draft, change }: { draft: EggDraft; change: Change
                     { value: "file", label: t`file (line prefix)` },
                     { value: "json", label: "json" },
                     { value: "yaml", label: "yaml" },
+                    { value: "ini", label: "ini" },
+                    { value: "xml", label: "xml" },
+                    { value: "toml", label: "toml" },
                   ]}
                 />
               </div>
@@ -868,6 +941,14 @@ function ConfigFilesSection({ draft, change }: { draft: EggDraft; change: Change
                 checked={file.create}
                 onChange={(create) => update({ ...file, create })}
               />
+              {file.path_template !== undefined && (
+                <CheckboxField
+                  pointer={`${base}/path_template`}
+                  label={t`Replace placeholders in the path`}
+                  checked={file.path_template}
+                  onChange={(path_template) => update({ ...file, path_template })}
+                />
+              )}
               <ListField<DraftEdit>
                 legend={t`Edits`}
                 pointer={`${base}/edits`}
@@ -920,13 +1001,47 @@ function ConfigFilesSection({ draft, change }: { draft: EggDraft; change: Change
                           ]}
                         />
                       </div>
-                      <CheckboxField
-                        pointer={`${editBase}/conditional`}
-                        label={t`Only when the current value equals`}
-                        checked={e.conditional}
-                        onChange={(conditional) => updateEdit({ ...e, conditional })}
-                      />
-                      {e.conditional && (
+                      {e.condition === "matches" || e.when_current_matches !== "" ? (
+                        <SelectField
+                          pointer={`${editBase}/condition`}
+                          label={t`When the edit applies`}
+                          value={e.condition}
+                          onChange={(condition) => updateEdit({ ...e, condition })}
+                          options={[
+                            { value: "always", label: t`Always` },
+                            { value: "equals", label: t`Only when the current value equals` },
+                            { value: "matches", label: t`Only when the current value matches` },
+                          ]}
+                          className="sm:max-w-md"
+                        />
+                      ) : (
+                        <CheckboxField
+                          pointer={`${editBase}/conditional`}
+                          label={t`Only when the current value equals`}
+                          checked={e.condition === "equals"}
+                          onChange={(on) =>
+                            updateEdit({ ...e, condition: on ? "equals" : "always" })
+                          }
+                        />
+                      )}
+                      {e.condition === "matches" && (
+                        <TextField
+                          pointer={`${editBase}/when_current_matches`}
+                          label={t`Pattern of the current value`}
+                          value={e.when_current_matches}
+                          onChange={(when_current_matches) =>
+                            updateEdit({ ...e, when_current_matches })
+                          }
+                          mono
+                          hint={
+                            <Trans>
+                              An RE2 regular expression. The value above replaces every match; $1
+                              stands for the first group.
+                            </Trans>
+                          }
+                        />
+                      )}
+                      {e.condition === "equals" && (
                         <TextField
                           pointer={`${editBase}/when_current_equals`}
                           label={t`Current value`}
@@ -989,6 +1104,25 @@ function InstallSection({ draft, change }: { draft: EggDraft; change: Change }) 
               hint={<Trans>60 to 3600.</Trans>}
             />
           </div>
+          {install.rootfs !== undefined && (
+            <SelectField
+              pointer="/install/rootfs"
+              label={t`File system of the installer`}
+              value={install.rootfs}
+              onChange={(rootfs) => change("install", { ...install, rootfs })}
+              options={[
+                { value: "read_only", label: t`Read-only` },
+                { value: "writable", label: t`Writable` },
+              ]}
+              hint={
+                <Trans>
+                  Writable lets the script install packages in its own container. Only the files in
+                  /mnt/server are kept.
+                </Trans>
+              }
+              className="sm:max-w-md"
+            />
+          )}
           <TextAreaField
             pointer="/install/script"
             label={t`Install script`}

@@ -126,6 +126,145 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
     expect(await screen.findByText("Saved as version 4.")).toBeInTheDocument();
   });
 
+  // Task: TASK-0595
+  it("shows and keeps shell mode, the installer file system and the other newer fields", async () => {
+    const bodies = captureUpdates();
+    const paper = makeEggRecord().definition;
+    if (paper.install === null) throw new Error("fixture has an install script");
+    const line = "bash start.sh && echo {{var.SERVER_JARFILE}}";
+    const definition: EggDefinition = {
+      ...paper,
+      features: ["eula", "hytale_oauth"],
+      startup_mode: "shell",
+      startup: [{ label: "Default", argv: [line] }],
+      stop: { kind: "native", signal: null, command: null },
+      config_files: [
+        {
+          path: "{{var.SERVER_JARFILE}}.toml",
+          parser: "toml",
+          create: true,
+          path_template: true,
+          edits: [
+            {
+              key: "bind",
+              value: "$1:{{server.container_port}}",
+              type: "string",
+              when_current_equals: null,
+              when_current_matches: "^(.*):[0-9]+$",
+            },
+          ],
+        },
+      ],
+      install: { ...paper.install, rootfs: "writable" },
+    };
+    const { user } = await openEditor({ definition });
+    const general = await region("General");
+    expect(within(general).getByLabelText("Hytale sign-in")).toBeChecked();
+    await user.type(within(general).getByLabelText("Description"), " Edited.");
+
+    const startup = await region("Startup");
+    expect(within(startup).getByLabelText("Startup line")).toHaveValue(line);
+    expect(within(startup).queryByLabelText("Program")).toBeNull();
+    const stop = await region("Stop and start detection");
+    expect(within(stop).getByLabelText("Use the stop signal of the image")).toBeChecked();
+    expect(within(stop).queryByLabelText("Stop command")).toBeNull();
+    const install = await region("Install");
+    expect(within(install).getByLabelText("File system of the installer")).toHaveValue("writable");
+    const config = await region("Config files");
+    expect(within(config).getByLabelText("Parser")).toHaveValue("toml");
+    expect(within(config).getByLabelText("Replace placeholders in the path")).toBeChecked();
+    expect(within(config).getByLabelText("Pattern of the current value")).toHaveValue(
+      "^(.*):[0-9]+$",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.definition).toEqual({
+      ...definition,
+      description: `${paper.description} Edited.`,
+    });
+  });
+
+  // Task: TASK-0595
+  it("offers the newer options only for an egg that has them", async () => {
+    await openEditor();
+    expect(within(await region("General")).queryByLabelText("Hytale sign-in")).toBeNull();
+    const stop = await region("Stop and start detection");
+    expect(within(stop).queryByLabelText("Use the stop signal of the image")).toBeNull();
+    fireEvent.click(within(stop).getByLabelText("Send a signal"));
+    expect(
+      within(within(stop).getByLabelText("Signal"))
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["SIGTERM", "SIGINT"]);
+    expect(
+      within(await region("Install")).queryByLabelText("File system of the installer"),
+    ).toBeNull();
+    expect(
+      within(await region("Config files")).queryByLabelText("Replace placeholders in the path"),
+    ).toBeNull();
+  });
+
+  // Task: TASK-0595
+  it("keeps the Java runtime and asks for the Java version of a new image", async () => {
+    const bodies = captureUpdates();
+    const paper = makeEggRecord().definition;
+    const definition: EggDefinition = {
+      ...paper,
+      runtime: "jvm",
+      images: [{ label: "Java 21", ref: "ghcr.io/example/java:21", java_major: 21 }],
+      startup: [{ label: "Default", argv: ["java", "{{JVM_OPTS}}", "-jar", "server.jar"] }],
+    };
+    const { user } = await openEditor({ definition });
+    const images = await region("Images");
+    expect(within(images).getByLabelText("Java version")).toHaveValue("21");
+    await user.click(within(images).getByRole("button", { name: "Add image" }));
+    await user.type(within(images).getAllByLabelText("Label")[1] as HTMLElement, "Java 25");
+    await user.type(
+      within(images).getAllByLabelText("Image reference")[1] as HTMLElement,
+      "ghcr.io/example/java:25",
+    );
+    await user.type(within(images).getAllByLabelText("Java version")[1] as HTMLElement, "25");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.definition).toEqual({
+      ...definition,
+      images: [
+        ...definition.images,
+        { label: "Java 25", ref: "ghcr.io/example/java:25", java_major: 25 },
+      ],
+    });
+  });
+
+  // Task: TASK-0595
+  it("puts a refused startup line and a line break at the line", async () => {
+    server.use(
+      onPut("/api/application/eggs/{egg_id}", () =>
+        problem("validation_failed", {
+          errors: [{ pointer: "/definition/startup/0/argv", code: "invalid" }],
+        }),
+      ),
+    );
+    const { user } = await openEditor({
+      definition: {
+        ...makeEggRecord().definition,
+        startup_mode: "shell",
+        startup: [{ label: "Default", argv: ["./start.sh"] }],
+      },
+    });
+    const startup = await region("Startup");
+    const line = within(startup).getByLabelText("Startup line");
+    await user.type(line, "{Enter}./other.sh");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(line).toHaveAccessibleDescription(/on one line, without a line break/);
+    await user.clear(line);
+    await user.type(line, "./start.sh");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(line).toHaveAccessibleDescription(/This startup line is not accepted/),
+    );
+  });
+
   // AC: SPEC-0002 AC-35
   it("edits argv as an ordered list: add, reorder and remove with focus following", async () => {
     const bodies = captureUpdates();
