@@ -437,8 +437,8 @@ func (s *Service) Sweep(ctx context.Context) error {
 // The existing unbounded operation key provides separate scheduling markers
 // without altering verification outcomes or measurement timestamps. A sequence
 // (rather than wall time) also makes progress with a fixed or regressing clock.
-func (s *Service) recordSweepVisit(ctx context.Context, tx pgx.Tx, repository, operation string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,true)
+func (s *Service) recordSweepVisit(ctx context.Context, q db.DBTX, repository, operation string) error {
+	_, err := q.Exec(ctx, `INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,true)
  ON CONFLICT(repository_id,operation) DO UPDATE SET checked_at=excluded.checked_at,event_seq=excluded.event_seq`, repository, operation, s.Clock.Now())
 	return err
 }

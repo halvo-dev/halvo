@@ -398,7 +398,7 @@ func TestContentDigestFromTheGatewayListing(t *testing.T) {
 	for id, tree := range map[string]string{digestSnapshot: digestTree, b: digestTree, c: digestTree, d: strings.ToUpper(digestTree)} {
 		w.runner.snapshots[id] = backups.Snapshot{ID: id, Tree: tree, Time: w.p.Clock.Now()}
 	}
-	reads := &readingRunner{runner: w.runner, fail: c}
+	reads := &readingRunner{runner: w.runner, unreadable: []string{c}}
 	w.s.Runner = reads
 	want := func(third string) {
 		t.Helper()
@@ -415,7 +415,7 @@ func TestContentDigestFromTheGatewayListing(t *testing.T) {
 	if !slices.Equal(reads.read, []string{digestSnapshot, c, d}) {
 		t.Errorf("read %v", reads.read)
 	}
-	reads.fail, reads.read = "", nil
+	reads.unreadable, reads.read = nil, nil
 	if err := w.s.ScanSnapshots(t.Context(), r.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -425,16 +425,152 @@ func TestContentDigestFromTheGatewayListing(t *testing.T) {
 	}
 }
 
-// readingRunner records the snapshots it reads and fails one of them.
+// gatewayBackups inserts n old backups whose snapshots the runner can read and
+// returns the snapshots in the order the scan takes them.
+func (w *world) gatewayBackups(t *testing.T, repository string, n int) []string {
+	t.Helper()
+	for i := range n {
+		id := fmt.Sprintf("%064x", i+1)
+		w.oldBackups(t, repository, id)
+		w.runner.snapshots[id] = backups.Snapshot{ID: id, Tree: digestTree, Time: w.p.Clock.Now()}
+	}
+	return strings.Split(w.str(t, `SELECT string_agg(snapshot_id,',' ORDER BY id) FROM backups.backups WHERE repository_id=$1`, repository), ",")
+}
+
+// An unreadable target costs a scan three reads, not one per backup.
+//
+// Task: TASK-0550 AC-01 (SPEC-0006 AC-72)
+func TestGatewayDigestScanStopsOnAnUnreadableTarget(t *testing.T) {
+	w := opsWorld(t, 5)
+	r := w.repository(t)
+	order := w.gatewayBackups(t, r.ID, 60)
+	reads := &readingRunner{runner: w.runner, unreadable: order}
+	w.s.Runner = reads
+	for _, want := range [][]string{order[:3], order[3:6]} {
+		reads.read = nil
+		if err := w.s.ScanSnapshots(t.Context(), r.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(reads.read, want) {
+			t.Errorf("read %d snapshots: %v, want %v", len(reads.read), reads.read, want)
+		}
+	}
+}
+
+// Only read errors in a row stop a scan: single unreadable snapshots between
+// readable ones do not.
+//
+// Task: TASK-0550 AC-01 (SPEC-0006 AC-72)
+func TestGatewayDigestScanSkipsSingleUnreadableSnapshots(t *testing.T) {
+	w := opsWorld(t, 5)
+	r := w.repository(t)
+	order := w.gatewayBackups(t, r.ID, 8)
+	reads := &readingRunner{runner: w.runner, unreadable: []string{order[0], order[1], order[3], order[4], order[6]}}
+	w.s.Runner = reads
+	if err := w.s.ScanSnapshots(t.Context(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(reads.read, order) {
+		t.Errorf("read %v, want %v", reads.read, order)
+	}
+}
+
+// A scan reads at most 50 snapshots, and permanently unreadable ones in front
+// do not keep the next scans from the others.
+//
+// Task: TASK-0550 AC-01 (SPEC-0006 AC-72)
+func TestGatewayDigestScanRotates(t *testing.T) {
+	w := opsWorld(t, 5)
+	r := w.repository(t)
+	order := w.gatewayBackups(t, r.ID, 60)
+	bad := slices.Clone(order[:5])
+	reads := &readingRunner{runner: w.runner, unreadable: bad}
+	w.s.Runner = reads
+	scan := func(want []string, missing int) {
+		t.Helper()
+		reads.read = nil
+		if err := w.s.ScanSnapshots(t.Context(), r.ID); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(reads.read, want) {
+			t.Errorf("read %d snapshots: %v, want %v", len(reads.read), reads.read, want)
+		}
+		if got := w.str(t, `SELECT count(*)::text FROM backups.backups WHERE repository_id=$1 AND content_digest IS NULL`, r.ID); got != fmt.Sprint(missing) {
+			t.Errorf("%s backups without a digest, want %d", got, missing)
+		}
+	}
+	scan(bad[:3], 60)
+	scan(order[3:53], 12)
+	scan(append(slices.Clone(order[53:]), bad[:3]...), 5)
+	scan([]string{bad[3], bad[4], bad[0]}, 5)
+	reads.unreadable = nil
+	scan([]string{bad[1], bad[2], bad[3], bad[4], bad[0]}, 0)
+	if got := w.str(t, `SELECT count(*)::text FROM backups.maintenance_results WHERE repository_id=$1 AND operation LIKE 'digest/%'`, r.ID); got != "0" {
+		t.Errorf("%s markers of read snapshots are left", got)
+	}
+}
+
+// A context that expires at any point of the digest reads ends them without an
+// error, which would repeat the finished prune before the scan. A snapshot
+// whose read used up the time goes behind the others.
+//
+// Task: TASK-0550 AC-01 (SPEC-0006 AC-72)
+func TestGatewayDigestScanEndsWithItsContext(t *testing.T) {
+	const store = "UPDATE backups.backups SET content_digest"
+	for name, statement := range map[string]string{
+		"selection": "SELECT b.snapshot_id FROM backups.backups", "marker": "INSERT INTO backups.maintenance_results", "read": "", "store": store, "cleanup": "DELETE FROM backups.maintenance_results",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := opsWorld(t, 5)
+			r := w.repository(t)
+			order := w.gatewayBackups(t, r.ID, 2)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			reads := &readingRunner{runner: w.runner}
+			w.s.Runner = reads
+			if statement == "" {
+				reads.before = cancel
+			}
+			pool := w.s.Pool
+			w.s.Pool = w.p.TracedPool(func(sql string) {
+				if statement != "" && strings.Contains(sql, statement) {
+					cancel()
+				}
+			})
+			if err := w.s.ScanSnapshots(ctx, r.ID); err != nil {
+				t.Fatal(err)
+			}
+			if ctx.Err() == nil {
+				t.Fatal("the context did not expire")
+			}
+			if name != "read" {
+				return
+			}
+			w.s.Pool, reads.before, reads.read = pool, nil, nil
+			if err := w.s.ScanSnapshots(t.Context(), r.ID); err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{order[1], order[0]}; !slices.Equal(reads.read, want) {
+				t.Errorf("read %v, want %v", reads.read, want)
+			}
+		})
+	}
+}
+
+// readingRunner records the snapshots it reads and fails some of them.
 type readingRunner struct {
 	*runner
-	fail string
-	read []string
+	unreadable []string
+	read       []string
+	before     func()
 }
 
 func (r *readingRunner) CatSnapshot(ctx context.Context, repo backups.Repo, id string) (backups.Snapshot, error) {
 	r.read = append(r.read, id)
-	if id == r.fail {
+	if r.before != nil {
+		r.before()
+	}
+	if slices.Contains(r.unreadable, id) {
 		return backups.Snapshot{}, errors.New("unreadable")
 	}
 	return r.runner.CatSnapshot(ctx, repo, id)

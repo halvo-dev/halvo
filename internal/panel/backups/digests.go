@@ -58,12 +58,34 @@ func storeListedDigestsTx(ctx context.Context, tx pgx.Tx, repository string, lis
 	return err
 }
 
+const (
+	// maxDigestReads bounds the snapshots one gateway scan reads for digests:
+	// its lease keeps prune, forget and delete waiting.
+	maxDigestReads = 50
+	// maxDigestReadErrors in a row mean the target is unreadable, not one snapshot.
+	maxDigestReadErrors = 3
+)
+
 // readMissingDigests does the same for a gateway repository, which the panel
-// lists itself: it reads the listed snapshots of backups without a digest. A
-// snapshot that cannot be read keeps its backup without one and never fails
-// the scan; the next scan tries again.
+// lists itself: it reads the listed snapshots of backups without a digest. It
+// never fails the finished scan because of a snapshot that cannot be read or a
+// context that expires; a later scan tries again.
 func (s *Service) readMissingDigests(ctx context.Context, repo Repo, repository string, listed []string) error {
-	rows, err := s.Pool.Query(ctx, `SELECT snapshot_id FROM backups.backups WHERE repository_id=$1 AND snapshot_id=ANY($2::text[]) AND state='succeeded' AND deleted_at IS NULL AND content_digest IS NULL ORDER BY id`, repository, listed)
+	err := s.readDigests(ctx, repo, repository, listed)
+	if ctx.Err() == nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) readDigests(ctx context.Context, repo Repo, repository string, listed []string) error {
+	// Every read first moves its snapshot behind all others with a scheduling
+	// marker (as the sweep does), so snapshots that never become readable, or
+	// whose read uses up the time, cannot starve the rest.
+	rows, err := s.Pool.Query(ctx, `SELECT b.snapshot_id FROM backups.backups b
+ LEFT JOIN backups.maintenance_results m ON m.repository_id=b.repository_id AND m.operation='digest/'||b.snapshot_id
+ WHERE b.repository_id=$1 AND b.snapshot_id=ANY($2::text[]) AND b.state='succeeded' AND b.deleted_at IS NULL AND b.content_digest IS NULL
+ ORDER BY coalesce(m.event_seq,0),b.id LIMIT $3`, repository, listed, maxDigestReads)
 	if err != nil {
 		return err
 	}
@@ -71,14 +93,25 @@ func (s *Service) readMissingDigests(ctx context.Context, repo Repo, repository 
 	if err != nil {
 		return err
 	}
-	unread := 0
+	unread, failed := 0, 0
 	for _, snapshot := range unknown {
+		if err := s.recordSweepVisit(ctx, s.Pool, repository, "digest/"+snapshot); err != nil {
+			return err
+		}
 		info, err := s.Runner.CatSnapshot(ctx, repo, snapshot)
 		if ctx.Err() != nil {
 			break
 		}
+		if err != nil {
+			unread++
+			if failed++; failed == maxDigestReadErrors {
+				break
+			}
+			continue
+		}
+		failed = 0
 		digest, ok := contentDigest(info.Tree)
-		if err != nil || info.ID != snapshot || !ok || digest == nil {
+		if info.ID != snapshot || !ok || digest == nil {
 			unread++
 			continue
 		}
@@ -89,7 +122,10 @@ func (s *Service) readMissingDigests(ctx context.Context, repo Repo, repository 
 	if unread > 0 {
 		s.Logger.WarnContext(ctx, "Backup content digests not read", "repository_id", repository, "count", unread)
 	}
-	return nil
+	// Only a backup that still needs its digest keeps a marker.
+	_, err = s.Pool.Exec(ctx, `DELETE FROM backups.maintenance_results m WHERE m.repository_id=$1 AND m.operation LIKE 'digest/%'
+ AND NOT EXISTS(SELECT 1 FROM backups.backups b WHERE b.repository_id=m.repository_id AND 'digest/'||b.snapshot_id=m.operation AND b.state='succeeded' AND b.deleted_at IS NULL AND b.content_digest IS NULL)`, repository)
+	return err
 }
 
 // ApplyExportReadyTx stores the SHA-256 of a finished export as the backup's
