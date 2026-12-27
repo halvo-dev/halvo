@@ -466,11 +466,12 @@ func Run(ctx context.Context, c config.Config) error {
 		client.DataSPKI = cert.SPKI
 		tlsConfig = &tls.Config{GetCertificate: cert.GetCertificate, MinVersion: tls.VersionTLS12}
 	}
-	// SPEC-0012 D52: --tls-acme-domain orders the certificate by TLS-ALPN-01
-	// on this listener (port 443, checked by config) once it is up.
+	// SPEC-0012 D52, SPEC-0017 D12: --tls-acme-domain orders the certificate
+	// by TLS-ALPN-01 on this listener (port 443, checked by config) once it
+	// is up, or by HTTP-01 on --tls-acme-http-listen during the order.
 	var acmeCert *acmeDataCert
 	if c.TLSACMEDomain != "" {
-		if acmeCert, err = newACMEDataCert(acmeDataConfig{Dir: c.TLSACMEDir, Domain: c.TLSACMEDomain, HTTPClient: publicACMEClient(public), Logger: logger}); err != nil {
+		if acmeCert, err = newACMEDataCert(acmeDataConfig{Dir: c.TLSACMEDir, Domain: c.TLSACMEDomain, Challenge: c.TLSACMEChallenge, HTTPListen: c.TLSACMEHTTPListen, HTTPClient: publicACMEClient(public), Logger: logger}); err != nil {
 			return err
 		}
 		acmeCert.onChange = client.Reconnect

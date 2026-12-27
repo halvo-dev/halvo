@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/halvo/halvo/internal/daemon/dockerconfig"
 	"github.com/halvo/halvo/internal/daemon/doctor"
@@ -73,6 +74,9 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
 	// Audit J-10: read only; the fix prints the allow commands.
 	checks = append(checks, firewallCheck(ctx, c, hostFirewall))
+	if check, ok := acmeHTTPCheck(c, time.Now()); ok {
+		checks = append(checks, check)
+	}
 	// SPEC-0014 D3, D7, D8, D9.
 	checks = append(checks, runtimeChecks(c)...)
 	// SPEC-0014 D2, D49.
