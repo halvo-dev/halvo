@@ -132,8 +132,8 @@ type tomlScanner struct {
 	ctx   context.Context
 	b     []byte
 	pos   int
-	nodes int
-	keys  int
+	nodes int // values
+	keys  int // names in keys and headers; each one makes at most two nodes of the tree
 }
 
 var errTOML = fail("toml syntax error")
@@ -236,6 +236,9 @@ func (s *tomlScanner) key() ([]string, error) {
 		segments = append(segments, seg)
 		if len(segments) > MaxDepth {
 			return nil, fail("toml key too deep")
+		}
+		if s.keys++; s.keys > MaxNodes {
+			return nil, fail("too many toml keys")
 		}
 		s.ws()
 		if !s.peek(".") {
@@ -464,7 +467,6 @@ func (s *tomlScanner) keyValue(table *tomlNode, depth int) (*tomlNode, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.keys += len(keys)
 	s.ws()
 	if !s.peek("=") {
 		return nil, errTOML
@@ -550,7 +552,6 @@ func scanTOML(ctx context.Context, content []byte) (*tomlDoc, error) {
 			if err := s.lineTail(); err != nil {
 				return nil, err
 			}
-			s.keys += len(path)
 			if doc.root.insert < 0 {
 				doc.root.insert = lineStart
 			}
@@ -991,21 +992,28 @@ func applyTOML(ctx context.Context, content []byte, edits []Edit) ([]byte, error
 	if doc.keys > maxTOMLKeys {
 		return nil, fail("toml file has too many keys to re-parse")
 	}
-	// D46: the result must re-parse with go-toml/v2 and hold every written
-	// value; otherwise the edit is refused and the file stays unchanged.
+	if err := reparseTOML(ctx, content, out, writes); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// reparseTOML is D46: the result out must read with go-toml/v2 and hold every
+// written value; otherwise the edit is refused and the file stays unchanged.
+func reparseTOML(ctx context.Context, content, out []byte, writes []tomlWrite) error {
 	var tree map[string]any
 	if err := toml.Unmarshal(out, &tree); err != nil {
-		return nil, keyFail(refusedTOMLKey(ctx, content, writes), fail("re-parse refused the result"))
+		return keyFail(refusedTOMLKey(ctx, content, writes), fail("re-parse refused the result"))
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	for _, w := range writes {
 		if !confirmTOML(tree, w.path, w.kind, w.value) {
-			return nil, keyFail(w.key, fail("re-parse does not confirm the edit"))
+			return keyFail(w.key, fail("re-parse does not confirm the edit"))
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // maxTOMLKeys bounds the keys (key segments of entries, header path
