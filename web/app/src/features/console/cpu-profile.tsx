@@ -2,12 +2,33 @@
 // recent CPU load in the console's header bar, from the same `stats` frames
 // as the live charts (no extra request). Decorative: the CPU chart above has
 // the numbers and their text alternative. It never animates; a new sample
-// redraws the ridge once every 10 s.
+// redraws the ridge.
 import type { StatsSample } from "@/features/console/use-console";
 import { cn } from "@/lib/utils";
 
 const W = 200;
 const H = 20;
+/** At most this many steps along the ridge, however many samples there are. */
+const STEPS = 120;
+
+type CpuSample = Pick<StatsSample, "at" | "cpu_usage_permille">;
+
+/**
+ * The highest sample of every `step` of time. The steps are fixed in time, not
+ * counted from the newest sample, so a summit keeps its shape as it moves on.
+ */
+function highestPerStep(samples: readonly CpuSample[], step: number): CpuSample[] {
+  const kept: CpuSample[] = [];
+  let current: number | undefined;
+  for (const sample of samples) {
+    const last = kept[kept.length - 1];
+    const slot = Math.floor(sample.at / step);
+    if (last === undefined || slot !== current) kept.push(sample);
+    else if (sample.cpu_usage_permille > last.cpu_usage_permille) kept[kept.length - 1] = sample;
+    current = slot;
+  }
+  return kept;
+}
 
 /**
  * The ridge line and the filled area under it over the window, as SVG path
@@ -15,7 +36,7 @@ const H = 20;
  * unless a sample goes higher.
  */
 export function profilePaths(
-  samples: readonly Pick<StatsSample, "at" | "cpu_usage_permille">[],
+  samples: readonly CpuSample[],
   end: number,
   windowMs: number,
 ): { line: string; area: string } | undefined {
@@ -23,7 +44,7 @@ export function profilePaths(
   const visible = samples.filter((sample) => sample.at >= start && sample.at <= end);
   if (visible.length < 2 || windowMs <= 0) return undefined;
   const top = Math.max(1000, ...visible.map((sample) => sample.cpu_usage_permille));
-  const points = visible.map((sample) => {
+  const points = highestPerStep(visible, windowMs / STEPS).map((sample) => {
     const x = ((sample.at - start) / windowMs) * W;
     const y = H - 1 - (Math.max(0, sample.cpu_usage_permille) / top) * (H - 3);
     return `${x.toFixed(1)} ${y.toFixed(1)}`;

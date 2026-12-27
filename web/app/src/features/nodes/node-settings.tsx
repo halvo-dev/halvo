@@ -14,7 +14,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { NodeBackups } from "@/features/backups/node-backups";
 import { useMayEnrollNodes, useMayManageNode } from "@/features/nodes/node-access";
+import { NodeAddressesForm } from "@/features/nodes/node-addresses-form";
 import { NodeContainerForm } from "@/features/nodes/node-container-form";
+import { NODE_DAEMON_SECTION, NodeDaemonSettings } from "@/features/nodes/node-daemon-settings";
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
@@ -38,6 +40,7 @@ export function NodeSettings({ node }: { node: Node }) {
     { id: "node-containers", title: t`Container defaults` },
     ...(lifecycle ? [{ id: "node-server-defaults", title: t`Server defaults` }] : []),
     { id: "node-sftp", title: t`SFTP and uploads` },
+    { id: NODE_DAEMON_SECTION, title: t`Daemon` },
     { id: "node-backups", title: t`Backups` },
     ...(mayEnroll ? [{ id: "node-panel-address", title: t`Panel address` }] : []),
     ...(mayManage ? [{ id: "node-maintenance", title: t`Maintenance mode` }] : []),
@@ -64,6 +67,11 @@ export function NodeSettings({ node }: { node: Node }) {
           <section aria-label={t`Tags`} className="min-w-0">
             <SettingsPanel>
               <NodeTagsForm node={node} />
+            </SettingsPanel>
+          </section>
+          <section aria-label={t`Further addresses`} className="min-w-0">
+            <SettingsPanel>
+              <NodeAddressesForm node={node} />
             </SettingsPanel>
           </section>
         </SettingsSection>
@@ -97,6 +105,7 @@ export function NodeSettings({ node }: { node: Node }) {
         <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
           <NodeSftpForm node={node} />
         </SettingsSection>
+        <NodeDaemonSettings node={node} />
         <NodeBackups node={node} />
         {mayEnroll && <RepointNode node={node} />}
         {mayManage && <NodeMaintenanceSection node={node} />}

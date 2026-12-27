@@ -26,16 +26,6 @@ export const PREFERENCE_LIMITS = {
   graph_period_minutes: { min: 1, max: 60 },
 } as const;
 
-/**
- * What the account stores but no part of the app reads yet (TASK-0599). The
- * preferences page says so next to each of them. The task that applies one
- * removes it here: the console (TASK-0590) `use_custom_console_font`.
- */
-export type UnappliedPreference = "use_custom_console_font";
-export const NOT_APPLIED_YET: ReadonlySet<UnappliedPreference> = new Set([
-  "use_custom_console_font",
-]);
-
 const NAVIGATION_LAYOUTS: readonly NavigationLayout[] = ["sidebar", "top", "mixed"];
 const CONTENT_WIDTHS: readonly ContentWidth[] = ["default", "narrow", "wide", "full"];
 const BUTTON_STYLES: readonly ButtonStyle[] = ["icon", "icon_button"];
@@ -62,12 +52,15 @@ export const DEFAULT_CONSOLE_SETTINGS: ConsoleSettings = {
   fontFamily: "system",
   fontSize: 14,
   scrollback: 5000,
+  ownFont: false,
 };
 
 export interface ConsoleSettings {
   fontFamily: ConsoleFontFamily;
   fontSize: number;
   scrollback: number;
+  /** The account uses its uploaded font; `fontFamily` stands in while it is not there. */
+  ownFont: boolean;
 }
 
 const SYSTEM_MONOSPACE =
@@ -146,6 +139,9 @@ export function consoleSettingsOf(preferences: unknown): ConsoleSettings {
       PREFERENCE_LIMITS.console_scrollback,
       DEFAULT_CONSOLE_SETTINGS.scrollback,
     ),
+    ownFont:
+      field(preferences, "use_custom_console_font") === true &&
+      field(preferences, "has_custom_console_font") === true,
   };
 }
 
@@ -367,16 +363,20 @@ function openAccountChannel(): BroadcastChannel | undefined {
   }
 }
 
+/** The file of the own console font (features/console/own-font.ts). */
+export const consoleFontQueryKey = [...accountQueryKey, "console-font"] as const;
+
 /**
  * Tells the other tabs that this tab saved the account, so an open console or
  * shell there applies the new preferences without a reload. Only a marker is
- * sent; each tab reads the account itself.
+ * sent; each tab reads the account itself. `font`: the file of the own console
+ * font changed, which the account itself does not show.
  */
-export function announceAccountChange(): void {
+export function announceAccountChange(change?: { font: boolean }): void {
   const channel = openAccountChannel();
   if (channel === undefined) return;
   try {
-    channel.postMessage({ type: ACCOUNT_CHANGED, from: TAB_ID });
+    channel.postMessage({ type: ACCOUNT_CHANGED, from: TAB_ID, font: change?.font === true });
   } catch {
     // The save itself succeeded; other tabs then pick it up on their next read.
   } finally {
@@ -395,6 +395,10 @@ export function useAccountChangeSync(): void {
       if (typeof data !== "object" || data === null) return;
       if (field(data, "type") !== ACCOUNT_CHANGED || field(data, "from") === TAB_ID) return;
       void queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
+      if (field(data, "font") !== true) return;
+      // An open console keeps the old font until the new one is there.
+      queryClient.removeQueries({ queryKey: consoleFontQueryKey, type: "inactive" });
+      void queryClient.invalidateQueries({ queryKey: consoleFontQueryKey });
     };
     return () => channel.close();
   }, [queryClient]);
