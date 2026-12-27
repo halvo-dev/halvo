@@ -93,3 +93,42 @@ func TestWithReplacesOnlyTheNamedFields(t *testing.T) {
 		t.Error("With changed its receiver")
 	}
 }
+
+// What the panel accepts arrives on the node unchanged, and what the message
+// can carry besides that stays invalid.
+//
+// Task: TASK-0582 AC-01
+func TestFromProtoIsTheWayBack(t *testing.T) {
+	for _, v := range daemonsettingstest.Vectors(t) {
+		if len(v.Invalid) > 0 {
+			continue
+		}
+		s := parse(t, string(v.Settings))
+		// The message has no difference between an empty list and none, or
+		// between the edge "none" and none.
+		for _, list := range []**[]string{&s.TrustedProxies, &s.ExtraOrigins} {
+			if *list != nil && len(**list) == 0 {
+				*list = nil
+			}
+		}
+		if s.Edge != nil && *s.Edge == daemonsettings.EdgeNone {
+			s.Edge = nil
+		}
+		if changed := daemonsettings.FromProto(s.Proto()).Changed(s); changed != nil {
+			t.Errorf("%s: %v changed on the way", v.Name, changed)
+		}
+	}
+	if s := daemonsettings.FromProto(nil); !s.IsZero() {
+		t.Errorf("no message became %+v", s)
+	}
+	for name, p := range map[string]*daemonv1.DaemonSettings{
+		"log_level":      {LogLevel: 99},
+		"edge":           {Edge: 99},
+		"pull_max_bytes": {PullMaxBytes: new(uint64(1 << 63))},
+		"log_max_file":   {LogMaxFile: new(uint32(1 << 31))},
+	} {
+		if got := daemonsettings.FromProto(p).Invalid(); !slices.Equal(got, []string{name}) {
+			t.Errorf("%s: refused %v", name, got)
+		}
+	}
+}
