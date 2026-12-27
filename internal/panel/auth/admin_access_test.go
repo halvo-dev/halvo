@@ -175,6 +175,11 @@ func accessActions() []accessAction {
 			func(w *accessWorld, a auth.AdminActor, tg accessTarget) error {
 				return w.adm.DeleteSSHKey(ctx, a, tg.ID, tg.ssh.ID)
 			}},
+		{"list identities", permissions.AdminUsersIdentityUnlink, "", false, false, details,
+			func(w *accessWorld, a auth.AdminActor, tg accessTarget) error {
+				_, err := w.adm.ListIdentities(ctx, a, tg.ID)
+				return err
+			}},
 		{"unlink identity", permissions.AdminUsersIdentityUnlink, activity.AdminUserIdentityUnlink, true, false, details,
 			func(w *accessWorld, a auth.AdminActor, tg accessTarget) error {
 				return w.adm.UnlinkIdentity(ctx, a, tg.ID, w.idp)
