@@ -100,5 +100,6 @@ export function createDaemonClient(options: DaemonClientOptions): DaemonClient {
   return client;
 }
 
-export * from "./activity";
+// The activity catalog has its own entry, "@halvo/api-client/activity": whatever
+// this file exports is loaded with the sign-in page (web/app/scripts/entry-budget.ts).
 export * from "./settings";

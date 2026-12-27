@@ -2,7 +2,7 @@
 // descriptions come from the generated catalog (contracts/activity.yaml);
 // every value of an event is shown as plain text, never as markup (T-B07).
 
-import { type ActivityName, activityCatalog, activityLabels } from "@halvo/api-client";
+import { type ActivityName, activityCatalog, activityLabels } from "@halvo/api-client/activity";
 import type { I18n, MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import type { Schemas } from "@/lib/api";
