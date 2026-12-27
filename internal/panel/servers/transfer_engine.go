@@ -26,13 +26,14 @@ import (
 
 // The transfer engine (SPEC-0011 D1–D13, D24–D27, D30, D36, D37): every
 // transition runs in Advance, one transaction that locks both node rows
-// (ID order), then the transfer row, then whatever the step changes. The
-// NodeLink side (results, acceptances, progress, Hello entries) only
-// completes the command rows and wakes the engine; the command rows are the
-// source of truth for each attempt, and a command that is not the
-// transfer's current one never moves it (fencing, D10, SPEC-0006 D63).
-// Results are bound to their node by the command row (S-04, D27): a result
-// of another node never finds the command.
+// (ID order), then the server, its owner and the requester
+// (lockTransferParties), then the transfer row, then whatever the step
+// changes. The NodeLink side (results, acceptances, progress, Hello
+// entries) only completes the command rows and wakes the engine; the
+// command rows are the source of truth for each attempt, and a command that
+// is not the transfer's current one never moves it (fencing, D10, SPEC-0006
+// D63). Results are bound to their node by the command row (S-04, D27): a
+// result of another node never finds the command.
 
 // TransferAdvanceArgs is the River job that advances one transfer.
 type TransferAdvanceArgs struct {

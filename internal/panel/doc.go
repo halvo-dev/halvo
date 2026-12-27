@@ -46,16 +46,20 @@
 //     their owners and of the requesters of these transfers, each in ID
 //     order, before it ends a transfer, because a cleanup command reaches its
 //     server through a foreign key, and before the first revocation, which
-//     takes authz.revocation_log_head; Hello, a resource report and the
-//     sweeps of deletions and transfer cleanups lock every server they can
-//     reach at once, in ID order, see below);
+//     takes authz.revocation_log_head; Hello, a resource report, the sweeps
+//     of deletions and transfer cleanups, a new transfer batch and the
+//     deletion of a node lock every server they can reach at once, in ID
+//     order, see below);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
 //     create, resource update, node settings update, results and Hello
 //     follow it; infra.node_usage is locked right after the node row by a
 //     resource report);
 //     6b. servers.transfers, after its server and after the auth.users rows of
-//     its requester and of the owner (see below); several of them in ID order;
+//     its requester and of the owner (see below); several of them in ID order.
+//     A transaction that only needs their state reads it under the server
+//     rows, which every start and every step of a transfer holds, and locks no
+//     transfer (the deletion of a mount);
 //  7. eggs.import_previews (confirm locks its preview; deleting an egg
 //     updates the previews that match it through the ON DELETE SET NULL
 //     action of match_egg_id, after the egg row);
@@ -81,16 +85,17 @@
 // batch): against those only the order of the eggs, the servers and the
 // transfers counts.
 //
-// A transaction that reaches several servers of a node therefore locks all of
-// them in ID order before the first one: a decommission, and with
-// LockNodeServers Hello, a resource report and the sweeps of deletions and
-// transfer cleanups. The daemon lists servers in its own order and names one
-// server in several lists (command entries, observations, applied resources,
-// migrations), so an order of the lists would not be enough. Hello keeps the
-// order of the entries for their effects and applies each in a savepoint; the
-// locks are taken before the first savepoint, so a refused entry does not
-// give one back. It locks the transfers of its entries in the same way
-// (LockCommandTransfers).
+// A transaction that reaches several servers therefore locks all of them in ID
+// order before the first one: a decommission, a new transfer batch
+// (lockServers), the deletion of a node (the servers that have left it and
+// still name one of its commands), and with LockNodeServers Hello, a resource
+// report and the sweeps of deletions and transfer cleanups. The daemon lists
+// servers in its own order and names one server in several lists (command
+// entries, observations, applied resources, migrations), so an order of the
+// lists would not be enough. Hello keeps the order of the entries for their
+// effects and applies each in a savepoint; the locks are taken before the first
+// savepoint, so a refused entry does not give one back. It locks the transfers
+// of its entries in the same way (LockCommandTransfers).
 //
 // The node row is taken once, first, in the strongest mode the transaction
 // needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,
@@ -151,25 +156,43 @@
 // egg before its preview, a new preview locks the user before the quota row,
 // and a transfer step, which writes the server and the transfer more than once,
 // locks the server, then its owner and the requester FOR KEY SHARE and the
-// transfer last. A transaction that locks several transfers takes their
-// requesters first (lockTransfers).
+// transfer last. A new transfer batch names its requester, so it locks all of
+// its servers before it is inserted. A transaction that locks several transfers
+// takes their requesters first (lockTransfers); the deletion of a node does so
+// before it deletes them.
 //
-// A cycle that is still open; one of the two transactions fails with 40P01: a
-// request with an idempotency key inserts the key first, which takes the caller
-// FOR KEY SHARE, and then waits for its server. The deletion of the caller's
-// account holds that server as one of its memberships and waits for the user.
+// Cycles that are still open; one of the two transactions fails with 40P01:
+//
+//   - a request with an idempotency key inserts the key first, which takes the
+//     caller FOR KEY SHARE, and then waits for its server. The deletion of the
+//     caller's account holds that server as one of its memberships and waits
+//     for the user;
+//   - the deletion of backup repositories deletes the restores of their
+//     backups, which clears latest_restore_id (ON DELETE SET NULL) on the
+//     servers that were restored from them, in no order. An egg update locks
+//     the same servers in ID order;
+//   - the recovery settings lock every repository in ID order and hold no node
+//     row. A Hello locks the repositories of its open backup operations in the
+//     order of its entries.
 //
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
 // TestTransferVersusEggUpdateLockOrder,
 // TestHelloVersusEggUpdateLockOrder,
 // TestHelloVersusTransferBatchCancelLockOrder,
+// TestHelloWithOpenWorkOfAMovedServerLockOrder,
+// TestHelloLeavesAServerThatLeftAlone,
 // TestResourceReportVersusEggUpdateLockOrder,
 // TestCleanupSweepVersusEggUpdateLockOrder,
 // TestImportConfirmVersusAccountDeletionLockOrder,
 // TestImportPreviewVersusAccountDeletionLockOrder,
 // TestTransferVersusAccountDeletionLockOrder,
 // TestTransferBatchVersusAccountDeletionLockOrder,
+// TestTransferBatchCreateVersusAccountDeletionLockOrder,
+// TestMountDeletionVersusTransferLockOrder,
+// TestMountDeletionVersusTransferStart,
+// TestNodeDeletionVersusEggUpdateLockOrder,
+// TestNodeDeletionVersusAccountDeletionLockOrder,
 // TestDecommissionVersusTransferRequesterLockOrder,
 // TestRestoreResultVersusEggUpdateLockOrder,
 // TestServerChangeRefusesAnotherEgg,
@@ -252,9 +275,12 @@
 // the SELECT ... FOR UPDATE (servers LockCommand), so a message or Hello
 // entry naming another node's command finds nothing (S-04). The one exception
 // comes from the panel's own records: a server that has moved to another node
-// while this node has an open transfer cleanup of it or still lists a command
-// of it. LockNodeServers takes it in ID order with the servers of the node, so
-// transactions of different nodes cannot deadlock.
+// while this node still has something open for it, i.e. a transfer cleanup, an
+// uncertain resource update, or a command or backup operation of this node that
+// the message names and that is not final. LockNodeServers takes these servers
+// in ID order with those of the node. An entry of a final command changes
+// nothing and locks no server and no transfer: a daemon lists what it has
+// finished for days, and must not hold up a server that has left it.
 //
 // A transaction that needs a lower-numbered row it has not locked yet
 // first reads the key it needs without a lock (for example the node_id of a
