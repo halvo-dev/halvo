@@ -416,6 +416,15 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		if err := h.Servers.LockCommandTransfers(ctx, tx, nodeID, commandIDs); err != nil {
 			return err
 		}
+		// The entries reach backup repositories in that order, too: with the
+		// result of a backup operation, of a resource update, of a deletion or
+		// of a create from a backup, or with the restore that a finished safety
+		// backup starts. This lock is the transaction's, not an entry's.
+		if h.Backups != nil && len(commands) > 0 {
+			if err := h.Backups.ShareRepositoriesTx(ctx, tx); err != nil {
+				return err
+			}
+		}
 		// A revocation command is applied by the revocation log; every other
 		// entry by the servers module. SPEC-0005 D60: a truncated section is
 		// never read as empty (the stored state stays for it).

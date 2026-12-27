@@ -2293,9 +2293,13 @@ func (q *Queries) OverrideInstallState(ctx context.Context, arg OverrideInstallS
 }
 
 const pruneIdempotencyKeys = `-- name: PruneIdempotencyKeys :execrows
-DELETE FROM servers.idempotency_keys WHERE created_at < $1
+DELETE FROM servers.idempotency_keys WHERE (caller_id, key) IN (
+    SELECT o.caller_id, o.key FROM servers.idempotency_keys o WHERE o.created_at < $1 FOR UPDATE SKIP LOCKED)
 `
 
+// The deletion of an account deletes the keys of its user, in another order.
+// The cleanup waits for no key: a locked one is being deleted already, or
+// stays for the next run.
 func (q *Queries) PruneIdempotencyKeys(ctx context.Context, before time.Time) (int64, error) {
 	result, err := q.db.Exec(ctx, pruneIdempotencyKeys, before)
 	if err != nil {

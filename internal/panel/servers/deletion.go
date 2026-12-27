@@ -98,8 +98,10 @@ func (s *Service) DeleteServer(ctx context.Context, subj authz.Subject, serverID
 			} else if err = s.Infra.LockNodeShare(ctx, tx, ref.NodeID); err != nil {
 				return err
 			}
-			cur, err = s.lockAndLoad(ctx, tx, serverID)
-			return err
+			if cur, err = s.lockAndLoad(ctx, tx, serverID); err != nil {
+				return err
+			}
+			return lockUsers(ctx, tx, cur.OwnerID, subj.UserID) // the server is written more than once
 		})
 		if err != nil {
 			return err

@@ -535,11 +535,6 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 			} else if lost {
 				return problem.New(apierrors.Conflict, "The node is decommissioned; re-enroll it before creating servers on it.")
 			}
-			if ok, err := s.Auth.UserExists(ctx, tx, owner); err != nil {
-				return err
-			} else if !ok {
-				return problem.New(apierrors.NotFound, "The owner does not exist.")
-			}
 			n, err := q.CountServersOnNode(ctx, in.NodeID)
 			if err != nil {
 				return err
@@ -547,8 +542,18 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 			if n >= MaxServersPerNode {
 				return problem.New(apierrors.NodeFull, "The node already has the maximum number of servers.")
 			}
-			values, def, err = s.resolveEgg(ctx, tx, in, &srv)
-			return err
+			if values, def, err = s.resolveEgg(ctx, tx, in, &srv); err != nil {
+				return err
+			}
+			if err := lockUsers(ctx, tx, owner, subj.UserID); err != nil {
+				return err
+			}
+			if ok, err := s.Auth.UserExists(ctx, tx, owner); err != nil {
+				return err
+			} else if !ok {
+				return problem.New(apierrors.NotFound, "The owner does not exist.")
+			}
+			return nil
 		})
 		if err != nil {
 			return err

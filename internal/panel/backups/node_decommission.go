@@ -19,27 +19,54 @@ import (
 
 // ForgetNodeLocalRepositoriesTx deletes every node-local repository of node
 // with its backups and node-bound records, inside the decommission
-// transaction, and returns how many there were.
+// transaction, and returns how many there were. The caller holds the node row:
+// without it no repository gets to the node or leaves it.
 func (s *Service) ForgetNodeLocalRepositoriesTx(ctx context.Context, tx pgx.Tx, node string) (int, error) {
-	rows, err := tx.Query(ctx, `SELECT r.id FROM backups.repositories r JOIN backups.targets t ON t.id=r.target_id
- WHERE r.node_id=$1 AND t.kind='node_local' ORDER BY r.id FOR UPDATE OF r`, node)
-	if err != nil {
+	repos, err := nodeLocalRepositories(ctx, tx, node)
+	if err != nil || len(repos) == 0 {
 		return 0, err
-	}
-	repos, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return 0, err
-	}
-	if len(repos) == 0 {
-		return 0, nil
 	}
 	return len(repos), forgetRepositoriesTx(ctx, tx, repos)
 }
 
+// NodeLocalRestoredServersTx returns the servers, in ID order, whose latest
+// restore came from a node-local repository of node. Forgetting the repository
+// writes them (forgetRepositoriesTx), and one that has moved since is on
+// another node: a decommission locks them together with its own servers.
+func (s *Service) NodeLocalRestoredServersTx(ctx context.Context, tx pgx.Tx, node string) ([]string, error) {
+	repos, err := nodeLocalRepositories(ctx, tx, node)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, restoredServers+` ORDER BY s.id`, repos)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func nodeLocalRepositories(ctx context.Context, tx pgx.Tx, node string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT r.id FROM backups.repositories r JOIN backups.targets t ON t.id=r.target_id
+ WHERE r.node_id=$1 AND t.kind='node_local' ORDER BY r.id`, node)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// restoredServers selects the servers whose latest restore came from the
+// repositories $1.
+const restoredServers = `SELECT s.id FROM servers.servers s WHERE s.latest_restore_id IN
+ (SELECT r.id FROM backups.restores r JOIN backups.backups b ON b.id=r.backup_id WHERE b.repository_id=ANY($1))`
+
 // forgetRepositoriesTx deletes the repositories' rows and every row that
-// references them, children first.
+// references them, children first. It locks the servers restored from them and
+// then the repositories, each in ID order: the deletion of a restore clears
+// the latest_restore_id of its server, in no order.
 func forgetRepositoriesTx(ctx context.Context, tx pgx.Tx, repos []string) error {
 	for _, stmt := range []string{
+		restoredServers + ` ORDER BY s.id FOR NO KEY UPDATE`,
+		`SELECT id FROM backups.repositories WHERE id = ANY($1) ORDER BY id FOR UPDATE`,
 		`DELETE FROM backups.downloads WHERE backup_id IN (SELECT id FROM backups.backups WHERE repository_id = ANY($1))`,
 		`DELETE FROM backups.restores WHERE backup_id IN (SELECT id FROM backups.backups WHERE repository_id = ANY($1))`,
 		`DELETE FROM backups.management_commands WHERE repository_id = ANY($1)`,

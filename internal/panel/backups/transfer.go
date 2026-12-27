@@ -297,6 +297,9 @@ func (s *Service) TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sou
 // the source and requests its deletion (D7, D26: the start dialog warns): all
 // of them without takeLocal, else the empty ones next to the taken one.
 func (s *Service) TransferSourceCleanedTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error {
+	if _, err := s.serverRepositories(ctx, tx, serverID); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories r SET server_id=NULL, delete_requested=true FROM backups.targets t
  WHERE t.id=r.target_id AND t.kind='node_local' AND r.server_id=$1 AND r.node_id=$2 RETURNING r.id`, serverID, sourceNode)
 	if err != nil {
