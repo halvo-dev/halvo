@@ -6,6 +6,7 @@ import { CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, type Ref, useId } from "react";
 import { Fact, Facts } from "@/components/facts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { isShellMode, useStartupModeLabel } from "@/features/eggs/shell-mode";
 import type { EggDefinition, EggImportIssue, EggVariable, EggVariableRules } from "@/lib/api";
 import { headingFocusClass } from "@/lib/focus";
 import { occurrenceKeys } from "@/lib/occurrence-keys";
@@ -63,6 +64,18 @@ export function Argv({ argv }: { argv: readonly string[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** The one line of a shell-mode startup command, as written. */
+function StartupLine({ line }: { line: string }) {
+  return (
+    <code
+      translate="no"
+      className="block max-w-full rounded-md border bg-muted px-2 py-1 font-mono text-xs break-all whitespace-pre-wrap"
+    >
+      {line}
+    </code>
   );
 }
 
@@ -170,10 +183,19 @@ export function VariableFacts({ variable }: { variable: EggVariable }) {
   );
 }
 
+/** The installer's file system; absent means read-only (SPEC-0002 D68). */
+export function useRootfsLabel() {
+  const { t } = useLingui();
+  return (rootfs: NonNullable<EggDefinition["install"]>["rootfs"]): string =>
+    rootfs === "writable" ? t`Writable` : t`Read-only`;
+}
+
 /** The whole definition, read-only: what an import would save (T-L04). */
 export function EggDefinitionView({ definition }: { definition: EggDefinition }) {
   const { t } = useLingui();
   const stop = definition.stop;
+  const modeLabel = useStartupModeLabel();
+  const rootfsLabel = useRootfsLabel();
   return (
     // Short sections stand in pairs once there is room; long ones take the row.
     <div className="@container">
@@ -209,6 +231,9 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
                   )}
                 </span>
                 <code className="font-mono text-xs break-all">{image.ref}</code>
+                {image.java_major !== undefined && (
+                  <span className="text-xs text-muted-foreground">{t`Java ${image.java_major}`}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -218,12 +243,20 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
           <Facts>
             <Fact label={t`Default port`}>{definition.default_port}</Fact>
             <Fact label={t`Startup timeout`}>{t`${definition.startup_timeout_seconds} s`}</Fact>
+            <Fact label={t`Startup command`}>{modeLabel(definition.startup_mode)}</Fact>
+            {definition.runtime !== undefined && (
+              <Fact label={t`Runtime`}>{t`Java, with memory options set by Halvo`}</Fact>
+            )}
           </Facts>
           <ul className="flex flex-col gap-3">
             {definition.startup.map((command) => (
               <li key={command.label} className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium break-words">{command.label}</span>
-                <Argv argv={command.argv} />
+                {isShellMode(definition) ? (
+                  <StartupLine line={command.argv.join(" ")} />
+                ) : (
+                  <Argv argv={command.argv} />
+                )}
               </li>
             ))}
           </ul>
@@ -234,6 +267,8 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
             <Fact label={t`Stop`}>
               {stop.kind === "signal" ? (
                 t`Signal ${stop.signal ?? ""}`
+              ) : stop.kind === "native" ? (
+                t`The stop signal of the image`
               ) : (
                 <>
                   {t`Console command`}{" "}
@@ -267,6 +302,9 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
                 </Fact>
                 <Fact label={t`Shell`}>{definition.install.shell}</Fact>
                 <Fact label={t`Timeout`}>{t`${definition.install.timeout_seconds} s`}</Fact>
+                <Fact label={t`File system of the installer`}>
+                  {rootfsLabel(definition.install.rootfs)}
+                </Fact>
               </Facts>
               <CodeBlock
                 label={t`Install script`}
@@ -310,7 +348,8 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
                     <code className="font-mono text-xs break-all">{file.path}</code>{" "}
                     <span className="text-muted-foreground">
                       ({file.parser}
-                      {file.create ? `, ${t`created if missing`}` : ""})
+                      {file.create ? `, ${t`created if missing`}` : ""}
+                      {file.path_template === true ? `, ${t`placeholders in the path`}` : ""})
                     </span>
                   </span>
                   <ul className="flex flex-col gap-1 ps-4 text-sm">
@@ -328,6 +367,15 @@ export function EggDefinitionView({ definition }: { definition: EggDefinition })
                             {t`only when the current value is`}{" "}
                             <code className="font-mono text-xs break-all">
                               {edit.when_current_equals}
+                            </code>
+                          </span>
+                        )}
+                        {typeof edit.when_current_matches === "string" && (
+                          <span className="text-muted-foreground">
+                            {" "}
+                            {t`only when the current value matches`}{" "}
+                            <code className="font-mono text-xs break-all">
+                              {edit.when_current_matches}
                             </code>
                           </span>
                         )}
@@ -367,9 +415,9 @@ function TextList({ values }: { values: readonly string[] }) {
 const SEVERITIES = ["error", "warning", "info"] as const;
 
 /** What an import issue means, in the reader's language. */
-function useIssueTitle(): (code: EggImportIssue["code"]) => string {
+function useIssueTitle(): (issue: EggImportIssue) => string {
   const { t } = useLingui();
-  return (code) => {
+  return ({ code, severity }) => {
     switch (code) {
       case "limit_exceeded":
         return t`Too large or too many entries`;
@@ -390,9 +438,14 @@ function useIssueTitle(): (code: EggImportIssue["code"]) => string {
       case "placeholder_unknown":
         return t`A placeholder is unknown`;
       case "startup_shell_construct":
-        return t`The startup command uses shell syntax`;
+        // A warning means the import went on in shell mode (SPEC-0002 D67).
+        return severity === "error"
+          ? t`The startup command uses shell syntax`
+          : t`The startup command uses shell syntax, so the egg runs in shell mode`;
       case "startup_shell_interpreter":
-        return t`The startup command starts a shell`;
+        return severity === "error"
+          ? t`The startup command starts a shell`
+          : t`The startup command starts a shell, so the egg runs in shell mode`;
       case "stop_unsupported":
         return t`The stop command is not supported`;
       case "parser_unsupported":
@@ -467,7 +520,7 @@ export function IssueReport({
             <ul className="flex flex-col divide-y border-t [&>li:last-child]:pb-0">
               {group.map((issue, index) => (
                 <li key={keys[index]} className="flex flex-col gap-1 py-3 text-sm">
-                  <p className="font-medium break-words">{title(issue.code)}</p>
+                  <p className="font-medium break-words">{title(issue)}</p>
                   {/* The panel writes this line in English; the title says the same in short. */}
                   <p lang="en" className="break-words text-muted-foreground">
                     {issue.detail}

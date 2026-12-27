@@ -2,7 +2,7 @@ import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleAlertIcon, RefreshCwIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PageHeader } from "@/components/layout/page-header";
@@ -12,17 +12,22 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BackLink } from "@/features/admin/admin-ui";
+import { DuplicateEggSheet } from "@/features/eggs/egg-duplicate";
 import {
   EggEditor,
   type EggEditorTab,
   ReadOnlyNote,
   useEditorErrors,
 } from "@/features/eggs/egg-editor";
+import { EggExportSheet } from "@/features/eggs/egg-export";
 import { EggDefinitionView } from "@/features/eggs/egg-preview";
 import { eggKeys, eggQueryOptions } from "@/features/eggs/egg-queries";
-import { useImportErrorText } from "@/features/eggs/import-errors";
+import { RefreshEggButton } from "@/features/eggs/egg-refresh-button";
+import { UpdateBadge } from "@/features/eggs/egg-updates";
+import { eggFailureText } from "@/features/eggs/import-errors";
+import { isShellMode, ShellModeCallout } from "@/features/eggs/shell-mode";
 import { EggPictureSheet } from "@/features/icons/egg-picture";
-import { ApiError, api, type EggRecord, isApiError, unwrap } from "@/lib/api";
+import { api, type EggRecord, isApiError, unwrap } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
@@ -188,6 +193,14 @@ function EggOrigin({ record }: { record: EggRecord }) {
           )}
         </>
       )}
+      {typeof record.update_checked_at === "string" && (
+        <>
+          {" "}
+          <Trans>
+            Last checked for updates {formatDateTime(record.update_checked_at, i18n.locale)}.
+          </Trans>
+        </>
+      )}
     </p>
   );
 }
@@ -202,63 +215,34 @@ function EggMeta({ record }: { record: EggRecord }) {
       <span>
         {record.source !== null ? t`Imported from ${record.source.format}` : t`Created in Halvo`}
       </span>
+      {isShellMode(record.definition) && <span>{t`Shell mode`}</span>}
+      <UpdateBadge available={record.update_available} />
     </span>
   );
 }
 
 function EggActions({ record }: { record: EggRecord }) {
   const user = useCurrentUser();
-  if (!canPerform(user, "admin.eggs.manage")) return null;
+  const manage = canPerform(user, "admin.eggs.manage");
   return (
     <div className="flex min-w-0 flex-wrap items-start gap-2">
-      {record.source?.update_url != null && <RefreshButton record={record} />}
-      <EggPictureSheet record={record} />
-      <DeleteEggDialog record={record} />
-    </div>
-  );
-}
-
-function RefreshButton({ record }: { record: EggRecord }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const errorText = useImportErrorText();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  async function refresh() {
-    if (pending) return;
-    setPending(true);
-    setError(undefined);
-    try {
-      const preview = await unwrap(
-        api.POST("/api/application/eggs/{egg_id}/refresh", {
-          params: { path: { egg_id: record.id } },
-        }),
-      );
-      queryClient.setQueryData(eggKeys.preview(preview.id), preview);
-      await navigate({ to: "/admin/eggs/import", search: { preview: preview.id } });
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <div className="flex max-w-sm flex-col gap-2">
-      <Button
-        variant="outline"
-        aria-busy={pending}
-        aria-disabled={pending}
-        onClick={() => void refresh()}
-      >
-        <RefreshCwIcon aria-hidden="true" />
-        {pending ? <Trans>Fetching the source…</Trans> : <Trans>Update from source</Trans>}
-      </Button>
-      {error !== undefined && (
-        <p role="alert" className="text-sm break-words text-destructive">
-          {error}
-        </p>
+      {manage && record.source?.update_url != null && (
+        // The preview is where an update is reviewed and confirmed.
+        <RefreshEggButton
+          eggId={record.id}
+          variant={record.update_available === true ? "default" : "outline"}
+        >
+          <Trans>Update from source</Trans>
+        </RefreshEggButton>
+      )}
+      {/* Reading an egg is enough to export it. */}
+      <EggExportSheet record={record} />
+      {manage && (
+        <>
+          <DuplicateEggSheet record={record} />
+          <EggPictureSheet record={record} />
+          <DeleteEggDialog record={record} />
+        </>
       )}
     </div>
   );
@@ -280,10 +264,11 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
       if (isApiError(failure, "egg_in_use")) {
         return t`Servers still use this egg. Move or delete those servers first; the egg stays unchanged.`;
       }
-      if (failure instanceof ApiError && failure.code !== undefined) {
-        return problemMessage(i18n, failure.code);
-      }
-      return t`The egg could not be deleted. Check your connection and try again.`;
+      return eggFailureText(
+        i18n,
+        failure,
+        t`The egg could not be deleted. Check your connection and try again.`,
+      );
     }
     queryClient.removeQueries({ queryKey: eggKeys.detail(record.id) });
     await queryClient.invalidateQueries({ queryKey: eggKeys.all });
@@ -349,6 +334,7 @@ function EggDetails({
     return (
       <div className="flex flex-col gap-4">
         <ReadOnlyNote />
+        {isShellMode(record.definition) && <ShellModeCallout context="egg" />}
         <EggDefinitionView definition={record.definition} />
       </div>
     );
@@ -369,6 +355,7 @@ function EggDetails({
         tab={tab}
         onTab={onTab}
         quietUntilChanged
+        confirmStartupChange
         submitLabel={t`Save changes`}
         pendingLabel={t`Saving…`}
         status={

@@ -23,11 +23,13 @@ import {
   Facts,
   IssueReport,
   PreviewSection,
+  useRootfsLabel,
   VariableFacts,
 } from "@/features/eggs/egg-preview";
 import { eggKeys, eggQueryOptions, importPreviewQueryOptions } from "@/features/eggs/egg-queries";
 import { checkboxClass, textareaClass } from "@/features/eggs/form-fields";
-import { useImportErrorText } from "@/features/eggs/import-errors";
+import { IMPORT_MAX_BYTES, useImportErrorText } from "@/features/eggs/import-errors";
+import { isShellMode, ShellModeCallout, useStartupModeLabel } from "@/features/eggs/shell-mode";
 import {
   ApiError,
   api,
@@ -46,8 +48,6 @@ import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
-/** The panel's limit for `content` (§ Contract delta, EggImportRequest). */
-export const IMPORT_MAX_BYTES = 1_048_576;
 const FILE_EXTENSIONS = [".json", ".yaml", ".yml"];
 const fileInputClass =
   "h-10 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none file:me-3 file:h-6 file:rounded-md file:border-0 file:bg-muted file:px-2 file:text-sm file:font-medium file:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30";
@@ -66,8 +66,8 @@ export function ImportPage({ previewId }: { previewId: string | undefined }) {
         description={
           previewId === undefined ? (
             <Trans>
-              Import a Pterodactyl or Pelican egg. You see everything it contains before anything is
-              saved.
+              Import an egg from Pterodactyl, Pelican or another Halvo panel. You see everything it
+              contains before anything is saved.
             </Trans>
           ) : (
             <Trans>Nothing is saved until you confirm.</Trans>
@@ -412,6 +412,7 @@ function PreviewReview({
   const queryClient = useQueryClient();
   const { fromError } = useEditorErrors();
   const reasonId = useId();
+  const shellId = useId();
   const [mode, setMode] = useState<"review" | "edit">("review");
   const [acknowledged, setAcknowledged] = useState(false);
   const [pending, setPending] = useState(false);
@@ -497,6 +498,13 @@ function PreviewReview({
           ? t`Confirm that you reviewed the changes to the existing egg.`
           : undefined;
 
+  const describedBy = [
+    blocked !== undefined ? reasonId : "",
+    definition !== null && isShellMode(definition) ? shellId : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const diff =
     match !== null && definition !== null ? (
       <MatchDiff
@@ -529,6 +537,8 @@ function PreviewReview({
         <EggEditor
           initial={definition}
           initialErrors={initialErrors}
+          // The review showed the mode of the preview; another one is asked for again.
+          confirmStartupChange={match !== null}
           submitLabel={match !== null ? t`Confirm and update egg` : t`Confirm and save egg`}
           pendingLabel={t`Saving…`}
           onSubmit={(edited) => confirm(edited)}
@@ -576,6 +586,8 @@ function PreviewReview({
         </Facts>
       </PreviewSection>
 
+      {definition !== null && isShellMode(definition) && <ShellModeCallout context="preview" />}
+
       {diff}
 
       <PreviewSection title={t`Issues`}>
@@ -608,7 +620,7 @@ function PreviewReview({
             <Button
               aria-busy={pending}
               disabled={blocked !== undefined || pending}
-              aria-describedby={blocked !== undefined ? reasonId : undefined}
+              aria-describedby={describedBy === "" ? undefined : describedBy}
               onClick={() => void confirmPreviewed()}
             >
               {pending ? (
@@ -631,6 +643,14 @@ function PreviewReview({
           {blocked !== undefined && (
             <p id={reasonId} className="text-sm text-muted-foreground">
               {blocked}
+            </p>
+          )}
+          {definition !== null && isShellMode(definition) && (
+            <p id={shellId} className="text-sm text-muted-foreground">
+              <Trans>
+                Confirming saves the egg in shell mode. Choose “Edit before saving” to use an
+                argument list instead.
+              </Trans>
             </p>
           )}
         </CardContent>
@@ -703,6 +723,12 @@ function UpdateDiff({
     user_access: t`access`,
     rules: t`rules`,
   };
+  const modeLabel = useStartupModeLabel();
+  const rootfsLabel = useRootfsLabel();
+  const oldMode = modeLabel(before.definition.startup_mode);
+  const newMode = modeLabel(after.startup_mode);
+  const oldRootfs = rootfsLabel(before.definition.install?.rootfs);
+  const newRootfs = rootfsLabel(after.install?.rootfs);
   const nothing = diff.added.length + diff.removed.length + diff.changed.length === 0;
   return (
     <PreviewSection title={t`Changes to the existing egg`}>
@@ -711,6 +737,18 @@ function UpdateDiff({
           ? t`This import updates ${name} (version ${version}), which 1 server uses.`
           : t`This import updates ${name} (version ${version}), which ${servers} servers use.`}
       </p>
+      {(oldMode !== newMode || (after.install !== null && oldRootfs !== newRootfs)) && (
+        <Facts>
+          {oldMode !== newMode && (
+            <Fact label={t`Startup command`}>{t`${newMode} (before: ${oldMode})`}</Fact>
+          )}
+          {after.install !== null && oldRootfs !== newRootfs && (
+            <Fact label={t`File system of the installer`}>
+              {t`${newRootfs} (before: ${oldRootfs})`}
+            </Fact>
+          )}
+        </Facts>
+      )}
       {nothing ? (
         <p className="text-sm text-muted-foreground">
           <Trans>No variables are added, removed or changed.</Trans>

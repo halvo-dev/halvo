@@ -33,6 +33,10 @@ msgstr "“{name}” is active again."
 msgid "“{name}” is paused."
 msgstr "“{name}” is paused."
 
+#: src/features/eggs/egg-duplicate.tsx
+msgid "“{name}” was created. This page still shows the original egg."
+msgstr "“{name}” was created. This page still shows the original egg."
+
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "“{name}” was removed from the panel."
 msgstr "“{name}” was removed from the panel."
@@ -228,6 +232,11 @@ msgstr "{0, plural, one {# entry} other {# entries}}"
 msgid "{0, plural, one {# error: this egg cannot be imported here.} other {# errors: this egg cannot be imported here.}}"
 msgstr "{0, plural, one {# error: this egg cannot be imported here.} other {# errors: this egg cannot be imported here.}}"
 
+#. placeholder {0}: left.length
+#: src/features/eggs/egg-export.tsx
+msgid "{0, plural, one {# field is left out of the file} other {# fields are left out of the file}}"
+msgstr "{0, plural, one {# field is left out of the file} other {# fields are left out of the file}}"
+
 #. placeholder {0}: active.length
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{0, plural, one {# file is not uploaded. Files that are already uploaded stay on the server.} other {# files are not uploaded. Files that are already uploaded stay on the server.}}"
@@ -347,6 +356,11 @@ msgstr "{0, plural, one {Import # egg} other {Import # eggs}}"
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "{0, plural, one {Ready to import, with # warning. Check it in the full preview.} other {Ready to import, with # warnings. Check them in the full preview.}}"
 msgstr "{0, plural, one {Ready to import, with # warning. Check it in the full preview.} other {Ready to import, with # warnings. Check them in the full preview.}}"
+
+#. placeholder {0}: batch.length
+#: src/features/eggs/egg-updates.tsx
+msgid "{0, plural, one {Update # egg?} other {Update # eggs?}}"
+msgstr "{0, plural, one {Update # egg?} other {Update # eggs?}}"
 
 #. placeholder {0}: row.changed
 #: src/features/backups/safety-rope.tsx
@@ -839,6 +853,11 @@ msgstr "{0} users shown."
 #: src/features/admin-health/health-model.ts
 msgid "{0} warnings"
 msgstr "{0} warnings"
+
+#. placeholder {0}: download.file
+#: src/features/eggs/egg-export.tsx
+msgid "{0} was saved."
+msgstr "{0} was saved."
 
 #. placeholder {0}: unlinking.idp_name
 #: src/features/account/identities-section.tsx
@@ -1473,6 +1492,10 @@ msgstr "{address} deleted."
 msgid "{address} is now the primary port."
 msgstr "{address} is now the primary port."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "{available, plural, one {An update is available for # egg} other {Updates are available for # eggs}}"
+msgstr "{available, plural, one {An update is available for # egg} other {Updates are available for # eggs}}"
+
 #: src/components/layout/settings-layout.tsx
 msgid "{changes, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr "{changes, plural, one {# unsaved change} other {# unsaved changes}}"
@@ -1492,6 +1515,10 @@ msgstr "{count, plural, one {# backup} other {# backups}}"
 #: src/features/account/since-last-visit.tsx
 msgid "{count, plural, one {# crash} other {# crashes}} ({list})"
 msgstr "{count, plural, one {# crash} other {# crashes}} ({list})"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "{count, plural, one {# egg selected} other {# eggs selected}}"
+msgstr "{count, plural, one {# egg selected} other {# eggs selected}}"
 
 #: src/features/files/operations-panel.tsx
 msgid "{count, plural, one {# entry} other {# entries}}, {processed}"
@@ -1585,6 +1612,10 @@ msgstr "{count, plural, one {The last restore skipped # absolute symbolic link b
 msgid "{count, plural, one {There is a game picture for # egg} other {There are game pictures for # eggs}}"
 msgstr "{count, plural, one {There is a game picture for # egg} other {There are game pictures for # eggs}}"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "{count, plural, one {Update # egg} other {Update # eggs}}"
+msgstr "{count, plural, one {Update # egg} other {Update # eggs}}"
+
 #: src/features/backups/admin-backups-page.tsx
 msgid "{count} backups loaded; sorting and totals cover these."
 msgstr "{count} backups loaded; sorting and totals cover these."
@@ -1654,6 +1685,11 @@ msgstr "{done, plural, one {Upload complete: # file} other {Upload complete: # f
 #: src/features/nodes/node-bulk-power.tsx
 msgid "{done} done, {failed} failed, {running} in progress."
 msgstr "{done} done, {failed} failed, {running} in progress."
+
+#. placeholder {0}: batch.length
+#: src/features/eggs/egg-updates.tsx
+msgid "{done} of {0, plural, one {# egg} other {# eggs}} done"
+msgstr "{done} of {0, plural, one {# egg} other {# eggs}} done"
 
 #. placeholder {0}: list.length
 #: src/components/upload-tray/upload-tray.tsx
@@ -1874,6 +1910,14 @@ msgstr "{name}: {reason}"
 msgid "{name}: {text}"
 msgstr "{name}: {text}"
 
+#: src/features/eggs/import-page.tsx
+msgid "{newMode} (before: {oldMode})"
+msgstr "{newMode} (before: {oldMode})"
+
+#: src/features/eggs/import-page.tsx
+msgid "{newRootfs} (before: {oldRootfs})"
+msgstr "{newRootfs} (before: {oldRootfs})"
+
 #: src/lib/notification-messages.ts
 msgid "{node_count, plural, =0 {The container runtime on {node_name} has a known vulnerability. Update the node's host packages.} other {The container runtime on # nodes has a known vulnerability. Update the nodes' host packages.}}"
 msgstr "{node_count, plural, =0 {The container runtime on {node_name} has a known vulnerability. Update the node's host packages.} other {The container runtime on # nodes has a known vulnerability. Update the nodes' host packages.}}"
@@ -1997,6 +2041,10 @@ msgstr "{trimmed} was added as a subuser."
 #: src/features/notifications/notification-center.tsx
 msgid "{unread, plural, one {# unread notification} other {# unread notifications}}"
 msgstr "{unread, plural, one {# unread notification} other {# unread notifications}}"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "{updated} updated, {unchanged} already up to date, {review} to review, {failed} not updated."
+msgstr "{updated} updated, {unchanged} already up to date, {review} to review, {failed} not updated."
 
 #: src/features/nodes/node-usage-panel.tsx
 msgid "{used} cores"
@@ -2599,6 +2647,14 @@ msgstr "A node reports every 30 seconds"
 msgid "A node that is not public only gets servers that an admin places on it by hand. Existing servers stay where they are."
 msgstr "A node that is not public only gets servers that an admin places on it by hand. Existing servers stay where they are."
 
+#: src/features/eggs/shell-mode.tsx
+msgid "A node with an older daemon cannot start servers of this egg."
+msgstr "A node with an older daemon cannot start servers of this egg."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "A node with an older daemon cannot start these servers. If one of them is on such a node, the panel saves nothing and names the server."
+msgstr "A node with an older daemon cannot start these servers. If one of them is on such a node, the panel saves nothing and names the server."
+
 #: src/features/nodes/create-node-form.tsx
 msgid "A node with this name already exists."
 msgstr "A node with this name already exists."
@@ -2765,6 +2821,10 @@ msgstr "A server can have at most 32 enabled mounts."
 #: src/lib/problem-messages.ts
 msgid "A server in macvlan mode has its own address, so the outgoing IP cannot be forced. Turn that option off first."
 msgstr "A server in macvlan mode has its own address, so the outgoing IP cannot be forced. Turn that option off first."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "A server of this egg is busy. Try again later; the egg is unchanged."
+msgstr "A server of this egg is busy. Try again later; the egg is unchanged."
 
 #: src/features/mounts/mount-pages.tsx
 msgid "A server that uses this mount is being moved to another node. Delete the mount when the transfer has finished."
@@ -3622,6 +3682,14 @@ msgstr "All server permissions"
 msgid "All servers"
 msgstr "All servers"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "All servers of this egg run the startup line in shell mode from their next start on."
+msgstr "All servers of this egg run the startup line in shell mode from their next start on."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "All servers of this egg start the program with its list of arguments, without a shell, from their next start on."
+msgstr "All servers of this egg start the program with its list of arguments, without a shell, from their next start on."
+
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "All sessions of the account were signed out, and open SFTP connections, file transfers and consoles were ended. Sign in with the new password."
 msgstr "All sessions of the account were signed out, and open SFTP connections, file transfers and consoles were ended. Sign in with the new password."
@@ -3800,9 +3868,17 @@ msgstr "Already exists"
 msgid "Already imported"
 msgstr "Already imported"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Already up to date"
+msgstr "Already up to date"
+
 #: src/features/nodes/node-overview.tsx
 msgid "always"
 msgstr "always"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Always"
+msgstr "Always"
 
 #: src/features/subusers/permission-matrix.tsx
 msgid "always included"
@@ -3880,6 +3956,10 @@ msgstr "An image name is not valid"
 msgid "An image of the egg"
 msgstr "An image of the egg"
 
+#: src/features/eggs/shell-mode.tsx
+msgid "An image whose script evaluates such a value can run it as a command. Whoever may change that variable can then run commands in their own container."
+msgstr "An image whose script evaluates such a value can run it as a command. Whoever may change that variable can then run commands in their own container."
+
 #: src/features/settings/settings-page.tsx
 msgid "An install is already pending or running for this server."
 msgstr "An install is already pending or running for this server."
@@ -3907,6 +3987,10 @@ msgstr "An interrupted download can be resumed in your browser for 10 minutes. A
 #: src/features/activity/event-sentence.tsx
 msgid "an object"
 msgstr "an object"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "An RE2 regular expression. The value above replaces every match; $1 stands for the first group."
+msgstr "An RE2 regular expression. The value above replaces every match; $1 stands for the first group."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "An S3-compatible bucket behind the gateway."
@@ -3999,6 +4083,10 @@ msgstr "Another server already uses this external ID."
 #: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Another update is still running. Try again in a moment."
+msgstr "Another update is still running. Try again in a moment."
 
 #: src/features/admin-settings/test-mail.tsx
 msgid "Answer of the mail server:"
@@ -4114,6 +4202,10 @@ msgstr "Argument {0}"
 #: src/features/eggs/egg-editor.tsx
 msgid "argument {n}"
 msgstr "argument {n}"
+
+#: src/features/eggs/shell-mode.tsx
+msgid "Argument list, without a shell"
+msgstr "Argument list, without a shell"
 
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
@@ -4618,6 +4710,10 @@ msgstr "Being deleted"
 msgid "Below /mnt/, for example /mnt/maps."
 msgstr "Below /mnt/, for example /mnt/maps."
 
+#: src/features/eggs/egg-list-page.tsx
+msgid "Below are the eggs as they were loaded before."
+msgstr "Below are the eggs as they were loaded before."
+
 #: src/features/admin-settings/settings-text.ts
 #: src/features/updates/update-run.tsx
 #: src/features/updates/updates-page.tsx
@@ -4738,6 +4834,7 @@ msgstr "Can see"
 #: src/features/backups/server-backups-page.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/database-list.tsx
+#: src/features/eggs/egg-duplicate.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/eggs/new-egg-page.tsx
 #: src/features/files/file-dialogs.tsx
@@ -4867,6 +4964,10 @@ msgstr "Change address"
 msgid "Change address: {ip}"
 msgstr "Change address: {ip}"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Change how this egg starts?"
+msgstr "Change how this egg starts?"
+
 #: src/features/updates/updates-page.tsx
 msgid "Change in the settings"
 msgstr "Change in the settings"
@@ -4896,6 +4997,10 @@ msgstr "Change the address {ip}"
 #: src/features/allocations/ports-table.tsx
 msgid "Change the address, the port or what to show."
 msgstr "Change the address, the port or what to show."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Change the installer of this egg?"
+msgstr "Change the installer of this egg?"
 
 #: src/features/nodes/node-settings-form.tsx
 msgid "Change the locked fields in the node's configuration."
@@ -5068,6 +5173,10 @@ msgstr "Check the tags on the node pages or choose a node yourself."
 msgid "Check the tags or reset the filters."
 msgstr "Check the tags or reset the filters."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Check the version of this egg before you try again."
+msgstr "Check the version of this egg before you try again."
+
 #: src/features/setup/setup-page.tsx
 msgid "Check your connection and enter the setup code to continue."
 msgstr "Check your connection and enter the setup code to continue."
@@ -5111,6 +5220,10 @@ msgstr "Checked {checkedAt}"
 #: src/features/setup/setup-steps.tsx
 msgid "Checking the sign-in…"
 msgstr "Checking the sign-in…"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Checking what this format leaves out…"
+msgstr "Checking what this format leaves out…"
 
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "Checking which eggs are already imported…"
@@ -5408,6 +5521,7 @@ msgid "Clear search"
 msgstr "Clear search"
 
 #: src/features/allocations/ports-table.tsx
+#: src/features/eggs/egg-updates.tsx
 #: src/features/files/file-browser.tsx
 msgid "Clear selection"
 msgstr "Clear selection"
@@ -5439,6 +5553,8 @@ msgstr "close"
 #: src/features/activity/activity-event-list.tsx
 #: src/features/backups/backup-notifications.tsx
 #: src/features/egg-features/feature-dialogs.tsx
+#: src/features/eggs/egg-duplicate.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/nodes/enrollment-panel.tsx
 #: src/features/nodes/node-enroll-dialog.tsx
 msgid "Close"
@@ -5604,7 +5720,12 @@ msgstr "Concurrent transfers per node"
 msgid "config file {n}"
 msgstr "config file {n}"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Config file {path}"
+msgstr "Config file {path}"
+
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Config files"
 msgstr "Config files"
@@ -5679,6 +5800,10 @@ msgstr "Confirm your new email address"
 #: src/features/account/profile-section.tsx
 msgid "Confirmed"
 msgstr "Confirmed"
+
+#: src/features/eggs/import-page.tsx
+msgid "Confirming saves the egg in shell mode. Choose “Edit before saving” to use an argument list instead."
+msgstr "Confirming saves the egg in shell mode. Choose “Edit before saving” to use an argument list instead."
 
 #: src/features/auth/sudo.tsx
 msgid "Confirming with the password is turned off on this panel. Choose another method above."
@@ -5930,6 +6055,10 @@ msgstr "Copy command"
 #: src/features/settings/settings-page.tsx
 msgid "Copy host key fingerprint"
 msgstr "Copy host key fingerprint"
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Copy of {source}"
+msgstr "Copy of {source}"
 
 #: src/features/databases/database-list.tsx
 msgid "Copy password"
@@ -6787,6 +6916,7 @@ msgid "Default navigation"
 msgstr "Default navigation"
 
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Default port"
 msgstr "Default port"
@@ -7425,6 +7555,10 @@ msgstr "Download and verification of the package"
 msgid "Download as archive"
 msgstr "Download as archive"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Download file"
+msgstr "Download file"
+
 #: src/features/files/operations-panel.tsx
 msgid "Download from URL"
 msgstr "Download from URL"
@@ -7470,6 +7604,7 @@ msgstr "Downloading the file took too long and was stopped."
 msgid "Downloading the image took too long."
 msgstr "Downloading the image took too long."
 
+#: src/features/eggs/egg-export.tsx
 #: src/features/icons/egg-picture.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Downloading…"
@@ -7482,6 +7617,22 @@ msgstr "Drag the certificate icon to your desktop and open the file. Keychain Ac
 #: src/features/console/console-height.tsx
 msgid "Drag to resize the console. Double-click to fit it to the window."
 msgstr "Drag to resize the console. Double-click to fit it to the window."
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Duplicate"
+msgstr "Duplicate"
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Duplicate {source}"
+msgstr "Duplicate {source}"
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Duplicate egg"
+msgstr "Duplicate egg"
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Duplicating…"
+msgstr "Duplicating…"
 
 #: src/features/admin-logs/log-table.tsx
 #: src/features/backups/admin-backups-table.tsx
@@ -7497,6 +7648,10 @@ msgstr "Each admin can run the checks by hand once a minute."
 #: src/features/eggs/egg-editor.tsx
 msgid "Each command is a list of arguments without a shell. Placeholders such as <0>{memoryPlaceholder}</0> or <1>{variablePlaceholder}</1> become exactly one argument each."
 msgstr "Each command is a list of arguments without a shell. Placeholders such as <0>{memoryPlaceholder}</0> or <1>{variablePlaceholder}</1> become exactly one argument each."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Each command is one line that the start script of the image runs in the container. Placeholders such as <0>{variablePlaceholder}</0> stay in the line; the script takes the values from the environment."
+msgstr "Each command is one line that the start script of the image runs in the container. Placeholders such as <0>{variablePlaceholder}</0> stay in the line; the script takes the values from the environment."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Each entry needs a node, a local IP address of that node and a port. At most 16 entries; with bound nodes only those nodes."
@@ -7916,6 +8071,7 @@ msgstr "Enter a name for the source."
 msgid "Enter a name of 1 to {PASSKEY_NAME_MAX} characters."
 msgstr "Enter a name of 1 to {PASSKEY_NAME_MAX} characters."
 
+#: src/features/eggs/egg-duplicate.tsx
 #: src/features/identity-providers/idp-form.tsx
 #: src/features/setup/setup-steps.tsx
 msgid "Enter a name of 1 to 64 characters."
@@ -8366,6 +8522,10 @@ msgstr "Enter the secret access key."
 msgid "Enter the setup code"
 msgstr "Enter the setup code"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Enter the startup command on one line, without a line break."
+msgstr "Enter the startup command on one line, without a line break."
+
 #: src/features/files/file-browser.tsx
 msgid "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
 msgstr "Enter the target folder relative to the server files, for example \"plugins/old\". Use \".\" for the top folder. The folder must exist."
@@ -8570,6 +8730,10 @@ msgstr "Every server of this egg shows it, unless it has a picture of its own."
 msgid "Every session of your account was signed out. Sign in again with the new address."
 msgstr "Every session of your account was signed out. Sign in again with the new address."
 
+#: src/features/eggs/shell-mode.tsx
+msgid "Every startup command is now one line below. Check it before you save: the start script of Java images splits arguments at blanks, even inside quotes, and leaves out empty ones."
+msgstr "Every startup command is now one line below. Check it before you save: the start script of Java images splits arguments at blanks, even inside quotes, and leaves out empty ones."
+
 #: src/features/setup/setup-page.tsx
 msgid "Every step is done. Finishing closes the setup for good: the setup code and this setup session stop working, and Halvo opens the dashboard."
 msgstr "Every step is done. Finishing closes the setup for good: the setup code and this setup session stop working, and Halvo opens the dashboard."
@@ -8639,6 +8803,14 @@ msgstr "Expired"
 msgid "Expires"
 msgstr "Expires"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Export"
+msgstr "Export"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Export {name}"
+msgstr "Export {name}"
+
 #: src/features/admin-users/export-user-section.tsx
 msgid "Export data"
 msgstr "Export data"
@@ -8655,6 +8827,10 @@ msgstr "Export your data"
 #: src/features/eggs/egg-editor.tsx
 msgid "Expression {0}"
 msgstr "Expression {0}"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Expressions that detect the start"
+msgstr "Expressions that detect the start"
 
 #: src/features/admin-servers/admin-server-overview.tsx
 #: src/features/admin-servers/details-form.tsx
@@ -8762,6 +8938,7 @@ msgid "Favicon"
 msgstr "Favicon"
 
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Features"
 msgstr "Features"
@@ -8774,7 +8951,7 @@ msgstr "Fetch from a URL"
 msgid "Fetch the picture"
 msgstr "Fetch the picture"
 
-#: src/features/eggs/egg-page.tsx
+#: src/features/eggs/egg-refresh-button.tsx
 msgid "Fetching the source…"
 msgstr "Fetching the source…"
 
@@ -8782,6 +8959,10 @@ msgstr "Fetching the source…"
 #: src/features/egg-index/egg-index.tsx
 msgid "Fetching…"
 msgstr "Fetching…"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Fields the format does not have"
+msgstr "Fields the format does not have"
 
 #: src/features/files/file-browser.tsx
 msgid "File"
@@ -8810,6 +8991,16 @@ msgstr "File name (optional)"
 #: src/features/files/operations-panel.tsx
 msgid "File operations"
 msgstr "File operations"
+
+#: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-preview.tsx
+#: src/features/eggs/import-page.tsx
+msgid "File system of the installer"
+msgstr "File system of the installer"
+
+#: src/features/eggs/egg-export.tsx
+msgid "File type"
+msgstr "File type"
 
 #: src/features/activity/event-sentence.tsx
 msgid "files"
@@ -9108,6 +9299,10 @@ msgstr "For a target on the node; 0 means half of the backups file system."
 msgid "For a user who lost their second factors. Needs a fresh confirmation of your identity."
 msgstr "For a user who lost their second factors. Needs a fresh confirmation of your identity."
 
+#: src/features/eggs/egg-export.tsx
+msgid "For another Halvo panel or as a copy; it can hold every field."
+msgstr "For another Halvo panel or as a copy; it can hold every field."
+
 #: src/features/admin-servers/details-form.tsx
 msgid "For billing systems; unique across servers. Leave it empty for none."
 msgstr "For billing systems; unique across servers. Leave it empty for none."
@@ -9214,6 +9409,7 @@ msgstr "Forget: {name}"
 msgid "Forgot your password?"
 msgstr "Forgot your password?"
 
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/import-page.tsx
 #: src/features/files/file-dialogs.tsx
 #: src/features/webhooks/webhook-form.tsx
@@ -9308,6 +9504,10 @@ msgstr "From the kernel quota at {measured}"
 #: src/features/startup/startup-page.tsx
 msgid "From the last start; hidden values are replaced by [redacted]. Saved changes show here after the next start."
 msgstr "From the last start; hidden values are replaced by [redacted]. Saved changes show here after the next start."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "From the next installation on, the install script of all servers of this egg may write to its whole container."
+msgstr "From the next installation on, the install script of all servers of this egg may write to its whole container."
 
 #: src/features/admin-servers/container-settings.tsx
 msgid "From the node"
@@ -9455,6 +9655,10 @@ msgstr "Gravatar (receives a hash of the email address)"
 msgid "GSL token"
 msgstr "GSL token"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Halvo"
+msgstr "Halvo"
+
 #: src/features/updates/update-banner.tsx
 #: src/lib/notification-messages.ts
 msgid "Halvo {version} is available."
@@ -9476,6 +9680,10 @@ msgstr "Halvo adds no JVM flags; only the extra flags below are used. SERVER_MEM
 msgid "Halvo backs up the database, switches to maintenance mode, installs the new version and checks that it starts, then watches it for about 30 seconds. If anything fails, the previous version is restored. Users cannot use the panel for a short time, usually a few seconds; running game servers keep running."
 msgstr "Halvo backs up the database, switches to maintenance mode, installs the new version and checks that it starts, then watches it for about 30 seconds. If anything fails, the previous version is restored. Users cannot use the panel for a short time, usually a few seconds; running game servers keep running."
 
+#: src/features/eggs/egg-export.tsx
+msgid "Halvo could not check what this format leaves out. Try again."
+msgstr "Halvo could not check what this format leaves out. Try again."
+
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "Halvo could not check which eggs are already imported. Importing an egg twice creates a second copy."
 msgstr "Halvo could not check which eggs are already imported. Importing an egg twice creates a second copy."
@@ -9483,6 +9691,10 @@ msgstr "Halvo could not check which eggs are already imported. Importing an egg 
 #: src/features/setup/setup-steps.tsx
 msgid "Halvo does not see a connected node yet. Run the command on this server first, then continue."
 msgstr "Halvo does not see a connected node yet. Run the command on this server first, then continue."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Halvo fetches the source of each egg and saves its new version. Your own changes to these eggs are replaced. An egg stays as it is if the update has errors or would change the startup mode or the file system of the installer; you can review it afterwards."
+msgstr "Halvo fetches the source of each egg and saves its new version. Your own changes to these eggs are replaced. An egg stays as it is if the update has errors or would change the startup mode or the file system of the installer; you can review it afterwards."
 
 #: src/features/setup/setup-steps.tsx
 msgid "Halvo has no recovery key yet. Run the command on the server first, then confirm again."
@@ -9493,8 +9705,8 @@ msgid "Halvo has not looked for new versions yet. It checks once a day."
 msgstr "Halvo has not looked for new versions yet. It checks once a day."
 
 #: src/features/eggs/import-errors.ts
-msgid "Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs (JSON or YAML) and halvo.egg/v1 (JSON), up to {max}, without YAML anchors, aliases or tags."
-msgstr "Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs (JSON or YAML) and halvo.egg/v1 (JSON), up to {max}, without YAML anchors, aliases or tags."
+msgid "Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs and Halvo export files (JSON or YAML) and halvo.egg/v1 (JSON), up to {max}, without YAML anchors, aliases or tags."
+msgstr "Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs and Halvo export files (JSON or YAML) and halvo.egg/v1 (JSON), up to {max}, without YAML anchors, aliases or tags."
 
 #: src/features/egg-index/egg-index.tsx
 msgid "Halvo index"
@@ -9520,6 +9732,10 @@ msgstr "Halvo is in maintenance mode while an update runs. Some actions are not 
 msgid "Halvo is up to date."
 msgstr "Halvo is up to date."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Halvo no longer sets the Java options of this egg"
+msgstr "Halvo no longer sets the Java options of this egg"
+
 #: src/features/resources/resource-fields.tsx
 msgid "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
 msgstr "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
@@ -9543,6 +9759,14 @@ msgstr "Halvo sets this header itself; it cannot be changed. Authorization is av
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Halvo shows the signing secret once. Store it with the receiver; it cannot be shown again."
 msgstr "Halvo shows the signing secret once. Store it with the receiver; it cannot be shown again."
+
+#: src/features/eggs/shell-mode.tsx
+msgid "Halvo starts the program itself. It never splits a startup line for you and refuses shell syntax."
+msgstr "Halvo starts the program itself. It never splits a startup line for you and refuses shell syntax."
+
+#: src/features/eggs/shell-mode.tsx
+msgid "Halvo starts the program itself. The arguments of this egg come back as they were. Changes to the startup line do not go into them."
+msgstr "Halvo starts the program itself. The arguments of this egg come back as they were. Changes to the startup line do not go into them."
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "Halvo waits until {paused} before it tries again."
@@ -9615,6 +9839,10 @@ msgstr "Hidden from owners, but visible to code running in the server."
 #: src/features/resources/server-resources.tsx
 msgid "Hidden variable values are replaced by [redacted]."
 msgstr "Hidden variable values are replaced by [redacted]."
+
+#: src/features/eggs/egg-export.tsx
+msgid "Hidden variables without their default value"
+msgstr "Hidden variables without their default value"
 
 #: src/features/databases/database-list.tsx
 msgid "Hide password"
@@ -9760,6 +9988,11 @@ msgstr "How the console of your servers shows its output."
 #: src/features/eggs/egg-editor.tsx
 msgid "How the server is stopped"
 msgstr "How the server is stopped"
+
+#: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/shell-mode.tsx
+msgid "How the startup command runs"
+msgstr "How the startup command runs"
 
 #: src/features/nodes/node-card.tsx
 msgid "How to connect it"
@@ -9918,6 +10151,10 @@ msgstr "Ignored"
 msgid "Image"
 msgstr "Image"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Image “{label}”"
+msgstr "Image “{label}”"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "image {n}"
 msgstr "image {n}"
@@ -9932,6 +10169,7 @@ msgid "Image reference"
 msgstr "Image reference"
 
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Images"
 msgstr "Images"
@@ -9951,10 +10189,6 @@ msgstr "Import"
 msgid "Import {0}"
 msgstr "Import {0}"
 
-#: src/features/eggs/import-page.tsx
-msgid "Import a Pterodactyl or Pelican egg. You see everything it contains before anything is saved."
-msgstr "Import a Pterodactyl or Pelican egg. You see everything it contains before anything is saved."
-
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Import an egg"
 msgstr "Import an egg"
@@ -9962,6 +10196,10 @@ msgstr "Import an egg"
 #: src/features/eggs/egg-list-page.tsx
 msgid "Import an egg from Pterodactyl or Pelican, or write a new one, before you create servers."
 msgstr "Import an egg from Pterodactyl or Pelican, or write a new one, before you create servers."
+
+#: src/features/eggs/import-page.tsx
+msgid "Import an egg from Pterodactyl, Pelican or another Halvo panel. You see everything it contains before anything is saved."
+msgstr "Import an egg from Pterodactyl, Pelican or another Halvo panel. You see everything it contains before anything is saved."
 
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/eggs/import-page.tsx
@@ -10083,6 +10321,10 @@ msgstr "In use by {0}"
 msgid "In use by the running server"
 msgstr "In use by the running server"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Include the default values of hidden variables"
+msgstr "Include the default values of hidden variables"
+
 #: src/features/admin-roles/role-editor.tsx
 msgid "Included in: {sources}"
 msgstr "Included in: {sources}"
@@ -10126,6 +10368,7 @@ msgstr "Initials (sends nothing)"
 
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/servers/power-command-text.ts
 msgid "Install"
@@ -10344,6 +10587,15 @@ msgstr "It stops after 500 results, 16 folder levels, 200,000 entries or 5 secon
 msgid "Its eggs are no longer listed here. Eggs already imported from it stay and keep working."
 msgstr "Its eggs are no longer listed here. Eggs already imported from it stay and keep working."
 
+#: src/features/eggs/shell-mode.tsx
+msgid "Its startup command needs a shell. Shell mode is switched on when you confirm the import, not before."
+msgstr "Its startup command needs a shell. Shell mode is switched on when you confirm the import, not before."
+
+#. placeholder {0}: image.java_major
+#: src/features/eggs/egg-preview.tsx
+msgid "Java {0}"
+msgstr "Java {0}"
+
 #: src/features/servers/create-server-page.tsx
 msgid "Java settings, backups, databases and container limits"
 msgstr "Java settings, backups, databases and container limits"
@@ -10352,6 +10604,10 @@ msgstr "Java settings, backups, databases and container limits"
 #: src/features/resources/server-resources.tsx
 msgid "Java version"
 msgstr "Java version"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "Java, with memory options set by Halvo"
+msgstr "Java, with memory options set by Halvo"
 
 #: src/features/databases/database-ui.tsx
 msgid "JDBC URL"
@@ -10533,6 +10789,10 @@ msgstr "Killing…"
 msgid "Kind"
 msgstr "Kind"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Kinds of config files the format does not know"
+msgstr "Kinds of config files the format does not know"
+
 #: src/components/layout/theme-toggle.tsx
 msgid "Klarsicht: stronger lines and text"
 msgstr "Klarsicht: stronger lines and text"
@@ -10608,6 +10868,11 @@ msgstr "Last change"
 #: src/features/eggs/egg-list-page.tsx
 msgid "Last changed"
 msgstr "Last changed"
+
+#. placeholder {0}: formatDateTime(record.update_checked_at, i18n.locale)
+#: src/features/eggs/egg-page.tsx
+msgid "Last checked for updates {0}."
+msgstr "Last checked for updates {0}."
 
 #: src/features/servers/power-command-text.ts
 msgid "Last command: {action}, {status}."
@@ -11977,6 +12242,10 @@ msgstr "More server actions"
 msgid "More servers could not be loaded. Try again."
 msgstr "More servers could not be loaded. Try again."
 
+#: src/features/eggs/egg-export.tsx
+msgid "More startup commands than the format holds"
+msgstr "More startup commands than the format holds"
+
 #: src/features/admin-users/user-list-pages.tsx
 msgid "More users could not be loaded."
 msgstr "More users could not be loaded."
@@ -12137,6 +12406,10 @@ msgstr "Name and address"
 msgid "Name and description"
 msgstr "Name and description"
 
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Name of the copy"
+msgstr "Name of the copy"
+
 #: src/features/account/passkeys-section.tsx
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Name of the passkey"
@@ -12214,6 +12487,10 @@ msgstr "Needed when this change puts dedicated cores next to a server with unlim
 #: src/features/account/factors-section.tsx
 msgid "Needs a confirmed email address. Ask an administrator to confirm it."
 msgstr "Needs a confirmed email address. Ask an administrator to confirm it."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Needs a review"
+msgstr "Needs a review"
 
 #: src/features/servers/server-ui.tsx
 msgid "Needs attention:"
@@ -13014,6 +13291,10 @@ msgstr "No response (connection failed or timed out)"
 msgid "No response yet"
 msgstr "No response yet"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "No result"
+msgstr "No result"
+
 #: src/components/command-palette/command-palette.tsx
 msgid "No results"
 msgstr "No results"
@@ -13399,6 +13680,10 @@ msgstr "None. Every container with Halvo labels belongs to a known server."
 msgid "None. Without allocations the server is reachable only over the node's bridge."
 msgstr "None. Without allocations the server is reachable only over the node's bridge."
 
+#: src/features/eggs/shell-mode.tsx
+msgid "Normally Halvo starts the program itself with a fixed list of arguments, and no shell reads the command. In shell mode the start script of the image runs the whole line in the container, as Pterodactyl and Pelican do."
+msgstr "Normally Halvo starts the program itself with a fixed list of arguments, and no shell reads the command. In shell mode the start script of the image runs the whole line in the container, as Pterodactyl and Pelican do."
+
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Not affected"
 msgstr "Not affected"
@@ -13571,6 +13856,7 @@ msgstr "Not set"
 msgid "Not signed in: the security check did not work. Try it again below."
 msgstr "Not signed in: the security check did not work. Try it again below."
 
+#: src/features/eggs/egg-updates.tsx
 #: src/features/schedules/schedule-ui.tsx
 msgid "Not started"
 msgstr "Not started"
@@ -13591,6 +13877,10 @@ msgstr "Not transferred: {0}"
 #: src/features/updates/update-model.ts
 msgid "Not trusted"
 msgstr "Not trusted"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Not updated"
+msgstr "Not updated"
 
 #: src/features/resources/server-resources.tsx
 msgid "Not used"
@@ -13687,6 +13977,10 @@ msgstr "Nothing was changed. Update the node's packages on the node itself."
 #: src/features/backups/safety-rope.tsx
 msgid "Nothing was restored"
 msgstr "Nothing was restored"
+
+#: src/features/eggs/node-too-old.tsx
+msgid "Nothing was saved. The node of the server {server} runs an older daemon without shell mode and the writable installer. Update that daemon, then save again."
+msgstr "Nothing was saved. The node of the server {server} runs an older daemon without shell mode and the writable installer. Update that daemon, then save again."
 
 #: src/features/auth/email-link-request.tsx
 msgid "Nothing was sent: the security check did not work. Try it again below."
@@ -14117,6 +14411,14 @@ msgstr "Only when the current value equals"
 msgid "only when the current value is"
 msgstr "only when the current value is"
 
+#: src/features/eggs/egg-preview.tsx
+msgid "only when the current value matches"
+msgstr "only when the current value matches"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Only when the current value matches"
+msgstr "Only when the current value matches"
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Only when the server is online"
 msgstr "Only when the server is online"
@@ -14209,6 +14511,10 @@ msgstr "Open the batch"
 #: src/components/node-trust-hint.tsx
 msgid "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
 msgstr "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "Open the copy"
+msgstr "Open the copy"
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "Open the Hytale page (opens in a new tab)"
@@ -14348,6 +14654,7 @@ msgid "Other checks"
 msgstr "Other checks"
 
 #: src/features/admin-logs/log-table.tsx
+#: src/features/eggs/egg-export.tsx
 msgid "Other fields"
 msgstr "Other fields"
 
@@ -14682,6 +14989,10 @@ msgid "pattern {n}"
 msgstr "pattern {n}"
 
 #: src/features/eggs/egg-editor.tsx
+msgid "Pattern of the current value"
+msgstr "Pattern of the current value"
+
+#: src/features/eggs/egg-editor.tsx
 msgid "Patterns"
 msgstr "Patterns"
 
@@ -14717,6 +15028,10 @@ msgstr "Payload template (JSON)"
 #: src/components/ui/usage-meter.tsx
 msgid "peak {0}"
 msgstr "peak {0}"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Pelican"
+msgstr "Pelican"
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "PEM, for a provider with its own certificate authority. Empty: the system roots."
@@ -14771,6 +15086,7 @@ msgstr "Person"
 msgid "Pick a user from the list, or clear the search."
 msgstr "Pick a user from the list, or clear the search."
 
+#: src/features/eggs/egg-export.tsx
 #: src/features/icons/egg-picture.tsx
 #: src/features/icons/server-picture.tsx
 msgid "Picture"
@@ -14787,6 +15103,10 @@ msgstr "Picture of {name}"
 #: src/features/icons/picture-field.tsx
 msgid "Picture of a game"
 msgstr "Picture of a game"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "placeholders in the path"
+msgstr "placeholders in the path"
 
 #: src/features/webhooks/template-editor.tsx
 msgid "Placeholders of the chosen events"
@@ -14819,6 +15139,10 @@ msgstr "Players connect to the primary port."
 #: src/components/command-palette/command-palette.tsx
 msgid "Players on the server are disconnected. You can start it again at any time."
 msgstr "Players on the server are disconnected. You can start it again at any time."
+
+#: src/features/eggs/egg-export.tsx
+msgid "PLCN_v3, as JSON or YAML."
+msgstr "PLCN_v3, as JSON or YAML."
 
 #: src/lib/problem-messages.ts
 msgid "Please confirm your identity first."
@@ -15091,6 +15415,7 @@ msgid "Proof-of-work difficulty"
 msgstr "Proof-of-work difficulty"
 
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Protected files"
 msgstr "Protected files"
@@ -15102,6 +15427,14 @@ msgstr "Proxies"
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Proxies and client addresses"
 msgstr "Proxies and client addresses"
+
+#: src/features/eggs/egg-export.tsx
+msgid "PTDL_v2; Pterodactyl reads JSON only."
+msgstr "PTDL_v2; Pterodactyl reads JSON only."
+
+#: src/features/eggs/egg-export.tsx
+msgid "Pterodactyl"
+msgstr "Pterodactyl"
 
 #: src/features/files/file-remainder.tsx
 msgid "Public addresses work. The node refuses private networks unless an admin allowed them."
@@ -15215,6 +15548,8 @@ msgstr "Read only: you do not have permission to change variables."
 msgid "Read the Minecraft EULA (opens in a new tab)"
 msgstr "Read the Minecraft EULA (opens in a new tab)"
 
+#: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-preview.tsx
 #: src/features/mounts/mount-editor.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
@@ -15400,6 +15735,10 @@ msgstr "Reinstall the server after saving"
 #: src/features/activity/activity-sentences.ts
 msgid "Reinstalling {object} failed"
 msgstr "Reinstalling {object} failed"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Relative to the server directory; may contain placeholders."
+msgstr "Relative to the server directory; may contain placeholders."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Relative to the server directory; no placeholders."
@@ -15703,9 +16042,17 @@ msgstr "Replace"
 msgid "Replace {0}"
 msgstr "Replace {0}"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Replace <0>{javaOptions}</0> in the startup line by your own options, for example <1>{heapOption}</1>. The Java versions of the images are left out of the egg when you save."
+msgstr "Replace <0>{javaOptions}</0> in the startup line by your own options, for example <1>{heapOption}</1>. The Java versions of the images are left out of the egg when you save."
+
 #: src/features/backups/server-backups-page.tsx
 msgid "Replace all files without a backup"
 msgstr "Replace all files without a backup"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Replace placeholders in the path"
+msgstr "Replace placeholders in the path"
 
 #: src/features/files/file-dialogs.tsx
 msgid "Replace the existing file with the uploaded one, or skip this file."
@@ -16015,6 +16362,10 @@ msgstr "Resulting limits"
 msgid "Results"
 msgstr "Results"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Results of the update"
+msgstr "Results of the update"
+
 #: src/features/admin-health/health-page.tsx
 msgid "Results older than 15 minutes count as stale."
 msgstr "Results older than 15 minutes count as stale."
@@ -16088,6 +16439,14 @@ msgstr "Review and confirm {importedName}"
 #: src/features/eggs/import-page.tsx
 msgid "Review import"
 msgstr "Review import"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Review update"
+msgstr "Review update"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Review update: {name}"
+msgstr "Review update: {name}"
 
 #: src/features/backups/suspicious-page.tsx
 msgid "Reviewed"
@@ -16313,6 +16672,11 @@ msgstr "Runs the egg's install script again. A running server is stopped first. 
 #: src/features/startup/startup-page.tsx
 msgid "Runs the install script of the egg again; a running server is stopped first."
 msgstr "Runs the install script of the egg again; a running server is stopped first."
+
+#: src/features/eggs/egg-export.tsx
+#: src/features/eggs/egg-preview.tsx
+msgid "Runtime"
+msgstr "Runtime"
 
 #: src/features/activity/activity-sentences.ts
 msgid "runtime error"
@@ -16746,6 +17110,11 @@ msgstr "select"
 msgid "Select {0}"
 msgstr "Select {0}"
 
+#. placeholder {0}: egg.name
+#: src/features/eggs/egg-updates.tsx
+msgid "Select {0} for the update"
+msgstr "Select {0} for the update"
+
 #: src/features/allocations/ports-table.tsx
 msgid "Select {address}"
 msgstr "Select {address}"
@@ -16802,6 +17171,10 @@ msgstr "Select all entries shown"
 msgid "Select all free ports shown"
 msgstr "Select all free ports shown"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Select all with an update"
+msgstr "Select all with an update"
+
 #: src/features/servers/create-server-page.tsx
 msgid "Select an egg."
 msgstr "Select an egg."
@@ -16826,6 +17199,14 @@ msgstr "Select shared or dedicated."
 #: src/features/webhooks/event-picker.tsx
 msgid "Select shown"
 msgstr "Select shown"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Select the eggs you want to update."
+msgstr "Select the eggs you want to update."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Select the eggs you want to update. This counts the loaded eggs; load more for the rest."
+msgstr "Select the eggs you want to update. This counts the loaded eggs; load more for the rest."
 
 #: src/features/backups/move-repository.tsx
 msgid "Select the node to move the repository to."
@@ -17545,6 +17926,21 @@ msgstr "Shares the filesystem with the system"
 msgid "Shell"
 msgstr "Shell"
 
+#: src/features/eggs/egg-export.tsx
+#: src/features/eggs/egg-list-page.tsx
+#: src/features/eggs/egg-page.tsx
+#: src/features/eggs/shell-mode.tsx
+msgid "Shell mode"
+msgstr "Shell mode"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Shell mode does not know {javaOptions}. Write the Java options yourself, for example {heapOption}."
+msgstr "Shell mode does not know {javaOptions}. Write the Java options yourself, for example {heapOption}."
+
+#: src/features/eggs/shell-mode.tsx
+msgid "Shell mode starts when you save"
+msgstr "Shell mode starts when you save"
+
 #: src/components/upload-tray/upload-tray.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/servers/server-list-toolbar.tsx
@@ -18056,6 +18452,10 @@ msgstr "Some file actions are not available until an admin updates the node."
 msgid "Some files were already written and stay in the folder."
 msgstr "Some files were already written and stay in the folder."
 
+#: src/features/eggs/shell-mode.tsx
+msgid "Some images print the line on the console, with the values of hidden variables in it."
+msgstr "Some images print the line on the console, with the values of hidden variables in it."
+
 #: src/features/files/file-browser.tsx
 msgid "Some items were not uploaded"
 msgstr "Some items were not uploaded"
@@ -18099,6 +18499,10 @@ msgstr "Some steps happen on the server"
 #: src/features/files/editor-page.tsx
 msgid "Someone changed the file since you opened it, for example over SFTP. Reload discards your changes, Overwrite replaces the other version with yours."
 msgstr "Someone changed the file since you opened it, for example over SFTP. Reload discards your changes, Overwrite replaces the other version with yours."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Someone else changed the egg in the meantime. The update was not saved."
+msgstr "Someone else changed the egg in the meantime. The update was not saved."
 
 #: src/features/eggs/egg-page.tsx
 msgid "Someone else changed this egg after you opened it. Reload it to see the current version; your changes here are discarded."
@@ -18211,6 +18615,10 @@ msgstr "Start command sent …"
 #: src/features/servers/power-controls.tsx
 msgid "Start command sent. Waiting for the server…"
 msgstr "Start command sent. Waiting for the server…"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Start detection"
+msgstr "Start detection"
 
 #: src/features/transfers/transfer-pages.tsx
 msgid "Start each server on the target node when its transfer succeeded"
@@ -18363,18 +18771,29 @@ msgid "Startup and images"
 msgstr "Startup and images"
 
 #: src/features/admin-servers/admin-server-overview.tsx
+#: src/features/eggs/egg-preview.tsx
+#: src/features/eggs/import-page.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Startup command"
 msgstr "Startup command"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Startup command “{label}”"
+msgstr "Startup command “{label}”"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "startup command {n}"
 msgstr "startup command {n}"
 
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 msgid "Startup commands"
 msgstr "Startup commands"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Startup line"
+msgstr "Startup line"
 
 #: src/features/startup/startup-page.tsx
 msgid "Startup saved; the reinstall was queued."
@@ -18388,6 +18807,7 @@ msgstr "Startup saved. It applies at the next start."
 msgid "Startup saved. Restart the server to apply it."
 msgstr "Startup saved. Restart the server to apply it."
 
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Startup timeout"
 msgstr "Startup timeout"
@@ -18541,6 +18961,10 @@ msgstr "Stop {name}"
 msgid "Stop {name}?"
 msgstr "Stop {name}?"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Stop after this egg"
+msgstr "Stop after this egg"
+
 #: src/features/eggs/egg-editor.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Stop and start detection"
@@ -18562,6 +18986,14 @@ msgstr "Stop command sent. Waiting for the server…"
 msgid "Stop following the output"
 msgstr "Stop following the output"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Stop method"
+msgstr "Stop method"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Stop methods the format does not know"
+msgstr "Stop methods the format does not know"
+
 #: src/features/startup/startup-page.tsx
 msgid "Stop the server before changing its egg or network mode."
 msgstr "Stop the server before changing its egg or network mode."
@@ -18575,6 +19007,7 @@ msgstr "Stop the server before changing its egg."
 msgid "Stop the servers on {name}?"
 msgstr "Stop the servers on {name}?"
 
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Stop timeout"
 msgstr "Stop timeout"
@@ -18624,6 +19057,7 @@ msgid "Stopping the server"
 msgstr "Stopping the server"
 
 #: src/components/command-palette/command-palette.tsx
+#: src/features/eggs/egg-updates.tsx
 #: src/features/servers/power-controls.tsx
 #: src/features/servers/server-quick-actions.tsx
 msgid "Stopping…"
@@ -18885,6 +19319,7 @@ msgstr "tag {n}"
 
 #: src/features/backups/suspicious-page.tsx
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-list-page.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/nodes/node-remainder.tsx
@@ -19486,6 +19921,10 @@ msgstr "The complete output of the last install, with hidden variable values rep
 msgid "The confirmation link could not be sent. Check your connection and try again."
 msgstr "The confirmation link could not be sent. Check your connection and try again."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "The connection failed."
+msgstr "The connection failed."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "The connection is encrypted, but the certificate is not checked: someone in between could read the admin password."
 msgstr "The connection is encrypted, but the certificate is not checked: someone in between could read the admin password."
@@ -19548,6 +19987,10 @@ msgstr "The console session was rejected."
 msgid "The console shows your uploaded font. If it cannot be loaded, the font from the list takes its place."
 msgstr "The console shows your uploaded font. If it cannot be loaded, the font from the list takes its place."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "The container of the install script has a read-only file system again from the next installation on; only the server directory stays writable."
+msgstr "The container of the install script has a read-only file system again from the next installation on; only the server directory stays writable."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "The container path must be below /mnt/, for example /mnt/maps."
 msgstr "The container path must be below /mnt/, for example /mnt/maps."
@@ -19559,6 +20002,10 @@ msgstr "The container runtime on {node_name} has a known vulnerability ({advisor
 #: src/lib/problem-messages.ts
 msgid "The container runtime on the node failed."
 msgstr "The container runtime on the node failed."
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "The copy starts as version 1 with the picture of this egg. No server uses it, and it gets no updates from the source."
+msgstr "The copy starts as version 1 with the picture of this egg. No server uses it, and it gets no updates from the source."
 
 #: src/features/allocations/ports-table.tsx
 msgid "The counts per address cover the ports loaded so far."
@@ -19921,6 +20368,14 @@ msgstr "The egg could not be deleted. Check your connection and try again."
 msgid "The egg could not be downloaded from the URL."
 msgstr "The egg could not be downloaded from the URL."
 
+#: src/features/eggs/egg-duplicate.tsx
+msgid "The egg could not be duplicated. Try again."
+msgstr "The egg could not be duplicated. Try again."
+
+#: src/features/eggs/egg-export.tsx
+msgid "The egg could not be exported. Try again."
+msgstr "The egg could not be exported. Try again."
+
 #: src/features/eggs/import-page.tsx
 msgid "The egg could not be imported"
 msgstr "The egg could not be imported"
@@ -19949,6 +20404,14 @@ msgstr "The egg could not be saved. Check your connection and try again."
 msgid "The egg could not be saved. Try again."
 msgstr "The egg could not be saved. Try again."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "The egg could not be updated and is unchanged."
+msgstr "The egg could not be updated and is unchanged."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The egg has no source URL."
+msgstr "The egg has no source URL."
+
 #: src/features/eggs/egg-page.tsx
 msgid "The egg is deleted for good. This cannot be undone."
 msgstr "The egg is deleted for good. This cannot be undone."
@@ -19956,6 +20419,18 @@ msgstr "The egg is deleted for good. This cannot be undone."
 #: src/lib/problem-messages.ts
 msgid "The egg is still used by servers and cannot be deleted."
 msgstr "The egg is still used by servers and cannot be deleted."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The egg is unchanged."
+msgstr "The egg is unchanged."
+
+#: src/features/eggs/egg-list-page.tsx
+msgid "The egg list could not be loaded again"
+msgstr "The egg list could not be loaded again"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The egg no longer exists."
+msgstr "The egg no longer exists."
 
 #: src/features/files/editor-page.tsx
 msgid "The egg of this server blocks access to this file"
@@ -20081,6 +20556,18 @@ msgstr "The file contains binary data."
 #: src/features/files/editor-page.tsx
 msgid "The file could not be opened"
 msgstr "The file could not be opened"
+
+#: src/features/eggs/egg-export.tsx
+msgid "The file holds every field of this egg except the values below."
+msgstr "The file holds every field of this egg except the values below."
+
+#: src/features/eggs/egg-export.tsx
+msgid "The file holds every field of this egg."
+msgstr "The file holds every field of this egg."
+
+#: src/features/eggs/egg-export.tsx
+msgid "The file holds the egg only: no servers, no values of servers and no address of this panel. The saved version is exported, without unsaved changes on this page."
+msgstr "The file holds the egg only: no servers, no values of servers and no address of this panel. The saved version is exported, without unsaved changes on this page."
 
 #: src/features/files/editor-page.tsx
 msgid "The file is larger than {editableMax}."
@@ -20628,6 +21115,10 @@ msgstr "The mail server is set up"
 #: src/features/nodes/node-maintenance.tsx
 msgid "The maintenance mode could not be changed. Check your connection and try again."
 msgstr "The maintenance mode could not be changed. Check your connection and try again."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "The major version in this image, for example 21."
+msgstr "The major version in this image, for example 21."
 
 #: src/features/setup/setup-steps.tsx
 msgid "The master key encrypts the secrets Halvo stores. Export it into a file only root can read, copy that file to a safe place outside this server and delete it from the server afterwards."
@@ -21823,9 +22314,21 @@ msgstr "The run could not be started. Try again."
 msgid "The run history could not be loaded"
 msgstr "The run history could not be loaded"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "The runtime <0>{javaRuntime}</0> and the Java versions of the images are removed from the saved egg. Halvo no longer sets the Java options of these servers."
+msgstr "The runtime <0>{javaRuntime}</0> and the Java versions of the images are removed from the saved egg. Halvo no longer sets the Java options of these servers."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "The runtime <0>{javaRuntime}</0> and the Java versions of the images are saved again. Halvo sets the Java options of these servers."
+msgstr "The runtime <0>{javaRuntime}</0> and the Java versions of the images are saved again. Halvo sets the Java options of these servers."
+
 #: src/features/admin-servers/edit-server-sheet.tsx
 msgid "The same details as on the server's admin page."
 msgstr "The same details as on the server's admin page."
+
+#: src/features/eggs/egg-duplicate.tsx
+msgid "The saved version is copied, without unsaved changes on this page."
+msgstr "The saved version is copied, without unsaved changes on this page."
 
 #. placeholder {0}: saved.name
 #: src/features/schedules/schedules-page.tsx
@@ -22487,6 +22990,14 @@ msgstr "The source {name} was deleted. Eggs imported from it stay."
 msgid "The source could not be added."
 msgstr "The source could not be added."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "The source could not be downloaded. The egg is unchanged."
+msgstr "The source could not be downloaded. The egg is unchanged."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The source is not an egg that can be imported. The egg is unchanged."
+msgstr "The source is not an egg that can be imported. The egg is unchanged."
+
 #: src/features/transfers/transfer-model.ts
 msgid "The source node is sending the data."
 msgstr "The source node is sending the data."
@@ -22517,6 +23028,14 @@ msgstr "The SSH key could not be read or its type is not supported."
 msgid "The stability watch of version {to} failed. To keep the data changed since, Halvo did not roll back: maintenance mode is on until you decide on the server."
 msgstr "The stability watch of version {to} failed. To keep the data changed since, Halvo did not roll back: maintenance mode is on until you decide on the server."
 
+#: src/features/eggs/shell-mode.tsx
+msgid "The start script of the image runs the command as one line."
+msgstr "The start script of the image runs the command as one line."
+
+#: src/features/eggs/shell-mode.tsx
+msgid "The start script of the image runs the startup command as one line."
+msgstr "The start script of the image runs the startup command as one line."
+
 #: src/lib/problem-messages.ts
 msgid "The start was canceled by a stop."
 msgstr "The start was canceled by a stop."
@@ -22526,8 +23045,16 @@ msgid "The startup command starts a shell"
 msgstr "The startup command starts a shell"
 
 #: src/features/eggs/egg-preview.tsx
+msgid "The startup command starts a shell, so the egg runs in shell mode"
+msgstr "The startup command starts a shell, so the egg runs in shell mode"
+
+#: src/features/eggs/egg-preview.tsx
 msgid "The startup command uses shell syntax"
 msgstr "The startup command uses shell syntax"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "The startup command uses shell syntax, so the egg runs in shell mode"
+msgstr "The startup command uses shell syntax, so the egg runs in shell mode"
 
 #: src/features/startup/startup-page.tsx
 msgid "The startup settings could not be loaded"
@@ -22556,6 +23083,10 @@ msgstr "The steps before this one must be done first. The setup shows the next o
 #: src/features/eggs/egg-preview.tsx
 msgid "The stop command is not supported"
 msgstr "The stop command is not supported"
+
+#: src/features/eggs/egg-preview.tsx
+msgid "The stop signal of the image"
+msgstr "The stop signal of the image"
 
 #: src/features/resources/server-resources.tsx
 msgid "The storage is being moved to the new layout"
@@ -22820,6 +23351,15 @@ msgstr "The update did not start: nothing was changed."
 msgid "The update failed and was rolled back."
 msgstr "The update failed and was rolled back."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "The update has errors, or it changes the startup mode or the file system of the installer. Nothing was saved."
+msgstr "The update has errors, or it changes the startup mode or the file system of the installer. Nothing was saved."
+
+#. placeholder {0}: next.results.length
+#: src/features/eggs/egg-updates.tsx
+msgid "The update has finished. {updated} of {0, plural, one {# egg was} other {# eggs were}} updated."
+msgstr "The update has finished. {updated} of {0, plural, one {# egg was} other {# eggs were}} updated."
+
 #: src/features/updates/updates-page.tsx
 msgid "The update information could not be loaded"
 msgstr "The update information could not be loaded"
@@ -22868,6 +23408,18 @@ msgstr "The update run could not be loaded"
 msgid "The update state could not be stored, so the update information is not trusted. Check the server's disk."
 msgstr "The update state could not be stored, so the update information is not trusted. Check the server's disk."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "The update stopped."
+msgstr "The update stopped."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The update stopped. Eggs without a result may already be updated."
+msgstr "The update stopped. Eggs without a result may already be updated."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The update stops after the current egg if you leave the page."
+msgstr "The update stops after the current egg if you leave the page."
+
 #. placeholder {0}: run.to_version
 #: src/features/updates/update-run.tsx
 msgid "The update to {0} succeeded."
@@ -22877,6 +23429,14 @@ msgstr "The update to {0} succeeded."
 #: src/features/updates/updates-page.tsx
 msgid "The update to {0} was started."
 msgstr "The update to {0} was started."
+
+#: src/features/eggs/egg-export.tsx
+msgid "The update URL of this egg has parameters"
+msgstr "The update URL of this egg has parameters"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The update would make existing servers of this egg invalid. The egg is unchanged."
+msgstr "The update would make existing servers of this egg invalid. The egg is unchanged."
 
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The URL is longer than 2,048 bytes."
@@ -23191,6 +23751,14 @@ msgstr "They keep running if you leave this server. Choose Cancel to stay on thi
 msgid "They lose access at once. Every open console, file and SFTP session of this server ends; other users reconnect automatically."
 msgstr "They lose access at once. Every open console, file and SFTP session of this server ends; other users reconnect automatically."
 
+#: src/features/eggs/egg-export.tsx
+msgid "They may contain an access token, and the file holds the URL in full. Check it before you pass the file on."
+msgstr "They may contain an access token, and the file holds the URL in full. Check it before you pass the file on."
+
+#: src/features/eggs/egg-export.tsx
+msgid "They may hold passwords or tokens. Without them the file has empty values."
+msgstr "They may hold passwords or tokens. Without them the file has empty values."
+
 #: src/features/setup/setup-steps.tsx
 msgid "This account becomes the root admin. After this step you sign in with it; if sign-in needs a second factor, you set it up right then."
 msgstr "This account becomes the root admin. After this step you sign in with it; if sign-in needs a second factor, you set it up right then."
@@ -23300,6 +23868,14 @@ msgstr "This egg has no source URL to refresh from."
 #: src/features/startup/startup-page.tsx
 msgid "This egg has no variables."
 msgstr "This egg has no variables."
+
+#: src/features/eggs/import-errors.ts
+msgid "This egg no longer exists."
+msgstr "This egg no longer exists."
+
+#: src/features/eggs/shell-mode.tsx
+msgid "This egg runs in shell mode"
+msgstr "This egg runs in shell mode"
 
 #: src/features/servers/create-server-page.tsx
 msgid "This egg runs Java. The heap and the profile are computed after creation; the server page shows them."
@@ -23442,6 +24018,10 @@ msgstr "This mount does not exist (any more). <0>Back to all mounts</0>"
 msgid "This mount is not allowed for the server's node or egg."
 msgstr "This mount is not allowed for the server's node or egg."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "This name is not accepted. Every name may be used once, and shell mode and a writable installer refuse names that the shell uses itself, for example ENV, IFS or BASH_ENV."
+msgstr "This name is not accepted. Every name may be used once, and shell mode and a writable installer refuse names that the shell uses itself, for example ENV, IFS or BASH_ENV."
+
 #: src/features/files/file-browser.tsx
 msgid "This name is not supported. Delete the folder that contains it to remove it."
 msgstr "This name is not supported. Delete the folder that contains it to remove it."
@@ -23501,6 +24081,14 @@ msgstr "This node uses the panel's host name {code}"
 #: src/features/nodes/node-decommission.tsx
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
 msgstr "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "This panel does not accept a writable installer."
+msgstr "This panel does not accept a writable installer."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "This panel does not accept this startup mode."
+msgstr "This panel does not accept this startup mode."
 
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-usage-panel.tsx
@@ -23689,6 +24277,10 @@ msgstr "This setup session ends at {expires}."
 #: src/features/auth/mfa-page.tsx
 msgid "This sign-in step has ended"
 msgstr "This sign-in step has ended"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "This startup line is not accepted. Check its placeholders."
+msgstr "This startup line is not accepted. Check its placeholders."
 
 #: src/lib/problem-messages.ts
 msgid "This step expired or was already used. Please start it again."
@@ -24480,6 +25072,10 @@ msgstr "Up to date"
 msgid "Up to three addresses for all servers of this node, one per line. Empty uses the DNS servers of Docker."
 msgstr "Up to three addresses for all servers of this node, one per line. Empty uses the DNS servers of Docker."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Update"
+msgstr "Update"
+
 #: src/features/updates/updates-page.tsx
 msgid "Update {count} nodes to {target}?"
 msgstr "Update {count} nodes to {target}?"
@@ -24487,6 +25083,10 @@ msgstr "Update {count} nodes to {target}?"
 #: src/features/updates/updates-page.tsx
 msgid "Update 1 node to {target}?"
 msgstr "Update 1 node to {target}?"
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Update available"
+msgstr "Update available"
 
 #: src/features/admin-settings/settings-text.ts
 #: src/features/updates/updates-page.tsx
@@ -24543,13 +25143,23 @@ msgstr "Update the panel to {version}"
 msgid "Update the panel to {version}?"
 msgstr "Update the panel to {version}?"
 
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/import-page.tsx
 msgid "Update URL"
 msgstr "Update URL"
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Updated"
+msgstr "Updated"
+
 #: src/features/eggs/egg-page.tsx
 msgid "Updated {updated}"
 msgstr "Updated {updated}"
+
+#. placeholder {0}: item.version
+#: src/features/eggs/egg-updates.tsx
+msgid "Updated to version {0}"
+msgstr "Updated to version {0}"
 
 #: src/features/updates/update-model.ts
 msgid "Updated, being watched"
@@ -24571,6 +25181,10 @@ msgstr "Updates"
 msgid "Updates an existing egg (version {0})"
 msgstr "Updates an existing egg (version {0})"
 
+#: src/features/eggs/egg-list-page.tsx
+msgid "Updates available"
+msgstr "Updates available"
+
 #: src/features/updates/update-model.ts
 msgid "Updating from the panel is allowed"
 msgstr "Updating from the panel is allowed"
@@ -24590,6 +25204,10 @@ msgstr "Updating the config files took too long."
 #: src/features/eggs/import-page.tsx
 msgid "Updating the egg would make existing servers invalid, for example a new required variable without a default. Nothing was saved."
 msgstr "Updating the egg would make existing servers invalid, for example a new required variable without a default. Nothing was saved."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "Updating…"
+msgstr "Updating…"
 
 #: src/lib/problem-messages.ts
 msgid "Upgrade every enrolled daemon and wait for it to reconnect before changing the public panel URL."
@@ -24778,6 +25396,10 @@ msgstr "Use the secret of a Velocity proxy on this node"
 msgid "Use the selected profile; the heap still follows the RAM."
 msgstr "Use the selected profile; the heap still follows the RAM."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "Use the stop signal of the image"
+msgstr "Use the stop signal of the image"
+
 #: src/features/account/preferences-page.tsx
 msgid "Use the time zone of this device (<0>{device}</0>)"
 msgstr "Use the time zone of this device (<0>{device}</0>)"
@@ -24965,6 +25587,10 @@ msgstr "Value when off"
 msgid "Value when on"
 msgstr "Value when on"
 
+#: src/features/eggs/shell-mode.tsx
+msgid "Values that server owners enter never become part of the line; the script reads them from the environment. The container keeps the same isolation and the same limits."
+msgstr "Values that server owners enter never become part of the line; the script reads them from the environment. The container keeps the same isolation and the same limits."
+
 #: src/features/eggs/egg-editor.tsx
 msgid "variable {n}"
 msgstr "variable {n}"
@@ -24981,7 +25607,16 @@ msgstr "Variable {n}: display name"
 msgid "Variable {n}: environment name"
 msgstr "Variable {n}: environment name"
 
+#: src/features/eggs/egg-export.tsx
+msgid "Variable {name}"
+msgstr "Variable {name}"
+
+#: src/features/eggs/egg-export.tsx
+msgid "Variable rules the format does not know"
+msgstr "Variable rules the format does not know"
+
 #: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-export.tsx
 #: src/features/eggs/egg-preview.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/startup/startup-page.tsx
@@ -25199,9 +25834,17 @@ msgstr "What is new"
 msgid "What is paused"
 msgstr "What is paused"
 
+#: src/features/eggs/shell-mode.tsx
+msgid "What shell mode changes"
+msgstr "What shell mode changes"
+
 #: src/features/admin-settings/settings-pages.tsx
 msgid "What the choices mean"
 msgstr "What the choices mean"
+
+#: src/features/eggs/egg-export.tsx
+msgid "What the file does not hold"
+msgstr "What the file does not hold"
 
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/servers/deploy-fields.tsx
@@ -25235,6 +25878,10 @@ msgstr "When off, only root admins with a second factor can log in with a passwo
 #: src/features/admin-settings/settings-text.ts
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
 msgstr "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "When the edit applies"
+msgstr "When the edit applies"
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "When the server is not running at the start of a run, the run is skipped."
@@ -25451,10 +26098,16 @@ msgstr "Working…"
 msgid "Works only from other servers on the same node, for example as a Velocity backend."
 msgstr "Works only from other servers on the same node, for example as a Velocity backend."
 
+#: src/features/eggs/egg-editor.tsx
+#: src/features/eggs/egg-preview.tsx
 #: src/features/mounts/mount-pages.tsx
 #: src/features/mounts/server-mounts.tsx
 msgid "Writable"
 msgstr "Writable"
+
+#: src/features/eggs/egg-editor.tsx
+msgid "Writable lets the script install packages in its own container. Only the files in /mnt/server are kept."
+msgstr "Writable lets the script install packages in its own container. Only the files in /mnt/server are kept."
 
 #: src/features/eggs/new-egg-page.tsx
 msgid "Write an egg in the Halvo format."
