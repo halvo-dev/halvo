@@ -236,13 +236,34 @@ func TestScratchHoldsAllDisksOrNone(t *testing.T) {
 	account := func(free uint64) *runtime.Admission {
 		return runtime.NewAdmission(func(context.Context) (uint64, error) { return free, nil }, testReserve, 0)
 	}
-	first, second := account(testReserve+testScratch), account(testReserve+testScratch-1)
-	s := &Scratch{Limit: testScratch, Disks: []ScratchDisk{{Admission: first}, {Admission: second}}}
-	if err := s.hold(t.Context(), "cmd_x"); !errors.Is(err, runtime.Failure("disk_reserve_exceeded")) || s.holds("cmd_x") {
-		t.Fatalf("held on a full filesystem: %v", err)
-	}
-	if err := first.Hold(t.Context(), "probe", testScratch); err != nil {
-		t.Fatalf("the refused budget stays reserved on the first filesystem: %v", err)
+	unread := errors.New("unread")
+	for name, c := range map[string]struct {
+		free, inodes uint64
+		err, want    error
+	}{
+		"room on both":                {testReserve + testScratch, testInodes / 20, nil, nil},
+		"no space on the second":      {testReserve + testScratch - 1, testInodes, nil, runtime.Failure("disk_reserve_exceeded")},
+		"no inodes on the second":     {testReserve + testScratch, testInodes/20 - 1, nil, runtime.Failure("disk_reserve_exceeded")},
+		"the second cannot be read":   {testReserve + testScratch, testInodes, unread, unread},
+		"no fixed number, no reserve": {testReserve + testScratch, 0, nil, nil},
+	} {
+		space := func(inodes uint64, err error) func(context.Context) (ScratchSpace, error) {
+			total := uint64(testInodes)
+			if inodes == 0 {
+				total = 0
+			}
+			return func(context.Context) (ScratchSpace, error) {
+				return ScratchSpace{Inodes: inodes, TotalInodes: total}, err
+			}
+		}
+		first, second := account(testReserve+testScratch), account(c.free)
+		s := &Scratch{Limit: testScratch, Disks: []ScratchDisk{{Admission: first, Free: space(testInodes, nil)}, {Admission: second, Free: space(c.inodes, c.err)}}}
+		if err := s.hold(t.Context(), "cmd_x"); !errors.Is(err, c.want) || s.holds("cmd_x") != (c.want == nil) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if err := first.Hold(t.Context(), "probe", testScratch); (err == nil) != (c.want != nil) {
+			t.Errorf("%s: then on the first filesystem: %v", name, err)
+		}
 	}
 }
 
@@ -252,23 +273,31 @@ func TestScratchHoldsAllDisksOrNone(t *testing.T) {
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61
 func TestAttackScratchReservation(t *testing.T) {
-	t.Run("no room, no install", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			n := newScratchNode(t)
-			defer n.close()
-			n.send(t, "start")
-			synctest.Wait()
-			pulls := n.images.pulls
-			n.set(testReserve+testScratch-1, 0, nil)
-			c := n.install(t, true)
-			if got := n.result(t, c); got.ErrorCode != "disk_reserve_exceeded" {
-				t.Fatalf("%+v", got)
-			}
-			if n.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING || len(n.tasks.creates) != 0 || n.images.pulls != pulls {
-				t.Fatalf("the refused install had effects: state %v, containers %v", n.state(t), n.tasks.creates)
-			}
+	for name, c := range map[string]struct{ free, inodes uint64 }{
+		"no room, no install":   {testReserve + testScratch - 1, testInodes},
+		"no inodes, no install": {testReserve + testScratch, testInodes/20 - 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				n := newScratchNode(t)
+				defer n.close()
+				n.send(t, "start")
+				synctest.Wait()
+				pulls := n.images.pulls
+				n.mu.Lock()
+				n.inodes = c.inodes
+				n.mu.Unlock()
+				n.set(c.free, 0, nil)
+				cmd := n.install(t, true)
+				if got := n.result(t, cmd); got.ErrorCode != "disk_reserve_exceeded" {
+					t.Fatalf("%+v", got)
+				}
+				if n.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING || len(n.tasks.creates) != 0 || n.images.pulls != pulls {
+					t.Fatalf("the refused install had effects: state %v, containers %v", n.state(t), n.tasks.creates)
+				}
+			})
 		})
-	})
+	}
 	t.Run("until the installer is removed", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			n := newScratchNode(t)
@@ -346,8 +375,9 @@ func TestAttackInstallerFillsTheDataRoot(t *testing.T) {
 				n.mu.Unlock()
 				n.set(testReserve, testScratch, nil)
 				synctest.Sleep(ScratchInterval*3 + time.Second)
-				// The size is read when it starts and every 5 s, the space every 250 ms.
-				if got := n.result(t, cmd); got.Phase != "installing" || n.measurements() != 4 || n.looks != 65 {
+				// The size is read when it starts and every 5 s, the space at the
+				// admission, when it starts and every 250 ms.
+				if got := n.result(t, cmd); got.Phase != "installing" || n.measurements() != 4 || n.looks != 66 {
 					t.Fatalf("within the budget: %+v after %d measurements and %d looks at the space", got, n.measurements(), n.looks)
 				}
 				n.set(c.free, c.size, c.err)

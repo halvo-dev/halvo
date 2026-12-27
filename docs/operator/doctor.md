@@ -61,14 +61,19 @@ The panel's node page shows the reported checks, and `halvo doctor` repeats them
 
 ### Limit of package-mode installers
 
-An egg whose installer has a writable root filesystem can write to Docker's storage, which all servers of the node share. `halvod` reserves `--installer-scratch` there before it starts such an installer, and stops the installer when it
+An egg whose installer has a writable root filesystem can write to Docker's storage, which all servers of the node share. `halvod` reserves `--installer-scratch` there before it starts such an installer, and refuses the install if the space or 5 % of the inodes are not free. It stops the installer when it
 
-- wrote more than that (measured every 5 seconds), or
+- wrote more than that (measured every 5 seconds, except for the files under [What remains](#what-remains)), or
 - left less free space than `--disk-reserve`, or less than 5 % of the inodes (checked every 250 milliseconds).
 
 The kernel limit makes writes fail at the limit instead. It covers the container's layer, not the container's `/etc/hosts`, `/etc/hostname` and `/etc/resolv.conf`, which Docker keeps outside of it, so `halvod` watches the installer in both cases. Without userns-remap the installer could leave the kernel limit, so `halvod` does not count on it there.
 
-What remains:
+Every file and directory takes an inode, even an empty one, so each one counts at least the space per inode of that filesystem: 16 KiB on ext4 with default settings, between 512 bytes and 64 KiB elsewhere. With the containerd image store Docker measures instead, and does not count empty files.
 
+#### What remains
+
+- Without the kernel limit, `halvod` does not see what an installer writes to a file that it has deleted and keeps open, and with the containerd image store it does not see how many empty files there are. Only `--disk-reserve` and the 5 % of the inodes end that, and then `halvod` stops **every** package-mode installer that runs on the node, including the ones of other servers. Those installs fail and have to be repeated.
+
+  The kernel limit covers deleted files. A node with tenants who do not trust each other needs it: Docker's data-root on XFS mounted with `pquota`, and userns-remap.
 - An installer can take all free space at once. The disk then stays full until `halvod` has noticed it and Docker has stopped and removed the installer, usually a second or two.
 - An installer keeps running while `halvod` is stopped, and nobody watches it until then. `halvod` checks it as soon as it runs again. With the kernel limit, only the three files are without a limit in this time.

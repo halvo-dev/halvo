@@ -42,6 +42,13 @@ type Scratch struct {
 	// Kernel: Docker enforces Limit on every layer it creates with a size.
 	// With and without it the daemon measures and kills the installer: a
 	// container also writes to files that are outside its layer.
+	//
+	// Without it Limit has a gap: the measurement does not see what an
+	// installer writes to a file that it has deleted and keeps open. Only
+	// Reserve stops that, and it stops every writable installer of the node,
+	// whoever's it is, because the daemon cannot tell which one took the space.
+	// A node whose tenants do not trust each other needs the kernel's limit:
+	// Docker's data-root on xfs with pquota, and userns-remap.
 	Kernel bool
 	// Reserve is the free space that writes never take (--disk-reserve).
 	Reserve uint64
@@ -73,10 +80,20 @@ type ScratchSpace struct {
 	Inodes, TotalInodes uint64
 }
 
+// lowInodes says that fewer inodes are free than installers have to leave, ""
+// if there are enough.
+func (s ScratchSpace) lowInodes() string {
+	if reserve := s.TotalInodes / scratchInodes; s.Inodes < reserve {
+		return fmt.Sprintf("%d inodes are free on the Docker storage, below the reserve of %d", s.Inodes, reserve)
+	}
+	return ""
+}
+
 func scratchKey(commandID string) string { return "scratch:" + commandID }
 
-// hold reserves the budget of one install. A reservation that exists already,
-// from before a restart, is kept as it is.
+// hold reserves the budget of one install, if there are enough free inodes as
+// well. A reservation that exists already, from before a restart, is kept as it
+// is.
 func (s *Scratch) hold(ctx context.Context, commandID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -84,7 +101,7 @@ func (s *Scratch) hold(ctx context.Context, commandID string) error {
 		return nil
 	}
 	for i, d := range s.Disks {
-		if err := d.Admission.Hold(ctx, scratchKey(commandID), s.Limit); err != nil {
+		if err := d.hold(ctx, scratchKey(commandID), s.Limit); err != nil {
 			for _, taken := range s.Disks[:i] {
 				taken.Admission.Unhold(scratchKey(commandID))
 			}
@@ -93,6 +110,17 @@ func (s *Scratch) hold(ctx context.Context, commandID string) error {
 	}
 	s.mark(commandID)
 	return nil
+}
+
+func (d ScratchDisk) hold(ctx context.Context, key string, bytes uint64) error {
+	free, err := d.Free(ctx)
+	if err != nil {
+		return fmt.Errorf("install: the free space of the Docker storage cannot be read: %w", err)
+	}
+	if reason := free.lowInodes(); reason != "" {
+		return fmt.Errorf("%w: %s", runtime.Failure("disk_reserve_exceeded"), reason)
+	}
+	return d.Admission.Hold(ctx, key, bytes)
 }
 
 // mark records a hold; the caller holds the lock.
@@ -180,7 +208,11 @@ func (a *actor) holdScratch(c *store.Command) error {
 	if err != nil {
 		return err
 	}
-	return s.hold(a.ctx(), c.ID)
+	err = s.hold(a.ctx(), c.ID)
+	if errors.Is(err, runtime.Failure("disk_reserve_exceeded")) { // failInstall logs any other error
+		a.manager.options.Logger.Warn("install refused: no room for the scratch limit", "server_id", a.record.ID, "command_id", c.ID, "reason", err.Error())
+	}
+	return err
 }
 
 // releaseScratch ends the reservation of an install once its installer is
@@ -304,8 +336,8 @@ func (w *scratchWatch) checkFree(ctx context.Context) string {
 		if free.Bytes < w.s.Reserve {
 			return fmt.Sprintf("%d bytes are free on the Docker storage, below the reserve of %d", free.Bytes, w.s.Reserve)
 		}
-		if reserve := free.TotalInodes / scratchInodes; free.Inodes < reserve {
-			return fmt.Sprintf("%d inodes are free on the Docker storage, below the reserve of %d", free.Inodes, reserve)
+		if reason := free.lowInodes(); reason != "" {
+			return reason
 		}
 	}
 	return ""
