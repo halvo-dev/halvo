@@ -97,6 +97,11 @@ const FOREIGN = {
         continue_on_failure: false,
       },
       { sequence: 2, action: "delete_files", payload: { delete_files: ["../other"] } },
+      {
+        sequence: 3,
+        action: "backup",
+        payload: { backup: { ignored: ["*", "cache/\u202egnp.exe", "logs/ "] } },
+      },
     ],
   },
 };
@@ -125,7 +130,7 @@ test("a delete-files task: paths are checked, a node of today refuses it", async
 });
 
 // Task: TASK-0589 AC-01
-test("a delete-files task runs and shows the outcome of each path", async ({ page }) => {
+test("a delete-files task is saved, and only a run on its own names its paths", async ({ page }) => {
   await openSchedules(page, "next");
   const { sheet, paths } = await openCleanup(page);
   await paths.fill("logs/old.log\nworld_nether");
@@ -133,9 +138,17 @@ test("a delete-files task runs and shows the outcome of each path", async ({ pag
   await expect(sheet).toBeHidden();
   await pressButton(page, "Run now: Cleanup");
   // The start opens the details with the run history.
-  const runs = page.getByRole("list", { name: "Runs of Cleanup" });
-  await expect(runs.locator("[data-path]").first()).toContainText("logs/old.log");
-  await expect(runs.getByText("Deleted or no longer there")).toHaveCount(2, { timeout: 30_000 });
+  const manual = page.getByRole("list", { name: "Runs of Cleanup" });
+  await expect(manual.locator("[data-step-state=succeeded]")).toHaveCount(1, { timeout: 30_000 });
+  await expect(manual.locator("[data-path]")).toHaveCount(0);
+
+  await pressButton(page, "Details of World cleanup");
+  const runs = page.getByRole("list", { name: "Runs of World cleanup" });
+  await expect(runs.locator("[data-path]")).toHaveText([
+    "logs/old.logDeleted or no longer there",
+    "world_netherDeleted or no longer there",
+    "cache/⟨U+202E⟩gnp.exeUnknown: it may still be there",
+  ]);
   await check(page, "schedule-paths-outcome", runs);
 });
 
@@ -177,6 +190,12 @@ test("a file with problems names each place and saves nothing", async ({ page })
   await expect(sheet.getByText(/is not a setting of a schedule/)).toBeVisible();
   // A problem of a task stands at the task.
   await expect(sheet.getByText(/Path 1: “\.”, “\.\.”/)).toBeVisible();
+  // The panel's verdict on the expression counts before anything is saved.
+  await expect(sheet.getByText(/This expression is not valid or never matches/)).toBeVisible();
+  // Every pattern of the ignore list is there, also what would be invisible.
+  await expect(
+    sheet.getByRole("list", { name: "Ignore list of this task" }).getByRole("listitem"),
+  ).toHaveText(["*", "cache/⟨U+202E⟩gnp.exe", "logs/⟨U+0020⟩"]);
   // Markup of the file is text.
   await expect(sheet.getByText("say <img src=x onerror=alert(1)>")).toBeVisible();
   await expect(sheet.locator("img")).toHaveCount(0);

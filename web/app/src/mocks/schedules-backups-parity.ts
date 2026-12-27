@@ -17,11 +17,13 @@ import { backupId, LOBBY_ID, makeBackup, makeGrant } from "@/mocks/backup-fixtur
 import type { BackupMockState } from "@/mocks/backups";
 import { type CoreOpsContext, grantsOf, reachable } from "@/mocks/core-ops";
 import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
-import type { ScheduleDbMockState } from "@/mocks/schedules-databases";
+import { makeRun, makeSchedule, makeTask } from "@/mocks/schedule-db-fixtures";
+import { previewInstants, type ScheduleDbMockState } from "@/mocks/schedules-databases";
 
 type Lifecycle = "today" | "next";
 
 const LIFECYCLE_KEY = "halvo.mock-lifecycle";
+const CLEANUP_ID = "sch_01jd0000000000000000000589";
 const EXPORT_BYTES = 734_003_200;
 const EXPORT_SHA256 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 /** Reads until an export is finished: long enough to look at it and to cancel it. */
@@ -61,6 +63,46 @@ function enrich(state: BackupMockState, kind: Lifecycle) {
   );
 }
 
+/** A schedule whose delete-files task the node ran on its own: only such a run names its paths. */
+function seedCleanup(state: ScheduleDbMockState) {
+  const list = state.schedules[LOBBY_ID];
+  if (list === undefined || list.some((schedule) => schedule.id === CLEANUP_ID)) return;
+  const step = { started_at: "2026-11-24T04:30:01Z", finished_at: "2026-11-24T04:30:03Z" };
+  list.push(
+    makeSchedule({
+      id: CLEANUP_ID,
+      name: "World cleanup",
+      cron: "30 5 * * *",
+      tasks: [
+        makeTask({
+          id: "tsk_01jd0000000000000000000591",
+          action: "delete_files",
+          payload: { delete_files: ["logs/old.log", "world_nether"] },
+          continue_on_failure: true,
+        }),
+        makeTask({
+          id: "tsk_01jd0000000000000000000592",
+          sequence: 2,
+          action: "delete_files",
+          payload: { delete_files: ["cache/\u202egnp.exe"] },
+        }),
+      ],
+    }),
+  );
+  state.runs[CLEANUP_ID] = [
+    makeRun({
+      id: "srn_01jd0000000000000000000591",
+      state: "failed",
+      scheduled_for: "2026-11-24T04:30:00Z",
+      ...step,
+      steps: [
+        { sequence: 1, state: "succeeded", error_type: null, ...step },
+        { sequence: 2, state: "timed_out", error_type: null, ...step },
+      ],
+    }),
+  ];
+}
+
 export function createLifecycleParityHandlers(
   ctx: CoreOpsContext,
   state: () => { backups: BackupMockState; scheduleDb: ScheduleDbMockState },
@@ -94,10 +136,19 @@ export function createLifecycleParityHandlers(
   }
 
   return [
+    onGet("/api/client/servers/{server_id}/schedules", () => {
+      if (lifecycle() === "next") seedCleanup(state().scheduleDb);
+      return undefined;
+    }),
     onPost("/api/client/servers/{server_id}/schedules/import", async ({ params, request }) => {
       const found = client(params.server_id, "server.schedules.create");
       if ("error" in found) return found.error;
       const { schedule: wanted } = await request.json();
+      if (previewInstants(wanted.cron) === undefined) {
+        return problem("cron_invalid", {
+          errors: [{ pointer: "/schedule/cron", code: "cron_invalid" }],
+        });
+      }
       const refused = refusedTask(wanted.tasks, "/schedule");
       if (refused !== undefined) return refused;
       const grants = grantsOf(ctx, found.server);
