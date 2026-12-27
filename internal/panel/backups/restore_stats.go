@@ -2,6 +2,7 @@ package backups
 
 import (
 	"context"
+	"errors"
 	"math"
 	"time"
 
@@ -46,6 +47,10 @@ func (s *Service) prepareRestoreSize(ctx context.Context, c operationCommand) er
 			cmd.Action = &daemonv1.Command_RepositoryStats{RepositoryStats: &daemonv1.RepositoryStats{Repository: access, SnapshotId: snapshot, Mode: daemonv1.StatsMode_STATS_MODE_RESTORE_SIZE}}
 			return nil
 		})
+		var putOff *putOffError
+		if errors.As(err, &putOff) {
+			return busy() // a user waits for the restore, not for the transfer
+		}
 		if err != nil {
 			return err
 		}
