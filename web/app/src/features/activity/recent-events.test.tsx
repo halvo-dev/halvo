@@ -1,4 +1,4 @@
-import { activityCatalog } from "@halvo/api-client";
+import { activityCatalog } from "@halvo/api-client/activity";
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { activitySentence } from "@/features/activity/activity-sentences";

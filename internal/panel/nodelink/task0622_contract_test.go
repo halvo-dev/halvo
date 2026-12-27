@@ -41,8 +41,8 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // outcomes and the text of a bundle (TASK-0581), the resumable backup downloads
 // (TASK-0551), the daemon settings, their outcome and the values in force
 // (TASK-0539), the startup mode, the installer's rootfs and its scratch budget
-// (TASK-0555), the waiting start (TASK-0653), and the node settings for the
-// backup exports (TASK-0637).
+// (TASK-0555), the node settings for the backup exports (TASK-0637), and the
+// waiting start (TASK-0653).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -59,6 +59,7 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.HelloRequest.supports_backup_exports", "halvo.daemon.v1.PrepareBackupDownload.resumable_export",
 	"halvo.daemon.v1.OperationEvent.export_progress", "halvo.daemon.v1.OperationEvent.export_ready",
 	"halvo.daemon.v1.Command.drop_backup_export",
+	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
 	"halvo.daemon.v1.ServerRuntimeReport.pending_start",
 	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
 }
