@@ -108,7 +108,7 @@ export function NodeDockerStorage({ node }: { node: Node }) {
           <Measurement run={usage.data} mayManage={mayManage} removal={removal} />
         )}
         {/* Mounted from the start, so a change is announced. */}
-        <div role="status" className="flex min-w-0 flex-col gap-1 text-sm empty:hidden">
+        <div role="status" className="flex min-w-0 flex-col gap-1 text-sm empty:sr-only">
           {measuring && <p>{t`The node is measuring. You can keep using this page.`}</p>}
           {removing && <p>{t`The node is removing images. You can keep using this page.`}</p>}
           {removal?.state === "succeeded" && removal.result !== null && (
@@ -421,7 +421,7 @@ function PruneDialog({
           >
             <Trans>Show what would be removed</Trans>
           </Button>
-          <div role="status" className="min-w-0 break-words empty:hidden">
+          <div role="status" className="min-w-0 break-words empty:sr-only">
             {counting && t`The node is counting; nothing is removed.`}
             {previewRefused !== undefined && <UnavailableNote reason={previewRefused} />}
             {preview?.state === "succeeded" && preview.result !== null && (

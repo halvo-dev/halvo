@@ -255,7 +255,7 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
         </p>
       )}
       {/* Mounted from the start, so the result is announced. */}
-      <div role="status" className="min-w-0 text-sm empty:hidden">
+      <div role="status" className="min-w-0 text-sm empty:sr-only">
         {collecting && t`The node is collecting the bundle. You can keep using this page.`}
         {refused !== undefined && <UnavailableNote reason={refused} />}
         {bundle !== null && <BundleSummary run={bundle} />}
