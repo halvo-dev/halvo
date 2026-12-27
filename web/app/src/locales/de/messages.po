@@ -18951,13 +18951,13 @@ msgstr "Einstellungen"
 msgid "Settings and configuration"
 msgstr "Einstellungen und Konfiguration"
 
-#: src/features/admin-settings/settings-pages.tsx
-msgid "Settings of the other captcha kinds"
-msgstr "Einstellungen der anderen Captcha-Arten"
-
 #: src/features/nodes/node-redactions.ts
 msgid "Settings of the daemon"
 msgstr "Einstellungen des Daemons"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Settings of the other captcha kinds"
+msgstr "Einstellungen der anderen Captcha-Arten"
 
 #: src/features/nodes/node-settings.tsx
 msgid "Settings of this node"
@@ -27368,14 +27368,13 @@ msgstr "Version {to} läuft und kann genutzt werden. Halvo überwacht sie etwa 3
 msgid "Versions"
 msgstr "Versionen"
 
-#: src/features/nodes/node-diagnostics.tsx
-msgid "Versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log."
-msgstr "Versionen, die Prüfungen, die geltenden Einstellungen, die Liste der Container und auf Wunsch das Ende des Daemon-Protokolls."
-
 #: src/features/admin-settings/telemetry-section.tsx
 msgid "Versions, counts and features of this instance and its nodes, listed in full below. No names, addresses, users or email addresses. It goes to the telemetry target you enter, which also sees the address of the panel."
 msgstr "Versionen, Anzahlen und Funktionen dieser Instanz und ihrer Knoten, unten vollständig aufgeführt. Keine Namen, Adressen, Benutzer oder E-Mail-Adressen. Das geht an das Telemetrie-Ziel, das Sie eintragen; es sieht auch die Adresse des Panels."
 
+#: src/features/nodes/node-diagnostics.tsx
+msgid "Versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log."
+msgstr "Versionen, die Prüfungen, die geltenden Einstellungen, die Liste der Container und auf Wunsch das Ende des Daemon-Protokolls."
 
 #: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx

@@ -18951,13 +18951,13 @@ msgstr "Settings"
 msgid "Settings and configuration"
 msgstr "Settings and configuration"
 
-#: src/features/admin-settings/settings-pages.tsx
-msgid "Settings of the other captcha kinds"
-msgstr "Settings of the other captcha kinds"
-
 #: src/features/nodes/node-redactions.ts
 msgid "Settings of the daemon"
 msgstr "Settings of the daemon"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Settings of the other captcha kinds"
+msgstr "Settings of the other captcha kinds"
 
 #: src/features/nodes/node-settings.tsx
 msgid "Settings of this node"
@@ -27368,14 +27368,13 @@ msgstr "Version {to} is running and can be used. Halvo watches it for about 30 s
 msgid "Versions"
 msgstr "Versions"
 
-#: src/features/nodes/node-diagnostics.tsx
-msgid "Versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log."
-msgstr "Versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log."
-
 #: src/features/admin-settings/telemetry-section.tsx
 msgid "Versions, counts and features of this instance and its nodes, listed in full below. No names, addresses, users or email addresses. It goes to the telemetry target you enter, which also sees the address of the panel."
 msgstr "Versions, counts and features of this instance and its nodes, listed in full below. No names, addresses, users or email addresses. It goes to the telemetry target you enter, which also sees the address of the panel."
 
+#: src/features/nodes/node-diagnostics.tsx
+msgid "Versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log."
+msgstr "Versions, the checks, the settings in force, the list of containers and, if you want, the end of the daemon log."
 
 #: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
