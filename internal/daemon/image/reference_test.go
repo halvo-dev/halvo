@@ -56,6 +56,9 @@ func TestDecide(t *testing.T) {
 		"ghcr.io/pterodactyl/installers:alpine":        Pullable,
 		"ghcr.io/pterodactylx/yolks:x":                 NotAllowed,
 		"ghcr.io/parkervcp/yolks:debian":               Pullable,
+		"ghcr.io/ptero-eggs/yolks:java_21":             Pullable,
+		"ghcr.io/ptero-eggs/installers:debian":         Pullable,
+		"ghcr.io/ptero-eggs/other:x":                   NotAllowed,
 		"ghcr.io/pelican-eggs/yolks:java_21":           Pullable,
 		"registry.example.com:5000/eggs/a:1":           Pullable,
 		"registry.example.com:5000/eggs/a/b:1":         Pullable,
@@ -77,6 +80,38 @@ func TestDecide(t *testing.T) {
 	}
 	if _, err := NewSet([]string{"no-tag"}, nil); err == nil {
 		t.Error("exact image without tag accepted")
+	}
+}
+
+// An unqualified name is a name on Docker Hub, as Docker reads it. The trusted
+// set decides on the full name, whichever way the egg or the operator wrote it.
+// By default no image on Docker Hub is allowed.
+//
+// Task: TASK-0556 AC-02
+func TestDecideOnTheResolvedName(t *testing.T) {
+	for name, tc := range map[string]struct {
+		exact, prefixes []string
+		ref, resolved   string
+		want            Decision
+	}{
+		"official image, default":  {nil, DefaultPrefixes(), "redis:7", "docker.io/library/redis:7", NotAllowed},
+		"user image, default":      {nil, DefaultPrefixes(), "itzg/minecraft-server:latest", "docker.io/itzg/minecraft-server:latest", NotAllowed},
+		"looks like a prefix":      {nil, DefaultPrefixes(), "pterodactyl/yolks:java_21", "docker.io/pterodactyl/yolks:java_21", NotAllowed},
+		"official image":           {nil, []string{"docker.io/library/"}, "redis:7", "docker.io/library/redis:7", Pullable},
+		"official image, long":     {nil, []string{"docker.io/library/"}, "docker.io/redis:7", "docker.io/library/redis:7", Pullable},
+		"not an official image":    {nil, []string{"docker.io/library/"}, "library2/redis:7", "docker.io/library2/redis:7", NotAllowed},
+		"user image":               {nil, []string{"docker.io/itzg/minecraft-server:"}, "itzg/minecraft-server:latest", "docker.io/itzg/minecraft-server:latest", Pullable},
+		"old name of Docker Hub":   {nil, []string{"index.docker.io/itzg/"}, "itzg/minecraft-server:latest", "docker.io/itzg/minecraft-server:latest", Pullable},
+		"exact image, short":       {[]string{"redis:7"}, nil, "docker.io/library/redis:7", "docker.io/library/redis:7", LocalOnly},
+		"exact image, other image": {[]string{"redis:7"}, nil, "someone/redis:7", "docker.io/someone/redis:7", NotAllowed},
+	} {
+		set, err := NewSet(tc.exact, tc.prefixes)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if ref, got := set.Decide(tc.ref); got != tc.want || ref.String() != tc.resolved {
+			t.Errorf("%s: Decide(%q) = %q, %d; want %q, %d", name, tc.ref, ref.String(), got, tc.resolved, tc.want)
+		}
 	}
 }
 

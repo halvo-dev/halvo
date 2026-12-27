@@ -137,6 +137,7 @@ func DefaultPrefixes() []string {
 	return []string{
 		"ghcr.io/pterodactyl/yolks:", "ghcr.io/pterodactyl/installers:", // GitHub organization pterodactyl
 		"ghcr.io/parkervcp/yolks:", "ghcr.io/parkervcp/installers:", // GitHub user parkervcp
+		"ghcr.io/ptero-eggs/yolks:", "ghcr.io/ptero-eggs/installers:", // GitHub organization ptero-eggs
 		"ghcr.io/pelican-eggs/yolks:", "ghcr.io/pelican-eggs/installers:", // GitHub organization pelican-eggs
 	}
 }
