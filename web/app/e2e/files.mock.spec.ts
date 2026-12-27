@@ -77,7 +77,7 @@ test("browse, create, upload, rename, chmod and delete without CSP violations", 
   await expect(page.getByRole("alert")).toContainText("could not be removed completely in time");
   await action(page, "huge-world", "Delete");
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-  await expect(page.getByText("Deleted 1 entries.")).toBeVisible();
+  await expect(page.getByText("Deleted 1 entry.")).toBeVisible();
   await expect(row(page, "huge-world")).toHaveCount(0);
 
   // Only the server page's xterm <style> elements (allowed, see helpers.ts); none from files.
