@@ -127,7 +127,7 @@
 //
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
-// TestResourceUpdateRefusesAnotherEgg,
+// TestServerChangeRefusesAnotherEgg,
 // TestBackupCreateVersusResourceReportLockOrder,
 // TestNodeRowWritersOfOneNodeSerialize,
 // TestResourceReportLetsAStopQueueItsCommand,

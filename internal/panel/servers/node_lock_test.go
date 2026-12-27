@@ -702,34 +702,58 @@ func TestServerChangeVersusEggImportLockOrder(t *testing.T) {
 	}
 }
 
-// A resource update locks the egg it read before its transaction, so a server
-// that got another egg meanwhile is a conflict, even for a request that names
-// the new generation: the definition would be the one of the old egg.
+// A change of a server locks the egg it read before its transaction, so a
+// server that got another egg meanwhile is a conflict, even for a request that
+// names the new generation: the definition would be the one of the old egg. The
+// old egg can be deleted by then; the answer stays the conflict.
 // Task: TASK-0635 AC-01
-func TestResourceUpdateRefusesAnotherEgg(t *testing.T) {
+func TestServerChangeRefusesAnotherEgg(t *testing.T) {
 	t.Parallel()
-	w := newMW(t)
-	srv := w.newServer()
-	subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
-	generation := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv))
-	s, ready, release := pausedService(t, w.p, "FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE")
-	errUpdate, errEgg := raceNodeLock(t, w.p, ready, release,
-		func() error {
-			_, err := s.UpdateResources(context.Background(), subj, srv, servers.UpdateInput{ExpectedGeneration: generation + 1})
+	const lockNode, lockNodeShare = "FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE", "-- name: NodeEpochForShare "
+	for _, tc := range []struct {
+		name, pause string // the pause is before the first lock of the change
+		run         func(s *servers.Service, subj authz.Subject, srv string, generation int64) error
+	}{
+		{"resource update", lockNode, func(s *servers.Service, subj authz.Subject, srv string, generation int64) error {
+			_, err := s.UpdateResources(context.Background(), subj, srv, servers.UpdateInput{ExpectedGeneration: generation})
 			return err
-		},
-		func() error {
-			_, err := w.p.App.Servers.UpdateAdminStartup(context.Background(), subj, srv, servers.AdminStartupInput{ExpectedGeneration: generation, EggID: &w.eggB})
+		}},
+		{"admin startup", lockNodeShare, func(s *servers.Service, subj authz.Subject, srv string, generation int64) error {
+			_, err := s.UpdateAdminStartup(context.Background(), subj, srv, servers.AdminStartupInput{ExpectedGeneration: generation})
 			return err
-		})
-	if errEgg != nil {
-		t.Fatalf("egg change: %v", errEgg)
-	}
-	if n := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv)); n != generation+1 {
-		t.Fatalf("generation %d after the egg change, want %d", n, generation+1)
-	}
-	if problem.CodeOf(errUpdate) != apierrors.Conflict {
-		t.Errorf("resource update: %v, want %s", errUpdate, apierrors.Conflict)
+		}},
+		{"client startup", "-- name: LockEggForShare ", func(s *servers.Service, subj authz.Subject, srv string, _ int64) error {
+			_, err := s.UpdateClientStartup(context.Background(), subj, srv, servers.ClientStartupInput{Variables: map[string]secret.Secret{}})
+			return err
+		}},
+	} {
+		for _, deleted := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, old egg deleted: %t", tc.name, deleted), func(t *testing.T) {
+				t.Parallel()
+				w := newMW(t)
+				srv := w.newServer()
+				subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+				generation := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv))
+				s, ready, release := pausedService(t, w.p, tc.pause)
+				errChange, errEgg := raceNodeLock(t, w.p, ready, release,
+					func() error { return tc.run(s, subj, srv, generation+1) },
+					func() error {
+						if _, err := w.p.App.Servers.UpdateAdminStartup(context.Background(), subj, srv, servers.AdminStartupInput{ExpectedGeneration: generation, EggID: &w.eggB}); err != nil || !deleted {
+							return err
+						}
+						return w.p.App.Eggs.Delete(context.Background(), subj, w.eggA)
+					})
+				if errEgg != nil {
+					t.Fatalf("egg change: %v", errEgg)
+				}
+				if n := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv)); n != generation+1 {
+					t.Fatalf("generation %d after the egg change, want %d", n, generation+1)
+				}
+				if problem.CodeOf(errChange) != apierrors.Conflict {
+					t.Errorf("%s: %v, want %s", tc.name, errChange, apierrors.Conflict)
+				}
+			})
+		}
 	}
 }
 

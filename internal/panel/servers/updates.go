@@ -110,7 +110,7 @@ func (s *Service) UpdateResources(ctx context.Context, subj authz.Subject, serve
 		}
 		// The egg before the server row, as an egg update (lock order,
 		// internal/panel/doc.go).
-		def, err := s.lockedDefinition(ctx, tx, ref)
+		def, err := s.currentDefinition(ctx, tx, ref)
 		if err != nil {
 			return err
 		}

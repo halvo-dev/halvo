@@ -112,6 +112,25 @@ func (s *Service) lockedDefinition(ctx context.Context, tx pgx.Tx, srv Server) (
 	return e.Definition, nil
 }
 
+// currentDefinition is lockedDefinition for a server ref that was read before
+// the transaction. The server may have got another egg since then, and only
+// then can its old egg be deleted, which is a conflict like any other egg
+// change, not a missing server.
+func (s *Service) currentDefinition(ctx context.Context, tx pgx.Tx, ref Server) (format.Definition, error) {
+	def, err := s.lockedDefinition(ctx, tx, ref)
+	if problem.CodeOf(err) != apierrors.NotFound {
+		return def, err
+	}
+	cur, loadErr := s.lockAndLoad(ctx, tx, ref.ID)
+	if loadErr != nil {
+		return format.Definition{}, loadErr
+	}
+	if cur.EggID != ref.EggID {
+		return format.Definition{}, problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
+	}
+	return format.Definition{}, err
+}
+
 func (s *Service) variableValues(ctx context.Context, dbtx db.DBTX, srv Server, def format.Definition) (map[string]string, error) {
 	rows, err := store.New(dbtx).ServerVariables(ctx, srv.ID)
 	if err != nil {
