@@ -131,7 +131,6 @@ func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.Server
 	now := p.now()
 	p.applyLimits(now)
 	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: now}
-	p.publishDueCode(now)
 	for _, event := range p.detectedEvents(now) { // ≤ 6 of 256 slots
 		s.queue <- event
 	}
@@ -263,12 +262,18 @@ func (p *Pipeline) Status(state ws.ServerStatusState) {
 // throttled line is still detected; each match emits feature_detected after
 // the line, once per feature per start (a capture feature once per code,
 // D35), and nothing else (T-E01).
-func (p *Pipeline) Line(line string) {
+func (p *Pipeline) Line(line string) { p.line(line, time.Time{}) }
+
+// line is Line for a line printed at at; zero is now.
+func (p *Pipeline) line(line string, at time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.now()
+	if at.IsZero() {
+		at = now
+	}
 	defer p.publishDueCode(now)
-	if matched := p.detectFeatures(line, now); matched != nil {
+	if matched := p.detectFeatures(line, at, now); matched != nil {
 		defer func() {
 			for _, id := range matched {
 				p.publish(ws.ServerFeatureDetected{Feature: id}, now)
@@ -350,6 +355,16 @@ func (p *Pipeline) publish(message ws.ServerMessage, now time.Time) {
 // Scan detects readiness before the output throttle. Overlong lines are bounded
 // and drained, so a malicious line cannot stop subsequent output or readiness.
 func (p *Pipeline) Scan(r io.Reader, detector *Detector, ready func()) error {
+	return p.scan(r, time.Time{}, detector, ready)
+}
+
+// Replay is Scan for a part of the container log that starts at since (see
+// ReplayPart): the lifetime of a sign-in code in it counts from since.
+func (p *Pipeline) Replay(r io.Reader, since time.Time, detector *Detector, ready func()) error {
+	return p.scan(r, since, detector, ready)
+}
+
+func (p *Pipeline) scan(r io.Reader, at time.Time, detector *Detector, ready func()) error {
 	reader := bufio.NewReaderSize(r, 65536)
 	var once sync.Once
 	for {
@@ -365,7 +380,7 @@ func (p *Pipeline) Scan(r io.Reader, detector *Detector, ready func()) error {
 			if ready != nil && detector.Match(value) {
 				once.Do(ready)
 			}
-			p.Line(value)
+			p.line(value, at)
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {

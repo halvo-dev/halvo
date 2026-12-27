@@ -24,6 +24,9 @@ const (
 	maxCodes = 20
 	// codeLifetime is how long after its detection a code is still sent.
 	codeLifetime = 15 * time.Minute
+	// replayStep is how much earlier than its line a replayed code expires at
+	// most (ReplayPart).
+	replayStep = 5 * time.Minute
 )
 
 // features is the egg feature detection of one server start (SPEC-0013 D10,
@@ -42,11 +45,11 @@ type features struct {
 // code is a secret for its lifetime: it goes to the console clients and
 // nowhere else, never into a log, an error or a report (S-13).
 type codes struct {
-	// sent are the codes of this start that had their event, latest is the
-	// newest of them and what a late subscriber gets.
+	// sent are the codes of this start that a client got (they count for
+	// maxCodes), latest is the newest of them and what a late subscriber gets.
 	sent   []string
 	latest code
-	// held is a newer code that waits for the end of codeInterval.
+	// held is a newer code that waits for a client or the end of codeInterval.
 	held code
 	// next is the earliest time of the next event.
 	next time.Time
@@ -55,7 +58,7 @@ type codes struct {
 type code struct {
 	feature ws.ServerFeatureDetectedFeature
 	value   string
-	at      time.Time // when the line was detected
+	at      time.Time // of the line; for a replayed one never later than that
 }
 
 func (c code) alive(now time.Time) bool {
@@ -66,23 +69,23 @@ func (c code) event() ws.ServerFeatureDetected {
 	return ws.ServerFeatureDetected{Feature: c.feature, Params: &ws.ServerFeatureDetectedParams{UserCode: c.value}}
 }
 
-// add takes a detected code: a new one replaces the held one. The interval
-// only bounds events, so without a client (watched is false, also while the
-// history is replayed) it does not hold a code back.
-func (c *codes) add(found code, watched bool) {
-	if len(c.sent) >= maxCodes || slices.Contains(c.sent, found.value) {
+// add takes a detected code: a new one replaces the held one. A replay can
+// bring a code that expired or is older than the newest one: it is ignored.
+func (c *codes) add(found code, now time.Time) {
+	if len(c.sent) >= maxCodes || slices.Contains(c.sent, found.value) || !found.alive(now) {
 		return
 	}
-	if c.held.alive(found.at) && c.held.value == found.value {
+	if found.at.Before(c.latest.at) || found.at.Before(c.held.at) {
+		return
+	}
+	if c.held.alive(now) && c.held.value == found.value {
 		return // detected again: its lifetime still counts from the first time
 	}
 	c.held = found
-	if !watched {
-		c.next = time.Time{}
-	}
 }
 
-// due moves the held code to latest once its event may be sent.
+// due moves the held code to latest once its event may be sent. Only call it
+// when a client gets the event.
 func (c *codes) due(now time.Time) (ws.ServerFeatureDetected, bool) {
 	if !c.held.alive(now) || now.Before(c.next) {
 		return ws.ServerFeatureDetected{}, false
@@ -93,19 +96,29 @@ func (c *codes) due(now time.Time) (ws.ServerFeatureDetected, bool) {
 	return c.latest.event(), true
 }
 
-// publishDueCode sends the held code when its time has come. Every console
-// line, stats sample and new subscriber asks, so it needs no timer. Callers
-// hold p.mu.
+// publishDueCode sends the held code to the clients when its time has come.
+// Every console line, stats sample and new subscriber asks, so it needs no
+// timer. Without a client the code stays held. Callers hold p.mu.
 func (p *Pipeline) publishDueCode(now time.Time) {
+	if len(p.clients) == 0 {
+		return
+	}
 	if event, ok := p.features.codes.due(now); ok {
 		p.publish(event, now)
 	}
 }
 
 // detectedEvents are the events a new subscriber starts with (D34): every
-// detected feature and the latest code while it is alive (D35(2)). Callers
-// hold p.mu.
+// detected feature and the latest code while it is alive (D35(2)). The
+// interval bounds what watching clients get, so the first one gets a held code
+// at once. Callers hold p.mu.
 func (p *Pipeline) detectedEvents(now time.Time) []ws.ServerFeatureDetected {
+	if len(p.clients) == 0 && p.features.codes.held.alive(now) {
+		p.features.codes.next = time.Time{}
+	}
+	if event, ok := p.features.codes.due(now); ok {
+		p.publish(event, now)
+	}
 	events := make([]ws.ServerFeatureDetected, 0, len(p.features.detected)+1)
 	for _, id := range p.features.detected {
 		events = append(events, ws.ServerFeatureDetected{Feature: id})
@@ -154,9 +167,9 @@ func (p *Pipeline) Features(start string, ids []ws.ServerFeatureDetectedFeature)
 // normalized line starts with Prefix and contains Contains. The contract
 // vectors pin it to gen/egg MatchFeature (features_test.go). A line beyond
 // the byte budget is not matched. A match of a capture pattern is not in the
-// result: its code waits in p.features.codes for publishDueCode. Callers hold
-// p.mu.
-func (p *Pipeline) detectFeatures(line string, now time.Time) []ws.ServerFeatureDetectedFeature {
+// result: its code waits in p.features.codes for publishDueCode, with the time
+// at of the line. Callers hold p.mu.
+func (p *Pipeline) detectFeatures(line string, at, now time.Time) []ws.ServerFeatureDetectedFeature {
 	if len(p.features.pending) == 0 || !p.features.budget.AllowN(now, float64(min(len(line), egg.FeatureMaxLineBytes))) {
 		return nil
 	}
@@ -166,7 +179,7 @@ func (p *Pipeline) detectFeatures(line string, now time.Time) []ws.ServerFeature
 		for _, pattern := range featurePatterns[id] {
 			if pattern.Capture != "" {
 				if value, ok := egg.FeatureCaptureCode(line, pattern.Contains); ok {
-					p.features.codes.add(code{feature: id, value: strings.Clone(value), at: now}, len(p.clients) > 0)
+					p.features.codes.add(code{feature: id, value: strings.Clone(value), at: at}, now)
 					return false
 				}
 				continue
@@ -180,6 +193,34 @@ func (p *Pipeline) detectFeatures(line string, now time.Time) []ws.ServerFeature
 	})
 	p.features.detected = append(p.features.detected, matched...)
 	return matched
+}
+
+// ReplayPart returns the end of the part of a log replay from since to until
+// that Replay can take in one read. The log carries no times, so Replay counts
+// the lifetime of a code from the start of its part: a part whose codes can
+// still be alive at now is at most replayStep long. Without a capture feature
+// the whole replay is one part. Nil has no detection.
+func (p *Pipeline) ReplayPart(since, until, now time.Time) time.Time {
+	if p == nil {
+		return until
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !slices.ContainsFunc(p.features.pending, capturesCode) {
+		return until
+	}
+	end := since.Add(replayStep)
+	if expired := now.Add(-codeLifetime); since.Before(expired) {
+		end = expired
+	}
+	if end.After(until) {
+		return until
+	}
+	return end
+}
+
+func capturesCode(id ws.ServerFeatureDetectedFeature) bool {
+	return slices.ContainsFunc(featurePatterns[id], func(p egg.FeaturePattern) bool { return p.Capture != "" })
 }
 
 // featurePatterns indexes gen/egg's patterns by feature id.

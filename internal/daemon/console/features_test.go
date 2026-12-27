@@ -145,7 +145,7 @@ func TestFeatureMatchEqualsGenEgg(t *testing.T) {
 			p := NewPipeline(nil)
 			p.Features("start", []ws.ServerFeatureDetectedFeature{id})
 			now := time.Now()
-			got := len(p.detectFeatures(line, now)) == 1
+			got := len(p.detectFeatures(line, now, now)) == 1
 			if _, _, captures := egg.FeatureCapture(string(id), line); captures {
 				_, got = p.features.codes.due(now)
 			}

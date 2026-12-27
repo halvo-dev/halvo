@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -143,6 +144,111 @@ func TestHytaleCodeReachesOnlyTheConsole(t *testing.T) {
 			return err
 		}); err != nil || files == 0 {
 			t.Fatal(files, err)
+		}
+	})
+}
+
+// hytaleHarness is a running server with hytale_oauth.
+func hytaleHarness(t *testing.T) *harness {
+	h := newHarness(t, true)
+	h.spec.Features = []daemonv1.EggFeature{daemonv1.EggFeature_EGG_FEATURE_HYTALE_OAUTH}
+	h.send(t, "create")
+	h.send(t, "start")
+	return h
+}
+
+// lateCodes are the codes a client that connects now starts with.
+func lateCodes(h *harness) []string {
+	p, _ := h.m.Pipeline(h.spec.GetServerId())
+	_, _, queue, release := p.Subscribe()
+	defer release()
+	return codeEvents(queue)
+}
+
+// A daemon restart replays the container log. A code keeps the lifetime it
+// had: one that expired is not offered again, one that is alive does not live
+// longer, and of many the newest is offered.
+// Task: TASK-0572 AC-01
+// AC: SPEC-0013 AC-08
+func TestHytaleCodeLifetimeAcrossARestart(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		codes       int
+		before      time.Duration // from the code to the end of the old daemon
+		down        time.Duration
+		after       time.Duration // from the new daemon to the client
+		wantOffered bool
+	}{
+		{"expired while the daemon was down", 1, time.Second, 16 * time.Minute, 0, false},
+		{"expired before", 1, 20 * time.Minute, time.Second, 0, false},
+		{"expires after the restart", 1, 9 * time.Minute, time.Second, 6 * time.Minute, false},
+		{"alive", 1, 9 * time.Minute, time.Second, 0, true},
+		{"the newest of many", 25, time.Second, time.Second, 0, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := hytaleHarness(t)
+				defer func() { h.close() }()
+				synctest.Sleep(time.Hour)
+				last := ""
+				for i := range tt.codes {
+					last = fmt.Sprintf("CODE-%d", i)
+					h.rt.emit("[AuthManager] Or visit: " + hytaleURL + last)
+				}
+				synctest.Sleep(tt.before)
+				h.m.Close()
+				synctest.Sleep(tt.down)
+				var err error
+				if h.m, err = New(context.Background(), h.o); err != nil {
+					t.Fatal(err)
+				}
+				synctest.Sleep(tt.after)
+				want := []string{}
+				if tt.wantOffered {
+					want = append(want, "hytale_oauth "+last)
+				}
+				if got := lateCodes(h); !slices.Equal(got, want) {
+					t.Errorf("codes %v, want %v", got, want)
+				}
+				p, _ := h.m.Pipeline(h.spec.GetServerId())
+				if lines := strings.Join(pipelineLines(p), "\n"); strings.Count(lines, hytaleURL) != tt.codes {
+					t.Errorf("the replay lost or repeated output: %q", lines)
+				}
+			})
+		})
+	}
+}
+
+// The same holds for the log replay after a lost attach stream, which can be
+// long ago when attaching keeps failing.
+// Task: TASK-0572 AC-01
+func TestHytaleCodeLifetimeAcrossAReattach(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := hytaleHarness(t)
+		defer h.close()
+		p, _ := h.m.Pipeline(h.spec.GetServerId())
+		failAttach := func(n int) { h.rt.mu.Lock(); defer h.rt.mu.Unlock(); h.rt.attachErrors = n }
+		failAttach(1000)
+		h.rt.dropAttachments()
+		synctest.Sleep(time.Minute)
+		h.rt.emit(hytaleURL + "OLDD-1111")
+		synctest.Sleep(20 * time.Minute)
+		if !p.Detached() {
+			t.Fatal("not detached")
+		}
+		failAttach(0)
+		synctest.Sleep(6 * time.Minute)
+		if lines := pipelineLines(p); p.Detached() || !slices.Contains(lines, hytaleURL+"OLDD-1111") {
+			t.Fatalf("not reattached: %q", lines)
+		}
+		if got := lateCodes(h); len(got) != 0 {
+			t.Fatal("an expired code is offered", got)
+		}
+		h.rt.dropAttachments()
+		h.rt.emit(hytaleURL + "NEWW-2222")
+		synctest.Sleep(10 * time.Second)
+		if got := lateCodes(h); !slices.Equal(got, []string{"hytale_oauth NEWW-2222"}) {
+			t.Fatal("a code from the gap", got)
 		}
 	})
 }

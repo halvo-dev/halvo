@@ -64,6 +64,19 @@ func (h *codeHarness) print(code string) {
 	}
 }
 
+// replay replays the output with codes from a container log part that starts
+// age ago.
+func (h *codeHarness) replay(age time.Duration, codes ...string) {
+	h.t.Helper()
+	var log strings.Builder
+	for _, code := range codes {
+		log.WriteString(hytalePrompt(code))
+	}
+	if err := h.Replay(strings.NewReader(log.String()), h.now.Add(-age), nil, nil); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 // late returns the codes a client that connects now starts with.
 func (h *codeHarness) late() []string {
 	h.t.Helper()
@@ -194,11 +207,10 @@ func TestCodeLateSubscriber(t *testing.T) {
 	h := newCodeHarness(t)
 	h.expect("no code", h.late())
 	h.print("AAAA-1111")
-	h.print("BBBB-2222") // like a history replay: at once and unwatched
+	h.print("BBBB-2222")
 	h.expect("late", h.late(), "BBBB-2222")
 	h.Features("c1@t1", []ws.ServerFeatureDetectedFeature{hytale}) // a re-attach
-	h.print("AAAA-1111")
-	h.print("BBBB-2222")
+	h.replay(time.Minute, "AAAA-1111", "BBBB-2222")
 	h.now = h.now.Add(codeLifetime - time.Nanosecond)
 	h.expect("reconnect", h.late(), "BBBB-2222")
 	h.now = h.now.Add(time.Nanosecond)
@@ -275,14 +287,16 @@ func TestCodeOutlivesItsDroppedLine(t *testing.T) {
 	h.Features("c1@t1", []ws.ServerFeatureDetectedFeature{hytale})
 	printLong := func(code string) { h.Line(hytaleURL + code + strings.Repeat(" ", 60000)) }
 	before := heapInUse()
-	for i := range maxCodes - 1 { // without a client, so each one is sent
-		printLong(fmt.Sprintf("CODE-%d", i))
-	}
-	latest := fmt.Sprintf("CODE-%d", maxCodes-2)
 	_, _, queue, release := h.Subscribe()
 	defer release()
+	latest := ""
+	for i := range maxCodes - 1 {
+		h.now = h.now.Add(codeInterval)
+		latest = fmt.Sprintf("CODE-%d", i)
+		printLong(latest)
+		h.expect("live", userCodes(t, queue), latest)
+	}
 	printLong("HELD-1111")
-	h.expect("live", userCodes(t, queue), latest)
 
 	limits.Set(10, 1)
 	h.Line("fill")
@@ -301,4 +315,113 @@ func TestCodeOutlivesItsDroppedLine(t *testing.T) {
 	h.expect("late after the interval", h.late(), "HELD-1111")
 	h.expect("live after the interval", userCodes(t, queue), "HELD-1111")
 	runtime.KeepAlive(h)
+}
+
+// The limit of a start counts the codes a client got: codes printed while
+// nobody watches only replace each other, and a late client gets the newest.
+// Task: TASK-0572 AC-01
+// AC: SPEC-0013 AC-08
+func TestCodeLimitCountsDeliveredCodes(t *testing.T) {
+	h := newCodeHarness(t)
+	for i := range maxCodes + 5 {
+		h.print(fmt.Sprintf("GONE-%d", i))
+	}
+	h.expect("unwatched", h.late(), "GONE-24")
+	h.expect("again", h.late(), "GONE-24")
+	h.replay(time.Minute, "OLDD-1111")
+	h.expect("a replay of an older code", h.late(), "GONE-24")
+
+	_, _, queue, release := h.Subscribe()
+	defer release()
+	want := []string{"GONE-24"}
+	for i := range maxCodes + 5 {
+		h.now = h.now.Add(codeInterval)
+		h.print(fmt.Sprintf("SEEN-%d", i))
+		if len(want) < maxCodes {
+			want = append(want, fmt.Sprintf("SEEN-%d", i))
+		}
+	}
+	h.expect("one start", userCodes(t, queue), want...)
+}
+
+// The interval bounds what a watching client gets. Once it left, the next one
+// gets the newest code at once instead of the one before it.
+// Task: TASK-0572 AC-01
+func TestCodeNewestAfterTheClientLeft(t *testing.T) {
+	h := newCodeHarness(t)
+	_, _, queue, release := h.Subscribe()
+	h.print("AAAA-1111")
+	h.print("BBBB-2222")
+	h.expect("watched", userCodes(t, queue), "AAAA-1111")
+	release()
+	h.now = h.now.Add(time.Second)
+	h.expect("late", h.late(), "BBBB-2222")
+	_, _, queue, release = h.Subscribe()
+	defer release()
+	h.print("CCCC-3333")
+	h.expect("inside the interval", userCodes(t, queue), "BBBB-2222")
+	h.now = h.now.Add(codeInterval)
+	h.Line("tick")
+	h.expect("after the interval", userCodes(t, queue), "CCCC-3333")
+}
+
+// The lifetime of a replayed code counts from the time of its log part, not
+// from the replay.
+// Task: TASK-0572 AC-01
+// AC: SPEC-0013 AC-08
+func TestCodeLifetimeInAReplay(t *testing.T) {
+	h := newCodeHarness(t)
+	h.replay(codeLifetime, "AAAA-1111")
+	h.expect("expired", h.late())
+	h.replay(codeLifetime-time.Minute, "BBBB-2222")
+	h.expect("alive", h.late(), "BBBB-2222")
+	h.now = h.now.Add(time.Minute - time.Nanosecond)
+	h.expect("at its end", h.late(), "BBBB-2222")
+	h.now = h.now.Add(time.Nanosecond)
+	h.expect("after its lifetime", h.late())
+	h.print("CCCC-3333")
+	h.replay(codeLifetime, "DDDD-4444")
+	h.expect("an expired one does not replace a new one", h.late(), "CCCC-3333")
+}
+
+// The parts of a replay follow each other without a gap. A part that can hold
+// a live code is short; everything older, and a replay without a capture
+// feature, is one part.
+// Task: TASK-0572 AC-01
+func TestReplayParts(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	for _, tt := range []struct {
+		name    string
+		feature ws.ServerFeatureDetectedFeature
+		age     time.Duration
+		parts   int
+	}{
+		{"no capture feature", ws.ServerFeatureDetectedFeatureEula, 10 * time.Hour, 1},
+		{"an old start", hytale, 10 * time.Hour, 4},
+		{"a new start", hytale, time.Minute, 1},
+		{"nothing to read", hytale, -time.Minute, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := NewPipeline(func() time.Time { return now })
+			p.Features("c1@t1", []ws.ServerFeatureDetectedFeature{tt.feature})
+			since, parts := now.Add(-tt.age), 0
+			for {
+				end := p.ReplayPart(since, now, now)
+				parts++
+				if since.Add(codeLifetime).After(now) && end.Sub(since) > replayStep {
+					t.Fatalf("a part of %v can hold a live code", end.Sub(since))
+				}
+				if !end.Before(now) {
+					break
+				}
+				if !end.After(since) || parts > 10 {
+					t.Fatalf("part %d ends at %v", parts, end)
+				}
+				since = end.Add(time.Nanosecond)
+			}
+			if parts != tt.parts {
+				t.Errorf("%d parts, want %d", parts, tt.parts)
+			}
+		})
+	}
 }
