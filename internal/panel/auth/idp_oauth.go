@@ -812,11 +812,15 @@ func (s *Service) listIdentities(ctx context.Context, userID string) ([]Identity
 	if err != nil {
 		return nil, fmt.Errorf("auth: identities: %w", err)
 	}
+	return identityList(rows), nil
+}
+
+func identityList(rows []store.ListUserIdentitiesRow) []Identity {
 	out := make([]Identity, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Identity{ID: r.ID, IdpID: r.IdpID, IdpName: r.IdpName, Kind: r.Kind, ExternalName: r.ExternalName, CreatedAt: r.CreatedAt})
 	}
-	return out, nil
+	return out
 }
 
 // UnlinkIdentity removes an identity of the sudo session's user (DELETE

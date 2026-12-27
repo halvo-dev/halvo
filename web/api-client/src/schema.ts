@@ -5556,6 +5556,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/users/{user_id}/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a user’s external identities
+         * @description TASK-0666: the sign-in providers linked to the user, oldest link first, for unlinkAdminUserIdentity, whose permission it shares. Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Excludes the name, user ID and address at the provider. Records nothing.
+         */
+        get: operations["listAdminUserIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/users/{user_id}/identities/{idp_id}": {
         parameters: {
             query?: never;
@@ -5692,6 +5712,22 @@ export interface components {
         AdminUserApiKeyList: {
             data: components["schemas"]["AdminUserApiKey"][];
             next_cursor: components["schemas"]["NullableString"];
+        };
+        /** @description TASK-0666: a link of the user to a sign-in provider, without what the provider says about the user. */
+        AdminUserIdentity: {
+            id: components["schemas"]["IdentityID"];
+            /** @description The provider, by which unlinkAdminUserIdentity takes the link. A user has at most one per provider. */
+            idp_id: components["schemas"]["IdentityProviderID"];
+            idp_name: string;
+            kind: components["schemas"]["IdentityProviderKind"];
+            /**
+             * Format: date-time
+             * @description When the identity was linked.
+             */
+            created_at: string;
+        };
+        AdminUserIdentityList: {
+            data: components["schemas"]["AdminUserIdentity"][];
         };
         /** @description Metadata only. Access to an API key value, its hash and IP policy is excluded. */
         AdminUserApiKey: {
@@ -7955,6 +7991,7 @@ export interface components {
             permissions: string[];
         };
         UserDirectoryEntry: {
+            avatar_url?: components["schemas"]["AvatarUrl"];
             id: components["schemas"]["UserID"];
             username: string;
             email: string;
@@ -9746,6 +9783,10 @@ export interface components {
         };
         Account: {
             avatar_url?: components["schemas"]["AvatarUrl"];
+            /** @description TASK-0666: app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent before TASK-0548. */
+            avatar_upload_enabled?: boolean;
+            /** @description TASK-0666: the user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548. */
+            has_uploaded_avatar?: boolean;
             first_name?: string;
             last_name?: string;
             readonly is_managed_externally?: boolean;
@@ -9845,7 +9886,7 @@ export interface components {
             email_verified: boolean;
         };
         /**
-         * @description SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+         * @description SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
          * @enum {string}
          */
         IdentityProviderKind: "oidc" | "discord" | "github" | "steam" | "facebook" | "x" | "bitbucket";
@@ -10164,6 +10205,8 @@ export interface components {
         /** @description A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token. */
         AdminUser: {
             avatar_url?: components["schemas"]["AvatarUrl"];
+            /** @description TASK-0666: the user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548. */
+            has_uploaded_avatar?: boolean;
             timezone?: components["schemas"]["ScheduleTimezone"];
             /** @enum {string} */
             language?: "en" | "de";
@@ -19675,6 +19718,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAdminUserIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserIdentityList"];
+                };
             };
             default: components["responses"]["Problem"];
         };
