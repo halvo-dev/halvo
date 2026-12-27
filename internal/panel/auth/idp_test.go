@@ -31,7 +31,8 @@ import (
 // The TASK-0083 tests (SPEC-0009 AC-09, AC-29 IdP part, AC-30; T-A01,
 // T-B12): every flow runs against idptest through the real D78 policy
 // client (the test provider listens on 127.0.0.1 with its own CA, so its
-// providers set allow_private_network and ca_pem).
+// providers set allow_private_network and ca_pem; the kinds with fixed
+// endpoints have no such setting and get both from SetFixedKindNetwork).
 
 const idpPublic = "https://panel.halvo.test"
 
@@ -51,6 +52,7 @@ func newIdpWorld(t *testing.T) *idpWorld {
 	t.Cleanup(w.idp.Close)
 	w.p.App.Auth.SetPublicURL(mustURL(t, idpPublic))
 	auth.SetAdapterEndpoints(w.p.App.Auth, w.idp.URL)
+	auth.SetFixedKindNetwork(w.p.App.Auth, true, &w.idp.CAPEM)
 	w.p.App.Auth.SetWait(func(context.Context, time.Duration) error {
 		w.floors.Add(1)
 		return nil
@@ -66,14 +68,11 @@ func (w *idpWorld) client() auth.Client {
 }
 
 // provider creates an enabled provider of kind for the test server as the
-// root admin in sudo, with mod applied to the input. The kinds with fixed
-// endpoints refuse a private network and a CA (D99), so for them the row gets
-// both afterwards.
+// root admin in sudo, with mod applied to the input.
 func (w *idpWorld) provider(kind string, mod func(*auth.ProviderInput)) string {
 	w.t.Helper()
 	in := auth.ProviderInput{Kind: kind, Name: auth.Some("Test " + kind), Enabled: auth.Some(true)}
-	fixed := kind != auth.KindOIDC && kind != auth.KindSteam
-	if !fixed {
+	if kind == auth.KindOIDC || kind == auth.KindSteam {
 		in.AllowPrivateNetwork, in.CAPEM = auth.Some(true), auth.Some(&w.idp.CAPEM)
 	}
 	if kind != auth.KindSteam {
@@ -89,11 +88,6 @@ func (w *idpWorld) provider(kind string, mod func(*auth.ProviderInput)) string {
 	p, err := w.p.App.Auth.CreateIdentityProvider(context.Background(), w.sudo(w.root), true, in, testClient)
 	if err != nil {
 		w.t.Fatalf("create %s provider: %v", kind, err)
-	}
-	if fixed {
-		if _, err := w.p.Pool.Exec(context.Background(), "UPDATE auth.identity_providers SET allow_private_network = true, ca_pem = $2 WHERE id = $1", p.ID, w.idp.CAPEM); err != nil {
-			w.t.Fatal(err)
-		}
 	}
 	return p.ID
 }

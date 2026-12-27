@@ -53,6 +53,12 @@ type adapterEndpoints struct {
 	facebookAuth, facebookExchange, facebookUser                     string
 	xAuth, xExchange, xUser                                          string
 	bitbucketAuth, bitbucketExchange, bitbucketUser, bitbucketEmails string
+
+	// private and caPEM are what allow_private_network and ca_pem are for the
+	// other kinds. They exist for test servers and are never set outside
+	// export_test.go: the real endpoints are public (D99).
+	private bool
+	caPEM   *string
 }
 
 var fixedEndpoints = adapterEndpoints{

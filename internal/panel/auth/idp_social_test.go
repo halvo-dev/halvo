@@ -23,6 +23,7 @@ import (
 	"github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/auth/idptest"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
@@ -85,7 +86,7 @@ func newSocialWorld(t *testing.T) *socialWorld {
 		Timeout:       10 * time.Second,
 	}
 	t.Cleanup(w.http.CloseIdleConnections)
-	w.idp.CAPEM += string(ca)
+	w.idp.CAPEM += string(ca) // SetFixedKindNetwork of newIdpWorld points here
 	auth.SetSocialEndpoints(w.p.App.Auth, w.issuer)
 	return w
 }
@@ -299,8 +300,8 @@ func TestFacebookXAndBitbucket(t *testing.T) {
 	}
 }
 
-// Facebook and X do not say that an address is confirmed, so the address they
-// return is never used: it neither links an account nor creates one.
+// Facebook and X do not say that an address is confirmed, so the adapter drops
+// the address they return, and it neither links an account nor creates one.
 //
 // Task: TASK-0547 AC-02
 // AC: SPEC-0009 AC-31
@@ -308,6 +309,21 @@ func TestAttackSocialAddressIsNoProof(t *testing.T) {
 	w := newSocialWorld(t)
 	u := w.p.CreateUser("no-proof", false)
 	w.verifyEmail(u.ID)
+	// The flow refuses these kinds before it looks at an address, so what the
+	// adapter says about it is checked here. Bitbucket shows that the fake
+	// returns one.
+	adapterSays := func(k socialKind, confirmed bool, wantEmail string) {
+		t.Helper()
+		who := socialUser{subject: k.subject, email: u.Email, confirmed: confirmed, name: u.Username}
+		subject, email, verified, err := auth.AdapterIdentity(t.Context(), w.p.App.Auth, w.provider(k.kind, nil), func(loc string) url.Values { return w.consent(loc, who) })
+		if err != nil || subject != k.stored || email != wantEmail || verified != (wantEmail != "") {
+			t.Errorf("%s, confirmed %v: subject %q, address %q, verified %v, %v", k.kind, confirmed, subject, email, verified, err)
+		}
+	}
+	adapterSays(socialKinds[0], true, "")
+	adapterSays(socialKinds[1], true, "")
+	adapterSays(socialKinds[2], true, u.Email)
+	adapterSays(socialKinds[2], false, "")
 	for _, k := range socialKinds[:2] {
 		idp := w.provider(k.kind, nil)
 		users := w.users()
@@ -381,11 +397,16 @@ func TestAttackBitbucketLinksByConfirmedPrimaryAddress(t *testing.T) {
 	}
 }
 
-// The state is bound to the browser, the provider and ten minutes, and works
+// The state is bound to the browser, the provider and five minutes, and works
 // once: a request with another one never reaches the token endpoint. A code that
-// was used, or that was issued for another redirect address or another PKCE
-// challenge, is refused there. What the provider answers, and the code, the
-// token and the client secret, stay out of the log.
+// was used, or that was issued for another redirect address, is refused there.
+// What the provider answers, and the code, the token and the client secret, stay
+// out of the log.
+//
+// A stolen code in the callback of the thief's own flow is refused only by X,
+// which checks PKCE. With Facebook and Bitbucket the thief is signed in as the
+// victim: the residual risk of idp_social.go, shown here so that nobody takes it
+// for covered.
 //
 // Task: TASK-0547 AC-01
 // AC: SPEC-0009 AC-31
@@ -471,16 +492,18 @@ func TestAttackSocialCallback(t *testing.T) {
 				return q
 			}
 			fails("a code for another redirect address", idp, forged("redirect_uri", "https://attacker.example/callback"), "redirect_uri")
-			q = forged("code_challenge", strings.Repeat("A", 43))
-			if k.kind == auth.KindBitbucket {
-				// Bitbucket ignores PKCE: the state is what protects its code.
+			stolen := begin().Get("code")
+			w.browser = auth.NewBrowserBinding() // the thief's
+			q = edited(begin(), "code", stolen)
+			if k.kind == auth.KindX {
+				fails("a stolen code", idp, q, "pkce_verifier")
+			} else {
 				if res, err := w.callback(idp, q, secret.Secret{}); err != nil || res.Login.Session.User.ID != u.ID {
-					t.Errorf("Bitbucket checked the PKCE challenge: %v", err)
+					t.Errorf("a stolen code of %s is refused, so its residual risk is gone: update idp_social.go (%v)", k.kind, err)
 				}
 				logins++
-			} else {
-				fails("a code for another PKCE challenge", idp, q, "pkce_verifier")
 			}
+			w.browser = browser
 
 			// The panel's address changed between the start and the callback.
 			q = begin()
@@ -629,6 +652,107 @@ func TestAttackSocialSudo(t *testing.T) {
 			}
 			if n := withMethod(w.rec.Events(t, activity.AuthSudo), k.kind, u.ID); n != 1 {
 				t.Errorf("%d sudo events with the method %s", n, k.kind)
+			}
+		})
+	}
+}
+
+// The endpoints of these kinds are public. A private network or a CA that an
+// older release stored for Discord or GitHub does not count, and neither does one
+// in the row of a new kind (D99).
+//
+// Task: TASK-0547 AC-01
+// AC: SPEC-0009 AC-31
+func TestAttackSocialStoredNetworkExceptions(t *testing.T) {
+	if private, ca := auth.ProductionNetwork(); private || ca != nil {
+		t.Errorf("the production endpoints allow a private network %v and the CA %v", private, ca)
+	}
+	w := newSocialWorld(t)
+	const subject = "80351110224678912"
+	w.idp.SetUser(idptest.User{Subject: subject, Email: "stored@example.com", EmailVerified: true, Name: "Stored", Username: "stored"})
+	kinds := append([]socialKind{
+		{kind: auth.KindDiscord, domain: auth.DomainDiscord, stored: subject},
+		{kind: auth.KindGitHub, domain: auth.DomainGitHub, stored: subject},
+	}, socialKinds...)
+	for _, k := range kinds {
+		t.Run(k.kind, func(t *testing.T) {
+			idp := w.provider(k.kind, nil)
+			u := w.p.CreateUser("stored-"+k.kind, false)
+			w.link(u.ID, idp, k.domain, k.stored)
+			signIn := func(private bool, ca *string) (auth.CallbackResult, error) {
+				auth.SetFixedKindNetwork(w.p.App.Auth, private, ca)
+				defer auth.SetFixedKindNetwork(w.p.App.Auth, true, &w.idp.CAPEM)
+				if k.subject == "" { // answered by the in-process server
+					return w.login(idp)
+				}
+				return w.signIn(idp, socialUser{subject: k.subject, name: "Stored"})
+			}
+			if res, err := signIn(true, &w.idp.CAPEM); err != nil || res.Login.Session.User.ID != u.ID {
+				t.Fatalf("the test servers are not reachable at all: %v", err)
+			}
+			w.exec("UPDATE auth.identity_providers SET allow_private_network = true, ca_pem = $2 WHERE id = $1", idp, w.idp.CAPEM)
+			otherCA := idptest.OtherCAPEM()
+			for reason, network := range map[string]struct {
+				private bool
+				ca      *string
+			}{
+				"address refused by the dial policy": {false, &w.idp.CAPEM},
+				"TLS certificate not trusted":        {true, &otherCA},
+			} {
+				res, err := signIn(network.private, network.ca)
+				w.wantFail(res, err, "/login")
+				if !strings.Contains(err.Error(), reason) {
+					t.Errorf("refused because of %q, want %q", err, reason)
+				}
+			}
+		})
+	}
+}
+
+// Facebook's user IDs belong to the app, so for another client ID the stored ones
+// do not name the linked users, and the client ID stays while there are any. The
+// IDs of the other kinds are the same for every app.
+//
+// Task: TASK-0547 AC-01
+// AC: SPEC-0009 AC-31
+func TestAttackFacebookAppChange(t *testing.T) {
+	w := newIdpWorld(t)
+	ctx := context.Background()
+	root := w.sudo(w.root)
+	for _, kind := range []string{auth.KindDiscord, auth.KindGitHub, auth.KindFacebook, auth.KindX, auth.KindBitbucket} {
+		t.Run(kind, func(t *testing.T) {
+			idp := w.provider(kind, nil)
+			change := func(in auth.ProviderInput) error {
+				_, err := w.p.App.Auth.UpdateIdentityProvider(ctx, root, true, idp, in, testClient)
+				return err
+			}
+			if err := change(auth.ProviderInput{ClientID: auth.Some("first-app")}); err != nil {
+				t.Fatalf("without linked users: %v", err)
+			}
+			u := w.p.CreateUser("app-"+kind, false)
+			linkDirect(w, u.ID, idp, "10158812345678901")
+			err := change(auth.ProviderInput{ClientID: auth.Some("second-app"), Name: auth.Some("Renamed")})
+			got, getErr := w.p.App.Auth.GetIdentityProvider(ctx, idp)
+			if getErr != nil {
+				t.Fatal(getErr)
+			}
+			if kind != auth.KindFacebook {
+				if err != nil || got.ClientID != "second-app" {
+					t.Errorf("another client ID: %q, %v", got.ClientID, err)
+				}
+				return
+			}
+			if problemCode(err) != apierrors.IdentityProviderInUse || got.ClientID != "first-app" || got.Name == "Renamed" {
+				t.Errorf("another client ID with a linked user: %q %q, %v", got.ClientID, got.Name, err)
+			}
+			if err := change(auth.ProviderInput{ClientID: auth.Some("first-app"), ClientSecret: auth.Some(secret.New("rotated secret")), Name: auth.Some("Renamed")}); err != nil {
+				t.Errorf("the same client ID with a new secret and name: %v", err)
+			}
+			if _, err := w.p.Pool.Exec(ctx, "DELETE FROM auth.identities WHERE idp_id = $1", idp); err != nil {
+				t.Fatal(err)
+			}
+			if err := change(auth.ProviderInput{ClientID: auth.Some("second-app")}); err != nil {
+				t.Errorf("after the last link is gone: %v", err)
 			}
 		})
 	}

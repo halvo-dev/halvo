@@ -26,10 +26,16 @@ import (
 // Bitbucket marks the primary and the confirmed addresses; only the one that is
 // both counts as verified.
 //
-// PKCE: X requires it, Bitbucket ignores it, and Facebook documents it only for
-// its OpenID Connect flow. The parameters are sent to all three. For Bitbucket
-// and Facebook the client secret and the state, which is bound to the browser,
-// are what protects a code.
+// PKCE: X requires it. Bitbucket ignores it, and Meta documents it only for its
+// OpenID Connect flow, not for the login flow that Halvo uses. The parameters are
+// sent to all three, but only at X does Halvo count on them.
+//
+// Residual risk of Facebook and Bitbucket (D100, T-A01): whoever gets hold of a
+// code before Halvo redeems it can sign in as its user. The attacker puts the
+// code into the callback of a flow of their own; Halvo accepts their state and
+// redeems the code with its client secret. So neither the state nor the client
+// secret protects a leaked code. PKCE at the provider would, or a nonce that the
+// provider puts into a signed answer; the panel can replace neither.
 
 // facebookAPI is the Graph API version of every Facebook call. Version 27.0 is of
 // 2026-11-04; Facebook keeps a version for at least two years.

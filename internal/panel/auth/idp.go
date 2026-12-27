@@ -80,6 +80,11 @@ var (
 	// linked identities (D43).
 	ErrProviderInUse = problem.New(apierrors.IdentityProviderInUse,
 		"Users are linked to this provider, so its issuer and discovery address cannot change. Create a new provider instead.")
+	// ErrProviderAppInUse: the client ID of a Facebook provider with linked
+	// identities. Facebook gives every app its own IDs of the same people, so
+	// for another app the stored ones do not name the linked users.
+	ErrProviderAppInUse = problem.New(apierrors.IdentityProviderInUse,
+		"Users are linked to this provider, and Facebook gives every app its own user IDs, so the client ID cannot change. Create a new provider instead.")
 	// ErrProviderLimit: the instance has ProviderLimit providers.
 	ErrProviderLimit = problem.New(apierrors.Conflict, "This instance has reached the limit of 64 identity providers.")
 	// ErrProviderLastRoot: disabling the provider would leave no root
@@ -657,7 +662,8 @@ const providerLimitLock int64 = 0x68616c766f696470
 // admin.settings.manage): a trust-widening change (widens) needs a human
 // root admin's session in sudo mode (ErrRootSessionRequired,
 // ErrSudoRequired; ok false is an API key); the issuer and discovery URL
-// of a provider with linked identities stay (ErrProviderInUse). Records
+// of a provider with linked identities stay (ErrProviderInUse), as does the
+// client ID of a Facebook one (ErrProviderAppInUse). Records
 // admin:identity-provider.update with the changed members; a change that
 // changes nothing records nothing.
 func (s *Service) UpdateIdentityProvider(ctx context.Context, sess Session, ok bool, idpID string, in ProviderInput, c Client) (IdentityProvider, error) {
@@ -713,6 +719,9 @@ func (s *Service) UpdateIdentityProvider(ctx context.Context, sess Session, ok b
 		}
 		if n > 0 && (slices.Contains(changed, "issuer") || slices.Contains(changed, "discovery_url")) {
 			return ErrProviderInUse
+		}
+		if n > 0 && p.kind == KindFacebook && slices.Contains(changed, "client_id") {
+			return ErrProviderAppInUse
 		}
 		if widens(old, p, changed) {
 			if err := s.requireRootSudo(ctx, tx, sess, ok); err != nil {

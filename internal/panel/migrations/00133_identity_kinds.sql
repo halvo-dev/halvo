@@ -22,10 +22,11 @@ ALTER TABLE auth.sessions
         CHECK (auth_method IN ('password', 'passkey', 'oidc', 'discord', 'github', 'steam', 'recovery', 'facebook', 'x', 'bitbucket'));
 
 -- +goose Down
--- The providers and the linked identities stay, disabled, for the next update;
--- the old CHECK comes back NOT VALID, so it checks new rows only. A session
--- keeps running under the method that the old release records for a kind it does
--- not know.
+-- The providers and the linked identities stay, disabled, for the next update.
+-- The old CHECK comes back NOT VALID: it accepts the rows that are there, but
+-- checks every new row and every update, so the old release can delete such a
+-- provider and not change it. A session keeps running under the method that the
+-- old release records for a kind it does not know.
 UPDATE auth.identity_providers SET enabled = false WHERE kind IN ('facebook', 'x', 'bitbucket');
 UPDATE auth.sessions SET auth_method = 'oidc' WHERE auth_method IN ('facebook', 'x', 'bitbucket');
 ALTER TABLE auth.identity_providers

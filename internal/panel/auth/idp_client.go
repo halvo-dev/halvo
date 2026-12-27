@@ -34,7 +34,9 @@ import (
 //     panel's own addresses, Ports: [the issuer port], AllowPrivate /
 //     AllowLoopback: the resolved private or loopback answers of the
 //     provider's hosts, only with allow_private_network} — as
-//     internal/panel/databases/policy.go hostDialer;
+//     internal/panel/databases/policy.go hostDialer. For the kinds with
+//     fixed endpoints neither allow_private_network nor ca_pem counts, also
+//     not one that an older release stored (D99);
 //   - RootCAs: ca_pem parsed strictly (ParseRootCAs), which replaces the
 //     system roots for this provider (TASK-0175 review L2);
 //   - 10 s total timeout, 1 MiB per response (the JWKS client 256 KiB),
@@ -160,6 +162,10 @@ func (s *Service) clientsFor(ctx context.Context, p providerRow, endpoints ...st
 		}
 		port = uint16(n)
 	}
+	private, caPEM := p.private, p.caPEM
+	if oauthKind(p.kind) {
+		private, caPEM = s.endpoints.private, s.endpoints.caPEM
+	}
 	policy := safehttp.DialPolicy{Ports: []uint16{port}}
 	if fn := s.idpProtection.Load(); fn != nil {
 		deny, protected, err := (*fn)(ctx)
@@ -171,7 +177,7 @@ func (s *Service) clientsFor(ctx context.Context, p providerRow, endpoints ...st
 			policy.ProtectedAddresses = slices.Clone(protected)
 		}
 	}
-	if p.private {
+	if private {
 		hosts := map[string]bool{}
 		for _, e := range endpoints {
 			if u, err := url.Parse(e); err == nil && u.Hostname() != "" {
@@ -195,8 +201,8 @@ func (s *Service) clientsFor(ctx context.Context, p providerRow, endpoints ...st
 		}
 	}
 	var roots *x509.CertPool
-	if p.caPEM != nil {
-		if roots, err = ParseRootCAs(*p.caPEM); err != nil {
+	if caPEM != nil {
+		if roots, err = ParseRootCAs(*caPEM); err != nil {
 			return idpClients{}, err
 		}
 	}

@@ -33,8 +33,10 @@ import (
 //     an app with "Require App Secret" on, so /me needs appsecret_proof;
 //   - X requires PKCE and HTTP Basic, gives a code 30 seconds and wraps the user
 //     in "data";
-//   - Bitbucket ignores PKCE. Its email list has 10 entries per page unless
-//     pagelen asks for more, and the primary address is the last one here.
+//   - Meta documents PKCE for its OpenID Connect flow only, not for this one, and
+//     Bitbucket ignores it: both take a code with any verifier here;
+//   - the email list of Bitbucket has 10 entries per page unless pagelen asks for
+//     more, and the primary address is the last one here.
 //
 // Facebook and X return an email here although the panel asks for none: the
 // adapters must not use it. An error repeats the code and the client secret it
@@ -179,7 +181,7 @@ func (p *provider) socialToken(kind string) http.HandlerFunc {
 		}
 		verifier := r.Form.Get("code_verifier")
 		sum := sha256.Sum256([]byte(verifier))
-		if kind != "bitbucket" && (!verifierPattern.MatchString(verifier) || subtle.ConstantTimeCompare([]byte(b64(sum[:])), []byte(g.challenge)) != 1) {
+		if kind == "x" && (!verifierPattern.MatchString(verifier) || subtle.ConstantTimeCompare([]byte(b64(sum[:])), []byte(g.challenge)) != 1) {
 			p.socialRefuse(w, r, kind, http.StatusBadRequest, "invalid_grant", "pkce_verifier")
 			return
 		}

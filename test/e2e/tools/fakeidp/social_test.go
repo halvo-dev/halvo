@@ -222,12 +222,10 @@ func TestSocialRefusals(t *testing.T) {
 			form.Set("redirect_uri", testRedirect+"/other")
 		}))
 		wrong := func(form url.Values, _ *http.Request) { form.Set("code_verifier", strings.Repeat("a", 43)) }
-		if s.kind == "bitbucket" {
-			if status := exchange(f.code(s, challenge), wrong)(); status != http.StatusOK {
-				t.Errorf("bitbucket checks PKCE: %d", status)
-			}
-		} else {
+		if s.kind == "x" {
 			f.refusal(s, "another verifier", "pkce_verifier", exchange(f.code(s, challenge), wrong))
+		} else if status := exchange(f.code(s, challenge), wrong)(); status != http.StatusOK {
+			t.Errorf("%s checks PKCE, which its documentation does not say: %d", s.kind, status)
 		}
 		f.refusal(s, "a wrong client secret", "client_auth", exchange(f.code(s, challenge), func(form url.Values, r *http.Request) {
 			if s.basic {
