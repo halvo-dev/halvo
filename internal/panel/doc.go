@@ -97,6 +97,16 @@
 // savepoint, so a refused entry does not give one back. It locks the transfers
 // of its entries in the same way (LockCommandTransfers).
 //
+// The suspension of every server of a user (SetOwnerSuspension) reaches servers
+// on several nodes and updates each of them twice. It locks the nodes of these
+// servers and of the commands they name FOR SHARE (a server keeps the install
+// command of a node it has left), their install and last commands and their
+// primary allocations FOR KEY SHARE, then the servers FOR UPDATE, each kind in
+// ID order, then the user rows of the admin and the owner, and takes the
+// revocation head last. The node rows hold back who locks a server before a
+// command or an allocation; a message and a power start hold them FOR SHARE,
+// too, and lock the commands and the allocations before the server.
+//
 // The node row is taken once, first, in the strongest mode the transaction
 // needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,
 // so a transaction that locks a server row under it and then updates the
@@ -176,7 +186,11 @@
 //     the same servers in ID order;
 //   - the recovery settings lock every repository in ID order and hold no node
 //     row. A Hello locks the repositories of its open backup operations in the
-//     order of its entries.
+//     order of its entries;
+//   - the suspension of one server holds no node row either. Its second update
+//     of the server reaches the primary allocation and the install command
+//     through foreign keys. A power start holds the allocations and the result
+//     of an installation its command, and both wait for the server.
 //
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
@@ -206,6 +220,8 @@
 // TestResourceReportLetsAStopQueueItsCommand,
 // TestServerCommandVersusForcedDeleteLockOrder,
 // TestSuspensionVersusDecommissionLockOrder,
+// TestSuspendAllLockOrder, TestSuspendAllVersusHelloLockOrder,
+// TestSuspendAllVersusOtherWriters,
 // TestTransferStartVersusSourceNodeLockOrder,
 // TestStopVersusNodeSettingsLockOrder,
 // TestNodeSettingsVersusMountRestrictionLockOrder,
