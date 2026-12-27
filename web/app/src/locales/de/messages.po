@@ -4081,6 +4081,10 @@ msgid "Another server already uses this external ID."
 msgstr "Ein anderer Server verwendet diese externe ID bereits."
 
 #: src/features/account/profile-section.tsx
+msgid "Another system has taken over this account. Changes you had not saved were discarded."
+msgstr "Ein anderes System hat dieses Konto übernommen. Nicht gespeicherte Änderungen wurden verworfen."
+
+#: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Ein anderes System verwaltet dieses Konto, zum Beispiel der Kundenbereich Ihres Hosters. Ändern Sie Benutzernamen, Namen und E-Mail-Adresse dort."
 

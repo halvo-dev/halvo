@@ -12,8 +12,8 @@ import { json, onDelete, onGet, onPatch, onPut, problem } from "@/mocks/http";
 /** An sfnt header with its table directory entry; anything shorter is no font. */
 const SHORTEST_FONT = 28;
 
-/** The panel's rule for a name: no control and no direction character. */
-const REFUSED_IN_NAME = /[\p{Cc}\p{Bidi_Control}]/u;
+/** The panel's rule for a name: no control or direction character, no line separator. */
+const REFUSED_IN_NAME = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
 
 function refused(pointer: string) {
   return problem("validation_failed", { errors: [{ pointer, code: "validation_failed" }] });
