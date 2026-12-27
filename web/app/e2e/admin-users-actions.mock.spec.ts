@@ -1,8 +1,8 @@
-// TASK-0594: the page of a user in the mock build. AC-01: keys, reset mail,
-// suspension of all servers and the account fields with their sudo prompt, the
-// result and a refusal. AC-02: every question names the person and the number.
-// Also keyboard and focus, reflow at 320 CSS px in German and axe in both colour
-// schemes, with screenshots for the task's Results.
+// TASK-0594: the page of a user in the mock build. AC-01: keys, linked
+// accounts, reset mail, suspension of all servers and the account fields with
+// their sudo prompt, the result and a refusal. AC-02: every question names the
+// person and the number. Also keyboard and focus, reflow at 320 CSS px in German
+// and axe in both colour schemes, with screenshots for the task's Results.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 import { MOCK_PASSWORD } from "./helpers";
@@ -71,6 +71,31 @@ test.describe("keyboard and flows", () => {
       "The API key “Nächtliche Sicherung” was deleted. player was signed out everywhere.",
     );
     await expect(keys.getByRole("button", { name: /^Delete API key Statistik/ })).toBeFocused();
+  });
+
+  // Task: TASK-0594 AC-01, AC-02
+  test("unlinks an account after sudo, but not the last way to sign in", async ({ page }) => {
+    await page.goto(PLAYER);
+    const accounts = section(page, "Linked accounts");
+    await accounts.getByRole("button", { name: "Unlink Discord" }).focus();
+    await page.keyboard.press("Enter");
+    const question = page.getByRole("alertdialog", { name: "Unlink Discord from player?" });
+    await expect(question).toContainText("1 other linked account stays.");
+    await question.getByRole("button", { name: "Unlink" }).click();
+    await confirmSudo(page);
+    await expect(accounts.getByRole("status")).toHaveText(
+      "Discord was unlinked. player was signed out everywhere.",
+    );
+    await expect(accounts.getByRole("button", { name: /^Unlink Anmeldedienst/ })).toBeFocused();
+
+    await page.goto(MANAGED.replace("?mock=servers", ""));
+    await accounts.getByRole("button", { name: "Unlink Kundenkonto" }).click();
+    const last = page.getByRole("alertdialog", { name: "Unlink Kundenkonto from gesperrt?" });
+    await expect(last).toContainText("gesperrt has no password.");
+    await last.getByRole("button", { name: "Unlink" }).click();
+    await expect(last.getByRole("alert")).toContainText(
+      "This is the last way gesperrt can sign in. First set a password",
+    );
   });
 
   // Task: TASK-0594 AC-01, AC-02
@@ -198,6 +223,15 @@ const STATES: { name: string; open: (page: Page) => Promise<void>; dialog?: true
       await page.goto(PLAYER);
       await openLists(page);
       await page.getByRole("button", { name: /Statistik-Abruf/ }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+    },
+  },
+  {
+    name: "user-unlink",
+    dialog: true,
+    open: async (page) => {
+      await page.goto(MANAGED);
+      await page.getByRole("button", { name: "Kundenkonto trennen" }).click();
       await expect(page.getByRole("alertdialog")).toBeVisible();
     },
   },

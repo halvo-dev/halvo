@@ -1,8 +1,8 @@
 // MOCK BUILDS ONLY. TASK-0594: names, external ID, the managed mark, language
-// and time zone of the admin users, their keys, the reset mail and the
-// suspension of all their servers, as the contract describes them. Registered
-// before the user handlers of admin.ts: GET, POST and PATCH run those and
-// complete the answer. What is stored here lives in sessionStorage.
+// and time zone of the admin users, their keys and linked accounts, the reset
+// mail and the suspension of all their servers, as the contract describes them.
+// Registered before the user handlers of admin.ts: GET, POST and PATCH run those
+// and complete the answer. What is stored here lives in sessionStorage.
 import type { Permission } from "@halvo/permissions";
 import { getResponse, HttpHandler, HttpResponse, type WebSocketHandler } from "msw";
 import type { Schemas } from "@/lib/api";
@@ -10,17 +10,27 @@ import type { CoreOpsContext } from "@/mocks/core-ops";
 import { json, onDelete, onGet, onPatch, onPost, onPut, problem } from "@/mocks/http";
 
 type AdminUser = Schemas["AdminUser"];
-type Extra = Pick<
-  AdminUser,
-  "external_id" | "is_managed_externally" | "first_name" | "last_name" | "language" | "timezone"
+type Extra = Partial<
+  Pick<
+    AdminUser,
+    | "external_id"
+    | "is_managed_externally"
+    | "first_name"
+    | "last_name"
+    | "language"
+    | "timezone"
+    | "has_password"
+  >
 >;
 type ApiKey = Schemas["AdminUserApiKey"];
 type SshKey = Schemas["SshKey"];
+type LinkedAccount = Schemas["AdminUserIdentity"];
 
 interface State {
   extras: Record<string, Extra>;
   apiKeys: Record<string, ApiKey[]>;
   sshKeys: Record<string, SshKey[]>;
+  identities: Record<string, LinkedAccount[]>;
 }
 
 const STORE = "halvo-mock-admin-users-actions";
@@ -42,6 +52,17 @@ function apiKey(suffix: string, description: string, over: Partial<ApiKey> = {})
   };
 }
 
+function linked(n: number, over: Partial<LinkedAccount>): LinkedAccount {
+  return {
+    id: `ido_01jd00000000000000000000f${n}`,
+    idp_id: `idp_01jd00000000000000000000f${n}`,
+    idp_name: "Discord",
+    kind: "discord",
+    created_at: "2026-10-05T16:20:00Z",
+    ...over,
+  };
+}
+
 function seed(): State {
   return {
     extras: {
@@ -58,6 +79,8 @@ function seed(): State {
         last_name: "Müller-Lüdenscheidt",
         language: "de",
         timezone: "Europe/Berlin",
+        // Signs in with the linked account only.
+        has_password: false,
       },
     },
     apiKeys: {
@@ -86,6 +109,17 @@ function seed(): State {
           created_at: "2026-10-09T07:00:00Z",
         },
       ],
+    },
+    identities: {
+      [PLAYER]: [
+        linked(1, {}),
+        linked(2, {
+          idp_name: "Anmeldedienst des Weltenbummler-Netzwerks Rechenzentrum Nord",
+          kind: "oidc",
+          created_at: "2026-11-12T08:45:00Z",
+        }),
+      ],
+      [MANAGED]: [linked(3, { idp_name: "Kundenkonto", kind: "oidc" })],
     },
   };
 }
@@ -150,11 +184,12 @@ export function createUserActionHandlers(
   const conflict = () =>
     problem("conflict", { errors: [{ pointer: "/external_id", code: "conflict" }] });
 
-  function store(userId: string, body: Partial<Extra>) {
+  function store(userId: string, body: Extra & { password?: string }) {
     const next: Extra = { ...state.extras[userId] };
     for (const field of FIELDS) {
       if (body[field] !== undefined) Object.assign(next, { [field]: body[field] });
     }
+    if (body.password !== undefined) next.has_password = true;
     state.extras[userId] = next;
     save();
   }
@@ -213,6 +248,24 @@ export function createUserActionHandlers(
       const keys = state.sshKeys[params.user_id] ?? [];
       if (!keys.some((key) => key.id === params.ssh_key_id)) return problem("not_found");
       state.sshKeys[params.user_id] = keys.filter((key) => key.id !== params.ssh_key_id);
+      save();
+      return new HttpResponse(null, { status: 204 });
+    }),
+    onGet("/api/application/users/{user_id}/identities", ({ params }) => {
+      const refused = refusal(params.user_id, ["admin.users.identity_unlink"], false);
+      if (refused !== undefined) return refused;
+      return json({ data: state.identities[params.user_id] ?? [] });
+    }),
+    onDelete("/api/application/users/{user_id}/identities/{idp_id}", ({ params }) => {
+      const refused = refusal(params.user_id, ["admin.users.identity_unlink"], true);
+      if (refused !== undefined) return refused;
+      const entries = state.identities[params.user_id] ?? [];
+      const rest = entries.filter((entry) => entry.idp_id !== params.idp_id);
+      if (rest.length === entries.length) return problem("not_found");
+      if (rest.length === 0 && state.extras[params.user_id]?.has_password === false) {
+        return problem("identity_last_login_method");
+      }
+      state.identities[params.user_id] = rest;
       save();
       return new HttpResponse(null, { status: 204 });
     }),

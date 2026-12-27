@@ -1,9 +1,10 @@
 // One user in the admin area (SPEC-0010 AC-06, D6–D9, D25, D26, D40, D52;
 // TASK-0594). In the order an admin needs it: what the account is, the account
 // form, language and time zone, roles, the setup mail (SPEC-0008), access
-// (reset mail, second factors, root flag), keys, servers, the data export
-// (TASK-0490), and at the end, like on a server's admin page, everything that
-// takes something away: suspending the user or their servers, and deleting them.
+// (reset mail, second factors, root flag), linked accounts, keys, servers, the
+// data export (TASK-0490), and at the end, like on a server's admin page,
+// everything that takes something away: suspending the user or their servers,
+// and deleting them.
 // Every action has its own permission (user-access.ts). Every change of another
 // account is checked by the panel against the dominance rule (403
 // target_not_dominated) and the one root guard (409 last_root_admin). The own
@@ -22,6 +23,7 @@ import { roleListQueryOptions } from "@/features/admin-roles/role-queries";
 import { useMailSetup } from "@/features/admin-settings/settings-model";
 import { AccountForm } from "@/features/admin-users/account-form";
 import { ExportUserSection } from "@/features/admin-users/export-user-section";
+import { LinkedAccountsSection } from "@/features/admin-users/linked-accounts";
 import { OwnedServersSection, useOwnedServers } from "@/features/admin-users/owned-servers";
 import { PasswordResetRow } from "@/features/admin-users/password-reset";
 import { PreferencesForm } from "@/features/admin-users/preferences-form";
@@ -130,6 +132,7 @@ function UserDetail({ target }: { target: AdminUser }) {
     canReset ||
     access.deleteApiKeys ||
     access.deleteSshKeys ||
+    access.unlinkIdentity ||
     access.suspendServers;
   const owned = useOwnedServers(target.id);
   // Only a number that is certain: every server of the user is on the page.
@@ -434,6 +437,7 @@ function UserDetail({ target }: { target: AdminUser }) {
           <ActionStatus>{accessStatus}</ActionStatus>
         </SectionCard>
       )}
+      <LinkedAccountsSection target={target} access={access} />
       <UserKeysSection target={target} access={access} />
       <OwnedServersSection target={target} />
       <ExportUserSection target={target} />

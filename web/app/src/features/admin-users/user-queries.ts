@@ -63,6 +63,7 @@ export const userKeys = {
   detail: (userId: string) => [...userKeys.all, "detail", userId] as const,
   apiKeys: (userId: string) => [...userKeys.all, "api-keys", userId] as const,
   sshKeys: (userId: string) => [...userKeys.all, "ssh-keys", userId] as const,
+  identities: (userId: string) => [...userKeys.all, "identities", userId] as const,
 };
 
 /** The query parameters of the filters (empty filters are omitted). */
@@ -148,5 +149,19 @@ export function userSshKeysQueryOptions(userId: string) {
         }),
       ),
     ...READ_ONCE,
+  });
+}
+
+/** The linked sign-in providers of a user (at most one link per provider, so no pages). */
+export function userIdentitiesQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: userKeys.identities(userId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/application/users/{user_id}/identities", {
+          params: { path: { user_id: userId } },
+        }),
+      ),
+    retry: false,
   });
 }

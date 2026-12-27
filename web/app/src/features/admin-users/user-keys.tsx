@@ -86,7 +86,7 @@ function OnDemand({ label, children }: { label: string; children: ReactNode }) {
  * closes it before it had the focus, and then it does not give any back: the
  * focus would stay on the page's body.
  */
-function useFocusAfterClose(open: boolean, target: FocusTarget, fallback: FocusTarget) {
+export function useFocusAfterClose(open: boolean, target: FocusTarget, fallback: FocusTarget) {
   const wasOpen = useRef(open);
   useEffect(() => {
     if (wasOpen.current && !open && document.activeElement === document.body) {
@@ -96,8 +96,10 @@ function useFocusAfterClose(open: boolean, target: FocusTarget, fallback: FocusT
   });
 }
 
-/** Runs a removal; a key that is already gone counts as removed. */
-async function removeKey(request: () => Promise<unknown>): Promise<"removed" | "gone"> {
+/** Runs a removal; what is already gone counts as removed. */
+export async function removeCredential(
+  request: () => Promise<unknown>,
+): Promise<"removed" | "gone"> {
   return attempt(
     async () => {
       await request();
@@ -112,8 +114,8 @@ async function removeKey(request: () => Promise<unknown>): Promise<"removed" | "
   );
 }
 
-/** What every removal of a key means for the user, whichever key it was. */
-function SignedOut({ name }: { name: string }) {
+/** What every removal of a key or a linked account means for the user. */
+export function SignedOut({ name }: { name: string }) {
   return (
     <p>
       <Trans>
@@ -142,7 +144,7 @@ function ApiKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean 
 
   async function remove() {
     if (asked === undefined) return;
-    const result = await removeKey(() =>
+    const result = await removeCredential(() =>
       unwrap(
         api.DELETE("/api/application/users/{user_id}/api-keys/{key_id}", {
           params: { path: { user_id: target.id, key_id: asked.id } },
@@ -303,7 +305,7 @@ function SshKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean 
 
   async function remove() {
     if (asked === undefined) return;
-    const result = await removeKey(() =>
+    const result = await removeCredential(() =>
       unwrap(
         api.DELETE("/api/application/users/{user_id}/ssh-keys/{ssh_key_id}", {
           params: { path: { user_id: target.id, ssh_key_id: asked.id } },

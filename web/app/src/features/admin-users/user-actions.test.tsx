@@ -1,10 +1,10 @@
 // TASK-0594: the actions on another user — language and time zone, API and SSH
-// keys, the reset mail, the suspension of all servers — and the account fields
+// keys, linked accounts, the reset mail, the suspension of all servers — and the
+// account fields
 // (names, external ID, managed mark).
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { userActionsBackend } from "@/features/admin-users/user-actions-backend";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { AdminServerListItem, Schemas } from "@/lib/api";
 import { makeAdminServerListItem, makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPatch, onPost, onPut, problem } from "@/mocks/http";
@@ -63,6 +63,16 @@ function sshKey(n: number, overrides: Partial<Schemas["SshKey"]> = {}): Schemas[
   };
 }
 
+function linked(n: number, idp_name: string): Schemas["AdminUserIdentity"] {
+  return {
+    id: `ido_01jd000000000000000000000${n}`,
+    idp_id: `idp_01jd000000000000000000000${n}`,
+    idp_name,
+    kind: "oidc",
+    created_at: "2026-11-24T10:00:00Z",
+  };
+}
+
 function owned(n: number, overrides: Partial<AdminServerListItem> = {}): AdminServerListItem {
   return makeAdminServerListItem({
     id: `srv_01jd000000000000000000000${n}`,
@@ -78,6 +88,7 @@ interface Served {
   servers: AdminServerListItem[];
   apiKeys: Schemas["AdminUserApiKey"][];
   sshKeys: Schemas["SshKey"][];
+  identities: Schemas["AdminUserIdentity"][];
   /** How often the panel was asked for a key list. */
   reads: { api: number; ssh: number };
 }
@@ -104,6 +115,7 @@ function serve(overrides: Partial<Served> = {}): Served {
     servers: [owned(1), owned(2), owned(3, { suspended: true })],
     apiKeys: [apiKey(1), apiKey(2), apiKey(3)],
     sshKeys: [sshKey(1), sshKey(2)],
+    identities: [linked(1, "Company login"), linked(2, "Forum")],
     reads: { api: 0, ssh: 0 },
     ...overrides,
   };
@@ -120,6 +132,7 @@ function serve(overrides: Partial<Served> = {}): Served {
       state.reads.ssh += 1;
       return json({ data: state.sshKeys });
     }),
+    onGet("/api/application/users/{user_id}/identities", () => json({ data: state.identities })),
   );
   return state;
 }
@@ -261,36 +274,26 @@ const CASES: Case[] = [
       ),
     success: "No server of player is suspended any more. None was started.",
   },
+  {
+    name: "unlink an account",
+    ask: async (user) => {
+      await user.click(await screen.findByRole("button", { name: "Unlink Company login" }));
+    },
+    question: "Unlink Company login from player?",
+    confirm: "Unlink",
+    answer: (reply) =>
+      network.use(
+        onDelete("/api/application/users/{user_id}/identities/{idp_id}", ({ params }) => {
+          // The provider, not the link: the panel takes no other ID.
+          expect(params).toEqual({ user_id: USER_ID, idp_id: linked(1, "").idp_id });
+          return reply(undefined) as never;
+        }),
+      ),
+    success: "Company login was unlinked. player was signed out everywhere.",
+  },
 ];
 
-afterEach(() => {
-  userActionsBackend.ready = false;
-});
-
-describe("actions the panel does not serve yet (TASK-0594)", () => {
-  it("offers none of them and asks for nothing until the switch is on", async () => {
-    expect(userActionsBackend.ready).toBe(false);
-    signIn();
-    const state = serve();
-    renderApp(PAGE);
-    await region("Status and deletion");
-    // The account form works with today's panel.
-    expect(await region("Account")).toBeVisible();
-    for (const name of ["Language and time zone", "API and SSH keys"]) {
-      expect(screen.queryByRole("region", { name })).toBeNull();
-    }
-    for (const name of ["Send reset mail", "Suspend all servers", "Unsuspend all servers"]) {
-      expect(screen.queryByRole("button", { name })).toBeNull();
-    }
-    expect(state.reads).toEqual({ api: 0, ssh: 0 });
-  });
-});
-
 describe("actions on another user (TASK-0594 AC-01)", () => {
-  beforeEach(() => {
-    userActionsBackend.ready = true;
-  });
-
   // Task: TASK-0594 AC-01
   it.each(CASES)("$name: asks for sudo once, then says what happened", async (action) => {
     signIn();
@@ -357,7 +360,15 @@ describe("actions on another user (TASK-0594 AC-01)", () => {
     expect(screen.queryByRole("button", { name: /Delete API key/ })).toBeNull();
     expect(screen.queryByText("Show SSH keys")).toBeNull();
     expect(screen.getByText("You can view this user but not change them.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Linked accounts" })).toBeNull();
     second.unmount();
+
+    roleHolder("admin.users.read", "admin.users.identity_unlink");
+    const third = renderApp(PAGE);
+    expect(await screen.findByRole("button", { name: "Unlink Forum" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "API and SSH keys" })).toBeNull();
+    expect(screen.queryByText("You can view this user but not change them.")).toBeNull();
+    third.unmount();
 
     // The suspension also needs the right to suspend servers.
     roleHolder("admin.users.read", "admin.users.servers_suspension");
@@ -387,6 +398,7 @@ describe("actions on another user (TASK-0594 AC-01)", () => {
               "admin.users.password_reset",
               "admin.users.api_keys_read",
               "admin.users.ssh_keys_read",
+              "admin.users.identity_unlink",
               "admin.users.servers_suspension",
               "admin.servers.suspend",
               "admin.servers.read",
@@ -400,6 +412,7 @@ describe("actions on another user (TASK-0594 AC-01)", () => {
       "Account",
       "Language and time zone",
       "Access",
+      "Linked accounts",
       "API and SSH keys",
       "Status and deletion",
     ]) {
@@ -410,7 +423,6 @@ describe("actions on another user (TASK-0594 AC-01)", () => {
 
 describe("what a question names (TASK-0594 AC-02)", () => {
   beforeEach(() => {
-    userActionsBackend.ready = true;
     signIn();
     serveSudo();
   });
@@ -437,6 +449,14 @@ describe("what a question names (TASK-0594 AC-02)", () => {
         "1 server is affected: World 3",
         "This also lifts suspensions that were set for a single server.",
         "no server is started",
+      ],
+    ],
+    [
+      CASES[5],
+      [
+        "player can no longer sign in with Company login, but can link it again",
+        "player is signed out everywhere at once",
+        "1 other linked account stays.",
       ],
     ],
   ] as [Case, string[]][])("names person, number and consequences: %#", async (action, texts) => {
@@ -499,7 +519,6 @@ describe("what a question names (TASK-0594 AC-02)", () => {
 
 describe("keys of a user (TASK-0594)", () => {
   beforeEach(() => {
-    userActionsBackend.ready = true;
     signIn();
     serveSudo();
   });
@@ -571,9 +590,102 @@ describe("keys of a user (TASK-0594)", () => {
   });
 });
 
+describe("linked accounts of a user (TASK-0594)", () => {
+  beforeEach(() => {
+    signIn();
+    serveSudo();
+  });
+
+  it("takes the account from the list and moves the focus to the next one", async () => {
+    serve();
+    CASES[5]?.answer(() => empty(204));
+    const { user } = renderApp(PAGE);
+    await CASES[5]?.ask(user);
+    await user.click(await screen.findByRole("button", { name: "Unlink" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Unlink Company login" })).toBeNull(),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unlink Forum" })).toHaveFocus());
+  });
+
+  it("treats a link that is already gone as removed", async () => {
+    serve();
+    CASES[5]?.answer(() => problem("not_found"));
+    const { user } = renderApp(PAGE);
+    await CASES[5]?.ask(user);
+    await user.click(await screen.findByRole("button", { name: "Unlink" }));
+    expect(
+      await screen.findByText("Company login was already unlinked from player."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Unlink Company login" })).toBeNull();
+  });
+
+  // Task: TASK-0594 AC-02
+  it("warns before the last link of a user without a password", async () => {
+    const state = serve({ identities: [linked(1, "Company login")] });
+    const first = renderApp(PAGE);
+    await CASES[5]?.ask(first.user);
+    const withPassword = await screen.findByRole("alertdialog");
+    expect(withPassword).toHaveTextContent("It is the only linked account of this user.");
+    expect(withPassword).not.toHaveTextContent("has no password");
+    first.unmount();
+
+    state.user = makeAdminUser({ has_password: false });
+    const second = renderApp(PAGE);
+    await CASES[5]?.ask(second.user);
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "player has no password. Without a passkey the panel refuses this",
+    );
+  });
+
+  // Task: TASK-0594 AC-01
+  it("says what to do when it is the last way to sign in", async () => {
+    const text = "This is the last way player can sign in.";
+    serve();
+    CASES[5]?.answer(() => problem("identity_last_login_method"));
+    const refuse = async () => {
+      const { user, unmount } = renderApp(PAGE);
+      await CASES[5]?.ask(user);
+      const dialog = await screen.findByRole("alertdialog");
+      await user.click(within(dialog).getByRole("button", { name: "Unlink" }));
+      const alert = await within(dialog).findByRole("alert");
+      return { alert, unmount };
+    };
+    const first = await refuse();
+    expect(first.alert).toHaveTextContent(`${text} First set a password for them under Account`);
+    first.unmount();
+
+    // Who cannot set a password is not sent to a form that is not there.
+    roleHolder("admin.users.read", "admin.users.identity_unlink");
+    const second = await refuse();
+    expect(second.alert).toHaveTextContent(`${text} They need a password, a passkey`);
+  });
+
+  it("says when nothing is linked, who may see the list, and when it could not be read", async () => {
+    serve({ identities: [] });
+    const first = renderApp(PAGE);
+    const section = await region("Linked accounts");
+    expect(await within(section).findByText("No external account is linked.")).toBeVisible();
+    first.unmount();
+
+    network.use(
+      onGet("/api/application/users/{user_id}/identities", () => problem("target_not_dominated")),
+    );
+    const second = renderApp(PAGE);
+    expect(
+      await screen.findByText(/Only an admin with at least the same rights can see and unlink/),
+    ).toBeVisible();
+    expect(screen.queryByText("The linked accounts could not be loaded")).toBeNull();
+    second.unmount();
+
+    network.use(onGet("/api/application/users/{user_id}/identities", () => problem("internal")));
+    renderApp(PAGE);
+    expect(await screen.findByText("The linked accounts could not be loaded")).toBeVisible();
+  });
+});
+
 describe("the reset mail (TASK-0594)", () => {
   beforeEach(() => {
-    userActionsBackend.ready = true;
     signIn();
     serveSudo();
   });
@@ -639,7 +751,6 @@ describe("the reset mail (TASK-0594)", () => {
 
 describe("the suspension of all servers (TASK-0594)", () => {
   beforeEach(() => {
-    userActionsBackend.ready = true;
     signIn();
     serveSudo();
   });
@@ -744,7 +855,6 @@ describe("second factors of a user", () => {
 
 describe("language and time zone of a user (TASK-0594 AC-01)", () => {
   beforeEach(() => {
-    userActionsBackend.ready = true;
     signIn();
   });
 

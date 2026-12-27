@@ -2147,6 +2147,10 @@ msgstr "{others, plural, =0 {It is the last API key of this user.} one {# other 
 msgid "{others, plural, =0 {It is the last SSH key of this user.} one {# other SSH key stays.} other {# other SSH keys stay.}}"
 msgstr "{others, plural, =0 {It is the last SSH key of this user.} one {# other SSH key stays.} other {# other SSH keys stay.}}"
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{others, plural, =0 {It is the only linked account of this user.} one {# other linked account stays.} other {# other linked accounts stay.}}"
+msgstr "{others, plural, =0 {It is the only linked account of this user.} one {# other linked account stays.} other {# other linked accounts stay.}}"
+
 #: src/lib/notification-messages.ts
 msgid "{outcome, select, failed {Restoring a backup of {server_name} failed.} other {A backup of {server_name} was restored.}}"
 msgstr "{outcome, select, failed {Restoring a backup of {server_name} failed.} other {A backup of {server_name} was restored.}}"
@@ -2170,6 +2174,14 @@ msgstr "{profile_daemon_outdated, plural, one {# node runs a daemon that is too 
 #: src/features/admin-health/health-model.ts
 msgid "{profile_failing, plural, one {The panel profile could not be written to # backup target. Changes to settings are still saved; the panel retries writing the profile.} other {The panel profile could not be written to # backup targets. Changes to settings are still saved; the panel retries writing the profile.}}"
 msgstr "{profile_failing, plural, one {The panel profile could not be written to # backup target. Changes to settings are still saved; the panel retries writing the profile.} other {The panel profile could not be written to # backup targets. Changes to settings are still saved; the panel retries writing the profile.}}"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{provider} was already unlinked from {username}."
+msgstr "{provider} was already unlinked from {username}."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{provider} was unlinked. {username} was signed out everywhere."
+msgstr "{provider} was unlinked. {username} was signed out everywhere."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "{purged, plural, one {# server was deleted.} other {# servers were deleted.}}"
@@ -2268,6 +2280,14 @@ msgstr "{used} of {total} cores"
 #: src/features/nodes/node-usage-panel.tsx
 msgid "{used} of 1 core"
 msgstr "{used} of 1 core"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{username} can no longer sign in with {provider}, but can link it again in their own account."
+msgstr "{username} can no longer sign in with {provider}, but can link it again in their own account."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{username} has no password. Without a passkey the panel refuses this, because no way to sign in would be left."
+msgstr "{username} has no password. Without a passkey the panel refuses this, because no way to sign in would be left."
 
 #: src/features/admin-users/password-reset.tsx
 msgid "{username} has not finished the account setup. Send the setup mail again instead."
@@ -3348,6 +3368,10 @@ msgstr "Accounts are linked to this provider, so its issuer and discovery URL ca
 #: src/features/identity-providers/idp-form.tsx
 msgid "Accounts are linked to this provider, so the issuer and the discovery URL cannot change. Create a new provider for another issuer."
 msgstr "Accounts are linked to this provider, so the issuer and the discovery URL cannot change. Create a new provider for another issuer."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Accounts of other services this user can sign in with."
+msgstr "Accounts of other services this user can sign in with."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "Accounts of this panel: create, suspend and change users."
@@ -12072,12 +12096,18 @@ msgid "Link by confirmed email address"
 msgstr "Link by confirmed email address"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Linked <0/>"
 msgstr "Linked <0/>"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Linked accounts"
 msgstr "Linked accounts"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Linked accounts of {username}"
+msgstr "Linked accounts of {username}"
 
 #: src/features/account/security-page.tsx
 msgid "Linking or confirming with the external account did not work. It may be linked to another user, or the sign-in there was cancelled or took too long. Try again."
@@ -12234,6 +12264,10 @@ msgstr "Loading eggs…"
 #: src/features/servers/create-server-page.tsx
 msgid "Loading free host ports…"
 msgstr "Loading free host ports…"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Loading linked accounts…"
+msgstr "Loading linked accounts…"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Loading log lines…"
@@ -13993,6 +14027,7 @@ msgid "No events of this kind yet"
 msgstr "No events of this kind yet"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "No external account is linked."
 msgstr "No external account is linked."
 
@@ -15493,6 +15528,10 @@ msgstr "Only an admin can change the limits of this server. Ask an admin for hel
 #: src/features/allocations/ports-table.tsx
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Only an admin can remove a locked port from its server."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Only an admin with at least the same rights can see and unlink the linked accounts of this user."
+msgstr "Only an admin with at least the same rights can see and unlink the linked accounts of this user."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
@@ -21043,6 +21082,10 @@ msgstr "The account could not be saved. Try again."
 msgid "The account could not be set up. Check your connection and try again."
 msgstr "The account could not be set up. Check your connection and try again."
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "The account could not be unlinked. Try again."
+msgstr "The account could not be unlinked. Try again."
+
 #. placeholder {0}: next.username
 #: src/features/admin-users/account-form.tsx
 msgid "The account of {0} was saved."
@@ -22745,6 +22788,10 @@ msgstr "The link to another egg was dropped"
 #: src/features/auth/account-setup-page.tsx
 msgid "The link was already used, has expired, or was replaced by a newer one. A setup link works once and for 7 days. Request a new one below."
 msgstr "The link was already used, has expired, or was replaced by a newer one. A setup link works once and for 7 days. Request a new one below."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "The linked accounts could not be loaded"
+msgstr "The linked accounts could not be loaded"
 
 #: src/features/identity-providers/idp-pages.tsx
 msgid "The links to this provider are removed; the user accounts stay and sign in another way. A provider that is the only way to sign in for some user cannot be deleted."
@@ -25974,6 +26021,14 @@ msgstr "This is not available yet."
 msgid "This is the last active root admin. Make another user root admin first."
 msgstr "This is the last active root admin. Make another user root admin first."
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "This is the last way {username} can sign in. First set a password for them under Account, or let them add a passkey or another linked account."
+msgstr "This is the last way {username} can sign in. First set a password for them under Account, or let them add a passkey or another linked account."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "This is the last way {username} can sign in. They need a password, a passkey or another linked account first."
+msgstr "This is the last way {username} can sign in. They need a password, a passkey or another linked account first."
+
 #: src/lib/problem-messages.ts
 msgid "This is the last way to sign in to the account. Set up a password, a passkey or another linked account first."
 msgstr "This is the last way to sign in to the account. Set up a password, a passkey or another linked account first."
@@ -27039,11 +27094,14 @@ msgid "Unlimited resources, Java settings, backups, databases and container limi
 msgstr "Unlimited resources, Java settings, backups, databases and container limits"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Unlink"
 msgstr "Unlink"
 
+#. placeholder {0}: entry.idp_name
 #. placeholder {0}: identity.idp_name
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Unlink {0}"
 msgstr "Unlink {0}"
 
@@ -27052,7 +27110,12 @@ msgstr "Unlink {0}"
 msgid "Unlink {0}?"
 msgstr "Unlink {0}?"
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Unlink {provider} from {username}?"
+msgstr "Unlink {provider} from {username}?"
+
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Unlinking…"
 msgstr "Unlinking…"
 
