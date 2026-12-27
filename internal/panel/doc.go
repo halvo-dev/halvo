@@ -115,18 +115,34 @@
 // confirm wait for every server of the egg while they hold the egg, and a
 // transaction that holds one of these servers reaches the egg through its
 // foreign key when it updates the server a second time (a suspension, a
-// deletion, an owner change, the start of a crash-locked server). They
-// therefore take the egg FOR NO KEY UPDATE, which still excludes every other
-// change and every reader of the definition (FOR SHARE). FOR UPDATE is only for
-// the deletion and the export UUID, a unique key; its holder never waits for a
-// server row. A confirm that changes the source UUID, a unique key too, gets
-// that mode for its statement when it holds every server of the egg, so no
-// transaction may lock an egg FOR KEY SHARE before it holds its server rows. A
-// transaction that reads the definition takes the egg FOR SHARE before the
-// server row and refuses a server that has another egg by then.
+// deletion, an owner change, a new primary allocation, the commit and the
+// revert of a transfer, the start of a crash-locked server, the results of a
+// creation and of a first restore). They therefore take the egg FOR NO KEY
+// UPDATE, which still excludes every other change and every reader of the
+// definition (FOR SHARE). FOR UPDATE is only for the deletion and the export
+// UUID, a unique key; its holder never waits for a server row. A confirm that
+// changes the source UUID, a unique key too, gets that mode for its statement
+// when it holds every server of the egg, so no transaction may lock an egg FOR
+// KEY SHARE before it holds its server rows. A transaction that reads the
+// definition takes the egg FOR SHARE before the server row and refuses a
+// server that has another egg by then.
+//
+// Cycles that are still open; one of the two transactions fails with 40P01:
+//
+//   - An import confirm holds its preview and waits for the servers of the egg.
+//     The deletion of the account that created the preview locks the servers of
+//     its memberships first and reaches the preview through the ON DELETE
+//     CASCADE of created_by.
+//   - Hello takes several server rows in the order of the daemon's entries, an
+//     egg update and a mount change take them in ID order.
+//   - A transfer step that writes its transfer row twice reaches the requesting
+//     user through the foreign key, while the deletion of that account holds the
+//     user row and waits for the transfer row (ON DELETE SET NULL).
 //
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
+// TestTransferVersusEggUpdateLockOrder,
+// TestRestoreResultVersusEggUpdateLockOrder,
 // TestServerChangeRefusesAnotherEgg,
 // TestBackupCreateVersusResourceReportLockOrder,
 // TestNodeRowWritersOfOneNodeSerialize,

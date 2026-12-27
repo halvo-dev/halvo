@@ -13,8 +13,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	openapi "github.com/halvo/halvo/gen/openapi"
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/backups"
@@ -304,5 +306,53 @@ func TestBackupDownloadVersusAccountDeletionLockOrder(t *testing.T) {
 		func() error { return w.p.App.Auth.Admin().Delete(context.Background(), auth.SystemAdmin(), user.ID) })
 	if errDownload != nil || errDelete != nil {
 		t.Errorf("download: %v, account deletion: %v", errDownload, errDelete)
+	}
+}
+
+// The result of the first restore of a server that starts on completion writes
+// the server row twice: the consumed start and the end of the restore.
+// PostgreSQL then locks the egg through the unchanged foreign key, while an egg
+// update holds the egg and waits for the server row.
+// Task: TASK-0635 AC-01
+func TestRestoreResultVersusEggUpdateLockOrder(t *testing.T) {
+	w := opsWorld(t, 5)
+	b := w.createBackup(t, false)
+	w.succeedBackup(t, b, w.deliverBackup(t, b), false)
+	r, err := w.s.Restore(t.Context(), w.subj, w.server, b.Id, "replace", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := operationID(t, w, r.Id)
+	_ = w.s.DeliverOperation(t.Context(), cmd)
+	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET from_backup_id=$2,start_on_completion=true WHERE id=$1`, w.server, b.Id); err != nil {
+		t.Fatal(err)
+	}
+	var egg string
+	var version int64
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT e.id,e.version FROM eggs.eggs e JOIN servers.servers s ON s.egg_id=e.id WHERE s.id=$1`, w.server).Scan(&egg, &version); err != nil {
+		t.Fatal(err)
+	}
+	result := paneltest.ResultMsg(cmd, "")
+	result.CompletedAt = timestamppb.New(w.p.Clock.Now())
+	result.Restore = &daemonv1.RestoreOutcome{PhaseReached: daemonv1.RestorePhase_RESTORE_PHASE_DONE}
+	pool, ready, release := pausedPool(w.p, 1, containing("UPDATE servers.servers SET restore_state=NULL"))
+	errResult, errEgg := raceLocks(t, w.p, ready, release,
+		func() error {
+			return db.InTx(context.Background(), pool, func(tx pgx.Tx) error {
+				_, err := w.s.ApplyOperationResultTx(context.Background(), tx, w.node, 1, result)
+				return err
+			})
+		},
+		func() error {
+			def := paneltest.EggDefinition()
+			def.Name = "Renamed egg"
+			_, err := w.p.App.Eggs.Update(context.Background(), w.subj, egg, version, def)
+			return err
+		})
+	if errResult != nil || errEgg != nil {
+		t.Errorf("restore result: %v, egg update: %v", errResult, errEgg)
+	}
+	if n := w.str(t, `SELECT count(*)::text FROM servers.servers WHERE id=$1 AND restore_state IS NULL AND NOT start_on_completion`, w.server); n != "1" {
+		t.Error("the restore did not end or the start was not consumed")
 	}
 }

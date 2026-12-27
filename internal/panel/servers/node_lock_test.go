@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -585,7 +587,13 @@ func TestEggUpdateTakesNoNodeRow(t *testing.T) {
 func TestServerChangeVersusEggUpdateLockOrder(t *testing.T) {
 	t.Parallel()
 	const setLastCommand, lockEggForShare = "-- name: SetLastCommand ", "-- name: LockEggForShare "
+	const bumpGeneration = "-- name: BumpGeneration "
 	crashLock := func(w *mw, _ []string) { w.exec("UPDATE servers.servers SET crash_locked = true") }
+	twoAllocations := func(w *mw, srvs []string) {
+		w.mustAllocs("10.0.0.1", "25565", "25566")
+		w.exec("UPDATE infra.allocations SET server_id = $1", srvs[0])
+		w.exec("UPDATE servers.servers SET primary_allocation_id = $2 WHERE id = $1", srvs[0], w.alloc("10.0.0.1", 25565))
+	}
 	for _, tc := range []struct {
 		name, pause string
 		prepare     func(w *mw, srvs []string)
@@ -618,6 +626,31 @@ func TestServerChangeVersusEggUpdateLockOrder(t *testing.T) {
 			}
 			return err
 		}, ""},
+		{"new primary allocation", bumpGeneration, twoAllocations, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.SetPrimary(context.Background(), subj, srvs[0], w.alloc("10.0.0.1", 25566))
+			return err
+		}, ""},
+		{"allocation build with a new primary", "-- name: SetServerNetwork ", twoAllocations, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			primary := w.alloc("10.0.0.1", 25566)
+			_, err := s.UpdateAllocations(context.Background(), subj, srvs[0], servers.BuildInput{ExpectedGeneration: 1, PrimarySet: true, PrimaryID: &primary})
+			return err
+		}, ""},
+		// The result queues the first install.
+		{"result of a server creation", "-- name: SetInstallAttempt ", func(w *mw, srvs []string) {
+			w.exec("UPDATE servers.servers SET provisioning = 'pending', install_state = 'pending' WHERE id = $1", srvs[0])
+		}, func(w *mw, s *servers.Service, _ authz.Subject, srvs []string) error {
+			return db.InTx(context.Background(), s.Pool, func(tx pgx.Tx) error {
+				var cmd string
+				if err := tx.QueryRow(context.Background(), "SELECT id FROM servers.commands WHERE server_id = $1 AND action = $2", srvs[0], servers.ActionCreate).Scan(&cmd); err != nil {
+					return err
+				}
+				applied, err := s.ApplyResult(context.Background(), tx, w.d.NodeID, paneltest.ResultMsg(cmd, ""))
+				if err == nil && !applied {
+					err = errors.New("the result was not applied")
+				}
+				return err
+			})
+		}, ""},
 		// The egg update gets the egg first and changes the server.
 		{"resource update", lockEggForShare, nil, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
 			_, err := s.UpdateResources(context.Background(), subj, srvs[0], servers.UpdateInput{ExpectedGeneration: 1})
@@ -642,6 +675,41 @@ func TestServerChangeVersusEggUpdateLockOrder(t *testing.T) {
 			}
 			if tc.want == "" && errServer != nil || tc.want != "" && problem.CodeOf(errServer) != tc.want {
 				t.Errorf("%s: %v, want %q", tc.name, errServer, tc.want)
+			}
+		})
+	}
+}
+
+// The commit and the revert of a transfer write the server row twice, too: its
+// primary allocation and then its node.
+// Task: TASK-0635 AC-01
+func TestTransferVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	const moveServer = "UPDATE servers.servers SET node_id=$2, runtime_state='unknown'"
+	for _, name := range []string{"commit", "revert"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newTW(t)
+			id := w.mustStart()
+			w.exec("UPDATE servers.transfers SET state = 'verified' WHERE id = $1", id)
+			state, node := servers.TransferCommitting, w.dst.NodeID
+			if name == "revert" {
+				w.advance(id)
+				w.wantState("commit", id, servers.TransferCommitting)
+				w.exec("UPDATE servers.transfers SET state = 'reverting' WHERE id = $1", id)
+				lose(w.p) // the revert does not wait for the target
+				state, node = servers.TransferReverting, w.src.NodeID
+			}
+			s, ready, release := pausedService(t, w.p, moveServer)
+			errTransfer, errEgg := raceNodeLock(t, w.p, ready, release,
+				func() error { return s.Advance(context.Background(), id) },
+				func() error { return updateServersEgg(w.p, w.root) })
+			if errTransfer != nil || errEgg != nil {
+				t.Fatalf("%s: %v, egg update: %v", name, errTransfer, errEgg)
+			}
+			w.wantState(name, id, state)
+			if n := w.nodeOf(w.srv); n != node {
+				t.Errorf("the server is on %s, want %s", n, node)
 			}
 		})
 	}
