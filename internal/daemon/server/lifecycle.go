@@ -23,7 +23,8 @@ const (
 
 // restart runs RestartServer at acceptance under the D50 matrix: running →
 // stop then start; offline → start only; stopping → joins the open stop,
-// then starts; starting → server_busy; a second restart → server_busy.
+// then starts; starting → server_busy while the start is open, afterwards like
+// running; a second restart → server_busy.
 func (a *actor) restart(c *store.Command) error {
 	for _, o := range a.open("restart") {
 		if o.ID != c.ID {
@@ -36,10 +37,13 @@ func (a *actor) restart(c *store.Command) error {
 	if a.installing() {
 		return a.finish(c, "server_installing")
 	}
-	switch a.record.State {
-	case daemonv1.ServerState_SERVER_STATE_STARTING:
+	// A server can stay in starting after its start is done, for example because
+	// its started line never matches.
+	if a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING && len(a.open("start")) > 0 {
 		return a.finish(c, "server_busy")
-	case daemonv1.ServerState_SERVER_STATE_RUNNING, daemonv1.ServerState_SERVER_STATE_STOPPING:
+	}
+	switch a.record.State {
+	case daemonv1.ServerState_SERVER_STATE_STARTING, daemonv1.ServerState_SERVER_STATE_RUNNING, daemonv1.ServerState_SERVER_STATE_STOPPING:
 		return a.stop(c, false)
 	}
 	// Offline: the stop part is empty; the start part begins now.
