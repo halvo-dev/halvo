@@ -14,7 +14,7 @@ server, egg export and updates, more mail services, and many fixes for
 backups, transfers and node connections. It does not yet have every feature
 of Pelican 1.0 and Pterodactyl 1.x.
 
-This version fixes a security problem in the daemon. Update your nodes soon; details follow in a security advisory.
+This version fixes security problems in the panel and the daemon. Update both soon; details follow in security advisories.
 
 Update from beta.1 on the Updates page, the panel first, then the nodes. If a
 data directory of a node is behind a symbolic link,
