@@ -31,6 +31,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodelink/store"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
@@ -87,6 +88,7 @@ type Deps struct {
 		WireSnapshotForEpoch(context.Context, string, int64) (*daemonv1.NodeSettings, error)
 		ApplyResultTx(context.Context, pgx.Tx, string, int64, *daemonv1.CommandResult) (bool, error)
 		ApplyStatusTx(context.Context, pgx.Tx, string, int64, *daemonv1.CommandStatus) (bool, error)
+		ApplyOutcomeTx(context.Context, pgx.Tx, string, int64, *daemonv1.NodeSettingsOutcome) (bool, error)
 	}
 	Backups               *backups.Service
 	BackupDownloadOutcome func(context.Context, pgx.Tx, string, int64, *daemonv1.BackupDownloadOutcome) error
@@ -498,6 +500,9 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	for _, res := range nodeResults {
 		h.Infra.ApplyNodeResult(nodeID, epoch, res)
 	}
+	if slices.ContainsFunc(commands, func(st *daemonv1.CommandStatus) bool { return answersSettings(st.GetResult()) }) {
+		h.Infra.NodeAddressChanged()
+	}
 	// The revocations the node missed, from one snapshot (D42); after the
 	// Hello transaction, so no row lock is held while it reads.
 	up, err := h.Revocations.CatchUp(ctx, nodeID, req.GetRevocationCursor())
@@ -534,6 +539,12 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 }
 
 var errEpoch = errors.New("nodelink: message of another enrollment epoch")
+
+// answersSettings reports whether res says what the node did with its settings.
+// Storing that may change the public URL of the node (SPEC-0017 D9).
+func answersSettings(res *daemonv1.CommandResult) bool {
+	return res.GetNodeSettings().GetStatus() != daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED
+}
 
 // applyHelloEntry applies one checked Hello command entry in the Hello
 // transaction: node settings, daemon updates and backup operations first,
@@ -1149,9 +1160,10 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		// the node row lock (a late resource-update success runs
 		// admission; a delete result releases allocations) takes it first,
 		// before any command, server or core row; never an upgrade from
-		// FOR SHARE after the command row is locked.
+		// FOR SHARE after the command row is locked. So does an answer to the
+		// node settings, which may restore the node's address (TASK-0539).
 		in := h.inEpoch
-		if h.Servers.ResultNeedsExclusiveNode(ctx, nodeID, m.CommandResult.GetCommandId()) {
+		if m.CommandResult.GetNodeSettings() != nil || h.Servers.ResultNeedsExclusiveNode(ctx, nodeID, m.CommandResult.GetCommandId()) {
 			in = h.inEpochNodeWrite
 		}
 		var unknownID string
@@ -1187,6 +1199,9 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		})
 		if err == nil && nodeResult {
 			h.Infra.ApplyNodeResult(nodeID, epoch, m.CommandResult)
+		}
+		if err == nil && answersSettings(m.CommandResult) {
+			h.Infra.NodeAddressChanged()
 		}
 		h.logUnknownStreamCommand(ctx, nodeID, "CommandResult", unknownID)
 		return nil, err
@@ -1235,12 +1250,21 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 			return h.Servers.ApplyServerRuntime(ctx, tx, nodeID, m.ServerRuntime)
 		})
 	case *daemonv1.ConnectRequest_NodeRuntime:
-		// SPEC-0014 D2, D37, D59: the asserted node's own state.
+		// SPEC-0014 D2, D37, D59, SPEC-0017 D9: the asserted node's own state.
+		moved := false
 		err := h.inEpochNodeWrite(ctx, nodeID, epoch, func(tx pgx.Tx) error {
-			return h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
+			err := h.Infra.SetNodeRuntimeTx(ctx, tx, nodeID, m.NodeRuntime)
+			if err != nil || h.NodeSettings == nil {
+				return err
+			}
+			moved, err = h.NodeSettings.ApplyOutcomeTx(ctx, tx, nodeID, epoch, m.NodeRuntime.GetNodeSettingsOutcome())
+			return err
 		})
 		if err == nil {
-			h.logHostFacts(ctx, nodeID, infra.CheckHostFacts(m.NodeRuntime))
+			h.logHostFacts(ctx, nodeID, errors.Join(infra.CheckHostFacts(m.NodeRuntime), nodesettings.CheckDaemonRows(m.NodeRuntime)))
+		}
+		if moved && err == nil {
+			h.Infra.NodeAddressChanged()
 		}
 		if err == nil && onRuntime != nil {
 			onRuntime(m.NodeRuntime.GetUnsupportedNodeSettings())
