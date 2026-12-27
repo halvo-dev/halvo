@@ -8,11 +8,13 @@ import (
 	netmail "net/mail"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -282,5 +284,38 @@ func TestTransferFinishedTemplate(t *testing.T) {
 		if out.Subject != c.subject || !strings.Contains(out.Text, "https://panel.example.test/base/servers/"+server) || strings.Contains(out.Text, "token") {
 			t.Errorf("%s %v: %s\n%s", c.loc, c.ok, out.Subject, out.Text)
 		}
+	}
+}
+
+// Every locale of the panel renders every mail; one without its own
+// templates reads English and says so in its lang attribute.
+//
+// Task: TASK-0602 AC-03
+func TestRenderInEveryLocale(t *testing.T) {
+	r := renderer(t)
+	raw := data(t, map[string]any{"server_name": "Lobby", "succeeded": true})
+	for _, name := range mail.Templates {
+		tok := secret.New("12345678")
+		render := func(loc string) mail.Rendered {
+			t.Helper()
+			d, err := r.Data(name, loc, raw, tok)
+			if err != nil {
+				t.Fatal(name, loc, err)
+			}
+			out, err := r.Render(name, loc, d)
+			if err != nil {
+				t.Fatal(name, loc, err)
+			}
+			return out
+		}
+		english := render("en")
+		for _, loc := range i18n.Locales {
+			if out := render(loc); !slices.Contains(i18n.Supported, loc) && out != english {
+				t.Errorf("%s/%s is not the English mail: %+v", name, loc, out)
+			}
+		}
+	}
+	if _, err := r.Render("test", "xx", mail.TemplateData{}); !errors.Is(err, mail.ErrInvalidMessage) {
+		t.Errorf("an unknown locale rendered: %v", err)
 	}
 }

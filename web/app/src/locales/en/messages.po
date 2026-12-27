@@ -1987,6 +1987,10 @@ msgstr "{manager} does not allow {ports}, or its rules could not be read: the co
 msgid "{min} to {0} characters"
 msgstr "{min} to {0} characters"
 
+#: src/features/account/preferences-page.tsx
+msgid "{name} (community-reviewed)"
+msgstr "{name} (community-reviewed)"
+
 #: src/features/activity/activity-model.ts
 msgid "{name} (server owner)"
 msgstr "{name} (server owner)"
@@ -6170,6 +6174,10 @@ msgstr "Committing on the target"
 #: src/features/admin-dashboard/dashboard-page.tsx
 msgid "Community"
 msgstr "Community"
+
+#: src/components/language-picker.tsx
+msgid "community-reviewed"
+msgstr "community-reviewed"
 
 #: src/features/backups/safety-rope.tsx
 msgid "Compare again"
@@ -11825,7 +11833,7 @@ msgstr "Label"
 msgid "Label name"
 msgstr "Label name"
 
-#: src/components/layout/user-menu.tsx
+#: src/components/language-picker.tsx
 #: src/features/account/preferences-page.tsx
 #: src/features/files/editor-page.tsx
 #: src/features/setup/setup-model.ts

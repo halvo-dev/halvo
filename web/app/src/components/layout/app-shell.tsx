@@ -312,7 +312,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <a
           href="#main"
-          className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-3"
+          className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:start-3"
         >
           <Trans>Skip to main content</Trans>
         </a>
@@ -359,7 +359,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
               {/* The top layout has one button more: no room for the text on a phone. */}
               <PageContext places={places} className={inSidebar ? undefined : "max-sm:hidden"} />
-              <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5">
+              <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2.5">
                 {/* TASK-0443: the Wegweiser palette (Ctrl/⌘ K). */}
                 <PaletteTrigger pages={entries} />
                 <NotificationCenter />
