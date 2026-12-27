@@ -21,6 +21,8 @@ export const eggKeys = {
   exportReport: (eggId: string, options: EggExportOptions) =>
     [...eggKeys.all, "export-report", eggId, options] as const,
   serverName: (serverId: string) => [...eggKeys.all, "server-name", serverId] as const,
+  /** The mutation of applyEggUpdates. */
+  updates: () => ["egg-updates"] as const,
   preview: (importId: string) => ["egg-imports", importId] as const,
 };
 

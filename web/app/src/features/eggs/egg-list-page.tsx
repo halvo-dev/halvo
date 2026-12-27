@@ -118,7 +118,8 @@ function EggOverview({ canManage }: { canManage: boolean }) {
     );
   }
 
-  if (query.isError) {
+  // Eggs that were loaded before stay on the page, with the results of an update.
+  if (query.data === undefined) {
     let title: ReactNode = <Trans>Eggs could not be loaded</Trans>;
     if (isApiError(query.error, "forbidden")) {
       title = <Trans>You do not have permission to see eggs.</Trans>;
@@ -136,6 +137,14 @@ function EggOverview({ canManage }: { canManage: boolean }) {
     );
   }
 
+  const stale = query.isRefetchError && (
+    <LoadError
+      title={<Trans>The egg list could not be loaded again</Trans>}
+      description={<Trans>Below are the eggs as they were loaded before.</Trans>}
+      onRetry={() => query.refetch()}
+      data-egg-list-stale=""
+    />
+  );
   const eggs = query.data.pages.flatMap((page) => page.data);
   const names = eggs.map((egg) => egg.name);
   const suggest = canManage && !query.hasNextPage && eggs.length < FEW_EGGS;
@@ -143,6 +152,7 @@ function EggOverview({ canManage }: { canManage: boolean }) {
   if (eggs.length === 0) {
     return (
       <div className="flex min-w-0 flex-col gap-8">
+        {stale}
         <EmptyState
           icon={<EggIcon />}
           title={<Trans>No eggs yet</Trans>}
@@ -172,6 +182,7 @@ function EggOverview({ canManage }: { canManage: boolean }) {
   );
   return (
     <div className="flex min-w-0 flex-col gap-5">
+      {stale}
       {canManage && <MissingPictures eggs={eggs} />}
       {many && <SummaryStrip eggs={eggs} more={query.hasNextPage} />}
       {canManage ? (

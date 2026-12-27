@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import type { EggSummary, Schemas } from "@/lib/api";
@@ -211,8 +211,17 @@ describe("bulk update (TASK-0595)", () => {
     // The finished egg already has its line behind the dialog.
     expect(document.querySelectorAll("[data-egg-result=updated]")).toHaveLength(1);
 
-    // The rest can be left alone; the egg that is running still finishes.
-    await user.click(within(dialog).getByRole("button", { name: "Stop after this egg" }));
+    // The dialog cannot be closed now, and Cancel says so. The rest can be left alone, also
+    // with the keyboard; the egg that is running still finishes.
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveAttribute("aria-disabled", "true");
+    expect(cancel).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Updating…" })).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(cancel).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(within(dialog).getByRole("button", { name: "Stop after this egg" })).toHaveFocus();
+    await user.keyboard("{Enter}");
     await waitFor(() => expect(steps).toHaveLength(2));
     steps[1]?.();
     const results = await screen.findByRole("region", { name: "Results of the update" });
@@ -306,5 +315,148 @@ describe("bulk update (TASK-0595)", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Select all with an update" })).toHaveFocus(),
     );
+  });
+
+  const updated = (egg_ids: string[]) =>
+    json({
+      results: egg_ids.map((egg_id) => ({
+        egg_id,
+        outcome: "updated" as const,
+        version: 4,
+        error_code: null,
+      })),
+    });
+
+  /** Selects every egg and confirms; the dialog of the run. */
+  async function startAll(user: ReturnType<typeof renderApp>["user"], name: string) {
+    await user.click(await screen.findByRole("button", { name: "Select all with an update" }));
+    await user.click(screen.getByRole("button", { name }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    return dialog;
+  }
+
+  // Task: TASK-0595 AC-02
+  it("ends the run when the page is left and never runs two at once", async () => {
+    signIn();
+    const list = [egg(1, "Paper"), egg(2, "Purpur"), egg(3, "Fabric")];
+    serve(list);
+    const steps: (() => void)[] = [];
+    const calls: string[][] = [];
+    server.use(
+      onPost("/api/application/egg-updates", async ({ request }) => {
+        const { egg_ids } = await request.json();
+        calls.push(egg_ids);
+        if (calls.length === 1) await new Promise<void>((resolve) => steps.push(resolve));
+        const index = list.findIndex((entry) => egg_ids.includes(entry.id));
+        const entry = list[index];
+        if (entry !== undefined) list[index] = { ...entry, update_available: false };
+        return updated(egg_ids);
+      }),
+    );
+    const { user, router } = renderApp("/admin/eggs");
+    const first = await startAll(user, "Update 3 eggs");
+    expect(
+      await within(first).findByText(
+        "The update stops after the current egg if you leave the page.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(steps).toHaveLength(1));
+    await act(() => router.navigate({ to: "/admin/eggs/new" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    // Back on the page the open request still counts.
+    await act(() => router.navigate({ to: "/admin/eggs" }));
+    const second = await startAll(user, "Update 3 eggs");
+    expect(await within(second).findByRole("alert")).toHaveTextContent(
+      "Another update is still running. Try again in a moment.",
+    );
+    expect(calls).toEqual([[id(1)]]);
+
+    // Its answer ends the first run and brings the current list.
+    steps[0]?.();
+    expect(await screen.findByText("Updates are available for 2 eggs")).toBeInTheDocument();
+    expect(calls).toEqual([[id(1)]]);
+    await user.click(within(second).getByRole("button", { name: "Cancel" }));
+    await startAll(user, "Update 2 eggs");
+    await screen.findByRole("region", { name: "Results of the update" });
+    await waitFor(() => expect(calls).toEqual([[id(1)], [id(2)], [id(3)]]));
+  });
+
+  // Task: TASK-0595 AC-02
+  it("starts again after a run that was stopped and then refused", async () => {
+    signIn();
+    serve([egg(1, "Paper"), egg(2, "Purpur")]);
+    const steps: (() => void)[] = [];
+    const calls: string[][] = [];
+    server.use(
+      onPost("/api/application/egg-updates", async ({ request }) => {
+        const { egg_ids } = await request.json();
+        calls.push(egg_ids);
+        if (calls.length > 1) return updated(egg_ids);
+        await new Promise<void>((resolve) => steps.push(resolve));
+        return problem("rate_limited");
+      }),
+    );
+    const { user } = renderApp("/admin/eggs");
+    const dialog = await startAll(user, "Update 2 eggs");
+    await waitFor(() => expect(steps).toHaveLength(1));
+    await user.click(within(dialog).getByRole("button", { name: "Stop after this egg" }));
+    steps[0]?.();
+    await within(dialog).findByRole("alert");
+    await user.click(within(dialog).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(calls).toEqual([[id(1)], [id(1)], [id(2)]]);
+    expect(document.querySelectorAll("[data-egg-result=updated]")).toHaveLength(2);
+  });
+
+  // Task: TASK-0595 AC-02: the results say what to check, so they must stay.
+  it("keeps the results when the list cannot be loaded again", async () => {
+    signIn();
+    serve([egg(1, "Paper"), egg(2, "Purpur")]);
+    let listWorks = true;
+    server.use(
+      http.get("/api/application/eggs", () => (listWorks ? undefined : HttpResponse.error())),
+      http.post("/api/application/egg-updates", () => {
+        listWorks = false;
+        return HttpResponse.error();
+      }),
+    );
+    const { user } = renderApp("/admin/eggs");
+    await startAll(user, "Update 2 eggs");
+    const note = await screen.findByText("The egg list could not be loaded again");
+    expect(note.closest("[role=alert]")).toHaveTextContent(
+      "Below are the eggs as they were loaded before.",
+    );
+    const results = screen.getByRole("region", { name: "Results of the update" });
+    expect(within(results).getByRole("alert")).toHaveTextContent("may already be updated");
+    expect(screen.getByRole("checkbox", { name: "Select Paper for the update" })).toBeVisible();
+    await waitFor(() =>
+      expect(within(results).getByRole("heading", { name: "Results of the update" })).toHaveFocus(),
+    );
+    expect(screen.queryByText("Eggs could not be loaded")).toBeNull();
+
+    listWorks = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.queryByText("The egg list could not be loaded again")).toBeNull(),
+    );
+    expect(results).toBeInTheDocument();
+  });
+
+  // Task: TASK-0595 AC-02
+  it.each([
+    ["en", "Update 1 egg", "The update has finished. 1 of 1 egg was updated."],
+    ["de", "1 Egg aktualisieren", "Das Update ist abgeschlossen. 1 von 1 Egg wurde aktualisiert."],
+  ] as const)("announces a single egg in the singular (%s)", async (locale, open, text) => {
+    signIn();
+    serve([egg(1, "Paper")]);
+    captureUpdates(() => ({ outcome: "updated", version: 4, error_code: null }));
+    const { user } = renderApp("/admin/eggs", { locale });
+    await user.click(await screen.findByRole("checkbox", { name: /Paper/ }));
+    await user.click(screen.getByRole("button", { name: open }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: /^(Update|Aktualisieren)$/ }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 });

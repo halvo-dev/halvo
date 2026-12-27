@@ -4,7 +4,7 @@
 // reports `update_available`, which it sets once its update check has run.
 import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleArrowUpIcon, XIcon } from "lucide-react";
 import {
@@ -14,6 +14,7 @@ import {
   type RefObject,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -71,12 +72,35 @@ function isRefusal(error: unknown): boolean {
 }
 
 /**
+ * Whether a request of a run is still open, also one of a page that was left: it
+ * lives in the query client, so the page can find it when it comes back.
+ */
+function isUpdateOpen(queryClient: QueryClient): boolean {
+  return queryClient.isMutating({ mutationKey: eggKeys.updates(), exact: true }) > 0;
+}
+
+function sendUpdate(queryClient: QueryClient, eggIds: string[]) {
+  return queryClient
+    .getMutationCache()
+    .build(queryClient, {
+      mutationKey: eggKeys.updates(),
+      mutationFn: (egg_ids: string[]) =>
+        unwrap(api.POST("/api/application/egg-updates", { body: { egg_ids } })),
+      // Offline it fails at once instead of waiting for the network.
+      networkMode: "always",
+      retry: false,
+    })
+    .execute(eggIds);
+}
+
+/**
  * Updates the eggs request by request; `onProgress` gets the results so far.
  * A request that fails ends the run, and so does `stopped`.
  */
 async function runUpdates(
   eggs: readonly EggSummary[],
   options: {
+    send: (eggIds: string[]) => ReturnType<typeof sendUpdate>;
     text: (error: unknown) => string;
     stopped: () => boolean;
     onProgress: (results: readonly EggResult[]) => void;
@@ -89,11 +113,7 @@ async function runUpdates(
     if (options.stopped()) return { results: [...results, ...rest(start)] };
     const batch = eggs.slice(start, start + EGGS_PER_REQUEST);
     try {
-      const answer = await unwrap(
-        api.POST("/api/application/egg-updates", {
-          body: { egg_ids: batch.map((egg) => egg.id) },
-        }),
-      );
+      const answer = await options.send(batch.map((egg) => egg.id));
       for (const { id, name } of batch) {
         const item = answer.results.find((entry) => entry.egg_id === id);
         results.push({ id, name, item: item ?? "unknown" });
@@ -168,6 +188,14 @@ export function EggUpdates({
   const [done, setDone] = useState<number | undefined>(undefined);
   const [stopping, setStopping] = useState(false);
   const stopRef = useRef(false);
+  const leftRef = useRef(false);
+  useEffect(() => {
+    leftRef.current = false;
+    // Nobody would see the results, so the run ends after the request that is open.
+    return () => {
+      leftRef.current = true;
+    };
+  }, []);
   const ranRef = useRef(false);
   const [run, setRun] = useState<Run | undefined>(undefined);
   const [status, setStatus] = useState("");
@@ -214,17 +242,21 @@ export function EggUpdates({
   function ask() {
     setBatch(chosen);
     setDone(undefined);
-    setStopping(false);
-    stopRef.current = false;
     ranRef.current = false;
     setConfirming(true);
   }
 
   async function update(): Promise<string | undefined> {
+    if (isUpdateOpen(queryClient)) {
+      return t`Another update is still running. Try again in a moment.`;
+    }
+    stopRef.current = false;
+    setStopping(false);
     setDone(0);
     const next = await runUpdates(batch, {
+      send: (eggIds) => sendUpdate(queryClient, eggIds),
       text: (error) => failureText(i18n, error, t`The connection failed.`),
-      stopped: () => stopRef.current,
+      stopped: () => stopRef.current || leftRef.current,
       onProgress: (results) => {
         setDone(results.length);
         setRun({ results });
@@ -241,7 +273,12 @@ export function EggUpdates({
       new Set(next.results.filter((result) => typeof result.item === "string").map(({ id }) => id)),
     );
     const updated = next.results.filter((result) => outcomeOf(result) === "updated").length;
-    setStatus(t`The update has finished. ${updated} of ${next.results.length} eggs were updated.`);
+    setStatus(
+      t`The update has finished. ${updated} of ${plural(next.results.length, {
+        one: "# egg was",
+        other: "# eggs were",
+      })} updated.`,
+    );
     // Also after a failure: the panel may have saved an egg whose answer was lost.
     void queryClient.invalidateQueries({ queryKey: eggKeys.all });
     return undefined;
@@ -337,6 +374,11 @@ export function EggUpdates({
         pendingLabel={t`Updating…`}
         onConfirm={update}
       >
+        {done !== undefined && batch.length > 1 && (
+          <p className="text-sm text-muted-foreground">
+            <Trans>The update stops after the current egg if you leave the page.</Trans>
+          </p>
+        )}
         {done !== undefined && (
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p
