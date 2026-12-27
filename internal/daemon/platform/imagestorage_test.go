@@ -18,9 +18,11 @@ import (
 	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
+	"github.com/halvo/halvo/internal/daemon/quota"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 	"github.com/halvo/halvo/internal/daemon/server"
+	"github.com/halvo/halvo/internal/daemon/store"
 )
 
 const (
@@ -67,9 +69,11 @@ func (h containerdHost) layers() string {
 
 // mount puts the directory of the snapshotter on another filesystem, as zfs and
 // btrfs need it.
-func (h containerdHost) mount(t *testing.T) {
+func (h containerdHost) mount(t *testing.T) { h.mountOn(t, otherFilesystem) }
+
+func (h containerdHost) mountOn(t *testing.T, dir string) {
 	t.Helper()
-	if err := errors.Join(os.Remove(h.layers()), os.Symlink(otherFilesystem, h.layers())); err != nil {
+	if err := errors.Join(os.Remove(h.layers()), os.Symlink(dir, h.layers())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -86,6 +90,12 @@ func (h containerdHost) storage(d interface {
 	ImageStore(ctx context.Context) (docker.ImageStore, error)
 }, dataRoot string, logger *slog.Logger) *imageStorage {
 	return &imageStorage{docker: d, dataRoot: dataRoot, proc: h.proc, containerdConfig: h.config, logger: logger}
+}
+
+func storageCheck(t *testing.T, s *imageStorage) doctor.Check {
+	t.Helper()
+	store, dirs, err := s.find(t.Context())
+	return imageStorageCheck(store, dirs, err, s.containerdConfig)
 }
 
 // pullNode is a node with an image puller as platform.Run builds it. Its Docker
@@ -252,7 +262,7 @@ func TestAttackPullChecksBothFilesystems(t *testing.T) {
 			t.Errorf("%s: %d and %d GiB of room are left", name, a, b)
 		}
 	}
-	if c := imageStorageCheck(t.Context(), n.storage); c.Status != doctor.OK || !strings.Contains(c.Detail, "free space of "+n.containerd+" and "+n.host.layers()+" (containerd image store)") {
+	if c := storageCheck(t, n.storage); c.Status != doctor.OK || !strings.Contains(c.Detail, "free space of "+n.containerd+" and "+n.host.layers()+" (containerd image store)") {
 		t.Errorf("the doctor names not both: %+v", c)
 	}
 }
@@ -498,8 +508,8 @@ func TestAttackScratchStorageOfAMountedSnapshotter(t *testing.T) {
 		if err != nil || !slices.EqualFunc(st.Disks, want, func(d server.ScratchDisk, a *runtime.Admission) bool { return d.Admission == a }) {
 			t.Errorf("%s: %+v, %v", name, st, err)
 		}
-		if got := limit.current(t.Context()).Paths; !slices.Equal(got, []string{dataRoot, n.host.layers()}) {
-			t.Errorf("%s: paths %q", name, got)
+		if got, _ := limit.current(t.Context()); !slices.Equal(got.Paths, []string{dataRoot, n.host.layers()}) {
+			t.Errorf("%s: paths %q", name, got.Paths)
 		}
 	}
 }
@@ -546,7 +556,11 @@ func TestReportedScratchAfterADockerUpgrade(t *testing.T) {
 		{other, nil, docker.ScratchSupport{Store: other, Reason: "zfs has none"}, nil, false, "zfs has none", []string{n.dataRoot}, 5, 5},
 	} {
 		n.store, n.storeErr, fake.support, fake.err = c.store, c.down, c.support, c.probe
-		got := limit.current(t.Context())
+		got, dirs := limit.current(t.Context())
+		// The directories for the check docker_data_root are the ones of the store.
+		if want := append([]string{n.dataRoot}, dirs.Layers...); len(dirs.Pull) == 0 || !slices.Equal(slices.Compact(want), c.paths) {
+			t.Errorf("%d: directories %+v", i, dirs)
+		}
 		if got.Kernel != c.kernel || got.LimitBytes != gib || !strings.Contains(got.Reason, c.reason) || (got.Reason == "") != c.kernel || !slices.Equal(got.Paths, c.paths) {
 			t.Errorf("%d: %+v", i, got)
 		}
@@ -577,11 +591,11 @@ func TestHelloDoesNotWaitForDocker(t *testing.T) {
 		n.store = docker.ImageStore{Driver: "zfs"}
 		fake.hang, fake.support = true, docker.ScratchSupport{Store: n.store, Reason: "context deadline exceeded"}
 		start := time.Now()
-		if got := limit.current(t.Context()); got.Kernel || !strings.Contains(got.Reason, "another image store") || time.Since(start) != scratchRecheck {
+		if got, _ := limit.current(t.Context()); got.Kernel || !strings.Contains(got.Reason, "another image store") || time.Since(start) != scratchRecheck {
 			t.Fatalf("%+v after %s", got, time.Since(start))
 		}
 		fake.hang, fake.support.Reason = false, "no quota"
-		if got := limit.current(t.Context()); got.Reason != "no quota" {
+		if got, _ := limit.current(t.Context()); got.Reason != "no quota" {
 			t.Fatalf("%+v", got)
 		}
 	})
@@ -608,7 +622,7 @@ func TestDoctorNamesTheImageStorage(t *testing.T) {
 		"other driver": {docker.ImageStore{Driver: "btrfs"}, nil, doctor.OK, "free space of /var/lib/docker (storage driver btrfs)", ""},
 	} {
 		n.store, n.storeErr = c.store, c.err
-		got := imageStorageCheck(t.Context(), n.storage)
+		got := storageCheck(t, n.storage)
 		if got.ID != "image_storage" || got.Status != c.status || !strings.Contains(got.Detail, c.detail) || !strings.Contains(got.Fix, c.fix) || (got.Fix == "") != (c.status == doctor.OK) {
 			t.Errorf("%s: %+v", name, got)
 		}
@@ -632,5 +646,99 @@ func TestDoctorNamesTheImageStorage(t *testing.T) {
 	openDoctorRuntime = func(context.Context, config.Config) (doctorRuntime, error) { return nil, errors.New("no socket") }
 	if c, ok := doctorChecks(t)["image_storage"]; ok {
 		t.Errorf("without Docker: %+v", c)
+	}
+}
+
+// D33, ADR-0040 item 3: images on the filesystem of / can fill it, wherever
+// Docker keeps them. The check names the directories that are there, and one
+// below another only if it has a filesystem of its own.
+//
+// Task: TASK-0642 AC-02
+func TestImageFacts(t *testing.T) {
+	const own, shared = otherFilesystem, "/usr" // one filesystem of its own, one of /
+	root := t.TempDir()
+	mounted := filepath.Join(root, "mounted")
+	if err := os.Symlink(own, mounted); err != nil {
+		t.Fatal(err)
+	}
+	rootIsOwn := separate(root)
+	if rootIsOwn == nil {
+		t.Fatal("the filesystem of the temporary directory cannot be read")
+	}
+	for name, c := range map[string]struct {
+		dataRoot string
+		dirs     docker.ImageDirs
+		want     []doctor.ImageDir
+	}{
+		"data-root":        {own, docker.ImageDirs{Pull: []string{own}, Layers: []string{own}}, []doctor.ImageDir{{Path: own, Separate: true}}},
+		"data-root on /":   {shared, docker.ImageDirs{Pull: []string{shared}, Layers: []string{shared}}, []doctor.ImageDir{{Path: shared}}},
+		"containerd on /":  {own, docker.ImageDirs{Pull: []string{shared, shared + "/lib"}, Layers: []string{shared + "/lib"}}, []doctor.ImageDir{{Path: own, Separate: true}, {Path: shared}}},
+		"both on /":        {"/", docker.ImageDirs{Pull: []string{shared}, Layers: []string{shared}}, []doctor.ImageDir{{Path: "/"}, {Path: shared}}},
+		"a snapshotter":    {own, docker.ImageDirs{Pull: []string{root, mounted}, Layers: []string{mounted}}, []doctor.ImageDir{{Path: own, Separate: true}, {Path: root, Separate: *rootIsOwn}, {Path: mounted, Separate: true}}},
+		"only for root":    {own, docker.ImageDirs{Pull: []string{root, root + "/missing"}}, []doctor.ImageDir{{Path: own, Separate: true}, {Path: root, Separate: *rootIsOwn}}},
+		"nothing readable": {"/missing", docker.ImageDirs{Pull: []string{"/missing", "/missing/layers"}}, []doctor.ImageDir{{Path: "/missing"}, {Path: "/missing/layers"}}},
+	} {
+		got, doubt := imageFacts(c.dataRoot, c.dirs)
+		if !slices.Equal(got, c.want) || doubt != "" {
+			t.Errorf("%s: %+v, %q, want %+v", name, got, doubt, c.want)
+		}
+	}
+	if _, doubt := imageFacts(own, docker.ImageDirs{Doubt: errors.New("a guess")}); doubt != "a guess" {
+		t.Errorf("doubt %q", doubt)
+	}
+}
+
+// D33: with the containerd image store on the filesystem of /, a data-root of
+// its own is no reason to say ok.
+//
+// Task: TASK-0642 AC-02
+func TestDoctorChecksTheFilesystemOfContainerd(t *testing.T) {
+	savedProc, savedRuntime := procRoot, openDoctorRuntime
+	t.Cleanup(func() { procRoot, openDoctorRuntime = savedProc, savedRuntime })
+	host := newContainerdHost(t)
+	host.mountOn(t, "/usr")
+	procRoot = host.proc
+	fake := &fakeDoctorRuntime{store: containerd}
+	openDoctorRuntime = func(context.Context, config.Config) (doctorRuntime, error) { return fake, nil }
+	check := func() doctor.Check {
+		t.Helper()
+		return doctorChecks(t, "--dev", "--docker-root-dir", otherFilesystem)["docker_data_root"]
+	}
+	// Either all of containerd is on the filesystem of /, or only the layers.
+	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Fix, "put "+host.root) || strings.Contains(c.Fix, otherFilesystem) || strings.Contains(c.Detail, "certain") {
+		t.Errorf("containerd: %+v", c)
+	}
+	fake.store = overlay2
+	if c := check(); c.Status != doctor.OK || c.Detail+c.Fix != "" {
+		t.Errorf("overlay2: %+v", c)
+	}
+	// Nobody sees which directories containerd uses, so ok would be a guess.
+	fake.store = docker.ImageStore{Driver: "halvo-test-none", Containerd: true, Socket: testSocket}
+	host.stop(t)
+	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Detail, "nothing listens on "+testSocket) || c.Fix != "see the check image_storage" {
+		t.Errorf("a guess: %+v", c)
+	}
+	fake.storeErr = errors.New("no answer")
+	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Detail, "no answer") {
+		t.Errorf("no answer: %+v", c)
+	}
+}
+
+// The checks that a node sends with a Hello look at the image directories of
+// now.
+//
+// Task: TASK-0642 AC-02
+func TestNodeChecksKnowTheImageDirectories(t *testing.T) {
+	st, err := store.Open(t.Context(), t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for dir, want := range map[string]string{otherFilesystem: doctor.OK, "/usr": doctor.Warning} {
+		for _, c := range runChecks(t.Context(), hostFacts{}, otherFilesystem, docker.ImageDirs{Pull: []string{dir}, Layers: []string{dir}}, &storage{quota: &quota.Manager{}}, st) {
+			if c.ID == "docker_data_root" && c.Status != want {
+				t.Errorf("%s: %+v", dir, c)
+			}
+		}
 	}
 }

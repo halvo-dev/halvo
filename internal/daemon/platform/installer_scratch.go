@@ -37,9 +37,11 @@ type installerScratch struct {
 
 	mu sync.Mutex
 	// support is Docker's last answer, and state what follows from it for the
-	// store of now, for the panel and for halvod doctor.
+	// store of now, for the panel and for halvod doctor. dirs are the ones of
+	// that store.
 	support docker.ScratchSupport
 	state   doctor.ScratchState
+	dirs    docker.ImageDirs
 }
 
 func newInstallerScratch(ctx context.Context, c config.Config, rt scratchDocker, remapped bool, images *imageStorage, logger *slog.Logger) (*installerScratch, error) {
@@ -87,7 +89,7 @@ func (s *installerScratch) refresh(ctx context.Context) error {
 	}
 	s.mu.Lock()
 	news := state.Record() != s.state.Record()
-	s.support, s.state = support, state
+	s.support, s.state, s.dirs = support, state, dirs
 	s.mu.Unlock()
 	if news {
 		s.logger.Info("installer scratch", "kernel_limit", state.Kernel, "limit_bytes", state.LimitBytes, "reason", state.Reason, "paths", state.Paths)
@@ -104,8 +106,9 @@ func (s *installerScratch) kernel(support docker.ScratchSupport, store docker.Im
 }
 
 // current is what the daemon reports with a Hello: Docker may have been
-// upgraded since the last one. Without an answer the last state stays.
-func (s *installerScratch) current(ctx context.Context) doctor.ScratchState {
+// upgraded since the last one. Without an answer the last state and the last
+// directories of the image store stay.
+func (s *installerScratch) current(ctx context.Context) (doctor.ScratchState, docker.ImageDirs) {
 	ctx, cancel := context.WithTimeout(ctx, scratchRecheck)
 	defer cancel()
 	if err := s.refresh(ctx); err != nil {
@@ -113,7 +116,7 @@ func (s *installerScratch) current(ctx context.Context) doctor.ScratchState {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.state
+	return s.state, s.dirs
 }
 
 // budget is the space of writable installers. Their layers are on Docker's

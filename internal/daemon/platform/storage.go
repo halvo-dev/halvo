@@ -15,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/quota"
 	"github.com/halvo/halvo/internal/daemon/resources"
+	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 	"github.com/halvo/halvo/internal/daemon/store"
 )
 
@@ -171,9 +172,10 @@ func layoutManager(dirs *datadir.Manager, db *store.Store, owner idmap.IDs, logg
 }
 
 // runChecks computes SystemInfo.checks with the doctor's code (D29).
-func runChecks(ctx context.Context, h hostFacts, s *storage, db *store.Store) []doctor.Check {
-	f := doctor.Facts{QuotaMode: modeName(s.quota.Mode()), Probed: true, MemoryBytes: h.MemTotal, DockerReachable: true, DockerRootSeparate: h.DockerRootSeparate,
+func runChecks(ctx context.Context, h hostFacts, dataRoot string, images docker.ImageDirs, s *storage, db *store.Store) []doctor.Check {
+	f := doctor.Facts{QuotaMode: modeName(s.quota.Mode()), Probed: true, MemoryBytes: h.MemTotal, DockerReachable: true,
 		Userland: h.Userland, THP: h.THP, Controllers: h.Controllers, ControllersKnown: h.ControllersKnown, Burst: h.Burst, Migrations: map[string]doctor.Migration{}}
+	f.ImageDirs, f.ImageDoubt = imageFacts(dataRoot, images)
 	if s.report.ProbeError == quota.ErrProbeIDConflict.Error() {
 		f.ProbeConflict = true
 	}

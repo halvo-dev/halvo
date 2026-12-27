@@ -79,6 +79,27 @@ func filesystems(dirs []string) []string {
 	return out
 }
 
+// imageFacts are the directories for the check docker_data_root: Docker's
+// data-root and the ones of its image store. A directory below another one is
+// left out unless it has a filesystem of its own.
+func imageFacts(dataRoot string, dirs docker.ImageDirs) (out []doctor.ImageDir, doubt string) {
+	for _, dir := range slices.Concat([]string{dataRoot}, dirs.Pull, dirs.Layers) {
+		if slices.ContainsFunc(out, func(d doctor.ImageDir) bool {
+			parent, known := device(d.Path)
+			dev, readable := device(dir)
+			return d.Path == dir || strings.HasPrefix(dir, d.Path+"/") && known && (!readable || dev == parent)
+		}) {
+			continue
+		}
+		own := separate(dir)
+		out = append(out, doctor.ImageDir{Path: dir, Separate: own != nil && *own})
+	}
+	if dirs.Doubt != nil {
+		doubt = dirs.Doubt.Error()
+	}
+	return out, doubt
+}
+
 // pullAdmission reserves the space of an image pull on the filesystems that
 // receive the image, and on no other one: free space that the pull does not
 // need is no reason to refuse it. All reservations of the daemon on such a
@@ -145,9 +166,8 @@ func (p *pullAdmission) Unhold(key string) {
 
 // imageStorageCheck names the filesystems whose free space decides about image
 // pulls, as the running daemon finds them. It is ok only if they are certain.
-func imageStorageCheck(ctx context.Context, s *imageStorage) doctor.Check {
+func imageStorageCheck(store docker.ImageStore, dirs docker.ImageDirs, err error, containerdConfig string) doctor.Check {
 	c := doctor.Check{ID: "image_storage", Status: doctor.Warning}
-	store, dirs, err := s.find(ctx)
 	if err != nil {
 		c.Detail, c.Fix = err.Error(), "check that Docker answers: docker info"
 		return c
@@ -162,6 +182,6 @@ func imageStorageCheck(ctx context.Context, s *imageStorage) doctor.Check {
 		return c
 	}
 	c.Detail += ", but it is not certain that the images are there: " + dirs.Doubt.Error()
-	c.Fix = "run docker images and then halvod doctor again, as root; if the warning stays, set root in " + s.containerdConfig + " to the directory in which containerd keeps its data"
+	c.Fix = "run docker images and then halvod doctor again, as root; if the warning stays, set root in " + containerdConfig + " to the directory in which containerd keeps its data"
 	return c
 }

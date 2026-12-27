@@ -82,7 +82,8 @@ func TestAttackInstallerScratchDisks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, state := limit.budget(disks), limit.current(t.Context())
+			s := limit.budget(disks)
+			state, _ := limit.current(t.Context())
 			if fake.size != c.InstallerScratch || s.Limit != c.InstallerScratch || s.Reserve != c.DiskReserve || s.LayerBytes == nil {
 				t.Fatalf("%+v", s)
 			}

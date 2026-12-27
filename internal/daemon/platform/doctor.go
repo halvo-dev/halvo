@@ -58,7 +58,13 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
 		// SPEC-0002 D33: read now, like the daemon does at every pull.
-		imageChecks = append(imageChecks, imageStorageCheck(ctx, &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), proc: procRoot, containerdConfig: docker.ContainerdConfig}))
+		images := &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), proc: procRoot, containerdConfig: docker.ContainerdConfig}
+		store, dirs, err := images.find(ctx)
+		imageChecks = append(imageChecks, imageStorageCheck(store, dirs, err, images.containerdConfig))
+		if err != nil {
+			dirs.Doubt = err
+		}
+		f.ImageDirs, f.ImageDoubt = imageFacts(images.dataRoot, dirs)
 		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 		remapped, mappingErr = mapping.Remapped, err
 		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))
@@ -66,7 +72,6 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	}
 	h := gatherHost(dockerRoot, c.ServersDir)
 	f.MemoryBytes, f.Userland, f.THP, f.Controllers, f.ControllersKnown, f.Burst = h.MemTotal, h.Userland, h.THP, h.Controllers, h.ControllersKnown, h.Burst
-	f.DockerRootSeparate = h.DockerRootSeparate
 	if c.Probe {
 		f.QuotaMode = probeMode(ctx, c, remapped, &f)
 	} else {

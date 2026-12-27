@@ -373,7 +373,8 @@ func Run(ctx context.Context, c config.Config) error {
 	// and GetServer (D48), AppliedResources and MigrationStatus in Hello
 	// (D74) and the resource report (D15).
 	client.System = func() *daemonv1.SystemInfo {
-		checks := runChecks(ctx, facts, storage, db)
+		limit, imageDirs := scratch.current(ctx)
+		checks := runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db)
 		if speaksRuntimeReports(contractVersion) {
 			checks = append(checks, advisories.Result(ctx).Check())
 		}
@@ -382,7 +383,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
-		s.InstallerScratch = reportedScratch(contractVersion, scratch.current(ctx))
+		s.InstallerScratch = reportedScratch(contractVersion, limit)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -580,7 +581,8 @@ func Run(ctx context.Context, c config.Config) error {
 	client.Operations = link.NewNodeOperations(ctx, nodeOperator{
 		usage: rt.DiskUsage, pruner: imagePruner{rt: rt, set: policy.Images, db: db}, logger: logger,
 		bundle: newDiagnostics(remote.config, state, rt, facts.Kernel, db.NodeSettings, func(ctx context.Context) []doctor.Check {
-			checks := append(runChecks(ctx, facts, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
+			_, imageDirs := scratch.current(ctx)
+			checks := append(runChecks(ctx, facts, images.dataRoot, imageDirs, storage, db), advisories.Result(ctx).Check(), firewallCheck(ctx, remote.config().Config, hostFirewall), quotaDirectoryCheck(c))
 			return append(append(checks, runtimeChecks(remote.config().Config)...), lifecycleChecks(c)...)
 		}, tail),
 	}, db, logger)
