@@ -1,0 +1,35 @@
+{
+  "case": "update",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A22",
+  "request": {
+    "body": {
+      "long": "Temporary, renamed",
+      "short": "tmp2"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/locations/3"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:18+00:00",
+        "id": 3,
+        "long": "Temporary, renamed",
+        "short": "tmp2",
+        "updated_at": "2026-12-27T17:38:18+00:00"
+      },
+      "object": "location"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

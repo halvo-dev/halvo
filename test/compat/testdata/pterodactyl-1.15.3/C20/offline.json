@@ -1,0 +1,35 @@
+{
+  "case": "offline",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C20",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/resources"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "current_state": "offline",
+        "is_suspended": false,
+        "resources": {
+          "cpu_absolute": 0,
+          "disk_bytes": 0,
+          "memory_bytes": 0,
+          "network_rx_bytes": 0,
+          "network_tx_bytes": 0,
+          "uptime": 0
+        }
+      },
+      "object": "stats"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

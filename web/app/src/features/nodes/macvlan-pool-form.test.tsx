@@ -166,9 +166,34 @@ function admin(overrides: Partial<AdminServer> = {}): AdminServer {
 }
 
 describe("network mode (D1, D3)", () => {
-  function serveStartup(value: AdminServer, refuse?: Parameters<typeof problem>[0]) {
+  const pooled: Node = makeResourceNode({
+    settings: {
+      disk_overallocation_percent: 0,
+      memory_overallocation_percent: 0,
+      reserved_shared_cores: 1,
+      memory_reserve_mib: 1024,
+      macvlan: {
+        subnet: "192.168.10.0/24",
+        gateway: "192.168.10.1",
+        ip_range: "192.168.10.128/25",
+      },
+    },
+  });
+  const unpooled: Node = {
+    ...pooled,
+    ...(pooled.settings === undefined ? {} : { settings: { ...pooled.settings, macvlan: null } }),
+  };
+
+  function serveStartup(
+    value: AdminServer,
+    refuse?: Parameters<typeof problem>[0],
+    node: Node | null = pooled,
+  ) {
     const bodies: Schemas["AdminStartupUpdate"][] = [];
     server.use(
+      onGet("/api/application/nodes/{node_id}", () =>
+        node === null ? problem("internal") : json(node),
+      ),
       onGet("/api/application/servers/{server_id}", () => json(value)),
       // TASK-0435: the merged server page reads the server and its ports through the client API too.
       clientServerFor(value),
@@ -195,7 +220,7 @@ describe("network mode (D1, D3)", () => {
   }
 
   // AC: SPEC-0013 AC-06
-  it("sends network_mode only when it changed and explains a node without a pool", async () => {
+  it("sends network_mode only when it changed and explains a pool that is gone by then", async () => {
     signIn();
     const bodies = serveStartup(admin(), "macvlan_unavailable");
     const { user } = renderApp(`/servers/${SERVER_ID}/startup`);
@@ -213,6 +238,41 @@ describe("network mode (D1, D3)", () => {
     ).toBeInTheDocument();
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ expected_generation: 7, network_mode: "macvlan" });
+  });
+
+  // Task: TASK-0597 AC-02
+  it("leaves macvlan out on a node without a pool and says why", async () => {
+    signIn();
+    serveStartup(admin(), undefined, unpooled);
+    renderApp(`/servers/${SERVER_ID}/startup`);
+    const section = await screen.findByRole("region", { name: "Image and command" });
+    expect(
+      await within(section).findByText(/^Macvlan: the node has no macvlan pool/),
+    ).toBeVisible();
+    expect(within(section).queryByRole("radio", { name: /^Macvlan/ })).toBeNull();
+  });
+
+  // Task: TASK-0597 AC-02
+  it("keeps macvlan as the current mode when the pool is gone", async () => {
+    signIn();
+    const base = admin();
+    const current = admin({ server: { ...base.server, network_mode: "macvlan" } });
+    serveStartup(current, undefined, unpooled);
+    renderApp(`/servers/${SERVER_ID}/startup`);
+    const macvlan = await screen.findByRole("radio", { name: /^Macvlan/ });
+    expect(macvlan).toBeChecked();
+    expect(screen.queryByText(/^Macvlan: the node has no macvlan pool/)).toBeNull();
+  });
+
+  // Task: TASK-0597 AC-02
+  it("offers macvlan when the node cannot be read, and the panel decides", async () => {
+    signIn();
+    const bodies = serveStartup(admin(), "macvlan_unavailable", null);
+    const { user } = renderApp(`/servers/${SERVER_ID}/startup`);
+    await user.click(await screen.findByRole("radio", { name: /^Macvlan/ }));
+    await user.click(screen.getByRole("button", { name: "Save startup settings" }));
+    expect(await screen.findByText(/^The server's node has no macvlan pool/)).toBeInTheDocument();
+    expect(bodies).toHaveLength(1);
   });
 
   // AC: SPEC-0013 AC-06

@@ -1,0 +1,42 @@
+{
+  "case": "update",
+  "dialect": "pelican-1.0.0",
+  "id": "A67",
+  "request": {
+    "body": {
+      "description": "Shared maps",
+      "name": "Maps renamed",
+      "read_only": true,
+      "source": "/srv/compat/maps",
+      "target": "/maps",
+      "user_mountable": false
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/mounts/1"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "description": "Shared maps",
+        "id": 1,
+        "name": "Maps renamed",
+        "read_only": true,
+        "source": "/srv/compat/maps",
+        "target": "/maps",
+        "user_mountable": false,
+        "uuid": "c3235756-4d1c-49fb-81ae-605b06ff7132"
+      },
+      "object": "mount"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "case": "reinstall",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C72",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/settings/reinstall"
+  },
+  "response": {
+    "body": [],
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 202
+  }
+}

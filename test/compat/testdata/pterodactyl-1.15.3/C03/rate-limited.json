@@ -1,0 +1,31 @@
+{
+  "case": "rate-limited",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-rate-limited",
+  "id": "C03",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ThrottleRequestsException",
+          "detail": "Too Many Attempts.",
+          "status": "429"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "retry-after": "21",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 429
+  }
+}

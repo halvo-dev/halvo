@@ -8,6 +8,7 @@
 package daemonsettings
 
 import (
+	"math"
 	"net/netip"
 	"reflect"
 	"regexp"
@@ -130,9 +131,9 @@ func (s Settings) Changed(old Settings) []string {
 	return changed
 }
 
-// With returns s with the named fields of v; a field that is nil in v is no
+// Merge returns s with the named fields of v; a field that is nil in v is no
 // longer set.
-func (s Settings) With(v Settings, names []string) Settings {
+func (s Settings) Merge(v Settings, names []string) Settings {
 	dst, src := reflect.ValueOf(&s).Elem(), reflect.ValueOf(v)
 	for i, name := range fields {
 		if slices.Contains(names, name) {
@@ -322,5 +323,60 @@ func unsigned(v *int64) *uint32 {
 		return nil
 	}
 	n := uint32(*v) //nolint:gosec // valid, so positive and at most 86400
+	return &n
+}
+
+// FromProto returns the settings of NodeSettings.daemon. A value the API does
+// not have, such as an unknown log level, stays invalid. An empty list of
+// proxies or origins is the same as none.
+func FromProto(p *daemonv1.DaemonSettings) Settings {
+	if p == nil {
+		return Settings{}
+	}
+	s := Settings{
+		Listen: p.Listen, SFTPListen: p.SftpListen, Timezone: p.Timezone, CPUBurst: p.CpuBurst,
+		LogMaxSizeMiB: signed(p.LogMaxSizeMib), LogMaxFile: signed(p.LogMaxFile), InstallerMemoryMiB: signed(p.InstallerMemoryMib),
+		DiskCheckIntervalSeconds: signed(p.DiskCheckIntervalSeconds), PullTimeoutSeconds: signed(p.PullTimeoutSeconds),
+	}
+	if level := p.GetLogLevel(); level != daemonv1.DaemonLogLevel_DAEMON_LOG_LEVEL_UNSPECIFIED {
+		name := level.String()
+		for n, l := range logLevels {
+			if l == level {
+				name = n
+			}
+		}
+		s.LogLevel = &name
+	}
+	if p.SearchSkip != nil {
+		names := append([]string{}, p.GetSearchSkip().GetNames()...)
+		s.SearchSkip = &names
+	}
+	if p.PullMaxBytes != nil {
+		n := int64(min(p.GetPullMaxBytes(), math.MaxInt64))
+		s.PullMaxBytes = &n
+	}
+	if len(p.GetTrustedProxies()) > 0 {
+		proxies := slices.Clone(p.GetTrustedProxies())
+		s.TrustedProxies = &proxies
+	}
+	if edge := p.GetEdge(); edge != daemonv1.DaemonEdge_DAEMON_EDGE_UNSPECIFIED {
+		name := edge.String()
+		if edge == daemonv1.DaemonEdge_DAEMON_EDGE_CLOUDFLARE {
+			name = EdgeCloudflare
+		}
+		s.Edge = &name
+	}
+	if len(p.GetExtraOrigins()) > 0 {
+		origins := slices.Clone(p.GetExtraOrigins())
+		s.ExtraOrigins = &origins
+	}
+	return s
+}
+
+func signed(v *uint32) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
 	return &n
 }

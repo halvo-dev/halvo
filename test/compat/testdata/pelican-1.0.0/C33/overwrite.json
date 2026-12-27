@@ -1,0 +1,22 @@
+{
+  "case": "overwrite",
+  "dialect": "pelican-1.0.0",
+  "id": "C33",
+  "request": {
+    "body_text": "three\n",
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "text/plain"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/write",
+    "query": "file=/notes.txt"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

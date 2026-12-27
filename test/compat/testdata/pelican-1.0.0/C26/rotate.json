@@ -1,0 +1,42 @@
+{
+  "case": "rotate",
+  "dialect": "pelican-1.0.0",
+  "id": "C26",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/databases/1/rotate-password"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "connections_from": "%",
+        "host": {
+          "address": "db.example.com",
+          "port": 3306
+        },
+        "id": 1,
+        "max_connections": 0,
+        "name": "s1_world",
+        "relationships": {
+          "password": {
+            "attributes": {
+              "password": "REDACTED_PASSWORD"
+            },
+            "object": "database_password"
+          }
+        },
+        "username": "u1_mhVmATEJ3O"
+      },
+      "object": "server_database"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

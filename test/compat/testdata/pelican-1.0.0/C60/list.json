@@ -1,0 +1,53 @@
+{
+  "case": "list",
+  "dialect": "pelican-1.0.0",
+  "id": "C60",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/backups"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "bytes": 373767,
+            "checksum": "sha1:b4ec6d316263a11d92d0892995baf1c919d0b3c1",
+            "completed_at": "2026-12-27T17:37:51+00:00",
+            "created_at": "2026-12-27T17:37:47+00:00",
+            "ignored_files": [
+              "logs/"
+            ],
+            "is_locked": false,
+            "is_scheduled": false,
+            "is_successful": true,
+            "name": "First",
+            "uuid": "f4a78712-f914-43f0-b0cd-470732e100fd"
+          },
+          "object": "backup"
+        }
+      ],
+      "meta": {
+        "backup_count": 1,
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {},
+          "per_page": 20,
+          "total": 1,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

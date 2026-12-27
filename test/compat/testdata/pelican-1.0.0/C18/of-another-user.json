@@ -1,0 +1,30 @@
+{
+  "case": "of-another-user",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-not-found-object",
+  "id": "C18",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/6017160d"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NotFoundHttpException",
+          "detail": "The requested resource does not exist on this server.",
+          "status": "404"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 404
+  }
+}

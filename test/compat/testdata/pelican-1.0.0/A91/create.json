@@ -1,0 +1,52 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "A91",
+  "request": {
+    "body": {
+      "description": "A recorded webhook",
+      "endpoint": "https://hooks.example.com/recording",
+      "events": [
+        "App\\Events\\ActivityLogged"
+      ],
+      "name": "Deploys"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/webhooks"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:39:05+00:00",
+        "description": "A recorded webhook",
+        "endpoint": "https://hooks.example.com/recording",
+        "events": [
+          "App\\Events\\ActivityLogged"
+        ],
+        "headers": null,
+        "id": 1,
+        "name": "Deploys",
+        "payload": null,
+        "scope": "global",
+        "server_id": null,
+        "type": "regular",
+        "type_available": true,
+        "updated_at": "2026-12-27T17:39:05+00:00"
+      },
+      "meta": {
+        "resource": "http://pelican.example.com/api/application/webhooks/1"
+      },
+      "object": "webhook"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "case": "remove",
+  "dialect": "pelican-1.0.0",
+  "id": "A07",
+  "request": {
+    "body": {
+      "roles": [
+        2
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/users/3/roles/remove"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": false,
+        "2fa_enabled": false,
+        "created_at": "2026-12-27T17:35:31+00:00",
+        "email": "member@example.com",
+        "external_id": null,
+        "id": 3,
+        "is_managed_externally": false,
+        "language": "en",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:35:31+00:00",
+        "username": "member",
+        "uuid": "0b1ed90f-af9a-4224-9bc3-794c3d868390"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "case": "offline",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C22",
+  "request": {
+    "body": {
+      "command": "hello"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/command"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "HttpException",
+          "detail": "Server must be online in order to send commands.",
+          "status": "502"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 502
+  }
+}

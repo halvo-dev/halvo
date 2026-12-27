@@ -1,0 +1,32 @@
+{
+  "case": "account-admin",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C03",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "admin": true,
+        "email": "admin@example.com",
+        "first_name": "admin",
+        "id": 1,
+        "language": "en",
+        "last_name": "Example",
+        "username": "admin"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

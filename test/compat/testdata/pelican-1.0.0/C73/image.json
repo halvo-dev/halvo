@@ -1,0 +1,23 @@
+{
+  "case": "image",
+  "dialect": "pelican-1.0.0",
+  "id": "C73",
+  "request": {
+    "body": {
+      "docker_image": "ghcr.io/pterodactyl/yolks:debian"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PUT",
+    "path": "/api/client/servers/d6c1afa9/settings/docker-image"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

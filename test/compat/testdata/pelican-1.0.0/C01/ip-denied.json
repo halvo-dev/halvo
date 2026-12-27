@@ -1,0 +1,29 @@
+{
+  "case": "ip-denied",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-ip-denied",
+  "id": "C01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "AccessDeniedHttpException",
+          "detail": "This IP address (192.0.2.31) does not have permission to access the API using these credentials.",
+          "status": "403"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  }
+}
