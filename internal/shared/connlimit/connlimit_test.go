@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"syscall"
@@ -373,6 +374,68 @@ func TestPerClientBound(t *testing.T) {
 			_ = c.Close()
 		}
 	})
+}
+
+// Share raises the bound of one address: a trusted proxy carries many visitors.
+// It is asked for each new connection, and the neighbours of the address in its
+// IPv6 /64 have the bound of a client, however many connections the proxy has.
+//
+// Task: TASK-0583 AC-01
+func TestShareOfOneAddress(t *testing.T) {
+	for _, tc := range []struct {
+		proxy, neighbour string
+		after            int // connections of the proxy as a client: the neighbour used up its /64
+	}{{"192.0.2.1", "192.0.2.2", 2}, {"2001:db8:1::1", "2001:db8:1::2", 0}} {
+		synctest.Test(t, func(t *testing.T) {
+			share := 4
+			inner := newPipeListener()
+			l := New(inner, Options{Cap: 20, Wait: time.Second, PerKey: 2, Share: func(client netip.Addr) int {
+				switch client.String() {
+				case tc.proxy:
+					return share
+				case "198.51.100.9":
+					return 1
+				}
+				return 0
+			}})
+			defer func() { _ = l.Close() }()
+			accepted := 0
+			go func() {
+				for {
+					c, err := l.Accept()
+					if err != nil {
+						return
+					}
+					accepted++
+					defer func() { _ = c.Close() }()
+				}
+			}()
+			connect := func(what, ip string, n, want int) {
+				t.Helper()
+				before := accepted
+				for range n {
+					c := inner.dialFrom(ip)
+					defer func() { _ = c.Close() }()
+				}
+				synctest.Wait()
+				if got := accepted - before; got != want {
+					t.Errorf("%s: %d of %d connections from %s, want %d", what, got, n, ip, want)
+				}
+			}
+			connect("the neighbour first", tc.neighbour, 1, 1)
+			connect("the proxy", tc.proxy, 5, 4)
+			connect("the neighbour after it", tc.neighbour, 2, 1)
+			share = 6
+			connect("a larger share", tc.proxy, 5, 2)
+			connect("a share below the bound of a client", "198.51.100.9", 3, 2)
+			share = 0
+			held := l.Open()
+			connect("no share any more", tc.proxy, 3, tc.after)
+			if l.Open() != held+tc.after {
+				t.Errorf("%d connections are open, want the %d of before and %d", l.Open(), held, tc.after)
+			}
+		})
+	}
 }
 
 func TestClientKey(t *testing.T) {

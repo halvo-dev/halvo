@@ -2,8 +2,11 @@ package platform
 
 import (
 	"context"
+	"crypto/tls"
 	"net/netip"
+	"slices"
 
+	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/shared/clientip"
 )
 
@@ -21,6 +24,15 @@ func (p proxyConfig) Edge(context.Context) string { return p.remote.config().Edg
 
 func (p proxyConfig) CloudflareRanges(context.Context) []netip.Prefix {
 	return clientip.CloudflareRanges()
+}
+
+// limitedData is the listener of the data path with at most limit connections
+// (SPEC-0014 D3). A trusted proxy has a larger share of them than a client; a
+// change of the proxies applies to new connections.
+func (r *remoteSettings) limitedData(limit int, tlsConfig *tls.Config) *connlimit.Listener {
+	return connlimit.HTTP(r.data.listener, limit, tlsConfig, func(peer netip.Addr) bool {
+		return slices.ContainsFunc(r.config().TrustedProxies, func(p netip.Prefix) bool { return p.Contains(peer) })
+	})
 }
 
 // extraOrigins are the origins whose pages may use the data path next to the

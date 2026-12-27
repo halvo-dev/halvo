@@ -1772,7 +1772,7 @@ func TestListenerLimitsHoldOnTheNewPort(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		limited := connlimit.HTTP(h.data.listener, 2, nil)
+		limited := h.limitedData(2, nil)
 		served := make(chan error, 1)
 		go func() { served <- server.Serve(limited) }()
 		h.want("change", h.deliver(`{"listen":"127.0.0.1:9443"}`), statusApplied)
@@ -1824,7 +1824,7 @@ func TestTheShareOfAClientHoldsOnTheNewPort(t *testing.T) {
 		const limit = 1000
 		share := connlimit.HTTPPerKey(limit)
 		h := newRemoteTest(t)
-		limited := connlimit.HTTP(h.data.listener, limit, nil)
+		limited := h.limitedData(limit, nil)
 		defer func() { _ = limited.Close() }()
 		accepted := 0
 		go func() {
@@ -1859,6 +1859,61 @@ func TestTheShareOfAClientHoldsOnTheNewPort(t *testing.T) {
 		connect("203.0.113.8", ":9443")
 		if accepted != share+1 {
 			t.Error("the next client has no connection")
+		}
+	})
+}
+
+// All visitors behind a trusted proxy come from its address, so it has half of
+// the connections, and everyone else keeps the share of a client (S-08). A
+// change of the proxies applies to new connections and closes none.
+//
+// Task: TASK-0583 AC-01
+func TestATrustedProxyHasALargerShare(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const limit = 409 // of 1024 descriptors
+		share, proxyShare := connlimit.HTTPPerKey(limit), connlimit.HTTPPerProxy(limit)
+		h := newRemoteTest(t)
+		limited := h.limitedData(limit, nil)
+		defer func() { _ = limited.Close() }()
+		accepted := 0
+		go func() {
+			for {
+				if _, err := limited.Accept(); err != nil {
+					return
+				}
+				accepted++
+			}
+		}()
+		// connect opens n connections of client and returns how many it got.
+		connect := func(client string, n int) int {
+			before := accepted
+			for range n {
+				c, err := h.net.dialFrom(client, ":8443")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = c.Close() })
+			}
+			synctest.Wait()
+			return accepted - before
+		}
+		if got := connect("10.0.0.3", limit/2); got != share {
+			t.Errorf("before the setting: %d connections, want %d", got, share)
+		}
+		h.want("proxies", h.deliver(`{"trusted_proxies":["10.0.0.2/32","2001:db8::2/128"]}`), statusApplied)
+		if got := connect("10.0.0.2", limit); got != proxyShare || proxyShare != 204 {
+			t.Errorf("the proxy: %d connections, want %d", got, proxyShare)
+		}
+		if got := connect("203.0.113.7", share+1); got != share {
+			t.Errorf("a client next to the proxy: %d connections, want %d", got, share)
+		}
+		open := limited.Open()
+		h.want("no proxies", h.deliver(`{}`), statusApplied)
+		if got := connect("2001:db8::2", share+1); got != share {
+			t.Errorf("after the setting: %d connections, want %d", got, share)
+		}
+		if limited.Open() != open+share {
+			t.Errorf("%d connections are open, want %d", limited.Open(), open+share)
 		}
 	})
 }
