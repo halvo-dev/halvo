@@ -11,7 +11,9 @@ import (
 type Image struct {
 	ID   string
 	Tags []string
-	Size int64
+	// Digests are the references by digest (repo@sha256:…) of the image.
+	Digests []string
+	Size    int64
 }
 
 // Images lists the local images (top-level only).
@@ -22,7 +24,7 @@ func (r *Runtime) Images(ctx context.Context) ([]Image, error) {
 	}
 	out := make([]Image, 0, len(res.Items))
 	for _, i := range res.Items {
-		out = append(out, Image{ID: i.ID, Tags: append([]string{}, i.RepoTags...), Size: i.Size})
+		out = append(out, Image{ID: i.ID, Tags: append([]string{}, i.RepoTags...), Digests: append([]string{}, i.RepoDigests...), Size: i.Size})
 	}
 	return out, nil
 }

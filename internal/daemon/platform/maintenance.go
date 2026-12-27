@@ -101,8 +101,10 @@ type pruneRuntime interface {
 // imagePrune removes the images Halvo pulled that nothing uses: every tag
 // matches an --allowed-image-prefix (a pullable image), none is an exact
 // --allowed-image (local-only images are the operator's), no container on
-// the host uses it and no server spec or installer names it. Untagged
-// images and images of other software are never touched.
+// the host uses it and no server spec or installer names it by a tag or a
+// digest. Untagged images and images of other software are never touched.
+// A stored spec that cannot be read ends the prune: which images its server
+// uses is unknown then.
 func imagePrune(ctx context.Context, rt pruneRuntime, set *image.Set, db *store.Store, dryRun bool) (int64, int64, []string, error) {
 	images, err := rt.Images(ctx)
 	if err != nil {
@@ -112,14 +114,14 @@ func imagePrune(ctx context.Context, rt pruneRuntime, set *image.Set, db *store.
 	if err != nil {
 		return 0, 0, nil, err
 	}
-	named, err := specImages(ctx, db, set)
+	named, err := specImages(ctx, db)
 	if err != nil {
 		return 0, 0, nil, err
 	}
 	var removed, reclaimed int64
 	var names []string
 	for _, img := range images {
-		if !prunable(img, set, used, named) {
+		if used[img.ID] || !prunable(img, set, named) {
 			continue
 		}
 		if !dryRun {
@@ -135,42 +137,69 @@ func imagePrune(ctx context.Context, rt pruneRuntime, set *image.Set, db *store.
 	return removed, reclaimed, names, nil
 }
 
-func prunable(img docker.Image, set *image.Set, used, named map[string]bool) bool {
-	if len(img.Tags) == 0 || used[img.ID] {
+func prunable(img docker.Image, set *image.Set, named imageNames) bool {
+	if len(img.Tags) == 0 {
 		return false
 	}
 	for _, tag := range img.Tags {
-		ref, decision := set.Decide(tag)
-		if decision != image.Pullable || named[ref.String()] {
+		if ref, decision := set.Decide(tag); decision != image.Pullable || named.has(ref) {
+			return false
+		}
+	}
+	for _, digest := range img.Digests {
+		if ref, err := image.Parse(digest); err != nil || named.has(ref) {
 			return false
 		}
 	}
 	return true
 }
 
-// specImages are the normalized server and installer images of every
-// journaled spec.
-func specImages(ctx context.Context, db *store.Store, set *image.Set) (map[string]bool, error) {
+// imageNames are references in use: repository:tag and the bare digest,
+// which names the same content in every repository.
+type imageNames map[string]bool
+
+func (n imageNames) add(ref string) error {
+	r, err := image.Parse(ref)
+	if err != nil {
+		return err
+	}
+	if r.Digest != "" {
+		// The digest decides what runs; the tag beside it is only a label,
+		// but the image may carry it, so it counts as well.
+		n[r.Digest] = true
+	}
+	if r.Tag != "" {
+		n[r.Name()+":"+r.Tag] = true
+	}
+	return nil
+}
+
+func (n imageNames) has(r image.Reference) bool {
+	return r.Digest != "" && n[r.Digest] || r.Tag != "" && n[r.Name()+":"+r.Tag]
+}
+
+// specImages are the server and installer images of every journaled spec.
+func specImages(ctx context.Context, db *store.Store) (imageNames, error) {
 	servers, err := db.Servers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
+	out := imageNames{}
 	for _, s := range servers {
 		if len(s.Spec) == 0 {
 			continue
 		}
 		spec, err := s.ServerSpec()
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("the stored spec of server %s cannot be read, so the images it uses are unknown: %w", s.ID, err)
 		}
 		for _, ref := range []string{spec.GetImage(), spec.GetInstall().GetImage()} {
 			if ref == "" {
 				continue
 			}
-			r, _ := set.Decide(ref)
-			out[r.String()] = true
-			out[ref] = true
+			if err = out.add(ref); err != nil {
+				return nil, fmt.Errorf("the stored spec of server %s names an image that cannot be read: %w", s.ID, err)
+			}
 		}
 	}
 	return out, nil

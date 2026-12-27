@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +78,66 @@ func TestImagePruneRemovesOnlyUnusedPulledImages(t *testing.T) {
 	removed, bytes, _, err = imagePrune(context.Background(), rt, set, db, false)
 	if err != nil || removed != 1 || bytes != 100 || !slices.Equal(rt.removed, []string{"sha256:old"}) {
 		t.Fatal("prune", removed, bytes, rt.removed, err)
+	}
+}
+
+// pruneSpec stores a server that names img in its spec and, as after a stop
+// that removed the container, no container.
+func pruneSpec(t *testing.T, db *store.Store, spec *daemonv1.ServerSpec) {
+	t.Helper()
+	spec.ServerId, spec.Generation = ids.New(ids.Server), 1
+	b, err := proto.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Commit(context.Background(), &store.Server{ID: spec.ServerId, Spec: b}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A server or installer image named by digest is in use under every tag the
+// image has, whether or not a container exists.
+//
+// Task: TASK-0581 (negative case 1)
+func TestImagePruneKeepsImagesNamedByDigest(t *testing.T) {
+	set, err := image.NewSet(nil, []string{"ghcr.io/pterodactyl/yolks:", "ghcr.io/pterodactyl/installers:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+	db := maintenanceStore(t)
+	pruneSpec(t, db, &daemonv1.ServerSpec{Image: "ghcr.io/pterodactyl/yolks@" + digest("a"),
+		Install: &daemonv1.InstallSpec{Image: "ghcr.io/pterodactyl/installers:debian@" + digest("b")}})
+	rt := &fakePrune{images: []docker.Image{
+		{ID: digest("1"), Tags: []string{"ghcr.io/pterodactyl/yolks:java_21"}, Digests: []string{"ghcr.io/pterodactyl/yolks@" + digest("a")}, Size: 1},
+		{ID: digest("2"), Tags: []string{"ghcr.io/pterodactyl/installers:alpine"}, Digests: []string{"ghcr.io/pterodactyl/installers@" + digest("b")}, Size: 1},
+		{ID: digest("3"), Tags: []string{"ghcr.io/pterodactyl/yolks:java_8"}, Digests: []string{"ghcr.io/pterodactyl/yolks@" + digest("c")}, Size: 1},
+	}}
+	if _, _, _, err = imagePrune(context.Background(), rt, set, db, false); err != nil || !slices.Equal(rt.removed, []string{digest("3")}) {
+		t.Fatalf("removed %v, %v", rt.removed, err)
+	}
+}
+
+// A stored spec that cannot be read hides which images its server uses, so
+// the prune stops before it removes anything.
+//
+// Task: TASK-0581 (negative case 1)
+func TestImagePruneStopsAtAnUnreadableSpec(t *testing.T) {
+	set, err := image.NewSet(nil, []string{"ghcr.io/pterodactyl/yolks:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := maintenanceStore(t)
+	server := ids.New(ids.Server)
+	if err = db.Commit(context.Background(), &store.Server{ID: server, Spec: []byte{0xff}}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, dryRun := range []bool{true, false} {
+		rt := &fakePrune{images: []docker.Image{{ID: "sha256:old", Tags: []string{"ghcr.io/pterodactyl/yolks:java_8"}, Size: 1}}}
+		removed, _, _, err := imagePrune(context.Background(), rt, set, db, dryRun)
+		if err == nil || !strings.Contains(err.Error(), server) || removed != 0 || len(rt.removed) != 0 {
+			t.Errorf("dry run %v: removed %d %v, error %v", dryRun, removed, rt.removed, err)
+		}
 	}
 }
 
