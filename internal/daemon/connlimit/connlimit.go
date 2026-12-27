@@ -9,6 +9,7 @@ package connlimit
 import (
 	"crypto/tls"
 	"net"
+	"net/netip"
 	"time"
 
 	"github.com/halvo/halvo/internal/shared/connlimit"
@@ -59,14 +60,26 @@ func Raise() (Limits, error) {
 // cannot hold every slot with idle connections.
 func HTTPPerKey(cap int) int { return max(64, cap/100) }
 
+// HTTPPerProxy is the share of a trusted proxy (TASK-0583): all its visitors
+// connect from its one address. The other half stays free of it.
+func HTTPPerProxy(cap int) int { return max(HTTPPerKey(cap), cap/2) }
+
 // HTTP is the data-path listener of D3: Cap = limits.HTTP, one second of
 // waiting, then 503; one client (IPv4 address or IPv6 /64) holds at most
-// HTTPPerKey(cap) connections; while the cap is full, connections idle for
-// HTTPIdle are closed. With tlsConfig the 503 is sent over TLS (HTTP/1.1
-// only); nil answers in cleartext (--dev on loopback).
-func HTTP(inner net.Listener, cap int, tlsConfig *tls.Config) *Listener {
+// HTTPPerKey(cap) connections, and an address that trusted reports
+// HTTPPerProxy(cap); while the cap is full, connections idle for HTTPIdle are
+// closed. trusted is asked for each new connection; nil trusts none. With
+// tlsConfig the 503 is sent over TLS (HTTP/1.1 only); nil answers in cleartext
+// (--dev on loopback).
+func HTTP(inner net.Listener, cap int, tlsConfig *tls.Config, trusted func(peer netip.Addr) bool) *Listener {
 	return connlimit.New(inner, connlimit.Options{Cap: cap, Wait: HTTPWait, PerKey: HTTPPerKey(cap), IdleUnderPressure: HTTPIdle,
-		Reject: connlimit.ServiceUnavailable(tlsConfig)})
+		Reject: connlimit.ServiceUnavailable(tlsConfig),
+		Share: func(peer netip.Addr) int {
+			if trusted != nil && trusted(peer) {
+				return HTTPPerProxy(cap)
+			}
+			return HTTPPerKey(cap)
+		}})
 }
 
 // SFTP is the SFTP listener of D3: over the cap the connection is closed;

@@ -146,6 +146,11 @@ type Config struct {
 	PullTimeout      time.Duration
 	PullMaxBytes     int64
 	NoRemoteDownload bool
+	// SPEC-0017 D10, D11: only the panel sets these, so they have no flag.
+	// ExtraOrigins are exact origins as a browser sends them.
+	TrustedProxies []netip.Prefix
+	Edge           string // clientip.EdgeCloudflare, else no edge
+	ExtraOrigins   []string
 	// Maintenance is the halvod maintenance subcommand (image-prune or
 	// cleanup, SPEC-0014 D24); DryRun is image-prune --dry-run.
 	Maintenance string

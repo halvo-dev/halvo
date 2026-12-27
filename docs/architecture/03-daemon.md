@@ -27,7 +27,7 @@ As of: 2026-11-22 · Part of [Architecture v1](README.md)
 
 Outbound HTTP (pull from URL, restore downloads, egg update via URL) uses the shared SSRF-safe client `internal/shared/safehttp` (D-NET-02); tokens are verified in `internal/shared/tokens`.
 
-**Security-critical paths** (S-16, AGENTS.md §6): `internal/daemon/fs`, `internal/daemon/sftp`, `internal/daemon/archive`, `internal/daemon/egg/template`, `internal/panel/auth`, `internal/panel/authz`, `internal/shared/tokens`, `internal/shared/safehttp`, `internal/shared/release`, `internal/daemon/selfupdate`, `internal/panel/platform/updates`, `deploy/install`, `tools/gen`, `gen/`, `contracts/`. In the daemon these are `fs`, `sftp`, `archive`, `egg/template` and `selfupdate`.
+**Security-critical paths** (S-16, AGENTS.md §6): `internal/daemon/fs`, `internal/daemon/sftp`, `internal/daemon/archive`, `internal/daemon/egg/template`, `internal/panel/auth`, `internal/panel/authz`, `internal/shared/tokens`, `internal/shared/safehttp`, `internal/shared/clientip`, `internal/shared/release`, `internal/daemon/selfupdate`, `internal/panel/platform/updates`, `deploy/install`, `tools/gen`, `gen/`, `contracts/`. In the daemon these are `fs`, `sftp`, `archive`, `egg/template` and `selfupdate`.
 
 The **actor per server** replaces the Wings patterns "one goroutine per event" and "three bools for install/restore/transfer" (D2, D-LIFE-06). It makes ordering and exclusivity a property of the structure instead of a matter of discipline.
 

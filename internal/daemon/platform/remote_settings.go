@@ -280,6 +280,15 @@ func withRemote(c config.Config, s daemonsettings.Settings) config.Config {
 	if s.PullMaxBytes != nil {
 		c.PullMaxBytes = *s.PullMaxBytes
 	}
+	if s.TrustedProxies != nil {
+		c.TrustedProxies = prefixes(*s.TrustedProxies)
+	}
+	if s.Edge != nil {
+		c.Edge = *s.Edge
+	}
+	if s.ExtraOrigins != nil {
+		c.ExtraOrigins = *s.ExtraOrigins
+	}
 	return c
 }
 
@@ -668,13 +677,6 @@ func (r *remoteSettings) check(ctx context.Context, want daemonsettings.Settings
 	codes := map[string]apierrors.Code{}
 	for _, name := range want.Invalid() {
 		codes[name] = apierrors.DaemonSettingOutOfRange
-	}
-	for _, name := range want.Changed(daemonsettings.Settings{}) {
-		// The daemon has no trusted proxies and no extra origins yet
-		// (SPEC-0017 D10, D11), so it must not claim to apply them.
-		if daemonsettings.RootOnly(name) {
-			codes[name] = apierrors.DaemonSettingOutOfRange
-		}
 	}
 	if m := want.InstallerMemoryMiB; m != nil && r.host.memory > 0 && next.InstallerMemory > r.host.memory {
 		codes[daemonsettings.InstallerMemoryMiB] = apierrors.DaemonSettingOutOfRange
