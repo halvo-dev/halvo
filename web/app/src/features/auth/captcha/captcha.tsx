@@ -284,11 +284,12 @@ export function CaptchaCheck({ captcha }: { captcha: Captcha }) {
             >
               {t`This security check is provided by Google reCAPTCHA. Google receives data about your browser and connection to tell people from bots.`}
             </ThirdPartyNotice>
-            {/* Google's badge is 60 px high; its place is there before it. */}
+            {/* Google's badge is 256 × 60 px: its place is there before it, and on
+                the narrowest screens it takes a little of the card's padding. */}
             {view.status !== "failed" && (
               <div
                 ref={session.attachRecaptcha}
-                className="min-h-[60px] max-w-full overflow-hidden"
+                className="min-h-[60px] overflow-hidden max-[22rem]:-mx-2"
               />
             )}
           </>
