@@ -684,3 +684,111 @@ func TestContentDigestNeedsContractV113(t *testing.T) {
 		})
 	}
 }
+
+// A listing stores digests under the lock of the repository, taken before any
+// backup is locked, as every other writer of several backups does.
+//
+// Task: TASK-0550 AC-01 (SPEC-0006 AC-72)
+func TestContentDigestListingLocksTheRepositoryFirst(t *testing.T) {
+	w := opsWorld(t, 5)
+	r := nodeRepository(t, w)
+	old := w.oldBackups(t, r.ID, digestSnapshot)[0]
+	if err := w.scan(t, r.ID, "run"); err == nil {
+		t.Fatal("the scan finished without the node")
+	}
+	if found, err := w.applyListing(t, w.node, 1, w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree})); !found || err != nil {
+		t.Fatal(found, err)
+	}
+	holder, err := w.p.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
+	// This lock conflicts with FOR UPDATE only, not with the foreign keys.
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM backups.repositories WHERE id=$1 FOR KEY SHARE`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	done, finished := make(chan error, 1), make(chan struct{})
+	go func() {
+		done <- w.s.Work(t.Context(), backups.JobArgs{Operation: "scan", RepositoryID: r.ID, RunID: "run"})
+		close(finished)
+	}()
+	w.p.WaitReadyOrBlocked(t, finished)
+	select {
+	case <-finished:
+		t.Fatal("the listing did not wait for the repository")
+	default:
+	}
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM backups.backups WHERE id=$1 FOR UPDATE NOWAIT`, old); err != nil {
+		t.Fatalf("a backup is locked before its repository: %v", err)
+	}
+	if err := holder.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := paneltest.Outcome(t, done); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.digests(t, old); got != "restic-tree:"+digestTree+noDigests {
+		t.Errorf("stored %s", got)
+	}
+}
+
+// Only a succeeded backup takes a digest from a listing.
+//
+// Task: TASK-0550 AC-02 (SPEC-0006 AC-72)
+func TestContentDigestListingSkipsUnfinishedBackups(t *testing.T) {
+	w := opsWorld(t, 5)
+	r := nodeRepository(t, w)
+	b := strings.Repeat("b", 64)
+	old := w.oldBackups(t, r.ID, digestSnapshot, b)
+	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE backups.backups SET state='failed' WHERE id=$1`, old[1]); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.scan(t, r.ID, "run"); err == nil {
+		t.Fatal("the scan finished without the node")
+	}
+	if found, err := w.applyListing(t, w.node, 1, w.nodeListing(t, r.ID, map[string]string{digestSnapshot: digestTree, b: digestTree})); !found || err != nil {
+		t.Fatal(found, err)
+	}
+	if err := w.scan(t, r.ID, "run"); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"restic-tree:" + digestTree + noDigests, noDigests} {
+		if got := w.digests(t, old[i]); got != want {
+			t.Errorf("backup %d: %s, want %s", i, got, want)
+		}
+	}
+}
+
+// An export that finishes after its backup was deleted or lost its success
+// stores no archive digest.
+//
+// Task: TASK-0550 AC-02 (SPEC-0006 AC-72)
+func TestArchiveDigestSkipsDeletedAndFailedBackups(t *testing.T) {
+	w := opsWorld(t, 2)
+	b := w.createBackup(t, false)
+	w.succeedBackup(t, b, w.deliverBackup(t, b), false)
+	res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/client/servers/" + w.server + "/backups/" + b.Id + "/download", Cookie: w.cookie})
+	if res.Status != http.StatusAccepted {
+		t.Fatalf("download: %d %s", res.Status, res.Body)
+	}
+	var grant openapi.BackupDownloadGrant
+	res.JSON(t, &grant)
+	for _, c := range []struct{ name, change, want string }{
+		{"failed", `state='failed',deleted_at=NULL`, ""},
+		{"deleted", `state='succeeded',deleted_at=now()`, ""},
+		{"kept", `state='succeeded',deleted_at=NULL`, digestTree},
+	} {
+		if _, err := w.p.Pool.Exec(t.Context(), `UPDATE backups.backups SET `+c.change+` WHERE id=$1`, b.Id); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
+			return w.s.ApplyExportReadyTx(t.Context(), tx, w.node, 1, &daemonv1.BackupExportReady{DownloadId: grant.DownloadId, Sha256: digestTree})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := w.str(t, `SELECT coalesce(archive_sha256,'') FROM backups.backups WHERE id=$1`, b.Id); got != c.want {
+			t.Errorf("%s: stored %q, want %q", c.name, got, c.want)
+		}
+	}
+}
