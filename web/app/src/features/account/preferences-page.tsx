@@ -8,11 +8,10 @@
 // at once, without a reload, and remembers it in this browser.
 // TASK-0599: the TASK-0508 preferences (navigation mode, content width, button
 // style, server list, start page, own console font). A field the panel does not
-// return is not offered; one that the app does not apply yet
-// (`NOT_APPLIED_YET`) is saved and says so.
+// return is not offered.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDownIcon, ClockIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import {
@@ -30,9 +29,8 @@ import { accountQueryKey, accountQueryOptions } from "@/features/account/account
 import { AccountColumns, QueryFrame } from "@/features/account/account-ui";
 import {
   announceAccountChange,
-  NOT_APPLIED_YET,
+  consoleFontQueryKey,
   PREFERENCE_LIMITS,
-  type UnappliedPreference,
 } from "@/features/account/applied-preferences";
 import { ConsoleFontRow } from "@/features/account/console-font-row";
 import { TimezoneCombobox } from "@/features/account/timezone-combobox";
@@ -154,11 +152,6 @@ function changedFields(draft: Draft, saved: Draft): (keyof Draft)[] {
 }
 
 type FieldError = "choose_zone" | "unknown_zone" | "language" | "range" | "option" | "font";
-
-/** Whether `body` changes something the app does not apply yet. */
-function changesUnapplied(body: PreferencesUpdate): boolean {
-  return [...NOT_APPLIED_YET].some((key) => body[key] !== undefined);
-}
 
 /** The digit group separator of `locale` ("." in German, "," in English). */
 function groupSeparator(locale: string): string {
@@ -448,12 +441,7 @@ function PreferencesForm({ account }: { account: Account }) {
           body.security_notices === false
             ? t`Your preferences were saved. Security notices are off; critical notices are still sent.`
             : t`Your preferences were saved.`;
-        setStatus({
-          kind: "saved",
-          text: changesUnapplied(preferences)
-            ? `${done} ${t`Settings marked “Not used yet” take effect with a later version of the panel.`}`
-            : done,
-        });
+        setStatus({ kind: "saved", text: done });
       },
       {
         onError: async (error) => {
@@ -500,7 +488,9 @@ function PreferencesForm({ account }: { account: Account }) {
   async function fontChanged(uploaded: boolean) {
     fontChanges.current += 1;
     await storeFont(uploaded);
-    announceAccountChange();
+    // The next console of this tab reads the new file.
+    queryClient.removeQueries({ queryKey: consoleFontQueryKey });
+    announceAccountChange({ font: true });
   }
 
   const stored = account.preferences;
@@ -570,17 +560,7 @@ function PreferencesForm({ account }: { account: Account }) {
       .join(" ") || undefined;
 
   const hintId = (key: keyof Draft) => `${controlId(key)}-hint`;
-  /** The effect of a setting, and that the app does not apply it yet. */
-  const effect = (key: keyof Draft, text: ReactNode, unapplied?: UnappliedPreference) => (
-    <div id={hintId(key)} className="flex min-w-0 flex-col gap-1.5">
-      <p>{text}</p>
-      {unapplied !== undefined && NOT_APPLIED_YET.has(unapplied) && (
-        <NotUsedYet>
-          {t`Not used yet: your choice is saved, and a later version of the panel applies it.`}
-        </NotUsedYet>
-      )}
-    </div>
-  );
+  const effect = (key: keyof Draft, text: ReactNode) => <p id={hintId(key)}>{text}</p>;
 
   const radioRow = <K extends "language" | "navigation" | "dashboard_layout">(
     key: K,
@@ -898,13 +878,6 @@ function PreferencesForm({ account }: { account: Account }) {
                     uploadId={fontUploadId}
                     problem={hasFont ? undefined : errorText("use_custom_console_font")}
                     onChanged={fontChanged}
-                    {...(NOT_APPLIED_YET.has("use_custom_console_font") && {
-                      note: (
-                        <NotUsedYet>
-                          {t`Not used yet: the console shows the font from the list until a later version applies yours.`}
-                        </NotUsedYet>
-                      ),
-                    })}
                   />
                 )}
                 {hasFont &&
@@ -914,7 +887,6 @@ function PreferencesForm({ account }: { account: Account }) {
                     effect(
                       "use_custom_console_font",
                       t`The console shows your uploaded font. If it cannot be loaded, the font from the list takes its place.`,
-                      "use_custom_console_font",
                     ),
                   )}
                 {numberRow(
@@ -976,15 +948,5 @@ function PreferencesForm({ account }: { account: Account }) {
         onDiscard={discard}
       />
     </div>
-  );
-}
-
-/** Marks a setting that the account keeps but the app does not apply yet. */
-function NotUsedYet({ children }: { children: ReactNode }) {
-  return (
-    <p className="flex min-w-0 items-start gap-1.5 text-foreground">
-      <ClockIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 break-words">{children}</span>
-    </p>
   );
 }

@@ -28,6 +28,13 @@ import type { TerminalSink } from "@/features/console/terminal-view";
 /** Lines kept for the filter and the crash summary (the daemon's backlog is ≤ 500). */
 export const MAX_KEPT_LINES = 10_000;
 
+/** A followed output counts as settled after so many frames in a row at its end. */
+const SETTLED_FRAMES = 6;
+/** About two seconds: an output that does not settle must not keep the page busy. */
+const HOLD_FRAMES_MAX = 120;
+/** What a reader moves the output with. */
+const READER_EVENTS = ["wheel", "pointerdown", "touchstart", "keydown"] as const;
+
 interface Line {
   raw: string;
   plain: string;
@@ -82,7 +89,9 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const matchesRef = useRef<FindMatch[]>([]);
   const findRef = useRef<FindState>(NO_FIND);
   const refindQueued = useRef(false);
-  // Drops a restore of the reading position that waits for its frame.
+  // The output was followed when its size changed: it is led back to the end.
+  const holdingEndRef = useRef(false);
+  // Drops a restore of the reading position, or of the end, that waits for its frame.
   const cancelRestoreRef = useRef<() => void>(() => undefined);
 
   const atBottom = useCallback((): boolean => {
@@ -95,7 +104,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   /** Scrolls to the end once xterm has parsed every pending write (writes are async). */
   const scrollToEnd = useCallback(() => {
     const terminal = terminalRef.current;
-    terminal?.write("", () => terminal.scrollToBottom());
+    terminal?.write("", () => showEnd(terminal));
   }, []);
 
   // The current find match (or revealed line). It is drawn by the console as
@@ -156,7 +165,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     (lines: readonly string[]) => {
       const sink = viewSinkRef.current;
       if (sink === undefined || lines.length === 0) return;
-      const following = !pausedRef.current && atBottom();
+      const following = !pausedRef.current && (holdingEndRef.current || atBottom());
       sink.writeLines(lines);
       if (following) scrollToEnd();
       else setNewLines((count) => count + lines.length);
@@ -268,12 +277,41 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       };
       const update = () => {
         setViewportY(terminal.buffer.active.viewportY);
+        // Off the end for a moment, but not by the reader.
+        if (holdingEndRef.current) return;
         place();
         const bottom = atBottom();
         setScrolledUp(!bottom);
         if (bottom && !pausedRef.current) setNewLines(0);
       };
       const scroll = terminal.onScroll(update);
+      const cancelRestore = () => {
+        cancelAnimationFrame(frame);
+        restoring = false;
+        holdingEndRef.current = false;
+      };
+      cancelRestoreRef.current = cancelRestore;
+      // TASK-0590: after another size (the window, the font) xterm brings its own
+      // scroll position up to date some frames later, which can move the view
+      // off the end although nobody scrolled. Lead it back until it stays there.
+      const holdEnd = () => {
+        cancelRestore();
+        holdingEndRef.current = true;
+        let settled = 0;
+        let frames = 0;
+        const look = () => {
+          settled = atBottom() ? settled + 1 : 0;
+          frames += 1;
+          if (settled >= SETTLED_FRAMES || frames >= HOLD_FRAMES_MAX) {
+            holdingEndRef.current = false;
+            update();
+            return;
+          }
+          if (settled === 0) showEnd(terminal);
+          frame = requestAnimationFrame(look);
+        };
+        look();
+      };
       const resize = terminal.onResize(() => {
         setLayout((value) => value + 1);
         // xterm keeps the last row in place when the height changes (a message
@@ -282,19 +320,19 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
         const top = topRef.current;
         const sameWidth = terminal.cols === cols;
         cols = terminal.cols;
+        if (top === undefined && !pausedRef.current) {
+          holdEnd();
+          return;
+        }
         if (top === undefined || !sameWidth) {
           update();
           return;
         }
         // xterm scrolls relative to a position it brings up to date in a later
         // frame, so the first try can land beside the row: look and try again.
-        cancelAnimationFrame(frame);
+        cancelRestore();
         restoring = true;
         let tries = 0;
-        cancelRestoreRef.current = () => {
-          cancelAnimationFrame(frame);
-          restoring = false;
-        };
         const restore = () => {
           terminal.scrollToLine(top);
           tries += 1;
@@ -316,9 +354,20 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
       element?.addEventListener("wheel", onViewport, { passive: true });
       element?.addEventListener("pointerup", onViewport);
       element?.addEventListener("keyup", onViewport);
+      // The reader takes over at once; the region around the terminal has the keys.
+      const region = element?.closest("section") ?? element;
+      const onReader = () => {
+        if (holdingEndRef.current) cancelRestore();
+      };
+      for (const name of READER_EVENTS) {
+        region?.addEventListener(name, onReader, { capture: true, passive: true });
+      }
       attachStream(streamSink);
       return () => {
-        cancelAnimationFrame(frame);
+        cancelRestore();
+        for (const name of READER_EVENTS) {
+          region?.removeEventListener(name, onReader, { capture: true });
+        }
         scroll.dispose();
         resize.dispose();
         selection.dispose();
@@ -346,6 +395,7 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
   const setFollow = useCallback(
     (on: boolean) => {
       if (!on) {
+        cancelRestoreRef.current();
         pausedRef.current = true;
         topRef.current = terminalRef.current?.buffer.active.viewportY;
         setPaused(true);
@@ -477,6 +527,19 @@ export function useConsoleView(attachStream: (sink: TerminalSink | undefined) =>
     /** Changes whenever the mark may have to move (for the overlay's effect). */
     markKey: `${match?.row ?? -1}:${match?.col ?? -1}:${viewportY}:${layout}`,
   };
+}
+
+/**
+ * Shows the end of the output. xterm scrolls relative to a position of its own;
+ * after quick size changes that one can stand at the end while the rows do not,
+ * and then `scrollToBottom` does nothing. One line back brings both together.
+ */
+function showEnd(terminal: Terminal): void {
+  const buffer = terminal.buffer.active;
+  terminal.scrollToBottom();
+  if (buffer.viewportY >= buffer.baseY) return;
+  terminal.scrollLines(-1);
+  terminal.scrollToBottom();
 }
 
 export type ConsoleView = ReturnType<typeof useConsoleView>;

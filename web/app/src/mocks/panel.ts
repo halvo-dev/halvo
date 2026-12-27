@@ -34,6 +34,7 @@ import {
   CONSOLE_SAMPLE_SCENARIO,
   consoleSampleFrames,
 } from "@/mocks/console-sample";
+import { CONSOLE_LIVE_SCENARIO, startLiveConsole } from "@/mocks/console-stats";
 import {
   adminExtras,
   advanceDeletion,
@@ -155,6 +156,7 @@ export type MockScenario =
   | "hytale"
   | "hytale-viewer"
   | typeof CONSOLE_SAMPLE_SCENARIO
+  | typeof CONSOLE_LIVE_SCENARIO
   | "parity"
   | "crash-restart"
   | "parity-remote"
@@ -258,6 +260,8 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = [
   "hytale-viewer",
   // The `servers` seed with a Paper log in the console of Lobby (console-sample.ts).
   CONSOLE_SAMPLE_SCENARIO,
+  // TASK-0590: Lobby sends a sample every second, with block I/O (console-stats.ts).
+  CONSOLE_LIVE_SCENARIO,
   // SPEC-0014 (TASK-0137): the `servers` seed with every parity-remainder state:
   // Lobby crash-locked with a detached console, live stats and a denied
   // "logs" folder; Survival on an outdated node; node-1 with tags, orphan
@@ -738,6 +742,8 @@ function initialState(scenario: MockScenario): MockState {
       seeded.updates.eggs = [];
       return { ...seeded, scenario };
     }
+    case CONSOLE_LIVE_SCENARIO:
+      return { ...initialState("servers"), scenario };
     case "databases-unset":
       return { ...initialState("servers"), scenario, scheduleDb: initialScheduleDb(true, true) };
     case "parity-remote":
@@ -2099,6 +2105,8 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
               send({ type: "console_state", state: "detached" });
               for (const frame of statsFrames()) send(frame);
             }
+            if (state.scenario === CONSOLE_LIVE_SCENARIO && server.id === FEATURE_SERVER)
+              startLiveConsole(client);
             // TASK-0342: ten minutes of samples for the `usage-*` scenarios.
             const usage = usageProfileOf(state.scenario);
             if (usage !== undefined && server.id === FEATURE_SERVER) {

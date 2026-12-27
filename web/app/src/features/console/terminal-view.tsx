@@ -8,7 +8,6 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
-  type RefObject,
   useEffect,
   useRef,
   useState,
@@ -20,6 +19,7 @@ import {
 } from "@/features/account/applied-preferences";
 import { downgradeTrueColor } from "@/features/console/ansi";
 import { loadConsoleFont } from "@/features/console/console-fonts";
+import { loadOwnFace, type OwnFace, useOwnFont } from "@/features/console/own-font";
 import { TERMINAL_THEME } from "@/features/console/palette";
 
 /** Where console output goes. Only terminal data is written; nothing becomes HTML. */
@@ -29,32 +29,51 @@ export interface TerminalSink {
   reset(): void;
 }
 
+/** What the rows use: a font of the list, or the account's own one. */
+type ShownFont = ConsoleFontFamily | "own";
+
 interface TerminalHandle {
   terminal: Terminal;
   refit: () => void;
-  /** The family last asked for; a later request supersedes a pending load. */
-  requested: ConsoleFontFamily;
-  disposed: boolean;
+  shown: ShownFont;
+  /** The own font on the page, with the file it was made from. */
+  own: { file: ArrayBuffer; face: OwnFace } | undefined;
+  /** A file the browser could not read as a font. */
+  unreadable: ArrayBuffer | undefined;
+  /** The own font did not come in time, so the one of the list is shown. */
+  late: boolean;
 }
 
-/** Switches `handle` to `family` once its files are loaded (at once for `system`). */
-function applyFamily(
+/** How long the terminal waits for the own font before it shows the one of the list. */
+export const OWN_FONT_WAIT_MS = 1_000;
+
+/** Switches `handle` to a font whose files are loaded; the own one comes with its `face`. */
+function showFont(
   handle: TerminalHandle,
-  family: ConsoleFontFamily,
-  section: RefObject<HTMLElement | null>,
-  onApplied: (family: ConsoleFontFamily) => void,
+  section: HTMLElement | null,
+  font: ConsoleFontFamily | { file: ArrayBuffer; face: OwnFace; instead: ConsoleFontFamily },
+  onShown: (font: ShownFont) => void,
 ): void {
-  handle.requested = family;
-  void loadConsoleFont(family).then(() => {
-    if (handle.disposed || handle.requested !== family) return;
-    // The CSS stack first, then xterm re-measures with the same font (no frame
-    // where the rows use the old stack with the new cell metrics).
-    // The attribute is set at once; React commits the same value with `onApplied`.
-    if (section.current !== null) section.current.dataset.consoleFont = family;
-    onApplied(family);
-    handle.terminal.options.fontFamily = CONSOLE_FONT_STACKS[family];
-    handle.refit();
-  });
+  const before = handle.own;
+  const name = typeof font === "string" ? font : "own";
+  const stack =
+    typeof font === "string"
+      ? CONSOLE_FONT_STACKS[font]
+      : `"${font.face.family}", ${CONSOLE_FONT_STACKS[font.instead]}`;
+  handle.shown = name;
+  handle.own = typeof font === "string" ? undefined : { file: font.file, face: font.face };
+  if (name === "own") handle.late = false;
+  // The CSS stack first, then xterm re-measures with the same font (no frame
+  // where the rows use the old stack with the new cell metrics).
+  // The attribute is set at once; React commits the same value with `onShown`.
+  if (section !== null) {
+    section.style.setProperty("--halvo-terminal-own-font", stack);
+    section.dataset.consoleFont = name;
+  }
+  onShown(name);
+  handle.terminal.options.fontFamily = stack;
+  handle.refit();
+  before?.face.release();
 }
 
 /**
@@ -65,12 +84,16 @@ function applyFamily(
  *
  * Font family, font size and scrollback follow the account preferences
  * (SPEC-0009 D25): a change is applied to the open terminal through its
- * options, so the console connection and the output stay. A bundled family
- * is applied once its files are loaded, so xterm measures its cells with it.
+ * options, so the console connection and the output stay. A family is applied
+ * once its files are loaded, so xterm measures its cells with it. The account's
+ * own font (TASK-0590) goes before the one of the list; that one is shown when
+ * the file cannot be read or is slow. A slow file that comes later does not
+ * change the rows while the person reads.
  */
 export function TerminalView({
   label,
   onReady,
+  reading,
   children,
 }: {
   label: string;
@@ -79,6 +102,8 @@ export function TerminalView({
    * when it closes; a returned function runs before the terminal is disposed.
    */
   onReady: (sink: TerminalSink | undefined, terminal: Terminal | undefined) => unknown;
+  /** The person reads older lines or selects text: a late font waits. */
+  reading?: boolean;
   /** Overlays inside the output region (the console's "new lines" button). */
   children?: ReactNode;
 }) {
@@ -88,9 +113,15 @@ export function TerminalView({
   const handleRef = useRef<TerminalHandle | null>(null);
   const settings = useConsoleSettings();
   const { fontFamily, fontSize, scrollback } = settings;
+  const own = useOwnFont(settings.ownFont);
+  const ownPending = own.state === "pending";
+  const ownFile = own.state === "ready" ? own.file : undefined;
+  const busy = reading === true;
   const latest = useRef(settings);
-  // The family the terminal and terminal.css use; it changes once the font is loaded.
-  const [appliedFamily, setAppliedFamily] = useState<ConsoleFontFamily>("system");
+  // The font the terminal and terminal.css use; it changes once the font is loaded.
+  const [shownFont, setShownFont] = useState<ShownFont>("system");
+  // Counts the terminals this view opened: each one starts with the system font.
+  const [opened, setOpened] = useState(0);
 
   useEffect(() => {
     latest.current = settings;
@@ -147,9 +178,16 @@ export function TerminalView({
       }
     };
     refit();
-    const handle: TerminalHandle = { terminal, refit, requested: "system", disposed: false };
+    const handle: TerminalHandle = {
+      terminal,
+      refit,
+      shown: "system",
+      own: undefined,
+      unreadable: undefined,
+      late: false,
+    };
     handleRef.current = handle;
-    applyFamily(handle, latest.current.fontFamily, sectionRef, setAppliedFamily);
+    setOpened((count) => count + 1);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(refit) : undefined;
     observer?.observe(container);
     const cleanup = onReady(
@@ -167,11 +205,10 @@ export function TerminalView({
       if (typeof cleanup === "function") (cleanup as () => void)();
       onReady(undefined, undefined);
       observer?.disconnect();
-      // A font load that finishes later must not touch the disposed terminal.
-      handle.disposed = true;
       handleRef.current = null;
-      setAppliedFamily("system");
+      setShownFont("system");
       terminal.dispose();
+      handle.own?.face.release();
     };
   }, [onReady]);
 
@@ -187,9 +224,45 @@ export function TerminalView({
 
   useEffect(() => {
     const handle = handleRef.current;
-    if (handle === null || handle.requested === fontFamily) return;
-    applyFamily(handle, fontFamily, sectionRef, setAppliedFamily);
-  }, [fontFamily]);
+    if (opened === 0 || handle === null) return;
+    // A font load that ends after the next choice, or after the terminal, is void.
+    let current = true;
+    const showListed = async () => {
+      if (handle.shown === fontFamily) return;
+      await loadConsoleFont(fontFamily);
+      if (current) showFont(handle, sectionRef.current, fontFamily, setShownFont);
+    };
+    const showOwn = async (file: ArrayBuffer) => {
+      try {
+        const face = await loadOwnFace(file);
+        if (!current) face.release();
+        else {
+          const font = { file, face, instead: fontFamily };
+          showFont(handle, sectionRef.current, font, setShownFont);
+        }
+      } catch {
+        if (!current) return;
+        handle.unreadable = file;
+        await showListed();
+      }
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (ownPending && !handle.late) {
+      timer = setTimeout(() => {
+        handle.late = true;
+        void showListed();
+      }, OWN_FONT_WAIT_MS);
+    } else if (ownFile === undefined || ownFile === handle.unreadable) {
+      handle.late = ownPending;
+      void showListed();
+    } else if (ownFile !== handle.own?.file && !(handle.late && busy)) {
+      void showOwn(ownFile);
+    }
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [opened, fontFamily, ownPending, ownFile, busy]);
 
   return (
     // TASK-0480 (SPEC-0001 AC-47, WCAG 2.1.1): the output region itself is the
@@ -202,7 +275,7 @@ export function TerminalView({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard (WCAG 2.1.1, axe scrollable-region-focusable).
       tabIndex={0}
       onKeyDown={(event) => scrollByKey(event, handleRef.current?.terminal)}
-      data-console-font={appliedFamily}
+      data-console-font={shownFont}
       // A custom property set through the CSSOM (not an inline style attribute),
       // so the strict CSP allows it; terminal.css sizes the rows with it.
       style={{ "--halvo-terminal-font-size": `${fontSize}px` } as CSSProperties}
