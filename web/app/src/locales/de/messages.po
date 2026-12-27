@@ -906,6 +906,10 @@ msgid "{actor} changed the container image of {object}"
 msgstr "{actor} hat das Container-Image von {object} geändert"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} changed the daemon settings of {object}"
+msgstr "{actor} hat die Daemon-Einstellungen von {object} geändert"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} changed the description of {object}"
 msgstr "{actor} hat die Beschreibung von {object} geändert"
 
@@ -990,6 +994,10 @@ msgid "{actor} changed the username"
 msgstr "{actor} hat den Benutzernamen geändert"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} checked {object} for unused images"
+msgstr "{actor} hat {object} auf ungenutzte Images geprüft"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} cleaned up"
 msgstr "{actor} hat aufgeräumt"
 
@@ -1064,6 +1072,10 @@ msgstr "{actor} hat den Benutzer {object} gelöscht"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} downloaded {object}"
 msgstr "{actor} hat {object} heruntergeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} downloaded the diagnostics of {object}"
+msgstr "{actor} hat die Diagnose von {object} heruntergeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} duplicated {object}"
@@ -1202,6 +1214,10 @@ msgid "{actor} removed unused images"
 msgstr "{actor} hat ungenutzte Images entfernt"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed unused images on {object}"
+msgstr "{actor} hat ungenutzte Images auf {object} entfernt"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} renamed {object}"
 msgstr "{actor} hat {object} umbenannt"
 
@@ -1244,6 +1260,10 @@ msgstr "{actor} hat eine neue E-Mail-Adresse angefordert"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} requested a password reset"
 msgstr "{actor} hat das Zurücksetzen des Passworts angefordert"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} requested diagnostics of {object}"
+msgstr "{actor} hat eine Diagnose von {object} angefordert"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} resent the setup mail to {object}"
@@ -1354,8 +1374,32 @@ msgid "{actor} turned off a second factor"
 msgstr "{actor} hat einen zweiten Faktor ausgeschaltet"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off telemetry"
+msgstr "{actor} hat die Telemetrie ausgeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off the external service {detail}"
+msgstr "{actor} hat den externen Dienst {detail} ausgeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned off uploads to the paste service"
+msgstr "{actor} hat das Hochladen an den Paste-Dienst ausgeschaltet"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} turned on {object}"
 msgstr "{actor} hat {object} eingeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on telemetry"
+msgstr "{actor} hat die Telemetrie eingeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on the external service {detail}"
+msgstr "{actor} hat den externen Dienst {detail} eingeschaltet"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} turned on uploads to the paste service"
+msgstr "{actor} hat das Hochladen an den Paste-Dienst eingeschaltet"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} unlinked an external account"
@@ -1384,6 +1428,14 @@ msgstr "{actor} hat den Benutzer {object} entsperrt"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
 msgstr "{actor} hat {object} per SFTP hochgeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded the diagnostics of {object} to the paste service"
+msgstr "{actor} hat die Diagnose von {object} an den Paste-Dienst hochgeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded the panel log of {detail} to the paste service"
+msgstr "{actor} hat das Panel-Protokoll vom {detail} an den Paste-Dienst hochgeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} used a recovery code"
@@ -2875,6 +2927,10 @@ msgstr "Access-Key-ID"
 msgid "access removed"
 msgstr "Zugriff entzogen"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Access token of the paste service"
+msgstr "Zugriffstoken des Paste-Dienstes"
+
 #: src/components/layout/main-nav.tsx
 #: src/features/account/account-page.tsx
 #: src/features/admin-users/user-list-pages.tsx
@@ -3253,6 +3309,14 @@ msgstr "Adresse für Gameserver"
 msgid "Address for game servers (optional)"
 msgstr "Adresse für Gameserver (optional)"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Address of the paste service"
+msgstr "Adresse des Paste-Dienstes"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Address of the telemetry target"
+msgstr "Adresse des Telemetrie-Ziels"
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "Address range for servers"
 msgstr "Adressbereich für Server"
@@ -3593,9 +3657,17 @@ msgstr "Ports gespeichert. Sie gelten ab dem nächsten Start."
 msgid "Allow a mail server on a private network"
 msgstr "Mailserver in einem privaten Netzwerk erlauben"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow a paste service on a private network"
+msgstr "Paste-Dienst in einem privaten Netzwerk erlauben"
+
 #: src/features/backups/backup-targets-page.tsx
 msgid "Allow a private network address"
 msgstr "Private Netzwerkadresse erlauben"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow a telemetry target on a private network"
+msgstr "Telemetrie-Ziel in einem privaten Netzwerk erlauben"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Allow global webhooks to private networks"
@@ -3613,6 +3685,10 @@ msgstr "Dateien von einer URL abrufen erlauben"
 #: src/features/account/ssh-keys-page.tsx
 msgid "Allow sign-in with my password"
 msgstr "Anmeldung mit meinem Passwort erlauben"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow uploads to a paste service"
+msgstr "Hochladen an einen Paste-Dienst erlauben"
 
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
@@ -4669,6 +4745,10 @@ msgstr "Wird abgebrochen …"
 #: src/features/auth/mfa-page.tsx
 msgid "Cancelling failed. Check your connection and try again."
 msgstr "Abbrechen fehlgeschlagen. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent."
+msgstr "Hier nicht änderbar. Telemetrie bleibt aus, bis ein Root-Admin die genauen Daten in der Vorschau gesehen und sie eingeschaltet hat."
 
 #: src/features/nodes/node-settings.tsx
 msgid "Capacity"
@@ -6325,6 +6405,10 @@ msgstr "Eigene Header"
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Custom template"
 msgstr "Eigene Vorlage"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Custom uses the address below. Halvo ships no address of its own."
+msgstr "„Custom“ verwendet die Adresse darunter. Halvo liefert keine eigene Adresse mit."
 
 #: src/features/admin-dashboard/dashboard-network.tsx
 #: src/features/nodes/node-card.tsx
@@ -9547,6 +9631,14 @@ msgid "HTTP {0}"
 msgstr "HTTP {0}"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "HTTPS address that receives an upload and answers with a link to it."
+msgstr "HTTPS-Adresse, die den Text annimmt und mit einem Link dazu antwortet."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "HTTPS address that receives the telemetry once a day."
+msgstr "HTTPS-Adresse, die einmal am Tag die Telemetrie erhält."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "HTTPS origin for node commands, mail links and passkeys. Changes apply immediately. Configure DNS and TLS first."
 msgstr "HTTPS-Ursprung für Knotenbefehle, Mail-Links und Passkeys. Änderungen gelten sofort. Richten Sie zuerst DNS und TLS ein."
 
@@ -10466,6 +10558,10 @@ msgstr "Trotzdem verlassen"
 msgid "Leave it empty if the mail server needs no login."
 msgstr "Leer lassen, wenn der Mailserver keine Anmeldung braucht."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Leave it empty if the paste service needs none."
+msgstr "Lassen Sie das Feld leer, wenn der Paste-Dienst keines braucht."
+
 #: src/features/files/file-remainder.tsx
 msgid "Leave it empty to use the last part of the address."
 msgstr "Lassen Sie das Feld leer, um den letzten Teil der Adresse zu verwenden."
@@ -10514,6 +10610,10 @@ msgstr "Erlauben Sie die Anmeldung mit OpenID Connect, Discord, GitHub oder Stea
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets admin webhooks reach private and loopback addresses. Server webhooks never can."
 msgstr "Erlaubt Admin-Webhooks private und Loopback-Adressen. Server-Webhooks können das nie."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Lets an admin send a panel log or the diagnostics of a node to the paste service. Nothing is sent without a preview and a click."
+msgstr "Ein Admin kann damit ein Panel-Log oder die Diagnose eines Knotens an den Paste-Dienst senden. Ohne Vorschau und Klick wird nichts gesendet."
 
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-logs/logs-page.tsx
@@ -11883,8 +11983,16 @@ msgid "near the limit"
 msgstr "nahe am Limit"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "Needed for a paste service on this machine or in the local network. Leave it off for a public one."
+msgstr "Nötig für einen Paste-Dienst auf diesem Rechner oder im lokalen Netzwerk. Lassen Sie es bei einem öffentlichen Dienst ausgeschaltet."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "Needed for a relay on this machine or in the local network. Leave it off for a public mail provider."
 msgstr "Nötig für ein Relay auf dieser Maschine oder im lokalen Netzwerk. Für einen öffentlichen Mailanbieter ausgeschaltet lassen."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Needed for a target on this machine or in the local network. Leave it off for a public one."
+msgstr "Nötig für ein Ziel auf diesem Rechner oder im lokalen Netzwerk. Lassen Sie es bei einem öffentlichen Ziel ausgeschaltet."
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Needed when the host is in your own network or on this machine. Link-local and metadata addresses are always refused."
@@ -14283,6 +14391,10 @@ msgstr "Fügen Sie genau einen Schlüssel ein. Weitere Schlüssel fügen Sie nac
 msgid "Paste it when the install script asks for it. It is valid once, for one hour."
 msgstr "Fügen Sie es ein, wenn das Installationsskript danach fragt. Es gilt einmalig für eine Stunde."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Paste service"
+msgstr "Paste-Dienst"
+
 #: src/features/eggs/import-page.tsx
 msgid "Paste the content"
 msgstr "Inhalt einfügen"
@@ -16517,6 +16629,10 @@ msgstr "Link zum Zurücksetzen senden"
 msgid "Send setup link"
 msgstr "Einrichtungslink senden"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Send telemetry"
+msgstr "Telemetrie senden"
+
 #: src/features/admin-settings/test-mail.tsx
 msgid "Send test mail"
 msgstr "Testmail senden"
@@ -16549,6 +16665,10 @@ msgstr "Wird gesendet"
 #: src/components/command-palette/command-palette.tsx
 msgid "Sending …"
 msgstr "Wird gesendet …"
+
+#: src/features/activity/activity-sentences.ts
+msgid "Sending telemetry failed"
+msgstr "Senden der Telemetrie fehlgeschlagen"
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "sending the mail"
@@ -18514,6 +18634,14 @@ msgstr "Technische Schlüssel der Rolle ({0})"
 msgid "Technical names of the selected events ({0})"
 msgstr "Technische Namen der ausgewählten Ereignisse ({0})"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Telemetry target"
+msgstr "Telemetrie-Ziel"
+
+#: src/features/activity/activity-sentences.ts
+msgid "Telemetry was sent"
+msgstr "Telemetrie wurde gesendet"
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."
 msgstr "Vorlagen, aus denen Server erstellt werden."
@@ -19181,6 +19309,10 @@ msgstr "Daten- und Protokollverzeichnis haben genug freien Speicher."
 msgid "The data could not be exported. Check your connection and try again."
 msgstr "Die Daten konnten nicht exportiert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 
+#: src/lib/problem-messages.ts
+msgid "The data has changed since the preview. Check the new preview and try again."
+msgstr "Die Daten haben sich seit der Vorschau geändert. Prüfen Sie die neue Vorschau und versuchen Sie es erneut."
+
 #: src/features/transfers/transfer-model.ts
 msgid "The data is in place on the target node."
 msgstr "Die Daten liegen auf dem Zielknoten bereit."
@@ -19594,6 +19726,10 @@ msgstr "Der Ausdruck darf höchstens 640 Byte lang sein."
 #: src/features/account/security-page.tsx
 msgid "The external account could not be used"
 msgstr "Das externe Konto konnte nicht verwendet werden"
+
+#: src/lib/problem-messages.ts
+msgid "The external service did not accept the data or did not answer. Check its address and try again."
+msgstr "Der externe Dienst hat die Daten nicht angenommen oder nicht geantwortet. Prüfen Sie seine Adresse und versuchen Sie es erneut."
 
 #: src/features/admin-settings/branding-section.tsx
 msgid "The favicon was removed."
@@ -20285,6 +20421,10 @@ msgid "The node cannot confirm your access right now. Try again shortly."
 msgstr "Der Knoten kann Ihren Zugriff gerade nicht bestätigen. Versuchen Sie es gleich noch einmal."
 
 #: src/lib/problem-messages.ts
+msgid "The node cannot use this value, for example because it has less memory."
+msgstr "Der Knoten kann diesen Wert nicht verwenden, zum Beispiel weil er weniger Arbeitsspeicher hat."
+
+#: src/lib/problem-messages.ts
 msgid "The node could not be authenticated. Enroll it again."
 msgstr "Der Knoten konnte nicht authentifiziert werden. Registrieren Sie ihn erneut."
 
@@ -20351,6 +20491,10 @@ msgstr "Der Knoten hat nicht genug freien Speicherplatz."
 #: src/lib/problem-messages.ts
 msgid "The node does not have enough memory left to allocate."
 msgstr "Der Knoten hat nicht mehr genug Arbeitsspeicher zum Zuteilen."
+
+#: src/lib/problem-messages.ts
+msgid "The node does not know this time zone."
+msgstr "Der Knoten kennt diese Zeitzone nicht."
 
 #: src/lib/problem-messages.ts
 msgid "The node does not meet a requirement for this action."
@@ -22661,6 +22805,10 @@ msgid "This action is not available with an API key."
 msgstr "Diese Aktion ist mit einem API-Schlüssel nicht verfügbar."
 
 #: src/lib/problem-messages.ts
+msgid "This address does not exist on the node. Use an IP address of the node, or leave it out to listen on all addresses."
+msgstr "Diese Adresse gibt es auf dem Knoten nicht. Verwenden Sie eine IP-Adresse des Knotens oder lassen Sie sie weg, um auf allen Adressen zu lauschen."
+
+#: src/lib/problem-messages.ts
 msgid "This API key cannot be used from this address."
 msgstr "Dieser API-Schlüssel kann von dieser Adresse aus nicht verwendet werden."
 
@@ -22782,6 +22930,14 @@ msgstr "Dieser Import aktualisiert {name} (Version {version}), das von 1 Server 
 #: src/features/egg-index/egg-index.tsx
 msgid "This index is not signed by Halvo. Check each egg in the preview before you import it."
 msgstr "Dieser Index ist nicht von Halvo signiert. Prüfen Sie jedes Egg in der Vorschau, bevor Sie es importieren."
+
+#: src/lib/problem-messages.ts
+msgid "This integration has no address yet. Enter one in the settings first."
+msgstr "Diese Integration hat noch keine Adresse. Tragen Sie zuerst eine in den Einstellungen ein."
+
+#: src/lib/problem-messages.ts
+msgid "This integration is turned off. A root admin can turn it on in the settings."
+msgstr "Diese Integration ist ausgeschaltet. Ein Root-Admin kann sie in den Einstellungen einschalten."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "This is a private key. Never share it: paste the public key instead (the content of the .pub file)."
@@ -22947,6 +23103,10 @@ msgstr "Dieser Passkey wurde gesperrt, weil er möglicherweise kopiert wurde. Nu
 #: src/features/subusers/subusers-page.tsx
 msgid "This permission cannot be given to subusers."
 msgstr "Dieses Recht kann Unterbenutzern nicht gegeben werden."
+
+#: src/lib/problem-messages.ts
+msgid "This port is already in use on the node. Choose another one."
+msgstr "Dieser Port ist auf dem Knoten bereits belegt. Wählen Sie einen anderen."
 
 #: src/features/eggs/import-page.tsx
 msgid "This preview has expired or no longer exists"

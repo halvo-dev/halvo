@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,9 +49,12 @@ func TestAttackSPEC0007NodeSettingsPushContract(t *testing.T) {
 	}
 	// The asserted stream selects the node; do not add a caller-selected node
 	// or server ID, or a second revision that can disagree with the snapshot.
-	for _, name := range []protoreflect.Name{"ApplyNodeSettings", "NodeSettingsOutcome"} {
-		if message := file.Messages().ByName(name); message == nil || message.Fields().Len() != 1 {
-			t.Fatalf("%s must have exactly one field", name)
+	// TASK-0512 adds what the daemon did with that one revision to the outcome.
+	for name, want := range map[protoreflect.Name][]string{
+		"ApplyNodeSettings": {"node_settings"}, "NodeSettingsOutcome": {"settings_revision", "status", "rejected_fields"},
+	} {
+		if message := file.Messages().ByName(name); message == nil || !slices.Equal(fieldNames(message), want) {
+			t.Fatalf("%s must have exactly the fields %v", name, want)
 		}
 	}
 	text := contractText(t, "contracts/proto/halvo/daemon/v1/node_link.proto")

@@ -310,7 +310,7 @@ func TestTASK0511PanelShapes(t *testing.T) {
 		}
 	}
 	locked := names(lookup(lookup(schemas, "RemoteSettingsLockedField"), "enum"))
-	if !slices.Equal(locked[len(locked)-len(task0511LockedFields):], task0511LockedFields) {
+	if end := len(locked) - len(task0512LockedFields); !slices.Equal(locked[end-len(task0511LockedFields):end], task0511LockedFields) {
 		t.Errorf("locked fields = %v", locked)
 	}
 	// AC-01: every new property of an existing schema stays optional.

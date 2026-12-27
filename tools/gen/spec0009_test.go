@@ -640,6 +640,11 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 		// TASK-0509: transport and provider settings control the auth mail channel.
 		settings.MailTransport: true, settings.MailMailgunDomain: true, settings.MailMailgunRegion: true,
 		settings.MailMailgunApiKey: true, settings.MailMandrillApiKey: true, settings.MailPostmarkToken: true,
+		// SPEC-0010 D56 (TASK-0512): data leaves the instance only on a root
+		// admin's decision.
+		settings.IntegrationsPasteAllowPrivateNetwork: true, settings.IntegrationsPasteEnabled: true, settings.IntegrationsPastePreset: true,
+		settings.IntegrationsPasteToken: true, settings.IntegrationsPasteUrl: true, settings.IntegrationsTelemetryAllowPrivateNetwork: true,
+		settings.IntegrationsTelemetryEnabled: true, settings.IntegrationsTelemetryPreset: true, settings.IntegrationsTelemetryUrl: true,
 	}
 	for _, key := range settings.All() {
 		d, _ := settings.Describe(key)
@@ -673,7 +678,7 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 			t.Errorf("frozen key %s changed beyond root_only: %s", e.Key, b)
 		}
 	}
-	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
+	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount {
 		t.Errorf("%d settings, want %d + %d", len(current), len(frozen), spec0009SettingCount)
 	}
 	for key, want := range map[settings.Key]struct {

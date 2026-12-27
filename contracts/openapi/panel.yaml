@@ -238,7 +238,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: Update node settings
-      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings."
+      description: "Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed."
       x-halvo-permission: admin.nodes.manage
       x-halvo-access: application
       x-halvo-transfer: allowed
@@ -335,6 +335,289 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NodeStats'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/daemon-settings:
+    get:
+      operationId: getNodeDaemonSettings
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read the node's daemon settings
+      description: "SPEC-0017 D9 to D11 (TASK-0512 contract, implemented by TASK-0539). The values configured in the panel, the values in force on the node with their source, and what the node did with the last change. The operator-tunable fields of NodeSettings keep their place in Node.settings; their values in force are listed here too. Not recorded."
+      x-halvo-permission: admin.nodes.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The daemon settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDaemonSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateNodeDaemonSettings
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Change the node's daemon settings
+      description: "SPEC-0017 D9 to D11 (TASK-0512 contract, implemented by TASK-0539). Body limit 64 KiB; nothing of a refused update is saved. admin.nodes.manage changes every field except trusted_proxies, edge and extra_origins, which need a human root admin session in sudo mode (403 root_session_required or sudo_required; application keys are refused for them). A value outside its bounds is 422 validation_failed with the field. A field the node keeps at its local value (locked in NodeDaemonSettings.effective) is 409 remote_settings_disabled with one entry in errors per locked field. A port of listen or sftp_listen that a port allocation of the node or the other of the two already uses is 409 daemon_port_in_use with the field in errors. A node below NodeLink v1.13 cannot take these settings: 503 feature_unavailable with reason node_outdated. A node on v1.13 or newer whose build reports that it does not support them: 503 feature_unavailable with reason feature_unavailable. The change bumps settings_revision and is pushed with ApplyNodeSettings; the daemon checks it against the host and applies all of it or nothing, which NodeDaemonSettings.status reports. A new port of listen or sftp_listen also changes the node's public address in the same transaction; when the node answers with status rejected or rolled_back, the panel restores the previous public address together with storing that answer. Records admin:node.daemon_settings.update with the changed field names only."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, daemon_port_in_use, feature_unavailable, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, remote_settings_disabled, root_session_required, sudo_required, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeDaemonSettingsUpdate'
+      responses:
+        '200':
+          description: The daemon settings after the change; status is pending until the node answered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDaemonSettings'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/docker/disk-usage:
+    get:
+      operationId: getNodeDockerDiskUsage
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read the node's Docker disk usage
+      description: "TASK-0512 contract, implemented by TASK-0581. The latest measurement startNodeDockerDiskUsage began, finished or not; 404 until the first one. Not recorded."
+      x-halvo-permission: admin.nodes.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The latest measurement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDockerDiskUsageRun'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: startNodeDockerDiskUsage
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Measure the node's Docker disk usage
+      description: "TASK-0512 contract, implemented by TASK-0581. Asks the node what its containers, images and build cache use (NodeLink ReadDockerDiskUsage, sent only to this node, S-04). Answers 202 with the run in state pending; no request waits for the node. One run per node is pending at a time: a pending one is returned instead of starting another. 409 node_offline while the node is not connected, 503 feature_unavailable with reason node_outdated below NodeLink v1.13. Reads only. Not recorded."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, node_offline, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '202':
+          description: The measurement is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDockerDiskUsageRun'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/docker/image-prune:
+    get:
+      operationId: getNodeImagePrune
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Read the node's latest image prune
+      description: "TASK-0512 contract, implemented by TASK-0581. The latest run startNodeImagePrune began, finished or not; 404 until the first one. Not recorded."
+      x-halvo-permission: admin.nodes.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The latest image prune.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeImagePruneRun'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: startNodeImagePrune
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Remove the node's unused Docker images
+      description: "TASK-0512 contract, implemented by TASK-0581. Removes the images that no container and no server on the node uses (NodeLink PruneImages, sent only to this node, S-04); never a container, a volume or the build cache. With dry_run it only reports what it would remove. Answers 202 with the run in state pending; no request waits for the node. One run per node is pending at a time: a pending one with the same dry_run is returned, with the other dry_run it is 409 conflict. 409 node_offline while the node is not connected, 503 feature_unavailable with reason node_outdated below NodeLink v1.13. Records admin:node.image_prune."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, node_offline, not_found, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeImagePruneRequest'
+      responses:
+        '202':
+          description: The image prune is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeImagePruneRun'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/diagnostics:
+    get:
+      operationId: getNodeDiagnostics
+      tags: [application]
+      security:
+        - session: []
+      summary: Read the node's latest diagnostics bundle
+      description: "TASK-0512 contract (SPEC-0010 D58), implemented by TASK-0581. The latest run createNodeDiagnostics began, finished or not; 404 until the first one. The text holds log lines of the node, so API keys are refused. Not recorded."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The latest diagnostics run.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDiagnosticsRun'
+        default:
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createNodeDiagnostics
+      tags: [application]
+      security:
+        - session: []
+      summary: Collect a diagnostics bundle of the node
+      description: "TASK-0512 contract (SPEC-0010 D58), implemented by TASK-0581. Asks the node for one text with its versions, checks, settings in force, container list and log tail (NodeLink CollectDiagnostics, sent only to this node, S-04). The daemon redacts it before it leaves the node and the panel redacts it again before it stores it (S-13). Nothing leaves the instance. Needs admin.nodes.manage on the node and a sudo ticket; API keys are refused. Answers 202 with the run in state pending; no request waits for the node. One run per node is pending at a time: a pending one with the same options is returned, with other options it is 409 conflict. 409 node_offline while the node is not connected, 503 feature_unavailable with reason node_outdated below NodeLink v1.13. Records admin:node.diagnostics-create."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, feature_unavailable, forbidden, internal, mfa_required, node_offline, not_found, not_implemented, rate_limited, sudo_required, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodeDiagnosticsRequest'
+      responses:
+        '202':
+          description: The diagnostics run is pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodeDiagnosticsRun'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/diagnostics/download:
+    get:
+      operationId: downloadNodeDiagnostics
+      tags: [application]
+      security:
+        - session: []
+      summary: Download the node's latest diagnostics bundle
+      description: "TASK-0512 contract (SPEC-0010 D58), implemented by TASK-0581. The text of the latest succeeded run as an attachment, also while a newer run is pending; 404 until one succeeded. API keys are refused. Records admin:node.diagnostics-download."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The bundle as text.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/NodeDiagnosticsContentDisposition'
+          content:
+            text/plain:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/diagnostics/upload-preview:
+    get:
+      operationId: getNodeDiagnosticsUploadPreview
+      tags: [application]
+      security:
+        - session: []
+      summary: Preview a node diagnostics upload
+      description: "SPEC-0010 D58 (TASK-0512 contract, implemented by TASK-0543). Exactly the text uploadNodeDiagnostics would send: the bundle of the latest succeeded createNodeDiagnostics run, at most 1 MiB, as the daemon and the panel redacted it (S-13), with its SHA-256; 404 until a run succeeded. It asks the node for nothing and nothing leaves the instance. Works without a configured paste target. API keys are refused, as for the bundle itself. Not recorded."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: account_read
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      responses:
+        '200':
+          description: The text an upload would send.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/nodes/{node_id}/diagnostics/upload:
+    post:
+      operationId: uploadNodeDiagnostics
+      tags: [application]
+      security:
+        - session: []
+      summary: Upload node diagnostics to the paste target
+      description: "SPEC-0010 D58, D60 (TASK-0512 contract, implemented by TASK-0543). Sends the previewed text to integrations.paste.url and returns the share URL once; the panel never stores it. The panel sends it, never the node. Needs admin.nodes.manage on the node and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 404 until a createNodeDiagnostics run succeeded, 409 preview_stale when content_sha256 is not the SHA-256 of the text it would send now, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadPanelLog. Records admin:node.diagnostics-upload."
+      x-halvo-permission: admin.nodes.manage
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, integration_disabled, integration_failed, integration_not_configured, internal, mfa_required, not_found, not_implemented, preview_stale, rate_limited, sudo_required, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/NodeID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: The share URL, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResult'
         default:
           $ref: '#/components/responses/Problem'
   /api/application/nodes/{node_id}/enrollment-token:
@@ -4677,7 +4960,7 @@ paths:
       operationId: "updateSettings"
       tags: ["application"]
       summary: "Update settings"
-      description: "TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction."
+      description: "TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable."
       security:
         -
           session: []
@@ -4686,7 +4969,7 @@ paths:
       x-halvo-permission: "admin.settings.manage"
       x-halvo-access: "application"
       x-halvo-transfer: "allowed"
-      x-halvo-errors: ["account_suspended", "api_key_ip_denied", "api_key_not_allowed", "bad_request", "cross_origin_rejected", "forbidden", "internal", "mfa_required", "not_found", "rate_limited", "root_session_required", "setting_invalid", "public_url_root_login_required", "node_capability_missing", "setting_locked", "sudo_required", "token_invalid", "unauthorized", "validation_failed"]
+      x-halvo-errors: ["account_suspended", "api_key_ip_denied", "api_key_not_allowed", "bad_request", "cross_origin_rejected", "forbidden", "integration_not_configured", "internal", "mfa_required", "not_found", "rate_limited", "root_session_required", "setting_invalid", "public_url_root_login_required", "node_capability_missing", "setting_locked", "sudo_required", "token_invalid", "unauthorized", "validation_failed"]
       requestBody:
         required: true
         content:
@@ -7712,6 +7995,123 @@ paths:
                 format: binary
         default:
           $ref: '#/components/responses/Problem'
+  /api/application/logs/{date}/upload-preview:
+    get:
+      operationId: getPanelLogUploadPreview
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Preview a panel log upload
+      description: "SPEC-0010 D57 (TASK-0512 contract, implemented by TASK-0543). Exactly the text uploadPanelLog would send: the last 1000 lines of the day's files at most, after the level filter and at most 1 MiB, redacted as written (S-13), with its SHA-256. Nothing leaves the instance. Works without a configured paste target. File names are built from the validated date only (S-12); a day without files is 404 logs_not_found. Not recorded."
+      x-halvo-permission: admin.logs.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, logs_not_found, mfa_required, not_implemented, rate_limited, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/LogDate'
+        - $ref: '#/components/parameters/LogLevel'
+      responses:
+        '200':
+          description: The text an upload would send.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/logs/{date}/upload:
+    post:
+      operationId: uploadPanelLog
+      tags: [application]
+      security:
+        - session: []
+      summary: Upload a panel log to the paste target
+      description: "SPEC-0010 D57, D60 (TASK-0512 contract, implemented by TASK-0543). Reads the previewed selection again (the same date and level), sends it to integrations.paste.url and returns the share URL once; the panel never stores it. Needs admin.logs.read and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 409 preview_stale when content_sha256 differs because the day's file grew, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadNodeDiagnostics. Records admin:logs.upload without the content and the URL."
+      x-halvo-permission: admin.logs.read
+      x-halvo-access: account_mutation
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, integration_disabled, integration_failed, integration_not_configured, internal, logs_not_found, mfa_required, not_implemented, preview_stale, rate_limited, sudo_required, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/LogDate'
+        - $ref: '#/components/parameters/LogLevel'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: The share URL, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResult'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/telemetry/preview:
+    get:
+      operationId: getTelemetryPreview
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Preview the telemetry payload
+      description: "SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). Exactly the next payload, whether telemetry is on or off, and its SHA-256. instance_id and sent_at are empty here and in the hashed form, because both are set when a payload is sent. The same data always gives the same payload and SHA-256. Nothing leaves the instance. Not recorded."
+      x-halvo-permission: admin.settings.read
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_implemented, rate_limited, token_invalid, unauthorized]
+      responses:
+        '200':
+          description: The next payload and the last send.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryPreview'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/telemetry/enable:
+    post:
+      operationId: enableTelemetry
+      tags: [application]
+      security:
+        - session: []
+      summary: Turn telemetry on
+      description: "SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). The only way to turn telemetry on, for a human root admin session in sudo mode (auth_trust). preview_sha256 must be the SHA-256 of a fresh payload (409 preview_stale otherwise); 422 integration_not_configured without integrations.telemetry.url. Every call draws a new random instance ID, so a pause cannot be linked. HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here. The panel then sends one payload a day at a random minute and never retries in a loop. Records admin:integration.enable."
+      x-halvo-permission: admin.settings.manage
+      x-halvo-access: auth_trust
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, integration_not_configured, internal, mfa_required, not_implemented, preview_stale, rate_limited, root_session_required, setting_locked, sudo_required, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemetryEnableRequest'
+      responses:
+        '204':
+          description: Telemetry is on.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/application/telemetry/disable:
+    post:
+      operationId: disableTelemetry
+      tags: [application]
+      security:
+        - session: []
+      summary: Turn telemetry off
+      description: "SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). For a human root admin session in sudo mode (auth_trust). Nothing is sent any more, and the next enable draws a new instance ID. Repeating it is safe. No environment variable locks it: HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off. Records admin:integration.disable when it was on."
+      x-halvo-permission: admin.settings.manage
+      x-halvo-access: auth_trust
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_implemented, rate_limited, root_session_required, sudo_required, unauthorized]
+      responses:
+        '204':
+          description: Telemetry is off.
+        default:
+          $ref: '#/components/responses/Problem'
   /api/application/dashboard:
     get:
       operationId: getAdminDashboard
@@ -9026,7 +9426,7 @@ paths:
         - session: []
         - apiKeyBearer: []
       summary: "Queue a power action for servers on a node"
-      description: "Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power."
+      description: "Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. With an application API key, the key needs admin.nodes.power, and its creator must hold the matching power grant on every eligible server. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power."
       x-halvo-permission: admin.nodes.power
       x-halvo-access: application
       x-halvo-transfer: conflict
@@ -9347,6 +9747,12 @@ components:
         type: string
         maxLength: 64
         pattern: '^attachment; filename="panel-[0-9]{4}-[0-9]{2}-[0-9]{2}\.jsonl"$'
+    NodeDiagnosticsContentDisposition:
+      description: attachment; filename="diagnostics-<node_id>.txt" (TASK-0512), built from the validated node ID only (S-12).
+      schema:
+        type: string
+        maxLength: 80
+        pattern: '^attachment; filename="diagnostics-node_[0-9a-z]{26}\.txt"$'
     EggExportContentDisposition:
       description: attachment; filename="egg-<slug>.<json|yaml>" (ADR-0048 §1.6, S-12), the slug derived from the egg name as [a-z0-9-]{1,64}.
       schema:
@@ -10159,6 +10565,14 @@ components:
             - urn:halvo:problem:icon_fetch_failed
             - urn:halvo:problem:transfer_shared_unavailable
             - urn:halvo:problem:storage_pool_capacity_exceeded
+            - urn:halvo:problem:integration_not_configured
+            - urn:halvo:problem:integration_disabled
+            - urn:halvo:problem:preview_stale
+            - urn:halvo:problem:integration_failed
+            - urn:halvo:problem:daemon_address_unavailable
+            - urn:halvo:problem:daemon_port_in_use
+            - urn:halvo:problem:daemon_timezone_unknown
+            - urn:halvo:problem:daemon_setting_out_of_range
         title:
           type: string
         status:
@@ -10173,13 +10587,13 @@ components:
         code:
           description: Stable extension member from contracts/errors.yaml.
           type: string
-          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded]
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded, integration_not_configured, integration_disabled, preview_stale, integration_failed, daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
             name: apierrors
         errors:
-          description: Field errors; present only with validation_failed (422).
+          description: Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings.
           type: array
           maxItems: 100
           items:
@@ -10368,12 +10782,12 @@ components:
           type: "integer"
           minimum: 0
           maximum: 25600
-          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+          description: "100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit."
         cpu_overallocation_percent:
           type: "integer"
           minimum: 0
           maximum: 1000
-          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
+          description: "Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores."
         backups_dir:
           oneOf:
             - $ref: "#/components/schemas/BackupsDirUsage"
@@ -10482,15 +10896,52 @@ components:
           description: SPEC-0014 D7, D37, D59; null until the node reported it.
           type: ["boolean", "null"]
         remote_settings_locked_fields:
-          description: SPEC-0014 D59; the NodeSettings fields the node keeps at its local values (empty unless remote_settings_disabled).
+          description: "SPEC-0014 D59; the NodeSettings fields the node keeps at its local values: all of them with remote_settings_disabled, and since NodeLink v1.13 (SPEC-0017 D9) also a single field that the operator set on the node. The locks of the daemon settings are in getNodeDaemonSettings."
           type: array
-          maxItems: 16
+          maxItems: 32
           uniqueItems: true
           items:
             $ref: '#/components/schemas/RemoteSettingsLockedField'
         io_weight_supported:
           description: SPEC-0014 D23, D49; null until the node reported it.
           type: ["boolean", "null"]
+        swap_accounting:
+          description: "TASK-0512 (implemented by TASK-0580): whether the kernel of the node accounts swap per container, so that a server's swap limit is enforced. unknown until a node with NodeLink v1.13 or newer reported it; only unsupported is a reason for a warning."
+          readOnly: true
+          $ref: '#/components/schemas/SwapAccounting'
+        deployment:
+          description: "SPEC-0017 D14 (TASK-0512, implemented by TASK-0584): how the daemon is installed. image: the daemon runs from the container image and is updated with Compose, never by the panel. Null until a node with NodeLink v1.13 or newer reported it."
+          readOnly: true
+          oneOf:
+            - $ref: '#/components/schemas/NodeDeployment'
+            - type: "null"
+        docker_mode:
+          description: "SPEC-0017 D15 (TASK-0512, implemented by TASK-0585): whether the node's Docker daemon runs as root or rootless. A rootless node offers no macvlan, no egress IP and no host network mode. Null until a node with NodeLink v1.13 or newer reported it."
+          readOnly: true
+          oneOf:
+            - $ref: '#/components/schemas/NodeDockerMode'
+            - type: "null"
+        data_directories:
+          description: "SPEC-0017 D13 (TASK-0512, implemented by TASK-0583): the daemon's data directories as configured and as resolved at its last start. The panel cannot change them. Null until a node with NodeLink v1.13 or newer reported them."
+          readOnly: true
+          type: ["array", "null"]
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/NodeDataDirectory'
+        interface_addresses:
+          description: "TASK-0512 (implemented by TASK-0580): the addresses of the node's own interfaces, without loopback, link-local addresses and the bridges of Docker and Halvo. Suggestions for the allocation form; they never change what the daemon binds. Null until a node with NodeLink v1.13 or newer reported them."
+          readOnly: true
+          type: ["array", "null"]
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/NodeInterfaceAddress'
+        advertised_ips:
+          description: "TASK-0512 (implemented by TASK-0580): addresses an admin added because the node does not report them, for example the public address behind NAT; set with updateNodeSettings. Suggestions for the allocation form, like interface_addresses."
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/IPAddress'
         runtime_advisories:
           description: "SPEC-0012 D54 (S-14, ADR-0030): the advisories of the signed runtime advisory list that the node's Docker, containerd, runc or kernel versions match, in list order; empty when none matches; null until a v1.10 node reported it. Warn only: nothing is refused for a match."
           type: ["array", "null"]
@@ -10526,6 +10977,801 @@ components:
           description: "SPEC-0015 D36 (W1): the first contact after the latest outage (the Hello or heartbeat that brought the node back online); null while the outage is ongoing or when there was none. Absent before W1."
           type: [string, 'null']
           format: date-time
+    SwapAccounting:
+      description: TASK-0512; see Node.swap_accounting.
+      type: string
+      enum: [supported, unsupported, unknown]
+      x-enum-varnames: [SwapAccountingSupported, SwapAccountingUnsupported, SwapAccountingUnknown]
+    NodeDeployment:
+      description: SPEC-0017 D14 (TASK-0512); see Node.deployment.
+      type: string
+      enum: [native, image]
+      x-enum-varnames: [NodeDeploymentNative, NodeDeploymentImage]
+    NodeDockerMode:
+      description: SPEC-0017 D15 (TASK-0512); see Node.docker_mode.
+      type: string
+      enum: [root, rootless]
+      x-enum-varnames: [NodeDockerModeRoot, NodeDockerModeRootless]
+    NodeDataDirectory:
+      description: "SPEC-0017 D13 (TASK-0512); one data directory of the daemon. path and resolved_path are equal unless path contains a symlink."
+      type: object
+      additionalProperties: false
+      required: [kind, path, resolved_path]
+      properties:
+        kind:
+          description: "The flag it comes from: --state-dir, --servers-dir, --backups-dir, --install-log-dir or --update-dir."
+          type: string
+          enum: [state, servers, backups, install_logs, updates]
+          x-enum-varnames: [NodeDirectoryState, NodeDirectoryServers, NodeDirectoryBackups, NodeDirectoryInstallLogs, NodeDirectoryUpdates]
+        path:
+          description: As configured.
+          type: string
+          minLength: 1
+          maxLength: 4096
+        resolved_path:
+          description: The directory in use since the daemon's start.
+          type: string
+          minLength: 1
+          maxLength: 4096
+    NodeRunState:
+      description: TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+      type: string
+      enum: [pending, succeeded, failed]
+      x-enum-varnames: [NodeRunPending, NodeRunSucceeded, NodeRunFailed]
+    NodeDockerDiskUsageRun:
+      description: "TASK-0512; one measurement of the Docker disk usage of a node. result is null until state is succeeded."
+      type: object
+      additionalProperties: false
+      required: [state, error_type, created_at, finished_at, result]
+      properties:
+        state:
+          $ref: '#/components/schemas/NodeRunState'
+        error_type:
+          description: RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+          type: [string, "null"]
+          maxLength: 191
+          pattern: '^urn:halvo:problem:[a-z][a-z0-9_]*$'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/NodeDockerDiskUsage'
+            - type: "null"
+    NodeDockerDiskUsage:
+      description: TASK-0512; what Docker uses on the node, counted like docker system df.
+      type: object
+      additionalProperties: false
+      required: [containers_bytes, images_total, images_active, images_bytes, build_cache_bytes, measured_at]
+      properties:
+        containers_bytes:
+          description: The writable layers of all containers. Server files are not part of it.
+          type: integer
+          format: int64
+          minimum: 0
+        images_total:
+          type: integer
+          minimum: 0
+        images_active:
+          description: Images at least one container uses.
+          type: integer
+          minimum: 0
+        images_bytes:
+          description: Layers that several images share count once.
+          type: integer
+          format: int64
+          minimum: 0
+        build_cache_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        measured_at:
+          type: string
+          format: date-time
+    NodeImagePruneRequest:
+      description: TASK-0512.
+      type: object
+      additionalProperties: false
+      properties:
+        dry_run:
+          description: Only report what would be removed. Absent means false.
+          type: boolean
+    NodeImagePruneRun:
+      description: "TASK-0512; one image prune on a node. result is null until state is succeeded."
+      type: object
+      additionalProperties: false
+      required: [dry_run, state, error_type, created_at, finished_at, result]
+      properties:
+        dry_run:
+          description: What was requested, in every state.
+          type: boolean
+        state:
+          $ref: '#/components/schemas/NodeRunState'
+        error_type:
+          description: RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+          type: [string, "null"]
+          maxLength: 191
+          pattern: '^urn:halvo:problem:[a-z][a-z0-9_]*$'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/NodeImagePrune'
+            - type: "null"
+    NodeImagePrune:
+      description: TASK-0512; with dry_run the counts and names are what a prune would remove.
+      type: object
+      additionalProperties: false
+      required: [dry_run, images_removed, reclaimed_bytes, images]
+      properties:
+        dry_run:
+          type: boolean
+        images_removed:
+          type: integer
+          minimum: 0
+        reclaimed_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        images:
+          description: "The first 100 of them, sorted: the tag, or the image ID without one."
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+    NodeDiagnosticsRequest:
+      description: TASK-0512 (SPEC-0010 D58).
+      type: object
+      additionalProperties: false
+      properties:
+        include_endpoints:
+          description: Also name the panel URL and the node's addresses; otherwise they are redacted. Absent means false.
+          type: boolean
+        include_logs:
+          description: Add the last lines of the daemon log. Absent means true.
+          type: boolean
+        log_lines:
+          description: How many log lines, ignored without include_logs. Absent means 200.
+          type: integer
+          minimum: 1
+          maximum: 500
+    NodeDiagnosticsRun:
+      description: "TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded. include_endpoints, include_logs and log_lines are what was requested, or the defaults, in every state."
+      type: object
+      additionalProperties: false
+      required: [include_endpoints, include_logs, log_lines, state, error_type, created_at, finished_at, result]
+      properties:
+        include_endpoints:
+          type: boolean
+        include_logs:
+          type: boolean
+        log_lines:
+          description: Without a meaning when include_logs is false.
+          type: integer
+          minimum: 1
+          maximum: 500
+        state:
+          $ref: '#/components/schemas/NodeRunState'
+        error_type:
+          description: RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise.
+          type: [string, "null"]
+          maxLength: 191
+          pattern: '^urn:halvo:problem:[a-z][a-z0-9_]*$'
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, "null"]
+          format: date-time
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/NodeDiagnostics'
+            - type: "null"
+    NodeDiagnostics:
+      description: TASK-0512 (SPEC-0010 D58).
+      type: object
+      additionalProperties: false
+      required: [content, bytes, sha256, redacted]
+      properties:
+        content:
+          description: At most 1 MiB of UTF-8, redacted (S-13).
+          type: string
+          maxLength: 1048576
+        bytes:
+          description: The size of content in UTF-8.
+          type: integer
+          minimum: 0
+          maximum: 1048576
+        sha256:
+          description: SHA-256 of content.
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        redacted:
+          description: What was redacted, for example trusted_proxies or log_tokens; never a value.
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: '^[a-z0-9_]+$'
+    NodeInterfaceAddress:
+      description: TASK-0512; see Node.interface_addresses.
+      type: object
+      additionalProperties: false
+      required: [interface, address]
+      properties:
+        interface:
+          type: string
+          minLength: 1
+          maxLength: 15
+        address:
+          $ref: '#/components/schemas/IPAddress'
+    NodeDisk:
+      description: TASK-0512; one mount of the node that holds a directory Halvo uses. Never a device name.
+      type: object
+      additionalProperties: false
+      required: [mount_point, total_bytes, used_bytes, purposes]
+      properties:
+        mount_point:
+          type: string
+          minLength: 1
+          maxLength: 255
+        total_bytes:
+          type: integer
+          format: int64
+          minimum: 0
+        used_bytes:
+          description: As df shows it; the reserve for root does not count as used.
+          type: integer
+          format: int64
+          minimum: 0
+        purposes:
+          description: What Halvo keeps on it. root is the file system of the host itself.
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          items:
+            type: string
+            enum: [root, data, backups, archives, logs, temp, docker]
+            x-enum-varnames: [NodeDiskRoot, NodeDiskData, NodeDiskBackups, NodeDiskArchives, NodeDiskLogs, NodeDiskTemp, NodeDiskDocker]
+    NodeDaemonLogLevel:
+      type: string
+      enum: [debug, info, warn, error]
+      x-enum-varnames: [NodeDaemonLogDebug, NodeDaemonLogInfo, NodeDaemonLogWarn, NodeDaemonLogError]
+    NodeDaemonEdge:
+      type: string
+      enum: [none, cloudflare]
+      x-enum-varnames: [NodeDaemonEdgeNone, NodeDaemonEdgeCloudflare]
+    NodeDaemonSettingsValues:
+      description: "SPEC-0017 D9 (TASK-0512); the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default."
+      type: object
+      additionalProperties: false
+      required: [listen, sftp_listen, log_level, log_max_size_mib, log_max_file, installer_memory_mib, timezone, cpu_burst, disk_check_interval_seconds, search_skip, pull_timeout_seconds, pull_max_bytes, trusted_proxies, edge, extra_origins]
+      properties:
+        listen:
+          description: "The data-path listener (--listen) as [address]:port, for example :8443, 203.0.113.5:8443 or [2001:db8::5]:8443. The address is a literal IP address of the node, or none for all. Default :8443. The old listener stays open for 10 minutes. The port of an allocation, of the SFTP listener, of the ACME HTTP-01 listener or of a panel on the same host is refused."
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 64
+        sftp_listen:
+          description: "The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022."
+          type: [string, "null"]
+          maxLength: 64
+        log_level:
+          description: "The daemon's log level (--log-level). Default info."
+          oneOf:
+            - $ref: '#/components/schemas/NodeDaemonLogLevel'
+            - type: "null"
+        log_max_size_mib:
+          description: "Size of one container log segment in MiB (--log-max-size). Default 10. Counted in the node's disk reserve (S-06)."
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 100
+        log_max_file:
+          description: "Container log segments per server (--log-max-file). Default 3."
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 10
+        installer_memory_mib:
+          description: "Smallest memory limit of an installer container in MiB (--installer-memory); at most the node's RAM. Default 1024."
+          type: [integer, "null"]
+          minimum: 256
+          maximum: 16384
+        timezone:
+          description: "IANA time zone of the server and installer containers (--timezone), a name and never a path (S-12); it must exist on the node. Default: the zone of the host."
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*){0,2}$'
+        cpu_burst:
+          description: "Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true."
+          type: [boolean, "null"]
+        disk_check_interval_seconds:
+          description: "Interval of the disk measurement in seconds (--disk-check-interval). Default 60."
+          type: [integer, "null"]
+          minimum: 10
+          maximum: 3600
+        search_skip:
+          description: "Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs."
+          type: [array, "null"]
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+            pattern: '^[^/,\x00-\x1f\x7f]+$'
+        pull_timeout_seconds:
+          description: "Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600."
+          type: [integer, "null"]
+          minimum: 60
+          maximum: 86400
+        pull_max_bytes:
+          description: "Largest file one pull from a URL may write in bytes (--pull-max-bytes); the free quota of the server bounds it too. Default 10 GiB."
+          type: [integer, "null"]
+          format: int64
+          minimum: 1048576
+          maximum: 1099511627776
+        trusted_proxies:
+          description: "SPEC-0017 D10: CIDRs of the reverse proxies in front of the node whose forwarded client address counts; never a /0. Default empty: the address of the connection counts. SFTP always uses the address of the connection. Only a root admin session in sudo mode changes it."
+          type: [array, "null"]
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 4
+            maxLength: 43
+        edge:
+          description: "SPEC-0017 D10: cloudflare reads CF-Connecting-IP, only from a trusted proxy. Default none. Only a root admin session in sudo mode changes it."
+          oneOf:
+            - $ref: '#/components/schemas/NodeDaemonEdge'
+            - type: "null"
+        extra_origins:
+          description: "SPEC-0017 D11: exact https origins besides the panel's that may use the console and the file API of the node from a browser; no wildcard and no path. They never get credentials and never reach a download session. Default empty. Only a root admin session in sudo mode changes it."
+          type: [array, "null"]
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 9
+            maxLength: 255
+            pattern: '^https://[^/\s?#*@,]+$'
+    NodeDaemonSettingsUpdate:
+      description: "SPEC-0017 D9 (TASK-0512). Submit at least one field. An absent field stays unchanged; null goes back to the default of the node."
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        listen:
+          description: "The data-path listener (--listen) as [address]:port, for example :8443, 203.0.113.5:8443 or [2001:db8::5]:8443. The address is a literal IP address of the node, or none for all. Default :8443. The old listener stays open for 10 minutes. The port of an allocation, of the SFTP listener, of the ACME HTTP-01 listener or of a panel on the same host is refused. Null goes back to the default."
+          type: [string, "null"]
+          minLength: 2
+          maxLength: 64
+        sftp_listen:
+          description: "The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022. Null goes back to the default."
+          type: [string, "null"]
+          maxLength: 64
+        log_level:
+          description: "The daemon's log level (--log-level). Default info. Null goes back to the default."
+          oneOf:
+            - $ref: '#/components/schemas/NodeDaemonLogLevel'
+            - type: "null"
+        log_max_size_mib:
+          description: "Size of one container log segment in MiB (--log-max-size). Default 10. Counted in the node's disk reserve (S-06). Null goes back to the default."
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 100
+        log_max_file:
+          description: "Container log segments per server (--log-max-file). Default 3. Null goes back to the default."
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 10
+        installer_memory_mib:
+          description: "Smallest memory limit of an installer container in MiB (--installer-memory); at most the node's RAM. Default 1024. Null goes back to the default."
+          type: [integer, "null"]
+          minimum: 256
+          maximum: 16384
+        timezone:
+          description: "IANA time zone of the server and installer containers (--timezone), a name and never a path (S-12); it must exist on the node. Default: the zone of the host. Null goes back to the default."
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9][A-Za-z0-9_+-]*){0,2}$'
+        cpu_burst:
+          description: "Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true. Null goes back to the default."
+          type: [boolean, "null"]
+        disk_check_interval_seconds:
+          description: "Interval of the disk measurement in seconds (--disk-check-interval). Default 60. Null goes back to the default."
+          type: [integer, "null"]
+          minimum: 10
+          maximum: 3600
+        search_skip:
+          description: "Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default."
+          type: [array, "null"]
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+            pattern: '^[^/,\x00-\x1f\x7f]+$'
+        pull_timeout_seconds:
+          description: "Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. Null goes back to the default."
+          type: [integer, "null"]
+          minimum: 60
+          maximum: 86400
+        pull_max_bytes:
+          description: "Largest file one pull from a URL may write in bytes (--pull-max-bytes); the free quota of the server bounds it too. Default 10 GiB. Null goes back to the default."
+          type: [integer, "null"]
+          format: int64
+          minimum: 1048576
+          maximum: 1099511627776
+        trusted_proxies:
+          description: "SPEC-0017 D10: CIDRs of the reverse proxies in front of the node whose forwarded client address counts; never a /0. Default empty: the address of the connection counts. SFTP always uses the address of the connection. Only a root admin session in sudo mode changes it. Null goes back to the default."
+          type: [array, "null"]
+          maxItems: 64
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 4
+            maxLength: 43
+        edge:
+          description: "SPEC-0017 D10: cloudflare reads CF-Connecting-IP, only from a trusted proxy. Default none. Only a root admin session in sudo mode changes it. Null goes back to the default."
+          oneOf:
+            - $ref: '#/components/schemas/NodeDaemonEdge'
+            - type: "null"
+        extra_origins:
+          description: "SPEC-0017 D11: exact https origins besides the panel's that may use the console and the file API of the node from a browser; no wildcard and no path. They never get credentials and never reach a download session. Default empty. Only a root admin session in sudo mode changes it. Null goes back to the default."
+          type: [array, "null"]
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 9
+            maxLength: 255
+            pattern: '^https://[^/\s?#*@,]+$'
+    NodeDaemonSettings:
+      description: SPEC-0017 D9 (TASK-0512).
+      type: object
+      additionalProperties: false
+      required: [configured, effective, status, rejected_fields, open_listeners]
+      properties:
+        configured:
+          $ref: '#/components/schemas/NodeDaemonSettingsValues'
+        effective:
+          description: "The values in force on the node: the operator-tunable fields of NodeSettings, every daemon setting and the local flags. Null until a node with NodeLink v1.13 or newer reported them."
+          type: [array, "null"]
+          maxItems: 128
+          items:
+            $ref: '#/components/schemas/NodeDaemonSettingRow'
+        status:
+          description: "What the node did with these settings. pending: it did not answer for the last change yet, or it answered without processing them. applied: configured is in force, except locked fields. rejected: it refused them and kept all its previous values, see rejected_fields. rolled_back: it applied them, could not reach the panel for 5 minutes and went back to its previous values; it does not try the same values again, only a changed set. A node that never got a change is applied."
+          type: string
+          enum: [pending, applied, rejected, rolled_back]
+          x-enum-varnames: [NodeDaemonSettingsPending, NodeDaemonSettingsApplied, NodeDaemonSettingsRejected, NodeDaemonSettingsRolledBack]
+        rejected_fields:
+          description: "The fields the node refused. With status rejected at least one of them is a field of NodeDaemonSettingsUpdate. A refused field of NodeSettings keeps its previous value on the node and never holds back these settings, so it can also stand here with another status."
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/RejectedNodeDaemonSetting'
+        open_listeners:
+          description: Previous listener addresses that still accept connections after a change of listen or sftp_listen. The node keeps at most 8 and closes the oldest first.
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/NodeDaemonOpenListener'
+    NodeDaemonSettingRow:
+      description: SPEC-0017 D9 (TASK-0512); one value in force on the node.
+      type: object
+      additionalProperties: false
+      required: [name, value, source, scope, locked, env_key]
+      properties:
+        name:
+          description: The name of the field in NodeSettings or NodeDaemonSettingsUpdate, or for a local setting the name of its flag with underscores.
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+        value:
+          description: The value as its flag is written, list entries separated by commas. Null for a secret (S-13).
+          type: [string, "null"]
+          maxLength: 16384
+        source:
+          description: "remote: set in the panel; env and flag: set on the node."
+          type: string
+          enum: [default, env, flag, remote]
+          x-enum-varnames: [NodeDaemonSourceDefault, NodeDaemonSourceEnv, NodeDaemonSourceFlag, NodeDaemonSourceRemote]
+        scope:
+          description: "Who can change it. panel: admin.nodes.manage; root: a root admin session in sudo mode; local: only the operator on the node, followed by a restart of the daemon."
+          type: string
+          enum: [panel, root, local]
+          x-enum-varnames: [NodeDaemonScopePanel, NodeDaemonScopeRoot, NodeDaemonScopeLocal]
+        locked:
+          description: The node keeps its local value; a change is 409 remote_settings_disabled. Always true for scope local.
+          type: boolean
+        env_key:
+          description: The key in the daemon's env file that sets or unlocks it; null for a setting without one.
+          type: [string, "null"]
+          maxLength: 80
+          pattern: '^HALVOD_[A-Z0-9_]+$'
+    RejectedNodeDaemonSetting:
+      description: SPEC-0017 D9 (TASK-0512); one field the node refused, and why.
+      type: object
+      additionalProperties: false
+      required: [field, code]
+      properties:
+        field:
+          description: The name of the field in NodeDaemonSettingsUpdate or NodeSettings.
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+        code:
+          description: A code from contracts/errors.yaml; internal for any other reason.
+          type: string
+          enum: [daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range, internal]
+          x-go-type: apierrors.Code
+          x-go-type-import:
+            path: github.com/halvo/halvo/gen/errors
+            name: apierrors
+    NodeDaemonOpenListener:
+      description: SPEC-0017 D9 (TASK-0512).
+      type: object
+      additionalProperties: false
+      required: [field, address, closes_at]
+      properties:
+        field:
+          type: string
+          enum: [listen, sftp_listen]
+          x-enum-varnames: [NodeDaemonOpenListenerData, NodeDaemonOpenListenerSftp]
+        address:
+          type: string
+          minLength: 2
+          maxLength: 64
+        closes_at:
+          description: At most 10 minutes after the change.
+          type: string
+          format: date-time
+    UploadPreview:
+      description: SPEC-0010 D57, D58 (TASK-0512); the text an upload would send.
+      type: object
+      additionalProperties: false
+      required: [content, lines, bytes, sha256]
+      properties:
+        content:
+          description: At most 1 MiB of UTF-8.
+          type: string
+          maxLength: 1048576
+        lines:
+          type: integer
+          minimum: 0
+        bytes:
+          description: The size of content in UTF-8.
+          type: integer
+          minimum: 0
+          maximum: 1048576
+        sha256:
+          description: SHA-256 of content; send it back as content_sha256.
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+    UploadRequest:
+      description: SPEC-0010 D57, D58 (TASK-0512).
+      type: object
+      additionalProperties: false
+      required: [content_sha256]
+      properties:
+        content_sha256:
+          description: The sha256 of the preview the admin saw.
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        expires:
+          description: How long the paste target keeps the text. Default 14d.
+          type: string
+          enum: ["1h", "1d", "14d"]
+          x-enum-varnames: [UploadExpiresHour, UploadExpiresDay, UploadExpiresTwoWeeks]
+    UploadResult:
+      description: SPEC-0010 D57, D60 (TASK-0512).
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties:
+        url:
+          description: The share URL the paste target returned. Shown once and not stored.
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://'
+    TelemetryPreview:
+      description: SPEC-0010 D59 (TASK-0512).
+      type: object
+      additionalProperties: false
+      required: [payload, sha256, last_sent_at, last_status]
+      properties:
+        payload:
+          $ref: '#/components/schemas/TelemetryPayloadV1'
+        sha256:
+          description: SHA-256 of the payload's canonical JSON with instance_id and sent_at empty.
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+        last_sent_at:
+          description: The time of the last send, also of a failed one; null before the first.
+          type: [string, "null"]
+          format: date-time
+        last_status:
+          description: Null before the first send.
+          oneOf:
+            - $ref: '#/components/schemas/TelemetrySendStatus'
+            - type: "null"
+    TelemetrySendStatus:
+      description: SPEC-0010 D59 (TASK-0512); failed is retried on the next day.
+      type: string
+      enum: [succeeded, failed]
+      x-enum-varnames: [TelemetrySendSucceeded, TelemetrySendFailed]
+    TelemetryEnableRequest:
+      description: SPEC-0010 D59 (TASK-0512).
+      type: object
+      additionalProperties: false
+      required: [preview_sha256]
+      properties:
+        preview_sha256:
+          description: The sha256 of the preview the admin saw.
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+    TelemetryPayloadV1:
+      description: "SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error."
+      type: object
+      additionalProperties: false
+      required: [schema, instance_id, sent_at, panel, counts, features, nodes]
+      properties:
+        schema:
+          type: string
+          enum: [halvo-telemetry-v1]
+          x-enum-varnames: [TelemetrySchemaV1]
+        instance_id:
+          description: A random UUID, drawn again at every enable; empty in a preview.
+          type: string
+          maxLength: 36
+          pattern: '^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$'
+        sent_at:
+          description: Date and hour in UTC; empty in a preview.
+          type: string
+          maxLength: 20
+          pattern: '^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:00:00Z)?$'
+        panel:
+          $ref: '#/components/schemas/TelemetryPanel'
+        counts:
+          $ref: '#/components/schemas/TelemetryCounts'
+        features:
+          $ref: '#/components/schemas/TelemetryFeatures'
+        nodes:
+          description: "The enrolled nodes without an ID, sorted bytewise by the canonical JSON of each node object, so that the order depends only on what is sent. Only the first 200 in this order; then the last ones are dropped until the canonical JSON of the payload, counted with instance_id and sent_at set, is at most 64 KiB. counts.nodes is the full number."
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/TelemetryNode'
+    TelemetryPanel:
+      type: object
+      additionalProperties: false
+      required: [version, os_family, arch, postgres_major]
+      properties:
+        version:
+          type: string
+          maxLength: 64
+        os_family:
+          description: For example debian; empty when unknown.
+          type: string
+          maxLength: 32
+        arch:
+          type: string
+          maxLength: 32
+        postgres_major:
+          type: integer
+          minimum: 0
+    TelemetryCounts:
+      type: object
+      additionalProperties: false
+      required: [nodes, servers, servers_suspended, users, root_admins, eggs, allocations, allocations_used, backups, backup_bytes_bucket, mounts, database_hosts]
+      properties:
+        nodes: {type: integer, minimum: 0}
+        servers: {type: integer, minimum: 0}
+        servers_suspended: {type: integer, minimum: 0}
+        users: {type: integer, minimum: 0}
+        root_admins: {type: integer, minimum: 0}
+        eggs: {type: integer, minimum: 0}
+        allocations: {type: integer, minimum: 0}
+        allocations_used: {type: integer, minimum: 0}
+        backups: {type: integer, minimum: 0}
+        backup_bytes_bucket:
+          description: The size of all backups in GiB, rounded up to a power of 2; 0 without backups.
+          type: integer
+          minimum: 0
+        mounts: {type: integer, minimum: 0}
+        database_hosts: {type: integer, minimum: 0}
+    TelemetryFeatures:
+      type: object
+      additionalProperties: false
+      required: [captcha, mfa_required, idp_kinds, avatar_provider, macvlan_nodes]
+      properties:
+        captcha:
+          type: string
+          enum: ["off", pow, turnstile, recaptcha]
+          x-enum-varnames: [TelemetryCaptchaOff, TelemetryCaptchaPow, TelemetryCaptchaTurnstile, TelemetryCaptchaRecaptcha]
+        mfa_required:
+          description: The setting auth.mfa_required.
+          type: string
+          enum: [none, admins, all]
+          x-enum-varnames: [TelemetryMfaNone, TelemetryMfaAdmins, TelemetryMfaAll]
+        idp_kinds:
+          description: The kinds of the enabled identity providers, each once.
+          type: array
+          maxItems: 16
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/IdentityProviderKind'
+        avatar_provider:
+          type: string
+          enum: [initials, gravatar, uiavatars]
+          x-enum-varnames: [TelemetryAvatarInitials, TelemetryAvatarGravatar, TelemetryAvatarUiavatars]
+        macvlan_nodes:
+          description: Nodes with a macvlan pool.
+          type: integer
+          minimum: 0
+    TelemetryNode:
+      description: One node. An unknown text is empty, an unknown number 0.
+      type: object
+      additionalProperties: false
+      required: [daemon_version, contract_version, docker_version, cgroup_version, storage_driver, runc_version, kernel_major_minor, arch, os_family, cpu_count, memory_gib_bucket]
+      properties:
+        daemon_version:
+          type: string
+          maxLength: 64
+        contract_version:
+          type: string
+          maxLength: 16
+        docker_version:
+          type: string
+          maxLength: 64
+        cgroup_version:
+          type: integer
+          minimum: 0
+          maximum: 2
+        storage_driver:
+          type: string
+          maxLength: 32
+        runc_version:
+          type: string
+          maxLength: 64
+        kernel_major_minor:
+          description: For example 6.8, never the full release.
+          type: string
+          maxLength: 16
+          pattern: '^([0-9]+\.[0-9]+)?$'
+        arch:
+          type: string
+          maxLength: 32
+        os_family:
+          type: string
+          maxLength: 32
+        cpu_count:
+          type: integer
+          minimum: 0
+        memory_gib_bucket:
+          description: Memory in GiB, rounded up to a power of 2.
+          type: integer
+          minimum: 0
     NodeDecommissionRequest:
       description: SPEC-0006 D114 (TASK-0218).
       type: object
@@ -10589,12 +11835,12 @@ components:
           type: "integer"
           minimum: 0
           maximum: 25600
-          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+          description: "100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit."
         cpu_overallocation_percent:
           type: "integer"
           minimum: 0
           maximum: 1000
-          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
+          description: "Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores."
         name:
           type: string
           minLength: 1
@@ -12628,9 +13874,12 @@ components:
           description: TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap.
         bridge_mtu:
           type: integer
-          minimum: 1280
+          minimum: 0
           maximum: 65535
-          description: TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only.
+          not:
+            minimum: 1
+            maximum: 1279
+          description: TASK-0508 F2-ER-10 (Wings Docker network configuration). Zero and an absent value both mean Docker’s bridge default (TASK-0512); any other value is 1280 to 65535. Applies to the Halvo bridge only.
         chown_on_start:
           type: boolean
           description: TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root.
@@ -12735,6 +13984,13 @@ components:
       additionalProperties: false
       required: ["disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib"]
       properties:
+        advertised_ips:
+          description: "TASK-0512 (implemented by TASK-0580); see Node.advertised_ips. Literal addresses, compared canonically; the wildcards, loopback, link-local and multicast addresses are 422. Absent or null preserves the list. An empty list removes every address."
+          type: ["array", "null"]
+          maxItems: 32
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/IPAddress"
         pull_private_allowlist:
           description: "SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry."
           type: ["array", "null"]
@@ -12797,12 +14053,12 @@ components:
           type: "integer"
           minimum: 0
           maximum: 25600
-          description: "100 equals one logical core. Zero (default) uses the reported usable CPU capacity."
+          description: "100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit."
         cpu_overallocation_percent:
           type: "integer"
           minimum: 0
           maximum: 1000
-          description: "Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores."
+          description: "Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores."
         tmpfs_size_mib:
           type: [integer, 'null']
           minimum: 1
@@ -12817,10 +14073,14 @@ components:
           maximum: 32768
           description: TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value.
         bridge_mtu:
-          type: [integer, 'null']
-          minimum: 1280
+          type: [integer, "null"]
+          minimum: 0
           maximum: 65535
-          description: TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. Absent or null preserves the configured value.
+          not:
+            type: integer
+            minimum: 1
+            maximum: 1279
+          description: "TASK-0508 F2-ER-10 (Wings Docker network configuration). 1280 to 65535 sets a fixed MTU; zero goes back to Docker’s bridge default (TASK-0512); 1 to 1279 is 422 validation_failed. Applies to the Halvo bridge only; an existing bridge keeps its MTU until its network is recreated during maintenance. Absent or null preserves the configured value."
         chown_on_start:
           type: [boolean, 'null']
           description: TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value.
@@ -16610,7 +17870,7 @@ components:
         values:
           type: "object"
           additionalProperties: false
-          maxProperties: 58
+          maxProperties: 67
           properties:
             databases.client_creation_enabled:
               oneOf:
@@ -16623,6 +17883,43 @@ components:
             files.editor_max_bytes:
               oneOf:
                 - {"type": "integer", "minimum": 1, "maximum": 16777216}
+                - type: "null"
+            integrations.paste.allow_private_network:
+              oneOf:
+                - {"type": "boolean"}
+                - type: "null"
+            integrations.paste.enabled:
+              oneOf:
+                - {"type": "boolean"}
+                - type: "null"
+            integrations.paste.preset:
+              oneOf:
+                - {"type": "string", "enum": ["custom"]}
+                - type: "null"
+            integrations.paste.token:
+              writeOnly: true
+              oneOf:
+                - {"type": "string", "maxLength": 512, "writeOnly": true, "pattern": "^[^\\x00]*$"}
+                - type: "null"
+            integrations.paste.url:
+              oneOf:
+                - {"type": "string", "maxLength": 512, "pattern": "^(https://[^\\x00]+)?$", "description": "SPEC-0010 D56 (TASK-0512, implemented by TASK-0543): the paste service, an absolute https URL and no other scheme; empty means not configured."}
+                - type: "null"
+            integrations.telemetry.allow_private_network:
+              oneOf:
+                - {"type": "boolean"}
+                - type: "null"
+            integrations.telemetry.enabled:
+              oneOf:
+                - {"type": "boolean", "description": "SPEC-0010 D59: always refused here with 422 validation_failed, null included; use enableTelemetry and disableTelemetry. The environment variable can only force it off."}
+                - type: "null"
+            integrations.telemetry.preset:
+              oneOf:
+                - {"type": "string", "enum": ["custom"]}
+                - type: "null"
+            integrations.telemetry.url:
+              oneOf:
+                - {"type": "string", "maxLength": 512, "pattern": "^(https://[^\\x00]+)?$", "description": "SPEC-0010 D56 (TASK-0512, implemented by TASK-0543): the telemetry target, an absolute https URL and no other scheme; empty means not configured."}
                 - type: "null"
             mail.mailgun_api_key:
               writeOnly: true
@@ -17662,7 +18959,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region"]
+          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region", "integrations.paste.allow_private_network", "integrations.paste.enabled", "integrations.paste.preset", "integrations.paste.url", "integrations.telemetry.allow_private_network", "integrations.telemetry.enabled", "integrations.telemetry.preset", "integrations.telemetry.url"]
         value:
           oneOf:
             -
@@ -17699,7 +18996,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["auth.turnstile.secret_key", "mail.password", "mail.mailgun_api_key", "mail.postmark_token", "mail.mandrill_api_key"]
+          enum: ["auth.turnstile.secret_key", "mail.password", "mail.mailgun_api_key", "mail.postmark_token", "mail.mandrill_api_key", "integrations.paste.token"]
         value:
           type: "null"
         has_value:
@@ -17829,6 +19126,15 @@ components:
         node_local_repositories_lost: {"type": "integer", "format": "int64"}
         # TASK-0222 (SPEC-0006 D115): admin:backup-repository.move.
         repository_id: {"type": "string", "pattern": "^brp_[0-7][0-9abcdefghjkmnpqrstvwxyz]{25}$", "maxLength": 30}
+        # TASK-0512 (SPEC-0010 D56–D59): admin:integration.*, admin:logs.upload,
+        # admin:node.diagnostics-upload and admin:telemetry.send.
+        expires: {"type": "string", "maxLength": 3}
+        include_endpoints: {"type": "boolean"}
+        include_logs: {"type": "boolean"}
+        integration: {"type": "string", "maxLength": 9}
+        lines: {"type": "integer", "format": "int64"}
+        status: {"type": "string", "maxLength": 9}
+        target_host: {"type": "string", "maxLength": 253}
 
     ServerActivityUserIdentity:
       description: "D4 server activity and server webhook projection of a user identity; account/admin projections retain their global IDs."
@@ -21523,9 +22829,9 @@ components:
           type: string
           maxLength: 64
     RemoteSettingsLockedField:
-      description: SPEC-0014 D59; an operator-tunable node setting the node keeps at its local value under --no-remote-settings.
+      description: SPEC-0014 D59, SPEC-0017 D9; an operator-tunable node setting the node keeps at its local value, under --no-remote-settings or because the operator set it on the node.
       type: string
-      enum: [disk_overallocation_percent, memory_overallocation_percent, reserved_shared_cores, memory_reserve_mib, backup_upload_limit_kib, backup_download_limit_kib, backup_local_max_bytes, macvlan, pull_private_allowlist, pull_plain_http, pull_max_redirects]
+      enum: [disk_overallocation_percent, memory_overallocation_percent, reserved_shared_cores, memory_reserve_mib, backup_upload_limit_kib, backup_download_limit_kib, backup_local_max_bytes, macvlan, pull_private_allowlist, pull_plain_http, pull_max_redirects, tmpfs_size_mib, tmpfs_exec, pids, dns_servers, bridge_mtu, chown_on_start, console_lines_per_second, console_backlog_lines, upload_limit_mib]
     NodeStatsSample:
       description: SPEC-0014 D57; one NodeLink ResourceReport node sample.
       type: object
@@ -21555,6 +22861,27 @@ components:
           type: integer
           format: int64
           minimum: 0
+        load_avg1_permille:
+          description: "TASK-0512 (implemented by TASK-0580): the load average of the last minute, 1000 = load 1.0. This field and the next four are absent for a node below NodeLink v1.13."
+          type: integer
+          minimum: 0
+        load_avg5_permille:
+          description: The load average of the last 5 minutes.
+          type: integer
+          minimum: 0
+        load_avg15_permille:
+          description: The load average of the last 15 minutes.
+          type: integer
+          minimum: 0
+        swap_total_bytes:
+          description: Zero on a node without swap.
+          type: integer
+          format: int64
+          minimum: 0
+        swap_used_bytes:
+          type: integer
+          format: int64
+          minimum: 0
     NodeStats:
       type: object
       additionalProperties: false
@@ -21568,6 +22895,12 @@ components:
           maxItems: 360
           items:
             $ref: '#/components/schemas/NodeStatsSample'
+        disks:
+          description: "TASK-0512 (implemented by TASK-0580): the disks of the latest report, sorted by mount_point. Absent for a node below NodeLink v1.13."
+          type: array
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/NodeDisk'
     ServerDeploy:
       description: SPEC-0014 D21, D65 (TASK-0136); see createServer.
       type: object

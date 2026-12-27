@@ -131,7 +131,8 @@ var spec0014NodeMaintenanceOperations = []string{
 // earlier operation; withSpec0013Errors calls it.
 func withSpec0014Errors(id string, frozen []apierrors.Code) []apierrors.Code {
 	if id == "updateSettings" {
-		frozen = append(slices.Clone(frozen), "public_url_root_login_required", "node_capability_missing")
+		// SPEC-0010 D56 (TASK-0512): integration_not_configured.
+		frozen = append(slices.Clone(frozen), "public_url_root_login_required", "node_capability_missing", "integration_not_configured")
 		slices.Sort(frozen)
 		frozen = slices.Compact(frozen)
 	}

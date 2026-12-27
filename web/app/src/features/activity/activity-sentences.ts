@@ -23,6 +23,15 @@ type Sentence = MessageDescriptor | ((properties: Props) => MessageDescriptor);
 
 const failed = (properties: Props) => properties.succeeded === false;
 
+// Names of outside services as they write them; the panel's own integrations
+// have a sentence of their own.
+const serviceNames: Record<string, string> = {
+  turnstile: "Cloudflare Turnstile",
+  recaptcha: "Google reCAPTCHA",
+  gravatar: "Gravatar",
+  uiavatars: "UI Avatars",
+};
+
 const sentences: Partial<Record<ActivityName, Sentence>> = {
   // Account
   "account:api-key.create": msg`${actor} created ${object}`,
@@ -179,16 +188,37 @@ const sentences: Partial<Record<ActivityName, Sentence>> = {
   "admin:identity-provider.create": msg`${actor} created ${object}`,
   "admin:identity-provider.delete": msg`${actor} deleted ${object}`,
   "admin:identity-provider.update": msg`${actor} changed ${object}`,
+  "admin:integration.disable": (properties) => {
+    if (properties.integration === "telemetry") return msg`${actor} turned off telemetry`;
+    if (properties.integration === "paste")
+      return msg`${actor} turned off uploads to the paste service`;
+    return msg`${actor} turned off the external service ${detail}`;
+  },
+  "admin:integration.enable": (properties) => {
+    if (properties.integration === "telemetry") return msg`${actor} turned on telemetry`;
+    if (properties.integration === "paste")
+      return msg`${actor} turned on uploads to the paste service`;
+    return msg`${actor} turned on the external service ${detail}`;
+  },
   "admin:logs.delete": msg`${actor} deleted the panel log of ${detail}`,
+  "admin:logs.upload": msg`${actor} uploaded the panel log of ${detail} to the paste service`,
   "admin:maintenance.cleanup": msg`${actor} ran the maintenance cleanup`,
   "admin:mount.create": msg`${actor} created ${object}`,
   "admin:mount.delete": msg`${actor} deleted ${object}`,
   "admin:mount.update": msg`${actor} changed ${object}`,
   "admin:node.backup-target": msg`${actor} changed the backup target of ${object}`,
   "admin:node.create": msg`${actor} created ${object}`,
+  "admin:node.daemon_settings.update": msg`${actor} changed the daemon settings of ${object}`,
   "admin:node.decommission": msg`${actor} decommissioned ${object}`,
   "admin:node.delete": msg`${actor} deleted ${object}`,
+  "admin:node.diagnostics-create": msg`${actor} requested diagnostics of ${object}`,
+  "admin:node.diagnostics-download": msg`${actor} downloaded the diagnostics of ${object}`,
+  "admin:node.diagnostics-upload": msg`${actor} uploaded the diagnostics of ${object} to the paste service`,
   "admin:node.enroll": msg`${object} was enrolled`,
+  "admin:node.image_prune": (properties) =>
+    properties.dry_run === true
+      ? msg`${actor} checked ${object} for unused images`
+      : msg`${actor} removed unused images on ${object}`,
   "admin:node.power": msg`${actor} started a power action for the servers on ${object}`,
   "admin:node.update": msg`${actor} changed ${object}`,
   "admin:public-url.change": msg`${actor} changed the public panel URL`,
@@ -215,6 +245,8 @@ const sentences: Partial<Record<ActivityName, Sentence>> = {
   "admin:server.unsuspend": msg`${actor} unsuspended ${object}`,
   "admin:settings.update": msg`${actor} changed the panel settings`,
   "admin:setup.complete": msg`${actor} completed the setup`,
+  "admin:telemetry.send": (properties) =>
+    properties.status === "failed" ? msg`Sending telemetry failed` : msg`Telemetry was sent`,
   "admin:update.node-start": msg`${actor} started the update of ${object}`,
   "admin:update.start": msg`${actor} started the panel update`,
   "admin:user.api-key-delete": msg`${actor} revoked an API key of ${object}`,
@@ -286,7 +318,13 @@ export function activityDetail(name: string, properties: Props): string | undefi
     case "server:startup.edit":
       return text("variable");
     case "admin:logs.delete":
+    case "admin:logs.upload":
       return text("date");
+    case "admin:integration.disable":
+    case "admin:integration.enable": {
+      const service = text("integration");
+      return service === undefined ? undefined : (serviceNames[service] ?? service);
+    }
     default:
       return undefined;
   }

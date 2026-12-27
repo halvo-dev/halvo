@@ -16,6 +16,13 @@ import genactivity "github.com/halvo/halvo/gen/activity"
 // removes the stub.
 var OperationEvents = map[string][]genactivity.Name{
 	"applyEggUpdates":                {genactivity.AdminEggUpdate},
+	"createNodeDiagnostics":          {genactivity.AdminNodeDiagnosticsCreate},
+	"disableTelemetry":               {genactivity.AdminIntegrationDisable},
+	"enableTelemetry":                {genactivity.AdminIntegrationEnable},
+	"startNodeImagePrune":            {genactivity.AdminNodeImagePrune},
+	"updateNodeDaemonSettings":       {genactivity.AdminNodeDaemonSettingsUpdate},
+	"uploadNodeDiagnostics":          {genactivity.AdminNodeDiagnosticsUpload},
+	"uploadPanelLog":                 {genactivity.AdminLogsUpload},
 	"deleteEggIcon":                  {genactivity.AdminEggIconDelete},
 	"deleteServerIcon":               {genactivity.ServerSettingsIconDelete},
 	"duplicateEgg":                   {genactivity.AdminEggDuplicate},
@@ -167,7 +174,7 @@ var OperationEvents = map[string][]genactivity.Name{
 	"updateServerSettings":             {genactivity.ServerSettingsDescription, genactivity.ServerSettingsRename},
 	"updateServerStartup":              {genactivity.ServerStartupEdit, genactivity.ServerStartupImage},
 	"updateServerWebhook":              {genactivity.ServerWebhookUpdate},
-	"updateSettings":                   {genactivity.AdminSettingsUpdate},
+	"updateSettings":                   {genactivity.AdminSettingsUpdate, genactivity.AdminIntegrationEnable, genactivity.AdminIntegrationDisable},
 	"updateSubuser":                    {genactivity.ServerSubuserUpdate},
 	"uploadBrandingAsset":              {genactivity.AdminSettingsUpdate},
 	"verifyMfaEmailCode":               {genactivity.AuthMfaSuccess, genactivity.AuthMfaFailure, genactivity.AuthLogin},
@@ -239,7 +246,8 @@ var DaemonOperationEvents = map[string][]genactivity.Name{
 // checks that each entry is a GET operation of panel.yaml, and the
 // permission matrix accepts these events only for these operations.
 var ReadOperationEvents = map[string][]genactivity.Name{
-	"listAdminUserApiKeys": {genactivity.AdminUserApiKeysRead},
-	"listAdminUserSshKeys": {genactivity.AdminUserSshKeysRead},
-	"exportAccount":        {genactivity.AccountDataExport},
+	"downloadNodeDiagnostics": {genactivity.AdminNodeDiagnosticsDownload},
+	"listAdminUserApiKeys":    {genactivity.AdminUserApiKeysRead},
+	"listAdminUserSshKeys":    {genactivity.AdminUserSshKeysRead},
+	"exportAccount":           {genactivity.AccountDataExport},
 }

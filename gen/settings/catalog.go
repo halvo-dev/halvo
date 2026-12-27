@@ -4,64 +4,73 @@ package settings
 type Key string
 
 const (
-	ActivityRetentionDays          Key = "activity.retention_days"
-	ActivityShowAdminOnServers     Key = "activity.show_admin_on_servers"
-	ApiRateLimitApplication        Key = "api.rate_limit.application"
-	ApiRateLimitClient             Key = "api.rate_limit.client"
-	ApiRateLimitSession            Key = "api.rate_limit.session"
-	AppDebug                       Key = "app.debug"
-	AppDefaultConsoleFont          Key = "app.default_console_font"
-	AppDefaultLocale               Key = "app.default_locale"
-	AppDefaultNavigation           Key = "app.default_navigation"
-	AppName                        Key = "app.name"
-	AppPublicUrl                   Key = "app.public_url"
-	AppUnits                       Key = "app.units"
-	AuthCaptcha                    Key = "auth.captcha"
-	AuthCaptchaPowDifficulty       Key = "auth.captcha.pow_difficulty"
-	AuthMfaRequired                Key = "auth.mfa_required"
-	AuthPasswordLogin              Key = "auth.password_login"
-	AuthTurnstileSecretKey         Key = "auth.turnstile.secret_key"
-	AuthTurnstileSiteKey           Key = "auth.turnstile.site_key"
-	BackupsThrottleLimit           Key = "backups.throttle_limit"
-	BackupsThrottlePeriod          Key = "backups.throttle_period"
-	DaemonConnectTimeout           Key = "daemon.connect_timeout"
-	DaemonRequestTimeout           Key = "daemon.request_timeout"
-	DatabasesClientCreationEnabled Key = "databases.client_creation_enabled"
-	DatabasesPreferLocalHosts      Key = "databases.prefer_local_hosts"
-	FilesEditorMaxBytes            Key = "files.editor_max_bytes"
-	FilesPullEnabled               Key = "files.pull_enabled"
-	LogsRetentionDays              Key = "logs.retention_days"
-	MailAllowPrivateNetwork        Key = "mail.allow_private_network"
-	MailEncryption                 Key = "mail.encryption"
-	MailFromAddress                Key = "mail.from_address"
-	MailFromName                   Key = "mail.from_name"
-	MailHost                       Key = "mail.host"
-	MailMailgunApiKey              Key = "mail.mailgun_api_key"
-	MailMailgunDomain              Key = "mail.mailgun_domain"
-	MailMailgunRegion              Key = "mail.mailgun_region"
-	MailMandrillApiKey             Key = "mail.mandrill_api_key"
-	MailNotifyBackupFinished       Key = "mail.notify.backup_finished"
-	MailNotifyInstallFinished      Key = "mail.notify.install_finished"
-	MailNotifyPasswordChanged      Key = "mail.notify.password_changed"
-	MailNotifyReinstallFinished    Key = "mail.notify.reinstall_finished"
-	MailNotifyRestoreFinished      Key = "mail.notify.restore_finished"
-	MailNotifySubuserAdded         Key = "mail.notify.subuser_added"
-	MailNotifySubuserRemoved       Key = "mail.notify.subuser_removed"
-	MailNotifyTransferFinished     Key = "mail.notify.transfer_finished"
-	MailPassword                   Key = "mail.password"
-	MailPort                       Key = "mail.port"
-	MailPostmarkToken              Key = "mail.postmark_token"
-	MailTransport                  Key = "mail.transport"
-	MailUsername                   Key = "mail.username"
-	SchedulesTaskLimit             Key = "schedules.task_limit"
-	SecurityEdge                   Key = "security.edge"
-	SecurityTrustedProxies         Key = "security.trusted_proxies"
-	ServersDescriptionEditable     Key = "servers.description_editable"
-	TransfersConcurrency           Key = "transfers.concurrency"
-	UpdateBaseUrl                  Key = "update.base_url"
-	UpdateChannel                  Key = "update.channel"
-	WebhooksAllowPrivateNetwork    Key = "webhooks.allow_private_network"
-	WebhooksRetentionDays          Key = "webhooks.retention_days"
+	ActivityRetentionDays                    Key = "activity.retention_days"
+	ActivityShowAdminOnServers               Key = "activity.show_admin_on_servers"
+	ApiRateLimitApplication                  Key = "api.rate_limit.application"
+	ApiRateLimitClient                       Key = "api.rate_limit.client"
+	ApiRateLimitSession                      Key = "api.rate_limit.session"
+	AppDebug                                 Key = "app.debug"
+	AppDefaultConsoleFont                    Key = "app.default_console_font"
+	AppDefaultLocale                         Key = "app.default_locale"
+	AppDefaultNavigation                     Key = "app.default_navigation"
+	AppName                                  Key = "app.name"
+	AppPublicUrl                             Key = "app.public_url"
+	AppUnits                                 Key = "app.units"
+	AuthCaptcha                              Key = "auth.captcha"
+	AuthCaptchaPowDifficulty                 Key = "auth.captcha.pow_difficulty"
+	AuthMfaRequired                          Key = "auth.mfa_required"
+	AuthPasswordLogin                        Key = "auth.password_login"
+	AuthTurnstileSecretKey                   Key = "auth.turnstile.secret_key"
+	AuthTurnstileSiteKey                     Key = "auth.turnstile.site_key"
+	BackupsThrottleLimit                     Key = "backups.throttle_limit"
+	BackupsThrottlePeriod                    Key = "backups.throttle_period"
+	DaemonConnectTimeout                     Key = "daemon.connect_timeout"
+	DaemonRequestTimeout                     Key = "daemon.request_timeout"
+	DatabasesClientCreationEnabled           Key = "databases.client_creation_enabled"
+	DatabasesPreferLocalHosts                Key = "databases.prefer_local_hosts"
+	FilesEditorMaxBytes                      Key = "files.editor_max_bytes"
+	FilesPullEnabled                         Key = "files.pull_enabled"
+	IntegrationsPasteAllowPrivateNetwork     Key = "integrations.paste.allow_private_network"
+	IntegrationsPasteEnabled                 Key = "integrations.paste.enabled"
+	IntegrationsPastePreset                  Key = "integrations.paste.preset"
+	IntegrationsPasteToken                   Key = "integrations.paste.token"
+	IntegrationsPasteUrl                     Key = "integrations.paste.url"
+	IntegrationsTelemetryAllowPrivateNetwork Key = "integrations.telemetry.allow_private_network"
+	IntegrationsTelemetryEnabled             Key = "integrations.telemetry.enabled"
+	IntegrationsTelemetryPreset              Key = "integrations.telemetry.preset"
+	IntegrationsTelemetryUrl                 Key = "integrations.telemetry.url"
+	LogsRetentionDays                        Key = "logs.retention_days"
+	MailAllowPrivateNetwork                  Key = "mail.allow_private_network"
+	MailEncryption                           Key = "mail.encryption"
+	MailFromAddress                          Key = "mail.from_address"
+	MailFromName                             Key = "mail.from_name"
+	MailHost                                 Key = "mail.host"
+	MailMailgunApiKey                        Key = "mail.mailgun_api_key"
+	MailMailgunDomain                        Key = "mail.mailgun_domain"
+	MailMailgunRegion                        Key = "mail.mailgun_region"
+	MailMandrillApiKey                       Key = "mail.mandrill_api_key"
+	MailNotifyBackupFinished                 Key = "mail.notify.backup_finished"
+	MailNotifyInstallFinished                Key = "mail.notify.install_finished"
+	MailNotifyPasswordChanged                Key = "mail.notify.password_changed"
+	MailNotifyReinstallFinished              Key = "mail.notify.reinstall_finished"
+	MailNotifyRestoreFinished                Key = "mail.notify.restore_finished"
+	MailNotifySubuserAdded                   Key = "mail.notify.subuser_added"
+	MailNotifySubuserRemoved                 Key = "mail.notify.subuser_removed"
+	MailNotifyTransferFinished               Key = "mail.notify.transfer_finished"
+	MailPassword                             Key = "mail.password"
+	MailPort                                 Key = "mail.port"
+	MailPostmarkToken                        Key = "mail.postmark_token"
+	MailTransport                            Key = "mail.transport"
+	MailUsername                             Key = "mail.username"
+	SchedulesTaskLimit                       Key = "schedules.task_limit"
+	SecurityEdge                             Key = "security.edge"
+	SecurityTrustedProxies                   Key = "security.trusted_proxies"
+	ServersDescriptionEditable               Key = "servers.description_editable"
+	TransfersConcurrency                     Key = "transfers.concurrency"
+	UpdateBaseUrl                            Key = "update.base_url"
+	UpdateChannel                            Key = "update.channel"
+	WebhooksAllowPrivateNetwork              Key = "webhooks.allow_private_network"
+	WebhooksRetentionDays                    Key = "webhooks.retention_days"
 )
 
 // RootOnly settings change only in a human root session in sudo mode (SPEC-0009 D49, D84).
@@ -109,6 +118,15 @@ func All() []Key {
 		DatabasesPreferLocalHosts,
 		FilesEditorMaxBytes,
 		FilesPullEnabled,
+		IntegrationsPasteAllowPrivateNetwork,
+		IntegrationsPasteEnabled,
+		IntegrationsPastePreset,
+		IntegrationsPasteToken,
+		IntegrationsPasteUrl,
+		IntegrationsTelemetryAllowPrivateNetwork,
+		IntegrationsTelemetryEnabled,
+		IntegrationsTelemetryPreset,
+		IntegrationsTelemetryUrl,
 		LogsRetentionDays,
 		MailAllowPrivateNetwork,
 		MailEncryption,
@@ -197,6 +215,24 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "int", Default: 4194304, Min: 1, Max: 16777216, MaxLen: 0, Secret: false, Env: "HALVO_FILES_EDITOR_MAX_BYTES", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case FilesPullEnabled:
 		return Definition{Key: key, Type: "bool", Default: true, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_FILES_PULL_ENABLED", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
+	case IntegrationsPasteAllowPrivateNetwork:
+		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_PASTE_ALLOW_PRIVATE_NETWORK", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsPasteEnabled:
+		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_PASTE_ENABLED", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsPastePreset:
+		return Definition{Key: key, Type: "enum", Default: "custom", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_PASTE_PRESET", Values: []string{"custom"}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsPasteToken:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: true, Env: "HALVO_INTEGRATIONS_PASTE_TOKEN", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsPasteUrl:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: false, Env: "HALVO_INTEGRATIONS_PASTE_URL", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsTelemetryAllowPrivateNetwork:
+		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_ALLOW_PRIVATE_NETWORK", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsTelemetryEnabled:
+		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_ENABLED", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsTelemetryPreset:
+		return Definition{Key: key, Type: "enum", Default: "custom", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_PRESET", Values: []string{"custom"}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case IntegrationsTelemetryUrl:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 512, Secret: false, Env: "HALVO_INTEGRATIONS_TELEMETRY_URL", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case LogsRetentionDays:
 		return Definition{Key: key, Type: "int", Default: 14, Min: 1, Max: 90, MaxLen: 0, Secret: false, Env: "HALVO_LOGS_RETENTION_DAYS", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case MailAllowPrivateNetwork:

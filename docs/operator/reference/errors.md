@@ -51,6 +51,10 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `crash_locked` | 409 | Server is crash-locked |
 | `cron_invalid` | 422 | Cron invalid |
 | `cross_origin_rejected` | 403 | Cross-origin request rejected |
+| `daemon_address_unavailable` | 422 | Address not available on the node |
+| `daemon_port_in_use` | 409 | Port already in use on the node |
+| `daemon_setting_out_of_range` | 422 | Value out of range on the node |
+| `daemon_timezone_unknown` | 422 | Time zone unknown on the node |
 | `database_busy` | 409 | Database busy |
 | `database_cleanup_failed` | 500 | Database cleanup failed |
 | `database_host_changed` | 409 | Database host changed |
@@ -98,6 +102,9 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `install_log_missing` | 404 | No install log exists |
 | `install_state_overridden` | 409 | Install state overridden |
 | `install_timeout` | 504 | Server installation timed out |
+| `integration_disabled` | 403 | Integration disabled |
+| `integration_failed` | 502 | Integration request failed |
+| `integration_not_configured` | 422 | Integration not configured |
 | `internal` | 500 | Internal server error |
 | `invalid_credentials` | 401 | Invalid credentials |
 | `last_root_admin` | 409 | Last root admin |
@@ -132,6 +139,7 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `passkey_limit_reached` | 409 | Passkey limit reached |
 | `passkey_suspect` | 403 | Passkey suspect |
 | `passkey_unavailable` | 409 | Passkeys unavailable |
+| `preview_stale` | 409 | Preview is out of date |
 | `process_exited` | 409 | Server process exited |
 | `provision_timeout` | 504 | Server provisioning timed out |
 | `public_url_root_login_required` | 409 | Root login fallback required before changing the public URL |
@@ -225,4 +233,4 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `webhook_limit_reached` | 409 | Webhook limit reached |
 | `webhook_template_invalid` | 422 | Webhook template invalid |
 
-216 codes.
+224 codes.

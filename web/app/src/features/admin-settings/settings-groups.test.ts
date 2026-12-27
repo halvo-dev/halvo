@@ -1,7 +1,7 @@
 // SPEC-0010 D16, D18 (TASK-0095 AC-06): the settings pages are generated from
 // the catalog — every key of contracts/settings.yaml is on exactly one page,
-// in exactly one section.
-import { settingsCatalog } from "@halvo/api-client";
+// in exactly one section, except the integrations settings nothing uses yet.
+import { type SettingKey, settingsCatalog } from "@halvo/api-client";
 import { describe, expect, it } from "vitest";
 import {
   areaOfHash,
@@ -13,11 +13,34 @@ import {
   sectionOf,
 } from "@/features/admin-settings/settings-groups";
 
+/** Named one by one, so that a new integrations.* key is not hidden unnoticed. */
+const NOT_SHOWN_YET: readonly SettingKey[] = [
+  "integrations.paste.allow_private_network",
+  "integrations.paste.enabled",
+  "integrations.paste.preset",
+  "integrations.paste.token",
+  "integrations.paste.url",
+  "integrations.telemetry.allow_private_network",
+  "integrations.telemetry.enabled",
+  "integrations.telemetry.preset",
+  "integrations.telemetry.url",
+];
+
+const shownKeys = () => [...GENERAL_PAGE_SECTIONS, ...MAIL_PAGE_SECTIONS].flatMap(sectionKeys);
+
 describe("settings sections", () => {
-  it("place every catalog key in exactly one section of one page", () => {
-    const shown = [...GENERAL_PAGE_SECTIONS, ...MAIL_PAGE_SECTIONS].flatMap(sectionKeys);
+  it("place every other catalog key in exactly one section of one page", () => {
+    const shown = shownKeys();
     expect(new Set(shown).size).toBe(shown.length);
-    expect([...shown].sort()).toEqual(settingsCatalog.map((entry) => entry.key).sort());
+    expect([...shown, ...NOT_SHOWN_YET].sort()).toEqual(
+      settingsCatalog.map((entry) => entry.key).sort(),
+    );
+  });
+
+  // Task: TASK-0512 AC-03. TASK-0598 removes this test with the exception.
+  it("show no integrations setting while nothing uses them", () => {
+    const shown = shownKeys();
+    expect(NOT_SHOWN_YET.filter((key) => shown.includes(key))).toEqual([]);
   });
 
   // Task: TASK-0305 AC-01

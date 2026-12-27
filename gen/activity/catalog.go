@@ -74,16 +74,24 @@ const (
 	AdminIdentityProviderCreate       Name = "admin:identity-provider.create"
 	AdminIdentityProviderDelete       Name = "admin:identity-provider.delete"
 	AdminIdentityProviderUpdate       Name = "admin:identity-provider.update"
+	AdminIntegrationDisable           Name = "admin:integration.disable"
+	AdminIntegrationEnable            Name = "admin:integration.enable"
 	AdminLogsDelete                   Name = "admin:logs.delete"
+	AdminLogsUpload                   Name = "admin:logs.upload"
 	AdminMaintenanceCleanup           Name = "admin:maintenance.cleanup"
 	AdminMountCreate                  Name = "admin:mount.create"
 	AdminMountDelete                  Name = "admin:mount.delete"
 	AdminMountUpdate                  Name = "admin:mount.update"
 	AdminNodeBackupTarget             Name = "admin:node.backup-target"
 	AdminNodeCreate                   Name = "admin:node.create"
+	AdminNodeDaemonSettingsUpdate     Name = "admin:node.daemon_settings.update"
 	AdminNodeDecommission             Name = "admin:node.decommission"
 	AdminNodeDelete                   Name = "admin:node.delete"
+	AdminNodeDiagnosticsCreate        Name = "admin:node.diagnostics-create"
+	AdminNodeDiagnosticsDownload      Name = "admin:node.diagnostics-download"
+	AdminNodeDiagnosticsUpload        Name = "admin:node.diagnostics-upload"
 	AdminNodeEnroll                   Name = "admin:node.enroll"
+	AdminNodeImagePrune               Name = "admin:node.image_prune"
 	AdminNodePower                    Name = "admin:node.power"
 	AdminNodeUpdate                   Name = "admin:node.update"
 	AdminPublicUrlChange              Name = "admin:public-url.change"
@@ -110,6 +118,7 @@ const (
 	AdminServerUnsuspend              Name = "admin:server.unsuspend"
 	AdminSettingsUpdate               Name = "admin:settings.update"
 	AdminSetupComplete                Name = "admin:setup.complete"
+	AdminTelemetrySend                Name = "admin:telemetry.send"
 	AdminUpdateNodeStart              Name = "admin:update.node-start"
 	AdminUpdateStart                  Name = "admin:update.start"
 	AdminUserApiKeyDelete             Name = "admin:user.api-key-delete"
@@ -312,16 +321,24 @@ func All() []Name {
 		AdminIdentityProviderCreate,
 		AdminIdentityProviderDelete,
 		AdminIdentityProviderUpdate,
+		AdminIntegrationDisable,
+		AdminIntegrationEnable,
 		AdminLogsDelete,
+		AdminLogsUpload,
 		AdminMaintenanceCleanup,
 		AdminMountCreate,
 		AdminMountDelete,
 		AdminMountUpdate,
 		AdminNodeBackupTarget,
 		AdminNodeCreate,
+		AdminNodeDaemonSettingsUpdate,
 		AdminNodeDecommission,
 		AdminNodeDelete,
+		AdminNodeDiagnosticsCreate,
+		AdminNodeDiagnosticsDownload,
+		AdminNodeDiagnosticsUpload,
 		AdminNodeEnroll,
+		AdminNodeImagePrune,
 		AdminNodePower,
 		AdminNodeUpdate,
 		AdminPublicUrlChange,
@@ -348,6 +365,7 @@ func All() []Name {
 		AdminServerUnsuspend,
 		AdminSettingsUpdate,
 		AdminSetupComplete,
+		AdminTelemetrySend,
 		AdminUpdateNodeStart,
 		AdminUpdateStart,
 		AdminUserApiKeyDelete,
@@ -668,10 +686,26 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"identity_provider"}, Properties: map[string]Property{
 			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Identity provider updated.", DescriptionDE: "Identitätsanbieter: Aktualisiert."}, true
+	case AdminIntegrationDisable:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
+			"integration": {Type: "string", MaxLen: 9, MaxItems: 0, Prefix: "", Values: []string{"turnstile", "recaptcha", "gravatar", "uiavatars", "paste", "telemetry"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "External service turned off.", DescriptionDE: "Externer Dienst ausgeschaltet."}, true
+	case AdminIntegrationEnable:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
+			"integration": {Type: "string", MaxLen: 9, MaxItems: 0, Prefix: "", Values: []string{"turnstile", "recaptcha", "gravatar", "uiavatars", "paste", "telemetry"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "External service turned on.", DescriptionDE: "Externer Dienst eingeschaltet."}, true
 	case AdminLogsDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
 			"date": {Type: "string", MaxLen: 10, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Panel log day delete.", DescriptionDE: "Panel-Protokoll: Tag gelöscht."}, true
+	case AdminLogsUpload:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
+			"bytes":       {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"date":        {Type: "string", MaxLen: 10, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"expires":     {Type: "string", MaxLen: 3, MaxItems: 0, Prefix: "", Values: []string{"1h", "1d", "14d"}, Optional: false},
+			"lines":       {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"target_host": {Type: "string", MaxLen: 253, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Panel log uploaded to the paste target.", DescriptionDE: "Panel-Protokoll an den Paste-Dienst hochgeladen."}, true
 	case AdminMaintenanceCleanup:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
 			"deleted_rows": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -697,6 +731,10 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node create.", DescriptionDE: "Knoten: Erstellen."}, true
+	case AdminNodeDaemonSettingsUpdate:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"changed": {Type: "string_list", MaxLen: 64, MaxItems: 20, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Daemon settings of a node changed.", DescriptionDE: "Daemon-Einstellungen eines Knotens geändert."}, true
 	case AdminNodeDecommission:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"node_local_repositories_lost": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -707,8 +745,28 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"name": {Type: "string", MaxLen: 191, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node delete.", DescriptionDE: "Knoten: Löschen."}, true
+	case AdminNodeDiagnosticsCreate:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"include_endpoints": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"include_logs":      {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics bundle requested.", DescriptionDE: "Knoten-Diagnose angefordert."}, true
+	case AdminNodeDiagnosticsDownload:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"bytes": {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics bundle downloaded.", DescriptionDE: "Knoten-Diagnose heruntergeladen."}, true
+	case AdminNodeDiagnosticsUpload:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"bytes":       {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"expires":     {Type: "string", MaxLen: 3, MaxItems: 0, Prefix: "", Values: []string{"1h", "1d", "14d"}, Optional: false},
+			"node_id":     {Type: "id", MaxLen: 0, MaxItems: 0, Prefix: "node", Values: []string{}, Optional: false},
+			"target_host": {Type: "string", MaxLen: 253, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Node diagnostics uploaded to the paste target.", DescriptionDE: "Knoten-Diagnose an den Paste-Dienst hochgeladen."}, true
 	case AdminNodeEnroll:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/infra", DescriptionEN: "Node enroll.", DescriptionDE: "Knoten: Registrieren."}, true
+	case AdminNodeImagePrune:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
+			"dry_run": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Unused Docker images of a node pruned.", DescriptionDE: "Ungenutzte Docker-Images eines Knotens entfernt."}, true
 	case AdminNodePower:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node"}, Properties: map[string]Property{
 			"action": {Type: "string", MaxLen: 7, MaxItems: 0, Prefix: "", Values: []string{"start", "stop", "restart", "kill"}, Optional: false},
@@ -825,6 +883,11 @@ func Describe(name Name) (Definition, bool) {
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/activity", DescriptionEN: "Settings update.", DescriptionDE: "Einstellungen: Ändern."}, true
 	case AdminSetupComplete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "Setup complete.", DescriptionDE: "Einrichtung: Abschließen."}, true
+	case AdminTelemetrySend:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{
+			"bytes":  {Type: "int", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
+			"status": {Type: "string", MaxLen: 9, MaxItems: 0, Prefix: "", Values: []string{"succeeded", "failed"}, Optional: false},
+		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/platform", DescriptionEN: "Telemetry sent.", DescriptionDE: "Telemetrie gesendet."}, true
 	case AdminUpdateNodeStart:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"node", "update_run"}, Properties: map[string]Property{
 			"to_version": {Type: "string", MaxLen: 64, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1458,8 +1521,14 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminIdentityProviderUpdate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
+	case AdminIntegrationDisable:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.integration"}, true
+	case AdminIntegrationEnable:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.integration"}, true
 	case AdminLogsDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.date"}, true
+	case AdminLogsUpload:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.bytes", "properties.date", "properties.expires", "properties.lines", "properties.target_host"}, true
 	case AdminMaintenanceCleanup:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.deleted_rows", "properties.jobs"}, true
 	case AdminMountCreate:
@@ -1472,12 +1541,22 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminNodeCreate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
+	case AdminNodeDaemonSettingsUpdate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
 	case AdminNodeDecommission:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.node_local_repositories_lost", "properties.servers_purged", "properties.transfers_finished"}, true
 	case AdminNodeDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.name"}, true
+	case AdminNodeDiagnosticsCreate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.include_endpoints", "properties.include_logs"}, true
+	case AdminNodeDiagnosticsDownload:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.bytes"}, true
+	case AdminNodeDiagnosticsUpload:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.bytes", "properties.expires", "properties.node_id", "properties.target_host"}, true
 	case AdminNodeEnroll:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminNodeImagePrune:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.dry_run"}, true
 	case AdminNodePower:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.action", "properties.count"}, true
 	case AdminNodeUpdate:
@@ -1530,6 +1609,8 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.changed"}, true
 	case AdminSetupComplete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminTelemetrySend:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.bytes", "properties.status"}, true
 	case AdminUpdateNodeStart:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.to_version"}, true
 	case AdminUpdateStart:
@@ -1751,7 +1832,7 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 
 // NotRecorded lists the write operations that record no event (D56, D59); every other panel write operation has a catalog event.
 func NotRecorded() []string {
-	return []string{"beginMfaPasskey", "beginPasskeyLogin", "beginPasskeyRegistration", "beginSetupEmail", "beginSetupPasskey", "beginSetupTotp", "beginSudoPasskey", "beginTotpSetup", "cancelBackupDownload", "cancelOperation", "checkForUpdates", "createBackupComparison", "createConsoleLogToken", "createConsoleToken", "createDownloadSession", "createEnrollmentToken", "createFilesToken", "createInstallLogToken", "createSetupSession", "deleteAccountConsoleFont", "dismissBanner", "downloadBackup", "handoverSetupSession", "markAllNotificationsRead", "markDashboardSeen", "markNotificationsRead", "previewCron", "readContent", "requestMfaEmailCode", "requestSudoEmailCode", "resendAccountSetup", "streamTransfer", "testAdminWebhook", "testBackupTarget", "testDatabaseHost", "testMail", "testServerWebhook", "updateNotificationSettings", "updateSetupStep", "uploadAccountConsoleFont"}
+	return []string{"beginMfaPasskey", "beginPasskeyLogin", "beginPasskeyRegistration", "beginSetupEmail", "beginSetupPasskey", "beginSetupTotp", "beginSudoPasskey", "beginTotpSetup", "cancelBackupDownload", "cancelOperation", "checkForUpdates", "createBackupComparison", "createConsoleLogToken", "createConsoleToken", "createDownloadSession", "createEnrollmentToken", "createFilesToken", "createInstallLogToken", "createSetupSession", "deleteAccountConsoleFont", "dismissBanner", "downloadBackup", "handoverSetupSession", "markAllNotificationsRead", "markDashboardSeen", "markNotificationsRead", "previewCron", "readContent", "requestMfaEmailCode", "requestSudoEmailCode", "resendAccountSetup", "startNodeDockerDiskUsage", "streamTransfer", "testAdminWebhook", "testBackupTarget", "testDatabaseHost", "testMail", "testServerWebhook", "updateNotificationSettings", "updateSetupStep", "uploadAccountConsoleFont"}
 }
 
 // CanonicalJSON uses compact encoding/json, HTML escaping off and invalid UTF-8 replacement.
@@ -2950,6 +3031,42 @@ func (p AdminIdentityProviderUpdateProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminIdentityProviderUpdate, values)
 }
 
+type AdminIntegrationDisableProperties struct {
+	Integration string `json:"integration"`
+}
+
+func (p AdminIntegrationDisableProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminIntegrationDisable, values)
+}
+
+type AdminIntegrationEnableProperties struct {
+	Integration string `json:"integration"`
+}
+
+func (p AdminIntegrationEnableProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminIntegrationEnable, values)
+}
+
 type AdminLogsDeleteProperties struct {
 	Date string `json:"date"`
 }
@@ -2966,6 +3083,28 @@ func (p AdminLogsDeleteProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminLogsDelete, values)
+}
+
+type AdminLogsUploadProperties struct {
+	Bytes      int64  `json:"bytes"`
+	Date       string `json:"date"`
+	Expires    string `json:"expires"`
+	Lines      int64  `json:"lines"`
+	TargetHost string `json:"target_host"`
+}
+
+func (p AdminLogsUploadProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminLogsUpload, values)
 }
 
 type AdminMaintenanceCleanupProperties struct {
@@ -3078,6 +3217,24 @@ func (p AdminNodeCreateProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminNodeCreate, values)
 }
 
+type AdminNodeDaemonSettingsUpdateProperties struct {
+	Changed []string `json:"changed"`
+}
+
+func (p AdminNodeDaemonSettingsUpdateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminNodeDaemonSettingsUpdate, values)
+}
+
 type AdminNodeDecommissionProperties struct {
 	NodeLocalRepositoriesLost int64 `json:"node_local_repositories_lost"`
 	ServersPurged             int64 `json:"servers_purged"`
@@ -3116,6 +3273,64 @@ func (p AdminNodeDeleteProperties) Build() (map[string]any, error) {
 	return values, ValidateProperties(AdminNodeDelete, values)
 }
 
+type AdminNodeDiagnosticsCreateProperties struct {
+	IncludeEndpoints bool `json:"include_endpoints"`
+	IncludeLogs      bool `json:"include_logs"`
+}
+
+func (p AdminNodeDiagnosticsCreateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminNodeDiagnosticsCreate, values)
+}
+
+type AdminNodeDiagnosticsDownloadProperties struct {
+	Bytes int64 `json:"bytes"`
+}
+
+func (p AdminNodeDiagnosticsDownloadProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminNodeDiagnosticsDownload, values)
+}
+
+type AdminNodeDiagnosticsUploadProperties struct {
+	Bytes      int64  `json:"bytes"`
+	Expires    string `json:"expires"`
+	NodeId     string `json:"node_id"`
+	TargetHost string `json:"target_host"`
+}
+
+func (p AdminNodeDiagnosticsUploadProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminNodeDiagnosticsUpload, values)
+}
+
 type AdminNodeEnrollProperties struct {
 }
 
@@ -3131,6 +3346,24 @@ func (p AdminNodeEnrollProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminNodeEnroll, values)
+}
+
+type AdminNodeImagePruneProperties struct {
+	DryRun bool `json:"dry_run"`
+}
+
+func (p AdminNodeImagePruneProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminNodeImagePrune, values)
 }
 
 type AdminNodePowerProperties struct {
@@ -3615,6 +3848,25 @@ func (p AdminSetupCompleteProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminSetupComplete, values)
+}
+
+type AdminTelemetrySendProperties struct {
+	Bytes  int64  `json:"bytes"`
+	Status string `json:"status"`
+}
+
+func (p AdminTelemetrySendProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminTelemetrySend, values)
 }
 
 type AdminUpdateNodeStartProperties struct {

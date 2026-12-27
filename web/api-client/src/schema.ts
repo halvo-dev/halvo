@@ -136,7 +136,7 @@ export interface paths {
         head?: never;
         /**
          * Update node settings
-         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). On a node that reports remote_settings_disabled, a change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed); every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings.
+         * @description Body limit 64 KiB. SPEC-0010 D46 (TASK-0093): sftp_read_only is stored with the other node settings, bumps settings_revision and is pushed with ApplyNodeSettings; Node.sftp_read_only_state reports off, pending or applied. SPEC-0013 D1, D25(19), D28 (TASK-0123): macvlan sets, replaces or removes the node's macvlan pool (IPv4 only, D32(2)) with the refusals of MacvlanPoolChange: 409 allocation_in_use for an in-use address outside the new pool or a subnet or gateway change while a macvlan server is not offline, 409 allocation_conflict for an ip_range over a port allocation's address (D32(3)). It bumps settings_revision and pushes ApplyNodeSettings like every node setting and is recorded by admin:node.update with changed [macvlan]. SPEC-0014 D20, D59 (TASK-0136): tags replaces the node's tags (lowercase [a-z0-9-]{1,32}, at most 16, unique; recorded with changed [tags]; tags never reach the node). A change of a field in Node.remote_settings_locked_fields is 409 remote_settings_disabled (nothing is changed), whether or not Node.remote_settings_disabled is true; every other field works as before. SPEC-0014 D70 (TASK-0183): maintenance_mode switches the node's maintenance mode (recorded with changed [maintenance_mode]); it is panel-only and needs no node contact. Non-default TASK-0508 settings require daemon support. NodeSettings.unapplied_fields identifies unsupported overrides. Other settings still apply. TASK-0509: admin.nodes.manage guards each new field. The upload and SFTP overrides require NodeLink v1.12. Before saving, refuse any non-default value of those four fields when the node has no negotiated v1.12 or newer contract (503 feature_unavailable with reason node_outdated), and refuse a non-default override reported as unsupported (503 feature_unavailable with reason feature_unavailable). No part of a refused update is saved. Do not send these fields before v1.12. TASK-0511 (SPEC-0014 D78, SPEC-0006 D124, D125): pull_private_allowlist, pull_plain_http, pull_max_redirects, backup_export_max_bytes and backup_archive_digest are implemented by TASK-0579 (pull) and TASK-0551 (backup export). A panel without the implementation refuses them with 422 validation_failed. The three pull settings are locked fields under --no-remote-settings. TASK-0512: advertised_ips is implemented by TASK-0580; it is panel-only and needs no node contact. A panel without the implementation refuses it with 422 validation_failed.
          */
         patch: operations["updateNodeSettings"];
         trace?: never;
@@ -175,6 +175,162 @@ export interface paths {
         get: operations["getNodeStats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/daemon-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the node's daemon settings
+         * @description SPEC-0017 D9 to D11 (TASK-0512 contract, implemented by TASK-0539). The values configured in the panel, the values in force on the node with their source, and what the node did with the last change. The operator-tunable fields of NodeSettings keep their place in Node.settings; their values in force are listed here too. Not recorded.
+         */
+        get: operations["getNodeDaemonSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the node's daemon settings
+         * @description SPEC-0017 D9 to D11 (TASK-0512 contract, implemented by TASK-0539). Body limit 64 KiB; nothing of a refused update is saved. admin.nodes.manage changes every field except trusted_proxies, edge and extra_origins, which need a human root admin session in sudo mode (403 root_session_required or sudo_required; application keys are refused for them). A value outside its bounds is 422 validation_failed with the field. A field the node keeps at its local value (locked in NodeDaemonSettings.effective) is 409 remote_settings_disabled with one entry in errors per locked field. A port of listen or sftp_listen that a port allocation of the node or the other of the two already uses is 409 daemon_port_in_use with the field in errors. A node below NodeLink v1.13 cannot take these settings: 503 feature_unavailable with reason node_outdated. A node on v1.13 or newer whose build reports that it does not support them: 503 feature_unavailable with reason feature_unavailable. The change bumps settings_revision and is pushed with ApplyNodeSettings; the daemon checks it against the host and applies all of it or nothing, which NodeDaemonSettings.status reports. A new port of listen or sftp_listen also changes the node's public address in the same transaction; when the node answers with status rejected or rolled_back, the panel restores the previous public address together with storing that answer. Records admin:node.daemon_settings.update with the changed field names only.
+         */
+        patch: operations["updateNodeDaemonSettings"];
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/docker/disk-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the node's Docker disk usage
+         * @description TASK-0512 contract, implemented by TASK-0581. The latest measurement startNodeDockerDiskUsage began, finished or not; 404 until the first one. Not recorded.
+         */
+        get: operations["getNodeDockerDiskUsage"];
+        put?: never;
+        /**
+         * Measure the node's Docker disk usage
+         * @description TASK-0512 contract, implemented by TASK-0581. Asks the node what its containers, images and build cache use (NodeLink ReadDockerDiskUsage, sent only to this node, S-04). Answers 202 with the run in state pending; no request waits for the node. One run per node is pending at a time: a pending one is returned instead of starting another. 409 node_offline while the node is not connected, 503 feature_unavailable with reason node_outdated below NodeLink v1.13. Reads only. Not recorded.
+         */
+        post: operations["startNodeDockerDiskUsage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/docker/image-prune": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the node's latest image prune
+         * @description TASK-0512 contract, implemented by TASK-0581. The latest run startNodeImagePrune began, finished or not; 404 until the first one. Not recorded.
+         */
+        get: operations["getNodeImagePrune"];
+        put?: never;
+        /**
+         * Remove the node's unused Docker images
+         * @description TASK-0512 contract, implemented by TASK-0581. Removes the images that no container and no server on the node uses (NodeLink PruneImages, sent only to this node, S-04); never a container, a volume or the build cache. With dry_run it only reports what it would remove. Answers 202 with the run in state pending; no request waits for the node. One run per node is pending at a time: a pending one with the same dry_run is returned, with the other dry_run it is 409 conflict. 409 node_offline while the node is not connected, 503 feature_unavailable with reason node_outdated below NodeLink v1.13. Records admin:node.image_prune.
+         */
+        post: operations["startNodeImagePrune"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the node's latest diagnostics bundle
+         * @description TASK-0512 contract (SPEC-0010 D58), implemented by TASK-0581. The latest run createNodeDiagnostics began, finished or not; 404 until the first one. The text holds log lines of the node, so API keys are refused. Not recorded.
+         */
+        get: operations["getNodeDiagnostics"];
+        put?: never;
+        /**
+         * Collect a diagnostics bundle of the node
+         * @description TASK-0512 contract (SPEC-0010 D58), implemented by TASK-0581. Asks the node for one text with its versions, checks, settings in force, container list and log tail (NodeLink CollectDiagnostics, sent only to this node, S-04). The daemon redacts it before it leaves the node and the panel redacts it again before it stores it (S-13). Nothing leaves the instance. Needs admin.nodes.manage on the node and a sudo ticket; API keys are refused. Answers 202 with the run in state pending; no request waits for the node. One run per node is pending at a time: a pending one with the same options is returned, with other options it is 409 conflict. 409 node_offline while the node is not connected, 503 feature_unavailable with reason node_outdated below NodeLink v1.13. Records admin:node.diagnostics-create.
+         */
+        post: operations["createNodeDiagnostics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/diagnostics/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the node's latest diagnostics bundle
+         * @description TASK-0512 contract (SPEC-0010 D58), implemented by TASK-0581. The text of the latest succeeded run as an attachment, also while a newer run is pending; 404 until one succeeded. API keys are refused. Records admin:node.diagnostics-download.
+         */
+        get: operations["downloadNodeDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/diagnostics/upload-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a node diagnostics upload
+         * @description SPEC-0010 D58 (TASK-0512 contract, implemented by TASK-0543). Exactly the text uploadNodeDiagnostics would send: the bundle of the latest succeeded createNodeDiagnostics run, at most 1 MiB, as the daemon and the panel redacted it (S-13), with its SHA-256; 404 until a run succeeded. It asks the node for nothing and nothing leaves the instance. Works without a configured paste target. API keys are refused, as for the bundle itself. Not recorded.
+         */
+        get: operations["getNodeDiagnosticsUploadPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/nodes/{node_id}/diagnostics/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload node diagnostics to the paste target
+         * @description SPEC-0010 D58, D60 (TASK-0512 contract, implemented by TASK-0543). Sends the previewed text to integrations.paste.url and returns the share URL once; the panel never stores it. The panel sends it, never the node. Needs admin.nodes.manage on the node and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 404 until a createNodeDiagnostics run succeeded, 409 preview_stale when content_sha256 is not the SHA-256 of the text it would send now, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadPanelLog. Records admin:node.diagnostics-upload.
+         */
+        post: operations["uploadNodeDiagnostics"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2295,7 +2451,7 @@ export interface paths {
         head?: never;
         /**
          * Update settings
-         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction.
+         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -4184,6 +4340,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/logs/{date}/upload-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a panel log upload
+         * @description SPEC-0010 D57 (TASK-0512 contract, implemented by TASK-0543). Exactly the text uploadPanelLog would send: the last 1000 lines of the day's files at most, after the level filter and at most 1 MiB, redacted as written (S-13), with its SHA-256. Nothing leaves the instance. Works without a configured paste target. File names are built from the validated date only (S-12); a day without files is 404 logs_not_found. Not recorded.
+         */
+        get: operations["getPanelLogUploadPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/logs/{date}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a panel log to the paste target
+         * @description SPEC-0010 D57, D60 (TASK-0512 contract, implemented by TASK-0543). Reads the previewed selection again (the same date and level), sends it to integrations.paste.url and returns the share URL once; the panel never stores it. Needs admin.logs.read and a sudo ticket; API keys are refused. 403 integration_disabled while integrations.paste.enabled is false, 422 integration_not_configured without a URL, 409 preview_stale when content_sha256 differs because the day's file grew, 502 integration_failed when the target refuses it or does not answer within 10 s (detail holds the status code only). At most 10 uploads per hour and admin, together with uploadNodeDiagnostics. Records admin:logs.upload without the content and the URL.
+         */
+        post: operations["uploadPanelLog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/telemetry/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the telemetry payload
+         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). Exactly the next payload, whether telemetry is on or off, and its SHA-256. instance_id and sent_at are empty here and in the hashed form, because both are set when a payload is sent. The same data always gives the same payload and SHA-256. Nothing leaves the instance. Not recorded.
+         */
+        get: operations["getTelemetryPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/telemetry/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn telemetry on
+         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). The only way to turn telemetry on, for a human root admin session in sudo mode (auth_trust). preview_sha256 must be the SHA-256 of a fresh payload (409 preview_stale otherwise); 422 integration_not_configured without integrations.telemetry.url. Every call draws a new random instance ID, so a pause cannot be linked. HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off: with false this is 409 setting_locked; true never starts sending without an enable stored here. The panel then sends one payload a day at a random minute and never retries in a loop. Records admin:integration.enable.
+         */
+        post: operations["enableTelemetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/application/telemetry/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn telemetry off
+         * @description SPEC-0010 D59 (TASK-0512 contract, implemented by TASK-0543). For a human root admin session in sudo mode (auth_trust). Nothing is sent any more, and the next enable draws a new instance ID. Repeating it is safe. No environment variable locks it: HALVO_INTEGRATIONS_TELEMETRY_ENABLED can only force telemetry off. Records admin:integration.disable when it was on.
+         */
+        post: operations["disableTelemetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/dashboard": {
         parameters: {
             query?: never;
@@ -5107,7 +5363,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a power action for servers on a node
-         * @description Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
+         * @description Uses the native server power actions. Application routes are exempt from the client-only node maintenance gate (SPEC-0014 D70). Requires the matching server power grant for every eligible target in addition to admin.nodes.power. With an application API key, the key needs admin.nodes.power, and its creator must hold the matching power grant on every eligible server. At most 1000 targets. Any ineligible target or missing target permission refuses the entire request before any command is queued. Records admin:node.power.
          */
         post: operations["sendNodePowerAction"];
         delete?: never;
@@ -5404,7 +5660,7 @@ export interface components {
              * Format: uri
              * @enum {string}
              */
-            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed" | "urn:halvo:problem:transfer_shared_unavailable" | "urn:halvo:problem:storage_pool_capacity_exceeded";
+            type: "urn:halvo:problem:allocation_conflict" | "urn:halvo:problem:allocation_in_use" | "urn:halvo:problem:allocation_limit_reached" | "urn:halvo:problem:allocation_unavailable" | "urn:halvo:problem:archive_entry_unsafe" | "urn:halvo:problem:archive_invalid" | "urn:halvo:problem:archive_limit_exceeded" | "urn:halvo:problem:authorization_unavailable" | "urn:halvo:problem:auto_allocation_unavailable" | "urn:halvo:problem:mail_not_configured" | "urn:halvo:problem:mail_send_failed" | "urn:halvo:problem:setting_invalid" | "urn:halvo:problem:public_url_root_login_required" | "urn:halvo:problem:node_capability_missing" | "urn:halvo:problem:setting_locked" | "urn:halvo:problem:user_not_setup_pending" | "urn:halvo:problem:webhook_endpoint_refused" | "urn:halvo:problem:webhook_header_protected" | "urn:halvo:problem:webhook_header_unknown" | "urn:halvo:problem:webhook_limit_reached" | "urn:halvo:problem:webhook_template_invalid" | "urn:halvo:problem:bad_request" | "urn:halvo:problem:command_expired" | "urn:halvo:problem:command_lost" | "urn:halvo:problem:config_patch_failed" | "urn:halvo:problem:config_patch_timeout" | "urn:halvo:problem:conflict" | "urn:halvo:problem:cpu_cores_unavailable" | "urn:halvo:problem:cross_origin_rejected" | "urn:halvo:problem:disk_allocation_exceeded" | "urn:halvo:problem:disk_reserve_exceeded" | "urn:halvo:problem:disk_usage_above_limit" | "urn:halvo:problem:disk_usage_unknown" | "urn:halvo:problem:egg_fetch_failed" | "urn:halvo:problem:egg_import_invalid" | "urn:halvo:problem:egg_in_use" | "urn:halvo:problem:egg_source_invalid" | "urn:halvo:problem:egg_update_incompatible" | "urn:halvo:problem:enrollment_token_invalid" | "urn:halvo:problem:event_buffer_full" | "urn:halvo:problem:feature_unavailable" | "urn:halvo:problem:file_changed" | "urn:halvo:problem:file_exists" | "urn:halvo:problem:file_limit_exceeded" | "urn:halvo:problem:file_operation_timeout" | "urn:halvo:problem:file_too_large" | "urn:halvo:problem:file_type_unsupported" | "urn:halvo:problem:fixup_timeout" | "urn:halvo:problem:forbidden" | "urn:halvo:problem:host_requirement_failed" | "urn:halvo:problem:idempotency_key_reused" | "urn:halvo:problem:image_not_allowed" | "urn:halvo:problem:image_pull_failed" | "urn:halvo:problem:image_pull_timeout" | "urn:halvo:problem:image_too_large" | "urn:halvo:problem:image_unavailable" | "urn:halvo:problem:install_failed" | "urn:halvo:problem:install_state_overridden" | "urn:halvo:problem:install_timeout" | "urn:halvo:problem:internal" | "urn:halvo:problem:invalid_credentials" | "urn:halvo:problem:message_too_large" | "urn:halvo:problem:network_unavailable" | "urn:halvo:problem:node_auth_failed" | "urn:halvo:problem:node_capacity_exceeded" | "urn:halvo:problem:node_full" | "urn:halvo:problem:node_offline" | "urn:halvo:problem:not_found" | "urn:halvo:problem:not_implemented" | "urn:halvo:problem:operation_canceled" | "urn:halvo:problem:operation_interrupted" | "urn:halvo:problem:process_exited" | "urn:halvo:problem:provision_timeout" | "urn:halvo:problem:quota_exceeded" | "urn:halvo:problem:quota_repair_limit_exceeded" | "urn:halvo:problem:rate_limited" | "urn:halvo:problem:resource_update_timeout" | "urn:halvo:problem:runtime_failed" | "urn:halvo:problem:server_busy" | "urn:halvo:problem:server_delete_timeout" | "urn:halvo:problem:server_deleting" | "urn:halvo:problem:server_installing" | "urn:halvo:problem:server_must_be_offline" | "urn:halvo:problem:server_not_ready" | "urn:halvo:problem:server_not_running" | "urn:halvo:problem:server_suspended" | "urn:halvo:problem:session_revoked" | "urn:halvo:problem:start_canceled" | "urn:halvo:problem:start_timeout" | "urn:halvo:problem:storage_failed" | "urn:halvo:problem:storage_migration_required" | "urn:halvo:problem:storage_migration_timeout" | "urn:halvo:problem:subuser_limit_reached" | "urn:halvo:problem:template_invalid" | "urn:halvo:problem:token_expired" | "urn:halvo:problem:token_invalid" | "urn:halvo:problem:unauthorized" | "urn:halvo:problem:validation_failed" | "urn:halvo:problem:volume_failed" | "urn:halvo:problem:backup_limit_reached" | "urn:halvo:problem:backup_locked" | "urn:halvo:problem:backup_not_ready" | "urn:halvo:problem:backup_target_unavailable" | "urn:halvo:problem:backup_target_in_use" | "urn:halvo:problem:backup_repository_busy" | "urn:halvo:problem:backup_storage_limit" | "urn:halvo:problem:backup_too_large" | "urn:halvo:problem:restore_space_insufficient" | "urn:halvo:problem:restore_verification_failed" | "urn:halvo:problem:restore_incomplete" | "urn:halvo:problem:restore_timeout" | "urn:halvo:problem:backup_timeout" | "urn:halvo:problem:backup_failed" | "urn:halvo:problem:backup_ignore_invalid" | "urn:halvo:problem:backup_wrong_node" | "urn:halvo:problem:server_restoring" | "urn:halvo:problem:backup_busy" | "urn:halvo:problem:backup_interrupted" | "urn:halvo:problem:recovery_rotation_running" | "urn:halvo:problem:database_cleanup_failed" | "urn:halvo:problem:database_host_changed" | "urn:halvo:problem:database_host_unsupported" | "urn:halvo:problem:container_access_protected" | "urn:halvo:problem:console_write_uncertain" | "urn:halvo:problem:schedule_limit_reached" | "urn:halvo:problem:schedule_task_limit_reached" | "urn:halvo:problem:schedule_running" | "urn:halvo:problem:schedule_authority_lost" | "urn:halvo:problem:schedule_step_timeout" | "urn:halvo:problem:cron_invalid" | "urn:halvo:problem:database_limit_reached" | "urn:halvo:problem:database_host_unavailable" | "urn:halvo:problem:database_host_unreachable" | "urn:halvo:problem:database_host_in_use" | "urn:halvo:problem:database_busy" | "urn:halvo:problem:mfa_required" | "urn:halvo:problem:mfa_invalid" | "urn:halvo:problem:mfa_locked" | "urn:halvo:problem:sudo_required" | "urn:halvo:problem:captcha_failed" | "urn:halvo:problem:passkey_unavailable" | "urn:halvo:problem:passkey_suspect" | "urn:halvo:problem:oauth_failed" | "urn:halvo:problem:identity_last_login_method" | "urn:halvo:problem:api_key_ip_denied" | "urn:halvo:problem:api_key_limit_reached" | "urn:halvo:problem:ssh_key_invalid" | "urn:halvo:problem:ssh_key_exists" | "urn:halvo:problem:account_owns_servers" | "urn:halvo:problem:last_root_admin" | "urn:halvo:problem:email_change_limited" | "urn:halvo:problem:api_key_not_allowed" | "urn:halvo:problem:challenge_invalid" | "urn:halvo:problem:root_session_required" | "urn:halvo:problem:identity_provider_in_use" | "urn:halvo:problem:account_suspended" | "urn:halvo:problem:recovery_ticket_invalid" | "urn:halvo:problem:passkey_limit_reached" | "urn:halvo:problem:ssh_key_limit_reached" | "urn:halvo:problem:username_change_limited" | "urn:halvo:problem:mfa_last_factor" | "urn:halvo:problem:role_in_use" | "urn:halvo:problem:role_permission_not_held" | "urn:halvo:problem:role_limit_reached" | "urn:halvo:problem:target_not_dominated" | "urn:halvo:problem:logs_not_found" | "urn:halvo:problem:branding_invalid" | "urn:halvo:problem:server_transferring" | "urn:halvo:problem:transfer_committing" | "urn:halvo:problem:transfer_target_conflict" | "urn:halvo:problem:transfer_target_stale_data" | "urn:halvo:problem:transfer_target_insufficient" | "urn:halvo:problem:transfer_target_unavailable" | "urn:halvo:problem:transfer_verification_failed" | "urn:halvo:problem:transfer_exists" | "urn:halvo:problem:mount_invalid" | "urn:halvo:problem:mount_not_allowed" | "urn:halvo:problem:mount_shares_filesystem" | "urn:halvo:problem:maintenance" | "urn:halvo:problem:release_keys_missing" | "urn:halvo:problem:release_signature_invalid" | "urn:halvo:problem:update_index_expired" | "urn:halvo:problem:update_preflight_failed" | "urn:halvo:problem:update_in_progress" | "urn:halvo:problem:update_unsupported_platform" | "urn:halvo:problem:update_panel_first" | "urn:halvo:problem:setup_code_invalid" | "urn:halvo:problem:setup_completed" | "urn:halvo:problem:setup_not_initialized" | "urn:halvo:problem:schema_too_new" | "urn:halvo:problem:update_index_from_future" | "urn:halvo:problem:update_index_rollback" | "urn:halvo:problem:release_mismatch" | "urn:halvo:problem:release_not_in_index" | "urn:halvo:problem:update_state_failed" | "urn:halvo:problem:setup_step_done" | "urn:halvo:problem:macvlan_unavailable" | "urn:halvo:problem:network_guard_failed" | "urn:halvo:problem:force_outgoing_ip_macvlan" | "urn:halvo:problem:file_denied" | "urn:halvo:problem:name_exhausted" | "urn:halvo:problem:pull_disabled" | "urn:halvo:problem:pull_limit_reached" | "urn:halvo:problem:pull_target_forbidden" | "urn:halvo:problem:pull_too_large" | "urn:halvo:problem:pull_timeout" | "urn:halvo:problem:no_deployable_node" | "urn:halvo:problem:remote_settings_disabled" | "urn:halvo:problem:crash_locked" | "urn:halvo:problem:install_log_missing" | "urn:halvo:problem:download_session_invalid" | "urn:halvo:problem:node_maintenance" | "urn:halvo:problem:icon_invalid" | "urn:halvo:problem:icon_fetch_failed" | "urn:halvo:problem:transfer_shared_unavailable" | "urn:halvo:problem:storage_pool_capacity_exceeded" | "urn:halvo:problem:integration_not_configured" | "urn:halvo:problem:integration_disabled" | "urn:halvo:problem:preview_stale" | "urn:halvo:problem:integration_failed" | "urn:halvo:problem:daemon_address_unavailable" | "urn:halvo:problem:daemon_port_in_use" | "urn:halvo:problem:daemon_timezone_unknown" | "urn:halvo:problem:daemon_setting_out_of_range";
             title: string;
             /** @enum {integer} */
             status: 400 | 401 | 403 | 404 | 409 | 412 | 413 | 422 | 429 | 500 | 501 | 502 | 503 | 504 | 507;
@@ -5416,8 +5672,8 @@ export interface components {
              * @description Stable extension member from contracts/errors.yaml.
              * @enum {string}
              */
-            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed" | "transfer_shared_unavailable" | "storage_pool_capacity_exceeded";
-            /** @description Field errors; present only with validation_failed (422). */
+            code: "allocation_conflict" | "allocation_in_use" | "allocation_limit_reached" | "allocation_unavailable" | "archive_entry_unsafe" | "archive_invalid" | "archive_limit_exceeded" | "authorization_unavailable" | "auto_allocation_unavailable" | "backup_busy" | "backup_failed" | "backup_ignore_invalid" | "backup_interrupted" | "backup_limit_reached" | "backup_locked" | "backup_not_ready" | "backup_repository_busy" | "backup_storage_limit" | "backup_target_in_use" | "backup_target_unavailable" | "backup_timeout" | "backup_too_large" | "backup_wrong_node" | "bad_request" | "command_expired" | "command_lost" | "config_patch_failed" | "config_patch_timeout" | "conflict" | "console_write_uncertain" | "container_access_protected" | "cpu_cores_unavailable" | "cron_invalid" | "cross_origin_rejected" | "database_busy" | "database_cleanup_failed" | "database_host_changed" | "database_host_in_use" | "database_host_unavailable" | "database_host_unreachable" | "database_host_unsupported" | "database_limit_reached" | "disk_allocation_exceeded" | "disk_reserve_exceeded" | "disk_usage_above_limit" | "disk_usage_unknown" | "egg_fetch_failed" | "egg_import_invalid" | "egg_in_use" | "egg_source_invalid" | "egg_update_incompatible" | "enrollment_token_invalid" | "event_buffer_full" | "feature_unavailable" | "file_changed" | "file_exists" | "file_limit_exceeded" | "file_operation_timeout" | "file_too_large" | "file_type_unsupported" | "fixup_timeout" | "forbidden" | "host_requirement_failed" | "idempotency_key_reused" | "image_not_allowed" | "image_pull_failed" | "image_pull_timeout" | "image_too_large" | "image_unavailable" | "install_failed" | "install_state_overridden" | "install_timeout" | "internal" | "invalid_credentials" | "mail_not_configured" | "mail_send_failed" | "message_too_large" | "network_unavailable" | "node_auth_failed" | "node_capacity_exceeded" | "node_full" | "node_offline" | "not_found" | "not_implemented" | "operation_canceled" | "operation_interrupted" | "process_exited" | "provision_timeout" | "quota_exceeded" | "quota_repair_limit_exceeded" | "rate_limited" | "recovery_rotation_running" | "resource_update_timeout" | "restore_incomplete" | "restore_space_insufficient" | "restore_timeout" | "restore_verification_failed" | "runtime_failed" | "schedule_authority_lost" | "schedule_limit_reached" | "schedule_running" | "schedule_step_timeout" | "schedule_task_limit_reached" | "server_busy" | "server_delete_timeout" | "server_deleting" | "server_installing" | "server_must_be_offline" | "server_not_ready" | "server_not_running" | "server_restoring" | "server_suspended" | "session_revoked" | "setting_invalid" | "setting_locked" | "start_canceled" | "start_timeout" | "storage_failed" | "storage_migration_required" | "storage_migration_timeout" | "subuser_limit_reached" | "template_invalid" | "token_expired" | "token_invalid" | "unauthorized" | "user_not_setup_pending" | "validation_failed" | "volume_failed" | "webhook_endpoint_refused" | "webhook_header_protected" | "webhook_header_unknown" | "webhook_limit_reached" | "webhook_template_invalid" | "mfa_required" | "mfa_invalid" | "mfa_locked" | "sudo_required" | "captcha_failed" | "passkey_unavailable" | "passkey_suspect" | "oauth_failed" | "identity_last_login_method" | "api_key_ip_denied" | "api_key_limit_reached" | "ssh_key_invalid" | "ssh_key_exists" | "account_owns_servers" | "last_root_admin" | "email_change_limited" | "api_key_not_allowed" | "challenge_invalid" | "root_session_required" | "identity_provider_in_use" | "account_suspended" | "recovery_ticket_invalid" | "passkey_limit_reached" | "ssh_key_limit_reached" | "username_change_limited" | "mfa_last_factor" | "role_in_use" | "role_permission_not_held" | "role_limit_reached" | "target_not_dominated" | "logs_not_found" | "branding_invalid" | "server_transferring" | "transfer_committing" | "transfer_target_conflict" | "transfer_target_stale_data" | "transfer_target_insufficient" | "transfer_target_unavailable" | "transfer_verification_failed" | "transfer_exists" | "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem" | "maintenance" | "release_keys_missing" | "release_signature_invalid" | "update_index_expired" | "update_preflight_failed" | "update_in_progress" | "update_unsupported_platform" | "update_panel_first" | "setup_code_invalid" | "setup_completed" | "setup_not_initialized" | "schema_too_new" | "update_index_from_future" | "update_index_rollback" | "release_mismatch" | "release_not_in_index" | "update_state_failed" | "setup_step_done" | "macvlan_unavailable" | "network_guard_failed" | "force_outgoing_ip_macvlan" | "file_denied" | "name_exhausted" | "pull_disabled" | "pull_limit_reached" | "pull_target_forbidden" | "pull_too_large" | "pull_timeout" | "no_deployable_node" | "remote_settings_disabled" | "crash_locked" | "install_log_missing" | "download_session_invalid" | "node_maintenance" | "public_url_root_login_required" | "node_capability_missing" | "icon_invalid" | "icon_fetch_failed" | "transfer_shared_unavailable" | "storage_pool_capacity_exceeded" | "integration_not_configured" | "integration_disabled" | "preview_stale" | "integration_failed" | "daemon_address_unavailable" | "daemon_port_in_use" | "daemon_timezone_unknown" | "daemon_setting_out_of_range";
+            /** @description Field errors; present only with validation_failed (422), and with remote_settings_disabled (409, one entry per locked field) and daemon_port_in_use (409, the listener) of updateNodeDaemonSettings. */
             errors?: components["schemas"]["FieldError"][];
             /** @description SPEC-0014 D21, D65; present only with no_deployable_node (422). */
             deploy_rejections?: components["schemas"]["DeployRejection"][];
@@ -5510,9 +5766,9 @@ export interface components {
             public?: boolean;
             /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
             sftp_alias?: string | null;
-            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            /** @description 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit. */
             cpu_capacity_percent?: number;
-            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            /** @description Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores. */
             cpu_overallocation_percent?: number;
             backups_dir?: components["schemas"]["BackupsDirUsage"] | null;
             id: components["schemas"]["NodeID"];
@@ -5556,10 +5812,22 @@ export interface components {
             orphan_containers?: components["schemas"]["OrphanContainer"][] | null;
             /** @description SPEC-0014 D7, D37, D59; null until the node reported it. */
             remote_settings_disabled?: boolean | null;
-            /** @description SPEC-0014 D59; the NodeSettings fields the node keeps at its local values (empty unless remote_settings_disabled). */
+            /** @description SPEC-0014 D59; the NodeSettings fields the node keeps at its local values: all of them with remote_settings_disabled, and since NodeLink v1.13 (SPEC-0017 D9) also a single field that the operator set on the node. The locks of the daemon settings are in getNodeDaemonSettings. */
             remote_settings_locked_fields?: components["schemas"]["RemoteSettingsLockedField"][];
             /** @description SPEC-0014 D23, D49; null until the node reported it. */
             io_weight_supported?: boolean | null;
+            /** @description TASK-0512 (implemented by TASK-0580): whether the kernel of the node accounts swap per container, so that a server's swap limit is enforced. unknown until a node with NodeLink v1.13 or newer reported it; only unsupported is a reason for a warning. */
+            readonly swap_accounting?: components["schemas"]["SwapAccounting"];
+            /** @description SPEC-0017 D14 (TASK-0512, implemented by TASK-0584): how the daemon is installed. image: the daemon runs from the container image and is updated with Compose, never by the panel. Null until a node with NodeLink v1.13 or newer reported it. */
+            readonly deployment?: components["schemas"]["NodeDeployment"] | null;
+            /** @description SPEC-0017 D15 (TASK-0512, implemented by TASK-0585): whether the node's Docker daemon runs as root or rootless. A rootless node offers no macvlan, no egress IP and no host network mode. Null until a node with NodeLink v1.13 or newer reported it. */
+            readonly docker_mode?: components["schemas"]["NodeDockerMode"] | null;
+            /** @description SPEC-0017 D13 (TASK-0512, implemented by TASK-0583): the daemon's data directories as configured and as resolved at its last start. The panel cannot change them. Null until a node with NodeLink v1.13 or newer reported them. */
+            readonly data_directories?: components["schemas"]["NodeDataDirectory"][] | null;
+            /** @description TASK-0512 (implemented by TASK-0580): the addresses of the node's own interfaces, without loopback, link-local addresses and the bridges of Docker and Halvo. Suggestions for the allocation form; they never change what the daemon binds. Null until a node with NodeLink v1.13 or newer reported them. */
+            readonly interface_addresses?: components["schemas"]["NodeInterfaceAddress"][] | null;
+            /** @description TASK-0512 (implemented by TASK-0580): addresses an admin added because the node does not report them, for example the public address behind NAT; set with updateNodeSettings. Suggestions for the allocation form, like interface_addresses. */
+            advertised_ips?: components["schemas"]["IPAddress"][];
             /** @description SPEC-0012 D54 (S-14, ADR-0030): the advisories of the signed runtime advisory list that the node's Docker, containerd, runc or kernel versions match, in list order; empty when none matches; null until a v1.10 node reported it. Warn only: nothing is refused for a match. */
             runtime_advisories?: components["schemas"]["RuntimeAdvisoryMatch"][] | null;
             /** @description SPEC-0012 D54; the installed runtime versions as the node reported them; null until reported. */
@@ -5589,6 +5857,400 @@ export interface components {
              */
             last_outage_ended_at?: string | null;
         };
+        /**
+         * @description TASK-0512; see Node.swap_accounting.
+         * @enum {string}
+         */
+        SwapAccounting: "supported" | "unsupported" | "unknown";
+        /**
+         * @description SPEC-0017 D14 (TASK-0512); see Node.deployment.
+         * @enum {string}
+         */
+        NodeDeployment: "native" | "image";
+        /**
+         * @description SPEC-0017 D15 (TASK-0512); see Node.docker_mode.
+         * @enum {string}
+         */
+        NodeDockerMode: "root" | "rootless";
+        /** @description SPEC-0017 D13 (TASK-0512); one data directory of the daemon. path and resolved_path are equal unless path contains a symlink. */
+        NodeDataDirectory: {
+            /**
+             * @description The flag it comes from: --state-dir, --servers-dir, --backups-dir, --install-log-dir or --update-dir.
+             * @enum {string}
+             */
+            kind: "state" | "servers" | "backups" | "install_logs" | "updates";
+            /** @description As configured. */
+            path: string;
+            /** @description The directory in use since the daemon's start. */
+            resolved_path: string;
+        };
+        /**
+         * @description TASK-0512; the state of an action a node carries out. A node that goes offline does not end a pending run; the command expires.
+         * @enum {string}
+         */
+        NodeRunState: "pending" | "succeeded" | "failed";
+        /** @description TASK-0512; one measurement of the Docker disk usage of a node. result is null until state is succeeded. */
+        NodeDockerDiskUsageRun: {
+            state: components["schemas"]["NodeRunState"];
+            /** @description RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise. */
+            error_type: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            result: components["schemas"]["NodeDockerDiskUsage"] | null;
+        };
+        /** @description TASK-0512; what Docker uses on the node, counted like docker system df. */
+        NodeDockerDiskUsage: {
+            /**
+             * Format: int64
+             * @description The writable layers of all containers. Server files are not part of it.
+             */
+            containers_bytes: number;
+            images_total: number;
+            /** @description Images at least one container uses. */
+            images_active: number;
+            /**
+             * Format: int64
+             * @description Layers that several images share count once.
+             */
+            images_bytes: number;
+            /** Format: int64 */
+            build_cache_bytes: number;
+            /** Format: date-time */
+            measured_at: string;
+        };
+        /** @description TASK-0512. */
+        NodeImagePruneRequest: {
+            /** @description Only report what would be removed. Absent means false. */
+            dry_run?: boolean;
+        };
+        /** @description TASK-0512; one image prune on a node. result is null until state is succeeded. */
+        NodeImagePruneRun: {
+            /** @description What was requested, in every state. */
+            dry_run: boolean;
+            state: components["schemas"]["NodeRunState"];
+            /** @description RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise. */
+            error_type: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            result: components["schemas"]["NodeImagePrune"] | null;
+        };
+        /** @description TASK-0512; with dry_run the counts and names are what a prune would remove. */
+        NodeImagePrune: {
+            dry_run: boolean;
+            images_removed: number;
+            /** Format: int64 */
+            reclaimed_bytes: number;
+            /** @description The first 100 of them, sorted: the tag, or the image ID without one. */
+            images: string[];
+        };
+        /** @description TASK-0512 (SPEC-0010 D58). */
+        NodeDiagnosticsRequest: {
+            /** @description Also name the panel URL and the node's addresses; otherwise they are redacted. Absent means false. */
+            include_endpoints?: boolean;
+            /** @description Add the last lines of the daemon log. Absent means true. */
+            include_logs?: boolean;
+            /** @description How many log lines, ignored without include_logs. Absent means 200. */
+            log_lines?: number;
+        };
+        /** @description TASK-0512 (SPEC-0010 D58); one diagnostics bundle of a node. result is null until state is succeeded. include_endpoints, include_logs and log_lines are what was requested, or the defaults, in every state. */
+        NodeDiagnosticsRun: {
+            include_endpoints: boolean;
+            include_logs: boolean;
+            /** @description Without a meaning when include_logs is false. */
+            log_lines: number;
+            state: components["schemas"]["NodeRunState"];
+            /** @description RFC 9457 Problem type URI from contracts/errors.yaml for a failed run; null otherwise. */
+            error_type: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            result: components["schemas"]["NodeDiagnostics"] | null;
+        };
+        /** @description TASK-0512 (SPEC-0010 D58). */
+        NodeDiagnostics: {
+            /** @description At most 1 MiB of UTF-8, redacted (S-13). */
+            content: string;
+            /** @description The size of content in UTF-8. */
+            bytes: number;
+            /** @description SHA-256 of content. */
+            sha256: string;
+            /** @description What was redacted, for example trusted_proxies or log_tokens; never a value. */
+            redacted: string[];
+        };
+        /** @description TASK-0512; see Node.interface_addresses. */
+        NodeInterfaceAddress: {
+            interface: string;
+            address: components["schemas"]["IPAddress"];
+        };
+        /** @description TASK-0512; one mount of the node that holds a directory Halvo uses. Never a device name. */
+        NodeDisk: {
+            mount_point: string;
+            /** Format: int64 */
+            total_bytes: number;
+            /**
+             * Format: int64
+             * @description As df shows it; the reserve for root does not count as used.
+             */
+            used_bytes: number;
+            /** @description What Halvo keeps on it. root is the file system of the host itself. */
+            purposes: ("root" | "data" | "backups" | "archives" | "logs" | "temp" | "docker")[];
+        };
+        /** @enum {string} */
+        NodeDaemonLogLevel: "debug" | "info" | "warn" | "error";
+        /** @enum {string} */
+        NodeDaemonEdge: "none" | "cloudflare";
+        /** @description SPEC-0017 D9 (TASK-0512); the daemon settings configured in the panel. Null: not set in the panel, so the node uses its local value or its default. */
+        NodeDaemonSettingsValues: {
+            /** @description The data-path listener (--listen) as [address]:port, for example :8443, 203.0.113.5:8443 or [2001:db8::5]:8443. The address is a literal IP address of the node, or none for all. Default :8443. The old listener stays open for 10 minutes. The port of an allocation, of the SFTP listener, of the ACME HTTP-01 listener or of a panel on the same host is refused. */
+            listen: string | null;
+            /** @description The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022. */
+            sftp_listen: string | null;
+            /** @description The daemon's log level (--log-level). Default info. */
+            log_level: components["schemas"]["NodeDaemonLogLevel"] | null;
+            /** @description Size of one container log segment in MiB (--log-max-size). Default 10. Counted in the node's disk reserve (S-06). */
+            log_max_size_mib: number | null;
+            /** @description Container log segments per server (--log-max-file). Default 3. */
+            log_max_file: number | null;
+            /** @description Smallest memory limit of an installer container in MiB (--installer-memory); at most the node's RAM. Default 1024. */
+            installer_memory_mib: number | null;
+            /** @description IANA time zone of the server and installer containers (--timezone), a name and never a path (S-12); it must exist on the node. Default: the zone of the host. */
+            timezone: string | null;
+            /** @description Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true. */
+            cpu_burst: boolean | null;
+            /** @description Interval of the disk measurement in seconds (--disk-check-interval). Default 60. */
+            disk_check_interval_seconds: number | null;
+            /** @description Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. */
+            search_skip: string[] | null;
+            /** @description Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. */
+            pull_timeout_seconds: number | null;
+            /**
+             * Format: int64
+             * @description Largest file one pull from a URL may write in bytes (--pull-max-bytes); the free quota of the server bounds it too. Default 10 GiB.
+             */
+            pull_max_bytes: number | null;
+            /** @description SPEC-0017 D10: CIDRs of the reverse proxies in front of the node whose forwarded client address counts; never a /0. Default empty: the address of the connection counts. SFTP always uses the address of the connection. Only a root admin session in sudo mode changes it. */
+            trusted_proxies: string[] | null;
+            /** @description SPEC-0017 D10: cloudflare reads CF-Connecting-IP, only from a trusted proxy. Default none. Only a root admin session in sudo mode changes it. */
+            edge: components["schemas"]["NodeDaemonEdge"] | null;
+            /** @description SPEC-0017 D11: exact https origins besides the panel's that may use the console and the file API of the node from a browser; no wildcard and no path. They never get credentials and never reach a download session. Default empty. Only a root admin session in sudo mode changes it. */
+            extra_origins: string[] | null;
+        };
+        /** @description SPEC-0017 D9 (TASK-0512). Submit at least one field. An absent field stays unchanged; null goes back to the default of the node. */
+        NodeDaemonSettingsUpdate: {
+            /** @description The data-path listener (--listen) as [address]:port, for example :8443, 203.0.113.5:8443 or [2001:db8::5]:8443. The address is a literal IP address of the node, or none for all. Default :8443. The old listener stays open for 10 minutes. The port of an allocation, of the SFTP listener, of the ACME HTTP-01 listener or of a panel on the same host is refused. Null goes back to the default. */
+            listen?: string | null;
+            /** @description The SFTP listener (--sftp-listen) as listen; an empty string turns SFTP off. Default :2022. Null goes back to the default. */
+            sftp_listen?: string | null;
+            /** @description The daemon's log level (--log-level). Default info. Null goes back to the default. */
+            log_level?: components["schemas"]["NodeDaemonLogLevel"] | null;
+            /** @description Size of one container log segment in MiB (--log-max-size). Default 10. Counted in the node's disk reserve (S-06). Null goes back to the default. */
+            log_max_size_mib?: number | null;
+            /** @description Container log segments per server (--log-max-file). Default 3. Null goes back to the default. */
+            log_max_file?: number | null;
+            /** @description Smallest memory limit of an installer container in MiB (--installer-memory); at most the node's RAM. Default 1024. Null goes back to the default. */
+            installer_memory_mib?: number | null;
+            /** @description IANA time zone of the server and installer containers (--timezone), a name and never a path (S-12); it must exist on the node. Default: the zone of the host. Null goes back to the default. */
+            timezone?: string | null;
+            /** @description Whether a server may burst above its CPU limit for a moment (--cpu-burst). Default true. Null goes back to the default. */
+            cpu_burst?: boolean | null;
+            /** @description Interval of the disk measurement in seconds (--disk-check-interval). Default 60. Null goes back to the default. */
+            disk_check_interval_seconds?: number | null;
+            /** @description Directory names the file search never enters (--search-skip); names without a slash or comma, never . or .. An empty list skips none. Default node_modules, .git, cache and logs. Null goes back to the default. */
+            search_skip?: string[] | null;
+            /** @description Deadline of one pull from a URL in seconds (--pull-timeout). Default 3600. Null goes back to the default. */
+            pull_timeout_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description Largest file one pull from a URL may write in bytes (--pull-max-bytes); the free quota of the server bounds it too. Default 10 GiB. Null goes back to the default.
+             */
+            pull_max_bytes?: number | null;
+            /** @description SPEC-0017 D10: CIDRs of the reverse proxies in front of the node whose forwarded client address counts; never a /0. Default empty: the address of the connection counts. SFTP always uses the address of the connection. Only a root admin session in sudo mode changes it. Null goes back to the default. */
+            trusted_proxies?: string[] | null;
+            /** @description SPEC-0017 D10: cloudflare reads CF-Connecting-IP, only from a trusted proxy. Default none. Only a root admin session in sudo mode changes it. Null goes back to the default. */
+            edge?: components["schemas"]["NodeDaemonEdge"] | null;
+            /** @description SPEC-0017 D11: exact https origins besides the panel's that may use the console and the file API of the node from a browser; no wildcard and no path. They never get credentials and never reach a download session. Default empty. Only a root admin session in sudo mode changes it. Null goes back to the default. */
+            extra_origins?: string[] | null;
+        };
+        /** @description SPEC-0017 D9 (TASK-0512). */
+        NodeDaemonSettings: {
+            configured: components["schemas"]["NodeDaemonSettingsValues"];
+            /** @description The values in force on the node: the operator-tunable fields of NodeSettings, every daemon setting and the local flags. Null until a node with NodeLink v1.13 or newer reported them. */
+            effective: components["schemas"]["NodeDaemonSettingRow"][] | null;
+            /**
+             * @description What the node did with these settings. pending: it did not answer for the last change yet, or it answered without processing them. applied: configured is in force, except locked fields. rejected: it refused them and kept all its previous values, see rejected_fields. rolled_back: it applied them, could not reach the panel for 5 minutes and went back to its previous values; it does not try the same values again, only a changed set. A node that never got a change is applied.
+             * @enum {string}
+             */
+            status: "pending" | "applied" | "rejected" | "rolled_back";
+            /** @description The fields the node refused. With status rejected at least one of them is a field of NodeDaemonSettingsUpdate. A refused field of NodeSettings keeps its previous value on the node and never holds back these settings, so it can also stand here with another status. */
+            rejected_fields: components["schemas"]["RejectedNodeDaemonSetting"][];
+            /** @description Previous listener addresses that still accept connections after a change of listen or sftp_listen. The node keeps at most 8 and closes the oldest first. */
+            open_listeners: components["schemas"]["NodeDaemonOpenListener"][];
+        };
+        /** @description SPEC-0017 D9 (TASK-0512); one value in force on the node. */
+        NodeDaemonSettingRow: {
+            /** @description The name of the field in NodeSettings or NodeDaemonSettingsUpdate, or for a local setting the name of its flag with underscores. */
+            name: string;
+            /** @description The value as its flag is written, list entries separated by commas. Null for a secret (S-13). */
+            value: string | null;
+            /**
+             * @description remote: set in the panel; env and flag: set on the node.
+             * @enum {string}
+             */
+            source: "default" | "env" | "flag" | "remote";
+            /**
+             * @description Who can change it. panel: admin.nodes.manage; root: a root admin session in sudo mode; local: only the operator on the node, followed by a restart of the daemon.
+             * @enum {string}
+             */
+            scope: "panel" | "root" | "local";
+            /** @description The node keeps its local value; a change is 409 remote_settings_disabled. Always true for scope local. */
+            locked: boolean;
+            /** @description The key in the daemon's env file that sets or unlocks it; null for a setting without one. */
+            env_key: string | null;
+        };
+        /** @description SPEC-0017 D9 (TASK-0512); one field the node refused, and why. */
+        RejectedNodeDaemonSetting: {
+            /** @description The name of the field in NodeDaemonSettingsUpdate or NodeSettings. */
+            field: string;
+            /**
+             * @description A code from contracts/errors.yaml; internal for any other reason.
+             * @enum {string}
+             */
+            code: "daemon_address_unavailable" | "daemon_port_in_use" | "daemon_timezone_unknown" | "daemon_setting_out_of_range" | "internal";
+        };
+        /** @description SPEC-0017 D9 (TASK-0512). */
+        NodeDaemonOpenListener: {
+            /** @enum {string} */
+            field: "listen" | "sftp_listen";
+            address: string;
+            /**
+             * Format: date-time
+             * @description At most 10 minutes after the change.
+             */
+            closes_at: string;
+        };
+        /** @description SPEC-0010 D57, D58 (TASK-0512); the text an upload would send. */
+        UploadPreview: {
+            /** @description At most 1 MiB of UTF-8. */
+            content: string;
+            lines: number;
+            /** @description The size of content in UTF-8. */
+            bytes: number;
+            /** @description SHA-256 of content; send it back as content_sha256. */
+            sha256: string;
+        };
+        /** @description SPEC-0010 D57, D58 (TASK-0512). */
+        UploadRequest: {
+            /** @description The sha256 of the preview the admin saw. */
+            content_sha256: string;
+            /**
+             * @description How long the paste target keeps the text. Default 14d.
+             * @enum {string}
+             */
+            expires?: "1h" | "1d" | "14d";
+        };
+        /** @description SPEC-0010 D57, D60 (TASK-0512). */
+        UploadResult: {
+            /**
+             * Format: uri
+             * @description The share URL the paste target returned. Shown once and not stored.
+             */
+            url: string;
+        };
+        /** @description SPEC-0010 D59 (TASK-0512). */
+        TelemetryPreview: {
+            payload: components["schemas"]["TelemetryPayloadV1"];
+            /** @description SHA-256 of the payload's canonical JSON with instance_id and sent_at empty. */
+            sha256: string;
+            /**
+             * Format: date-time
+             * @description The time of the last send, also of a failed one; null before the first.
+             */
+            last_sent_at: string | null;
+            /** @description Null before the first send. */
+            last_status: components["schemas"]["TelemetrySendStatus"] | null;
+        };
+        /**
+         * @description SPEC-0010 D59 (TASK-0512); failed is retried on the next day.
+         * @enum {string}
+         */
+        TelemetrySendStatus: "succeeded" | "failed";
+        /** @description SPEC-0010 D59 (TASK-0512). */
+        TelemetryEnableRequest: {
+            /** @description The sha256 of the preview the admin saw. */
+            preview_sha256: string;
+        };
+        /** @description SPEC-0010 D59 (TASK-0512); everything telemetry sends, as canonical JSON of at most 64 KiB: no white space, object members sorted by name. It holds no host name, address, user, email, egg, server or node name, ID of a row, file path or error text. A field outside this schema is a contract error. */
+        TelemetryPayloadV1: {
+            /** @enum {string} */
+            schema: "halvo-telemetry-v1";
+            /** @description A random UUID, drawn again at every enable; empty in a preview. */
+            instance_id: string;
+            /** @description Date and hour in UTC; empty in a preview. */
+            sent_at: string;
+            panel: components["schemas"]["TelemetryPanel"];
+            counts: components["schemas"]["TelemetryCounts"];
+            features: components["schemas"]["TelemetryFeatures"];
+            /** @description The enrolled nodes without an ID, sorted bytewise by the canonical JSON of each node object, so that the order depends only on what is sent. Only the first 200 in this order; then the last ones are dropped until the canonical JSON of the payload, counted with instance_id and sent_at set, is at most 64 KiB. counts.nodes is the full number. */
+            nodes: components["schemas"]["TelemetryNode"][];
+        };
+        TelemetryPanel: {
+            version: string;
+            /** @description For example debian; empty when unknown. */
+            os_family: string;
+            arch: string;
+            postgres_major: number;
+        };
+        TelemetryCounts: {
+            nodes: number;
+            servers: number;
+            servers_suspended: number;
+            users: number;
+            root_admins: number;
+            eggs: number;
+            allocations: number;
+            allocations_used: number;
+            backups: number;
+            /** @description The size of all backups in GiB, rounded up to a power of 2; 0 without backups. */
+            backup_bytes_bucket: number;
+            mounts: number;
+            database_hosts: number;
+        };
+        TelemetryFeatures: {
+            /** @enum {string} */
+            captcha: "off" | "pow" | "turnstile" | "recaptcha";
+            /**
+             * @description The setting auth.mfa_required.
+             * @enum {string}
+             */
+            mfa_required: "none" | "admins" | "all";
+            /** @description The kinds of the enabled identity providers, each once. */
+            idp_kinds: components["schemas"]["IdentityProviderKind"][];
+            /** @enum {string} */
+            avatar_provider: "initials" | "gravatar" | "uiavatars";
+            /** @description Nodes with a macvlan pool. */
+            macvlan_nodes: number;
+        };
+        /** @description One node. An unknown text is empty, an unknown number 0. */
+        TelemetryNode: {
+            daemon_version: string;
+            contract_version: string;
+            docker_version: string;
+            cgroup_version: number;
+            storage_driver: string;
+            runc_version: string;
+            /** @description For example 6.8, never the full release. */
+            kernel_major_minor: string;
+            arch: string;
+            os_family: string;
+            cpu_count: number;
+            /** @description Memory in GiB, rounded up to a power of 2. */
+            memory_gib_bucket: number;
+        };
         /** @description SPEC-0006 D114 (TASK-0218). */
         NodeDecommissionRequest: {
             /** @description The node's name, typed by the admin; anything else is 422 validation_failed. */
@@ -5615,9 +6277,9 @@ export interface components {
             public?: boolean;
             /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
             sftp_alias?: string | null;
-            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            /** @description 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit. */
             cpu_capacity_percent?: number;
-            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            /** @description Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores. */
             cpu_overallocation_percent?: number;
             name: string;
             /**
@@ -6510,7 +7172,7 @@ export interface components {
             tmpfs_exec?: boolean;
             /** @description TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. */
             pids?: number;
-            /** @description TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. */
+            /** @description TASK-0508 F2-ER-10 (Wings Docker network configuration). Zero and an absent value both mean Docker’s bridge default (TASK-0512); any other value is 1280 to 65535. Applies to the Halvo bridge only. */
             bridge_mtu?: number;
             /** @description TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. */
             chown_on_start?: boolean;
@@ -6557,6 +7219,8 @@ export interface components {
         BackupArchiveDigest: "on_download" | "after_backup";
         /** @description Submit at least one setting. Null preserves a setting unless its field description specifies clearing. Body limit 64 KiB. Lowering capacity below current allocation is allowed and refuses only new admissions (D42). */
         NodeSettingsUpdate: {
+            /** @description TASK-0512 (implemented by TASK-0580); see Node.advertised_ips. Literal addresses, compared canonically; the wildcards, loopback, link-local and multicast addresses are 422. Absent or null preserves the list. An empty list removes every address. */
+            advertised_ips?: components["schemas"]["IPAddress"][] | null;
             /** @description SPEC-0014 D78 (TASK-0511, implemented by TASK-0579); private targets a remote pull may reach, default empty (off). Loopback, link-local, metadata, the node's own addresses, the panel, protected tuples and Docker subnets stay denied before any entry (S-15). Absent or null preserves the configured value. An empty list removes every entry. */
             pull_private_allowlist?: components["schemas"]["PullAllowEntry"][] | null;
             /** @description SPEC-0014 D78; whether a remote pull may use http://. Defaults to off. Absent or null preserves the configured value. */
@@ -6584,9 +7248,9 @@ export interface components {
             public?: boolean;
             /** @description Optional SFTP display hostname or bare IP literal. Null uses the host of public_url. The node identity, port and host key are unchanged. */
             sftp_alias?: string | null;
-            /** @description 100 equals one logical core. Zero (default) uses the reported usable CPU capacity. */
+            /** @description 100 equals one logical core. Automatic placement keeps the CPU limits of the node's servers within this capacity. Zero (default) sets no limit. */
             cpu_capacity_percent?: number;
-            /** @description Extra shared CPU allowance in percent of capacity. Defaults to zero. Exclusive CPU pinning still requires free cores. */
+            /** @description Extra shared CPU allowance in percent of cpu_capacity_percent; without a capacity it has no effect. Defaults to zero. Exclusive CPU pinning still requires free cores. */
             cpu_overallocation_percent?: number;
             /** @description TASK-0508 F2-ER-08 (Pelican Wings docker.tmpfs_size). Size of the game container /tmp in MiB. Effective default 100. Absent or null preserves the configured value. */
             tmpfs_size_mib?: number | null;
@@ -6594,7 +7258,7 @@ export interface components {
             tmpfs_exec?: boolean | null;
             /** @description TASK-0508 F2-ER-09 (Pelican Wings docker.container_pid_limit). Default game container PID limit is 512. The daemon always enforces a finite cap. Absent or null preserves the configured value. */
             pids?: number | null;
-            /** @description TASK-0508 F2-ER-10 (Wings Docker network configuration). Empty uses Docker’s bridge default. Applies to the Halvo bridge only. Absent or null preserves the configured value. */
+            /** @description TASK-0508 F2-ER-10 (Wings Docker network configuration). 1280 to 65535 sets a fixed MTU; zero goes back to Docker’s bridge default (TASK-0512); 1 to 1279 is 422 validation_failed. Applies to the Halvo bridge only; an existing bridge keeps its MTU until its network is recreated during maintenance. Absent or null preserves the configured value. */
             bridge_mtu?: number | null;
             /** @description TASK-0508 F2-ER-12 (Wings system.check_permissions_on_boot). Effective default false. Repairs ownership to the server user’s mapped IDs, without following symlinks or leaving the server’s own root. Absent or null preserves the configured value. */
             chown_on_start?: boolean | null;
@@ -8140,6 +8804,15 @@ export interface components {
                 "databases.client_creation_enabled"?: boolean | null;
                 "databases.prefer_local_hosts"?: boolean | null;
                 "files.editor_max_bytes"?: number | null;
+                "integrations.paste.allow_private_network"?: boolean | null;
+                "integrations.paste.enabled"?: boolean | null;
+                "integrations.paste.preset"?: "custom" | null;
+                "integrations.paste.token"?: string | null;
+                "integrations.paste.url"?: string | null;
+                "integrations.telemetry.allow_private_network"?: boolean | null;
+                "integrations.telemetry.enabled"?: boolean | null;
+                "integrations.telemetry.preset"?: "custom" | null;
+                "integrations.telemetry.url"?: string | null;
                 "mail.mailgun_api_key"?: string | null;
                 "mail.mailgun_domain"?: string | null;
                 "mail.mailgun_region"?: ("us" | "eu") | null;
@@ -8416,7 +9089,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         PublicSetting: {
             /** @enum {string} */
-            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region";
+            key: "activity.retention_days" | "activity.show_admin_on_servers" | "api.rate_limit.application" | "api.rate_limit.client" | "api.rate_limit.session" | "app.debug" | "app.default_console_font" | "app.default_locale" | "app.default_navigation" | "app.name" | "app.public_url" | "app.units" | "auth.captcha" | "auth.captcha.pow_difficulty" | "auth.mfa_required" | "auth.password_login" | "auth.turnstile.site_key" | "backups.throttle_limit" | "backups.throttle_period" | "daemon.connect_timeout" | "daemon.request_timeout" | "files.pull_enabled" | "logs.retention_days" | "mail.allow_private_network" | "mail.encryption" | "mail.from_address" | "mail.from_name" | "mail.host" | "mail.notify.backup_finished" | "mail.notify.install_finished" | "mail.notify.password_changed" | "mail.notify.reinstall_finished" | "mail.notify.restore_finished" | "mail.notify.subuser_added" | "mail.notify.subuser_removed" | "mail.notify.transfer_finished" | "mail.port" | "mail.username" | "security.edge" | "security.trusted_proxies" | "servers.description_editable" | "transfers.concurrency" | "update.base_url" | "update.channel" | "webhooks.allow_private_network" | "webhooks.retention_days" | "databases.client_creation_enabled" | "databases.prefer_local_hosts" | "files.editor_max_bytes" | "schedules.task_limit" | "mail.transport" | "mail.mailgun_domain" | "mail.mailgun_region" | "integrations.paste.allow_private_network" | "integrations.paste.enabled" | "integrations.paste.preset" | "integrations.paste.url" | "integrations.telemetry.allow_private_network" | "integrations.telemetry.enabled" | "integrations.telemetry.preset" | "integrations.telemetry.url";
             value: (string | number | boolean) | null;
             has_value: boolean;
             /** @enum {string} */
@@ -8430,7 +9103,7 @@ export interface components {
         /** @description Secret keys always return value=null and only has_value; never return a secret value. Key types, defaults, environment locks and bounds: contracts/settings.yaml. */
         SecretSetting: {
             /** @enum {string} */
-            key: "auth.turnstile.secret_key" | "mail.password" | "mail.mailgun_api_key" | "mail.postmark_token" | "mail.mandrill_api_key";
+            key: "auth.turnstile.secret_key" | "mail.password" | "mail.mailgun_api_key" | "mail.postmark_token" | "mail.mandrill_api_key" | "integrations.paste.token";
             value: null;
             has_value: boolean;
             /** @enum {string} */
@@ -8566,6 +9239,14 @@ export interface components {
             /** Format: int64 */
             node_local_repositories_lost?: number;
             repository_id?: string;
+            expires?: string;
+            include_endpoints?: boolean;
+            include_logs?: boolean;
+            integration?: string;
+            /** Format: int64 */
+            lines?: number;
+            status?: string;
+            target_host?: string;
         };
         /** @description D4 server activity and server webhook projection of a user identity; account/admin projections retain their global IDs. */
         ServerActivityUserIdentity: string | null;
@@ -10149,10 +10830,10 @@ export interface components {
             kernel: string;
         };
         /**
-         * @description SPEC-0014 D59; an operator-tunable node setting the node keeps at its local value under --no-remote-settings.
+         * @description SPEC-0014 D59, SPEC-0017 D9; an operator-tunable node setting the node keeps at its local value, under --no-remote-settings or because the operator set it on the node.
          * @enum {string}
          */
-        RemoteSettingsLockedField: "disk_overallocation_percent" | "memory_overallocation_percent" | "reserved_shared_cores" | "memory_reserve_mib" | "backup_upload_limit_kib" | "backup_download_limit_kib" | "backup_local_max_bytes" | "macvlan" | "pull_private_allowlist" | "pull_plain_http" | "pull_max_redirects";
+        RemoteSettingsLockedField: "disk_overallocation_percent" | "memory_overallocation_percent" | "reserved_shared_cores" | "memory_reserve_mib" | "backup_upload_limit_kib" | "backup_download_limit_kib" | "backup_local_max_bytes" | "macvlan" | "pull_private_allowlist" | "pull_plain_http" | "pull_max_redirects" | "tmpfs_size_mib" | "tmpfs_exec" | "pids" | "dns_servers" | "bridge_mtu" | "chown_on_start" | "console_lines_per_second" | "console_backlog_lines" | "upload_limit_mib";
         /** @description SPEC-0014 D57; one NodeLink ResourceReport node sample. */
         NodeStatsSample: {
             /** Format: date-time */
@@ -10167,11 +10848,26 @@ export interface components {
             data_capacity_bytes: number;
             /** Format: int64 */
             data_free_bytes: number;
+            /** @description TASK-0512 (implemented by TASK-0580): the load average of the last minute, 1000 = load 1.0. This field and the next four are absent for a node below NodeLink v1.13. */
+            load_avg1_permille?: number;
+            /** @description The load average of the last 5 minutes. */
+            load_avg5_permille?: number;
+            /** @description The load average of the last 15 minutes. */
+            load_avg15_permille?: number;
+            /**
+             * Format: int64
+             * @description Zero on a node without swap.
+             */
+            swap_total_bytes?: number;
+            /** Format: int64 */
+            swap_used_bytes?: number;
         };
         NodeStats: {
             node_id: components["schemas"]["NodeID"];
             /** @description Oldest first, at most one hour (360 samples of 10 s). */
             samples: components["schemas"]["NodeStatsSample"][];
+            /** @description TASK-0512 (implemented by TASK-0580): the disks of the latest report, sorted by mount_point. Absent for a node below NodeLink v1.13. */
+            disks?: components["schemas"]["NodeDisk"][];
         };
         /** @description SPEC-0014 D21, D65 (TASK-0136); see createServer. */
         ServerDeploy: {
@@ -10341,6 +11037,8 @@ export interface components {
         AccountExportContentDisposition: string;
         /** @description attachment; filename="panel-YYYY-MM-DD.jsonl" (SPEC-0010 D12), built from the validated date only. */
         LogContentDisposition: string;
+        /** @description attachment; filename="diagnostics-<node_id>.txt" (TASK-0512), built from the validated node ID only (S-12). */
+        NodeDiagnosticsContentDisposition: string;
         /** @description attachment; filename="egg-<slug>.<json|yaml>" (ADR-0048 §1.6, S-12), the slug derived from the egg name as [a-z0-9-]{1,64}. */
         EggExportContentDisposition: string;
         /** @description Always default-src 'none' (SPEC-0010 D17). */
@@ -10637,6 +11335,276 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NodeStats"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNodeDaemonSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The daemon settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDaemonSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateNodeDaemonSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeDaemonSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description The daemon settings after the change; status is pending until the node answered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDaemonSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNodeDockerDiskUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest measurement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDockerDiskUsageRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startNodeDockerDiskUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The measurement is pending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDockerDiskUsageRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNodeImagePrune: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest image prune. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeImagePruneRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    startNodeImagePrune: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeImagePruneRequest"];
+            };
+        };
+        responses: {
+            /** @description The image prune is pending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeImagePruneRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNodeDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The latest diagnostics run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDiagnosticsRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createNodeDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NodeDiagnosticsRequest"];
+            };
+        };
+        responses: {
+            /** @description The diagnostics run is pending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeDiagnosticsRun"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    downloadNodeDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle as text. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["NodeDiagnosticsContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getNodeDiagnosticsUploadPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The text an upload would send. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadNodeDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                node_id: components["parameters"]["NodeID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The share URL, shown once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -16851,6 +17819,127 @@ export interface operations {
                 content: {
                     "application/x-ndjson": string;
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPanelLogUploadPreview: {
+        parameters: {
+            query?: {
+                /** @description Keep lines of this level and above (D12). */
+                level?: components["parameters"]["LogLevel"];
+            };
+            header?: never;
+            path: {
+                /** @description A UTC day as YYYY-MM-DD (the date of the file names); the handler also refuses impossible dates (422 validation_failed, S-12). */
+                date: components["parameters"]["LogDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The text an upload would send. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    uploadPanelLog: {
+        parameters: {
+            query?: {
+                /** @description Keep lines of this level and above (D12). */
+                level?: components["parameters"]["LogLevel"];
+            };
+            header?: never;
+            path: {
+                /** @description A UTC day as YYYY-MM-DD (the date of the file names); the handler also refuses impossible dates (422 validation_failed, S-12). */
+                date: components["parameters"]["LogDate"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The share URL, shown once. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTelemetryPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The next payload and the last send. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetryPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    enableTelemetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelemetryEnableRequest"];
+            };
+        };
+        responses: {
+            /** @description Telemetry is on. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    disableTelemetry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Telemetry is off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

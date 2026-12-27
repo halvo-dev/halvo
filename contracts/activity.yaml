@@ -1137,6 +1137,56 @@
       "emitted_by": "panel/auth"
     },
     {
+      "name": "admin:integration.disable",
+      "scope": "admin",
+      "subjects": [],
+      "properties": {
+        "integration": {
+          "type": "string",
+          "max_len": 9,
+          "values": [
+            "turnstile",
+            "recaptcha",
+            "gravatar",
+            "uiavatars",
+            "paste",
+            "telemetry"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "External service turned off.",
+      "description_de": "Externer Dienst ausgeschaltet.",
+      "node_allowed": false,
+      "emitted_by": "panel/platform"
+    },
+    {
+      "name": "admin:integration.enable",
+      "scope": "admin",
+      "subjects": [],
+      "properties": {
+        "integration": {
+          "type": "string",
+          "max_len": 9,
+          "values": [
+            "turnstile",
+            "recaptcha",
+            "gravatar",
+            "uiavatars",
+            "paste",
+            "telemetry"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "External service turned on.",
+      "description_de": "Externer Dienst eingeschaltet.",
+      "node_allowed": false,
+      "emitted_by": "panel/platform"
+    },
+    {
       "name": "admin:logs.delete",
       "scope": "admin",
       "subjects": [],
@@ -1150,6 +1200,42 @@
       "mail": null,
       "description_en": "Panel log day delete.",
       "description_de": "Panel-Protokoll: Tag gelöscht.",
+      "node_allowed": false,
+      "emitted_by": "panel/admin"
+    },
+    {
+      "name": "admin:logs.upload",
+      "scope": "admin",
+      "subjects": [],
+      "properties": {
+        "date": {
+          "type": "string",
+          "max_len": 10
+        },
+        "lines": {
+          "type": "int"
+        },
+        "bytes": {
+          "type": "int"
+        },
+        "target_host": {
+          "type": "string",
+          "max_len": 253
+        },
+        "expires": {
+          "type": "string",
+          "max_len": 3,
+          "values": [
+            "1h",
+            "1d",
+            "14d"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Panel log uploaded to the paste target.",
+      "description_de": "Panel-Protokoll an den Paste-Dienst hochgeladen.",
       "node_allowed": false,
       "emitted_by": "panel/admin"
     },
@@ -1273,6 +1359,26 @@
       "emitted_by": "panel/infra"
     },
     {
+      "name": "admin:node.daemon_settings.update",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "changed": {
+          "type": "string_list",
+          "max_items": 20,
+          "max_len": 64
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Daemon settings of a node changed.",
+      "description_de": "Daemon-Einstellungen eines Knotens geändert.",
+      "node_allowed": false,
+      "emitted_by": "panel/infra"
+    },
+    {
       "name": "admin:node.decommission",
       "scope": "admin",
       "subjects": [
@@ -1316,6 +1422,80 @@
       "emitted_by": "panel/infra"
     },
     {
+      "name": "admin:node.diagnostics-create",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "include_endpoints": {
+          "type": "bool"
+        },
+        "include_logs": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Node diagnostics bundle requested.",
+      "description_de": "Knoten-Diagnose angefordert.",
+      "node_allowed": false,
+      "emitted_by": "panel/admin"
+    },
+    {
+      "name": "admin:node.diagnostics-download",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "bytes": {
+          "type": "int"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Node diagnostics bundle downloaded.",
+      "description_de": "Knoten-Diagnose heruntergeladen.",
+      "node_allowed": false,
+      "emitted_by": "panel/admin"
+    },
+    {
+      "name": "admin:node.diagnostics-upload",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "id",
+          "prefix": "node"
+        },
+        "bytes": {
+          "type": "int"
+        },
+        "target_host": {
+          "type": "string",
+          "max_len": 253
+        },
+        "expires": {
+          "type": "string",
+          "max_len": 3,
+          "values": [
+            "1h",
+            "1d",
+            "14d"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Node diagnostics uploaded to the paste target.",
+      "description_de": "Knoten-Diagnose an den Paste-Dienst hochgeladen.",
+      "node_allowed": false,
+      "emitted_by": "panel/admin"
+    },
+    {
       "name": "admin:node.enroll",
       "scope": "admin",
       "subjects": [
@@ -1328,6 +1508,24 @@
       "description_de": "Knoten: Registrieren.",
       "node_allowed": false,
       "emitted_by": "panel/infra"
+    },
+    {
+      "name": "admin:node.image_prune",
+      "scope": "admin",
+      "subjects": [
+        "node"
+      ],
+      "properties": {
+        "dry_run": {
+          "type": "bool"
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Unused Docker images of a node pruned.",
+      "description_de": "Ungenutzte Docker-Images eines Knotens entfernt.",
+      "node_allowed": false,
+      "emitted_by": "panel/admin"
     },
     {
       "name": "admin:node.power",
@@ -1887,6 +2085,30 @@
       "mail": null,
       "description_en": "Setup complete.",
       "description_de": "Einrichtung: Abschließen.",
+      "node_allowed": false,
+      "emitted_by": "panel/platform"
+    },
+    {
+      "name": "admin:telemetry.send",
+      "scope": "admin",
+      "subjects": [],
+      "properties": {
+        "bytes": {
+          "type": "int"
+        },
+        "status": {
+          "type": "string",
+          "max_len": 9,
+          "values": [
+            "succeeded",
+            "failed"
+          ]
+        }
+      },
+      "webhook": true,
+      "mail": null,
+      "description_en": "Telemetry sent.",
+      "description_de": "Telemetrie gesendet.",
       "node_allowed": false,
       "emitted_by": "panel/platform"
     },
@@ -4199,6 +4421,7 @@
     "requestMfaEmailCode",
     "requestSudoEmailCode",
     "resendAccountSetup",
+    "startNodeDockerDiskUsage",
     "streamTransfer",
     "testAdminWebhook",
     "testBackupTarget",

@@ -802,12 +802,13 @@ func TestTASK0511EveryPathToEveryNewShape(t *testing.T) {
 
 // Whatever new shape a Hello carries, it is dropped and the rest is still
 // processed: a node with a supported version is never locked out by it. An
-// entry whose only new field is tree_id stays, without the field.
+// entry whose only new field is tree_id stays, without the field, and so does
+// one whose settings outcome only spells out the legacy meaning "applied".
 //
 // Task: TASK-0511 AC-01 (review finding 3)
 func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 	shapes := v113Shapes()
-	hello, trees := &daemonv1.HelloRequest{}, 0
+	hello, trees, applied := &daemonv1.HelloRequest{}, 0, 0
 	probes := eachNewShape(hello, shapes, func(path string) {
 		original := proto.CloneOf(hello)
 		for _, version := range SupportedContractVersions {
@@ -821,6 +822,11 @@ func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 				dropped = 0
 				trees++
 			}
+			if strings.HasSuffix(path, ".node_settings.status") &&
+				original.GetCommands()[1].GetResult().GetNodeSettings().GetStatus() == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED {
+				dropped = 0
+				applied++
+			}
 			if shape := newShape(got.ProtoReflect(), shapes); shape != "" || len(newer.fields)+newer.entries.count != dropped {
 				t.Errorf("%s for %s: %q left, dropped %+v", path, version, shape, newer)
 			}
@@ -832,8 +838,8 @@ func TestTASK0511HelloDropsEveryNewShape(t *testing.T) {
 			t.Fatalf("%s: helloForContract changed its input", path)
 		}
 	})
-	if probes < 8 || trees != 2*len(SupportedContractVersions) {
-		t.Fatalf("the walk found only %d paths and %d checks of a tree_id", probes, trees)
+	if probes < 8 || trees != 2*len(SupportedContractVersions) || applied != len(SupportedContractVersions) {
+		t.Fatalf("the walk found only %d paths, %d checks of a tree_id and %d of an applied outcome", probes, trees, applied)
 	}
 	if _, _, ok := helloForContract(&daemonv1.HelloRequest{}, "v1.13"); ok {
 		t.Error("v1.13 is negotiated before its implementation")

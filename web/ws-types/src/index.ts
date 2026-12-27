@@ -60,6 +60,12 @@ export const ServerStatsDiskUsedBytesMaximum = 9007199254740991;
 
 export type ServerStatsDiskState = "ok" | "warning" | "exceeded" | "unknown";
 
+export const ServerStatsBlockIoReadBytesMinimum = 0;
+export const ServerStatsBlockIoReadBytesMaximum = 9007199254740991;
+
+export const ServerStatsBlockIoWriteBytesMinimum = 0;
+export const ServerStatsBlockIoWriteBytesMaximum = 9007199254740991;
+
 export type ServerConsoleStateState = "attached" | "detached";
 
 export const ServerPullProgressOperationIdMinBytes = 30;
@@ -149,7 +155,15 @@ export interface ServerFeatureDetected {
   params?: ServerFeatureDetectedParams;
 }
 
-/** SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent every 10 s while a client is attached (the same sample as the NodeLink ResourceReport, not a new event source) to every console client. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history. */
+/** TASK-0512 (implemented by TASK-0561): what the container read from and wrote to block devices since its start, the sums of rbytes and wbytes in the io.stat of its cgroup. Absent without a running container, without the io controller and from an older daemon. */
+export interface ServerStatsBlockIo {
+  /** Cumulative bytes read. 0–9007199254740991 */
+  read_bytes: number;
+  /** Cumulative bytes written. 0–9007199254740991 */
+  write_bytes: number;
+}
+
+/** SPEC-0014 D22, D57 (TASK-0132): the server's resource sample from the SPEC-0004 D15 sampler, sent while a client is attached to every console client: every 10 s, the same sample as the NodeLink ResourceReport, and from TASK-0561 on every 1 s. The browser keeps a ring buffer over the user's graph_period_minutes; there is no history. */
 export interface ServerStats {
   type: "stats";
   /** Sample time, RFC 3339 in UTC. 20–30 bytes */
@@ -167,6 +181,8 @@ export interface ServerStats {
   /** The last disk measurement; 0 while disk_state is unknown. 0–9007199254740991 */
   disk_used_bytes: number;
   disk_state: ServerStatsDiskState;
+  /** Optional; absent when not set. */
+  block_io?: ServerStatsBlockIo;
 }
 
 /** SPEC-0014 D2 (TASK-0132): sent on connect and on every change of the console attach state. detached: the attach stream was lost while Docker reports the container running and the reattach backoff (1 s, 2 s, 4 s, at most 3 times per 5 minutes) is exhausted; the server state still follows Docker events, and output stops until a reattach. */

@@ -247,6 +247,87 @@ export const settingsCatalog = [
     "env": "HALVO_FILES_PULL_ENABLED"
   },
   {
+    "key": "integrations.paste.allow_private_network",
+    "type": "bool",
+    "default": false,
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_PASTE_ALLOW_PRIVATE_NETWORK",
+    "root_only": true
+  },
+  {
+    "key": "integrations.paste.enabled",
+    "type": "bool",
+    "default": false,
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_PASTE_ENABLED",
+    "root_only": true
+  },
+  {
+    "key": "integrations.paste.preset",
+    "type": "enum",
+    "default": "custom",
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_PASTE_PRESET",
+    "values": [
+      "custom"
+    ],
+    "root_only": true
+  },
+  {
+    "key": "integrations.paste.token",
+    "type": "string",
+    "default": "",
+    "max_len": 512,
+    "secret": true,
+    "env": "HALVO_INTEGRATIONS_PASTE_TOKEN",
+    "root_only": true
+  },
+  {
+    "key": "integrations.paste.url",
+    "type": "string",
+    "default": "",
+    "max_len": 512,
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_PASTE_URL",
+    "root_only": true
+  },
+  {
+    "key": "integrations.telemetry.allow_private_network",
+    "type": "bool",
+    "default": false,
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_TELEMETRY_ALLOW_PRIVATE_NETWORK",
+    "root_only": true
+  },
+  {
+    "key": "integrations.telemetry.enabled",
+    "type": "bool",
+    "default": false,
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_TELEMETRY_ENABLED",
+    "root_only": true
+  },
+  {
+    "key": "integrations.telemetry.preset",
+    "type": "enum",
+    "default": "custom",
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_TELEMETRY_PRESET",
+    "values": [
+      "custom"
+    ],
+    "root_only": true
+  },
+  {
+    "key": "integrations.telemetry.url",
+    "type": "string",
+    "default": "",
+    "max_len": 512,
+    "secret": false,
+    "env": "HALVO_INTEGRATIONS_TELEMETRY_URL",
+    "root_only": true
+  },
+  {
     "key": "logs.retention_days",
     "type": "int",
     "default": 14,

@@ -1137,6 +1137,56 @@ export const activityCatalog = [
     "description_de": "Identitätsanbieter: Aktualisiert."
   },
   {
+    "name": "admin:integration.disable",
+    "scope": "admin",
+    "subjects": [],
+    "properties": {
+      "integration": {
+        "type": "string",
+        "max_len": 9,
+        "values": [
+          "turnstile",
+          "recaptcha",
+          "gravatar",
+          "uiavatars",
+          "paste",
+          "telemetry"
+        ]
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/platform",
+    "description_en": "External service turned off.",
+    "description_de": "Externer Dienst ausgeschaltet."
+  },
+  {
+    "name": "admin:integration.enable",
+    "scope": "admin",
+    "subjects": [],
+    "properties": {
+      "integration": {
+        "type": "string",
+        "max_len": 9,
+        "values": [
+          "turnstile",
+          "recaptcha",
+          "gravatar",
+          "uiavatars",
+          "paste",
+          "telemetry"
+        ]
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/platform",
+    "description_en": "External service turned on.",
+    "description_de": "Externer Dienst eingeschaltet."
+  },
+  {
     "name": "admin:logs.delete",
     "scope": "admin",
     "subjects": [],
@@ -1152,6 +1202,42 @@ export const activityCatalog = [
     "emitted_by": "panel/admin",
     "description_en": "Panel log day delete.",
     "description_de": "Panel-Protokoll: Tag gelöscht."
+  },
+  {
+    "name": "admin:logs.upload",
+    "scope": "admin",
+    "subjects": [],
+    "properties": {
+      "bytes": {
+        "type": "int"
+      },
+      "date": {
+        "type": "string",
+        "max_len": 10
+      },
+      "expires": {
+        "type": "string",
+        "max_len": 3,
+        "values": [
+          "1h",
+          "1d",
+          "14d"
+        ]
+      },
+      "lines": {
+        "type": "int"
+      },
+      "target_host": {
+        "type": "string",
+        "max_len": 253
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/admin",
+    "description_en": "Panel log uploaded to the paste target.",
+    "description_de": "Panel-Protokoll an den Paste-Dienst hochgeladen."
   },
   {
     "name": "admin:maintenance.cleanup",
@@ -1273,6 +1359,26 @@ export const activityCatalog = [
     "description_de": "Knoten: Erstellen."
   },
   {
+    "name": "admin:node.daemon_settings.update",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "changed": {
+        "type": "string_list",
+        "max_len": 64,
+        "max_items": 20
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/infra",
+    "description_en": "Daemon settings of a node changed.",
+    "description_de": "Daemon-Einstellungen eines Knotens geändert."
+  },
+  {
     "name": "admin:node.decommission",
     "scope": "admin",
     "subjects": [
@@ -1316,6 +1422,80 @@ export const activityCatalog = [
     "description_de": "Knoten: Löschen."
   },
   {
+    "name": "admin:node.diagnostics-create",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "include_endpoints": {
+        "type": "bool"
+      },
+      "include_logs": {
+        "type": "bool"
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/admin",
+    "description_en": "Node diagnostics bundle requested.",
+    "description_de": "Knoten-Diagnose angefordert."
+  },
+  {
+    "name": "admin:node.diagnostics-download",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "bytes": {
+        "type": "int"
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/admin",
+    "description_en": "Node diagnostics bundle downloaded.",
+    "description_de": "Knoten-Diagnose heruntergeladen."
+  },
+  {
+    "name": "admin:node.diagnostics-upload",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "bytes": {
+        "type": "int"
+      },
+      "expires": {
+        "type": "string",
+        "max_len": 3,
+        "values": [
+          "1h",
+          "1d",
+          "14d"
+        ]
+      },
+      "node_id": {
+        "type": "id",
+        "prefix": "node"
+      },
+      "target_host": {
+        "type": "string",
+        "max_len": 253
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/admin",
+    "description_en": "Node diagnostics uploaded to the paste target.",
+    "description_de": "Knoten-Diagnose an den Paste-Dienst hochgeladen."
+  },
+  {
     "name": "admin:node.enroll",
     "scope": "admin",
     "subjects": [
@@ -1328,6 +1508,24 @@ export const activityCatalog = [
     "emitted_by": "panel/infra",
     "description_en": "Node enroll.",
     "description_de": "Knoten: Registrieren."
+  },
+  {
+    "name": "admin:node.image_prune",
+    "scope": "admin",
+    "subjects": [
+      "node"
+    ],
+    "properties": {
+      "dry_run": {
+        "type": "bool"
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/admin",
+    "description_en": "Unused Docker images of a node pruned.",
+    "description_de": "Ungenutzte Docker-Images eines Knotens entfernt."
   },
   {
     "name": "admin:node.power",
@@ -1889,6 +2087,30 @@ export const activityCatalog = [
     "emitted_by": "panel/platform",
     "description_en": "Setup complete.",
     "description_de": "Einrichtung: Abschließen."
+  },
+  {
+    "name": "admin:telemetry.send",
+    "scope": "admin",
+    "subjects": [],
+    "properties": {
+      "bytes": {
+        "type": "int"
+      },
+      "status": {
+        "type": "string",
+        "max_len": 9,
+        "values": [
+          "succeeded",
+          "failed"
+        ]
+      }
+    },
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/platform",
+    "description_en": "Telemetry sent.",
+    "description_de": "Telemetrie gesendet."
   },
   {
     "name": "admin:update.node-start",
@@ -4707,6 +4929,24 @@ export const activityTemplatePlaceholders = {
     "server.name",
     "properties.changed"
   ],
+  "admin:integration.disable": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.integration"
+  ],
+  "admin:integration.enable": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.integration"
+  ],
   "admin:logs.delete": [
     "event",
     "occurred_at",
@@ -4715,6 +4955,19 @@ export const activityTemplatePlaceholders = {
     "server.id",
     "server.name",
     "properties.date"
+  ],
+  "admin:logs.upload": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.bytes",
+    "properties.date",
+    "properties.expires",
+    "properties.lines",
+    "properties.target_host"
   ],
   "admin:maintenance.cleanup": [
     "event",
@@ -4772,6 +5025,15 @@ export const activityTemplatePlaceholders = {
     "server.name",
     "properties.name"
   ],
+  "admin:node.daemon_settings.update": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.changed"
+  ],
   "admin:node.decommission": [
     "event",
     "occurred_at",
@@ -4792,6 +5054,37 @@ export const activityTemplatePlaceholders = {
     "server.name",
     "properties.name"
   ],
+  "admin:node.diagnostics-create": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.include_endpoints",
+    "properties.include_logs"
+  ],
+  "admin:node.diagnostics-download": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.bytes"
+  ],
+  "admin:node.diagnostics-upload": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.bytes",
+    "properties.expires",
+    "properties.node_id",
+    "properties.target_host"
+  ],
   "admin:node.enroll": [
     "event",
     "occurred_at",
@@ -4799,6 +5092,15 @@ export const activityTemplatePlaceholders = {
     "actor.id",
     "server.id",
     "server.name"
+  ],
+  "admin:node.image_prune": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.dry_run"
   ],
   "admin:node.power": [
     "event",
@@ -5049,6 +5351,16 @@ export const activityTemplatePlaceholders = {
     "actor.id",
     "server.id",
     "server.name"
+  ],
+  "admin:telemetry.send": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name",
+    "properties.bytes",
+    "properties.status"
   ],
   "admin:update.node-start": [
     "event",

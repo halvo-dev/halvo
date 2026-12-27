@@ -303,7 +303,7 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 		"CrashPolicy":         {"enabled", "clean_exit_is_crash"},
 		"ServerRuntimeReport": {"server_id", "crash_locked", "last_crash_at", "last_exit_code", "last_oom", "restart_decision", "console_detached", "io_weight_state"},
 		"OrphanContainer":     {"container_id", "name", "server_id"},
-		"NodeRuntimeReport":   append(append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...), "unsupported_node_settings"),
+		"NodeRuntimeReport":   append(append([]string{"orphans", "remote_settings_disabled", "io_weight_supported", "locked_fields"}, spec0012D54RuntimeReportFields...), append([]string{"unsupported_node_settings"}, task0512RuntimeReportFields...)...),
 	} {
 		if got := fieldNames(message(name)); !slices.Equal(got, want) {
 			t.Errorf("%s fields %v, want %v", name, got, want)
@@ -373,7 +373,7 @@ func TestSPEC0014NodeLinkNumbers(t *testing.T) {
 			t.Errorf("locked field %s", f)
 		}
 	}
-	if len(locked) != 8+len(task0511LockedFields) {
+	if len(locked) != 8+len(task0511LockedFields)+len(task0512LockedFields) {
 		t.Errorf("locked fields = %v", locked)
 	}
 }
@@ -472,7 +472,7 @@ func TestSPEC0014Schemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
+	if len(settings.All()) != len(frozenSettings)+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d", len(settings.All()), len(frozenSettings), spec0014SettingCount, spec0012D56SettingCount)
 	}
 }
@@ -590,7 +590,8 @@ func TestSPEC0014ActivityDelta(t *testing.T) {
 	wantNotRecorded := append(slices.Clone(baseline.NotRecorded), spec0014NotRecorded...)
 	wantNotRecorded = append(wantNotRecorded, task0450NotRecorded...) // SPEC-0015 D40 (TASK-0450)
 	wantNotRecorded = append(wantNotRecorded, task0508NotRecorded...)
-	wantNotRecorded = append(wantNotRecorded, "cancelBackupDownload") // TASK-0511
+	wantNotRecorded = append(wantNotRecorded, "cancelBackupDownload")     // TASK-0511
+	wantNotRecorded = append(wantNotRecorded, "startNodeDockerDiskUsage") // TASK-0512
 	slices.Sort(wantNotRecorded)
 	if !slices.Equal(current.NotRecorded, wantNotRecorded) {
 		t.Errorf("not_recorded %v, want the frozen list plus %v", current.NotRecorded, spec0014NotRecorded)

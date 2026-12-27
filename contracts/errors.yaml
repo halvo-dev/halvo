@@ -981,3 +981,38 @@ errors:
     type: urn:halvo:problem:storage_pool_capacity_exceeded
     title: Storage pool capacity exceeded
     status: 409
+  # TASK-0512 (SPEC-0010 D56–D60): opt-in outbound integrations.
+  - code: integration_not_configured
+    type: urn:halvo:problem:integration_not_configured
+    title: Integration not configured
+    status: 422
+  - code: integration_disabled
+    type: urn:halvo:problem:integration_disabled
+    title: Integration disabled
+    status: 403
+  - code: preview_stale
+    type: urn:halvo:problem:preview_stale
+    title: Preview is out of date
+    status: 409
+  - code: integration_failed
+    type: urn:halvo:problem:integration_failed
+    title: Integration request failed
+    status: 502
+  # TASK-0512 (SPEC-0017 D9): why a node refused a daemon setting, as
+  # RejectedNodeSetting.code on NodeLink and rejected_fields[].code in the API.
+  - code: daemon_address_unavailable
+    type: urn:halvo:problem:daemon_address_unavailable
+    title: Address not available on the node
+    status: 422
+  - code: daemon_port_in_use
+    type: urn:halvo:problem:daemon_port_in_use
+    title: Port already in use on the node
+    status: 409
+  - code: daemon_timezone_unknown
+    type: urn:halvo:problem:daemon_timezone_unknown
+    title: Time zone unknown on the node
+    status: 422
+  - code: daemon_setting_out_of_range
+    type: urn:halvo:problem:daemon_setting_out_of_range
+    title: Value out of range on the node
+    status: 422

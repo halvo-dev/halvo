@@ -1,8 +1,9 @@
 // The settings page generated from the catalog (SPEC-0010 D16, D18; SPEC-0008
 // D20): every key of contracts/settings.yaml lands in exactly one section by
 // its prefix, so a key added to the catalog appears on the page without a UI
-// change (its label is enforced by settings-text.ts). A section may name the
-// order of its known keys; others follow in catalog order.
+// change (its label is enforced by settings-text.ts), unless NOT_SHOWN_YET
+// holds it back. A section may name the order of its known keys; others follow
+// in catalog order.
 import { type SettingKey, settingsCatalog } from "@halvo/api-client";
 
 export type SettingsSection =
@@ -55,6 +56,13 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
   ["api.", "api"],
   ["daemon.", "daemon"],
 ];
+
+/**
+ * Settings of the catalog that no section shows: nothing uses integrations.*
+ * yet, and the panel refuses the telemetry switch in a settings update
+ * (TASK-0512). TASK-0598 removes this when it adds the integrations section.
+ */
+const NOT_SHOWN_YET = "integrations.";
 
 const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   general: ["app.name", "servers.description_editable", "logs.retention_days", "app.debug"],
@@ -130,7 +138,7 @@ export function sectionOf(key: string): SettingsSection {
 export function sectionKeys(section: SettingsSection): SettingKey[] {
   const keys = settingsCatalog
     .map((entry) => entry.key)
-    .filter((key) => sectionOf(key) === section);
+    .filter((key) => !key.startsWith(NOT_SHOWN_YET) && sectionOf(key) === section);
   const named = (ORDER[section] ?? []).filter((key) => keys.includes(key));
   return [...named, ...keys.filter((key) => !named.includes(key))];
 }

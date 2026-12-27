@@ -478,7 +478,7 @@ func TestSPEC0010Settings(t *testing.T) {
 			t.Errorf("frozen SPEC-0009 key %s changed", e.Key)
 		}
 	}
-	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount {
+	if len(current) != len(frozen)+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount {
 		t.Errorf("%d settings, want %d + %d + %d + %d + %d + %d", len(current), len(frozen), spec0010SettingCount, spec0011SettingCount, spec0012SettingCount, spec0014SettingCount, spec0012D56SettingCount)
 	}
 }
@@ -571,7 +571,7 @@ func TestSPEC0010NodeLinkAmendment(t *testing.T) {
 	}
 	// SPEC-0013 D28 adds field 14 (macvlan, TestSPEC0013NodeLinkNumbers),
 	// SPEC-0014 D13 field 15 (pull_disabled, TestSPEC0014NodeLinkNumbers).
-	if settingsMessage.Fields().Len() != 13+spec0012D58SettingsFieldCount+task0508NodeSettingsFieldCount+task0509NodeSettingsFieldCount+task0511NodeSettingsFieldCount {
+	if settingsMessage.Fields().Len() != 13+spec0012D58SettingsFieldCount+task0508NodeSettingsFieldCount+task0509NodeSettingsFieldCount+task0511NodeSettingsFieldCount+len(strings.Fields(task0512NodeSettingsFieldNames)) {
 		t.Errorf("NodeSettings has %d fields", settingsMessage.Fields().Len())
 	}
 	text := contractText(t, "contracts/proto/halvo/daemon/v1/node_link.proto")

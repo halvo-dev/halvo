@@ -114,6 +114,42 @@ export function useSettingText() {
       label: t`Allow pulling files from a URL`,
       hint: t`When off, nobody can download a file from a URL into a server; nodes can also turn it off for themselves.`,
     },
+    "integrations.paste.allow_private_network": {
+      label: t`Allow a paste service on a private network`,
+      hint: t`Needed for a paste service on this machine or in the local network. Leave it off for a public one.`,
+    },
+    "integrations.paste.enabled": {
+      label: t`Allow uploads to a paste service`,
+      hint: t`Lets an admin send a panel log or the diagnostics of a node to the paste service. Nothing is sent without a preview and a click.`,
+    },
+    "integrations.paste.preset": {
+      label: t`Paste service`,
+      hint: t`Custom uses the address below. Halvo ships no address of its own.`,
+    },
+    "integrations.paste.token": {
+      label: t`Access token of the paste service`,
+      hint: t`Leave it empty if the paste service needs none.`,
+    },
+    "integrations.paste.url": {
+      label: t`Address of the paste service`,
+      hint: t`HTTPS address that receives an upload and answers with a link to it.`,
+    },
+    "integrations.telemetry.allow_private_network": {
+      label: t`Allow a telemetry target on a private network`,
+      hint: t`Needed for a target on this machine or in the local network. Leave it off for a public one.`,
+    },
+    "integrations.telemetry.enabled": {
+      label: t`Send telemetry`,
+      hint: t`Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent.`,
+    },
+    "integrations.telemetry.preset": {
+      label: t`Telemetry target`,
+      hint: t`Custom uses the address below. Halvo ships no address of its own.`,
+    },
+    "integrations.telemetry.url": {
+      label: t`Address of the telemetry target`,
+      hint: t`HTTPS address that receives the telemetry once a day.`,
+    },
     "logs.retention_days": {
       label: t`Keep panel logs for (days)`,
       hint: t`Older daily log files are deleted.`,

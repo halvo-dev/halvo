@@ -23,14 +23,23 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminUserApiKeyDelete:      "TASK-0509 contract stub",
-	genactivity.AdminUserApiKeysRead:       "TASK-0509 contract stub",
-	genactivity.AdminUserIdentityUnlink:    "TASK-0509 contract stub",
-	genactivity.AdminUserPasswordResetSend: "TASK-0509 contract stub",
-	genactivity.AdminUserPreferencesUpdate: "TASK-0509 contract stub",
-	genactivity.AdminUserServersSuspension: "TASK-0509 contract stub",
-	genactivity.AdminUserSshKeyDelete:      "TASK-0509 contract stub",
-	genactivity.AdminUserSshKeysRead:       "TASK-0509 contract stub",
+	genactivity.AdminUserApiKeyDelete:         "TASK-0509 contract stub",
+	genactivity.AdminUserApiKeysRead:          "TASK-0509 contract stub",
+	genactivity.AdminUserIdentityUnlink:       "TASK-0509 contract stub",
+	genactivity.AdminUserPasswordResetSend:    "TASK-0509 contract stub",
+	genactivity.AdminUserPreferencesUpdate:    "TASK-0509 contract stub",
+	genactivity.AdminUserServersSuspension:    "TASK-0509 contract stub",
+	genactivity.AdminUserSshKeyDelete:         "TASK-0509 contract stub",
+	genactivity.AdminUserSshKeysRead:          "TASK-0509 contract stub",
+	genactivity.AdminIntegrationDisable:       "TASK-0543 (SPEC-0010 D56)",
+	genactivity.AdminIntegrationEnable:        "TASK-0543 (SPEC-0010 D56)",
+	genactivity.AdminLogsUpload:               "TASK-0543 (SPEC-0010 D57)",
+	genactivity.AdminNodeDaemonSettingsUpdate: "TASK-0539 (SPEC-0017 D9)",
+	genactivity.AdminNodeDiagnosticsCreate:    "TASK-0581 contract stub",
+	genactivity.AdminNodeDiagnosticsDownload:  "TASK-0581 contract stub",
+	genactivity.AdminNodeDiagnosticsUpload:    "TASK-0543 (SPEC-0010 D58)",
+	genactivity.AdminNodeImagePrune:           "TASK-0581 contract stub",
+	genactivity.AdminTelemetrySend:            "TASK-0543 (SPEC-0010 D59)",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
@@ -98,6 +107,59 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 				t.Fatalf("panel fixture was refused: %v", err)
 			}
 			e.ReportedByNode = true
+			if err := genactivity.ValidateEvent(e); err == nil {
+				t.Error("node may not emit a panel administration event")
+			}
+		})
+	}
+}
+
+// Every event TASK-0512 adds has a fixture. No property holds a value of a
+// root-only daemon setting, an uploaded text or a share URL.
+//
+// Task: TASK-0512 AC-02
+func TestTASK0512PanelActivityFixtures(t *testing.T) {
+	const nodeID = "node_01jd6x1q3hf8r9e3t5x4mbz701"
+	node := []genactivity.Subject{{Type: "node", ID: nodeID}}
+	for _, fixture := range []struct {
+		operation  string // empty: the panel's own daily send
+		event      genactivity.Name
+		subjects   []genactivity.Subject
+		properties map[string]any
+		refused    map[string]any
+	}{
+		{"updateNodeDaemonSettings", genactivity.AdminNodeDaemonSettingsUpdate, node, map[string]any{"changed": []string{"listen", "trusted_proxies"}},
+			map[string]any{"changed": []string{"trusted_proxies"}, "trusted_proxies": []string{"203.0.113.0/24"}}},
+		{"startNodeImagePrune", genactivity.AdminNodeImagePrune, node, map[string]any{"dry_run": true}, map[string]any{"dry_run": true, "images": []string{"example/image:1"}}},
+		{"createNodeDiagnostics", genactivity.AdminNodeDiagnosticsCreate, node, map[string]any{"include_endpoints": true, "include_logs": false}, map[string]any{"include_endpoints": "yes", "include_logs": false}},
+		{"downloadNodeDiagnostics", genactivity.AdminNodeDiagnosticsDownload, node, map[string]any{"bytes": 20480}, map[string]any{"bytes": 20480, "content": "text"}},
+		{"enableTelemetry", genactivity.AdminIntegrationEnable, nil, map[string]any{"integration": "telemetry"}, map[string]any{"integration": "other"}},
+		{"disableTelemetry", genactivity.AdminIntegrationDisable, nil, map[string]any{"integration": "telemetry"}, map[string]any{"integration": "other"}},
+		{"uploadPanelLog", genactivity.AdminLogsUpload, nil, map[string]any{"date": "2026-12-26", "lines": 1000, "bytes": 204800, "target_host": "paste.example.com", "expires": "14d"},
+			map[string]any{"date": "2026-12-26", "lines": 1000, "bytes": 204800, "target_host": "paste.example.com", "expires": "14d", "url": "https://paste.example.com/x"}},
+		{"uploadNodeDiagnostics", genactivity.AdminNodeDiagnosticsUpload, node, map[string]any{"node_id": nodeID, "bytes": 20480, "target_host": "paste.example.com", "expires": "1h"},
+			map[string]any{"node_id": nodeID, "bytes": 20480, "target_host": "paste.example.com", "expires": "2h"}},
+		{"", genactivity.AdminTelemetrySend, nil, map[string]any{"bytes": 2048, "status": "succeeded"}, map[string]any{"bytes": 2048, "status": "502"}},
+	} {
+		t.Run(string(fixture.event), func(t *testing.T) {
+			actor := genactivity.Actor{Kind: genactivity.UserActor, ID: "usr_01jd6x1q3hf8r9e3t5x4mbz703", IsAdmin: true}
+			if fixture.operation == "" {
+				actor = genactivity.Actor{Kind: genactivity.SystemActor}
+			} else if events := slices.Concat(activitytest.OperationEvents[fixture.operation], activitytest.ReadOperationEvents[fixture.operation]); !slices.Equal(events, []genactivity.Name{fixture.event}) {
+				t.Fatalf("operation maps to %v, want %s", events, fixture.event)
+			}
+			e := genactivity.Event{
+				Name: fixture.event, Actor: actor, Subjects: fixture.subjects, Properties: fixture.properties,
+				OccurredAt: time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC),
+			}
+			if err := genactivity.ValidateEvent(e); err != nil {
+				t.Fatalf("panel fixture was refused: %v", err)
+			}
+			e.Properties = fixture.refused
+			if err := genactivity.ValidateEvent(e); err == nil {
+				t.Errorf("properties %v were accepted", fixture.refused)
+			}
+			e.Properties, e.ReportedByNode = fixture.properties, true
 			if err := genactivity.ValidateEvent(e); err == nil {
 				t.Error("node may not emit a panel administration event")
 			}
