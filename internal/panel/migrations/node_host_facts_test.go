@@ -12,7 +12,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
-// Migration 00128 is expand only: existing nodes advertise no address and
+// Migration 00127 is expand only: existing nodes advertise no address and
 // have reported nothing, the insert of the previous release keeps working,
 // the bounds of the API hold in the database, and down and up again are safe.
 //
@@ -54,9 +54,9 @@ AND swap_accounting IS NULL) FROM infra.nodes`).Scan(&nodes, &unchanged); err !=
 			t.Fatalf("%d of %d nodes with the defaults, want %d", unchanged, nodes, want)
 		}
 	}
-	migrate(127, false)
+	migrate(126, false)
 	insert("nod_1")
-	migrate(128, false)
+	migrate(127, false)
 	insert("nod_2")
 	defaults(2)
 	for set, code := range map[string]string{
@@ -75,8 +75,8 @@ AND swap_accounting IS NULL) FROM infra.nodes`).Scan(&nodes, &unchanged); err !=
 interface_addresses = (SELECT jsonb_agg(n) FROM generate_series(1, 64) n), swap_accounting = 'unsupported'`); err != nil {
 		t.Fatal(err)
 	}
-	migrate(127, true)
+	migrate(126, true)
 	insert("nod_3")
-	migrate(128, false)
+	migrate(127, false)
 	defaults(3)
 }
