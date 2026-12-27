@@ -33,6 +33,12 @@
     object-fit: cover;
   }
 
+  /* TASK-0676: from right to left the text stands at the right, so the scrim
+     and the picture swap sides as one. */
+  [dir="rtl"] :is(.panorama-image, .panorama-scrim) {
+    scale: -1 1;
+  }
+
   /* --- Banner: the dashboard's panel --------------------------------------- */
 
   .panorama-banner {
@@ -69,10 +75,9 @@
   }
 
   @media (width >= 1650px) {
-    /* The picture stops short of the left edge; the ground takes over there. */
+    /* The picture stops short of the edge where the text starts; the ground takes over there. */
     .panorama-banner > .panorama-image {
-      left: auto;
-      right: 0;
+      inset-inline: auto 0;
       width: 93%;
     }
 

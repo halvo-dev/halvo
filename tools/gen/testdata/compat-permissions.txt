@@ -1,0 +1,659 @@
+# routes: permissions, the operations behind it, conditions, secret and masked fields of the body
+C01 GET /api/client: server.details.read
+  native: listServers
+  server.startup.read when include=variables
+  server.subusers.read when include=subusers
+C02 GET /api/client/permissions: -
+  native: listPermissions
+C03 GET /api/client/account: -
+  native: getAccount
+C04 GET /api/client/account/two-factor: api_key_not_allowed
+C05 POST /api/client/account/two-factor: api_key_not_allowed
+C06 POST /api/client/account/two-factor/disable: api_key_not_allowed
+C07 PUT /api/client/account/username: api_key_not_allowed
+C08 PUT /api/client/account/email: api_key_not_allowed
+C09 PUT /api/client/account/password: api_key_not_allowed
+C10 GET /api/client/account/activity: -
+  native: listAccountActivity
+C11 GET /api/client/account/api-keys: api_key_not_allowed
+C12 POST /api/client/account/api-keys: api_key_not_allowed
+C13 DELETE /api/client/account/api-keys/{identifier}: api_key_not_allowed
+C14 GET /api/client/account/ssh-keys: api_key_not_allowed
+C15 POST /api/client/account/ssh-keys: api_key_not_allowed
+C16 POST /api/client/account/ssh-keys/remove: api_key_not_allowed
+C17 DELETE /api/client/account/ssh-keys/{fingerprint}: api_key_not_allowed
+C18 GET /api/client/servers/{server}: server.details.read
+  native: getServer
+  server.startup.read when include=variables
+  server.subusers.read when include=subusers
+C19 GET /api/client/servers/{server}/websocket: server.console.read
+  native: createConsoleToken
+  service: WebSocket bridge ticket (SPEC-0016 D28)
+C20 GET /api/client/servers/{server}/resources: server.console.read
+  native: getServerResources
+C21 GET /api/client/servers/{server}/activity: server.activity.read
+  native: listServerActivity
+C22 POST /api/client/servers/{server}/command: server.console.command
+  native: sendServerCommand
+C23 POST /api/client/servers/{server}/power: -
+  native: powerServer
+  server.power.start when signal=start
+  server.power.stop when signal=stop
+  server.power.restart when signal=restart
+  server.power.stop when signal=kill
+C24 GET /api/client/servers/{server}/databases: server.databases.read
+  native: listDatabases
+  server.databases.view_password when include=password
+C25 POST /api/client/servers/{server}/databases: server.databases.create
+  native: createDatabase, getDatabaseOperation
+  server.databases.view_password when include=password
+C26 POST /api/client/servers/{server}/databases/{database}/rotate-password: server.databases.update
+  native: rotateDatabasePassword, getDatabaseOperation
+  server.databases.view_password when include=password
+C27 DELETE /api/client/servers/{server}/databases/{database}: server.databases.delete
+  native: deleteDatabase
+C28 GET /api/client/servers/{server}/files/list: server.files.read
+  daemon: listEntries
+C29 GET /api/client/servers/{server}/files/contents: server.files.read_content
+  daemon: readContent
+C30 GET /api/client/servers/{server}/files/download: server.files.read_content
+  service: daemon link token (SPEC-0016 D27)
+C31 PUT /api/client/servers/{server}/files/rename: server.files.update
+  daemon: moveEntries
+C32 POST /api/client/servers/{server}/files/copy: server.files.create
+  daemon: copyFile
+C33 POST /api/client/servers/{server}/files/write: -
+  daemon: writeContent
+  server.files.create when the path does not exist
+  server.files.update when the path exists
+C34 POST /api/client/servers/{server}/files/compress: server.files.archive + server.files.read_content
+  daemon: createArchive
+C35 POST /api/client/servers/{server}/files/decompress: server.files.archive + server.files.create
+  daemon: extractArchive
+C36 POST /api/client/servers/{server}/files/delete: server.files.delete
+  daemon: deleteEntries
+C37 POST /api/client/servers/{server}/files/create-folder: server.files.create
+  daemon: createDirectory
+C38 POST /api/client/servers/{server}/files/chmod: server.files.update
+  daemon: changeMode
+C39 POST /api/client/servers/{server}/files/pull: server.files.create
+  daemon: createPull
+C40 GET /api/client/servers/{server}/files/upload: server.files.create
+  service: daemon link token (SPEC-0016 D27)
+C41 GET /api/client/servers/{server}/schedules: server.schedules.read
+  native: listSchedules
+C42 POST /api/client/servers/{server}/schedules: server.schedules.create
+  native: createSchedule
+C43 GET /api/client/servers/{server}/schedules/{schedule}: server.schedules.read
+  native: getSchedule
+C44 POST /api/client/servers/{server}/schedules/{schedule}: server.schedules.update
+  native: updateSchedule
+C45 POST /api/client/servers/{server}/schedules/{schedule}/execute: server.schedules.update
+  native: executeSchedule
+C46 DELETE /api/client/servers/{server}/schedules/{schedule}: server.schedules.delete
+  native: deleteSchedule
+C47 POST /api/client/servers/{server}/schedules/{schedule}/tasks: server.schedules.update
+  native: createScheduleTask
+C48 POST /api/client/servers/{server}/schedules/{schedule}/tasks/{task}: server.schedules.update
+  native: updateScheduleTask
+C49 DELETE /api/client/servers/{server}/schedules/{schedule}/tasks/{task}: server.schedules.update
+  native: deleteScheduleTask
+C50 GET /api/client/servers/{server}/network/allocations: server.allocations.read
+  native: listServerAllocations
+C51 POST /api/client/servers/{server}/network/allocations: server.allocations.create
+  native: createServerAllocation
+C52 POST /api/client/servers/{server}/network/allocations/{allocation}: server.allocations.update
+  native: updateServerAllocation
+C53 POST /api/client/servers/{server}/network/allocations/{allocation}/primary: server.allocations.update
+  native: setPrimaryServerAllocation
+C54 DELETE /api/client/servers/{server}/network/allocations/{allocation}: server.allocations.delete
+  native: deleteServerAllocation
+C55 GET /api/client/servers/{server}/users: server.subusers.read
+  native: listSubusers
+C56 POST /api/client/servers/{server}/users: server.subusers.create
+  native: createSubuser
+C57 GET /api/client/servers/{server}/users/{user}: server.subusers.read
+  native: getSubuser
+C58 POST /api/client/servers/{server}/users/{user}: server.subusers.update
+  native: updateSubuser
+C59 DELETE /api/client/servers/{server}/users/{user}: server.subusers.delete
+  native: deleteSubuser
+C60 GET /api/client/servers/{server}/backups: server.backups.read
+  native: listBackups
+C61 POST /api/client/servers/{server}/backups: server.backups.create
+  native: createBackup
+  server.backups.delete when is_locked is true
+C62 GET /api/client/servers/{server}/backups/{backup}: server.backups.read
+  native: getBackup
+C63 GET /api/client/servers/{server}/backups/{backup}/download: server.backups.download
+  native: createBackupDownload
+  service: daemon link token (SPEC-0016 D27)
+C64 PUT /api/client/servers/{server}/backups/{backup}/rename: server.backups.delete
+  native: updateBackup
+C65 POST /api/client/servers/{server}/backups/{backup}/lock: server.backups.delete
+  native: updateBackup
+C66 POST /api/client/servers/{server}/backups/{backup}/restore: server.backups.restore
+  native: restoreBackup
+C67 DELETE /api/client/servers/{server}/backups/{backup}: server.backups.delete
+  native: deleteBackup
+C68 GET /api/client/servers/{server}/startup: server.startup.read
+  native: getServerStartup
+C69 PUT /api/client/servers/{server}/startup/variable: server.startup.update
+  native: updateServerStartup
+C70 POST /api/client/servers/{server}/settings/rename: server.settings.rename
+  native: updateServerSettings
+  server.settings.description when description is present
+C71 POST /api/client/servers/{server}/settings/description: server.settings.description
+  native: updateServerDescription
+C72 POST /api/client/servers/{server}/settings/reinstall: server.settings.reinstall
+  native: reinstallClientServer
+C73 PUT /api/client/servers/{server}/settings/docker-image: server.startup.image
+  native: updateServerStartup
+A01 GET /api/application/users: admin.users.read
+  native: listUsers
+A02 GET /api/application/users/{user}: admin.users.read
+  native: getAdminUser
+A03 GET /api/application/users/external/{external_id}: admin.users.read
+  native: getAdminUserByExternalID
+A04 POST /api/application/users: admin.users.manage
+  native: createAdminUser
+  service: admin password set (SPEC-0016 D34)
+  secret: password
+A05 PATCH /api/application/users/{user}: admin.users.manage
+  native: updateAdminUser
+  service: admin password set (SPEC-0016 D34)
+  secret: password
+A06 PATCH /api/application/users/{user}/roles/assign: admin.roles.manage + admin.users.manage
+  native: updateAdminUser
+A07 PATCH /api/application/users/{user}/roles/remove: admin.roles.manage + admin.users.manage
+  native: updateAdminUser
+A08 DELETE /api/application/users/{user}: admin.users.manage
+  native: deleteAdminUser
+A09 GET /api/application/nodes: admin.nodes.read
+  native: listNodes
+A10 GET /api/application/nodes/deployable: admin.nodes.read
+  native: listDeployableNodes
+A11 GET /api/application/nodes/{node}: admin.nodes.read
+  native: getNode
+A12 GET /api/application/nodes/{node}/configuration: not_implemented
+A13 POST /api/application/nodes: admin.nodes.manage
+  native: createNode
+A14 PATCH /api/application/nodes/{node}: admin.nodes.manage
+  native: updateNodeSettings
+A15 DELETE /api/application/nodes/{node}: api_key_not_allowed
+A16 GET /api/application/nodes/{node}/allocations: admin.nodes.read
+  native: listNodeAllocations
+A17 POST /api/application/nodes/{node}/allocations: admin.nodes.manage
+  native: createNodeAllocations
+A18 DELETE /api/application/nodes/{node}/allocations/{allocation}: admin.nodes.manage
+  native: deleteNodeAllocation
+A19 GET /api/application/locations: admin.nodes.read
+  service: tag catalog of nodes (SPEC-0016 D16)
+A20 GET /api/application/locations/{location}: admin.nodes.read
+  service: tag catalog of nodes (SPEC-0016 D16)
+A21 POST /api/application/locations: admin.nodes.manage
+  service: tag catalog of nodes (SPEC-0016 D16)
+A22 PATCH /api/application/locations/{location}: admin.nodes.manage
+  service: tag catalog of nodes (SPEC-0016 D16)
+A23 DELETE /api/application/locations/{location}: admin.nodes.manage
+  service: tag catalog of nodes (SPEC-0016 D16)
+A24 GET /api/application/servers: admin.servers.read
+  native: listAdminServers
+A25 GET /api/application/servers/{server}: admin.servers.read
+  native: getAdminServer
+A26 GET /api/application/servers/external/{external_id}: admin.servers.read
+  native: getAdminServerByExternalID
+A27 PATCH /api/application/servers/{server}/details: admin.servers.details
+  native: updateServerDetails
+A28 PATCH /api/application/servers/{server}/build: admin.servers.resources
+  native: updateServerResources, updateServerAllocations, updateServerFeatureLimits
+  admin.servers.allocations when allocation, add_allocations or remove_allocations is present
+  admin.servers.unlimited when a value of limits, or its flat field, changes, and the CPU or the disk of the server has no limit before or after the change
+A29 PATCH /api/application/servers/{server}/startup: admin.servers.startup
+  native: updateAdminServerStartup
+A30 POST /api/application/servers: admin.servers.create
+  native: createServer
+  admin.servers.startup when startup is present
+  admin.servers.unlimited when limits.cpu or limits.disk is 0
+A31 POST /api/application/servers/{server}/suspend: admin.servers.suspend
+  native: setServerSuspension
+A32 POST /api/application/servers/{server}/unsuspend: admin.servers.suspend
+  native: setServerSuspension
+A33 POST /api/application/servers/{server}/reinstall: admin.servers.reinstall
+  native: reinstallServer
+A34 POST /api/application/servers/{server}/transfer: admin.servers.transfer
+  native: startServerTransfer
+A35 POST /api/application/servers/{server}/transfer/cancel: admin.servers.transfer
+  native: cancelServerTransfer
+A36 DELETE /api/application/servers/{server}: admin.servers.delete
+  native: deleteServer
+A37 DELETE /api/application/servers/{server}/{force}: admin.servers.delete
+  native: deleteServer
+A38 GET /api/application/servers/{server}/databases: admin.servers.databases
+  native: listAdminDatabases
+A39 GET /api/application/servers/{server}/databases/{database}: admin.servers.databases
+  native: listAdminDatabases
+  service: read of one database
+A40 POST /api/application/servers/{server}/databases: admin.servers.databases
+  native: createAdminDatabase, getAdminDatabaseOperation
+A41 POST /api/application/servers/{server}/databases/{database}/reset-password: admin.servers.databases
+  native: rotateAdminDatabasePassword, getAdminDatabaseOperation
+A42 DELETE /api/application/servers/{server}/databases/{database}: admin.servers.databases
+  native: deleteAdminDatabase
+A43 GET /api/application/nests: admin.eggs.read
+  service: tag catalog of eggs (SPEC-0016 D16)
+A44 GET /api/application/nests/{nest}: admin.eggs.read
+  service: tag catalog of eggs (SPEC-0016 D16)
+A45 GET /api/application/nests/{nest}/eggs: admin.eggs.read
+  native: listEggs
+A46 GET /api/application/nests/{nest}/eggs/{egg}: admin.eggs.read
+  native: getEgg
+A47 GET /api/application/eggs: admin.eggs.read
+  native: listEggs
+A48 GET /api/application/eggs/{egg}: admin.eggs.read
+  native: getEgg
+A49 GET /api/application/eggs/{egg}/export: admin.eggs.read
+  native: exportEgg
+A50 POST /api/application/eggs/import: admin.eggs.manage
+  native: createEggImport, confirmEggImport
+A51 DELETE /api/application/eggs/{egg}: admin.eggs.manage
+  native: deleteEgg
+A52 DELETE /api/application/eggs/uuid/{uuid}: admin.eggs.manage
+  native: deleteEgg
+A53 GET /api/application/database-hosts: admin.database_hosts.read
+  native: listDatabaseHosts
+A54 GET /api/application/database-hosts/{host}: admin.database_hosts.read
+  native: getDatabaseHost
+A55 POST /api/application/database-hosts: admin.database_hosts.manage
+  native: createDatabaseHost
+  secret: password
+A56 PATCH /api/application/database-hosts/{host}: admin.database_hosts.manage
+  native: updateDatabaseHost
+  secret: password
+A57 DELETE /api/application/database-hosts/{host}: admin.database_hosts.manage
+  native: deleteDatabaseHost
+A58 GET /api/application/mounts: admin.mounts.read
+  native: listMounts
+A59 GET /api/application/mounts/{mount}: admin.mounts.read
+  native: getMount
+A60 GET /api/application/mounts/{mount}/eggs: admin.mounts.read
+  native: getMount
+A61 GET /api/application/mounts/{mount}/nodes: admin.mounts.read
+  native: getMount
+A62 GET /api/application/mounts/{mount}/servers: admin.mounts.read + admin.servers.read
+  native: getMount
+  service: servers with the mount
+A63 POST /api/application/mounts: admin.mounts.manage
+  native: createMount
+A64 POST /api/application/mounts/{mount}/eggs: admin.mounts.manage
+  native: updateMount
+A65 POST /api/application/mounts/{mount}/nodes: admin.mounts.manage
+  native: updateMount
+A66 POST /api/application/mounts/{mount}/servers: admin.mounts.manage
+  native: setServerMounts
+A67 PATCH /api/application/mounts/{mount}: admin.mounts.manage
+  native: updateMount
+A68 DELETE /api/application/mounts/{mount}: admin.mounts.manage
+  native: deleteMount
+A69 DELETE /api/application/mounts/{mount}/eggs/{egg_id}: admin.mounts.manage
+  native: updateMount
+A70 DELETE /api/application/mounts/{mount}/nodes/{node_id}: admin.mounts.manage
+  native: updateMount
+A71 DELETE /api/application/mounts/{mount}/servers/{server_id}: admin.mounts.manage
+  native: setServerMounts
+A72 GET /api/application/roles: admin.roles.read
+  native: listRoles
+A73 GET /api/application/roles/{role}: admin.roles.read
+  native: getRole
+A74 POST /api/application/roles: admin.roles.manage
+  native: createRole
+A75 PATCH /api/application/roles/{role}: admin.roles.manage
+  native: updateRole
+A76 DELETE /api/application/roles/{role}: admin.roles.manage
+  native: deleteRole
+A77 GET /api/application/plugins: not_implemented
+A78 GET /api/application/plugins/{plugin}: not_implemented
+A79 POST /api/application/plugins/import/file: not_implemented
+A80 POST /api/application/plugins/import/url: not_implemented
+A81 PUT /api/application/plugins/hub: not_implemented
+A82 POST /api/application/plugins/{plugin}/install: not_implemented
+A83 POST /api/application/plugins/{plugin}/update: not_implemented
+A84 POST /api/application/plugins/{plugin}/uninstall: not_implemented
+A85 POST /api/application/plugins/{plugin}/enable: not_implemented
+A86 POST /api/application/plugins/{plugin}/disable: not_implemented
+A87 GET /api/application/webhooks: admin.webhooks.read
+  native: listAdminWebhooks
+A88 GET /api/application/webhooks/types: admin.webhooks.read
+  service: fixed list of the two webhook types
+A89 GET /api/application/webhooks/events: admin.webhooks.read
+  native: listAdminWebhookEvents
+A90 GET /api/application/webhooks/{webhook}: admin.webhooks.read
+  native: getAdminWebhook
+A91 POST /api/application/webhooks: admin.webhooks.manage
+  native: createAdminWebhook
+  secret: endpoint
+  secret: headers.*
+A92 POST /api/application/webhooks/{webhook}/test: admin.webhooks.manage
+  native: testAdminWebhook
+A93 PATCH /api/application/webhooks/{webhook}: admin.webhooks.manage
+  native: updateAdminWebhook
+  secret, masked keeps: endpoint
+  secret, masked keeps: headers
+  secret: headers.*
+A94 DELETE /api/application/webhooks/{webhook}: admin.webhooks.manage
+  native: deleteAdminWebhook
+
+# relationships: null_resource without the permission or the condition
+ActivityLog.actor (pterodactyl,pelican): the actor is the user of the key
+ApplicationAllocation.node (pterodactyl,pelican): admin.nodes.read
+ApplicationAllocation.server (pterodactyl,pelican): admin.servers.read
+ApplicationDatabase.password (pterodactyl,pelican): admin.servers.databases
+ApplicationDatabase.host (pterodactyl,pelican): admin.database_hosts.read
+ApplicationDatabaseHost.databases (pterodactyl,pelican): admin.servers.databases
+ApplicationDatabaseHost.nodes (pelican): admin.nodes.read
+ApplicationEgg.nest (pterodactyl): admin.eggs.read
+ApplicationEgg.servers (pterodactyl,pelican): admin.servers.read
+ApplicationEgg.config (pterodactyl): -
+ApplicationEgg.script (pterodactyl): -
+ApplicationEgg.variables (pterodactyl,pelican): admin.eggs.read
+ApplicationLocation.nodes (pterodactyl,pelican): admin.nodes.read
+ApplicationLocation.servers (pterodactyl,pelican): admin.servers.read
+ApplicationMount.eggs (pterodactyl,pelican): admin.eggs.read
+ApplicationMount.nodes (pterodactyl,pelican): admin.nodes.read
+ApplicationMount.servers (pterodactyl,pelican): admin.servers.read
+ApplicationNest.eggs (pterodactyl,pelican): admin.eggs.read
+ApplicationNest.servers (pterodactyl,pelican): admin.servers.read
+ApplicationNode.allocations (pterodactyl,pelican): admin.nodes.read
+ApplicationNode.location (pterodactyl): admin.nodes.read
+ApplicationNode.servers (pterodactyl,pelican): admin.servers.read
+ApplicationRole.permissions (pterodactyl,pelican): admin.roles.read
+ApplicationServer.allocations (pterodactyl,pelican): admin.nodes.read
+ApplicationServer.user (pterodactyl,pelican): admin.users.read
+ApplicationServer.subusers (pterodactyl,pelican): admin.users.read
+ApplicationServer.nest (pterodactyl): admin.eggs.read
+ApplicationServer.egg (pterodactyl,pelican): admin.eggs.read
+ApplicationServer.variables (pterodactyl,pelican): admin.servers.read
+ApplicationServer.location (pterodactyl): admin.nodes.read
+ApplicationServer.node (pterodactyl,pelican): admin.nodes.read
+ApplicationServer.databases (pterodactyl,pelican): admin.servers.databases
+ApplicationServer.transfer (pterodactyl): admin.servers.read
+ApplicationServerVariable.parent (pterodactyl): admin.eggs.read
+ApplicationSubuser.user (pterodactyl): admin.users.read
+ApplicationSubuser.server (pterodactyl): admin.servers.read
+ApplicationUser.servers (pterodactyl,pelican): admin.servers.read
+ApplicationUser.roles (pelican): admin.roles.read
+ClientDatabase.password (pterodactyl,pelican): server.databases.view_password
+ClientServer.allocations (pterodactyl,pelican): -
+ClientServer.variables (pterodactyl,pelican): server.startup.read
+ClientServer.egg (pterodactyl,pelican): -
+ClientServer.subusers (pterodactyl,pelican): server.subusers.read
+Schedule.tasks (pterodactyl,pelican): -
+
+# values that an answer hides: always, or without the permission
+ApplicationWebhook.endpoint: always
+ApplicationWebhook.headers: always
+WebhookTestResult.endpoint: always
+ClientServer.invocation: server.startup.read
+
+# resources of an application key
+users / user: read admin.users.read, write admin.users.manage, needs -
+servers / server: read admin.servers.read, write admin.servers.create + admin.servers.details + admin.servers.resources + admin.servers.allocations + admin.servers.startup + admin.servers.suspend + admin.servers.reinstall + admin.servers.delete + admin.servers.transfer, needs -
+nodes, allocations, locations / node: read admin.nodes.read, write admin.nodes.manage, needs -
+ / allocation: read admin.nodes.read, write admin.nodes.manage, needs -
+nests, eggs / egg: read admin.eggs.read, write admin.eggs.manage, needs -
+database_hosts / database_host: read admin.database_hosts.read, write admin.database_hosts.manage, needs -
+server_databases / server_database: read -, write admin.servers.databases, needs admin.servers.read
+ / mount: read admin.mounts.read, write admin.mounts.manage, needs -
+ / role: read admin.roles.read, write admin.roles.manage, needs -
+ / webhook: read admin.webhooks.read, write admin.webhooks.manage, needs -
+
+# names of a subuser
+websocket.connect (pterodactyl,pelican): server.console.read
+control.console (pterodactyl,pelican): server.console.command
+control.start (pterodactyl,pelican): server.power.start
+control.stop (pterodactyl,pelican): server.power.stop
+control.restart (pterodactyl,pelican): server.power.restart
+user.create (pterodactyl,pelican): server.subusers.create
+user.read (pterodactyl,pelican): server.subusers.read
+user.update (pterodactyl,pelican): server.subusers.update
+user.delete (pterodactyl,pelican): server.subusers.delete
+file.create (pterodactyl,pelican): server.files.create
+file.read (pterodactyl,pelican): server.files.read
+file.read-content (pterodactyl,pelican): server.files.read_content
+file.update (pterodactyl,pelican): server.files.update
+file.delete (pterodactyl,pelican): server.files.delete
+file.archive (pterodactyl,pelican): server.files.archive
+file.sftp (pterodactyl,pelican): server.files.sftp
+backup.create (pterodactyl,pelican): server.backups.create
+backup.read (pterodactyl,pelican): server.backups.read
+backup.delete (pterodactyl,pelican): server.backups.delete
+backup.download (pterodactyl,pelican): server.backups.download
+backup.restore (pterodactyl,pelican): server.backups.restore
+allocation.read (pterodactyl,pelican): server.allocations.read
+allocation.create (pterodactyl,pelican): server.allocations.create
+allocation.update (pterodactyl,pelican): server.allocations.update
+allocation.delete (pterodactyl,pelican): server.allocations.delete
+startup.read (pterodactyl,pelican): server.startup.read
+startup.update (pterodactyl,pelican): server.startup.update
+startup.docker-image (pterodactyl,pelican): server.startup.image
+database.create (pterodactyl,pelican): server.databases.create
+database.read (pterodactyl,pelican): server.databases.read
+database.update (pterodactyl,pelican): server.databases.update
+database.delete (pterodactyl,pelican): server.databases.delete
+database.view_password (pterodactyl): server.databases.view_password
+database.view-password (pelican): server.databases.view_password
+schedule.create (pterodactyl,pelican): server.schedules.create
+schedule.read (pterodactyl,pelican): server.schedules.read
+schedule.update (pterodactyl,pelican): server.schedules.update
+schedule.delete (pterodactyl,pelican): server.schedules.delete
+settings.rename (pterodactyl,pelican): server.settings.rename
+settings.description (pelican): server.settings.description
+settings.reinstall (pterodactyl,pelican): server.settings.reinstall
+settings.change-icon (pelican): server.settings.change_icon
+activity.read (pterodactyl,pelican): server.activity.read
+mount.read (pelican): -
+mount.update (pelican): server.mounts.update
+
+# names in a role, and the names that a request must have too
+viewList user: admin.users.read
+  with view user
+view user: admin.users.read
+  with viewList user
+create user: admin.users.manage
+  with update user, delete user, viewList user, view user
+update user: admin.users.manage
+  with create user, delete user, viewList user, view user
+delete user: admin.users.manage
+  with create user, update user, viewList user, view user
+viewList server: admin.servers.read
+  with view server
+view server: admin.servers.read
+  with viewList server
+create server: admin.servers.create
+  with viewList server, view server
+update server: admin.servers.details + admin.servers.resources + admin.servers.allocations + admin.servers.startup + admin.servers.suspend + admin.servers.reinstall + admin.servers.transfer
+  with viewList server, view server
+delete server: admin.servers.delete
+  with viewList server, view server
+viewList node: admin.nodes.read
+  with view node, viewList allocation, view allocation
+view node: admin.nodes.read
+  with viewList node, viewList allocation, view allocation
+create node: admin.nodes.manage
+  with update node, delete node, create allocation, update allocation, delete allocation, viewList node, view node, viewList allocation, view allocation
+update node: admin.nodes.manage
+  with create node, delete node, create allocation, update allocation, delete allocation, viewList node, view node, viewList allocation, view allocation
+delete node: admin.nodes.manage
+  with create node, update node, create allocation, update allocation, delete allocation, viewList node, view node, viewList allocation, view allocation
+viewList allocation: admin.nodes.read
+  with viewList node, view node, view allocation
+view allocation: admin.nodes.read
+  with viewList node, view node, viewList allocation
+create allocation: admin.nodes.manage
+  with create node, update node, delete node, update allocation, delete allocation, viewList node, view node, viewList allocation, view allocation
+update allocation: admin.nodes.manage
+  with create node, update node, delete node, create allocation, delete allocation, viewList node, view node, viewList allocation, view allocation
+delete allocation: admin.nodes.manage
+  with create node, update node, delete node, create allocation, update allocation, viewList node, view node, viewList allocation, view allocation
+viewList egg: admin.eggs.read
+  with view egg, export egg
+view egg: admin.eggs.read
+  with viewList egg, export egg
+create egg: admin.eggs.manage
+  with update egg, delete egg, import egg, viewList egg, view egg, export egg
+update egg: admin.eggs.manage
+  with create egg, delete egg, import egg, viewList egg, view egg, export egg
+delete egg: admin.eggs.manage
+  with create egg, update egg, import egg, viewList egg, view egg, export egg
+viewList databaseHost: admin.database_hosts.read
+  with view databaseHost
+view databaseHost: admin.database_hosts.read
+  with viewList databaseHost
+create databaseHost: admin.database_hosts.manage
+  with update databaseHost, delete databaseHost, viewList databaseHost, view databaseHost
+update databaseHost: admin.database_hosts.manage
+  with create databaseHost, delete databaseHost, viewList databaseHost, view databaseHost
+delete databaseHost: admin.database_hosts.manage
+  with create databaseHost, update databaseHost, viewList databaseHost, view databaseHost
+create database: admin.servers.databases
+  with update database, delete database, viewList server, view server
+update database: admin.servers.databases
+  with create database, delete database, viewList server, view server
+delete database: admin.servers.databases
+  with create database, update database, viewList server, view server
+viewList mount: admin.mounts.read
+  with view mount
+view mount: admin.mounts.read
+  with viewList mount
+create mount: admin.mounts.manage
+  with update mount, delete mount, viewList mount, view mount
+update mount: admin.mounts.manage
+  with create mount, delete mount, viewList mount, view mount
+delete mount: admin.mounts.manage
+  with create mount, update mount, viewList mount, view mount
+viewList role: admin.roles.read
+  with view role
+view role: admin.roles.read
+  with viewList role
+create role: admin.roles.manage
+  with update role, delete role, viewList role, view role
+update role: admin.roles.manage
+  with create role, delete role, viewList role, view role
+delete role: admin.roles.manage
+  with create role, update role, viewList role, view role
+viewList webhook: admin.webhooks.read
+  with view webhook
+view webhook: admin.webhooks.read
+  with viewList webhook
+create webhook: admin.webhooks.manage
+  with update webhook, delete webhook, viewList webhook, view webhook
+update webhook: admin.webhooks.manage
+  with create webhook, delete webhook, viewList webhook, view webhook
+delete webhook: admin.webhooks.manage
+  with create webhook, update webhook, viewList webhook, view webhook
+viewList database: admin.servers.read
+  with viewList server, view server
+view database: admin.servers.read
+  with viewList server, view server
+viewList apiKey: admin.api_keys.read
+  with view apiKey
+view apiKey: admin.api_keys.read
+  with viewList apiKey
+create apiKey: admin.api_keys.manage
+  with update apiKey, delete apiKey, viewList apiKey, view apiKey
+update apiKey: admin.api_keys.manage
+  with create apiKey, delete apiKey, viewList apiKey, view apiKey
+delete apiKey: admin.api_keys.manage
+  with create apiKey, update apiKey, viewList apiKey, view apiKey
+viewList backupHost: admin.backup_targets.read
+  with view backupHost
+view backupHost: admin.backup_targets.read
+  with viewList backupHost
+create backupHost: admin.backup_targets.manage
+  with update backupHost, delete backupHost, viewList backupHost, view backupHost
+update backupHost: admin.backup_targets.manage
+  with create backupHost, delete backupHost, viewList backupHost, view backupHost
+delete backupHost: admin.backup_targets.manage
+  with create backupHost, update backupHost, viewList backupHost, view backupHost
+import egg: admin.eggs.manage
+  with create egg, update egg, delete egg, viewList egg, view egg, export egg
+export egg: admin.eggs.read
+  with viewList egg, view egg
+view settings: admin.settings.read
+update settings: admin.settings.manage
+  with view settings
+view health: admin.health.read
+view activityLog: admin.audit.read
+seeIps activityLog: admin.activity.ips
+view panelLog: admin.logs.read
+delete panelLog: -
+viewList plugin: -
+create plugin: -
+update plugin: -
+delete plugin: -
+
+# permissions of a role without a name: A75 keeps them
+admin.backups.manage
+admin.backups.read
+admin.nodes.power
+admin.servers.files
+admin.servers.install_log
+admin.servers.unlimited
+admin.updates.manage
+admin.updates.read
+admin.users.api_keys_delete
+admin.users.api_keys_read
+admin.users.export
+admin.users.identity_unlink
+admin.users.password_reset
+admin.users.preferences
+admin.users.servers_suspension
+admin.users.setup
+admin.users.ssh_keys_delete
+admin.users.ssh_keys_read
+server.activity.read
+server.allocations.create
+server.allocations.delete
+server.allocations.read
+server.allocations.update
+server.backups.create
+server.backups.delete
+server.backups.download
+server.backups.read
+server.backups.restore
+server.console.command
+server.console.read
+server.databases.create
+server.databases.delete
+server.databases.read
+server.databases.update
+server.databases.view_password
+server.details.read
+server.files.archive
+server.files.create
+server.files.delete
+server.files.read
+server.files.read_content
+server.files.sftp
+server.files.update
+server.mounts.update
+server.power.restart
+server.power.start
+server.power.stop
+server.schedules.create
+server.schedules.delete
+server.schedules.read
+server.schedules.update
+server.settings.change_icon
+server.settings.description
+server.settings.reinstall
+server.settings.rename
+server.startup.image
+server.startup.read
+server.startup.update
+server.subusers.create
+server.subusers.delete
+server.subusers.read
+server.subusers.update
+server.webhooks.manage
+server.webhooks.read

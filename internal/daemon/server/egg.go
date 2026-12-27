@@ -565,7 +565,7 @@ func (a *actor) pullOutput(c *store.Command) func(context.Context) (context.Cont
 			return console.WithPullOutput(ctx, console.NewPullOutput(write, nil)), func() {}
 		}
 	}
-	header, redactor := a.logHeader(c), a.redactor()
+	header, redactor := a.logHeader(c), newRedactor(a.spec)
 	logDir, stream, logger := a.manager.options.Egg.InstallLogDir, a.manager.options.Egg.InstallStream, a.manager.options.Logger
 	serverID, commandID := a.record.ID, c.ID
 	return func(ctx context.Context) (context.Context, func()) {

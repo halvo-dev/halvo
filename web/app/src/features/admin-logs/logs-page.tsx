@@ -141,7 +141,7 @@ function LogSkeleton({ toolbar: toolbarProp }: { toolbar?: boolean }) {
             <Skeleton className="h-3 w-16 shrink-0" />
             <Skeleton className="h-4 w-12 shrink-0" />
             <Skeleton className="h-3 w-2/5" />
-            <Skeleton className="ml-auto hidden h-3 w-1/5 sm:block" />
+            <Skeleton className="ms-auto hidden h-3 w-1/5 sm:block" />
           </div>
         ))}
       </div>

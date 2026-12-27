@@ -35,7 +35,7 @@ export function SectionHead({
       className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-x-6"
     >
       {/* The info button's own box is taller than the line on touch screens. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm [&>[data-slot=info-popover-trigger]]:-ml-1.5 pointer-coarse:[&>[data-slot=info-popover-trigger]]:-mx-2 pointer-coarse:[&>[data-slot=info-popover-trigger]]:-my-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm [&>[data-slot=info-popover-trigger]]:-ms-1.5 pointer-coarse:[&>[data-slot=info-popover-trigger]]:-mx-2 pointer-coarse:[&>[data-slot=info-popover-trigger]]:-my-2">
         <h2
           id={id}
           ref={headingRef}
@@ -52,7 +52,7 @@ export function SectionHead({
         {count}
       </div>
       {action !== undefined && action !== false && action !== null && (
-        <div className="flex min-w-0 shrink-0 flex-col items-start gap-1 sm:max-w-[60%] sm:items-end sm:text-right">
+        <div className="flex min-w-0 shrink-0 flex-col items-start gap-1 sm:max-w-[60%] sm:items-end sm:text-end">
           {action}
         </div>
       )}

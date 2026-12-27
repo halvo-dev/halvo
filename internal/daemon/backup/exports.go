@@ -877,7 +877,9 @@ func (s *Service) readForExport(ctx context.Context, g *downloadGrant, step func
 
 // exportSlot takes a slot in held, the servers that measure or build. Without a
 // free one before late the download streams, by the same code as without room
-// for its export.
+// for its export. That also holds when the slot is taken by a build nobody waits
+// for: the panel asks for one after a backup (backup_archive_digest), and a
+// download of the same server meanwhile is a stream that cannot be resumed.
 func (s *Service) exportSlot(ctx context.Context, held map[string]bool, server string, late <-chan time.Time) (func(), error) {
 	a := &s.exports
 	for {

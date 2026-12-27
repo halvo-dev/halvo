@@ -142,7 +142,7 @@ function SetupChoice({
               <Button
                 size="wrap"
                 type="button"
-                className="max-w-full text-left"
+                className="max-w-full text-start"
                 onClick={() => setMethod("passkey")}
               >
                 <FingerprintIcon aria-hidden="true" />
@@ -172,7 +172,7 @@ function SetupChoice({
               size="wrap"
               type="button"
               variant="outline"
-              className="max-w-full text-left"
+              className="max-w-full text-start"
               onClick={() => setMethod("email")}
             >
               <MailIcon aria-hidden="true" />

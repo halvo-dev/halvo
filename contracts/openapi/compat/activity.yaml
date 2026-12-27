@@ -1,0 +1,23 @@
+# Activity events whose name differs in the compatible API (SPEC-0016 D38,
+# TASK-0526). Every other event keeps its name of ../../activity.yaml. Both
+# dialects use the same names; the filter of the activity lists is translated
+# back.
+events:
+  - {native: 'account:api-key.create', upstream: 'user:api-key.create'}
+  - {native: 'account:api-key.delete', upstream: 'user:api-key.delete'}
+  - {native: 'account:email.change', upstream: 'user:account.email-changed'}
+  - {native: 'account:mfa.disable', upstream: 'user:two-factor.delete'}
+  - {native: 'account:mfa.enable', upstream: 'user:two-factor.create'}
+  - {native: 'account:password.change', upstream: 'user:account.password-changed'}
+  - {native: 'account:password.reset', upstream: 'event:password-reset'}
+  - {native: 'account:password.reset-request', upstream: 'auth:reset-password'}
+  - {native: 'account:ssh-key.create', upstream: 'user:ssh-key.create'}
+  - {native: 'account:ssh-key.delete', upstream: 'user:ssh-key.delete'}
+  - {native: 'admin:user.create', upstream: 'user:user.create'}
+  - {native: 'auth:api-key.ip-denied', upstream: 'auth:ip-blocked'}
+  - {native: 'auth:login', upstream: 'auth:success'}
+  - {native: 'auth:login.failed', upstream: 'auth:fail'}
+  - {native: 'auth:mfa.success', upstream: 'auth:token'}
+  - {native: 'auth:recovery-code.use', upstream: 'auth:recovery-token'}
+  - {native: 'server:allocation.update', upstream: 'server:allocation.notes'}
+  - {native: 'server:backup.restore-fail', upstream: 'server:backup.restore-failed'}

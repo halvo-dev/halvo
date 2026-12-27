@@ -20,6 +20,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"google.golang.org/protobuf/proto"
 )
 
 // Installer limits of § Container and § Limits.
@@ -361,6 +362,9 @@ func (a *actor) installResume(c *store.Command) error {
 		if expired {
 			return a.finishInstall(c, "install_timeout", nil)
 		}
+		if err = a.keepHidden(c); err != nil {
+			return err
+		}
 		if err = a.hook("before:create_installer", c); err != nil {
 			return err
 		}
@@ -486,12 +490,45 @@ func (a *actor) logHeader(c *store.Command) install.Header {
 	return install.Header{ServerID: a.record.ID, CommandID: c.ID, Image: a.spec.GetInstall().GetImage(), Variables: vars, Hidden: hidden}
 }
 
-func (a *actor) redactor() *install.Redactor {
+// newRedactor hides the values of the spec's hidden variables.
+func newRedactor(spec *daemonv1.ServerSpec) *install.Redactor {
 	var values []string
-	for _, k := range a.spec.GetRedactedVariables() {
-		values = append(values, a.spec.GetEnvironment()[k])
+	for _, k := range spec.GetRedactedVariables() {
+		values = append(values, spec.GetEnvironment()[k])
 	}
 	return install.NewRedactor(values)
+}
+
+// keepHidden journals the hidden variables of the spec that the installer is
+// about to be created from. The installer keeps their values for as long as it
+// runs, and a newer spec can arrive meanwhile (D41, S-13).
+func (a *actor) keepHidden(c *store.Command) error {
+	kept := &daemonv1.ServerSpec{ServerId: a.spec.GetServerId(), Generation: a.spec.GetGeneration(), RedactedVariables: a.spec.GetRedactedVariables(), Environment: map[string]string{}}
+	for _, k := range kept.RedactedVariables {
+		if v, ok := a.spec.GetEnvironment()[k]; ok {
+			kept.Environment[k] = v
+		}
+	}
+	b, err := proto.Marshal(kept)
+	if err != nil {
+		return err
+	}
+	c.InstallerSpec = b
+	return a.commit([]*store.Command{c}, nil)
+}
+
+// installerRedactor hides the values that the installer has. The installer of
+// an older daemon has none in the journal; then those of the newest spec are
+// all that is known.
+func (a *actor) installerRedactor(c *store.Command) (*install.Redactor, error) {
+	if len(c.InstallerSpec) == 0 {
+		return newRedactor(a.spec), nil
+	}
+	var spec daemonv1.ServerSpec
+	if err := proto.Unmarshal(c.InstallerSpec, &spec); err != nil {
+		return nil, fmt.Errorf("install: hidden variables of the installer: %w", err)
+	}
+	return newRedactor(&spec), nil
 }
 
 // follow reads the installer's Docker log from log_offset through the
@@ -501,11 +538,15 @@ func (a *actor) redactor() *install.Redactor {
 func (a *actor) follow(c *store.Command, st *runtime.TaskState, exited bool) {
 	tasks, _ := a.tasks()
 	id := st.ID
-	header, redactor := a.logHeader(c), a.redactor()
+	header := a.logHeader(c)
+	hide, hideErr := a.installerRedactor(c)
 	logDir := a.manager.options.Egg.InstallLogDir
 	offset := c.LogOffset
 	stream, serverID := a.manager.options.Egg.InstallStream, a.record.ID
 	a.async(c, c.InstallDeadline, func(ctx context.Context) (any, error) {
+		if hideErr != nil {
+			return nil, hideErr
+		}
 		var watch *scratchWatch
 		if st.Writable && !exited {
 			var err error
@@ -514,7 +555,7 @@ func (a *actor) follow(c *store.Command, st *runtime.TaskState, exited bool) {
 			}
 			defer watch.stop()
 		}
-		log, err := install.OpenLog(logDir, header, redactor)
+		log, err := install.OpenLog(logDir, header, hide)
 		if err != nil {
 			return nil, err
 		}

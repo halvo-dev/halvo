@@ -132,7 +132,7 @@ export function SecretPanel({
       <Button
         size="wrap"
         type="button"
-        className="max-w-full self-start text-left"
+        className="max-w-full self-start text-start"
         onClick={() => {
           guard.release();
           onDone();

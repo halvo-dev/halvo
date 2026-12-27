@@ -353,7 +353,7 @@ export function UsersPage({
                                     {user.root_admin && <Badge>{t`Root admin`}</Badge>}
                                     {/* Phones: the state beside the name leaves the row to the address. */}
                                     {!wide && (
-                                      <span className="ml-auto whitespace-nowrap">
+                                      <span className="ms-auto whitespace-nowrap">
                                         <UserState user={user} />
                                       </span>
                                     )}

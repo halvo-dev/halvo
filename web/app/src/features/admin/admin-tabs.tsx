@@ -7,6 +7,7 @@
 // mounted, so unsaved edits survive a tab switch; inactive panels are
 // `hidden="until-found"`, which keeps visited ones in the browser's
 // find-in-page, and `beforematch` selects the tab of a match.
+import { useDirection } from "@base-ui/react/direction-provider";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -16,6 +17,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { keepTabInView } from "@/components/layout/section-tabs";
+import { rowTarget } from "@/lib/keyboard";
 
 export interface AdminTab<K extends string> {
   id: K;
@@ -51,29 +54,21 @@ export function AdminTabs<K extends string>({
   children: (id: K) => ReactNode;
 }) {
   const base = useId();
+  const direction = useDirection();
   const listRef = useRef<HTMLDivElement>(null);
   const selected = tabs.some((tab) => tab.id === active) ? active : tabs[0]?.id;
 
   // Keep the selected tab in view of the scrolling tablist (not the page).
   useEffect(() => {
-    const tab = listRef.current?.querySelector<HTMLElement>(`[data-tab="${selected}"]`);
     const list = listRef.current;
-    if (tab === null || tab === undefined || list === null) return;
-    const left = tab.offsetLeft - list.offsetLeft;
-    if (left < list.scrollLeft || left + tab.offsetWidth > list.scrollLeft + list.clientWidth) {
-      list.scrollLeft = Math.max(0, left - 16);
-    }
+    keepTabInView(list, list?.querySelector<HTMLElement>(`[data-tab="${selected}"]`));
   }, [selected]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const buttons = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[role=tab]") ?? [])];
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (index === -1) return;
-    let next: number | undefined;
-    if (event.key === "ArrowRight") next = (index + 1) % buttons.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + buttons.length) % buttons.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = buttons.length - 1;
+    const next = rowTarget(event.key, index, buttons.length, direction);
     if (next === undefined) return;
     event.preventDefault();
     buttons[next]?.focus();
@@ -105,7 +100,7 @@ export function AdminTabs<K extends string>({
             {tab.label}
             {tab.dirtyLabel !== undefined && (
               <span
-                className="ml-1.5 inline-block size-1.5 rounded-full bg-warning"
+                className="ms-1.5 inline-block size-1.5 rounded-full bg-warning"
                 aria-hidden="true"
               />
             )}

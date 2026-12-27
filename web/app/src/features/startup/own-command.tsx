@@ -113,11 +113,11 @@ export function OwnCommandField({
       <legend className="mb-3 text-sm leading-none font-medium">{t`Startup command`}</legend>
       {radio(t`A command of the egg`, own === null, () => onChange(null))}
       {own === null && children !== undefined && (
-        <div className="flex min-w-0 flex-col gap-2 pl-6">{children}</div>
+        <div className="flex min-w-0 flex-col gap-2 ps-6">{children}</div>
       )}
       {radio(t`A command for this server only`, own !== null, () => onChange(eggLine))}
       {own !== null && (
-        <div className="flex min-w-0 flex-col gap-2 pl-6">
+        <div className="flex min-w-0 flex-col gap-2 ps-6">
           <Label htmlFor={id}>{t`Command line`}</Label>
           <textarea
             id={id}
