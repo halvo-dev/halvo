@@ -2451,7 +2451,7 @@ export interface paths {
         head?: never;
         /**
          * Update settings
-         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable. SPEC-0009 D101, D102 (TASK-0514, implemented by TASK-0548): app.avatars.* and auth.recaptcha.* are root_only, and auth.recaptcha.secret_key is a secret (S-13). A panel without the implementation refuses every change of them, null included, and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update. With it, auth.captcha = recaptcha while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured, and turning recaptcha, gravatar or uiavatars on or off also records admin:integration.enable or admin:integration.disable.
+         * @description TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every value for them with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. integrations.telemetry.enabled is refused with null too, with or without the implementation. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable. SPEC-0009 D101, D102 (TASK-0514, implemented by TASK-0548): app.avatars.* and auth.recaptcha.* are root_only, and auth.recaptcha.secret_key is a secret (S-13). A panel without the implementation refuses every value for them and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. It reads a stored recaptcha as pow. With it, auth.captcha = recaptcha while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured, and turning recaptcha, gravatar or uiavatars on or off also records admin:integration.enable or admin:integration.disable.
          */
         patch: operations["updateSettings"];
         trace?: never;
@@ -3493,7 +3493,7 @@ export interface paths {
         };
         /**
          * Read a user's avatar
-         * @description TASK-0514 contract for TASK-0548 (SPEC-0009 D102, D104; F2-UI-02). Clients take the address from an avatar_url and never build it. Answers only for users the caller may see: the caller, members of a server the caller owns or is a subuser of, and everybody for admins with admin.users.read. Anyone else, an unknown ID and a user without a picture are the same 404 not_found; the client then shows initials. The picture is the uploaded avatar while app.avatars.upload is on, else the one of app.avatars.provider, which the panel fetches itself, decodes within the bounds of uploadServerIcon and re-encodes: the browser never contacts Gravatar or UI Avatars, and with initials nobody does. A failed fetch is 404 too. Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, max-age=86400. Until implemented, returns 501.
+         * @description TASK-0514 contract for TASK-0548 (SPEC-0009 D102, D104; F2-UI-02). Clients take the address from an avatar_url and never build it. Answers only for users the caller may see: the caller, members of a server the caller owns or is a subuser of, and everybody for admins with admin.users.read. A membership shows no picture until that user has signed in after being added to the server: avatar_url is null and this operation answers 404, for the owner and the other subusers, with every provider, also for the initials of uiavatars. Otherwise a picture would tell that an added email address already had an account, which createSubuser does not reveal (SPEC-0005 D17, D52). The user and admins with admin.users.read see it at once. Anyone else, an unknown ID and a user without a picture are the same 404 not_found; the client then shows initials. The picture is the uploaded avatar while app.avatars.upload is on, else the one of app.avatars.provider, which the panel fetches itself, decodes within the bounds of uploadServerIcon and re-encodes: the browser never contacts Gravatar or UI Avatars, and with initials nobody does. A failed fetch is 404 too. Content-Type image/png, X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none', Cache-Control private, max-age=86400. Until implemented, returns 501.
          */
         get: operations["getAvatar"];
         put?: never;
@@ -6994,7 +6994,7 @@ export interface components {
             /** @description An https URL, fetched through safehttp only; never stored. */
             url: string;
         };
-        /** @description SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548. */
+        /** @description SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548. */
         AvatarUrl: string | null;
         /** @description SPEC-0009 D102 (TASK-0514): the answer of uploadAccountAvatar. */
         AccountAvatar: {
@@ -7929,6 +7929,7 @@ export interface components {
         };
         /** @description A subuser membership; never contains a user ID (D52). */
         Subuser: {
+            /** @description The picture of the subuser; null until that user has signed in after being added to the server, whatever the provider (getAvatar), so that it never tells whether the email address already had an account. */
             avatar_url?: components["schemas"]["AvatarUrl"];
             id: components["schemas"]["SubuserID"];
             email: string;
@@ -8895,7 +8896,7 @@ export interface components {
             name: string | null;
         };
         ServerActivityActor: {
-            /** @description The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4). */
+            /** @description The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4), and for a subuser until that user has signed in after being added to the server, whatever the provider (getAvatar). */
             avatar_url?: components["schemas"]["AvatarUrl"];
             /** @enum {string} */
             kind: "user" | "api_key" | "system" | "node";
@@ -16803,7 +16804,7 @@ export interface operations {
     getAvatar: {
         parameters: {
             query?: {
-                /** @description The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. The answer does not depend on it. */
+                /** @description The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. It is random or a counter and never derived from the email address, its hash or the picture's address at a third party. The answer does not depend on it. */
                 v?: string;
             };
             header?: never;

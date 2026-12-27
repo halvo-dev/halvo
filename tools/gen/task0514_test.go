@@ -235,10 +235,13 @@ func TestTASK0514PanelRules(t *testing.T) {
 			"the two initials and a color derived from the user ID", "never the browser"}},
 		{"app.avatars.upload", lookup(settingsValues, "app.avatars.upload"), []string{"Turning it off hides stored avatars without deleting them."}},
 		{"updateSettings", operation("/api/application/settings", "patch"), []string{
-			"refuses every change of them, null included, and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update",
+			"refuses every value for them and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted",
+			"It reads a stored recaptcha as pow.",
 			"while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured"}},
 		{"getAvatar", operation("/api/client/avatars/{avatar_id}", "get"), []string{
 			"the caller, members of a server the caller owns or is a subuser of, and everybody for admins with admin.users.read",
+			"A membership shows no picture until that user has signed in after being added to the server: avatar_url is null and this operation answers 404, for the owner and the other subusers, with every provider, also for the initials of uiavatars.",
+			"The user and admins with admin.users.read see it at once.",
 			"Anyone else, an unknown ID and a user without a picture are the same 404 not_found",
 			"the browser never contacts Gravatar or UI Avatars, and with initials nobody does", "Cache-Control private, max-age=86400"}},
 		{"uploadAccountAvatar", operation("/api/client/account/avatar", "put"), []string{
@@ -247,9 +250,13 @@ func TestTASK0514PanelRules(t *testing.T) {
 			"width, height (each 16–4096) and width × height ≤ 4194304 are checked before the same bytes are decoded (2 s CPU deadline, at most 2 concurrent decodes panel-wide)",
 			"downscaled to fit 512 × 512 without cropping", "At most 30 uploads per user per 10 minutes", "is 422 avatar_invalid"}},
 		{"deleteAdminUserAvatar", operation("/api/application/users/{user_id}/avatar", "delete"), []string{"403 target_not_dominated", "records nothing"}},
-		{"AvatarUrl", lookup(schemas, "AvatarUrl"), []string{"never an address of an outside service", "never the user ID", "Absent before TASK-0548."}},
+		{"getAvatar v", lookup(operation("/api/client/avatars/{avatar_id}", "get"), "parameters").Content[1], []string{
+			"It is random or a counter and never derived from the email address, its hash or the picture's address at a third party."}},
+		{"AvatarUrl", lookup(schemas, "AvatarUrl"), []string{"never an address of an outside service", "when the user has none or the caller may not see it", "never the user ID", "Absent before TASK-0548."}},
+		{"Subuser.avatar_url", property("Subuser", "avatar_url"), []string{"null until that user has signed in after being added to the server, whatever the provider"}},
 		{"AvatarID", lookup(lookup(lookup(document, "components"), "parameters"), "AvatarID"), []string{"not the user ID", "with or without an upload"}},
-		{"ServerActivityActor.avatar_url", property("ServerActivityActor", "avatar_url"), []string{"the owner and of current subusers; null for everybody else"}},
+		{"ServerActivityActor.avatar_url", property("ServerActivityActor", "avatar_url"), []string{"the owner and of current subusers; null for everybody else",
+			"for a subuser until that user has signed in after being added to the server, whatever the provider"}},
 	} {
 		description, _ := stringValue(lookup(c.node, "description"))
 		for _, want := range c.wants {

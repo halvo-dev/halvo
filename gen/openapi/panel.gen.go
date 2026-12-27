@@ -6898,7 +6898,7 @@ func (e ListServersParamsOwnership) Valid() bool {
 
 // Account defines model for Account.
 type Account struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
 	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 
@@ -6942,7 +6942,7 @@ type AccountAdminGrants struct {
 
 // AccountAvatar SPEC-0009 D102 (TASK-0514): the answer of uploadAccountAvatar.
 type AccountAvatar struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
 	AvatarUrl *AvatarUrl `json:"avatar_url"`
 }
 
@@ -7643,7 +7643,7 @@ type AdminStartupUpdate struct {
 
 // AdminUser A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token.
 type AdminUser struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
 	AvatarUrl     *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	Email         string     `json:"email"`
@@ -8047,7 +8047,7 @@ type AutoAllocationSettings struct {
 	PortStart Port `json:"port_start"`
 }
 
-// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
 type AvatarUrl = string
 
 // Backup defines model for Backup.
@@ -11944,7 +11944,7 @@ type ServerRuntimeState string
 
 // ServerActivityActor defines model for ServerActivityActor.
 type ServerActivityActor struct {
-	// AvatarUrl The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4).
+	// AvatarUrl The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4), and for a subuser until that user has signed in after being added to the server, whatever the provider (getAvatar).
 	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
 
 	// Id D4 server projection: a user actor is the sub_ membership ID, owner, or null with name (other admins); api_key and node actors keep their IDs; system is null. No usr_ prefix is admitted.
@@ -12870,7 +12870,7 @@ type StartupVariableValues map[string]string
 
 // Subuser A subuser membership; never contains a user ID (D52).
 type Subuser struct {
-	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	// AvatarUrl The picture of the subuser; null until that user has signed in after being added to the server, whatever the provider (getAvatar), so that it never tells whether the email address already had an account.
 	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 	Email     string     `json:"email"`
@@ -14464,7 +14464,7 @@ type OauthCallbackParams struct {
 
 // GetAvatarParams defines parameters for GetAvatar.
 type GetAvatarParams struct {
-	// V The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. The answer does not depend on it.
+	// V The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. It is random or a counter and never derived from the email address, its hash or the picture's address at a third party. The answer does not depend on it.
 	V *string `form:"v,omitempty" json:"v,omitempty"`
 }
 
