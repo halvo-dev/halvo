@@ -4,7 +4,7 @@
 // (names, external ID, managed mark).
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminServerListItem, Schemas } from "@/lib/api";
 import { makeAdminServerListItem, makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPatch, onPost, onPut, problem } from "@/mocks/http";
@@ -585,9 +585,37 @@ describe("keys of a user (TASK-0594)", () => {
     await openKeys(user, "Show API keys");
     expect(await screen.findByText("player has no API key.")).toBeVisible();
     await openKeys(user, "Show SSH keys");
-    expect(await screen.findByText("The SSH keys could not be loaded")).toBeVisible();
-    expect(screen.getByText(NOT_DOMINATED)).toBeVisible();
+    expect(
+      await screen.findByText(
+        "Only an admin with at least the same rights can see the keys of this user.",
+      ),
+    ).toBeVisible();
+    // Trying again would change nothing.
+    const section = await region("API and SSH keys");
+    expect(within(section).queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(within(section).queryByRole("button", { name: "Refresh the SSH keys" })).toBeNull();
   });
+
+  // Task: TASK-0594 AC-02
+  it.each([
+    ["Show API keys", "Refresh the API keys", "api", "Script 9"],
+    ["Show SSH keys", "Refresh the SSH keys", "ssh", "Laptop 9"],
+  ] as const)(
+    "reads an opened list again only after a click: %s",
+    async (open, refresh, kind, added) => {
+      const state = serve();
+      const { user } = renderApp(PAGE);
+      await openKeys(user, open);
+      const button = await screen.findByRole("button", { name: refresh });
+      expect(state.reads[kind]).toBe(1);
+      state.apiKeys = [...state.apiKeys, apiKey(9)];
+      state.sshKeys = [...state.sshKeys, sshKey(9)];
+      await user.click(button);
+      expect(await screen.findByText(added)).toBeVisible();
+      expect(state.reads[kind]).toBe(2);
+      expect(button).toHaveFocus();
+    },
+  );
 });
 
 describe("linked accounts of a user (TASK-0594)", () => {
@@ -715,8 +743,10 @@ describe("the reset mail (TASK-0594)", () => {
       "player has not finished the account setup. Send the setup mail again instead.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByRole("button", { name: "Resend the setup mail" })).toBeVisible();
+    const resend = await screen.findByRole("button", { name: "Resend the setup mail" });
     expect(screen.queryByRole("button", { name: "Send reset mail" })).toBeNull();
+    // Its button went away with the row; the focus is on the way on, not lost.
+    await waitFor(() => expect(resend).toHaveFocus());
   });
 
   it("is replaced by the way to the mail settings while no mail server is set up", async () => {
@@ -851,6 +881,35 @@ describe("second factors of a user", () => {
       expect(screen.getByRole("heading", { level: 1, name: "player" })).toHaveFocus(),
     );
   });
+
+  it("does not undo what somebody else changed meanwhile", async () => {
+    signIn();
+    serveSudo();
+    const state = serve({ user: makeAdminUser({ mfa_enabled: true }) });
+    const answer = deferred();
+    let sent = false;
+    network.use(
+      onPost("/api/application/users/{user_id}/mfa/reset", async () => {
+        sent = true;
+        await answer.promise;
+        return empty(204) as never;
+      }),
+    );
+    const { user, queryClient } = renderApp(PAGE);
+    const access = await region("Access");
+    await user.click(within(access).getByRole("button", { name: "Reset second factors" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Reset second factors" }));
+    await waitFor(() => expect(sent).toBe(true));
+    state.user = { ...state.user, first_name: "Augusta" };
+    await queryClient.invalidateQueries({ queryKey: ["admin", "users", "detail"] });
+    await waitFor(() => expect(screen.getByLabelText("First name")).toHaveValue("Augusta"));
+    answer.resolve();
+    expect(
+      await within(access).findByText("The second factors of player were removed."),
+    ).toBeVisible();
+    expect(screen.getByLabelText("First name")).toHaveValue("Augusta");
+  });
 });
 
 describe("language and time zone of a user (TASK-0594 AC-01)", () => {
@@ -903,6 +962,59 @@ describe("language and time zone of a user (TASK-0594 AC-01)", () => {
     expect(within(section).getByLabelText("Language")).toHaveValue("en");
   });
 
+  it("sends no time zone that was taken back", async () => {
+    serve();
+    const bodies: unknown[] = [];
+    network.use(
+      onPatch("/api/application/users/{user_id}/preferences", async ({ request }) => {
+        bodies.push(await request.json());
+        return json(makeAdminUser({ language: "de", timezone: "Europe/Berlin" }));
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const section = await region("Language and time zone");
+    const zone = within(section).getByRole("combobox", { name: "Time zone" });
+    await user.type(zone, "Europe/Vienna");
+    await user.click(await screen.findByRole("option", { name: /Europe\/Vienna/ }));
+    expect(zone).toHaveValue("Europe/Vienna");
+    await user.clear(zone);
+    await user.selectOptions(within(section).getByLabelText("Language"), "de");
+    await user.click(within(section).getByRole("button", { name: "Save language and time zone" }));
+    expect(
+      await within(section).findByText("Language and time zone of player were saved."),
+    ).toBeVisible();
+    expect(bodies).toEqual([{ language: "de" }]);
+    await waitFor(() => expect(zone).toHaveValue("Europe/Berlin"));
+
+    // With a known value an empty field says what stays.
+    await user.clear(zone);
+    expect(zone).toHaveAccessibleDescription("If you leave this empty, Europe/Berlin stays.");
+    await user.click(within(section).getByRole("button", { name: "Save language and time zone" }));
+    expect(await within(section).findByText("Nothing to save: nothing was changed.")).toBeVisible();
+  });
+
+  it("keeps what is chosen while a save runs", async () => {
+    serve({ user: makeAdminUser({ language: "de", timezone: "Europe/Berlin" }) });
+    const answer = deferred();
+    network.use(
+      onPatch("/api/application/users/{user_id}/preferences", async () => {
+        await answer.promise;
+        return json(makeAdminUser({ language: "en", timezone: "Europe/Berlin" }));
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const section = await region("Language and time zone");
+    const language = within(section).getByLabelText("Language");
+    await user.selectOptions(language, "en");
+    await user.click(within(section).getByRole("button", { name: "Save language and time zone" }));
+    await user.selectOptions(language, "de");
+    answer.resolve();
+    expect(
+      await within(section).findByText("Language and time zone of player were saved."),
+    ).toBeVisible();
+    expect(language).toHaveValue("de");
+  });
+
   it("puts a refused time zone at its field", async () => {
     serve({ user: makeAdminUser({ language: "de", timezone: "Europe/Berlin" }) });
     network.use(
@@ -919,6 +1031,141 @@ describe("language and time zone of a user (TASK-0594 AC-01)", () => {
     const zone = within(section).getByRole("combobox", { name: "Time zone" });
     await waitFor(() => expect(zone).toHaveFocus());
     expect(zone).toHaveAccessibleDescription("The panel does not know this time zone.");
+  });
+});
+
+describe("the roles of a user", () => {
+  const role = (n: number): Schemas["Role"] => ({
+    id: `rol_01jd000000000000000000000${n}`,
+    name: `Role ${n}`,
+    description: "",
+    permissions: [],
+    nodes: ALL,
+    user_count: 0,
+    created_at: "2026-11-23T09:00:00Z",
+  });
+  const held = (...numbers: number[]) => numbers.map(role).map(({ id, name }) => ({ id, name }));
+
+  function serveRoles(...numbers: number[]) {
+    signIn();
+    const state = serve({ user: makeAdminUser({ roles: held(...numbers) }) });
+    const bodies: AdminUser["roles"][number]["id"][][] = [];
+    network.use(
+      onGet("/api/application/roles", () =>
+        json({ data: [role(1), role(2), role(3)], next_cursor: null }),
+      ),
+      onPatch("/api/application/users/{user_id}", async ({ request }) => {
+        const ids = (await request.json()).role_ids ?? [];
+        bodies.push([...ids].sort());
+        state.user = {
+          ...state.user,
+          roles: [1, 2, 3].map(role).filter(({ id }) => ids.includes(id)),
+        };
+        return json(state.user);
+      }),
+    );
+    return { state, bodies };
+  }
+
+  it("adds and removes only what the admin changed", async () => {
+    const { state, bodies } = serveRoles(1);
+    const { user, queryClient } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Roles" });
+    const box = (n: number) =>
+      within(form).findByRole("checkbox", { name: new RegExp(`Role ${n}`) });
+    await user.click(await box(3));
+    // Ticked and taken back is no change either.
+    await user.click(await box(2));
+    await user.click(await box(2));
+    // Another admin gives the user a second role.
+    state.user = { ...state.user, roles: held(1, 2) };
+    await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+    await waitFor(async () => expect(await box(2)).toBeChecked());
+    await user.click(within(form).getByRole("button", { name: "Save roles" }));
+    expect(await within(form).findByText("The roles of player were saved.")).toBeVisible();
+    expect(bodies).toEqual([[role(1).id, role(2).id, role(3).id]]);
+  });
+
+  it("keeps a tick that is set while a save runs", async () => {
+    const { state } = serveRoles(1);
+    const answer = deferred();
+    network.use(
+      onPatch("/api/application/users/{user_id}", async () => {
+        await answer.promise;
+        return json({ ...state.user, roles: held(1, 2) });
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Roles" });
+    const box = (n: number) =>
+      within(form).findByRole("checkbox", { name: new RegExp(`Role ${n}`) });
+    await user.click(await box(2));
+    await user.click(within(form).getByRole("button", { name: "Save roles" }));
+    await user.click(await box(3));
+    answer.resolve();
+    expect(await within(form).findByText("The roles of player were saved.")).toBeVisible();
+    expect(await box(2)).toBeChecked();
+    expect(await box(3)).toBeChecked();
+  });
+});
+
+describe("servers on nodes the admin cannot see (TASK-0594 AC-02)", () => {
+  function nodeAdmin() {
+    const scope = { all: false, node_ids: ["nod_01jd0000000000000000000001"] };
+    signIn(makeUser({ id: "usr_01jd000000000000000000000a", root_admin: false }), [
+      { permission: "admin.users.read", scope: ALL },
+      { permission: "admin.users.manage", scope: ALL },
+      { permission: "admin.users.servers_suspension", scope: ALL },
+      { permission: "admin.servers.suspend", scope: ALL },
+      { permission: "admin.servers.read", scope },
+    ]);
+    serveSudo();
+  }
+
+  it("does not say that the user has none", async () => {
+    nodeAdmin();
+    serve({ servers: [] });
+    const { user } = renderApp(PAGE);
+    const servers = await region("Owned servers");
+    expect(
+      await within(servers).findByText(
+        "player owns no server on the nodes you can see. There may be others.",
+      ),
+    ).toBeVisible();
+    const section = await region("Status and deletion");
+    expect(within(section).queryByText("player owns no server.")).toBeNull();
+    await user.click(within(section).getByRole("button", { name: "Delete user" }));
+    const remove = await screen.findByRole("alertdialog", { name: "Delete player?" });
+    expect(remove).not.toHaveTextContent("The user owns no server.");
+    expect(remove).toHaveTextContent("A user who still owns servers cannot be deleted");
+    await user.click(within(remove).getByRole("button", { name: "Cancel" }));
+    await user.click(within(section).getByRole("button", { name: "Suspend all servers" }));
+    const suspend = await screen.findByRole("alertdialog", {
+      name: "Suspend all servers of player?",
+    });
+    expect(suspend).toHaveTextContent(
+      "Every server of the user is affected, also on nodes you cannot see.",
+    );
+  });
+
+  it("does not call the servers it can see all of them", async () => {
+    nodeAdmin();
+    serve();
+    const { user } = renderApp(PAGE);
+    const servers = await region("Owned servers");
+    expect(
+      await within(servers).findByText("3 servers on the nodes you can see. There may be others."),
+    ).toBeVisible();
+    const section = await region("Status and deletion");
+    expect(within(section).queryByText(/still owns 3 servers/)).toBeNull();
+    await user.click(within(section).getByRole("button", { name: "Suspend user" }));
+    const suspend = await screen.findByRole("alertdialog", { name: "Suspend player?" });
+    expect(suspend).toHaveTextContent("Their servers keep running.");
+    await user.click(within(suspend).getByRole("button", { name: "Cancel" }));
+    await user.click(within(section).getByRole("button", { name: "Suspend all servers" }));
+    expect(
+      await screen.findByRole("alertdialog", { name: "Suspend all servers of player?" }),
+    ).toHaveTextContent("also on nodes you cannot see. You can see 2: World 1, World 2");
   });
 });
 
@@ -1006,6 +1253,110 @@ describe("the account form (TASK-0594)", () => {
     await user.click(within(form).getByRole("button", { name: "Save account" }));
     expect(await within(form).findByText("Nothing to save: nothing was changed.")).toBeVisible();
     expect(bodies).toEqual([]);
+  });
+
+  it("does not send a name with spaces at its ends that nobody touched", async () => {
+    const state = serve({ user: makeAdminUser({ first_name: " Ada ", last_name: "King" }) });
+    const bodies = servePatch(state);
+    const { user } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Account" });
+    await user.type(within(form).getByLabelText("Last name"), "sley");
+    await user.click(within(form).getByRole("button", { name: "Save account" }));
+    expect(await within(form).findByText("The account of player was saved.")).toBeVisible();
+    expect(bodies).toEqual([{ last_name: "Kingsley" }]);
+  });
+
+  it("keeps what is typed while a save runs", async () => {
+    const state = serve({ user: makeAdminUser({ first_name: "Ada" }) });
+    const answer = deferred();
+    network.use(
+      onPatch("/api/application/users/{user_id}", async ({ request }) => {
+        const body = (await request.json()) as Partial<AdminUser>;
+        await answer.promise;
+        state.user = { ...state.user, ...body };
+        return json(state.user);
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Account" });
+    const first = within(form).getByLabelText("First name");
+    const last = within(form).getByLabelText("Last name");
+    await user.type(first, "!");
+    await user.click(within(form).getByRole("button", { name: "Save account" }));
+    // Back to the value from before the save, and a field that was not sent.
+    await user.type(first, "{Backspace}");
+    await user.type(last, "King");
+    answer.resolve();
+    expect(await within(form).findByText("The account of player was saved.")).toBeVisible();
+    expect(state.user.first_name).toBe("Ada!");
+    expect(first).toHaveValue("Ada");
+    expect(last).toHaveValue("King");
+  });
+
+  it("forgets the tick for a confirmed address when its box goes away", async () => {
+    const state = serve({ user: makeAdminUser({ email_verified: false }) });
+    const { user, queryClient } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Account" });
+    const box = () =>
+      within(form).queryByRole("checkbox", { name: /Mark the email address as confirmed/ });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await user.click(box() as HTMLElement);
+    await user.click(screen.getByRole("link", { name: "All users" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    state.user = { ...state.user, email_verified: true };
+    await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+    await waitFor(() => expect(box()).toBeNull());
+    state.user = { ...state.user, email_verified: false };
+    await queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
+    await waitFor(() => expect(box()).not.toBeNull());
+    expect(box()).not.toBeChecked();
+    await user.click(screen.getByRole("link", { name: "All users" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Users" })).toBeVisible();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
+
+  it("reads the user again after a refused save, because some fields may be stored", async () => {
+    const state = serve({ user: makeAdminUser({ first_name: "Ada" }) });
+    const bodies: unknown[] = [];
+    network.use(
+      onPatch("/api/application/users/{user_id}", async ({ request }) => {
+        bodies.push(await request.json());
+        if (bodies.length > 1) return json(state.user);
+        state.user = { ...state.user, first_name: "Augusta" };
+        return problem("conflict", { errors: [{ pointer: "/external_id", code: "conflict" }] });
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Account" });
+    const first = within(form).getByLabelText("First name");
+    await user.clear(first);
+    await user.type(first, "Augusta");
+    await user.type(within(form).getByLabelText("External ID"), "whmcs-17");
+    const save = within(form).getByRole("button", { name: "Save account" });
+    await user.click(save);
+    expect(await within(form).findByText("The account was not saved.")).toBeVisible();
+    await waitFor(async () => expect(await region("Overview")).toHaveTextContent("Augusta"));
+    await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled"));
+    await user.click(save);
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({ external_id: "whmcs-17" });
+  });
+
+  it("keeps the form when the user cannot be read again either", async () => {
+    serve({ user: makeAdminUser({ first_name: "Ada" }) });
+    const { user } = renderApp(PAGE);
+    const form = await screen.findByRole("form", { name: "Account" });
+    await user.type(within(form).getByLabelText("Last name"), "King");
+    network.use(
+      onPatch("/api/application/users/{user_id}", () => problem("internal")),
+      onGet("/api/application/users/{user_id}", () => problem("internal")),
+    );
+    const save = within(form).getByRole("button", { name: "Save account" });
+    await user.click(save);
+    expect(await within(form).findByRole("alert")).toBeVisible();
+    await waitFor(() => expect(save).not.toHaveAttribute("aria-disabled"));
+    expect(within(form).getByLabelText("Last name")).toHaveValue("King");
   });
 
   it("saves names and external ID and marks a wrong or taken one", async () => {

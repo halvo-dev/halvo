@@ -12,7 +12,15 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Avatar } from "@/components/avatar";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -29,13 +37,15 @@ import { PasswordResetRow } from "@/features/admin-users/password-reset";
 import { PreferencesForm } from "@/features/admin-users/preferences-form";
 import { RoleChecklist } from "@/features/admin-users/role-checklist";
 import { ServersSuspensionRow } from "@/features/admin-users/servers-suspension";
+import { useEdits } from "@/features/admin-users/use-edits";
 import { useUserAccess } from "@/features/admin-users/user-access";
-import { UserKeysSection } from "@/features/admin-users/user-keys";
+import { UserKeysSection, useFocusAfterClose } from "@/features/admin-users/user-keys";
 import { UserBadges } from "@/features/admin-users/user-list-pages";
 import {
   type AdminUser,
   type AdminUserUpdate,
   adminUserQueryOptions,
+  readAdminUser,
   userKeys,
 } from "@/features/admin-users/user-queries";
 import { ActionRow, ActionStatus } from "@/features/admin-users/user-ui";
@@ -135,8 +145,12 @@ function UserDetail({ target }: { target: AdminUser }) {
     access.unlinkIdentity ||
     access.suspendServers;
   const owned = useOwnedServers(target.id);
-  // Only a number that is certain: every server of the user is on the page.
-  const ownedCount = owned.query.hasNextPage ? undefined : owned.servers?.length;
+  // Only a number that is certain.
+  const ownedCount = owned.complete ? owned.servers?.length : undefined;
+  // The reset mail goes away when the panel says that the setup is open: then
+  // the setup mail is the way on.
+  const resendRef = useRef<HTMLButtonElement>(null);
+  useFocusAfterClose(canReset, resendRef, pageHeading);
 
   async function saved(next: AdminUser) {
     // An answer from before the change must not undo it here.
@@ -144,6 +158,11 @@ function UserDetail({ target }: { target: AdminUser }) {
     queryClient.setQueryData(userKeys.detail(next.id), next);
     void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
     void queryClient.invalidateQueries({ queryKey: ["admin", "roles"] });
+  }
+
+  /** After a failed save. The page keeps what it has when this fails as well. */
+  async function readAgain() {
+    await readAdminUser(target.id).then(saved, () => undefined);
   }
 
   async function patch(body: AdminUserUpdate): Promise<AdminUser> {
@@ -225,7 +244,13 @@ function UserDetail({ target }: { target: AdminUser }) {
             params: { path: { user_id: target.id } },
           }),
         );
-        await saved({ ...target, mfa_enabled: false });
+        // The answer is empty, and `target` may be old by now.
+        const key = userKeys.detail(target.id);
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
+        queryClient.setQueryData(key, (user: AdminUser | undefined) =>
+          user === undefined ? user : { ...user, mfa_enabled: false },
+        );
+        void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
         setAccessStatus(t`The second factors of ${target.username} were removed.`);
       },
     },
@@ -365,6 +390,7 @@ function UserDetail({ target }: { target: AdminUser }) {
           target={target}
           actorRoot={actorRoot}
           onSaved={saved}
+          onFailed={readAgain}
           onDirty={setProfileDirty}
           patch={patch}
         />
@@ -375,7 +401,9 @@ function UserDetail({ target }: { target: AdminUser }) {
       {access.manage && (
         <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
       )}
-      {canSetup && <SetupMailSection target={target} canSetPassword={access.manage} />}
+      {canSetup && (
+        <SetupMailSection target={target} canSetPassword={access.manage} buttonRef={resendRef} />
+      )}
       {(access.manage || canReset) && (
         <SectionCard
           title={t`Access`}
@@ -533,16 +561,18 @@ function RolesForm({
   const { t, i18n } = useLingui();
   const id = useId();
   const roles = useQuery(roleListQueryOptions);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(
-    new Set(target.roles.map((role) => role.id)),
-  );
   const [error, setError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
-  const before = target.roles
-    .map((role) => role.id)
-    .sort()
-    .join();
-  const changed = [...selected].sort().join() !== before;
+  // Every role with whether the user has it; an edit is a tick that was changed.
+  const held: Record<string, boolean> = Object.fromEntries([
+    ...(roles.data ?? []).map((role) => [role.id, false]),
+    ...target.roles.map((role) => [role.id, true]),
+  ]);
+  const ticks = useEdits(held, pending);
+  const selected = new Set(Object.keys(ticks.values).filter((role) => ticks.values[role]));
+  const changed = Object.keys(ticks.edits).some(
+    (role) => ticks.values[role] !== (held[role] ?? false),
+  );
   const [notice, setNotice] = useState("");
   useEffect(() => {
     onDirty(changed && !pending);
@@ -561,11 +591,12 @@ function RolesForm({
       setError(t`A user can hold at most 20 roles.`);
       return;
     }
+    const sent = ticks.edits;
     setPending(true);
     try {
       const next = await patch({ role_ids: [...selected] });
-      setSelected(new Set(next.roles.map((role) => role.id)));
       await onSaved(next);
+      ticks.settle(sent);
       setNotice(t`The roles of ${next.username} were saved.`);
     } catch (failure) {
       setError(failureText(i18n, failure, t`The roles could not be saved. Try again.`));
@@ -595,7 +626,11 @@ function RolesForm({
           id={`${id}-roles`}
           roles={roles}
           selected={selected}
-          onChange={setSelected}
+          onChange={(next) => {
+            for (const role of new Set([...selected, ...next])) {
+              if (selected.has(role) !== next.has(role)) ticks.change(role, next.has(role));
+            }
+          }}
           error={error}
           errorId={`${id}-roles-error`}
         />
@@ -631,9 +666,11 @@ function RolesForm({
 function SetupMailSection({
   target,
   canSetPassword,
+  buttonRef,
 }: {
   target: AdminUser;
   canSetPassword: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const { t, i18n } = useLingui();
   const mail = useMailSetup();
@@ -685,6 +722,7 @@ function SetupMailSection({
           text={t`The user has not chosen a password yet. A new mail replaces the link of the previous one.`}
         >
           <Button
+            ref={buttonRef}
             variant="outline"
             aria-busy={pending}
             aria-disabled={pending}

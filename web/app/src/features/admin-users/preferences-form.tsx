@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { SectionCard } from "@/features/account/account-ui";
 import { TimezoneCombobox } from "@/features/account/timezone-combobox";
+import { useEdits } from "@/features/admin-users/use-edits";
 import type { AdminUser } from "@/features/admin-users/user-queries";
 import { selectClass } from "@/features/eggs/form-fields";
 import { api, type Schemas, unwrap } from "@/lib/api";
@@ -28,21 +29,27 @@ export function PreferencesForm({
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
-  const [language, setLanguage] = useState<Language | "">(target.language ?? "");
-  const [timezone, setTimezone] = useState(target.timezone ?? "");
   const [errors, setErrors] = useState<{ language?: string; timezone?: string }>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
-  // The page read newer values: what was not edited here follows them.
-  const [base, setBase] = useState(target);
-  if (base !== target) {
-    setBase(target);
-    if (language === (base.language ?? "")) setLanguage(target.language ?? "");
-    if (timezone === (base.timezone ?? "")) setTimezone(target.timezone ?? "");
-  }
+  const form = useEdits<{ language: Language | ""; timezone: string }>(
+    { language: target.language ?? "", timezone: target.timezone ?? "" },
+    pending,
+  );
+  const { language, timezone } = form.values;
   const unknown = target.language === undefined || target.timezone === undefined;
-  const dirty = language !== (target.language ?? "") || timezone !== (target.timezone ?? "");
+  /** What a save would send: an empty field changes nothing. */
+  const body: Preferences = {
+    ...(language !== "" && language !== target.language ? { language } : {}),
+    ...(timezone !== "" && timezone !== target.timezone ? { timezone } : {}),
+  };
+  const dirty = Object.keys(body).length > 0;
+  const zoneNotes = [
+    ...(errors.timezone !== undefined ? [`${id}-timezone-error`] : []),
+    ...(unknown && errors.timezone === undefined ? [`${id}-unknown`] : []),
+    ...(timezone === "" && target.timezone !== undefined ? [`${id}-timezone-kept`] : []),
+  ];
   useEffect(() => {
     onDirty(dirty && !pending);
   }, [dirty, pending, onDirty]);
@@ -73,14 +80,11 @@ export function PreferencesForm({
     setErrors({});
     setFormError(undefined);
     setNotice("");
-    const body: Preferences = {
-      ...(language !== "" && language !== target.language ? { language } : {}),
-      ...(timezone !== "" && timezone !== target.timezone ? { timezone } : {}),
-    };
-    if (Object.keys(body).length === 0) {
+    if (!dirty) {
       setNotice(t`Nothing to save: nothing was changed.`);
       return;
     }
+    const sent = form.edits;
     setPending(true);
     await attempt(
       async () => {
@@ -90,9 +94,8 @@ export function PreferencesForm({
             body,
           }),
         );
-        setLanguage(next.language ?? "");
-        setTimezone(next.timezone ?? "");
         await onSaved(next);
+        form.settle(sent);
         setNotice(t`Language and time zone of ${next.username} were saved.`);
       },
       { onError: showFailure, onSettled: () => setPending(false) },
@@ -127,7 +130,9 @@ export function PreferencesForm({
             id={`${id}-language`}
             name="language"
             value={language}
-            onChange={(event) => setLanguage(event.currentTarget.value as Language | "")}
+            onChange={(event) =>
+              form.change("language", event.currentTarget.value as Language | "")
+            }
             aria-invalid={errors.language !== undefined}
             aria-describedby={
               errors.language !== undefined
@@ -157,16 +162,18 @@ export function PreferencesForm({
           <TimezoneCombobox
             id={`${id}-timezone`}
             value={timezone}
-            onChange={setTimezone}
+            onChange={(zone) => form.change("timezone", zone)}
+            onClear={() => form.change("timezone", "")}
             invalid={errors.timezone !== undefined}
-            describedBy={
-              errors.timezone !== undefined
-                ? `${id}-timezone-error`
-                : unknown
-                  ? `${id}-unknown`
-                  : undefined
-            }
+            describedBy={zoneNotes.length === 0 ? undefined : zoneNotes.join(" ")}
           />
+          {timezone === "" && target.timezone !== undefined && (
+            <p id={`${id}-timezone-kept`} className="text-sm break-words text-muted-foreground">
+              <Trans>
+                If you leave this empty, <span translate="no">{target.timezone}</span> stays.
+              </Trans>
+            </p>
+          )}
           {errors.timezone !== undefined && (
             <p id={`${id}-timezone-error`} className="text-sm break-words text-destructive">
               {errors.timezone}

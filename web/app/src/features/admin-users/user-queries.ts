@@ -98,13 +98,16 @@ export function userListQueryOptions(filters: UserFilters) {
   });
 }
 
+export function readAdminUser(userId: string): Promise<AdminUser> {
+  return unwrap(
+    api.GET("/api/application/users/{user_id}", { params: { path: { user_id: userId } } }),
+  );
+}
+
 export function adminUserQueryOptions(userId: string) {
   return queryOptions({
     queryKey: userKeys.detail(userId),
-    queryFn: () =>
-      unwrap(
-        api.GET("/api/application/users/{user_id}", { params: { path: { user_id: userId } } }),
-      ),
+    queryFn: () => readAdminUser(userId),
     retry: false,
   });
 }

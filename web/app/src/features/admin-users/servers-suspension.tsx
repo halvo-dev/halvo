@@ -39,7 +39,7 @@ export function refusedServer(error: unknown): string | undefined {
 export function ServersSuspensionRow({ target }: { target: AdminUser }) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
-  const { enabled, query, servers } = useOwnedServers(target.id);
+  const { enabled, query, servers, everyNode, complete } = useOwnedServers(target.id);
   const [counting, setCounting] = useState(false);
   const [plan, setPlan] = useState<Plan | undefined>(undefined);
   const [open, setOpen] = useState(false);
@@ -57,10 +57,10 @@ export function ServersSuspensionRow({ target }: { target: AdminUser }) {
   const name = target.username;
   // Until the servers are read nothing is offered, so no button comes and goes.
   const reading = enabled && query.isPending;
-  const complete = servers !== undefined && !query.hasNextPage;
+  const count = servers?.length ?? 0;
   const suspended = servers?.filter((server) => server.suspended).length ?? 0;
-  const none = complete && servers.length === 0;
-  const offerSuspend = !complete || suspended < servers.length;
+  const none = complete && count === 0;
+  const offerSuspend = !complete || suspended < count;
   const offerLift = !complete || suspended > 0;
 
   async function prepare(suspend: boolean, button: HTMLButtonElement) {
@@ -73,7 +73,8 @@ export function ServersSuspensionRow({ target }: { target: AdminUser }) {
       async () => {
         const owned = await allOwned(target.id);
         const affected = owned.filter((server) => server.suspended !== suspend);
-        if (affected.length === 0) {
+        // On other nodes there may be some that this admin cannot see.
+        if (affected.length === 0 && everyNode) {
           setNotice(
             suspend
               ? t`${name} has no server that is not suspended.`
@@ -190,7 +191,16 @@ export function ServersSuspensionRow({ target }: { target: AdminUser }) {
         description={
           <>
             <p className="text-foreground" data-affected={total}>
-              <Plural value={total} one="# server is affected:" other="# servers are affected:" />{" "}
+              {everyNode ? (
+                <Plural value={total} one="# server is affected:" other="# servers are affected:" />
+              ) : (
+                <Plural
+                  value={total}
+                  _0="Every server of the user is affected, also on nodes you cannot see."
+                  one="Every server of the user is affected, also on nodes you cannot see. You can see #:"
+                  other="Every server of the user is affected, also on nodes you cannot see. You can see #:"
+                />
+              )}{" "}
               {names.join(", ")}
               {rest > 0 && (
                 <>

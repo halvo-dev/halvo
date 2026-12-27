@@ -19,6 +19,7 @@ import {
   useIdentityProblem,
   useTakenExternalId,
 } from "@/features/admin-users/identity-fields";
+import { useEdits } from "@/features/admin-users/use-edits";
 import type { AdminUser, AdminUserUpdate } from "@/features/admin-users/user-queries";
 import { TextField } from "@/features/admin-users/user-ui";
 import { NewPasswordFields, useValidateNewPassword } from "@/features/auth/new-password-fields";
@@ -35,6 +36,7 @@ type Errors = Partial<Record<Field, string>>;
 interface Values extends IdentityValues {
   username: string;
   email: string;
+  managed: boolean;
 }
 
 /** In the order of the form: the first wrong one takes the focus. */
@@ -47,6 +49,7 @@ function valuesOf(user: AdminUser): Values {
     first_name: user.first_name ?? "",
     last_name: user.last_name ?? "",
     external_id: user.external_id ?? "",
+    managed: user.is_managed_externally === true,
   };
 }
 
@@ -54,12 +57,15 @@ export function AccountForm({
   target,
   actorRoot,
   onSaved,
+  onFailed,
   onDirty,
   patch,
 }: {
   target: AdminUser;
   actorRoot: boolean;
   onSaved: (user: AdminUser) => Promise<void>;
+  /** Reads the user again: the panel may have stored some of the fields. */
+  onFailed: () => Promise<void>;
   onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
@@ -69,41 +75,26 @@ export function AccountForm({
   const validatePassword = useValidateNewPassword();
   const identityProblem = useIdentityProblem();
   const takenExternalId = useTakenExternalId();
-  const [values, setValues] = useState(() => valuesOf(target));
-  const [managed, setManaged] = useState(target.is_managed_externally === true);
   const [verify, setVerify] = useState(false);
   const [setPassword, setSetPassword] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
-  const formRef = useRef<HTMLFormElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
 
-  // The page read newer values: what was not edited here follows them. So an
-  // account another system took over meanwhile is locked, not taken back.
-  const [base, setBase] = useState(target);
-  if (base !== target) {
-    setBase(target);
-    const old = valuesOf(base);
-    const fresh = valuesOf(target);
-    const nowManaged = target.is_managed_externally === true;
-    const follows = managed === (base.is_managed_externally === true);
-    if (follows) setManaged(nowManaged);
-    setValues((current) => {
-      const next = { ...fresh };
-      for (const field of TEXT_FIELDS) {
-        const locks = follows && nowManaged;
-        if (!locks && current[field] !== old[field]) next[field] = current[field];
-      }
-      return next;
-    });
-  }
-
   const before = valuesOf(target);
-  const wasManaged = target.is_managed_externally === true;
+  const edited = useEdits(before, pending);
+  const wasManaged = before.managed;
+  const { managed } = edited.values;
+  // Also when another system took the account over meanwhile: its values count,
+  // not what was typed here before.
   const locked = wasManaged && managed;
+  const values = locked ? before : edited.values;
+  // The box is offered only for this; a tick must not outlive it unseen.
+  const canVerify = actorRoot && !target.email_verified;
+  if (verify && !canVerify) setVerify(false);
   const lockedBy = locked ? `${id}-locked` : undefined;
   const dirty =
     TEXT_FIELDS.some((field) => values[field] !== before[field]) ||
@@ -114,17 +105,13 @@ export function AccountForm({
     onDirty(dirty && !pending);
   }, [dirty, pending, onDirty]);
 
-  function change(field: keyof Values, value: string) {
-    setValues((current) => ({ ...current, [field]: value }));
-  }
-
   function changeManaged(next: boolean) {
-    setManaged(next);
-    // Locked again: only the values of the other system count.
-    if (next && wasManaged) {
-      setValues(before);
+    // Locked and unlocked with the values of the other system.
+    if (wasManaged) {
+      edited.reset();
       setErrors({});
     }
+    edited.change("managed", next);
   }
 
   function show(found: Errors) {
@@ -139,28 +126,29 @@ export function AccountForm({
   function read(form: HTMLFormElement): { body: AdminUserUpdate; found: Errors } {
     const body: AdminUserUpdate = {};
     const found: Errors = {};
+    // Compared as stored first: spaces somebody else left there are no change.
     const username = values.username.trim();
     const email = values.email.trim();
-    if (username !== target.username) {
+    if (values.username !== target.username && username !== target.username) {
       if (/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(username)) body.username = username;
       else {
         found.username = t`Use 3 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit.`;
       }
     }
-    if (email !== target.email) {
+    if (values.email !== target.email && email !== target.email) {
       if (/^[^\s@]+@[^\s@]+$/.test(email) && email.length <= 254) body.email = email;
       else found.email = t`Enter a valid email address.`;
     }
     for (const field of IDENTITY_FIELDS) {
       const value = values[field].trim();
-      if (value === before[field]) continue;
+      if (values[field] === before[field] || value === before[field]) continue;
       const problem = identityProblem(field, value);
       if (problem !== undefined) found[field] = problem;
       else if (field === "external_id") body.external_id = value === "" ? null : value;
       else body[field] = value;
     }
     if (managed !== wasManaged) body.is_managed_externally = managed;
-    if (verify && actorRoot && !target.email_verified) body.email_verified = true;
+    if (verify && canVerify) body.email_verified = true;
     if (setPassword) {
       const data = new FormData(form);
       const password = String(data.get("password") ?? "");
@@ -221,22 +209,27 @@ export function AccountForm({
       setNotice(t`Nothing to save: nothing was changed.`);
       return;
     }
+    const sent = edited.edits;
     setPending(true);
     await attempt(
       async () => {
         // A new password and marking an email verified need sudo mode (D25); the
         // sudo dialog asks after a sudo_required answer and the save runs once more.
         const next = await sudo.run(() => patch(body));
-        setVerify(false);
-        setSetPassword(false);
-        formRef.current?.reset();
-        setValues(valuesOf(next));
-        setManaged(next.is_managed_externally === true);
         await onSaved(next);
+        // Only what was sent: something may have been typed since.
+        edited.settle(sent);
+        if (body.email_verified === true) setVerify(false);
+        if (body.password !== undefined && passwordRef.current?.value === body.password) {
+          setSetPassword(false);
+        }
         setNotice(t`The account of ${next.username} was saved.`);
       },
       {
-        onError: (error) => showFailure(error, body),
+        onError: (error) => {
+          showFailure(error, body);
+          return onFailed();
+        },
         onSettled: () => setPending(false),
       },
     );
@@ -245,7 +238,6 @@ export function AccountForm({
   return (
     <SectionCard title={t`Account`}>
       <form
-        ref={formRef}
         noValidate
         aria-label={t`Account`}
         className="flex min-w-0 flex-col gap-4"
@@ -275,7 +267,7 @@ export function AccountForm({
           id={`${id}-username`}
           label={t`Username`}
           value={values.username}
-          onChange={(value) => change("username", value)}
+          onChange={(value) => edited.change("username", value)}
           error={errors.username}
           lockedBy={lockedBy}
         />
@@ -284,20 +276,26 @@ export function AccountForm({
           type="email"
           label={t`Email address`}
           value={values.email}
-          onChange={(value) => change("email", value)}
+          onChange={(value) => edited.change("email", value)}
           error={errors.email}
           lockedBy={lockedBy}
         />
-        <NameFields id={id} values={values} errors={errors} onChange={change} lockedBy={lockedBy} />
+        <NameFields
+          id={id}
+          values={values}
+          errors={errors}
+          onChange={edited.change}
+          lockedBy={lockedBy}
+        />
         <ExternalIdField
           id={id}
           value={values.external_id}
           error={errors.external_id}
-          onChange={(value) => change("external_id", value)}
+          onChange={(value) => edited.change("external_id", value)}
           lockedBy={lockedBy}
         />
         <ManagedCheckbox id={id} checked={managed} onChange={changeManaged} />
-        {actorRoot && !target.email_verified && (
+        {canVerify && (
           <label className="flex min-h-6 w-fit max-w-full cursor-pointer items-start gap-2 text-sm break-words">
             <input
               type="checkbox"

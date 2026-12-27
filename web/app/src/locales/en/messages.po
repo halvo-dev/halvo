@@ -1754,6 +1754,10 @@ msgstr "{count, plural, one {# server matches the search.} other {# servers matc
 msgid "{count, plural, one {# server matches, more available.} other {# servers match, more available.}}"
 msgstr "{count, plural, one {# server matches, more available.} other {# servers match, more available.}}"
 
+#: src/features/admin-users/owned-servers.tsx
+msgid "{count, plural, one {# server on the nodes you can see. There may be others.} other {# servers on the nodes you can see. There may be others.}}"
+msgstr "{count, plural, one {# server on the nodes you can see. There may be others.} other {# servers on the nodes you can see. There may be others.}}"
+
 #: src/features/servers/server-list.tsx
 msgid "{count, plural, one {# server shown, more available.} other {# servers shown, more available.}}"
 msgstr "{count, plural, one {# server shown, more available.} other {# servers shown, more available.}}"
@@ -2065,6 +2069,10 @@ msgid "{name} owns more servers than shown here ({count} so far)."
 msgstr "{name} owns more servers than shown here ({count} so far)."
 
 #: src/features/admin-users/owned-servers.tsx
+msgid "{name} owns no server on the nodes you can see. There may be others."
+msgstr "{name} owns no server on the nodes you can see. There may be others."
+
+#: src/features/admin-users/owned-servers.tsx
 #: src/features/admin-users/servers-suspension.tsx
 msgid "{name} owns no server."
 msgstr "{name} owns no server."
@@ -2268,6 +2276,10 @@ msgstr "{skipped} links or special files skipped"
 #: src/features/allocations/change-address-dialog.tsx
 msgid "{to} collides with an existing port, a wildcard address or the macvlan pool. Nothing was changed."
 msgstr "{to} collides with an existing port, a wildcard address or the macvlan pool. Nothing was changed."
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{total, plural, =0 {Every server of the user is affected, also on nodes you cannot see.} one {Every server of the user is affected, also on nodes you cannot see. You can see #:} other {Every server of the user is affected, also on nodes you cannot see. You can see #:}}"
+msgstr "{total, plural, =0 {Every server of the user is affected, also on nodes you cannot see.} one {Every server of the user is affected, also on nodes you cannot see. You can see #:} other {Every server of the user is affected, also on nodes you cannot see. You can see #:}}"
 
 #: src/features/activity/activity-event-list.tsx
 msgid "{total, plural, one {# loaded entry} other {# loaded entries}}"
@@ -11258,6 +11270,11 @@ msgstr "If the reports stop, the node shows as offline and its servers cannot be
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "If the server is slow without being throttled, the node is busy."
 
+#. placeholder {0}: target.timezone
+#: src/features/admin-users/preferences-form.tsx
+msgid "If you leave this empty, <0>{0}</0> stays."
+msgstr "If you leave this empty, <0>{0}</0> stays."
+
 #: src/features/schedules/schedule-ui.tsx
 msgid "Ignore list of this task"
 msgstr "Ignore list of this task"
@@ -15956,6 +15973,10 @@ msgstr "Only an admin can remove a locked port from its server."
 msgid "Only an admin with at least the same rights can see and unlink the linked accounts of this user."
 msgstr "Only an admin with at least the same rights can see and unlink the linked accounts of this user."
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Only an admin with at least the same rights can see the keys of this user."
+msgstr "Only an admin with at least the same rights can see the keys of this user."
+
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
 msgid "Only backups of server <0>{0}</0>"
@@ -17484,6 +17505,7 @@ msgstr "Redirect address"
 msgid "Reduced isolation"
 msgstr "Reduced isolation"
 
+#: src/features/admin-users/user-keys.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "Refresh"
 msgstr "Refresh"
@@ -17492,10 +17514,19 @@ msgstr "Refresh"
 msgid "Refresh ports"
 msgstr "Refresh ports"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Refresh the API keys"
+msgstr "Refresh the API keys"
+
 #: src/features/files/file-browser.tsx
 msgid "Refresh the folder"
 msgstr "Refresh the folder"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Refresh the SSH keys"
+msgstr "Refresh the SSH keys"
+
+#: src/features/admin-users/user-keys.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "Refreshing…"
 msgstr "Refreshing…"
@@ -23281,8 +23312,8 @@ msgid "The key of an OAuth consumer in the settings of your Bitbucket workspace.
 msgstr "The key of an OAuth consumer in the settings of your Bitbucket workspace."
 
 #: src/features/admin-users/user-keys.tsx
-msgid "The keys themselves are never shown. Opening a list is recorded in the activity log."
-msgstr "The keys themselves are never shown. Opening a list is recorded in the activity log."
+msgid "The keys themselves are never shown. Opening or refreshing a list is recorded in the activity log."
+msgstr "The keys themselves are never shown. Opening or refreshing a list is recorded in the activity log."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again."

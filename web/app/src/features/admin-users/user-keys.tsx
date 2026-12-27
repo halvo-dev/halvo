@@ -9,6 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { RotateCwIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -46,7 +47,8 @@ export function UserKeysSection({ target, access }: { target: AdminUser; access:
       title={t`API and SSH keys`}
       description={
         <Trans>
-          The keys themselves are never shown. Opening a list is recorded in the activity log.
+          The keys themselves are never shown. Opening or refreshing a list is recorded in the
+          activity log.
         </Trans>
       }
     >
@@ -126,6 +128,61 @@ export function SignedOut({ name }: { name: string }) {
   );
 }
 
+/**
+ * Asks for an opened list again. Only a click does: every reading is recorded in
+ * the activity log.
+ */
+function RefreshKeys({
+  label,
+  query,
+}: {
+  label: string;
+  query: { data: unknown; isRefetching: boolean; refetch: () => Promise<unknown> };
+}) {
+  if (query.data === undefined) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="self-start"
+      aria-label={label}
+      aria-busy={query.isRefetching}
+      aria-disabled={query.isRefetching}
+      onClick={() => {
+        if (!query.isRefetching) void query.refetch();
+      }}
+    >
+      <RotateCwIcon aria-hidden="true" />
+      {query.isRefetching ? <Trans>Refreshing…</Trans> : <Trans>Refresh</Trans>}
+    </Button>
+  );
+}
+
+/** The list, or who may see it: trying again would not help. */
+function KeysFrame<T>({
+  query,
+  children,
+  ...labels
+}: {
+  query: Parameters<typeof QueryFrame<T>>[0]["query"];
+  loadingLabel: string;
+  errorTitle: string;
+  children: (data: T) => ReactNode;
+}) {
+  if (isApiError(query.error, "target_not_dominated")) {
+    return (
+      <EmptyNote>
+        <Trans>Only an admin with at least the same rights can see the keys of this user.</Trans>
+      </EmptyNote>
+    );
+  }
+  return (
+    <QueryFrame query={query} {...labels}>
+      {children}
+    </QueryFrame>
+  );
+}
+
 function ApiKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean }) {
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -174,7 +231,8 @@ function ApiKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean 
 
   return (
     <>
-      <QueryFrame
+      <RefreshKeys label={t`Refresh the API keys`} query={query} />
+      <KeysFrame
         query={{ ...query, data: keys }}
         loadingLabel={t`Loading API keys…`}
         errorTitle={t`The API keys could not be loaded`}
@@ -240,7 +298,7 @@ function ApiKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean 
             </ul>
           )
         }
-      </QueryFrame>
+      </KeysFrame>
       {query.hasNextPage && (
         <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
           <Trans>Load more keys</Trans>
@@ -326,7 +384,8 @@ function SshKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean 
 
   return (
     <>
-      <QueryFrame
+      <RefreshKeys label={t`Refresh the SSH keys`} query={query} />
+      <KeysFrame
         query={query}
         loadingLabel={t`Loading SSH keys…`}
         errorTitle={t`The SSH keys could not be loaded`}
@@ -371,7 +430,7 @@ function SshKeys({ target, mayDelete }: { target: AdminUser; mayDelete: boolean 
             </ul>
           )
         }
-      </QueryFrame>
+      </KeysFrame>
       <div ref={noticeRef} tabIndex={-1} className="outline-none">
         <ActionStatus>{notice}</ActionStatus>
       </div>
