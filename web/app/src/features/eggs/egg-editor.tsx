@@ -568,8 +568,8 @@ function StartupChangeText({ change }: { change: StartupChange }) {
       {change.rootfs === "read_only" && (
         <li>
           <Trans>
-            From the next installation on, the install script of all servers of this egg may write
-            only to /mnt/server.
+            The container of the install script has a read-only file system again from the next
+            installation on; only the server directory stays writable.
           </Trans>
         </li>
       )}
@@ -913,9 +913,9 @@ function StartupSection({
           title={<Trans>Halvo no longer sets the Java options of this egg</Trans>}
           description={
             <Trans>
-              Replace <code>{javaOptions}</code> in the startup line by your own options, for
-              example <code>{heapOption}</code>. The Java versions of the images are left out of the
-              egg when you save.
+              Replace <code translate="no">{javaOptions}</code> in the startup line by your own
+              options, for example <code translate="no">{heapOption}</code>. The Java versions of
+              the images are left out of the egg when you save.
             </Trans>
           }
         />
