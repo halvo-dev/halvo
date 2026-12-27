@@ -143,10 +143,9 @@ func (d *scratchDocker) roundTrip(r *http.Request) (*http.Response, error) {
 	case r.Method == http.MethodDelete:
 		status, body = http.StatusNotFound, `{"message":"No such container"}`
 	case strings.HasSuffix(path, "/json"):
-		if r.URL.Query().Get("size") != "1" {
-			return nil, errors.New("inspect without the size")
+		if body = d.inspect; r.URL.Query().Get("size") != "1" {
+			body = strings.ReplaceAll(body, "SizeRw", "NotAsked")
 		}
-		body = d.inspect
 	}
 	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 }
@@ -244,28 +243,8 @@ func TestContainerdRoot(t *testing.T) {
 	}
 }
 
-// D69: a container without a layer size is not an empty one.
-//
-// Task: TASK-0555 AC-04
-// AC: SPEC-0002 AC-61
-func TestLayerBytes(t *testing.T) {
-	for inspect, want := range map[string]struct {
-		size uint64
-		ok   bool
-	}{
-		`{"Id":"x","SizeRw":12345}`: {12345, true},
-		`{"Id":"x","SizeRw":0}`:     {0, true},
-		`{"Id":"x"}`:                {0, false},
-		`{"Id":"x","SizeRw":-1}`:    {0, false},
-	} {
-		got, err := scratchRuntime(t, &scratchDocker{inspect: inspect}).LayerBytes(t.Context(), "x")
-		if got != want.size || (err == nil) != want.ok {
-			t.Errorf("%s: %d, %v", inspect, got, err)
-		}
-	}
-}
-
-// D69: whether an installer is measured is read from its container.
+// D69: whether an installer is measured, and against which limit, is read from
+// its container.
 //
 // Task: TASK-0555 AC-04
 // AC: SPEC-0002 AC-61

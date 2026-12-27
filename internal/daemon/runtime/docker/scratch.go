@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -139,18 +138,4 @@ func scratchBytes(options map[string]string) uint64 {
 		return 0
 	}
 	return n
-}
-
-// LayerBytes is the size of a container's own layer. Docker adds up the files
-// in it, so files that are deleted but still open are not in the sum.
-func (r *Runtime) LayerBytes(ctx context.Context, id string) (uint64, error) {
-	res, err := r.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{Size: true})
-	if err != nil {
-		return 0, err
-	}
-	size := res.Container.SizeRw
-	if size == nil || *size < 0 {
-		return 0, fmt.Errorf("docker: no layer size for container %s", id)
-	}
-	return uint64(*size), nil
 }
