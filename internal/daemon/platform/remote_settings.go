@@ -29,6 +29,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/shared/backoff"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
 )
 
@@ -49,6 +50,10 @@ const (
 	maxPreviousSockets = 8
 	// linkReturn is how long the NodeLink may stay away after a change.
 	linkReturn = 5 * time.Minute
+	// retryFirst and retryMost bound the wait before the daemon tries again
+	// what failed.
+	retryFirst = time.Second
+	retryMost  = time.Minute
 )
 
 // refusedSetting is a setting the node did not apply.
@@ -72,8 +77,13 @@ type remoteState struct {
 	// the NodeLink came back with, until it comes back with Applied.
 	Applied  daemonsettings.Settings  `json:"applied"`
 	Previous *daemonsettings.Settings `json:"previous,omitempty"`
-	// Fallback is the block of the last start that could not use Applied.
-	Fallback *daemonsettings.Settings `json:"fallback,omitempty"`
+	// Failed are the listeners of Applied that could not be opened. The daemon
+	// runs without them and tries again.
+	Failed []refusedSetting `json:"failed,omitempty"`
+	// Waiting is set after a damaged file, until the panel sends its settings.
+	// Which listeners the admin chose is unknown until then, so those the panel
+	// may set stay closed.
+	Waiting bool `json:"waiting,omitempty"`
 	// RolledBack is the block the daemon went back from. It does not apply
 	// the same one again.
 	RolledBack *daemonsettings.Settings `json:"rolled_back,omitempty"`
@@ -115,28 +125,41 @@ type remoteSettings struct {
 	wake     chan struct{} // the run loop has something new to wait for
 	lost     chan error    // a listener that cannot be opened again
 
-	mu         sync.Mutex
-	state      remoteState
-	current    daemonsettings.Settings // the block in force
-	data, sftp *service
-	linkUp     bool
-	helloDue   bool
-	deadline   time.Time // for the return of the NodeLink
+	mu                     sync.Mutex
+	state                  remoteState // Applied is the block in force
+	unsaved                bool        // state is not on the disk yet
+	data, sftp             *service
+	linkUp                 bool
+	helloDue               bool
+	announced              bool      // a Hello was made after the last change
+	deadline               time.Time // for the return of the NodeLink
+	listenAgain, saveAgain retry
 }
+
+// retry is when to try again what failed.
+type retry struct {
+	*backoff.Backoff
+	at time.Time
+}
+
+func newRetry() retry { return retry{Backoff: backoff.New(retryFirst, retryMost)} }
+
+func (r *retry) failed() { r.at = time.Now().Add(r.Next()) }
 
 // newRemoteSettings loads the block that was in force before the restart.
 func newRemoteSettings(c config.Config, contract, node string, epoch uint64, logger *slog.Logger) *remoteSettings {
 	listen := new(net.ListenConfig).Listen
 	r := &remoteSettings{local: c, locked: lockedDaemonSettings(c), enabled: speaksDaemonSettings(contract), logger: logger,
 		onChange: func(liveSettings) {}, report: func() {}, hello: func() {},
-		interval: make(chan struct{}, 1), wake: make(chan struct{}, 1), lost: make(chan error, 1),
+		interval: make(chan struct{}, 1), wake: make(chan struct{}, 1), lost: make(chan error, 1), listenAgain: newRetry(), saveAgain: newRetry(),
 		state: remoteState{Node: node, Epoch: epoch}, data: newService(daemonsettings.Listen, listen), sftp: newService(daemonsettings.SFTPListen, listen)}
 	if r.enabled {
 		stored, err := readRemoteState(c.StateDir)
 		switch {
 		case err != nil:
 			// The panel delivers its block again with the next Hello.
-			logger.Error("stored daemon settings not readable; starting with the values of this node", "error", err.Error())
+			r.state.Waiting = true
+			logger.Error("stored daemon settings not readable; a listener that is not set on this node stays closed until the panel sends its settings", "error", err.Error())
 		case stored.Node == node && stored.Epoch == epoch:
 			r.state = r.unlocked(stored)
 		default:
@@ -144,8 +167,10 @@ func newRemoteSettings(c config.Config, contract, node string, epoch uint64, log
 			_ = os.Remove(filepath.Join(c.StateDir, remoteStateFile))
 		}
 	}
-	r.current = r.state.Applied
-	r.use(withRemote(c, r.current))
+	r.use(withRemote(c, r.state.Applied))
+	for _, l := range r.listeners(r.config().Config) {
+		l.service.listener.setAddr(l.address)
+	}
 	return r
 }
 
@@ -169,7 +194,7 @@ func readRemoteState(stateDir string) (remoteState, error) {
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return remoteState{}, err
 	}
-	for _, block := range []*daemonsettings.Settings{&s.Applied, s.Previous, s.Fallback} {
+	for _, block := range []*daemonsettings.Settings{&s.Applied, s.Previous} {
 		if block != nil && len(block.Invalid()) > 0 {
 			return remoteState{}, errors.New("a value is out of bounds")
 		}
@@ -206,7 +231,7 @@ func lockedDaemonSettings(c config.Config) []string {
 // unlocked takes the fields that were locked since from the stored blocks.
 func (r *remoteSettings) unlocked(s remoteState) remoteState {
 	s.Applied = s.Applied.Merge(daemonsettings.Settings{}, r.locked)
-	for _, block := range []*daemonsettings.Settings{s.Previous, s.Fallback, s.RolledBack} {
+	for _, block := range []*daemonsettings.Settings{s.Previous, s.RolledBack} {
 		if block != nil {
 			*block = block.Merge(daemonsettings.Settings{}, r.locked)
 		}
@@ -265,7 +290,9 @@ func (r *remoteSettings) config() liveSettings { return *r.live.Load() }
 // is about to.
 func (r *remoteSettings) ownPorts() []uint16 { return slices.Clone(*r.ports.Load()) }
 
-// publishPorts publishes the ports of the open sockets and those of next.
+// publishPorts publishes the ports of the open sockets, of the listeners in
+// force, also while one is not open, of those a rollback would bring back, and
+// of next.
 func (r *remoteSettings) publishPorts(next ...string) {
 	ports := []uint16{}
 	add := func(p uint16) {
@@ -277,6 +304,13 @@ func (r *remoteSettings) publishPorts(next ...string) {
 		for _, o := range s.sockets() {
 			add(o.port)
 		}
+	}
+	configs := []config.Config{r.config().Config}
+	if r.state.Previous != nil {
+		configs = append(configs, withRemote(r.local, *r.state.Previous))
+	}
+	for _, c := range configs {
+		next = append(next, c.Listen, c.SftpListen)
 	}
 	for _, address := range next {
 		add(listenPort(address))
@@ -292,7 +326,7 @@ func (r *remoteSettings) use(c config.Config) {
 	if before != nil && before.DiskCheckInterval != c.DiskCheckInterval {
 		notify(r.interval)
 	}
-	r.publishPorts(c.Listen, c.SftpListen)
+	r.publishPorts()
 	r.onChange(*next)
 }
 
@@ -303,52 +337,81 @@ func notify(c chan struct{}) {
 	}
 }
 
-// open binds the listeners at the start of the daemon. When the addresses of
-// the panel cannot be bound, the daemon starts with those it had before, so that
-// it still reaches the panel, and tries again with the next delivery.
+// open opens the listeners at the start of the daemon. A node that never got
+// settings from the panel does not start without them, so that its operator
+// notices at once. Later the daemon runs without an address that cannot be
+// opened: the NodeLink does not need one, so the panel can still change it. It
+// never opens another one instead, which more could reach than the admin chose.
 func (r *remoteSettings) open(ctx context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	blocks := []daemonsettings.Settings{r.state.Applied}
+	c := r.config()
 	if r.state.Previous != nil {
-		blocks = append(blocks, *r.state.Previous)
 		r.deadline = time.Now().Add(linkReturn)
 	}
-	if r.state.Fallback != nil {
-		blocks = append(blocks, *r.state.Fallback)
-	}
-	blocks = append(blocks, daemonsettings.Settings{})
-	var refused []refusedSetting
-	var err error
-	for i, block := range blocks {
-		if i > 0 && same(block, blocks[i-1]) {
-			continue
+	if r.state.Revision == 0 && !r.state.Waiting {
+		moves, field, err := r.bind(ctx, c.Config)
+		if err != nil && field == daemonsettings.SFTPListen {
+			err = fmt.Errorf("halvod: SFTP listener: %w", err)
 		}
-		next := withRemote(r.local, block)
-		moves, field, bindErr := r.bind(ctx, next)
-		if bindErr != nil {
-			if err = bindErr; field == daemonsettings.SFTPListen {
-				err = fmt.Errorf("halvod: SFTP listener: %w", bindErr)
-			}
-			if refused == nil {
-				refused = []refusedSetting{{Field: field, Code: bindCode(bindErr)}}
-			}
-			continue
+		if err != nil {
+			return err
 		}
 		for _, m := range moves {
 			m.commit(time.Time{})
 		}
-		r.current = block
-		r.use(next)
-		state := r.state
-		state.Fallback = nil
-		if i > 0 {
-			r.logger.Error("the listeners of the panel's settings cannot be opened; starting with the previous ones", "field", refused[0].Field, "error_code", refused[0].Code)
-			state.Status, state.Refused, state.Previous, state.Fallback = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED, refused, nil, &block
-		}
-		return r.save(state)
+		r.publishPorts()
+		return nil
 	}
-	return err
+	for _, l := range r.listeners(c.Config) {
+		if !r.state.Waiting || slices.Contains(r.locked, l.service.field) {
+			l.service.missing = l.address
+		}
+	}
+	r.keep(r.openMissing(ctx, r.state, nil))
+	return nil
+}
+
+// serviceAddress is a service with an address for it.
+type serviceAddress struct {
+	service *service
+	address string
+}
+
+func (r *remoteSettings) listeners(c config.Config) []serviceAddress {
+	return []serviceAddress{{r.data, c.Listen}, {r.sftp, c.SftpListen}}
+}
+
+// openMissing opens the listeners in force that are not open and returns the
+// state with those that failed. It logs what is not among the known failures.
+func (r *remoteSettings) openMissing(ctx context.Context, state remoteState, known []refusedSetting) remoteState {
+	state.Failed = nil
+	for _, s := range []*service{r.data, r.sftp} {
+		if s.missing == "" {
+			continue
+		}
+		address := s.missing
+		next, err := s.open(ctx, address)
+		if err == nil {
+			(&move{service: s, next: next}).commit(time.Time{})
+			if known != nil {
+				r.logger.Info("listener opened", "field", s.field, "address", address)
+			}
+			continue
+		}
+		failed := refusedSetting{Field: s.field, Code: bindCode(err)}
+		if !slices.Contains(known, failed) {
+			r.logger.Error("a listener cannot be opened; halvod runs without it and tries again", "field", s.field, "address", address, "error", err.Error())
+		}
+		state.Failed = append(state.Failed, failed)
+	}
+	if state.Failed == nil {
+		r.listenAgain.Reset()
+	} else {
+		r.listenAgain.failed()
+	}
+	r.publishPorts()
+	return state
 }
 
 func same(a, b daemonsettings.Settings) bool { return len(a.Changed(b)) == 0 }
@@ -356,27 +419,29 @@ func same(a, b daemonsettings.Settings) bool { return len(a.Changed(b)) == 0 }
 // bind prepares both listeners of next. On an error everything is as before and
 // field names the listener.
 func (r *remoteSettings) bind(ctx context.Context, next config.Config) (moves []*move, field string, err error) {
-	for _, l := range []struct {
-		service *service
-		address string
-	}{{r.data, next.Listen}, {r.sftp, next.SftpListen}} {
+	for _, l := range r.listeners(next) {
 		m, err := l.service.prepare(ctx, l.address)
-		if err == nil {
-			moves = append(moves, m)
-			continue
+		if err != nil {
+			return nil, l.service.field, r.undo(ctx, moves, err)
 		}
-		for _, m := range slices.Backward(moves) {
-			err = errors.Join(err, m.undo(ctx))
-		}
-		if errors.Is(err, errListenerLost) {
-			select {
-			case r.lost <- err:
-			default:
-			}
-		}
-		return nil, l.service.field, err
+		moves = append(moves, m)
 	}
 	return moves, "", nil
+}
+
+// undo takes prepared changes back because of err. If an address in use cannot
+// be bound again, the daemon ends.
+func (r *remoteSettings) undo(ctx context.Context, moves []*move, err error) error {
+	for _, m := range slices.Backward(moves) {
+		err = errors.Join(err, m.undo(ctx))
+	}
+	if errors.Is(err, errListenerLost) {
+		select {
+		case r.lost <- err:
+		default:
+		}
+	}
+	return err
 }
 
 // attach connects the values to what checks and uses them.
@@ -414,17 +479,18 @@ func (r *remoteSettings) usesSFTP() bool {
 }
 
 // announce puts the ports of the moment into a Hello; without SFTP it has no
-// SftpInfo.
+// SftpInfo. A listener that is not open has the port of its setting.
 func (r *remoteSettings) announce(hello *daemonv1.HelloRequest) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.helloDue = false
-	if s := r.data.current; s != nil && hello.System != nil {
-		hello.System.ApiPort = uint32(s.port)
+	r.helloDue, r.announced = false, true
+	c := r.config()
+	if port := r.data.port(c.Listen); port != 0 && hello.System != nil {
+		hello.System.ApiPort = uint32(port)
 	}
 	hello.Sftp = nil
-	if s := r.sftp.current; s != nil {
-		hello.Sftp = link.SftpInfo(netip.AddrPortFrom(netip.IPv6Unspecified(), s.port), r.hostKey)
+	if port := r.sftp.port(c.SftpListen); port != 0 {
+		hello.Sftp = link.SftpInfo(netip.AddrPortFrom(netip.IPv6Unspecified(), port), r.hostKey)
 	}
 }
 
@@ -475,16 +541,22 @@ func (r *remoteSettings) apply(ctx context.Context, s *daemonv1.NodeSettings) er
 		return nil // an earlier change that arrives late
 	}
 	want := daemonsettings.FromProto(s.GetDaemon()).Merge(daemonsettings.Settings{}, r.locked)
+	unchanged := same(want, r.state.Applied)
+	if unchanged && r.state.Failed != nil {
+		r.keep(r.openMissing(ctx, r.state, r.state.Failed)) // for the answer
+	}
 	next := r.state
 	if next.RolledBack != nil && !same(want, *next.RolledBack) {
 		next.RolledBack = nil
 	}
 	switch {
+	case next.Waiting:
+		return r.change(ctx, want, next, s)
 	case next.RolledBack != nil:
 		next.Status, next.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK, nil
-	case same(want, r.current):
-		next.Status, next.Refused, next.Applied = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil, want
-	case next.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED && next.Revision == s.GetSettingsRevision() && same(r.current, next.Applied):
+	case unchanged:
+		next.Status, next.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil
+	case next.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED && next.Revision == s.GetSettingsRevision():
 		// Answered; it is checked again with the next revision.
 	default:
 		return r.change(ctx, want, next, s)
@@ -504,6 +576,10 @@ func (r *remoteSettings) change(ctx context.Context, want daemonsettings.Setting
 		r.publishPorts()
 		return err
 	}
+	if state.Waiting && len(refused) == 0 {
+		r.adopt(ctx, want, next, state)
+		return nil
+	}
 	var moves []*move
 	if len(refused) == 0 {
 		var field string
@@ -518,8 +594,9 @@ func (r *remoteSettings) change(ctx context.Context, want daemonsettings.Setting
 		state.Status, state.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED, refused
 		return r.save(state)
 	}
-	before := r.current
-	state.Status, state.Refused, state.Applied, state.Fallback = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil, want, nil
+	before := r.state.Applied
+	state.Status, state.Refused, state.Applied = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil, want
+	state.Failed = stillFailed(state.Failed, moves)
 	// Of several changes without the NodeLink in between, all are taken back.
 	if state.Previous == nil {
 		state.Previous = &before
@@ -527,19 +604,47 @@ func (r *remoteSettings) change(ctx context.Context, want daemonsettings.Setting
 		state.Previous = nil
 	}
 	if err := r.save(state); err != nil {
-		for _, m := range slices.Backward(moves) {
-			err = errors.Join(err, m.undo(ctx))
-		}
+		err = r.undo(ctx, moves, err)
 		r.publishPorts()
 		return err
 	}
-	changed := want.Changed(before)
 	r.commit(moves, time.Now().Add(listenerOverlap))
-	r.current, r.deadline = want, time.Now().Add(linkReturn)
+	r.deadline = time.Now().Add(linkReturn)
+	// Only a Hello made with the change in force can confirm it.
+	r.announced, r.helloDue = false, r.helloDue || state.Previous != nil
 	r.use(next)
-	r.logger.Info("daemon settings of the panel applied", "settings_revision", state.Revision, "changed", changed)
+	r.logger.Info("daemon settings of the panel applied", "settings_revision", state.Revision, "changed", want.Changed(before))
 	notify(r.wake)
 	return nil
+}
+
+// adopt starts with the settings the panel sent after a damaged state file.
+// There are no previous ones to go back to.
+func (r *remoteSettings) adopt(ctx context.Context, want daemonsettings.Settings, next config.Config, state remoteState) {
+	state.Waiting, state.Applied = false, want
+	state.Status, state.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED, nil
+	for _, l := range r.listeners(next) {
+		if l.service.current == nil {
+			l.service.missing = l.address
+		}
+	}
+	state = r.openMissing(ctx, state, state.Failed)
+	r.keep(state)
+	r.announced, r.helloDue = false, true
+	r.use(next)
+	r.logger.Info("daemon settings of the panel applied after a damaged state file", "settings_revision", state.Revision)
+	notify(r.wake)
+}
+
+// stillFailed leaves the listeners that moved out of failed.
+func stillFailed(failed []refusedSetting, moves []*move) []refusedSetting {
+	var left []refusedSetting
+	for _, f := range failed {
+		if !slices.ContainsFunc(moves, func(m *move) bool { return m != nil && m.service.field == f.Field }) {
+			left = append(left, f)
+		}
+	}
+	return left
 }
 
 // commit serves the prepared addresses. A new one asks for a new Hello.
@@ -609,7 +714,9 @@ func (r *remoteSettings) checkListener(ctx context.Context, service, other *serv
 		if err != nil {
 			return "", fmt.Errorf("halvod: addresses of this host: %w", err)
 		}
-		if !has {
+		// After a damaged state file the daemon waits for the address, as at a
+		// start.
+		if !has && !r.state.Waiting {
 			return apierrors.DaemonAddressUnavailable, nil
 		}
 	}
@@ -678,7 +785,8 @@ func allocatedPorts(db *store.Store) func(context.Context) ([]uint16, error) {
 
 // save stores a changed state and reports it.
 func (r *remoteSettings) save(next remoteState) error {
-	if reflect.DeepEqual(next, r.state) {
+	changed := !reflect.DeepEqual(next, r.state)
+	if !changed && !r.unsaved {
 		return nil
 	}
 	raw, err := json.Marshal(next)
@@ -688,9 +796,27 @@ func (r *remoteSettings) save(next remoteState) error {
 	if err := persistStateFile(r.local.StateDir, remoteStateFile, string(raw)); err != nil {
 		return fmt.Errorf("halvod: daemon settings: %w", err)
 	}
-	r.state = next
-	r.report()
+	r.state, r.unsaved = next, false
+	r.saveAgain.Reset()
+	if changed {
+		r.report()
+	}
 	return nil
+}
+
+// keep is save for what has happened already: a state that cannot be stored
+// counts as well, and the daemon tries again to store it.
+func (r *remoteSettings) keep(next remoteState) {
+	if reflect.DeepEqual(next, r.state) {
+		return
+	}
+	if err := r.save(next); err != nil {
+		r.logger.Warn("daemon settings not stored; trying again", "error", err.Error())
+		r.state, r.unsaved = next, true
+		r.saveAgain.failed()
+		r.report()
+		notify(r.wake)
+	}
 }
 
 // on reports whether the daemon processes NodeSettings.daemon.
@@ -730,13 +856,16 @@ func (s remoteState) outcome() *daemonv1.NodeSettingsOutcome {
 	if s.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED {
 		return nil
 	}
+	if s.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK {
+		s.Failed = nil // the contract has only fields outside the block here
+	}
 	o := &daemonv1.NodeSettingsOutcome{SettingsRevision: s.Revision, Status: s.Status}
-	for _, f := range slices.Concat(s.Refused, s.Outside) {
-		if len(o.RejectedFields) < maxRejectedFields {
+	for _, f := range slices.Concat(s.Refused, s.Failed, s.Outside) {
+		if len(o.RejectedFields) < maxRejectedFields && !slices.ContainsFunc(o.RejectedFields, func(r *daemonv1.RejectedNodeSetting) bool { return r.GetField() == f.Field }) {
 			o.RejectedFields = append(o.RejectedFields, &daemonv1.RejectedNodeSetting{Field: f.Field, Code: f.Code})
 		}
 	}
-	if o.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED && len(s.Outside) > 0 {
+	if o.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED && len(o.RejectedFields) > 0 {
 		o.Status = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_REJECTED
 	}
 	return o
@@ -745,13 +874,19 @@ func (s remoteState) outcome() *daemonv1.NodeSettingsOutcome {
 // maxRejectedFields bounds the refused fields of an answer (node_link.proto).
 const maxRejectedFields = 32
 
-// connected is called when a NodeLink session stands: the panel is reachable
-// with the values in force.
+// connected is called when a NodeLink session stands. The panel is reachable
+// with the values in force if they already were when the Hello of the session was
+// made; a change that came with the answer to it waits for the next one.
 func (r *remoteSettings) connected() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.linkUp = true
-	r.confirm()
+	if r.announced && r.state.Previous != nil {
+		next := r.state
+		next.Previous = nil
+		r.keep(next)
+		r.publishPorts()
+	}
 	notify(r.wake)
 }
 
@@ -765,19 +900,8 @@ func (r *remoteSettings) disconnected() {
 	r.linkUp = false
 }
 
-func (r *remoteSettings) confirm() {
-	if r.state.Previous == nil {
-		return
-	}
-	next := r.state
-	next.Previous = nil
-	if err := r.save(next); err != nil {
-		r.logger.Warn("daemon settings not stored", "error", err.Error())
-	}
-}
-
-// run closes previous addresses when their time is over and takes a change back
-// after which the NodeLink stayed away.
+// run closes previous addresses when their time is over, takes a change back
+// after which the NodeLink stayed away and tries again what failed.
 func (r *remoteSettings) run(ctx context.Context) {
 	for {
 		next := r.tick(ctx)
@@ -827,11 +951,13 @@ func (r *remoteSettings) tick(ctx context.Context) (next time.Time) {
 	}()
 	now := time.Now()
 	if r.state.Previous != nil && !now.Before(r.deadline) {
-		if r.linkUp {
-			r.confirm()
-		} else {
-			r.rollBack(ctx)
-		}
+		r.rollBack(ctx)
+	}
+	if r.state.Failed != nil && !now.Before(r.listenAgain.at) {
+		r.keep(r.openMissing(ctx, r.state, r.state.Failed))
+	}
+	if r.unsaved && !now.Before(r.saveAgain.at) && r.save(r.state) != nil {
+		r.saveAgain.failed()
 	}
 	earliest := func(t time.Time) {
 		if next.IsZero() || t.Before(next) {
@@ -850,6 +976,12 @@ func (r *remoteSettings) tick(ctx context.Context) (next time.Time) {
 	if r.state.Previous != nil {
 		earliest(r.deadline)
 	}
+	if r.state.Failed != nil {
+		earliest(r.listenAgain.at)
+	}
+	if r.unsaved {
+		earliest(r.saveAgain.at)
+	}
 	return next
 }
 
@@ -863,19 +995,15 @@ func (r *remoteSettings) rollBack(ctx context.Context) {
 	moves, field, err := r.bind(ctx, next)
 	if err != nil {
 		r.logger.Error("the panel is not reachable since the last change of the daemon settings, but the previous listeners cannot be opened; keeping the change", "field", field, "error", err.Error())
-	} else {
-		state.Applied, state.RolledBack = previous, &from
-		state.Status, state.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK, nil
-	}
-	if err := r.save(state); err != nil {
-		r.logger.Warn("daemon settings not stored", "error", err.Error())
-		r.state = state
-	}
-	if state.RolledBack == nil {
+		r.keep(state)
+		r.publishPorts()
 		return
 	}
+	state.Applied, state.RolledBack = previous, &from
+	state.Status, state.Refused = daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK, nil
+	state.Failed = stillFailed(state.Failed, moves)
+	r.keep(state)
 	r.commit(moves, time.Time{})
-	r.current = previous
 	r.use(next)
 	r.logger.Error("the panel was not reachable for 5 minutes after a change of the daemon settings; the previous values are in force again", "settings_revision", state.Revision, "changed", from.Changed(previous))
 }

@@ -125,6 +125,13 @@ func (l *movingListener) Close() error {
 	return nil
 }
 
+// setAddr is the address of a listener that never was open.
+func (l *movingListener) setAddr(address string) {
+	if a, err := netip.ParseAddrPort(address); err == nil {
+		l.addr.Store(net.TCPAddrFromAddrPort(a))
+	}
+}
+
 // Addr implements net.Listener with the address of the moment. An HTTP server
 // without TLS checks at its start that it is a loopback one.
 func (l *movingListener) Addr() net.Addr {
@@ -150,7 +157,8 @@ type service struct {
 	field    string
 	listener *movingListener
 	listen   listenFunc
-	current  *socket   // nil: off
+	current  *socket   // nil: off or not open
+	missing  string    // the setting while its address cannot be opened
 	previous []*socket // still open, the oldest first
 }
 
@@ -161,9 +169,18 @@ func newService(field string, listen listenFunc) *service {
 // address is the setting in use; "" is off.
 func (s *service) address() string {
 	if s.current == nil {
-		return ""
+		return s.missing
 	}
 	return s.current.address
+}
+
+// port is the port of the service: that of its socket, or of its setting while
+// it is not open.
+func (s *service) port(setting string) uint16 {
+	if s.current == nil {
+		return listenPort(setting)
+	}
+	return s.current.port
 }
 
 func (s *service) sockets() []*socket {
@@ -269,7 +286,7 @@ func (m *move) commit(closeAt time.Time) {
 	}
 	s, before := m.service, m.service.current
 	s.previous = slices.DeleteFunc(s.previous, func(p *socket) bool { return p == m.next || slices.Contains(m.closed, p) })
-	s.current = m.next
+	s.current, s.missing = m.next, ""
 	if m.next != nil {
 		if a, ok := m.next.Addr().(*net.TCPAddr); ok {
 			s.listener.addr.Store(a)

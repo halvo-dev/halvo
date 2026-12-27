@@ -27,7 +27,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
-	"github.com/halvo/halvo/internal/daemon/enroll"
+	"github.com/halvo/halvo/internal/daemon/doctor"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
@@ -92,17 +92,30 @@ func (n *testNet) addresses() []string {
 }
 
 // dial connects to an address; it fails if nothing listens there.
-func (n *testNet) dial(address string) (net.Conn, error) {
+func (n *testNet) dial(address string) (net.Conn, error) { return n.dialFrom("", address) }
+
+// addrConn is a connection from an address.
+type addrConn struct {
+	net.Conn
+	from net.Addr
+}
+
+func (c addrConn) RemoteAddr() net.Addr { return c.from }
+
+func (n *testNet) dialFrom(client, address string) (net.Conn, error) {
 	n.mu.Lock()
 	l := n.open[address]
 	n.mu.Unlock()
 	if l == nil {
 		return nil, syscall.ECONNREFUSED
 	}
-	client, server := net.Pipe()
+	near, far := net.Pipe()
+	if client != "" {
+		far = addrConn{Conn: far, from: net.TCPAddrFromAddrPort(netip.AddrPortFrom(netip.MustParseAddr(client), 40000))}
+	}
 	select {
-	case l.conns <- server:
-		return client, nil
+	case l.conns <- far:
+		return near, nil
 	case <-l.done:
 		return nil, syscall.ECONNREFUSED
 	}
@@ -185,6 +198,45 @@ func (h *remoteTest) start(c config.Config, contract, node string, epoch uint64)
 		h.t.Fatal(err)
 	}
 	h.t.Cleanup(r.close)
+}
+
+// link is the NodeLink that stands after a new Hello.
+func (h *remoteTest) link() {
+	h.announce(&daemonv1.HelloRequest{})
+	h.connected()
+}
+
+// blockState lets every store of the state fail until the result is called.
+func (h *remoteTest) blockState() (unblock func()) {
+	h.t.Helper()
+	path := filepath.Join(h.dir, remoteStateFile)
+	stored, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		h.t.Fatal(err)
+	}
+	if err := errors.Join(os.RemoveAll(path), os.MkdirAll(filepath.Join(path, "in-the-way"), 0o700)); err != nil {
+		h.t.Fatal(err)
+	}
+	return func() {
+		h.t.Helper()
+		err := os.RemoveAll(path)
+		if stored != nil {
+			err = errors.Join(err, os.WriteFile(path, stored, 0o600))
+		}
+		if err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
+
+// onDisk is the state a restart would find.
+func (h *remoteTest) onDisk() remoteState {
+	h.t.Helper()
+	s, err := readRemoteState(h.dir)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return s
 }
 
 // runs starts the loop of the daemon, in a synctest bubble.
@@ -621,7 +673,7 @@ func TestListenerMovesWithAnOverlap(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go h.run(ctx)
-		h.connected()
+		h.link()
 		console, sftp := h.session(h.data, ":8443"), h.session(h.sftp, ":2022")
 		h.want("change", h.deliver(`{"listen":":9443","sftp_listen":""}`), statusApplied)
 		h.wantOpen("after the change", ":2022", ":8443", ":9443")
@@ -706,20 +758,20 @@ func TestSessionsWhenSFTPGoesOnAndOff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newRemoteTest(t)
 		h.runs()
-		h.connected()
+		h.link()
 		session := h.session(h.sftp, ":2022")
 		h.want("off", h.deliver(`{"sftp_listen":""}`), statusApplied)
-		h.connected()
+		h.link()
 		synctest.Sleep(time.Minute)
 		h.want("on", h.deliver(`{"sftp_listen":":2223"}`), statusApplied)
-		h.connected()
+		h.link()
 		synctest.Sleep(listenerOverlap)
 		h.wantOpen("on", ":2223", ":8443")
 		if !session() {
 			t.Error("the session ended while SFTP is on")
 		}
 		h.want("off again", h.deliver(`{"sftp_listen":""}`), statusApplied)
-		h.connected()
+		h.link()
 		synctest.Sleep(listenerOverlap)
 		if session() {
 			t.Error("the session goes on without SFTP")
@@ -786,6 +838,15 @@ func TestListenerKeepsItsPort(t *testing.T) {
 // Task: TASK-0582 AC-02
 func TestAFailedChangeLeavesTheListeners(t *testing.T) {
 	const both = `{"listen":":9443","sftp_listen":":2222"}`
+	var unblock func()
+	failed := func(h *remoteTest, message string) {
+		h.revision++
+		if err := h.apply(h.t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(h.t, both))}); err == nil {
+			h.t.Fatal(message)
+		}
+		// The panel keeps the change as pending.
+		h.want("no answer", h.answer(h.revision), daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED)
+	}
 	for name, tc := range map[string]struct {
 		fail  func(h *remoteTest)
 		clear func(h *remoteTest)
@@ -799,24 +860,18 @@ func TestAFailedChangeLeavesTheListeners(t *testing.T) {
 			},
 		},
 		"the state file": {
+			fail:  func(h *remoteTest) { unblock = h.blockState() },
+			clear: func(*remoteTest) { unblock() },
+			check: func(h *remoteTest) { failed(h, "a change that is not stored is no change") },
+		},
+		"the check of the host": {
 			fail: func(h *remoteTest) {
-				if err := os.MkdirAll(filepath.Join(h.dir, remoteStateFile, "in-the-way"), 0o700); err != nil {
-					t.Fatal(err)
-				}
+				h.host.allocated = func(context.Context) ([]uint16, error) { return nil, errors.New("not readable") }
 			},
 			clear: func(h *remoteTest) {
-				if err := os.RemoveAll(filepath.Join(h.dir, remoteStateFile)); err != nil {
-					t.Fatal(err)
-				}
+				h.host.allocated = func(context.Context) ([]uint16, error) { return nil, nil }
 			},
-			check: func(h *remoteTest) {
-				h.revision++
-				if err := h.apply(h.t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(h.t, both))}); err == nil {
-					h.t.Fatal("a change that is not stored is no change")
-				}
-				// The panel keeps the change as pending.
-				h.want("no answer", h.answer(h.revision), daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED)
-			},
+			check: func(h *remoteTest) { failed(h, "a change that is not checked is no change") },
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -838,22 +893,45 @@ func TestAFailedChangeLeavesTheListeners(t *testing.T) {
 //
 // Task: TASK-0582 AC-02
 func TestLostListenerEndsTheDaemon(t *testing.T) {
-	h := newRemoteTest(t)
-	h.net.fail["203.0.113.5:8443"] = syscall.EADDRINUSE
-	h.data.listen = func(ctx context.Context, network, address string) (net.Listener, error) {
-		if address == "203.0.113.5:8443" {
-			h.net.fail[":8443"] = syscall.EADDRINUSE // another program was faster
-		}
-		return h.net.listen(ctx, network, address)
-	}
-	h.want("change", h.deliver(`{"listen":"203.0.113.5:8443"}`), statusRejected, "listen=daemon_port_in_use")
-	select {
-	case err := <-h.lost:
-		if !errors.Is(err, errListenerLost) {
-			t.Fatal(err)
-		}
-	default:
-		t.Fatal("the daemon keeps running without a listener")
+	for name, tc := range map[string]struct {
+		bound  bool // the new address can be bound
+		change func(h *remoteTest)
+	}{
+		"the bind fails": {change: func(h *remoteTest) {
+			h.want("change", h.deliver(`{"listen":"203.0.113.5:8443"}`), statusRejected, "listen=daemon_port_in_use")
+		}},
+		"the change cannot be stored": {bound: true, change: func(h *remoteTest) {
+			h.blockState()
+			h.revision++
+			if err := h.apply(t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, `{"listen":"203.0.113.5:8443"}`))}); !errors.Is(err, errListenerLost) {
+				t.Errorf("change: %v", err)
+			}
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newRemoteTest(t)
+			h.data.listen = func(ctx context.Context, network, address string) (net.Listener, error) {
+				if address != "203.0.113.5:8443" {
+					return h.net.listen(ctx, network, address)
+				}
+				l, err := h.net.listen(ctx, network, address)
+				h.net.fail[":8443"] = syscall.EADDRINUSE // another program was faster
+				if err == nil && !tc.bound {
+					_ = l.Close()
+					_, err = h.net.listen(ctx, network, ":8443")
+				}
+				return l, err
+			}
+			tc.change(h)
+			select {
+			case err := <-h.lost:
+				if !errors.Is(err, errListenerLost) {
+					t.Fatal(err)
+				}
+			default:
+				t.Fatal("the daemon keeps running without a listener")
+			}
+		})
 	}
 }
 
@@ -867,7 +945,7 @@ func TestChangeWithoutTheLinkIsRolledBack(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		go h.run(ctx)
-		h.connected()
+		h.link()
 		const bad = `{"listen":":9443","log_max_file":5}`
 		h.want("change", h.deliver(bad), statusApplied)
 		synctest.Wait()
@@ -899,33 +977,72 @@ func TestChangeWithoutTheLinkIsRolledBack(t *testing.T) {
 	})
 }
 
-// A link that returns, or never leaves, confirms the change.
+// Only a Hello from after a change confirms it. The daemon asks for one with
+// every change.
 //
 // Task: TASK-0582 AC-02
 func TestReturningLinkConfirmsAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newRemoteTest(t)
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go h.run(ctx)
-		h.connected()
+		h.runs()
+		h.link()
 		h.want("change", h.deliver(`{"log_max_file":5}`), statusApplied)
+		synctest.Wait()
+		if h.hellos != 1 {
+			t.Fatalf("%d new Hellos, want 1", h.hellos)
+		}
 		synctest.Sleep(linkReturn - time.Second)
-		h.disconnected() // unrelated, it has 5 minutes from here
+		h.disconnected() // it has 5 minutes from here
 		synctest.Sleep(linkReturn - time.Second)
-		h.connected()
+		h.link()
 		h.disconnected()
 		synctest.Sleep(time.Hour)
 		if h.answer(h.revision).GetStatus() != statusApplied || h.config().LogMaxFile != 5 || h.state.Previous != nil {
 			t.Fatalf("a confirmed change was taken back: %+v", h.state)
 		}
-		h.connected()
+		h.link()
 		h.want("the next change", h.deliver(`{"log_max_file":6}`), statusApplied)
 		synctest.Sleep(linkReturn)
-		if h.state.Previous != nil || h.config().LogMaxFile != 6 {
-			t.Fatalf("a change with a standing link is not confirmed: %+v", h.state)
+		h.want("the session from before the change", h.answer(h.revision), statusRolledBack)
+		if h.config().LogMaxFile != 5 {
+			t.Fatalf("%d files", h.config().LogMaxFile)
 		}
 	})
+}
+
+// A change in the answer to a Hello is not confirmed by the session of that
+// Hello: the panel did not hear of the values yet.
+//
+// Task: TASK-0582 AC-02
+func TestAChangeInTheAnswerToAHelloNeedsAnotherOne(t *testing.T) {
+	for name, returns := range map[string]bool{"the next Hello succeeds": true, "the next Hello fails": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newRemoteTest(t)
+				h.runs()
+				h.announce(&daemonv1.HelloRequest{})
+				h.want("in the answer", h.deliver(`{"listen":":9443"}`), statusApplied)
+				h.connected()
+				synctest.Wait()
+				if h.hellos != 1 || h.state.Previous == nil {
+					t.Fatalf("%d new Hellos, confirmed %t", h.hellos, h.state.Previous == nil)
+				}
+				h.disconnected()
+				want := statusRolledBack
+				if returns {
+					want = statusApplied
+					h.link()
+					h.want("the same block", h.deliver(`{"listen":":9443"}`), statusApplied)
+					h.disconnected()
+				}
+				synctest.Sleep(time.Hour)
+				h.want("an hour later", h.answer(h.revision), want)
+				if h.hellos != 1 {
+					t.Errorf("%d new Hellos", h.hellos)
+				}
+			})
+		})
+	}
 }
 
 // Task: TASK-0582 AC-02
@@ -935,36 +1052,177 @@ func TestUnconfirmedChangeSurvivesARestart(t *testing.T) {
 		h.want("change", h.deliver(`{"listen":":9443"}`), statusApplied)
 		h.start(h.local, "v1.13", "node_a", 1)
 		h.wantOpen("after the restart", ":2022", ":9443")
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go h.run(ctx)
+		// No server gets the port a rollback needs.
+		if got := h.ownPorts(); !slices.Equal(got, []uint16{9443, 2022, 8443}) {
+			t.Errorf("own ports %v", got)
+		}
+		h.runs()
 		synctest.Sleep(linkReturn)
 		h.want("without a link", h.answer(h.revision), statusRolledBack)
 		h.wantOpen("rolled back", ":2022", ":8443")
+		if got := h.ownPorts(); !slices.Equal(got, []uint16{8443, 2022}) {
+			t.Errorf("own ports %v after the rollback", got)
+		}
+
+		h.want("another change", h.deliver(`{"listen":":9444"}`), statusApplied)
+		h.start(h.local, "v1.13", "node_a", 1)
+		h.link()
+		if got := h.ownPorts(); !slices.Equal(got, []uint16{9444, 2022}) {
+			t.Errorf("own ports %v with the link", got)
+		}
 	})
 }
 
-// A daemon that cannot bind the address of the panel at its start uses the one
-// it had before, reports it and tries again with the next delivery.
+// A rollback whose previous address is taken meanwhile keeps the change: the
+// NodeLink does not need a listener.
 //
 // Task: TASK-0582 AC-02
-func TestStartFallsBackToAnAddressThatWorks(t *testing.T) {
-	h := newRemoteTest(t)
-	h.want("change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
-	h.connected() // confirms it
-	h.net.fail[":9443"] = syscall.EADDRINUSE
-	h.start(h.local, "v1.13", "node_a", 1)
-	h.wantOpen("fallback", ":2022", ":8443")
-	h.want("fallback", h.answer(h.revision), statusRejected, "listen=daemon_port_in_use")
-	if h.config().LogMaxFile != 3 {
-		t.Error("half of the block is in force")
-	}
-	again := &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, `{"listen":":9443","log_max_file":5}`))}
-	h.want("still in use", h.send(again), statusRejected, "listen=daemon_port_in_use")
-	clear(h.net.fail)
-	h.want("free again", h.send(again), statusApplied)
-	h.wantOpen("free again", ":2022", ":8443", ":9443")
+func TestRollbackWithoutThePreviousAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		h.want("change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+		h.start(h.local, "v1.13", "node_a", 1)
+		h.net.fail[":8443"] = syscall.EADDRINUSE
+		h.runs()
+		synctest.Sleep(linkReturn)
+		h.want("without a link", h.answer(h.revision), statusApplied)
+		h.wantOpen("without a link", ":2022", ":9443")
+		if h.config().LogMaxFile != 5 || h.state.RolledBack != nil || h.state.Previous != nil {
+			t.Errorf("half of a rollback: %+v", h.state)
+		}
+		clear(h.net.fail)
+		h.link()
+		h.want("the same block", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+	})
+}
 
+// A daemon that cannot open an address at its start runs without it. It opens
+// no other one, which could be reachable for more than the admin chose, tells
+// the panel and the doctor, and tries again until the address is there.
+//
+// Task: TASK-0582 AC-02
+func TestStartWithoutAnAddress(t *testing.T) {
+	const private = `{"listen":"10.0.0.5:8443","sftp_listen":"","log_max_file":5}`
+	for name, tc := range map[string]struct {
+		settings, field, address string
+		code                     string
+		err                      error
+		open                     []string // the other listener
+	}{
+		"the only listener":   {private, "listen", "10.0.0.5:8443", "daemon_address_unavailable", syscall.EADDRNOTAVAIL, nil},
+		"the data path":       {`{"listen":"10.0.0.5:8443","log_max_file":5}`, "listen", "10.0.0.5:8443", "daemon_port_in_use", syscall.EADDRINUSE, []string{":2022"}},
+		"SFTP":                {`{"sftp_listen":"10.0.0.5:2222","log_max_file":5}`, "sftp_listen", "10.0.0.5:2222", "daemon_address_unavailable", syscall.EADDRNOTAVAIL, []string{":8443"}},
+		"the default address": {`{"log_max_file":5}`, "listen", ":8443", "internal", syscall.EACCES, []string{":2022"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newRemoteTest(t)
+				h.want("change", h.deliver(tc.settings), statusApplied)
+				h.link()
+				hello := &daemonv1.HelloRequest{System: &daemonv1.SystemInfo{}}
+				h.announce(hello)
+
+				h.net.fail[tc.address] = tc.err
+				h.logs.Reset()
+				binds := 0
+				h.start(h.local, "v1.13", "node_a", 1)
+				listen := h.data.listen
+				h.data.listen = func(ctx context.Context, network, address string) (net.Listener, error) {
+					binds++
+					return listen(ctx, network, address)
+				}
+				h.sftp.listen = h.data.listen
+				h.runs()
+				synctest.Sleep(time.Hour)
+				h.wantOpen("after an hour", tc.open...)
+				h.want("after an hour", h.answer(h.revision), statusRejected, tc.field+"="+tc.code)
+				if h.config().LogMaxFile != 5 {
+					t.Error("the other settings are not in force")
+				}
+				if binds < 50 || binds > 70 {
+					t.Errorf("%d more tries in an hour", binds)
+				}
+				if n := strings.Count(h.logs.String(), "cannot be opened"); n != 1 {
+					t.Errorf("logged %d times:\n%s", n, h.logs.String())
+				}
+				if got := remoteSettingsCheck("v1.13", h.local, doctor.Check{Status: doctor.OK}); got.Status != doctor.Failed || !strings.Contains(got.Detail, "not open: "+tc.field+" ("+tc.code+")") {
+					t.Errorf("doctor %+v", got)
+				}
+				// The panel and the servers know the ports as before.
+				again := &daemonv1.HelloRequest{System: &daemonv1.SystemInfo{}}
+				h.announce(again)
+				if !proto.Equal(again, hello) {
+					t.Errorf("Hello %v, before %v", again, hello)
+				}
+				if got := h.ownPorts(); !slices.Contains(got, listenPort(tc.address)) || len(got) != len(tc.open)+1 {
+					t.Errorf("own ports %v", got)
+				}
+				h.link()
+				reports, hellos := h.reports, h.hellos
+				clear(h.net.fail)
+				synctest.Sleep(retryMost)
+				h.want("the address is back", h.answer(h.revision), statusApplied)
+				h.wantOpen("the address is back", slices.Sorted(slices.Values(append(slices.Clone(tc.open), tc.address)))...)
+				if h.reports != reports+1 || h.hellos != hellos {
+					t.Errorf("%d reports, %d Hellos", h.reports-reports, h.hellos-hellos)
+				}
+				if got := remoteSettingsCheck("v1.13", h.local, doctor.Check{Status: doctor.OK}); got.Status != doctor.OK {
+					t.Errorf("doctor %+v", got)
+				}
+				tries := binds
+				synctest.Sleep(time.Hour)
+				if binds != tries {
+					t.Error("it still tries")
+				}
+			})
+		})
+	}
+}
+
+// While a listener is not open, the panel can change everything else, move the
+// listener and have it tried at once.
+//
+// Task: TASK-0582 AC-02
+func TestChangesWhileAListenerIsNotOpen(t *testing.T) {
+	const missing = "listen=daemon_address_unavailable"
+	h := newRemoteTest(t)
+	h.want("change", h.deliver(`{"listen":"10.0.0.5:8443"}`), statusApplied)
+	h.link()
+	h.net.fail["10.0.0.5:8443"] = syscall.EADDRNOTAVAIL
+	h.start(h.local, "v1.13", "node_a", 1)
+	h.host.hasAddress = func(netip.Addr) (bool, error) { return false, nil }
+	h.want("the same block", h.deliver(`{"listen":"10.0.0.5:8443"}`), statusRejected, missing)
+	h.want("another setting", h.deliver(`{"listen":"10.0.0.5:8443","log_max_file":5}`), statusRejected, missing)
+	if h.config().LogMaxFile != 5 {
+		t.Error("the other setting is not in force")
+	}
+	h.want("a bad value", h.deliver(`{"listen":"10.0.0.5:8443","pull_max_bytes":1}`), statusRejected, "pull_max_bytes=daemon_setting_out_of_range", missing)
+	h.want("SFTP moves", h.deliver(`{"listen":"10.0.0.5:8443","log_max_file":5,"sftp_listen":":2222"}`), statusRejected, missing)
+	h.wantOpen("SFTP moves", ":2022", ":2222")
+	h.want("the listener moves", h.deliver(`{"listen":":9443"}`), statusApplied)
+	h.wantOpen("the listener moves", ":2022", ":2222", ":9443")
+	if h.data.missing != "" || h.onDisk().Failed != nil {
+		t.Errorf("still missing %q, %v", h.data.missing, h.onDisk().Failed)
+	}
+
+	h.want("the address again", h.deliver(`{"listen":"10.0.0.5:8443"}`), statusRejected, missing)
+	h.host.hasAddress = func(netip.Addr) (bool, error) { return true, nil }
+	clear(h.net.fail)
+	h.want("it is there", h.deliver(`{"listen":"10.0.0.5:8443"}`), statusApplied)
+	h.link()
+	h.net.fail["10.0.0.5:8443"] = syscall.EADDRNOTAVAIL
+	h.start(h.local, "v1.13", "node_a", 1)
+	clear(h.net.fail)
+	h.want("the panel sends the block again", h.send(&daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, `{"listen":"10.0.0.5:8443"}`))}), statusApplied)
+	h.wantOpen("the panel sends the block again", "10.0.0.5:8443", ":2022")
+}
+
+// Before the panel set up a node, its operator starts it and has to see that a
+// listener fails.
+//
+// Task: TASK-0582 AC-02
+func TestFirstStartNeedsItsListeners(t *testing.T) {
+	h := newRemoteTest(t)
 	h.net.fail[":2022"] = syscall.EADDRINUSE
 	h.close()
 	r := newRemoteSettings(h.local, "v1.13", "node_b", 1, slog.New(slog.DiscardHandler))
@@ -972,37 +1230,228 @@ func TestStartFallsBackToAnAddressThatWorks(t *testing.T) {
 	if err := r.open(t.Context()); !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "SFTP listener") {
 		t.Errorf("a start without a free port: %v", err)
 	}
+	h.wantOpen("after the failure")
 }
 
-// Before the panel was reached with a change, the values from before it are the
-// better ones for a start: the panel knows them.
+// The address of a change nobody confirmed yet is as good as another one: the
+// start does not fall back to the one before it, the rollback does.
 //
 // Task: TASK-0582 AC-02
-func TestStartFallsBackToTheValuesBeforeAnUnconfirmedChange(t *testing.T) {
-	h := newRemoteTest(t)
-	h.want("first change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
-	h.connected() // confirms it
-	h.disconnected()
-	h.want("second change", h.deliver(`{"listen":":9444","log_max_file":6}`), statusApplied)
-	h.net.fail[":9444"] = syscall.EADDRINUSE
-	h.start(h.local, "v1.13", "node_a", 1)
-	h.wantOpen("fallback", ":2022", ":9443")
-	h.want("fallback", h.answer(h.revision), statusRejected, "listen=daemon_port_in_use")
-	if got := h.config().LogMaxFile; got != 5 {
-		t.Errorf("%d files", got)
-	}
-	// The next start is no worse.
-	for range 2 {
-		h.connected()
+func TestStartWithoutTheAddressOfAnUnconfirmedChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		h.want("first change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+		h.link()
 		h.disconnected()
+		h.want("second change", h.deliver(`{"listen":":9444","log_max_file":6}`), statusApplied)
+		h.net.fail[":9444"] = syscall.EADDRINUSE
 		h.start(h.local, "v1.13", "node_a", 1)
-		h.wantOpen("fallback again", ":2022", ":9443")
+		h.wantOpen("after the start", ":2022")
+		h.want("after the start", h.answer(h.revision), statusRejected, "listen=daemon_port_in_use")
+		h.runs()
+		synctest.Sleep(linkReturn)
+		h.want("without the link", h.answer(h.revision), statusRolledBack)
+		h.wantOpen("without the link", ":2022", ":9443")
+		if h.config().LogMaxFile != 5 || h.onDisk().Failed != nil {
+			t.Errorf("%d files, failed %v", h.config().LogMaxFile, h.onDisk().Failed)
+		}
+	})
+}
+
+// The answer after a rollback names no field of the block, also when a listener
+// that the change did not touch is not open (node_link.proto).
+//
+// Task: TASK-0582 AC-02
+func TestRollbackWhileAListenerIsNotOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		h.want("first change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+		h.link()
+		h.net.fail[":9443"] = syscall.EADDRNOTAVAIL
+		h.start(h.local, "v1.13", "node_a", 1)
+		h.want("second change", h.deliver(`{"listen":":9443","log_max_file":6}`), statusRejected, "listen=daemon_address_unavailable")
+		if h.config().LogMaxFile != 6 {
+			t.Errorf("%d files: the listener held the change back", h.config().LogMaxFile)
+		}
+		h.runs()
+		synctest.Sleep(linkReturn)
+		h.want("without the link", h.answer(h.revision), statusRolledBack)
+		h.wantOpen("without the link", ":2022")
+		if h.config().LogMaxFile != 5 || h.onDisk().Failed == nil {
+			t.Errorf("%d files, failed %v", h.config().LogMaxFile, h.onDisk().Failed)
+		}
+		clear(h.net.fail)
+		synctest.Sleep(retryMost)
+		h.wantOpen("the address is back", ":2022", ":9443")
+		h.want("the address is back", h.answer(h.revision), statusRolledBack)
+	})
+}
+
+// After a damaged state file nobody knows which addresses the admin chose. The
+// daemon opens those that are set on the node and waits with the others until
+// the panel sends its settings.
+//
+// Task: TASK-0582 AC-02
+func TestDamagedStateWaitsForThePanel(t *testing.T) {
+	const private = `{"listen":"10.0.0.5:8443","sftp_listen":"","log_max_file":5}`
+	for name, raw := range map[string]string{"empty": "", "cut off": `{"node":"node_a","epoch":1,"applied":{"listen":"10.0`, "out of bounds": `{"node":"node_a","epoch":1,"applied":{"log_max_file":99}}`} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				damaged := func(args ...string) *remoteTest {
+					h := newRemoteTest(t)
+					h.want("change", h.deliver(private), statusApplied)
+					h.link()
+					if err := os.WriteFile(filepath.Join(h.dir, remoteStateFile), []byte(raw), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					h.start(daemonConfig(t, h.dir, nil, args...), "v1.13", "node_a", 1)
+					h.hellos = 0
+					h.runs()
+					synctest.Sleep(time.Hour)
+					return h
+				}
+				h := damaged()
+				h.wantOpen("without the panel")
+				if h.answer(h.revision).GetStatus() != daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_UNSPECIFIED || h.config().LogMaxFile != 3 {
+					t.Errorf("answer %v, %d files", h.answer(h.revision), h.config().LogMaxFile)
+				}
+				if got := remoteSettingsCheck("v1.13", h.local, doctor.Check{Status: doctor.OK}); got.Status != doctor.Warning || !strings.Contains(got.Detail, "stays closed") {
+					t.Errorf("doctor %+v", got)
+				}
+				hello := &daemonv1.HelloRequest{System: &daemonv1.SystemInfo{}}
+				h.announce(hello)
+				if hello.GetSystem().GetApiPort() != 8443 { // the panel refuses a Hello without one
+					t.Errorf("Hello %v", hello)
+				}
+				h.want("in the answer to the Hello", h.deliver(private), statusApplied)
+				h.connected()
+				synctest.Wait()
+				h.wantOpen("with the settings", "10.0.0.5:8443")
+				if h.config().LogMaxFile != 5 || h.hellos != 1 || h.onDisk().Waiting {
+					t.Errorf("%d files, %d new Hellos, on the disk %+v", h.config().LogMaxFile, h.hellos, h.onDisk())
+				}
+				h.disconnected()
+				synctest.Sleep(time.Hour)
+				h.wantOpen("there is nothing to go back to", "10.0.0.5:8443")
+
+				// A panel that does not know the settings leaves them to the node.
+				h = damaged()
+				h.revision++
+				h.want("no block", h.send(&daemonv1.NodeSettings{SettingsRevision: h.revision}), statusApplied)
+				h.wantOpen("no block", ":2022", ":8443")
+
+				// The address of the panel comes up later than the NodeLink.
+				h = damaged()
+				h.net.fail["10.0.0.5:8443"] = syscall.EADDRNOTAVAIL
+				h.host.hasAddress = func(netip.Addr) (bool, error) { return false, nil }
+				h.want("no address yet", h.deliver(private), statusRejected, "listen=daemon_address_unavailable")
+				h.wantOpen("no address yet")
+				clear(h.net.fail)
+				synctest.Sleep(retryMost)
+				h.want("the address is there", h.answer(h.revision), statusApplied)
+				h.wantOpen("the address is there", "10.0.0.5:8443")
+
+				// Settings this node refuses do not open anything, also after the
+				// next start.
+				h = damaged()
+				h.want("refused", h.deliver(`{"listen":":9443","log_max_file":99}`), statusRejected, "log_max_file=daemon_setting_out_of_range")
+				h.wantOpen("refused")
+				h.start(h.local, "v1.13", "node_a", 1)
+				h.wantOpen("refused, after a restart")
+				h.want("the same revision", h.send(&daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, private))}), statusApplied)
+				h.wantOpen("corrected", "10.0.0.5:8443")
+
+				h = damaged("--sftp-listen=:2222")
+				h.wantOpen("SFTP is set on the node", ":2222")
+				h.want("the other one from the panel", h.deliver(`{"listen":"10.0.0.5:8443"}`), statusApplied)
+				h.wantOpen("the other one from the panel", "10.0.0.5:8443", ":2222")
+				h = damaged("--no-remote-settings")
+				h.wantOpen("all are set on the node", ":2022", ":8443")
+			})
+		})
 	}
-	clear(h.net.fail)
-	h.start(h.local, "v1.13", "node_a", 1)
-	h.wantOpen("free again", ":2022", ":9444")
-	if h.state.Fallback != nil {
-		t.Errorf("fallback %+v", h.state.Fallback)
+}
+
+// What the daemon did is in force also while it cannot be stored. It tries
+// again with a growing wait and warns once.
+//
+// Task: TASK-0582 AC-02
+func TestAStateThatCannotBeStored(t *testing.T) {
+	const change = `{"listen":":9443","log_max_file":5}`
+	for name, tc := range map[string]struct {
+		do     func(h *remoteTest) // after the change, while nothing can be stored
+		status daemonv1.NodeSettingsStatus
+		open   []string
+	}{
+		"the confirmation": {func(h *remoteTest) { h.link() }, statusApplied, []string{":2022", ":9443"}},
+		"the rollback":     {func(*remoteTest) { synctest.Sleep(linkReturn) }, statusRolledBack, []string{":2022", ":8443"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := newRemoteTest(t)
+				h.runs()
+				h.want("change", h.deliver(change), statusApplied)
+				unblock := h.blockState()
+				tc.do(h)
+				synctest.Sleep(listenerOverlap)
+				check := func(what string) {
+					t.Helper()
+					h.want(what, h.answer(h.revision), tc.status)
+					h.wantOpen(what, tc.open...)
+					if h.state.Previous != nil {
+						t.Errorf("%s: not confirmed", what)
+					}
+				}
+				check("not stored")
+				if n := strings.Count(h.logs.String(), "not stored"); n != 1 {
+					t.Errorf("%d warnings:\n%s", n, h.logs.String())
+				}
+				var last time.Duration
+				for range 10 {
+					next := h.tick(t.Context())
+					wait := time.Until(next)
+					if wait <= 0 || wait > retryMost {
+						t.Fatalf("the next try is in %v", wait)
+					}
+					last = wait
+					synctest.Sleep(wait)
+				}
+				if last < retryMost/2 {
+					t.Errorf("the wait is still %v", last)
+				}
+				unblock()
+				synctest.Sleep(retryMost)
+				check("stored")
+				if got := h.onDisk(); !reflect.DeepEqual(got, h.state) {
+					t.Errorf("on the disk %+v, in force %+v", got, h.state)
+				}
+				if next := h.tick(t.Context()); !next.IsZero() {
+					t.Errorf("something is due in %v", time.Until(next))
+				}
+			})
+		})
+	}
+}
+
+// A start does not need to write.
+//
+// Task: TASK-0582 AC-02
+func TestStartWithoutStoringItsState(t *testing.T) {
+	h := newRemoteTest(t)
+	h.want("change", h.deliver(`{"listen":":9443"}`), statusApplied)
+	h.link()
+	h.close()
+	h.net.fail[":9443"] = syscall.EADDRINUSE
+	r := newRemoteSettings(h.local, "v1.13", "node_a", 1, h.logger)
+	r.data.listen, r.sftp.listen = h.net.listen, h.net.listen
+	defer h.blockState()()
+	if err := r.open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer r.close()
+	h.wantOpen("after the start", ":2022")
+	if got := r.answer(h.revision); got.GetStatus() != statusRejected {
+		t.Errorf("answer %v", got)
 	}
 }
 
@@ -1031,8 +1480,7 @@ func TestKilledAtEachStepOfAChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h, killed := newRemoteTest(t), &killedAt{}
 		h.want("good", h.deliver(good), statusApplied)
-		h.announce(&daemonv1.HelloRequest{})
-		h.connected()
+		h.link()
 		stored := func(s *service, name string) {
 			listen := s.listen
 			s.listen = func(ctx context.Context, network, address string) (net.Listener, error) {
@@ -1074,7 +1522,7 @@ func TestKilledAtEachStepOfAChange(t *testing.T) {
 					}
 					continue
 				}
-				k.connected()
+				k.link()
 				again := k.send(&daemonv1.NodeSettings{SettingsRevision: k.revision, Daemon: block(parseSettings(t, next))})
 				if i >= waiting { // the change was taken back
 					k.want(step+" with the link", again, statusRolledBack)
@@ -1082,7 +1530,7 @@ func TestKilledAtEachStepOfAChange(t *testing.T) {
 					continue
 				}
 				k.want(step+" with the link", again, statusApplied)
-				k.connected()
+				k.link()
 				synctest.Sleep(linkReturn + listenerOverlap)
 				k.wantOpen(step+" with the link", ":2222", ":9444")
 				if k.state.Previous != nil {
@@ -1102,7 +1550,7 @@ func TestTwoChangesShortlyAfterEachOther(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newRemoteTest(t)
 		h.runs()
-		h.connected()
+		h.link()
 		h.want("first", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
 		h.want("second", h.deliver(`{"listen":":9444"}`), statusApplied)
 		h.want("refused", h.deliver(`{"listen":":9445","pull_max_bytes":1}`), statusRejected, "pull_max_bytes=daemon_setting_out_of_range")
@@ -1116,7 +1564,7 @@ func TestTwoChangesShortlyAfterEachOther(t *testing.T) {
 			t.Errorf("%d files", h.config().LogMaxFile)
 		}
 
-		h.connected()
+		h.link()
 		h.want("there", h.deliver(`{"listen":":9446"}`), statusApplied)
 		h.want("and back", h.deliver(`{}`), statusApplied)
 		synctest.Wait()
@@ -1135,13 +1583,13 @@ func TestRepeatedAndLateSettings(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newRemoteTest(t)
 		h.runs()
-		h.connected()
+		h.link()
 		message := func(revision uint64, raw string) *daemonv1.NodeSettings {
 			return &daemonv1.NodeSettings{SettingsRevision: revision, Daemon: block(parseSettings(t, raw))}
 		}
 		h.revision = 5
 		h.want("change", h.send(message(5, `{"listen":":9443"}`)), statusApplied)
-		h.connected()
+		h.link()
 		synctest.Wait()
 		reports, hellos := h.reports, h.hellos
 		h.want("repeated", h.send(message(5, `{"listen":":9443"}`)), statusApplied)
@@ -1173,7 +1621,7 @@ func TestALocalValueWinsOverAStoredOne(t *testing.T) {
 	h.wantOpen("the same block", ":2022", ":7443")
 }
 
-// The block belongs to one enrollment (S-04), and damage never stops a start.
+// The block belongs to one enrollment (S-04).
 //
 // Task: TASK-0582
 func TestStoredSettingsOfAnotherNodeAreDropped(t *testing.T) {
@@ -1181,16 +1629,11 @@ func TestStoredSettingsOfAnotherNodeAreDropped(t *testing.T) {
 	for _, tc := range []struct {
 		node  string
 		epoch uint64
-		raw   string
-	}{{node: "node_b", epoch: 1}, {node: "node_a", epoch: 2}, {node: "node_a", epoch: 1, raw: "{"}, {node: "node_a", epoch: 1, raw: `{"node":"node_a","epoch":1,"applied":{"log_max_file":99}}`}} {
+	}{{"node_b", 1}, {"node_a", 2}} {
 		h.start(h.local, "v1.13", "node_a", 1)
-		h.want("change", h.deliver(`{"log_max_file":5}`), statusApplied)
-		if tc.raw != "" {
-			if err := os.WriteFile(filepath.Join(h.dir, remoteStateFile), []byte(tc.raw), 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
+		h.want("change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
 		h.start(h.local, "v1.13", tc.node, tc.epoch)
+		h.wantOpen("another enrollment", ":2022", ":8443")
 		if h.config().LogMaxFile != 3 || h.state.outcome() != nil {
 			t.Errorf("%+v: %d files, answer %v", tc, h.config().LogMaxFile, h.state.outcome())
 		}
@@ -1216,9 +1659,6 @@ func TestRemoteSettingsNeedTheirContract(t *testing.T) {
 		func(context.Context) *daemonv1.NodeRuntimeReport { return nodeRuntimeReport(true) })(t.Context())
 	if !proto.Equal(report, nodeRuntimeReport(true)) {
 		t.Errorf("report %v", report)
-	}
-	if speaksDaemonSettings(enroll.ContractVersion) {
-		t.Error("v1.13 is negotiated: run the whole daemon with it")
 	}
 }
 
@@ -1275,6 +1715,54 @@ func TestListenerLimitsHoldOnTheNewPort(t *testing.T) {
 		_ = limited.Close()
 		if err := <-served; !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
 			t.Error(err)
+		}
+	})
+}
+
+// One client has its share of the connections over both addresses, and the next
+// client its own (S-08).
+//
+// Task: TASK-0582 AC-02
+func TestTheShareOfAClientHoldsOnTheNewPort(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const limit = 1000
+		share := connlimit.HTTPPerKey(limit)
+		h := newRemoteTest(t)
+		limited := connlimit.HTTP(h.data.listener, limit, nil)
+		defer func() { _ = limited.Close() }()
+		accepted := 0
+		go func() {
+			for {
+				if _, err := limited.Accept(); err != nil {
+					return
+				}
+				accepted++
+			}
+		}()
+		connect := func(client, address string) net.Conn {
+			c, err := h.net.dialFrom(client, address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = c.Close() })
+			synctest.Wait()
+			return c
+		}
+		for range share - 1 {
+			connect("203.0.113.7", ":8443")
+		}
+		h.want("change", h.deliver(`{"listen":":9443"}`), statusApplied)
+		connect("203.0.113.7", ":9443")
+		if accepted != share {
+			t.Fatalf("%d connections, want %d", accepted, share)
+		}
+		over := connect("203.0.113.7", ":9443")
+		if n, err := over.Read(make([]byte, 1)); !errors.Is(err, io.EOF) || accepted != share {
+			t.Fatalf("over the share: %d bytes, %v, %d connections", n, err, accepted)
+		}
+		connect("203.0.113.8", ":9443")
+		if accepted != share+1 {
+			t.Error("the next client has no connection")
 		}
 	})
 }

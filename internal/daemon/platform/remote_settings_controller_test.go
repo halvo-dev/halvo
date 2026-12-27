@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -216,7 +217,7 @@ func TestDoctorKnowsTheRemoteSettings(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(h.dir, remoteStateFile), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := check(); got.Status != doctor.Warning || withStoredRemote("v1.13", h.local).Listen != ":8443" {
+		if got := check(); got.Status != doctor.Warning || !strings.Contains(got.Detail, "not readable") || withStoredRemote("v1.13", h.local).Listen != ":8443" {
 			t.Errorf("with a damaged file %+v", got)
 		}
 	})
@@ -316,6 +317,40 @@ func TestDiskCheckIntervalChangesLive(t *testing.T) {
 		synctest.Sleep(time.Minute)
 		if rounds != 9 {
 			t.Fatalf("%d rounds after a minute of 10 seconds each", rounds)
+		}
+	})
+}
+
+// A pull never reaches the ports the daemon has at that moment: those of the
+// setting, the previous ones while they are open, and a new one after a change.
+//
+// Task: TASK-0582 AC-02
+func TestPullsReachNoPortOfTheDaemon(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newRemoteTest(t)
+		public := &publicPulls{own: h.ownPorts}
+		denied := func(what string, ports ...uint16) {
+			t.Helper()
+			if _, err := public.client(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			for _, port := range ports {
+				for _, address := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
+					if want := netip.AddrPortFrom(address, port).String(); !slices.Contains(strings.Split(public.key, ","), want) {
+						t.Errorf("%s: a pull may reach %s; denied are %s", what, want, public.key)
+					}
+				}
+			}
+		}
+		denied("at the start", 8443, 2022)
+		h.want("change", h.deliver(`{"listen":":9443","sftp_listen":":2222"}`), statusApplied)
+		denied("after a change", 8443, 2022, 9443, 2222)
+		h.runs()
+		h.link()
+		synctest.Sleep(listenerOverlap)
+		denied("after the overlap", 9443, 2222)
+		if strings.Contains(public.key, "0.0.0.0:8443") {
+			t.Error("a port the daemon gave up is still denied")
 		}
 	})
 }

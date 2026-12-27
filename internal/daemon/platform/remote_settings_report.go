@@ -66,7 +66,7 @@ var settingSources = map[config.Source]daemonv1.DaemonSettingSource{
 
 // daemonRows are the settings the panel may change.
 func (r *remoteSettings) daemonRows() []*daemonv1.EffectiveDaemonSetting {
-	values, remote := r.config().texts(), r.current.Changed(daemonsettings.Settings{})
+	values, remote := r.config().texts(), r.state.Applied.Changed(daemonsettings.Settings{})
 	var rows []*daemonv1.EffectiveDaemonSetting
 	for _, name := range daemonsettings.Fields() {
 		source := daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE
@@ -195,9 +195,11 @@ func remoteSettingsCheck(contract string, c config.Config, check doctor.Check) d
 		check.Detail += "; panel values not applied at " + terminalSafe(string(b))
 	}
 	stored, err := readRemoteState(c.StateDir)
+	if err != nil || stored.Waiting {
+		check.Status, check.Fix = doctor.Warning, "check that halvod runs and reaches the panel, which sends its settings again"
+		check.Detail += "; the stored settings of the panel are not readable; a listener that is not set on this node stays closed until the panel sends them"
+	}
 	if err != nil {
-		check.Status, check.Fix = doctor.Warning, "restart halvod; the panel sends its settings again"
-		check.Detail += "; the stored settings of the panel are not readable"
 		return check
 	}
 	var refused []string
@@ -211,6 +213,10 @@ func remoteSettingsCheck(contract string, c config.Config, check doctor.Check) d
 	if stored.Status == daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_ROLLED_BACK {
 		check.Status, check.Fix = doctor.Warning, "correct the settings of this node in the panel"
 		check.Detail += "; the last change was taken back, because the panel was not reachable after it"
+	}
+	for _, f := range stored.Failed {
+		check.Status, check.Fix = doctor.Failed, "make the address of the listener available, or change it; halvod tries again at least once a minute"
+		check.Detail += "; not open: " + terminalSafe(f.Field+" ("+f.Code+")")
 	}
 	return check
 }
