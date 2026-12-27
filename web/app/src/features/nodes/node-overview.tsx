@@ -1,6 +1,7 @@
 // The overview of a node (SPEC-0004 AC-34; TASK-0640 Q2): "is this node well,
 // and is there room?". In this order: how busy it is (node-usage-panel.tsx),
-// what the doctor found, what is allocated and which cores are taken; the
+// what the doctor found, what is allocated and which cores are taken, then what
+// Docker uses on it and the diagnostics bundle (TASK-0596); the
 // daemon's own report, the host facts and the browser's reachability test are
 // technical details behind one disclosure. What needs a remedy is a notice
 // above the tab (node-notices.tsx) and only named here.
@@ -18,7 +19,10 @@ import { Disclosure, DisclosureSummary } from "@/features/admin/admin-ui";
 import { adminServerListQueryOptions } from "@/features/admin-servers/admin-queries";
 import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { softDiskQuota } from "@/features/nodes/disk-quota-warning";
+import { useMayManageNode } from "@/features/nodes/node-access";
 import { DetailGroup } from "@/features/nodes/node-detail-group";
+import { NodeDiagnostics } from "@/features/nodes/node-diagnostics";
+import { NodeDockerStorage } from "@/features/nodes/node-docker-storage";
 import { FirewallCommands } from "@/features/nodes/node-firewall";
 import { DOCTOR_HINT } from "@/features/nodes/node-notices";
 import { NodeReachability } from "@/features/nodes/node-reachability";
@@ -61,6 +65,7 @@ const checkMapState: Record<Tone, MapState> = {
 };
 
 export function NodeOverview({ node }: { node: Node }) {
+  const mayManage = useMayManageNode(node.id);
   return (
     <>
       <NodeUsagePanel node={node} />
@@ -71,6 +76,11 @@ export function NodeOverview({ node }: { node: Node }) {
         <CoreMap node={node} />
       </div>
       <Migrations node={node} />
+      {/* The bundle holds log lines of the node: only who may change the node reads it. */}
+      <div className={cn("card-row grid min-w-0 gap-5", mayManage && "xl:grid-cols-2")}>
+        <NodeDockerStorage key={node.id} node={node} />
+        {mayManage && <NodeDiagnostics key={node.id} node={node} />}
+      </div>
       <TechnicalDetails node={node} />
     </>
   );

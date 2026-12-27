@@ -89,6 +89,8 @@ const (
 	// CommitGiveUp: a commit without a terminal result this long after it
 	// started is commit_failed (D24: target offline > 24 h).
 	CommitGiveUp = 24 * time.Hour
+	// MaxSelectedBackups bounds take_backup_ids (D51).
+	MaxSelectedBackups = 1000
 	// MaxTransferPage bounds listTransfers.
 	MaxTransferPage = 100
 )
@@ -128,6 +130,7 @@ type Transfer struct {
 	SkippedSpecial    int64
 	SkippedSymlinks   int64
 	TakeRepository    bool
+	TakeBackupIDs     []string // the selection of the request (D51); nil without one
 	StartOnCompletion bool
 	RequestedBy       *string
 	TokenJTI          *string
@@ -146,7 +149,7 @@ type Transfer struct {
 }
 
 const transferColumns = `id, server_id, source_node_id, target_node_id, batch_id, state, cancel_outcome, phase, attempt, error_code,
- bytes_done, bytes_total, skipped_special_files, skipped_symlinks, take_node_local_repository, start_on_completion, requested_by,
+ bytes_done, bytes_total, skipped_special_files, skipped_symlinks, take_node_local_repository, take_backup_ids, start_on_completion, requested_by,
  token_jti, token_sealed, prepare_command_id, out_command_id, commit_command_id, next_step_at, committing_since,
  target_cancel_state, target_primary_id, source_primary_id, created_at, started_at, finished_at`
 
@@ -154,7 +157,7 @@ func scanTransfer(row pgx.Row) (Transfer, error) {
 	var t Transfer
 	err := row.Scan(&t.ID, &t.ServerID, &t.SourceNodeID, &t.TargetNodeID, &t.BatchID, &t.State, &t.CancelOutcome, &t.Phase,
 		&t.Attempt, &t.ErrorCode, &t.BytesDone, &t.BytesTotal, &t.SkippedSpecial, &t.SkippedSymlinks, &t.TakeRepository,
-		&t.StartOnCompletion, &t.RequestedBy, &t.TokenJTI, &t.TokenSealed, &t.PrepareCommandID, &t.OutCommandID,
+		&t.TakeBackupIDs, &t.StartOnCompletion, &t.RequestedBy, &t.TokenJTI, &t.TokenSealed, &t.PrepareCommandID, &t.OutCommandID,
 		&t.CommitCommandID, &t.NextStepAt, &t.CommittingSince, &t.TargetCancelState, &t.TargetPrimaryID, &t.SourcePrimaryID, &t.CreatedAt,
 		&t.StartedAt, &t.FinishedAt)
 	return t, err
@@ -256,6 +259,13 @@ type TransferBackups interface {
 	// (empty without one) with its size bound for the target admission; an
 	// error if the server has backups in several (TASK-0654).
 	TransferRepository(ctx context.Context, q db.DBTX, serverID, node string) (localRepository string, localBytes int64, err error)
+	// TransferSelectionTx checks the selection of a start against the
+	// node-local repository of TransferAdmissionTx and returns the backups
+	// to delete after the commit (D51).
+	TransferSelectionTx(ctx context.Context, tx pgx.Tx, serverID, localRepository string, take []string) (drop []string, err error)
+	// TransferDropTx marks these backups for deletion and queues the job,
+	// in the transaction that makes the transfer committed (D51).
+	TransferDropTx(ctx context.Context, tx pgx.Tx, transferID, serverID string, drop []string) error
 	// TransferPrepareAccess is PrepareTransferIn.repository (D47(1)).
 	TransferPrepareAccess(ctx context.Context, repositoryID string) (*daemonv1.RepositoryAccess, error)
 	// TransferCommitTx rebinds the server's repositories to the target and
@@ -278,12 +288,16 @@ type TransferBackups interface {
 	TransferSourceCleanedTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error
 }
 
-// TransferInput is a validated TransferCreate (D2, D26).
+// TransferInput is a validated TransferCreate (D2, D26, D51).
 type TransferInput struct {
 	TargetNodeID      string
 	Allocations       AllocationSelection
 	TakeRepository    bool
 	StartOnCompletion bool
+	// TakeBackupIDs, if not nil, are the node-local backups that survive the
+	// transfer; it implies TakeRepository. The request hash omits it without
+	// a selection, so a key of the previous version still replays.
+	TakeBackupIDs []string `json:",omitzero"`
 }
 
 // TransferEncoder renders the 202 body of a start; the bytes are stored for
@@ -669,6 +683,15 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 			return Transfer{}, err
 		}
 	}
+	var drop []string
+	if in.TakeBackupIDs != nil {
+		if s.TransferBackups == nil {
+			return Transfer{}, problem.Validation(problem.Field("/take_backup_ids", apierrors.ValidationFailed))
+		}
+		if drop, err = s.TransferBackups.TransferSelectionTx(ctx, tx, srv.ID, localRepo, in.TakeBackupIDs); err != nil {
+			return Transfer{}, err
+		}
+	}
 	take := localRepo != ""
 	if take && r.Settings.BackupLocalMaxBytes > 0 && localBytes > r.Settings.BackupLocalMaxBytes {
 		return Transfer{}, errRepositoryBudget
@@ -689,16 +712,16 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	}
 	t := Transfer{
 		ID: ids.New(ids.Transfer), ServerID: srv.ID, SourceNodeID: srv.NodeID, TargetNodeID: in.TargetNodeID, BatchID: batchID,
-		State: TransferPending, TakeRepository: take, StartOnCompletion: in.StartOnCompletion, CreatedAt: now,
+		State: TransferPending, TakeRepository: take, TakeBackupIDs: in.TakeBackupIDs, StartOnCompletion: in.StartOnCompletion, CreatedAt: now,
 		TargetPrimaryID: &allocs[0].ID,
 	}
 	if subj.UserID != "" {
 		t.RequestedBy = &subj.UserID
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO servers.transfers (id, server_id, source_node_id, target_node_id, batch_id, state,
- take_node_local_repository, start_on_completion, requested_by, target_primary_id, created_at)
- VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10)`, t.ID, t.ServerID, t.SourceNodeID, t.TargetNodeID, t.BatchID,
-		t.TakeRepository, t.StartOnCompletion, t.RequestedBy, t.TargetPrimaryID, now); err != nil {
+ take_node_local_repository, start_on_completion, requested_by, target_primary_id, created_at, take_backup_ids, drop_backup_ids)
+ VALUES ($1,$2,$3,$4,$5,'pending',$6,$7,$8,$9,$10,$11,$12)`, t.ID, t.ServerID, t.SourceNodeID, t.TargetNodeID, t.BatchID,
+		t.TakeRepository, t.StartOnCompletion, t.RequestedBy, t.TargetPrimaryID, now, t.TakeBackupIDs, drop); err != nil {
 		return Transfer{}, err
 	}
 	// D2, S-11: memory, disk and cores on the target, the transfer counted
