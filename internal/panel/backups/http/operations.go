@@ -237,6 +237,16 @@ func (h *Handlers) GetBackupDownload(w http.ResponseWriter, r *http.Request, ser
 	}
 }
 
+// CancelBackupDownload ends the caller's own grant.
+func (h *Handlers) CancelBackupDownload(w http.ResponseWriter, r *http.Request, server openapi.ServerID, backup openapi.BackupID, id openapi.DownloadID) {
+	if !h.client(w, r, server, permissions.ServerBackupsDownload) {
+		return
+	}
+	if !h.fail(w, r, h.svc.CancelDownload(r.Context(), authz.SubjectFrom(r.Context()), server, backup, id)) {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 // GetBackupDescription returns the bounded description captured at backup time.
 func (h *Handlers) GetBackupDescription(w http.ResponseWriter, r *http.Request, id openapi.BackupID) {
 	if !h.admin(w, r, permissions.AdminBackupsManage) {

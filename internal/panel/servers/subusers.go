@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/halvo/halvo/gen/permissions"
+	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 )
@@ -153,8 +154,12 @@ func (s *Service) CreateSubuser(ctx context.Context, subj authz.Subject, srv Ser
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		var cur Server
 		replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() (err error) {
-			cur, err = s.lockSubuserServer(ctx, tx, srv.ID)
-			return err
+			if cur, err = s.lockSubuserServer(ctx, tx, srv.ID); err != nil {
+				return err
+			}
+			// A new account gets the highest ID.
+			_, err = tx.Exec(ctx, `SELECT id FROM auth.users WHERE id = $1 OR email = $2 ORDER BY id FOR KEY SHARE`, subj.UserID, auth.NormalizeIdentifier(in.Email))
+			return dbErr2("lock caller and subuser", err)
 		})
 		if err != nil {
 			return err

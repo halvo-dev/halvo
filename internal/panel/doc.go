@@ -17,8 +17,9 @@
 //     UPDATE, which is also the mode of the UPDATE of Hello and Enroll, or
 //     FOR SHARE for message processing, GetServer and the command sweep; a
 //     message that updates the node row itself, i.e. a resource report, the
-//     node runtime and the backup directory usage, takes LockNode; node rows
-//     of several nodes in ID order);
+//     node runtime, an answer to the node settings and the backup directory
+//     usage, takes LockNode; node rows of several nodes in ID order;
+//     infra.node_daemon_settings is only written under LockNode);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
 //  4. eggs.eggs (FOR SHARE after the node row in server create, GetServer,
@@ -44,7 +45,9 @@
 //     node and those of its open transfers, which can be on another node:
 //     their allocations, all of the servers and then the auth.users rows of
 //     their owners and of the requesters of these transfers, each in ID
-//     order, before it ends a transfer, because a cleanup command reaches its
+//     order, before the fence, which writes the node's backup repositories
+//     and its enrollment tokens (nobody waits for a token without the node
+//     row), before it ends a transfer, because a cleanup command reaches its
 //     server through a foreign key, and before the first revocation, which
 //     takes authz.revocation_log_head; Hello, a resource report, the sweeps
 //     of deletions and transfer cleanups, a new transfer batch and the
@@ -178,19 +181,21 @@
 // egg can wait for one. A stored key answers before any of these locks; a
 // parallel request with the same key finds the answer when it gets them.
 //
+// Several users are locked in ID order: a change of a role locks all of its
+// holders (authz.LockUsersForRoles). A request with an Idempotency-Key holds
+// its caller from the claim on, so a request that also reaches the owner of
+// the server or a new subuser locks both before it (lockUsers): the create, the
+// deletion of a server and a new subuser. The row of the notification settings
+// names its user before its server, so an update of them locks the server
+// first. The cleanup of the expired Idempotency-Keys reaches the keys of many
+// users in no order and skips the ones that an account deletion holds.
+//
 // Cycles that are still open; one of the two transactions fails with 40P01:
 //
-//   - the deletion of backup repositories deletes the restores of their
-//     backups, which clears latest_restore_id (ON DELETE SET NULL) on the
-//     servers that were restored from them, in no order. An egg update locks
-//     the same servers in ID order;
-//   - the recovery settings lock every repository in ID order and hold no node
-//     row. A Hello locks the repositories of its open backup operations in the
-//     order of its entries;
-//   - the suspension of one server holds no node row either. Its second update
-//     of the server reaches the primary allocation and the install command
-//     through foreign keys. A power start holds the allocations and the result
-//     of an installation its command, and both wait for the server.
+//   - the suspension of one server holds no node row. Its second update of the
+//     server reaches the primary allocation and the install command through
+//     foreign keys. A power start holds the allocations and the result of an
+//     installation its command, and both wait for the server.
 //
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
@@ -212,6 +217,9 @@
 // TestNodeDeletionVersusAccountDeletionLockOrder,
 // TestIdempotencyKeyVersusAccountDeletionLockOrder,
 // TestIdempotencyKeyVersusNodeAndEggHolderLockOrder,
+// TestIdempotencyKeyCleanupVersusAccountDeletionLockOrder,
+// TestCallerVersusRoleChangeLockOrder,
+// TestNotificationSettingsVersusAccountDeletionLockOrder,
 // TestDecommissionVersusTransferRequesterLockOrder,
 // TestRestoreResultVersusEggUpdateLockOrder,
 // TestServerChangeRefusesAnotherEgg,
@@ -228,7 +236,8 @@
 // TestStopVersusBackupDownloadLockOrder, TestNodeLockModes,
 // TestMountRestrictionWaitsForItsNodes, TestMountRestrictionVersusTransferEnd,
 // TestMountRestrictionVersusNodeDeleteLockOrder,
-// TestDecommissionVersusOwnerAndEggLockOrder, TestEggUpdateTakesNoNodeRow,
+// TestDecommissionVersusOwnerAndEggLockOrder,
+// TestDecommissionVersusRestoredServerLockOrder, TestEggUpdateTakesNoNodeRow,
 // TestRepositoryLeaseVersusMoveLockOrder,
 // TestBindTargetVersusForeignKeysLockOrder,
 // TestProfileLocationsLockNodesInOrder,
@@ -339,7 +348,34 @@
 // All enqueue operations occur in the same transaction as the durable state
 // they publish.
 //
-// Test: TestRecoverySettingsVersusSafetyRestoreLockOrder.
+// Saving the recovery settings locks every repository in ID order and holds no
+// node and no server row, so nothing but the repositories and the advisory lock
+// orders it against the others. A transaction that writes the repositories of
+// one server locks them in ID order first. One that can reach more, in an order
+// that is not its own, takes the advisory lock shared before the first of them,
+// and the settings wait for all of it: a Hello, whose entries reach
+// repositories with the result of a backup operation, a resource update, a
+// deletion or a create from a backup; the result of a backup operation, because
+// the end of a safety backup starts a restore from another repository; and the
+// rotation of a node's credentials (an enrollment or a decommission).
+//
+// The deletion of repositories deletes the restores of their backups, which
+// clears latest_restore_id (ON DELETE SET NULL) on the servers that were
+// restored from them, in no order. It locks these servers in ID order FOR NO KEY
+// UPDATE and then the repositories. A decommission locks them together with the
+// servers of its node, since they may be on another node by now.
+//
+// A finished safety backup settles its waiting restore: the restore row, then
+// its server. Every transaction that finishes a backup does so itself, while it
+// holds the node and the server (settleSafetyBackupTx). AfterBackupTx holds
+// neither after a prune, but it never finds a waiting restore of a finished
+// backup there. A new way to finish a backup must settle it, too.
+//
+// Tests: TestRecoverySettingsVersusSafetyRestoreLockOrder,
+// TestRecoverySettingsVersusSafetyBackupResultLockOrder,
+// TestRecoverySettingsVersusRepositoryWritesLockOrder,
+// TestHelloVersusRecoverySettingsLockOrder,
+// TestRepositoryDeletionVersusEggUpdateLockOrder.
 //
 // # Known limit: command sweep size
 //

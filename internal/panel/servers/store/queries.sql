@@ -168,7 +168,11 @@ ON CONFLICT (caller_id, key) DO NOTHING;
 SELECT request_sha256, status, response FROM servers.idempotency_keys WHERE caller_id = $1 AND key = $2;
 
 -- name: PruneIdempotencyKeys :execrows
-DELETE FROM servers.idempotency_keys WHERE created_at < sqlc.arg(before);
+-- The deletion of an account deletes the keys of its user, in another order.
+-- The cleanup waits for no key: a locked one is being deleted already, or
+-- stays for the next run.
+DELETE FROM servers.idempotency_keys WHERE (caller_id, key) IN (
+    SELECT o.caller_id, o.key FROM servers.idempotency_keys o WHERE o.created_at < sqlc.arg(before) FOR UPDATE SKIP LOCKED);
 
 -- name: SetIdempotencyResponse :exec
 UPDATE servers.idempotency_keys SET status = $3, response = $4 WHERE caller_id = $1 AND key = $2;

@@ -58,6 +58,30 @@ test("the row menu of the server list offers Stop by keyboard", async ({ page })
   await expect(stop).toHaveCount(0);
 });
 
+// Task: TASK-0660 AC-02
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the palette asks with the server page's words (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(SERVER);
+    await expect(note(page)).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Jump to" });
+    await palette.getByRole("combobox").fill("lobby stop");
+    await palette.getByRole("option", { name: /^Stop Lobby/ }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Stop Lobby?" });
+    await expect(confirm).toHaveAccessibleDescription(
+      "Stop cancels an automatic restart that is still waiting.",
+    );
+    await waitForAnimations(page);
+    await expectNoAxeViolations(page);
+    await confirm.getByRole("button", { name: "Stop" }).focus();
+    await page.keyboard.press("Enter");
+    // Nothing waits any more: the page takes its note and its Stop button away.
+    await expect(note(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  });
+}
+
 test.describe("German at 320 px", () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: "de-DE" });
 

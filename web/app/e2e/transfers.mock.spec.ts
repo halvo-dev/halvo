@@ -30,6 +30,20 @@ async function openStartDialog(page: Page) {
   return dialog;
 }
 
+/** Moves Lobby and Survival with their node-local backups; the panel refuses Survival. */
+async function refuseRepositories(
+  page: Page,
+  names: { target: string; take: string; start: string },
+) {
+  await page.getByRole("checkbox", { name: /^Lobby/ }).check();
+  await page.getByRole("checkbox", { name: /^Survival/ }).check();
+  await page.getByRole("combobox", { name: names.target }).selectOption(NODE_3);
+  const take = page.getByRole("checkbox", { name: names.take });
+  await take.check();
+  await pressButton(page, names.start);
+  await expect(take).toBeFocused();
+}
+
 interface PageState {
   name: string;
   open: (page: Page) => Promise<void>;
@@ -124,6 +138,19 @@ const states: PageState[] = [
     },
   },
   {
+    // Task: TASK-0660 AC-01
+    name: "new batch refused for backups in two node-local targets",
+    open: async (page) => {
+      await page.goto("/admin/transfers/new?mock=transfers");
+      await refuseRepositories(page, {
+        target: "Target node",
+        take: "Move the node-local backups along",
+        start: "Start the transfers",
+      });
+      await expect(page.getByText(/^Nothing was started: Survival-Weltenbummler/)).toBeVisible();
+    },
+  },
+  {
     name: "a moving server seen by its owner",
     open: async (page) => {
       await page.goto("/servers/srv_01jd0000000000000000000002?mock=transfers");
@@ -187,6 +214,18 @@ test.describe("reflow at 320 CSS px with long German text", () => {
         await expect(
           page.getByText("Survival-Weltenbummler-Hauptserver-mit-sehr-langem-Namen"),
         ).toBeVisible();
+      },
+    ],
+    [
+      "new batch refused for backups in two node-local targets",
+      "/admin/transfers/new?mock=transfers",
+      async (page) => {
+        await refuseRepositories(page, {
+          target: "Zielknoten",
+          take: "Backups auf dem Knoten mitnehmen",
+          start: "Übertragungen starten",
+        });
+        await expect(page.getByText(/^Es wurde nichts gestartet: Survival-/)).toBeVisible();
       },
     ],
     [

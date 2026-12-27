@@ -190,11 +190,11 @@ func keyedRequests() []keyedRequest {
 func newKeyedWorld(t *testing.T, tc keyedRequest) (*tw, paneltest.User, authz.Subject) {
 	t.Helper()
 	w := newTW(t)
-	user := w.p.CreateUser("second", true)
-	w.member(w.srv, user)
 	if tc.prepare != nil {
 		tc.prepare(w)
 	}
+	user := w.p.CreateUser("second", true) // with the highest ID
+	w.member(w.srv, user)
 	return w, user, authz.Subject{UserID: user.ID, RootAdmin: true}
 }
 

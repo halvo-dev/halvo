@@ -785,6 +785,12 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 			return nil, runtime.Failure("validation_failed")
 		}
 		t := configfile.Target{Path: f.GetPath(), Parser: parser, Create: f.GetCreate()}
+		if f.GetPathTemplate() {
+			// A refused name is a warning of PlanWarn for this file only.
+			if err := t.RenderPath(render); err != nil {
+				return nil, runtime.Failure(template.Code)
+			}
+		}
 		for _, e := range f.GetEdits() {
 			value, err := render(e.GetValue())
 			if err != nil {

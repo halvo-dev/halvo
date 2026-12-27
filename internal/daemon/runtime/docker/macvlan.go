@@ -144,7 +144,7 @@ func (r *Runtime) CreateSandbox(ctx context.Context, s macvlan.SandboxSpec) (str
 	host := &container.HostConfig{
 		NetworkMode:   container.NetworkMode(macvlan.NetworkName),
 		RestartPolicy: container.RestartPolicy{Name: container.RestartPolicyDisabled},
-		CapDrop:       []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, ReadonlyRootfs: true,
+		CapDrop:       []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, ReadonlyRootfs: true, ReadonlyPaths: readonlyPaths(),
 		Sysctls:   sandboxSysctls,
 		Resources: container.Resources{Memory: 32 << 20, MemorySwap: 32 << 20, NanoCPUs: 100_000_000, PidsLimit: &pids},
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": "1m", "max-file": "2"}},
@@ -166,8 +166,10 @@ func (r *Runtime) CreateSandbox(ctx context.Context, s macvlan.SandboxSpec) (str
 
 // StartSandbox starts a sandbox container.
 func (r *Runtime) StartSandbox(ctx context.Context, id string) error {
-	_, err := r.client.ContainerStart(ctx, id, client.ContainerStartOptions{})
-	return err
+	if _, err := r.client.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
+		return err
+	}
+	return r.sealStarted(ctx, id)
 }
 
 // InspectSandbox returns nil when no such sandbox exists.

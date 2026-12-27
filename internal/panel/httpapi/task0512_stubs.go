@@ -12,16 +12,6 @@ import (
 // handlers of the owner tasks check the operation's permission, and for the
 // node operations the node.
 
-// Daemon settings (SPEC-0017 D9 to D11): TASK-0539.
-
-func (s *wowStubs) GetNodeDaemonSettings(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) UpdateNodeDaemonSettings(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
 // Uploads and telemetry (SPEC-0010 D57 to D60): TASK-0543. A stub reads and
 // sends nothing.
 

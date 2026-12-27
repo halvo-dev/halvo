@@ -12,6 +12,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/infra/store"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -132,9 +133,12 @@ type Resources struct {
 	Settings               Settings
 	// SPEC-0005: SystemInfo 17–18 and the SFTP port of the last Hello (nil
 	// before it) and the client auto-allocation range (nil until set).
-	BridgeIPv6     *bool
-	APIPort        *int32
-	SftpPort       *int32
+	BridgeIPv6 *bool
+	APIPort    *int32
+	SftpPort   *int32
+	// ListenerPorts are the ports of listeners the node may still use or
+	// start to use after a change of its daemon settings.
+	ListenerPorts  []int32
 	AutoAllocation *AutoAllocation
 }
 
@@ -233,7 +237,12 @@ func (s *Service) NodeResources(ctx context.Context, dbtx db.DBTX, nodeID string
 	if r.AutoAllocationPortStart != nil && r.AutoAllocationPortEnd != nil {
 		res.AutoAllocation = &AutoAllocation{Enabled: r.AutoAllocationEnabled, PortStart: *r.AutoAllocationPortStart, PortEnd: *r.AutoAllocationPortEnd}
 	}
-	if err := dbtx.QueryRow(ctx, `SELECT backup_upload_limit_kib,backup_download_limit_kib,backup_local_max_bytes,backups_dir FROM infra.nodes WHERE id=$1`, nodeID).Scan(&res.Settings.BackupUploadLimitKiB, &res.Settings.BackupDownloadLimitKiB, &res.Settings.BackupLocalMaxBytes, &res.BackupsDir); err != nil {
+	var listeners, open []byte
+	if err := dbtx.QueryRow(ctx, `SELECT backup_upload_limit_kib,backup_download_limit_kib,backup_local_max_bytes,backups_dir,coalesce(d.listeners,'{}'),coalesce(d.open_listeners,'[]')
+FROM infra.nodes n LEFT JOIN infra.node_daemon_settings d ON d.node_id=n.id WHERE n.id=$1`, nodeID).Scan(&res.Settings.BackupUploadLimitKiB, &res.Settings.BackupDownloadLimitKiB, &res.Settings.BackupLocalMaxBytes, &res.BackupsDir, &listeners, &open); err != nil {
+		return Resources{}, err
+	}
+	if res.ListenerPorts, err = nodesettings.DaemonPorts(listeners, open, s.Now()); err != nil {
 		return Resources{}, err
 	}
 	return res, nil

@@ -18,6 +18,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/shared/daemonsettings"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -291,6 +292,12 @@ FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, Defau
 	if err != nil {
 		return out, err
 	}
+	// A statement of its own after the row lock: next to FOR UPDATE, a subselect
+	// would still see the row from before the change that held the node.
+	var daemon []byte
+	if err := tx.QueryRow(ctx, `SELECT configured FROM infra.node_daemon_settings WHERE node_id = $1`, node).Scan(&daemon); err != nil && !db.IsNoRows(err) {
+		return out, err
+	}
 	if subnet != nil && gateway != nil && ipRange != nil {
 		st.Macvlan = &daemonv1.MacvlanPool{Subnet: *subnet, Gateway: *gateway, IpRange: *ipRange}
 	}
@@ -299,6 +306,13 @@ FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, Defau
 		return out, err
 	}
 	container.addTo(st)
+	if daemon != nil {
+		var configured daemonsettings.Settings
+		if err := json.Unmarshal(daemon, &configured); err != nil {
+			return out, err
+		}
+		st.Daemon = configured.Proto()
+	}
 	var payload []byte
 	if err := tx.QueryRow(ctx, `SELECT tuples FROM infra.panel_protection WHERE singleton`).Scan(&payload); err != nil {
 		return out, err
@@ -435,7 +449,9 @@ func (s *Service) AcknowledgeTx(ctx context.Context, tx pgx.Tx, node string, epo
 	return result.RowsAffected() > 0, err
 }
 
-// ApplyResultTx routes only this node/epoch's settings result to its outbox.
+// ApplyResultTx routes only this node/epoch's settings result to its outbox and
+// stores its answer to the daemon settings. The caller holds the node with
+// infra.Service.LockNode when the result has node settings.
 func (s *Service) ApplyResultTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, result *daemonv1.CommandResult) (bool, error) {
 	if result == nil {
 		return false, nil
@@ -449,6 +465,9 @@ func (s *Service) ApplyResultTx(ctx context.Context, tx pgx.Tx, node string, epo
 		return false, nil
 	}
 	if err != nil {
+		return false, err
+	}
+	if _, err := s.ApplyOutcomeTx(ctx, tx, node, epoch, result.GetNodeSettings()); err != nil {
 		return false, err
 	}
 	success := result.GetOutcome() == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED

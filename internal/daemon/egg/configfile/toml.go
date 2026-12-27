@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,16 +14,21 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-// The toml editor (SPEC-0014 D17, D46, D54). An own scanner finds the
-// `key = value` lines, the `[table]` and `[[array]]` headers and the spans
-// of the values; an edit replaces only the bytes of one scalar value, so
-// comments and layout are kept. A key is a dot path (dotpath.go escaping)
-// compared with the header path plus the key as written: a dotted key
-// matches only its literal dotted form, inline tables and arrays are never
-// entered. Keys inside `[[array]]` tables, keys holding a multi-line string,
-// an array or an inline table fail. A missing key is added to its `[table]`
-// (a new table is appended). The result is re-parsed with go-toml/v2 and
-// every written value is confirmed there; a refusal fails the edit.
+// The toml editor (SPEC-0014 D17, D46, D54). An own scanner reads the file
+// into a tree of its tables, arrays and values with the bytes they span; an
+// edit replaces only the bytes of one scalar or adds a line, so comments and
+// layout are kept. A key is a dot path (splitTreePath). `name[n]` is the n-th
+// `[[name]]` table or the n-th element of an array value, and the keys below
+// it are those of its section, its sub-tables or its inline table. A dotted
+// key matches only its literal dotted form: the header that a new key next to
+// it would need is refused by the re-parse. A key that holds a multi-line
+// string, an array or a table fails, and so does an index outside an array.
+//
+// A missing key is added to its `[table]`, `[[table]]` element or inline
+// table; a new table is appended to the file, or to its `[[table]]` element.
+// `name[0]` creates a missing array with one element. The result is re-parsed
+// with go-toml/v2 and every written value is confirmed there; a refusal fails
+// the edit.
 
 type tomlValueKind int
 
@@ -30,40 +36,104 @@ const (
 	tomlScalar tomlValueKind = iota + 1
 	tomlString
 	tomlMultiline
-	tomlArray
+	tomlArray  // an array value
+	tomlTables // the elements of [[name]] headers
 	tomlInline
+	tomlTable // the root, a [name] table, an element of tomlTables, or implied by a longer path
 )
 
-type tomlEntry struct {
-	path         []string // header path + key segments
-	array        bool     // under an [[array]] header
-	header       int      // index of the header above, -1 for the root table
-	kind         tomlValueKind
-	text         string // decoded string or scalar literal
-	vStart, vEnd int
-	lineEnd      int // after the line's newline
-}
+// tomlNode is a value or a table. The nodes that edits create are in the same
+// tree; they have no position in the file.
+type tomlNode struct {
+	kind   tomlValueKind
+	parent *tomlNode
+	name   string // empty for the elements of an array
+	text   string // decoded string or scalar literal
+	// start and end span the value in the file.
+	start, end int
 
-type tomlHeader struct {
-	path    []string
-	array   bool
-	start   int // line start
-	lineEnd int
+	elements []*tomlNode
+	members  map[string]*tomlNode
+	// added are the created members in edit order.
+	added []string
+
+	created bool
+	// section marks a table with its own header (or the root). Its new keys go
+	// to insert: after its last key, else after its header.
+	section bool
+	insert  int
+	// last is the end of an inline table's last value, 0 if it is empty; for an
+	// element of tomlTables it is the end of its last section.
+	last int
 }
 
 type tomlDoc struct {
-	keys    int // key segments, header segments and inline-table keys
-	entries []tomlEntry
-	headers []tomlHeader
-	newline string
+	ctx      context.Context
+	content  []byte
+	root     *tomlNode
+	keys     int // key segments, header segments and inline-table keys
+	newline  string
+	size     int // of the content with the written values
+	splices  []splice
+	extended []*tomlNode // nodes of the file with added members
+}
+
+// set defines a member. A later definition of the same name wins: such a file
+// is invalid, and the re-parse refuses it as soon as an edit changes it.
+func (n *tomlNode) set(name string, child *tomlNode) {
+	if n.members == nil {
+		n.members = map[string]*tomlNode{}
+	}
+	child.parent, child.name = n, name
+	n.members[name] = child
+}
+
+// table returns the table at path below n and defines what is missing. As in
+// a header, the name of a table array is its last element.
+func (n *tomlNode) table(path []string) *tomlNode {
+	for _, name := range path {
+		child := n.members[name]
+		if child != nil && child.kind == tomlTables {
+			child = child.elements[len(child.elements)-1]
+		}
+		if child == nil || child.kind != tomlTable {
+			child = &tomlNode{kind: tomlTable}
+			n.set(name, child)
+		}
+		n = child
+	}
+	return n
+}
+
+// element appends an element for the header [[path]].
+func (n *tomlNode) element(path []string) *tomlNode {
+	n = n.table(path[:len(path)-1])
+	name := path[len(path)-1]
+	array := n.members[name]
+	if array == nil || array.kind != tomlTables {
+		array = &tomlNode{kind: tomlTables}
+		n.set(name, array)
+	}
+	e := &tomlNode{kind: tomlTable, parent: array}
+	array.elements = append(array.elements, e)
+	return e
+}
+
+// closeSection records the end of the section of n for the elements around it.
+func (n *tomlNode) closeSection() {
+	for p := n; p.parent != nil; p = p.parent {
+		if p.parent.kind == tomlTables {
+			p.last = n.insert
+		}
+	}
 }
 
 type tomlScanner struct {
 	ctx   context.Context
 	b     []byte
 	pos   int
-	nodes int
-	keys  int
+	nodes int // values
+	keys  int // names in keys and headers; each one makes at most two nodes of the tree
 }
 
 var errTOML = fail("toml syntax error")
@@ -166,6 +236,9 @@ func (s *tomlScanner) key() ([]string, error) {
 		segments = append(segments, seg)
 		if len(segments) > MaxDepth {
 			return nil, fail("toml key too deep")
+		}
+		if s.keys++; s.keys > MaxNodes {
+			return nil, fail("too many toml keys")
 		}
 		s.ws()
 		if !s.peek(".") {
@@ -306,90 +379,109 @@ func isScalarChar(c byte) bool {
 	return isBareKey(c) || c == '+' || c == '.' || c == ':'
 }
 
-func (s *tomlScanner) value(depth int) (tomlValueKind, string, error) {
+func (s *tomlScanner) value(depth int) (*tomlNode, error) {
 	if depth > MaxDepth {
-		return 0, "", fail("toml too deep")
+		return nil, fail("toml too deep")
 	}
 	s.nodes++
 	if s.nodes > MaxNodes {
-		return 0, "", fail("too many toml nodes")
+		return nil, fail("too many toml nodes")
 	}
 	if s.nodes%1024 == 0 {
 		if err := s.ctx.Err(); err != nil {
-			return 0, "", err
+			return nil, err
 		}
 	}
+	n := &tomlNode{start: s.pos}
+	var err error
 	switch {
 	case s.peek(`"""`):
-		return tomlMultiline, "", s.multiline(`"""`)
+		n.kind = tomlMultiline
+		err = s.multiline(`"""`)
 	case s.peek("'''"):
-		return tomlMultiline, "", s.multiline("'''")
+		n.kind = tomlMultiline
+		err = s.multiline("'''")
 	case s.peek(`"`):
-		v, err := s.basicString()
-		return tomlString, v, err
+		n.kind = tomlString
+		n.text, err = s.basicString()
 	case s.peek("'"):
-		v, err := s.literalString()
-		return tomlString, v, err
+		n.kind = tomlString
+		n.text, err = s.literalString()
 	case s.peek("["):
-		s.pos++
-		for {
-			if err := s.skipFill(); err != nil {
-				return 0, "", err
+		n.kind = tomlArray
+		err = s.list("]", func() error {
+			e, err := s.value(depth + 1)
+			if err == nil {
+				e.parent = n
+				n.elements = append(n.elements, e)
 			}
-			if s.peek("]") {
-				s.pos++
-				return tomlArray, "", nil
-			}
-			if _, _, err := s.value(depth + 1); err != nil {
-				return 0, "", err
-			}
-			if err := s.skipFill(); err != nil {
-				return 0, "", err
-			}
-			switch {
-			case s.peek(","):
-				s.pos++
-			case s.peek("]"):
-			default:
-				return 0, "", errTOML
-			}
-		}
+			return err
+		})
 	case s.peek("{"):
-		s.pos++
-		for {
-			if err := s.skipFill(); err != nil {
-				return 0, "", err
+		n.kind = tomlInline
+		err = s.list("}", func() error {
+			v, err := s.keyValue(n, depth+1)
+			if err == nil {
+				n.last = v.end
 			}
-			if s.peek("}") {
-				s.pos++
-				return tomlInline, "", nil
-			}
-			k, err := s.key()
-			if err != nil {
-				return 0, "", err
-			}
-			s.keys += len(k)
-			s.ws()
-			if !s.peek("=") {
-				return 0, "", errTOML
-			}
+			return err
+		})
+	default:
+		n.kind = tomlScalar
+		n.text, err = s.scalar()
+	}
+	n.end = s.pos
+	return n, err
+}
+
+// list scans the comma-separated items of an array or an inline table.
+func (s *tomlScanner) list(closing string, item func() error) error {
+	s.pos++ // [ or {
+	for {
+		if err := s.skipFill(); err != nil {
+			return err
+		}
+		if s.peek(closing) {
 			s.pos++
-			s.ws()
-			if _, _, err := s.value(depth + 1); err != nil {
-				return 0, "", err
-			}
-			if err := s.skipFill(); err != nil {
-				return 0, "", err
-			}
-			switch {
-			case s.peek(","):
-				s.pos++
-			case s.peek("}"):
-			default:
-				return 0, "", errTOML
-			}
+			return nil
+		}
+		if err := item(); err != nil {
+			return err
+		}
+		if err := s.skipFill(); err != nil {
+			return err
+		}
+		switch {
+		case s.peek(","):
+			s.pos++
+		case s.peek(closing):
+		default:
+			return errTOML
 		}
 	}
+}
+
+// keyValue scans `key = value` and defines it in table.
+func (s *tomlScanner) keyValue(table *tomlNode, depth int) (*tomlNode, error) {
+	keys, err := s.key()
+	if err != nil {
+		return nil, err
+	}
+	s.ws()
+	if !s.peek("=") {
+		return nil, errTOML
+	}
+	s.pos++
+	s.ws()
+	v, err := s.value(depth)
+	if err != nil {
+		return nil, err
+	}
+	table.table(keys[:len(keys)-1]).set(keys[len(keys)-1], v)
+	return v, nil
+}
+
+func (s *tomlScanner) scalar() (string, error) {
 	start := s.pos
 	for !s.eof() && isScalarChar(s.b[s.pos]) {
 		s.pos++
@@ -402,9 +494,9 @@ func (s *tomlScanner) value(depth int) (tomlValueKind, string, error) {
 		}
 	}
 	if start == s.pos {
-		return 0, "", errTOML
+		return "", errTOML
 	}
-	return tomlScalar, string(s.b[start:s.pos]), nil
+	return string(s.b[start:s.pos]), nil
 }
 
 func scanTOML(ctx context.Context, content []byte) (*tomlDoc, error) {
@@ -412,15 +504,13 @@ func scanTOML(ctx context.Context, content []byte) (*tomlDoc, error) {
 		return nil, fail("toml file is not UTF-8")
 	}
 	s := &tomlScanner{ctx: ctx, b: content}
-	doc := &tomlDoc{}
+	doc := &tomlDoc{ctx: ctx, content: content, size: len(content), newline: "\n"}
 	if i := bytes.IndexByte(content, '\n'); i > 0 && content[i-1] == '\r' {
 		doc.newline = "\r\n"
-	} else {
-		doc.newline = "\n"
 	}
-	var table []string
-	array := false
-	arrays := map[string]bool{} // [[array]] header paths, NUL-joined
+	// New root keys go before the first header, else to the end of the file.
+	doc.root = &tomlNode{kind: tomlTable, section: true, insert: -1}
+	table := doc.root
 	for lines := 0; ; lines++ {
 		if lines%1024 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -433,6 +523,10 @@ func scanTOML(ctx context.Context, content []byte) (*tomlDoc, error) {
 		lineStart := s.pos
 		s.ws()
 		if s.eof() {
+			if doc.root.insert < 0 {
+				doc.root.insert = len(content)
+			}
+			table.closeSection()
 			doc.keys = s.keys
 			return doc, nil
 		}
@@ -442,18 +536,14 @@ func scanTOML(ctx context.Context, content []byte) (*tomlDoc, error) {
 				return nil, err
 			}
 		case s.peek("["):
-			isArray := s.peek("[[")
-			s.pos++
-			if isArray {
-				s.pos++
+			opening, closing := "[", "]"
+			if s.peek("[[") {
+				opening, closing = "[[", "]]"
 			}
+			s.pos += len(opening)
 			path, err := s.key()
 			if err != nil {
 				return nil, err
-			}
-			closing := "]"
-			if isArray {
-				closing = "]]"
 			}
 			if !s.peek(closing) {
 				return nil, errTOML
@@ -462,79 +552,61 @@ func scanTOML(ctx context.Context, content []byte) (*tomlDoc, error) {
 			if err := s.lineTail(); err != nil {
 				return nil, err
 			}
-			s.keys += len(path)
-			table, array = path, isArray
-			// A sub-table of an array element is still inside the array; the
-			// check looks up each prefix in a set (linear, rv0134 M1).
-			var prefix strings.Builder
-			for _, seg := range path {
-				prefix.WriteString(seg)
-				prefix.WriteByte(0)
-				array = array || arrays[prefix.String()]
+			if doc.root.insert < 0 {
+				doc.root.insert = lineStart
 			}
-			if isArray {
-				arrays[prefix.String()] = true
+			table.closeSection()
+			if closing == "]]" {
+				table = doc.root.element(path)
+			} else {
+				table = doc.root.table(path)
 			}
-			doc.headers = append(doc.headers, tomlHeader{path: path, array: array, start: lineStart, lineEnd: s.pos})
+			table.section, table.insert = true, s.pos
 		default:
-			keys, err := s.key()
-			if err != nil {
+			if _, err := s.keyValue(table, 1); err != nil {
 				return nil, err
 			}
-			s.ws()
-			if !s.peek("=") {
-				return nil, errTOML
-			}
-			s.pos++
-			s.ws()
-			vStart := s.pos
-			kind, text, err := s.value(1)
-			if err != nil {
-				return nil, err
-			}
-			vEnd := s.pos
 			if err := s.lineTail(); err != nil {
 				return nil, err
 			}
-			s.keys += len(keys)
-			path := append(append([]string{}, table...), keys...)
-			doc.entries = append(doc.entries, tomlEntry{path: path, array: array, header: len(doc.headers) - 1, kind: kind, text: text, vStart: vStart, vEnd: vEnd, lineEnd: s.pos})
+			table.insert = s.pos
 		}
 	}
 }
 
-func hasPrefix(path, prefix []string) bool {
-	if len(prefix) > len(path) {
-		return false
-	}
-	for i := range prefix {
-		if path[i] != prefix[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func equalPath(a, b []string) bool { return len(a) == len(b) && hasPrefix(a, b) }
-
-func tomlSegments(key string) ([]string, error) {
-	segments, err := splitPath(key)
+// tomlSegments splits a toml key: names and `name[n]`, no wildcards.
+func tomlSegments(key string) ([]segment, error) {
+	segments, err := splitTreePath(key)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, len(segments))
 	for i, s := range segments {
-		if s.wildcard {
+		if s.wildcard || (i == 0 && s.array) {
 			return nil, ErrInvalidKey
 		}
-		out[i] = s.text
 	}
-	return out, nil
+	return segments, nil
 }
 
 func validTOMLKey(key string) error {
 	_, err := tomlSegments(key)
 	return err
+}
+
+// tomlPath is the same text for every spelling of a path.
+func tomlPath(segments []segment) string {
+	var b strings.Builder
+	for i, s := range segments {
+		switch {
+		case s.array:
+			b.WriteString("[" + strconv.Itoa(s.index) + "]")
+			continue
+		case i > 0:
+			b.WriteByte('.')
+		}
+		b.WriteString(escapeTreeSegment(s.text))
+	}
+	return b.String()
 }
 
 func encodeTOMLKey(seg string) string {
@@ -579,50 +651,265 @@ func encodeTOMLString(v string) string {
 	return b.String()
 }
 
-// tomlLocate resolves an edit path against the document: the entry to
-// replace (nil when the key is missing) or the refusal of D46.
-func (doc *tomlDoc) locate(path []string) (*tomlEntry, error) {
-	for _, h := range doc.headers {
-		switch {
-		case h.array && hasPrefix(path, h.path):
-			return nil, fail("key inside an [[array]] table")
-		case hasPrefix(h.path, path):
-			return nil, fail("table at the last segment")
+// child returns the member or element of n that s names, nil if a member is
+// missing.
+func (n *tomlNode) child(s segment) (*tomlNode, error) {
+	switch n.kind {
+	case tomlTable, tomlInline:
+		if s.array {
+			return nil, fail("array index on a table")
+		}
+		return n.members[s.text], nil
+	case tomlArray, tomlTables:
+		if !s.array {
+			return nil, fail("key of an array")
+		}
+		if s.index >= len(n.elements) {
+			return nil, fail("array index out of range")
+		}
+		return n.elements[s.index], nil
+	}
+	return nil, fail("path through a value")
+}
+
+// lookup returns the text of the scalar at path in the file as read.
+func (d *tomlDoc) lookup(path string) (string, bool) {
+	segments, err := tomlSegments(path)
+	if err != nil {
+		return "", false
+	}
+	n := d.root
+	for _, s := range segments {
+		if n, err = n.child(s); err != nil || n == nil {
+			return "", false
 		}
 	}
-	var found *tomlEntry
-	for i := range doc.entries {
-		e := &doc.entries[i]
-		switch {
-		case equalPath(e.path, path):
-			switch {
-			case e.array:
-				return nil, fail("key inside an [[array]] table")
-			case e.kind == tomlMultiline:
-				return nil, fail("key holds a multi-line string")
-			case e.kind == tomlArray || e.kind == tomlInline:
-				return nil, fail("container at the last segment")
+	return n.text, n.kind == tomlScalar || n.kind == tomlString
+}
+
+// write sets the value at segments; literal is its TOML text. The change is
+// recorded and written by render.
+func (d *tomlDoc) write(segments []segment, kind, value, literal string) error {
+	n := d.root
+	for i, s := range segments {
+		child, err := n.child(s)
+		if err != nil {
+			return err
+		}
+		if child == nil {
+			if err := d.grow(len(literal)); err != nil {
+				return err
 			}
-			found = e
-		case hasPrefix(path, e.path):
-			return nil, fail("path through a value")
-		case hasPrefix(e.path, path):
-			return nil, fail("table at the last segment")
+			d.keys += len(segments)
+			return d.create(n, segments[i:], &tomlNode{kind: tomlScalar, text: literal, created: true})
+		}
+		n = child
+	}
+	switch {
+	case n.kind == tomlMultiline:
+		return fail("key holds a multi-line string")
+	case n.kind != tomlScalar && n.kind != tomlString:
+		return fail("container at the last segment")
+	case (n.kind == tomlString) == (kind == "string") && n.text == value:
+		return nil // nothing changes
+	}
+	if err := d.grow(len(literal) - (n.end - n.start)); err != nil {
+		return err
+	}
+	d.splices = append(d.splices, splice{start: n.start, end: n.end, text: literal})
+	return nil
+}
+
+// grow stops before the edits hold more than the largest result.
+func (d *tomlDoc) grow(n int) error {
+	if d.size += n; d.size > MaxFileBytes {
+		return fail("result too large")
+	}
+	return nil
+}
+
+// create adds leaf below n at the missing path rest.
+func (d *tomlDoc) create(n *tomlNode, rest []segment, leaf *tomlNode) error {
+	child := leaf
+	for i := len(rest) - 1; i > 0; i-- {
+		parent := &tomlNode{kind: tomlTable, created: true}
+		if s := rest[i]; !s.array {
+			parent.add(s.text, child)
+		} else if s.index == 0 {
+			parent.kind, parent.elements = tomlArray, []*tomlNode{child}
+		} else {
+			return fail("array index out of range")
+		}
+		child = parent
+	}
+	if !n.created && len(n.added) == 0 {
+		d.extended = append(d.extended, n)
+	}
+	n.add(rest[0].text, child)
+	return nil
+}
+
+func (n *tomlNode) add(name string, child *tomlNode) {
+	n.set(name, child)
+	n.added = append(n.added, name)
+}
+
+// hasHeader reports whether a created node is written as a [table] or a
+// [[table]]; every other one is the value of a key.
+func (n *tomlNode) hasHeader() bool {
+	return n.kind == tomlTable || (n.kind == tomlArray && n.elements[0].kind == tomlTable)
+}
+
+// value is the text of a created node as a value.
+func (n *tomlNode) value() string {
+	switch n.kind {
+	case tomlArray:
+		return "[" + n.elements[0].value() + "]"
+	case tomlTable:
+		return "{" + n.items("", " ") + " }"
+	}
+	return n.text
+}
+
+// items are the created members of an inline table; each one follows sep and
+// a blank, and first replaces the separator of the first one.
+func (n *tomlNode) items(first, blank string) string {
+	var b strings.Builder
+	sep := first
+	for _, name := range n.added {
+		b.WriteString(sep + blank + encodeTOMLKey(name) + " = " + n.members[name].value())
+		sep = ","
+	}
+	return b.String()
+}
+
+// lines are the created keys of a table without those that have a header.
+func (d *tomlDoc) lines(n *tomlNode) string {
+	var b strings.Builder
+	for _, name := range n.added {
+		if child := n.members[name]; !child.hasHeader() {
+			b.WriteString(encodeTOMLKey(name) + " = " + child.value() + d.newline)
 		}
 	}
-	return found, nil
+	return b.String()
+}
+
+// section writes a table with the created keys of n and its created
+// sub-tables. always writes the header even without keys.
+func (d *tomlDoc) section(b *strings.Builder, path []string, n *tomlNode, always bool) {
+	opening, closing := "[", "]"
+	if n.kind == tomlArray {
+		n, always = n.elements[0], true
+		opening, closing = "[[", "]]"
+	}
+	if lines := d.lines(n); always || lines != "" {
+		if len(d.content) > 0 {
+			b.WriteString(d.newline)
+		}
+		b.WriteString(opening + strings.Join(path, ".") + closing + d.newline + lines)
+	}
+	d.subsections(b, path, n)
+}
+
+func (d *tomlDoc) subsections(b *strings.Builder, path []string, n *tomlNode) {
+	for _, name := range n.added {
+		if child := n.members[name]; child.hasHeader() {
+			d.section(b, append(path[:len(path):len(path)], encodeTOMLKey(name)), child, false)
+		}
+	}
+}
+
+// header returns the names in the header of a table of the file, and the
+// offset for new tables below it: the end of the innermost [[table]] element,
+// since a later header would mean a later element, else the end of the file.
+func (d *tomlDoc) header(n *tomlNode) (path []string, at int) {
+	at = -1
+	for ; n.parent != nil; n = n.parent {
+		if n.parent.kind != tomlTables {
+			path = append(path, encodeTOMLKey(n.name))
+		} else if at < 0 {
+			at = n.last
+		}
+	}
+	slices.Reverse(path)
+	if at < 0 {
+		at = len(d.content)
+	}
+	return path, at
+}
+
+// render returns the content with every write.
+func (d *tomlDoc) render() ([]byte, error) {
+	unterminated := len(d.content) > 0 && d.content[len(d.content)-1] != '\n'
+	insert := func(at int, text string) {
+		if text == "" {
+			return
+		}
+		if at == len(d.content) && unterminated {
+			text, unterminated = d.newline+text, false
+		}
+		d.splices = append(d.splices, splice{start: at, end: at, text: text})
+	}
+	// At the same offset the keys of a table come before new tables.
+	for _, n := range d.extended {
+		switch {
+		case n.kind == tomlInline && n.last > 0:
+			insert(n.last, n.items(",", " "))
+		case n.kind == tomlInline:
+			text := n.items("", " ")
+			if d.content[n.start+1] == '}' {
+				text += " "
+			}
+			insert(n.start+1, text)
+		case n.section:
+			insert(n.insert, d.lines(n))
+		}
+	}
+	for _, n := range d.extended {
+		if n.kind == tomlInline {
+			continue
+		}
+		var b strings.Builder
+		path, at := d.header(n)
+		if n.section {
+			d.subsections(&b, path, n)
+		} else {
+			d.section(&b, path, n, false)
+		}
+		insert(at, b.String())
+	}
+	if err := d.ctx.Err(); err != nil {
+		return nil, err
+	}
+	size := len(d.content)
+	for i := range d.splices {
+		size += d.splices[i].size()
+	}
+	if size > MaxFileBytes {
+		return nil, fail("result too large")
+	}
+	sort.SliceStable(d.splices, func(i, j int) bool { return d.splices[i].start < d.splices[j].start })
+	return writeSplices(d.content, d.splices, size).Bytes(), nil
 }
 
 // confirmTOML checks in the go-toml/v2 tree that path holds the written
 // value.
-func confirmTOML(tree map[string]any, path []string, kind, value string) bool {
+func confirmTOML(tree map[string]any, path []segment, kind, value string) bool {
 	var node any = tree
-	for _, seg := range path {
+	for _, s := range path {
+		if s.array {
+			list, ok := node.([]any)
+			if !ok || s.index >= len(list) {
+				return false
+			}
+			node = list[s.index]
+			continue
+		}
 		m, ok := node.(map[string]any)
 		if !ok {
 			return false
 		}
-		if node, ok = m[seg]; !ok {
+		if node, ok = m[s.text]; !ok {
 			return false
 		}
 	}
@@ -642,9 +929,24 @@ func confirmTOML(tree map[string]any, path []string, kind, value string) bool {
 }
 
 type tomlWrite struct {
-	edit Edit
-	path []string
-	kind string
+	key     string
+	path    []segment
+	kind    string
+	value   string
+	literal string
+}
+
+// patch writes the edits into a freshly scanned document.
+func (d *tomlDoc) patch(writes []tomlWrite) ([]byte, error) {
+	for _, w := range writes {
+		if err := d.ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err := d.write(w.path, w.kind, w.value, w.literal); err != nil {
+			return nil, keyFail(w.key, err)
+		}
+	}
+	return d.render()
 }
 
 func applyTOML(ctx context.Context, content []byte, edits []Edit) ([]byte, error) {
@@ -655,150 +957,63 @@ func applyTOML(ctx context.Context, content []byte, edits []Edit) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	snapshot := map[string]string{}
-	for _, e := range doc.entries {
-		if !e.array && (e.kind == tomlScalar || e.kind == tomlString) {
-			parts := make([]string, len(e.path))
-			for i, p := range e.path {
-				parts[i] = escapeSegment(p)
-			}
-			snapshot[strings.Join(parts, ".")] = e.text
-		}
-	}
 	chosen := winners(edits, func(e Edit) string {
-		if segments, err := tomlSegments(e.Key); err == nil {
-			parts := make([]string, len(segments))
-			for i, p := range segments {
-				parts[i] = escapeSegment(p)
-			}
-			return strings.Join(parts, ".")
-		}
-		return e.Key
-	}, func(k string) (string, bool) {
-		v, ok := snapshot[k]
-		return v, ok
-	})
-	var writes []tomlWrite
-	var splices []splice
-	type newTable struct {
-		splice int
-		lines  strings.Builder
-	}
-	newTables := map[string]*newTable{}
-	size, keys := len(content), doc.keys
-	add := func(key string, sp splice) error {
-		size += sp.size()
-		if size > MaxFileBytes {
-			return keyFail(key, fail("result too large"))
-		}
-		sp.order, sp.key = len(splices), key
-		splices = append(splices, sp)
-		return nil
-	}
-	for _, edit := range chosen {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		path, err := tomlSegments(edit.Key)
+		segments, err := tomlSegments(e.Key)
 		if err != nil {
-			return nil, keyFail(edit.Key, fail("invalid key"))
+			return e.Key
 		}
-		kind, err := scalarKind(edit)
+		return tomlPath(segments)
+	}, doc.lookup)
+	writes := make([]tomlWrite, len(chosen))
+	for i, e := range chosen {
+		path, err := tomlSegments(e.Key)
 		if err != nil {
-			return nil, keyFail(edit.Key, err)
+			return nil, keyFail(e.Key, fail("invalid key"))
 		}
-		literal := edit.Value
+		kind, err := scalarKind(e)
+		if err != nil {
+			return nil, keyFail(e.Key, err)
+		}
+		writes[i] = tomlWrite{key: e.Key, path: path, kind: kind, value: e.Value, literal: e.Value}
 		if kind == "string" {
-			literal = encodeTOMLString(edit.Value)
+			writes[i].literal = encodeTOMLString(e.Value)
 		}
-		entry, err := doc.locate(path)
-		if err != nil {
-			return nil, keyFail(edit.Key, err)
-		}
-		writes = append(writes, tomlWrite{edit: edit, path: path, kind: kind})
-		if entry != nil {
-			if (entry.kind == tomlString) == (kind == "string") && entry.text == edit.Value {
-				continue // nothing changes
-			}
-			if err := add(edit.Key, splice{start: entry.vStart, end: entry.vEnd, text: literal}); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		keys += len(path)
-		table, name := path[:len(path)-1], path[len(path)-1]
-		line := encodeTOMLKey(name) + " = " + literal + doc.newline
-		if at := doc.insertAt(table, len(content)); at >= 0 {
-			pre := ""
-			if at > 0 && content[at-1] != '\n' {
-				pre = doc.newline
-			}
-			if err := add(edit.Key, splice{start: at, end: at, pre: pre, text: line}); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		parts := make([]string, len(table))
-		for i, p := range table {
-			parts[i] = encodeTOMLKey(p)
-		}
-		header := "[" + strings.Join(parts, ".") + "]"
-		if t, ok := newTables[header]; ok {
-			size += len(line)
-			if size > MaxFileBytes {
-				return nil, keyFail(edit.Key, fail("result too large"))
-			}
-			t.lines.WriteString(line)
-			continue
-		}
-		prefix := ""
-		if len(content) > 0 {
-			if content[len(content)-1] != '\n' {
-				prefix = doc.newline
-			}
-			prefix += doc.newline
-		}
-		t := &newTable{splice: len(splices)}
-		t.lines.WriteString(line)
-		if err := add(edit.Key, splice{start: len(content), end: len(content), pre: prefix + header + doc.newline, text: line}); err != nil {
-			return nil, err
-		}
-		newTables[header] = t
 	}
-	for _, t := range newTables {
-		splices[t.splice].text = t.lines.String()
+	out, err := doc.patch(writes)
+	if err != nil {
+		return nil, err
 	}
-	if len(splices) == 0 {
-		return content, nil
-	}
-	out := spliceTOML(content, splices, len(splices), size)
 	if bytes.Equal(out, content) {
 		return content, nil
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
 	}
 	// go-toml/v2 cannot be interrupted and its duplicate-key tracking is
 	// quadratic in the keys of the document, so the re-parse runs only below
 	// maxTOMLKeys (rv0134 H3; see the constant for the measurement).
-	if keys > maxTOMLKeys {
+	if doc.keys > maxTOMLKeys {
 		return nil, fail("toml file has too many keys to re-parse")
 	}
-	// D46: the result must re-parse with go-toml/v2 and hold every written
-	// value; otherwise the edit is refused and the file stays unchanged.
-	var tree map[string]any
-	if err := toml.Unmarshal(out, &tree); err != nil {
-		return nil, keyFail(refusedTOMLKey(ctx, content, splices), fail("re-parse refused the result"))
-	}
-	if err := ctx.Err(); err != nil {
+	if err := reparseTOML(ctx, content, out, writes); err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+// reparseTOML is D46: the result out must read with go-toml/v2 and hold every
+// written value; otherwise the edit is refused and the file stays unchanged.
+func reparseTOML(ctx context.Context, content, out []byte, writes []tomlWrite) error {
+	var tree map[string]any
+	if err := toml.Unmarshal(out, &tree); err != nil {
+		return keyFail(refusedTOMLKey(ctx, content, writes), fail("re-parse refused the result"))
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	for _, w := range writes {
-		if !confirmTOML(tree, w.path, w.kind, w.edit.Value) {
-			return nil, keyFail(w.edit.Key, fail("re-parse does not confirm the edit"))
+		if !confirmTOML(tree, w.path, w.kind, w.value) {
+			return keyFail(w.key, fail("re-parse does not confirm the edit"))
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // maxTOMLKeys bounds the keys (key segments of entries, header path
@@ -810,74 +1025,30 @@ func applyTOML(ctx context.Context, content []byte, edits []Edit) ([]byte, error
 // under the 2 s per file of D46 even on a host several times slower.
 const maxTOMLKeys = 2000
 
-// spliceTOML applies the splices of the first n edits (by order); size is
-// the projected size of the full result, already within MaxFileBytes.
-func spliceTOML(content []byte, splices []splice, n, size int) []byte {
-	var chosen []splice
-	for _, s := range splices {
-		if s.order < n {
-			chosen = append(chosen, s)
-		}
-	}
-	sort.SliceStable(chosen, func(i, j int) bool {
-		if chosen[i].start != chosen[j].start {
-			return chosen[i].start < chosen[j].start
-		}
-		return chosen[i].order < chosen[j].order
-	})
-	return writeSplices(content, chosen, size).Bytes()
-}
-
-// refusedTOMLKey names the edit whose splice first makes the re-parse fail,
-// by bisection over the edit order (at most 7 parses for 128 edits); at the
+// refusedTOMLKey names the edit that first makes the re-parse fail, by
+// bisection over the edit order (at most 7 parses for 128 edits); at the
 // file's deadline it names the best candidate so far.
-func refusedTOMLKey(ctx context.Context, content []byte, splices []splice) string {
-	keyOf := make([]string, len(splices))
-	for _, s := range splices {
-		keyOf[s.order] = s.key
+func refusedTOMLKey(ctx context.Context, content []byte, writes []tomlWrite) string {
+	refused := func(n int) bool {
+		doc, err := scanTOML(ctx, content)
+		if err != nil {
+			return true
+		}
+		out, err := doc.patch(writes[:n])
+		if err != nil || bytes.Equal(out, content) {
+			return err != nil
+		}
+		var tree map[string]any
+		return toml.Unmarshal(out, &tree) != nil
 	}
-	lo, hi := 1, len(splices) // the prefix of hi splices fails
+	lo, hi := 1, len(writes) // the first hi writes are refused
 	for lo < hi && ctx.Err() == nil {
 		mid := (lo + hi) / 2
-		var tree map[string]any
-		if toml.Unmarshal(spliceTOML(content, splices, mid, len(content)), &tree) != nil {
+		if refused(mid) {
 			hi = mid
 		} else {
 			lo = mid + 1
 		}
 	}
-	return keyOf[hi-1]
-}
-
-// insertAt is the offset where a missing key of table goes: after the last
-// entry of the table's section, else after its header; the root table ends
-// before the first header. -1 when the table has no [table] header.
-func (doc *tomlDoc) insertAt(table []string, size int) int {
-	header := -1
-	at := -1
-	if len(table) == 0 {
-		at = size
-		if len(doc.headers) > 0 {
-			at = doc.headers[0].start
-		}
-	} else {
-		for i, h := range doc.headers {
-			if !h.array && equalPath(h.path, table) {
-				header, at = i, h.lineEnd
-			}
-		}
-		if header < 0 {
-			return -1
-		}
-	}
-	last := -1
-	for _, e := range doc.entries {
-		if e.header == header {
-			last = e.lineEnd
-		}
-	}
-	if last >= 0 {
-		return last
-	}
-	return at
+	return writes[hi-1].key
 }

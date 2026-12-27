@@ -9,6 +9,7 @@ import {
   SLOW_AFTER_MS,
 } from "@/features/auth/captcha/captcha-session";
 import { base64UrlEncode, CHALLENGE_BYTES, createSolver } from "@/features/auth/captcha/pow";
+import type { RecaptchaApi, RecaptchaOptions } from "@/features/auth/captcha/recaptcha";
 import type { TurnstileApi, TurnstileOptions } from "@/features/auth/captcha/turnstile";
 import { ApiError } from "@/lib/api";
 
@@ -67,7 +68,11 @@ function deps(overrides: Partial<CaptchaDeps> = {}): CaptchaDeps {
     loadTurnstile: vi.fn(async () => {
       throw new Error("must not load");
     }),
+    loadRecaptcha: vi.fn(async () => {
+      throw new Error("must not load");
+    }),
     language: () => "de",
+    dark: () => false,
     ...overrides,
   };
 }
@@ -96,7 +101,7 @@ afterEach(() => {
 });
 
 describe("CaptchaSession: off (D59)", () => {
-  it("sends nothing and never loads Turnstile", async () => {
+  it("sends nothing and never loads a third party's script", async () => {
     const d = deps({
       fetchChallenge: vi.fn(async () => ({ challenge: OFF, serverNow: SERVER_NOW })),
     });
@@ -105,6 +110,7 @@ describe("CaptchaSession: off (D59)", () => {
     await until(session, "off");
     expect(await session.take()).toEqual({ kind: "none" });
     expect(d.loadTurnstile).not.toHaveBeenCalled();
+    expect(d.loadRecaptcha).not.toHaveBeenCalled();
     expect(d.solvePow).not.toHaveBeenCalled();
     expect(d.fetchChallenge).toHaveBeenCalledWith("login", expect.any(AbortSignal));
   });
@@ -447,5 +453,160 @@ describe("CaptchaSession: Turnstile (D15, D59)", () => {
     session.retry();
     session.attachTurnstile(document.createElement("div"));
     await vi.waitFor(() => expect(api.render).toHaveBeenCalledTimes(1));
+  });
+});
+
+// Task: TASK-0601 AC-02
+describe("CaptchaSession: reCAPTCHA (D101)", () => {
+  const recaptchaChallenge: CaptchaChallenge = {
+    ...OFF,
+    kind: "recaptcha",
+    site_key: "site-key-2",
+  };
+
+  function fakeRecaptcha() {
+    const widgets: { element: HTMLElement; options: RecaptchaOptions }[] = [];
+    const api = {
+      ready: vi.fn((callback: () => void) => callback()),
+      render: vi.fn((element: HTMLElement, options: RecaptchaOptions) => {
+        widgets.push({ element, options });
+        // Google numbers its widgets from 0.
+        return widgets.length - 1;
+      }),
+      execute: vi.fn<RecaptchaApi["execute"]>(),
+      reset: vi.fn<RecaptchaApi["reset"]>(),
+    };
+    return { api, widgets };
+  }
+
+  function recaptchaDeps(api: RecaptchaApi, overrides: Partial<CaptchaDeps> = {}) {
+    return deps({
+      fetchChallenge: vi.fn(async () => ({ challenge: recaptchaChallenge, serverNow: SERVER_NOW })),
+      loadRecaptcha: vi.fn(async () => api),
+      ...overrides,
+    });
+  }
+
+  /** A session whose invisible widget waits for the send. */
+  async function ready(overrides: Partial<CaptchaDeps> = {}) {
+    const { api, widgets } = fakeRecaptcha();
+    const d = recaptchaDeps(api, overrides);
+    const session = new CaptchaSession("login", d);
+    const container = document.createElement("div");
+    session.start();
+    session.attachRecaptcha(container);
+    await settle(session, "solving");
+    for (let i = 0; i < 50 && widgets.length === 0; i++) await Promise.resolve();
+    expect(session.getView()).toEqual({ status: "solving", kind: "recaptcha", phase: "ready" });
+    return { api, widgets, session, container, d };
+  }
+
+  it("renders the invisible widget and never loads Turnstile", async () => {
+    const { widgets, container, d, api } = await ready({ dark: () => true });
+    expect(d.loadTurnstile).not.toHaveBeenCalled();
+    expect(d.loadRecaptcha).toHaveBeenCalledWith("de");
+    expect(widgets[0]?.options).toMatchObject({
+      sitekey: "site-key-2",
+      size: "invisible",
+      badge: "inline",
+      theme: "dark",
+    });
+    expect(widgets[0]?.element.parentElement).toBe(container);
+    // Nothing is checked before the visitor sends the form.
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it("runs the check when the form is sent and sends its token once", async () => {
+    const { api, widgets, session } = await ready();
+    const first = session.take();
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledWith(0));
+    expect(session.getView()).toMatchObject({ phase: "running" });
+    widgets[0]?.options.callback("token-1");
+    expect(await first).toEqual({
+      kind: "solution",
+      solution: { kind: "recaptcha", token: "token-1" },
+    });
+    session.renew();
+    expect(api.reset).toHaveBeenCalledWith(0);
+    expect(session.getView()).toMatchObject({ phase: "ready" });
+    const second = session.take();
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledTimes(2));
+    widgets[0]?.options.callback("token-2");
+    expect(await second).toMatchObject({ solution: { token: "token-2" } });
+  });
+
+  it("does not hang on a challenge the visitor closed: Try again frees the form", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { api, session, widgets } = await ready();
+    const taking = session.take();
+    for (let i = 0; i < 50 && api.execute.mock.calls.length === 0; i++) await Promise.resolve();
+    vi.advanceTimersByTime(SLOW_AFTER_MS);
+    // Google does not report a closed challenge.
+    expect(session.getView()).toEqual({ status: "solving", kind: "recaptcha", phase: "challenge" });
+    session.retry();
+    expect(await taking).toEqual({ kind: "pending" });
+    // The old widget's late answer is not taken for the new one's.
+    widgets[0]?.options.callback("late");
+    expect(session.getView()).toMatchObject({ phase: "ready" });
+    // A new widget in a new element: Google renders into an element once.
+    expect(widgets).toHaveLength(2);
+    expect(widgets[1]?.element).not.toBe(widgets[0]?.element);
+  });
+
+  it("goes back to waiting when an unused token expires", async () => {
+    const { session, widgets } = await ready();
+    widgets[0]?.options.callback("token-1");
+    expect(session.getView()).toMatchObject({ status: "solved" });
+    widgets[0]?.options["expired-callback"]();
+    expect(session.getView()).toMatchObject({ status: "solving", phase: "ready" });
+  });
+
+  it("sends nothing when the script cannot load, and Try again loads it again", async () => {
+    const { api, widgets } = fakeRecaptcha();
+    const loadRecaptcha = vi
+      .fn<CaptchaDeps["loadRecaptcha"]>()
+      .mockRejectedValueOnce(new Error("blocked"))
+      .mockRejectedValueOnce(new Error("blocked again"))
+      .mockResolvedValue(api);
+    const session = new CaptchaSession("reset", recaptchaDeps(api, { loadRecaptcha }));
+    session.start();
+    await until(session, "failed");
+    expect(session.getView()).toMatchObject({ kind: "recaptcha", reason: "unavailable" });
+    expect(await session.take()).toEqual({ kind: "blocked" });
+    session.retry();
+    session.attachRecaptcha(document.createElement("div"));
+    await vi.waitFor(() => expect(widgets).toHaveLength(1));
+  });
+
+  it.each([
+    ["Google reports an error", (options: RecaptchaOptions) => options["error-callback"]()],
+    ["the check cannot start", undefined],
+  ])("sends nothing when %s", async (_name, fail) => {
+    const { api, widgets, session } = await ready();
+    if (fail === undefined) {
+      api.execute.mockImplementation(() => {
+        throw new Error("no client");
+      });
+    }
+    const taking = session.take();
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalled());
+    const options = widgets[0]?.options;
+    if (fail !== undefined && options !== undefined) fail(options);
+    expect(await taking).toEqual({ kind: "blocked" });
+    expect(session.getView()).toMatchObject({ status: "failed", kind: "recaptcha" });
+  });
+
+  it("fails without a site key and asks Google for nothing", async () => {
+    const { api } = fakeRecaptcha();
+    const d = recaptchaDeps(api, {
+      fetchChallenge: vi.fn(async () => ({
+        challenge: { ...recaptchaChallenge, site_key: "" },
+        serverNow: SERVER_NOW,
+      })),
+    });
+    const session = new CaptchaSession("login", d);
+    session.start();
+    await until(session, "failed");
+    expect(d.loadRecaptcha).not.toHaveBeenCalled();
   });
 });

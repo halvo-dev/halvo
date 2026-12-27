@@ -54,7 +54,7 @@ func main() {
 		case "enroll":
 			// SPEC-0012 D53: an unsafe state directory is refused, never
 			// changed.
-			if err = platform.RequireStateDir(c.StateDir); err != nil {
+			if c.StateDir, err = platform.RequireStateDir(c.StateDir); err != nil {
 				break
 			}
 			err = enroll.Enroll(ctx, enroll.Options{Dir: c.StateDir, Panel: c.Panel, Token: c.Token, Fingerprint: c.Fingerprint, Dev: c.Dev, Force: c.Force})
@@ -68,17 +68,23 @@ func main() {
 			os.Exit(platform.Doctor(ctx, c, os.Stdout))
 		case "maintenance":
 			// SPEC-0014 D24: image-prune and cleanup.
-			os.Exit(platform.Maintenance(ctx, c, os.Stdout))
+			code := 0
+			if err = platform.WithDirs(c, func(c config.Config) error {
+				code = platform.Maintenance(ctx, c, os.Stdout)
+				return nil
+			}); err == nil {
+				os.Exit(code)
+			}
 		case "setup-docker":
 			os.Exit(platform.SetupDocker(c, os.Stdout))
 		case "version":
 			err = platform.PrintVersion(os.Stdout, c.JSON)
 		case "uninstall":
-			os.Exit(platform.UninstallHost(ctx, c, os.Stdin, os.Stdout))
+			os.Exit(platform.UninstallDirs(ctx, c, os.Stdin, os.Stdout))
 		case "update-apply":
 			// SPEC-0012 D16, D34: the transient updater unit; the logger
 			// writes to its journal.
-			err = platform.UpdateApply(ctx, c)
+			err = platform.WithDirs(c, func(c config.Config) error { return platform.UpdateApply(ctx, c) })
 		default:
 			// SPEC-0014 D6: standard error (journald) or --log-file, at
 			// --log-level.

@@ -37,25 +37,32 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // builtShapes are the v1.13 fields with a feature: DeleteServerFiles and its
 // outcome (TASK-0622), the tree_id of a backup and of a listed snapshot
 // (TASK-0550), the host facts of the reports (TASK-0580), the crash lock window
-// and excerpt, and the autostart (TASK-0557), and the node operations with
-// their outcomes and the text of a bundle (TASK-0581).
+// and excerpt, and the autostart (TASK-0557), the node operations with their
+// outcomes and the text of a bundle (TASK-0581), the resumable backup downloads
+// (TASK-0551), the daemon settings, their outcome and the values in force
+// (TASK-0539).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
 	"halvo.daemon.v1.NodeRuntimeReport.swap_accounting", "halvo.daemon.v1.NodeRuntimeReport.interface_addresses",
 	"halvo.daemon.v1.NodeResources.load_avg1_permille", "halvo.daemon.v1.NodeResources.load_avg5_permille", "halvo.daemon.v1.NodeResources.load_avg15_permille",
 	"halvo.daemon.v1.NodeResources.swap_total_bytes", "halvo.daemon.v1.NodeResources.swap_used_bytes", "halvo.daemon.v1.NodeResources.disks",
+	"halvo.daemon.v1.NodeSettings.daemon", "halvo.daemon.v1.NodeSettingsOutcome.status", "halvo.daemon.v1.NodeSettingsOutcome.rejected_fields",
+	"halvo.daemon.v1.NodeRuntimeReport.daemon_settings", "halvo.daemon.v1.NodeRuntimeReport.node_settings_outcome",
 	"halvo.daemon.v1.CrashPolicy.lock_seconds", "halvo.daemon.v1.CrashPolicy.excerpt_lines", "halvo.daemon.v1.ServerSpec.autostart",
 	"halvo.daemon.v1.Command.read_docker_disk_usage", "halvo.daemon.v1.CommandResult.read_docker_disk_usage",
 	"halvo.daemon.v1.Command.prune_images", "halvo.daemon.v1.CommandResult.prune_images",
 	"halvo.daemon.v1.Command.collect_diagnostics", "halvo.daemon.v1.CommandResult.collect_diagnostics", "halvo.daemon.v1.ConnectRequest.diagnostics_chunk",
+	"halvo.daemon.v1.HelloRequest.supports_backup_exports", "halvo.daemon.v1.PrepareBackupDownload.resumable_export",
+	"halvo.daemon.v1.OperationEvent.export_progress", "halvo.daemon.v1.OperationEvent.export_ready",
+	"halvo.daemon.v1.Command.drop_backup_export",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
 // unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0557 AC-01 AC-02, TASK-0580 AC-01, TASK-0581 AC-01
+// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0557 AC-01 AC-02, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0539 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()
@@ -116,10 +123,12 @@ func TestTASK0622HelloKeepsTheOutcomeOnlyForV113(t *testing.T) {
 
 // v113Built lists only fields that are otherwise refused or dropped.
 func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
-	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48, 52, 53, 54},
+	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48, 52, 53, 54, 55},
 		"halvo.daemon.v1.CommandResult": {20, 24, 25, 26}, "halvo.daemon.v1.ConnectRequest": {27},
 		"halvo.daemon.v1.BackupOutcome": {11}, "halvo.daemon.v1.SnapshotInfo": {5},
-		"halvo.daemon.v1.NodeRuntimeReport": {12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
+		"halvo.daemon.v1.NodeSettings": {34}, "halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
+		"halvo.daemon.v1.NodeRuntimeReport": {10, 11, 12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
+		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
 		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {36}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)

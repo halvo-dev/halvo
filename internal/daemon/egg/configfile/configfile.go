@@ -4,7 +4,8 @@
 // The parsers here are pure functions over bytes; all file I/O goes through
 // internal/daemon/fs (plan.go). Every parser has size, depth, node and time
 // limits. Edit conditions (when_current_equals) are evaluated against the file
-// as read, never against the result of earlier edits.
+// as read, never against the result of earlier edits. File names may hold
+// placeholders (path.go).
 //
 // A json or yaml key is a dot path. `name[n]` is element n of an array and
 // `name[]` every element of an existing array; like `*`, `name[]` never
@@ -17,6 +18,10 @@
 // equal to the current text leaves the scalar as it is. Otherwise the type of
 // the edit applies to the whole result: auto knows integers and booleans, so
 // a changed decimal number (1.5 to 2.5) is written as the string "2.5".
+//
+// In toml `name[n]` works the same way for the n-th `[[name]]` table and for
+// array values; `name[]`, `*` and "regex:" do not exist there (toml.go). In
+// xml a path names elements, and missing ones are created (xml.go).
 package configfile
 
 import (

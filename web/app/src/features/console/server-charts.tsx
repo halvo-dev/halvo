@@ -1,6 +1,6 @@
 // SPEC-0014 D22, D57 (TASK-0137, P-UI-02): the live usage of one server, fed
-// by the console WebSocket's `stats` frames (every 10 s while attached) over
-// the account's graph period. There is no history: the buffer starts empty on
+// by the console WebSocket's `stats` frames (every second while attached, every
+// 10 s from an older node) over the account's graph period. There is no history: the buffer starts empty on
 // every page load. Every reading has a text alternative.
 //
 // Alpenglow: the compact resource tiles read the console's stats ring. The
@@ -15,13 +15,9 @@ import {
   MemoryStickIcon,
 } from "lucide-react";
 import { type ReactNode, useId, useState, useSyncExternalStore } from "react";
-import {
-  type ChartPoint,
-  counterRates,
-  inWindow,
-  summarize,
-} from "@/components/charts/chart-model";
+import { type ChartPoint, inWindow, summarize } from "@/components/charts/chart-model";
 import { UsageDash, UsageMeter, type UsageValue } from "@/components/ui/usage-meter";
+import { liveRates } from "@/features/console/live-rates";
 import { ServerUsageHistory } from "@/features/console/server-history";
 import { OverviewDisclosure } from "@/features/console/server-overview-connect";
 import type { StatsSample } from "@/features/console/use-console";
@@ -144,16 +140,7 @@ export function ServerMeters({
     diskLimit,
     bytes,
   );
-  const rx = summarize(
-    clip(
-      counterRates(samples.map((sample) => ({ at: sample.at, value: sample.network_rx_bytes }))),
-    ),
-  )?.current;
-  const tx = summarize(
-    clip(
-      counterRates(samples.map((sample) => ({ at: sample.at, value: sample.network_tx_bytes }))),
-    ),
-  )?.current;
+  const rates = liveRates(samples);
 
   let note: ReactNode;
   if (fromPanel !== undefined) {
@@ -185,7 +172,10 @@ export function ServerMeters({
   }
   const tile =
     "grid grid-cols-1 content-start gap-y-1 rounded-xl border bg-panel px-3 py-2.5 sm:px-4 md:px-5 md:py-3";
-  const value = "[&>dd]:col-span-1 [&>dd]:text-start [&>dd>span]:whitespace-normal";
+  // On the narrowest phones a long value and its limit take two lines: every value
+  // has the room for both, so a longer one does not push the page down.
+  const value =
+    "[&>dd]:col-span-1 [&>dd]:text-start [&>dd>span]:whitespace-normal @max-[21rem]:[&>[data-usage-value]]:min-h-10";
   const term = "inline-flex min-w-0 items-center gap-1.5 text-xs sm:text-sm";
   const icon = "hidden size-4 shrink-0 sm:block";
   return (
@@ -240,17 +230,21 @@ export function ServerMeters({
           className={cn(tile, value)}
         />
         <div className={tile} data-usage="network">
-          <dt className="text-muted-foreground">
+          <dt className="min-w-0 truncate text-sm text-muted-foreground">
             <span className={term}>
               <ActivityIcon aria-hidden="true" className={icon} />
               {t`Network`}
             </span>
           </dt>
-          <dd className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 text-sm tabular-nums">
+          {/* Columns by the longest rate, not by the current one: a new value
+              never moves the other or changes the height of the tile. Four tiles
+              beside each other are often too narrow for both: then the two lines
+              are set close, so the console below stays above the fold. */}
+          <dd className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,6.75rem),1fr))] gap-x-3 gap-y-0.5 text-sm tabular-nums @min-[42rem]:@max-[70.5rem]:gap-y-0 @min-[42rem]:@max-[70.5rem]:leading-4">
             <Rate
               id="rx"
               label={t`Received`}
-              value={rx}
+              value={rates.rx}
               format={rate}
               stale={dim}
               icon={<ArrowDownIcon aria-hidden="true" className="size-3.5 shrink-0" />}
@@ -258,7 +252,7 @@ export function ServerMeters({
             <Rate
               id="tx"
               label={t`Sent`}
-              value={tx}
+              value={rates.tx}
               format={rate}
               stale={dim}
               icon={<ArrowUpIcon aria-hidden="true" className="size-3.5 shrink-0" />}
@@ -267,10 +261,10 @@ export function ServerMeters({
         </div>
       </dl>
       <p className="sr-only">{live ? t`Last ${span}` : ""}</p>
-      {/* One line under the tiles: the history's disclosure, and at its end why
-          the values are missing or old. An open history takes the full width
-          and the note moves above it. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 [&>details[open]]:basis-full [&:has(>details[open])>p]:order-first">
+      {/* One line under the tiles: the history's disclosure, and at its end the
+          disk's rates or why the values are missing or old. An open history
+          takes the full width and that part moves above it. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 [&>details[open]]:basis-full [&:has(>details[open])>:not(details)]:order-first">
         {historyServerId !== undefined ? (
           // TASK-0433 (AC-01, density rule 5): the stored history with its range
           // and metric chips waits behind one disclosure and loads when first opened.
@@ -284,10 +278,15 @@ export function ServerMeters({
             <AboutValues />
           </OverviewDisclosure>
         )}
-        {note !== undefined && (
+        {note !== undefined ? (
           <p className="text-xs text-muted-foreground" data-meters-note="">
             {note}
           </p>
+        ) : (
+          // An older node sends no such counters: then there is nothing to show.
+          rates.disk !== undefined && (
+            <DiskRates read={rates.disk.read} write={rates.disk.write} format={rate} />
+          )
         )}
       </div>
     </section>
@@ -298,8 +297,9 @@ function AboutValues() {
   return (
     <p className="max-w-[70ch] pt-2 text-xs text-muted-foreground">
       <Trans>
-        The meters show the samples of this page (every 10 seconds). The chart shows one sample per
-        minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core.
+        The meters show the samples of this page: up to one per second, or one every 10 seconds from
+        a node with an older version. The chart shows one sample per minute for the last 24 hours;
+        shaded spans had no sample. CPU: 100 % is one core.
       </Trans>
     </p>
   );
@@ -318,6 +318,44 @@ function LazyDisclosure({ summary, children }: { summary: ReactNode; children: R
     >
       {opened ? children : null}
     </OverviewDisclosure>
+  );
+}
+
+/**
+ * TASK-0590: what the server reads from and writes to the disk of its node.
+ * Each number keeps the room of the longest one, so the line never moves.
+ */
+function DiskRates({
+  read,
+  write,
+  format,
+}: {
+  read: number | undefined;
+  write: number | undefined;
+  format: (value: number) => string;
+}) {
+  const { t } = useLingui();
+  const rates = [
+    { id: "read", label: t`Read`, value: read },
+    { id: "write", label: t`Written`, value: write },
+  ];
+  return (
+    <div
+      className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-xs text-muted-foreground"
+      data-usage="block-io"
+    >
+      <span>{t`Disk access`}</span>
+      <dl className="flex min-w-0 flex-wrap gap-x-3 tabular-nums">
+        {rates.map(({ id, label, value }) => (
+          <div key={id} className="flex gap-1.5" data-rate={id}>
+            <dt>{label}</dt>
+            <dd className="min-w-[5.25rem] font-semibold text-foreground">
+              {value === undefined ? <UsageDash /> : format(value)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
