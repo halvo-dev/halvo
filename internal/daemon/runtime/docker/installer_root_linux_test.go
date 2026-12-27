@@ -636,5 +636,5 @@ func quotaDocker(t *testing.T, host *Runtime) *Runtime {
 	if _, err = c.ImageInspect(t.Context(), image); err != nil {
 		t.Fatalf("the image was not loaded: %v\n%s", err, b)
 	}
-	return &Runtime{client: c, config: host.config}
+	return &Runtime{client: c, config: host.config, sealCgroup: host.sealCgroup, ownCgroup: host.ownCgroup, sealLeft: make(chan struct{}, 1)}
 }
