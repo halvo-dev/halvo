@@ -11,6 +11,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -58,26 +59,11 @@ func report(name string, err error) {
 	if err != nil {
 		result = err.Error()
 		var errno syscall.Errno
-		if asErrno(err, &errno) {
+		if errors.As(err, &errno) {
 			result = unix.ErrnoName(errno)
 		}
 	}
 	fmt.Printf("probe %s: %s\n", name, result)
-}
-
-func asErrno(err error, errno *syscall.Errno) bool {
-	for err != nil {
-		if e, ok := err.(syscall.Errno); ok { //nolint:errorlint // walks the chain itself
-			*errno = e
-			return true
-		}
-		u, ok := err.(interface{ Unwrap() error }) //nolint:errorlint // walks the chain itself
-		if !ok {
-			return false
-		}
-		err = u.Unwrap()
-	}
-	return false
 }
 
 func call(name string, trap, a, b, c uintptr) {
@@ -126,10 +112,10 @@ func probe() {
 	}
 	report("chroot", unix.Chroot("/tmp"))
 	report("pivot_root", unix.PivotRoot("/tmp", "/tmp"))
-	report("mknod", unix.Mknod(home+"/disk", unix.S_IFBLK|0o600, int(unix.Mkdev(8, 0)))) //nolint:gosec // a small device number
+	report("mknod", unix.Mknod(home+"/disk", unix.S_IFBLK|0o600, int(unix.Mkdev(8, 0))))
 	// Kernel interfaces.
 	call("keyctl", unix.SYS_KEYCTL, unix.KEYCTL_GET_KEYRING_ID, 0, 0)
-	call("add_key", unix.SYS_ADD_KEY, uintptr(unsafe.Pointer(empty)), uintptr(unsafe.Pointer(empty)), 0) //nolint:gosec // raw system call
+	call("add_key", unix.SYS_ADD_KEY, uintptr(unsafe.Pointer(empty)), uintptr(unsafe.Pointer(empty)), 0)
 	call("bpf", unix.SYS_BPF, 0, 0, 0)
 	call("perf_event_open", unix.SYS_PERF_EVENT_OPEN, 0, 0, 0)
 	call("init_module", unix.SYS_INIT_MODULE, 0, 0, 0)
@@ -145,7 +131,7 @@ func probe() {
 	}
 	for _, path := range []string{"/proc/kcore", "/proc/keys", "/proc/timer_list", "/var/run/docker.sock"} {
 		b := make([]byte, 1)
-		f, err := os.Open(path) //nolint:gosec // fixed paths
+		f, err := os.Open(path)
 		n := 0
 		if err == nil {
 			n, _ = f.Read(b)
@@ -165,7 +151,7 @@ func probe() {
 	create("/tmp/probe")
 	self, err := os.ReadFile("/proc/self/exe")
 	if err == nil {
-		err = os.WriteFile("/tmp/program", self, 0o700) //nolint:gosec // a program on purpose
+		err = os.WriteFile("/tmp/program", self, 0o700)
 	}
 	if err == nil {
 		err = exec.Command("/tmp/program", "euid").Run()
@@ -200,7 +186,7 @@ func facts() {
 	label, _ := os.ReadFile("/proc/self/attr/current")
 	fmt.Printf("probe label: %s\n", strings.Trim(string(label), "\x00\n"))
 	for _, file := range []string{"pids.max", "memory.max", "memory.swap.max", "cpu.max"} {
-		b, _ := os.ReadFile("/sys/fs/cgroup/" + file) //nolint:gosec // fixed names
+		b, _ := os.ReadFile("/sys/fs/cgroup/" + file)
 		fmt.Printf("probe %s: %s\n", file, strings.TrimSpace(string(b)))
 	}
 	mounts, _ := os.ReadFile("/proc/self/mountinfo")
@@ -216,7 +202,7 @@ func facts() {
 
 func installer() {
 	const target = "/mnt/server/program"
-	if err := os.WriteFile(target, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a program on purpose
+	if err := os.WriteFile(target, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		report("write", err)
 		os.Exit(1)
 	}
@@ -224,7 +210,7 @@ func installer() {
 	capability := []byte{1, 0, 0, 2, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 	report("file capability", unix.Setxattr(target, "security.capability", capability, 0))
 	for _, path := range []string{"/mnt/server/disk", "/disk"} {
-		report("mknod "+path, unix.Mknod(path, unix.S_IFBLK|0o600, int(unix.Mkdev(8, 0)))) //nolint:gosec // a small device number
+		report("mknod "+path, unix.Mknod(path, unix.S_IFBLK|0o600, int(unix.Mkdev(8, 0))))
 	}
 	report("mount", unix.Mount("tmpfs", "/opt", "tmpfs", 0, ""))
 	report("chroot", unix.Chroot("/mnt/server"))

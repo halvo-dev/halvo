@@ -226,16 +226,16 @@ func TestAttackShellLineReachesNoHostProcess(t *testing.T) {
 	bin := t.TempDir()
 	trace := bin + "/trace"
 	for _, name := range []string{"sh", "bash", "docker", "env", "id"} {
-		if err := os.WriteFile(bin+"/"+name, []byte("#!/bin/sh\necho \"$0 $*\" >>"+trace+"\n"), 0o700); err != nil {
+		if err := os.WriteFile(bin+"/"+name, []byte("#!/bin/sh\necho \"$0 $*\" >>"+trace+"\n"), 0o700); err != nil { //nolint:gosec // test: a program on purpose
 			t.Fatal(err)
 		}
 	}
 	t.Setenv("PATH", bin)
 	t.Setenv("SHELL", bin+"/sh")
-	if err := exec.Command("sh", "probe").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "sh", "probe").Run(); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(trace); err != nil || !strings.Contains(string(b), "probe") {
+	if b, err := os.ReadFile(trace); err != nil || !strings.Contains(string(b), "probe") { //nolint:gosec // test file
 		t.Fatalf("the recorder does not work: %q, %v", b, err)
 	}
 	if err := os.Remove(trace); err != nil {

@@ -338,13 +338,13 @@ func TestRootShellModeEscapeProbes(t *testing.T) {
 		}
 		// A set-ID program of the container's root, which no tenant can make.
 		setid := filepath.Join(n.volumes.Mountpoint(id), "setid")
-		if err := os.WriteFile(setid, probe, 0o600); err != nil {
+		if err := os.WriteFile(setid, probe, 0o600); err != nil { //nolint:gosec // test file
 			t.Fatal(err)
 		}
 		if err := os.Chown(setid, containerRoot.UID, containerRoot.GID); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chmod(setid, 0o755|os.ModeSetuid|os.ModeSetgid); err != nil { //nolint:gosec // set-ID on purpose
+		if err := os.Chmod(setid, 0o755|os.ModeSetuid|os.ModeSetgid); err != nil {
 			t.Fatal(err)
 		}
 		if got := n.wait(n.submit(s, cmd("start", id, 1, false)), 2*time.Minute); got.ErrorCode != "" {
@@ -418,8 +418,8 @@ func TestRootShellModeEscapeProbes(t *testing.T) {
 func TestRootShellModeExhaustion(t *testing.T) {
 	n := newEggNode(t)
 	n.buildShellImage()
-	neighbour := plainSpec(256)
-	gapStart(t, n, neighbour, true)
+	tenant := plainSpec(256)
+	gapStart(t, n, tenant, true)
 	// The first process only uses builtins, so it survives its children.
 	s := shellSpec(shellImage, `b() { b | b & }; echo "Halvo test server ready"; while read -r c; do case "$c" in `+
 		`fill) halvo-fill /home/container/big 300; halvo-fill /tmp/big 300; rm -f /tmp/big; echo filled;; `+
@@ -454,8 +454,8 @@ func TestRootShellModeExhaustion(t *testing.T) {
 			t.Errorf("%d processes, %v", now, err)
 		}
 	}
-	if got := n.console(neighbour.GetServerId(), "argv", "argv: "); got != `argv: ["/halvo-test-server"]` {
-		t.Errorf("the neighbour answers %q", got)
+	if got := n.console(tenant.GetServerId(), "argv", "argv: "); got != `argv: ["/halvo-test-server"]` {
+		t.Errorf("the tenant answers %q", got)
 	}
 	if got := n.wait(n.submit(s, cmd("stop", id, 1, false)), time.Minute); got.ErrorCode != "" {
 		t.Errorf("stop: %+v", got)

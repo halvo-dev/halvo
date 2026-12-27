@@ -129,7 +129,7 @@ ed --version | head -n 1 > /mnt/server/version.txt
 			t.Errorf("%s: %+v\n%s", name, got, log)
 			continue
 		}
-		version, err := os.ReadFile(filepath.Join(n.volumes.Mountpoint(s.GetServerId()), "version.txt")) //nolint:gosec // test file
+		version, err := os.ReadFile(filepath.Join(n.volumes.Mountpoint(s.GetServerId()), "version.txt"))
 		if err != nil || !strings.Contains(strings.ToLower(string(version)), "ed") {
 			t.Errorf("%s: the package does not run: %q, %v", name, version, err)
 		}
@@ -332,7 +332,7 @@ func findProcess(t *testing.T, text string) string {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if b, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline")); err == nil && strings.Contains(string(b), text) { //nolint:gosec // /proc of the test host
+		if b, err := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline")); err == nil && strings.Contains(string(b), text) {
 			return e.Name()
 		}
 	}
@@ -538,27 +538,21 @@ func quotaDocker(t *testing.T, host *Runtime) *Runtime {
 	}
 	defer func() { _ = log.Close() }()
 	socket := "unix://" + filepath.Join(run, "docker.sock")
-	daemon := exec.Command(dockerd, "--config-file", config, "--host", socket, "--data-root", data, "--exec-root", filepath.Join(run, "exec"), "--pidfile", filepath.Join(run, "pid"), //nolint:gosec // test: fixed arguments
+	daemon := exec.CommandContext(t.Context(), dockerd, "--config-file", config, "--host", socket, "--data-root", data, "--exec-root", filepath.Join(run, "exec"), "--pidfile", filepath.Join(run, "pid"), //nolint:gosec // test: fixed arguments
 		"--storage-driver", "overlay2", "--feature", "containerd-snapshotter=false", "--containerd-namespace", "halvo-quota-test", "--containerd-plugins-namespace", "halvo-quota-test-plugins",
 		"--bridge", "none", "--iptables=false", "--ip6tables=false", "--ip-forward=false", "--ip-masq=false")
 	// Its own network namespace: without a bridge dockerd deletes docker0, which
 	// belongs to the daemon of the host.
 	daemon.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNET}
+	daemon.Cancel = func() error { return daemon.Process.Signal(syscall.SIGTERM) }
+	daemon.WaitDelay = 30 * time.Second
 	daemon.Stdout, daemon.Stderr = log, log
 	if err := daemon.Start(); err != nil {
 		t.Fatal(err)
 	}
 	exited := make(chan struct{})
 	go func() { _ = daemon.Wait(); close(exited) }()
-	t.Cleanup(func() {
-		_ = daemon.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-exited:
-		case <-time.After(30 * time.Second):
-			_ = daemon.Process.Kill()
-			<-exited
-		}
-	})
+	t.Cleanup(func() { <-exited }) // the end of the test cancels its context
 	c, err := client.New(client.WithHost(socket))
 	if err != nil {
 		t.Fatal(err)
