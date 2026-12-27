@@ -1,6 +1,7 @@
 // TASK-0589: the delete-files task in the editor and in the run history, and
 // export and import of a schedule as a file.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Schedule, ScheduleRun } from "@/features/schedules/schedule-model";
 import { makeServer, makeUser } from "@/mocks/fixtures";
@@ -99,7 +100,9 @@ describe("the delete-files task", () => {
     await user.selectOptions(within(dialog).getByLabelText("Action"), "Delete files");
     const paths = within(dialog).getByLabelText("Files and folders to delete");
     // It does not look as if every node could do it.
-    expect(paths).toHaveAccessibleDescription(/Not every node can do this yet/);
+    expect(paths).toHaveAccessibleDescription(
+      /This server's node must support it\. If it does not, the panel refuses/,
+    );
     const save = within(dialog).getByRole("button", { name: "Create schedule" });
 
     await user.click(save);
@@ -261,12 +264,14 @@ async function openImport() {
   };
 }
 
-function countImports(answer: () => Response = () => json(makeSchedule(), 201)) {
+function countImports(
+  answer: () => Response | Promise<Response> = () => json(makeSchedule(), 201),
+) {
   const bodies: ImportBody[] = [];
   network.use(
     onPost("/api/client/servers/{server_id}/schedules/import", async ({ request }) => {
       bodies.push(await request.json());
-      return answer() as never;
+      return (await answer()) as never;
     }),
   );
   return bodies;
@@ -381,6 +386,97 @@ describe("importing a schedule", () => {
     const refusal = await within(dialog).findByText("The file has problems. Nothing was saved.");
     await waitFor(() => expect(refusal.closest("[role=alert]")).toHaveFocus());
     expect(bodies).toHaveLength(0);
+  });
+
+  it("names what is wrong with the tasks, the cron expression and the time zone", async () => {
+    signIn();
+    serve();
+    const { user, dialog, input } = await openImport();
+    const read = async (schedule: Record<string, unknown>) => {
+      await user.upload(input, fileOf({ ...DOCUMENT, schedule }));
+      return within(dialog).findByRole("region", { name: "Preview" });
+    };
+    let preview = await read({ ...DOCUMENT.schedule, cron: "  ", timezone: "", tasks: {} });
+    expect(preview).toHaveTextContent("“tasks” has the wrong type.");
+    expect(preview).not.toHaveTextContent("at most 10 tasks");
+    expect(preview).toHaveTextContent("Enter a cron expression.");
+    expect(preview).toHaveTextContent("Choose a time zone the panel knows.");
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Problems found: 3");
+
+    const tasks = Array.from({ length: 11 }, () => DOCUMENT.schedule.tasks[0]);
+    preview = await read({ ...DOCUMENT.schedule, tasks });
+    expect(preview).toHaveTextContent("A schedule can have at most 10 tasks.");
+  });
+
+  it("does not claim a failure when no answer came, and reads the list again", async () => {
+    signIn();
+    const schedules: Schedule[] = [];
+    serve({ schedules });
+    const bodies = countImports(() => {
+      schedules.push(makeSchedule());
+      return HttpResponse.error();
+    });
+    const { user, dialog, input, submit } = await openImport();
+    await user.upload(input, fileOf(DOCUMENT));
+    await within(dialog).findByRole("region", { name: "Preview" });
+    await user.click(submit);
+    const alert = await within(dialog).findByText(
+      /it is unknown whether the schedule was saved\. Close this and look for “Nightly restart”/,
+    );
+    await waitFor(() => expect(alert.closest("[role=alert]")).toHaveFocus());
+    expect(bodies).toHaveLength(1);
+    // The schedule that was saved after all is in the list behind the sheet.
+    expect(
+      await screen.findByRole("button", { name: "Details of Nightly restart", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps its file and stays open while the import runs", async () => {
+    signIn();
+    serve();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    let answer: (response: Response) => void = () => {};
+    const bodies = countImports(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { user, dialog, input, submit } = await openImport();
+    await user.upload(input, fileOf(DOCUMENT));
+    await within(dialog).findByRole("region", { name: "Preview" });
+    await user.click(submit);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(input).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Import a schedule" })).toBe(dialog);
+    expect(confirm).not.toHaveBeenCalled();
+
+    answer(json(makeSchedule(), 201));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The next import starts fresh.
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    const next = await screen.findByRole("dialog", { name: "Import a schedule" });
+    expect(within(next).getByLabelText("Schedule file")).toBeEnabled();
+  });
+
+  it("moves the focus to the heading when the list is full afterwards", async () => {
+    signIn();
+    const schedules = Array.from({ length: 19 }, (_, index) =>
+      makeSchedule({ id: `sch_${index}`, name: `Schedule ${index}` }),
+    );
+    serve({ schedules });
+    countImports(() => {
+      schedules.push(makeSchedule());
+      return json(makeSchedule(), 201);
+    });
+    const { user, dialog, input, submit } = await openImport();
+    await user.upload(input, fileOf(DOCUMENT));
+    await within(dialog).findByRole("region", { name: "Preview" });
+    await user.click(submit);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import" })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Schedules" })).toHaveFocus());
   });
 
   it("refuses a large file without reading it", async () => {

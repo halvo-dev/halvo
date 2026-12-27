@@ -3,7 +3,7 @@
 // the confirmation except the cron expression, for its next runs. The panel
 // checks the document again (S-01); its field errors appear at the same places.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, FileInputIcon } from "lucide-react";
 import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Fact, Facts } from "@/components/facts";
@@ -36,6 +36,7 @@ import {
 } from "@/features/schedules/schedule-import";
 import {
   type Schedule,
+  scheduleKeys,
   TASKS_MAX,
   taskPermission,
   utf8Length,
@@ -43,8 +44,9 @@ import {
 import { CodeText, TaskText } from "@/features/schedules/schedule-ui";
 import { useFieldTexts } from "@/features/schedules/task-texts";
 import { visibleText } from "@/features/schedules/visible-text";
+import type { FocusTarget } from "@/lib/action-focus";
 import { ApiError, api, type Server, unwrap } from "@/lib/api";
-import { failureText } from "@/lib/form-errors";
+import { failureText, outcomeUnknown } from "@/lib/form-errors";
 import { formatBytes } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -95,6 +97,8 @@ function useValueProblems() {
     };
     if (schedule.name !== undefined) put("/schedule/name", texts.name(schedule.name));
     if (schedule.cron !== undefined) put("/schedule/cron", texts.cron(schedule.cron));
+    // The panel says whether it knows the zone, but nobody asks it about an empty one.
+    if (schedule.timezone === "") put("/schedule/timezone", texts.timezone());
     for (const { pointer, payload } of schedule.tasks) {
       if (payload === undefined) continue;
       if ("command" in payload) put(`${pointer}/payload/command`, texts.command(payload.command));
@@ -113,19 +117,33 @@ export function ScheduleImportSheet({
   server,
   disabled,
   describedBy,
+  fallbackFocus,
   onImported,
 }: {
   server: Server;
   disabled: boolean;
   describedBy?: string | undefined;
+  /** Takes the focus when the button is disabled by the time the sheet closes. */
+  fallbackFocus: FocusTarget;
   onImported: (saved: Schedule) => Promise<void>;
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
+  // While the import runs the sheet stays: its answer belongs to this file.
+  const [pending, setPending] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   return (
-    <SideSheet open={open} onOpenChange={setOpen}>
+    <SideSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && pending) return;
+        setOpen(next);
+      }}
+      {...(pending ? { dirty: false } : {})}
+    >
       <SideSheetTrigger
+        ref={triggerRef}
         disabled={disabled}
         {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
         render={<Button variant="outline" />}
@@ -137,6 +155,9 @@ export function ScheduleImportSheet({
         size="lg"
         ref={sheetRef}
         initialFocus={() => firstSheetField(sheetRef.current)}
+        finalFocus={() =>
+          triggerRef.current?.disabled === true ? fallbackFocus.current : triggerRef.current
+        }
       >
         <SideSheetHeader>
           <SideSheetTitle>{t`Import a schedule`}</SideSheetTitle>
@@ -150,7 +171,10 @@ export function ScheduleImportSheet({
         {/* Mounted with the sheet, so it opens empty every time. */}
         <ImportForm
           server={server}
+          pending={pending}
+          onPending={setPending}
           onImported={async (saved) => {
+            setPending(false);
             setOpen(false);
             await onImported(saved);
           }}
@@ -162,14 +186,19 @@ export function ScheduleImportSheet({
 
 function ImportForm({
   server,
+  pending,
+  onPending: setPending,
   onImported,
 }: {
   server: Server;
+  pending: boolean;
+  onPending: (pending: boolean) => void;
   onImported: (saved: Schedule) => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const user = useCurrentUser();
+  const queryClient = useQueryClient();
   const texts = useFieldTexts();
   const issueText = useIssueText();
   const valueProblems = useValueProblems();
@@ -181,7 +210,6 @@ function ImportForm({
   const [fileError, setFileError] = useState<string | undefined>(undefined);
   const [refused, setRefused] = useState<readonly Problem[]>([]);
   const [formError, setFormError] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState(false);
   const [focusAlert, setFocusAlert] = useState(0);
   useEffect(() => {
     if (focusAlert > 0) alertRef.current?.focus();
@@ -192,13 +220,20 @@ function ImportForm({
   const local: Problem[] =
     result?.kind === "read"
       ? [
-          ...result.issues.map((issue) => ({ pointer: issue.pointer, text: issueText(issue) })),
+          ...result.issues.map((issue) => ({
+            pointer: issue.pointer,
+            text:
+              issue.pointer === "/schedule/tasks" && issue.kind === "value"
+                ? texts.tooManyTasks()
+                : issueText(issue),
+          })),
           ...valueProblems(result.schedule),
         ]
       : [];
-  const cron = schedule?.cron?.trim() ?? "";
+  // As it is in the file: the panel judges what would be saved.
+  const cron = schedule?.cron ?? "";
   const timezone = schedule?.timezone ?? "";
-  const canPreview = cron !== "" && timezone !== "" && texts.cron(cron) === undefined;
+  const canPreview = timezone !== "" && texts.cron(cron) === undefined;
   const runs = useQuery({ ...cronPreviewQueryOptions(cron, timezone), enabled: canPreview });
   if (runs.error instanceof ApiError) {
     if (runs.error.fieldErrors.some((error) => error.pointer === "/timezone")) {
@@ -312,14 +347,15 @@ function ImportForm({
         fail(
           t`You lack a permission this schedule needs: the schedule permission or the permission of one of its tasks.`,
         );
-      } else {
+      } else if (outcomeUnknown(error)) {
+        // The operation has no Idempotency-Key, so a second try could save it twice.
+        void queryClient.invalidateQueries({ queryKey: scheduleKeys.server(server.id) });
+        const name = visibleText(document.schedule.name);
         fail(
-          failureText(
-            i18n,
-            error,
-            t`The schedule could not be imported. Check your connection and try again.`,
-          ),
+          t`No answer came from the panel, so it is unknown whether the schedule was saved. Close this and look for “${name}” in the list before you import it again.`,
         );
+      } else {
+        fail(failureText(i18n, error, t`The schedule could not be imported. Try again.`));
       }
       return;
     }
@@ -349,6 +385,7 @@ function ImportForm({
             id={`${id}-file`}
             type="file"
             accept=".json,application/json"
+            disabled={pending}
             // Choosing the corrected file under the same name must count as a change.
             onClick={(event) => {
               event.currentTarget.value = "";
@@ -395,7 +432,7 @@ function ImportForm({
         )}
       </SideSheetBody>
       <SideSheetFooter>
-        <SideSheetClose render={<Button type="button" variant="outline" />}>
+        <SideSheetClose render={<Button type="button" variant="outline" aria-disabled={pending} />}>
           <Trans>Cancel</Trans>
         </SideSheetClose>
         <Button type="submit" aria-busy={pending} aria-disabled={pending || !ready}>
@@ -513,11 +550,7 @@ function Preview({
         <h4 className="text-sm font-medium">
           <Trans>Tasks</Trans>
         </h4>
-        {listProblems.length > 0 && (
-          <p className="text-sm text-destructive">
-            <Trans>A schedule can have at most 10 tasks.</Trans>
-          </p>
-        )}
+        <ProblemList problems={listProblems} />
         {tasks.length === 0 && listProblems.length === 0 && (
           <p className="text-sm text-muted-foreground">
             <Trans>No tasks: a run does nothing.</Trans>
@@ -579,7 +612,7 @@ function ProblemList({ problems }: { problems: readonly Problem[] }) {
   if (texts.length === 0) return null;
   const more = texts.length - SHOWN_PROBLEMS_MAX;
   return (
-    <ul className="flex flex-col gap-0.5 break-words text-destructive" data-problems="">
+    <ul className="flex flex-col gap-0.5 text-sm break-words text-destructive" data-problems="">
       {texts.slice(0, SHOWN_PROBLEMS_MAX).map((text) => (
         <li key={text}>{text}</li>
       ))}

@@ -68,6 +68,7 @@ import { ServerFrame } from "@/features/servers/server-frame";
 import { serverKeys } from "@/features/servers/server-queries";
 import {
   type RemovalFocus,
+  useFocusKeeper,
   useFocusTarget,
   useRemovalFocus,
   useRowRemovalFocus,
@@ -122,6 +123,8 @@ function ServerSchedules({ server }: { server: Server }) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const createRef = useRef<HTMLSpanElement>(null);
+  // The 20th schedule disables both buttons, one of them with the focus.
+  const keepFocus = useFocusKeeper(headingRef);
   const removal = useRemovalFocus(
     useFocusTarget(() => createRef.current?.querySelector("button") ?? null),
     headingRef,
@@ -172,11 +175,12 @@ function ServerSchedules({ server }: { server: Server }) {
         action={
           canCreate && (
             <>
-              <span className="flex flex-wrap gap-2 sm:justify-end">
+              <span className="flex flex-wrap gap-2 sm:justify-end" {...keepFocus}>
                 <ScheduleImportSheet
                   server={server}
                   disabled={full}
                   describedBy={full ? fullId : undefined}
+                  fallbackFocus={headingRef}
                   onImported={async (saved) => {
                     setStatus(t`The schedule “${saved.name}” was imported.`);
                     await refresh();

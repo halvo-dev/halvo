@@ -20,10 +20,11 @@ export function useFieldTexts() {
     cronInvalid: () => t`This expression is not valid or never matches. Check the five fields.`,
     offset,
     timezone,
+    tooManyTasks: () => t`A schedule can have at most 10 tasks.`,
     name: (value: string): string | undefined =>
       value.trim() === "" || [...value].length > SCHEDULE_NAME_MAX ? name() : undefined,
     cron: (value: string): string | undefined => {
-      if (value === "") return t`Enter a cron expression.`;
+      if (value.trim() === "") return t`Enter a cron expression.`;
       return utf8Length(value) > CRON_BYTES_MAX
         ? t`The expression may be at most 640 bytes long.`
         : undefined;

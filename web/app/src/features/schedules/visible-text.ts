@@ -10,7 +10,7 @@ import { visibleName } from "@/features/files/paths";
  * after an emoji, where it is part of the picture.
  */
 const UNSEEN =
-  /(?<!\p{Extended_Pictographic})\ufe0f|(?![ \ufe0f])[\p{Default_Ignorable_Code_Point}\p{Zs}\p{Cs}\u2800]/gu;
+  /(?<!\p{Extended_Pictographic})\ufe0f|(?! |\ufe0f)[\p{Default_Ignorable_Code_Point}\p{Zs}\p{Cs}\u2800]/gu;
 
 function codePoint(char: string): string {
   return `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`;
