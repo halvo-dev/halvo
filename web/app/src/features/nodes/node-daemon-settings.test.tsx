@@ -59,7 +59,7 @@ function makeSettings(more: Partial<Settings> = {}): Settings {
     effective: [
       row("listen", ":8443"),
       row("timezone", "Europe/Vienna"),
-      row("installer_memory_mib", "1024"),
+      row("installer_memory_mib", "1024m"),
       row("pull_max_bytes", "10737418240"),
       row("trusted_proxies", "", { scope: "root" }),
       row("tls_acme_challenge", "http-01", {
@@ -133,7 +133,7 @@ describe("the state of a change", () => {
     expect(state.bodies).toEqual([{ installer_memory_mib: 2048 }]);
     // Until the node answers, its old value counts.
     expect(document.querySelector("[data-in-force=installer_memory_mib]")).toHaveTextContent(
-      "In force on the node: 1024",
+      /In force on the node: 1024$/,
     );
     state.settings = { ...state.settings, status: "applied" };
     // The page polls; nothing is clicked.
@@ -422,10 +422,17 @@ describe("editing", () => {
       effective: [
         ...(settings.effective ?? []),
         row("log_max_file", "5", { source: "env", locked: true }),
+        // A size on the node that is no whole MiB comes in bytes.
+        row("log_max_size_mib", "1572864", { source: "env", locked: true }),
+        row("pull_timeout_seconds", "90s", { source: "env", locked: true }),
       ],
     });
     renderApp(PAGE);
     const daemon = await section();
+    expect(daemon.getByLabelText("Size of a console log file (MiB)")).toHaveValue("1572864 B");
+    expect(daemon.getByLabelText("Time limit of a download from a URL (seconds)")).toHaveValue(
+      "90",
+    );
     const files = daemon.getByLabelText("Console log files per server");
     expect(files).toHaveValue("5");
     expect(files).toHaveAttribute("readonly");
@@ -442,6 +449,7 @@ describe("editing", () => {
     expect(value("tls_acme_challenge")).toHaveTextContent("HALVOD_TLS_ACME_CHALLENGE");
     // The label says MiB, the node reports bytes.
     expect(value("pull_max_bytes")).toHaveTextContent(/MiB\)10240/);
+    expect(value("installer_memory_mib")).toHaveTextContent(/MiB\)1024Default/);
     expect(value("node_key")).toHaveTextContent("secret, not shown");
   });
 });

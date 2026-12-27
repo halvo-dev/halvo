@@ -51,6 +51,9 @@ type Container struct {
 	// NetworkContainer is the container whose network namespace this one
 	// joined (NetworkMode container:<id>, SPEC-0013 D22); "" otherwise.
 	NetworkContainer string
+	// LogBytes is what the container may use for its log with the limits it was
+	// created with; 0 is unknown.
+	LogBytes uint64
 	// IOWeight is the BlkioWeight Docker kept for the container (0 when
 	// none was asked for or Docker discarded it; SPEC-0014 D49).
 	IOWeight uint32

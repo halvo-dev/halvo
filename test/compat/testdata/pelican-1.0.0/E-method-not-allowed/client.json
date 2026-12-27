@@ -1,0 +1,30 @@
+{
+  "case": "client",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-method-not-allowed",
+  "id": "E-method-not-allowed",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/client/account"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "MethodNotAllowedHttpException",
+          "detail": "The DELETE method is not supported for route api/client/account. Supported methods: GET, HEAD.",
+          "status": "405"
+        }
+      ]
+    },
+    "headers": {
+      "allow": "GET, HEAD",
+      "content-type": "application/json"
+    },
+    "status": 405
+  }
+}

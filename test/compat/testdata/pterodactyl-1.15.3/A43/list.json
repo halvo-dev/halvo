@@ -1,0 +1,59 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A43",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nests"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "author": "author@example.com",
+            "created_at": "2026-12-27T17:35:27+00:00",
+            "description": "Recorded nest games",
+            "id": 1,
+            "name": "games",
+            "updated_at": "2026-12-27T17:35:27+00:00",
+            "uuid": "44444444-4444-4444-8444-444444444444"
+          },
+          "object": "nest"
+        },
+        {
+          "attributes": {
+            "author": "author@example.com",
+            "created_at": "2026-12-27T17:35:27+00:00",
+            "description": "Recorded nest voice",
+            "id": 2,
+            "name": "voice",
+            "updated_at": "2026-12-27T17:35:27+00:00",
+            "uuid": "55555555-5555-4555-8555-555555555555"
+          },
+          "object": "nest"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 2,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

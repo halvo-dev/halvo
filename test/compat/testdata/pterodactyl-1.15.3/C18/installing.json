@@ -1,0 +1,116 @@
+{
+  "case": "installing",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C18",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/539f89a6"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "__deprecated_uuid_short": "539f89a6",
+        "description": "Changed",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "egg_features": [
+          "eula"
+        ],
+        "feature_limits": {
+          "allocations": 1,
+          "backups": 1,
+          "databases": 1
+        },
+        "identifier": "539f89a6",
+        "internal_id": 2,
+        "invocation": "sh ./serve.sh 25567 hi",
+        "is_installing": true,
+        "is_node_under_maintenance": false,
+        "is_suspended": false,
+        "is_transferring": false,
+        "limits": {
+          "cpu": 40,
+          "disk": 1200,
+          "io": 500,
+          "memory": 160,
+          "oom_disabled": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Beta renamed",
+        "node": "node1",
+        "relationships": {
+          "allocations": {
+            "data": [
+              {
+                "attributes": {
+                  "id": 3,
+                  "ip": "192.0.2.10",
+                  "ip_alias": "play.example.com",
+                  "is_default": true,
+                  "notes": null,
+                  "port": 25567
+                },
+                "object": "allocation"
+              }
+            ],
+            "object": "list"
+          },
+          "variables": {
+            "data": [
+              {
+                "attributes": {
+                  "default_value": "hello",
+                  "description": "A variable of the recording.",
+                  "env_variable": "GREETING",
+                  "is_editable": true,
+                  "name": "Greeting",
+                  "rules": "required|string|max:20",
+                  "server_value": "hi"
+                },
+                "object": "egg_variable"
+              },
+              {
+                "attributes": {
+                  "default_value": "7",
+                  "description": "A variable of the recording.",
+                  "env_variable": "BUILD_NUMBER",
+                  "is_editable": false,
+                  "name": "Build number",
+                  "rules": "required|string|max:20",
+                  "server_value": "9"
+                },
+                "object": "egg_variable"
+              }
+            ],
+            "object": "list"
+          }
+        },
+        "server_identifier": "serv_kopytjuypzh27iwxhvh76znswi",
+        "server_owner": true,
+        "sftp_details": {
+          "ip": "node1.pterodactyl.example.com",
+          "port": 2022
+        },
+        "skip_scripts": false,
+        "status": "installing",
+        "uuid": "539f89a6-987e-4faf-a2d7-3d4fff65b2b2"
+      },
+      "meta": {
+        "is_server_owner": true,
+        "user_permissions": [
+          "*"
+        ]
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

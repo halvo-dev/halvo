@@ -64,10 +64,10 @@ func pullDeny(own []uint16, settings *daemonv1.NodeSettings) ([]netip.AddrPort, 
 // where d is a safehttp PolicyDialer with pullDeny. So every hop passes the
 // public-unicast guard and the deny tuples, TLS is verified, redirects stay
 // https-only and are dialed again. The client is rebuilt when the
-// protected tuples change; Stream has no total timeout or body bound, the
+// protected tuples or the ports of the daemon change; Stream has no total timeout or body bound, the
 // pull enforces --pull-timeout, the idle timeout and the size itself.
 type publicPulls struct {
-	own      []uint16
+	own      func() []uint16
 	settings func(context.Context) (*daemonv1.NodeSettings, error)
 
 	mu   sync.Mutex
@@ -84,7 +84,7 @@ func (p *publicPulls) client(ctx context.Context) (safehttp.Doer, error) {
 		}
 		settings = s
 	}
-	deny, err := pullDeny(p.own, settings)
+	deny, err := pullDeny(p.own(), settings)
 	if err != nil {
 		return safehttp.Doer{}, err
 	}

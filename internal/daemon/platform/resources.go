@@ -172,7 +172,7 @@ const sampleRoundTimeout = server.SampleInterval
 // reserve monitor (§ 2) and the measurement (§ 3, every
 // --disk-check-interval) until ctx ends. The reserve monitor has its own
 // loop, so a stalled sampler never delays the reserve stop (DAEMON-05).
-func monitors(ctx context.Context, wg *sync.WaitGroup, monitor *server.Monitor, manager *server.Manager, dirs *datadir.Manager, interval time.Duration, logger *slog.Logger) {
+func monitors(ctx context.Context, wg *sync.WaitGroup, monitor *server.Monitor, manager *server.Manager, dirs *datadir.Manager, remote *remoteSettings, logger *slog.Logger) {
 	wg.Go(func() { sampleLoop(ctx, server.SampleInterval, sampleRoundTimeout, monitor.Tick) })
 	wg.Go(func() {
 		reserveLoop(ctx, server.SampleInterval, reserveMonitor{
@@ -189,19 +189,12 @@ func monitors(ctx context.Context, wg *sync.WaitGroup, monitor *server.Monitor, 
 		return
 	}
 	wg.Go(func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
+		remote.everyDiskCheck(ctx, func() {
 			measureRound(ctx, manager.Running(), measureBudget.MaxDuration, dirs.MeasureOnce, func(id string) {
 				logger.Warn("data directory above its quota; stopping the server", "server_id", id)
 				_ = manager.InternalStop(ctx, id, "internal-stop:disk:")
 			})
-		}
+		})
 	})
 }
 

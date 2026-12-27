@@ -1,0 +1,29 @@
+{
+  "case": "not-found",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-not-found-object",
+  "id": "A25",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/9999"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "NotFoundHttpException",
+          "detail": "The requested resource could not be found on the server.",
+          "status": "404"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

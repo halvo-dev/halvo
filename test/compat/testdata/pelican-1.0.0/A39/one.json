@@ -1,0 +1,34 @@
+{
+  "case": "one",
+  "dialect": "pelican-1.0.0",
+  "id": "A39",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/2/databases/2"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:40+00:00",
+        "database": "s2_shop",
+        "host": 1,
+        "id": 2,
+        "max_connections": 0,
+        "remote": "%",
+        "server": 2,
+        "updated_at": "2026-12-27T17:38:40+00:00",
+        "username": "u2_bsLN6raBbd"
+      },
+      "object": "server_database"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

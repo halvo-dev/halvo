@@ -1,0 +1,68 @@
+{
+  "case": "one",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A25",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/1"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 1,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "7",
+            "GREETING": "hello",
+            "P_SERVER_ALLOCATION_LIMIT": 3,
+            "P_SERVER_LOCATION": "fra",
+            "P_SERVER_UUID": "91086551-d998-498e-9fb1-70301710ad46",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 1,
+          "skip_scripts": false,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:32+00:00",
+        "description": "Recorded server Alpha",
+        "egg": 1,
+        "external_id": "srv-1001",
+        "feature_limits": {
+          "allocations": 3,
+          "backups": 3,
+          "databases": 2
+        },
+        "id": 1,
+        "identifier": "91086551",
+        "limits": {
+          "cpu": 50,
+          "disk": 1024,
+          "io": 500,
+          "memory": 128,
+          "oom_disabled": false,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Alpha",
+        "nest": 1,
+        "node": 1,
+        "status": null,
+        "suspended": false,
+        "updated_at": "2026-12-27T17:36:15+00:00",
+        "user": 2,
+        "uuid": "91086551-d998-498e-9fb1-70301710ad46"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

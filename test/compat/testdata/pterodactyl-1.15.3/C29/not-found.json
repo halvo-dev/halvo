@@ -1,0 +1,31 @@
+{
+  "case": "not-found",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-daemon-error",
+  "id": "C29",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/files/contents",
+    "query": "file=/missing.txt"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "DaemonConnectionException",
+          "detail": "There was an error while communicating with the machine running this server. This error has been logged, please try again. (code: 500) (request_id: e4c7e842-8fef-4896-beb5-3e7c402ef957)",
+          "status": "500"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 500
+  }
+}

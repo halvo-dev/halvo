@@ -393,7 +393,8 @@ func (a *actor) createInstaller(c *store.Command) (string, error) {
 	if image == "" {
 		image = a.spec.GetInstall().GetImage()
 	}
-	req := InstallerRequest(a.spec, c.ID, image, volume, script, a.manager.options.Egg.InstallerMemory, a.manager.options.Egg.Timezone)
+	memory, timezone := a.manager.options.Egg.installer()
+	req := InstallerRequest(a.spec, c.ID, image, volume, script, memory, timezone)
 	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
 	defer cancel()
 	return tasks.CreateTask(ctx, req)

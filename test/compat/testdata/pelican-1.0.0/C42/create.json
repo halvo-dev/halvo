@@ -1,0 +1,58 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "C42",
+  "request": {
+    "body": {
+      "day_of_month": "*",
+      "day_of_week": "*",
+      "hour": "4",
+      "is_active": true,
+      "minute": "30",
+      "month": "*",
+      "name": "Nightly",
+      "only_when_online": false
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/schedules"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:37:29+00:00",
+        "cron": {
+          "day_of_month": "*",
+          "day_of_week": "*",
+          "hour": "4",
+          "minute": "30",
+          "month": "*"
+        },
+        "id": 1,
+        "is_active": true,
+        "is_processing": false,
+        "last_run_at": null,
+        "name": "Nightly",
+        "next_run_at": "2026-12-28T04:30:00+00:00",
+        "only_when_online": false,
+        "relationships": {
+          "tasks": {
+            "data": [],
+            "object": "list"
+          }
+        },
+        "updated_at": "2026-12-27T17:37:29+00:00"
+      },
+      "object": "server_schedule"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 200
+  }
+}

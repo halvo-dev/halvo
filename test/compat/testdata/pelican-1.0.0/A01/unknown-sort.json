@@ -1,0 +1,31 @@
+{
+  "case": "unknown-sort",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-unknown-sort",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users",
+    "query": "sort=nope"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "InvalidSortQuery",
+          "detail": "Requested sort(s) `nope` is not allowed. Allowed sort(s) are `id, uuid`.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}
