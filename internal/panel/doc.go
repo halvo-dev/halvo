@@ -355,7 +355,8 @@
 // that is not its own, takes the advisory lock shared before the first of them,
 // and the settings wait for all of it: a Hello, whose entries reach
 // repositories with the result of a backup operation, a resource update, a
-// deletion or a create from a backup; the result of a backup operation, because
+// deletion or a create from a backup (it also locks all of them before its first
+// entry, see below); the result of a backup operation, because
 // the end of a safety backup starts a restore from another repository; and the
 // rotation of a node's credentials (an enrollment or a decommission).
 //
@@ -364,6 +365,24 @@
 // restored from them, in no order. It locks these servers in ID order FOR NO KEY
 // UPDATE and then the repositories. A decommission locks them together with the
 // servers of its node, since they may be on another node by now.
+//
+// A repository job (a check, a prune, a forget, a measurement, a rotation of a
+// credential) locks the repository, after the node if it sends a command, and
+// holds no server. It must not reach the server through a foreign key either,
+// because a step of a transfer holds the server and then takes its
+// repositories. It therefore writes a repository row, and every other row that
+// names a server, only once per transaction: with the second update of a row
+// PostgreSQL checks its foreign keys again (recordMaintenanceTx ends an
+// exclusive operation with the UPDATE that stores its result).
+//
+// Jobs come after the repository: a unique job that another transaction has
+// just added is waited for like a row. The maintenance sweep adds jobs for many
+// repositories, so it waits for none of them: it takes the free ones FOR KEY
+// SHARE SKIP LOCKED and leaves the others to its next run. A transaction that
+// settles several operations adds jobs with each of them, so it needs all of its
+// repositories before the first one: a Hello locks those that its entries can
+// reach in ID order (LockReportedRepositoriesTx). The measurement of a target
+// and an enrollment store several repositories in ID order, too.
 //
 // A finished safety backup settles its waiting restore: the restore row, then
 // its server. Every transaction that finishes a backup does so itself, while it
@@ -375,7 +394,11 @@
 // TestRecoverySettingsVersusSafetyBackupResultLockOrder,
 // TestRecoverySettingsVersusRepositoryWritesLockOrder,
 // TestHelloVersusRecoverySettingsLockOrder,
-// TestRepositoryDeletionVersusEggUpdateLockOrder.
+// TestRepositoryDeletionVersusEggUpdateLockOrder,
+// TestRepositoryJobVersusTransferStepLockOrder,
+// TestSweepVersusBackupResultLockOrder,
+// TestHelloWithTwoBackupResultsLockOrder,
+// TestEnrollmentVersusMeasurementLockOrder.
 //
 // # Known limit: command sweep size
 //

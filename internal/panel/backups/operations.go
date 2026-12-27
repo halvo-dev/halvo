@@ -198,24 +198,49 @@ func validCreate(in CreateInput) error {
 	return nil
 }
 
+// A server gets restoreLimit restores per restorePeriod. One that lost its
+// repository to exclusive work before it began does not count, but it has
+// stopped the server and left its rows, so all of them together have a limit,
+// too.
+const (
+	restorePeriod   = 10 * time.Minute
+	restoreLimit    = 2
+	restoreAttempts = 10
+)
+
 func (s *Service) throttle(ctx context.Context, tx pgx.Tx, server string, restore bool) error {
+	if restore {
+		return s.throttleRestores(ctx, tx, server)
+	}
 	limit, period, err := s.throttleConfig(ctx, tx)
 	if err != nil {
 		return err
 	}
-	query := `SELECT count(*),min(created_at) FROM backups.backups WHERE server_id=$1 AND created_at>$2`
-	if restore {
-		period = 600 * time.Second
-		limit = 2
-		query = `SELECT count(*),min(created_at) FROM backups.restores WHERE server_id=$1 AND created_at>$2`
-	}
 	var count int
 	var oldest *time.Time
-	if err := tx.QueryRow(ctx, query, server, s.Clock.Now().Add(-period)).Scan(&count, &oldest); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*),min(created_at) FROM backups.backups WHERE server_id=$1 AND created_at>$2`, server, s.Clock.Now().Add(-period)).Scan(&count, &oldest); err != nil {
 		return err
 	}
 	if count >= limit && oldest != nil {
 		return problem.RateLimited(oldest.Add(period).Sub(s.Clock.Now()))
+	}
+	return nil
+}
+
+func (s *Service) throttleRestores(ctx context.Context, tx pgx.Tx, server string) error {
+	now := s.Clock.Now()
+	var count, attempts int
+	var oldest, first *time.Time
+	if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT never_began),min(created_at) FILTER (WHERE NOT never_began),count(*),min(created_at)
+ FROM (SELECT created_at,state='failed' AND error_code IS NOT DISTINCT FROM $3 AND phase_reached IS NULL AS never_began FROM backups.restores WHERE server_id=$1 AND created_at>$2) r`,
+		server, now.Add(-restorePeriod), string(apierrors.BackupRepositoryBusy)).Scan(&count, &oldest, &attempts, &first); err != nil {
+		return err
+	}
+	if count >= restoreLimit && oldest != nil {
+		return problem.RateLimited(oldest.Add(restorePeriod).Sub(now))
+	}
+	if attempts >= restoreAttempts && first != nil {
+		return problem.RateLimited(first.Add(restorePeriod).Sub(now))
 	}
 	return nil
 }
