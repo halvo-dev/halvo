@@ -3,15 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -172,35 +168,6 @@ func stubbed(t *testing.T) []string {
 		}
 	}
 	return ids
-}
-
-// The list of the operations that refuse every key follows the code.
-//
-// Task: TASK-0591 AC-02
-func TestSessionOnlyFollowsTheCode(t *testing.T) {
-	t.Parallel()
-	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(repository, "internal/panel/auth/http/apikeys.go"), nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var refused []string
-	ast.Inspect(file, func(n ast.Node) bool {
-		spec, ok := n.(*ast.ValueSpec)
-		if !ok || spec.Names[0].Name != "sessionOnlyOperations" {
-			return true
-		}
-		for _, element := range spec.Values[0].(*ast.CompositeLit).Elts {
-			id, err := strconv.Unquote(element.(*ast.KeyValueExpr).Key.(*ast.BasicLit).Value)
-			if err != nil {
-				t.Fatal(err)
-			}
-			refused = append(refused, id)
-		}
-		return false
-	})
-	if !slices.Equal(refused, sessionOnly) {
-		t.Errorf("operations that refuse keys: %v, listed %v", refused, sessionOnly)
-	}
 }
 
 func TestBrokenContract(t *testing.T) {

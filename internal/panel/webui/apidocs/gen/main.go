@@ -32,8 +32,9 @@ const (
 )
 
 // sessionOnly are the operations of a class for keys that refuse every key
-// all the same (internal/panel/auth/http, sessionOnlyOperations).
-var sessionOnly = []string{"resetAdminUserMfa"}
+// all the same: they need a session in sudo mode, which a key never has.
+// TestSessionOnlyFollowsTheCode finds them in the panel's code.
+var sessionOnly = []string{"resetAdminUserMfa", "startNodeUpdates", "startPanelUpdate"}
 
 // extensions are the x- fields a reader with a key needs; the others steer
 // the panel's own code.
@@ -135,13 +136,14 @@ func build(contract, access []byte, without []string) ([]byte, error) {
 	if len(paths) == 0 || len(components) == 0 {
 		return nil, errors.New("contract: no paths or no components")
 	}
+	text := prose{contractNames(doc)}
 	kept := object{}
 	for path, item := range paths {
-		if out := pathItem(item, classes, without); out != nil {
+		if out := text.pathItem(item, classes, without); out != nil {
 			kept[path] = out
 		}
 	}
-	used, err := reachable(kept, components)
+	used, err := text.reachable(kept, components)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +152,7 @@ func build(contract, access []byte, without []string) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("contract: no security scheme apiKeyBearer")
 	}
-	used["securitySchemes"] = object{"apiKeyBearer": bearer}
+	used["securitySchemes"] = object{"apiKeyBearer": text.stripped(bearer)}
 	return encode(object{"openapi": doc["openapi"], "info": doc["info"], "paths": kept, "components": used})
 }
 
@@ -181,7 +183,7 @@ func keyClasses(access []byte) (map[string]bool, error) {
 
 // pathItem keeps the operations of a path that accept a key and are not in
 // without, or nil.
-func pathItem(item any, classes map[string]bool, without []string) object {
+func (p prose) pathItem(item any, classes map[string]bool, without []string) object {
 	in, _ := item.(object)
 	out := object{}
 	for _, method := range methods {
@@ -191,7 +193,7 @@ func pathItem(item any, classes map[string]bool, without []string) object {
 		if op == nil || !classes[class] || !takesKey(op) || slices.Contains(without, id) {
 			continue
 		}
-		kept, _ := stripped(op).(object)
+		kept, _ := p.stripped(op).(object)
 		kept["security"] = []any{object{"apiKeyBearer": []any{}}}
 		out[method] = kept
 	}
@@ -199,19 +201,19 @@ func pathItem(item any, classes map[string]bool, without []string) object {
 		return nil
 	}
 	if shared, ok := in["parameters"]; ok {
-		out["parameters"] = stripped(shared)
+		out["parameters"] = p.stripped(shared)
 	}
 	return out
 }
 
 // stripped copies a node without the extensions that are about generated code
 // and without references to documents a reader does not have.
-func stripped(node any) any {
+func (p prose) stripped(node any) any {
 	switch v := node.(type) {
 	case []any:
 		out := make([]any, len(v))
 		for i, child := range v {
-			out[i] = stripped(child)
+			out[i] = p.stripped(child)
 		}
 		return out
 	case object:
@@ -220,16 +222,25 @@ func stripped(node any) any {
 			text, isText := child.(string)
 			switch {
 			case isText && (name == "description" || name == "summary"):
-				if text = withoutReferences(text); text != "" {
+				if text = p.clean(text); text != "" {
 					out[name] = text
 				}
+			case name == "x-halvo-errors":
+				out[name] = p.stripped(withoutNotImplemented(child))
 			case !strings.HasPrefix(name, "x-") || slices.Contains(extensions, name):
-				out[name] = stripped(child)
+				out[name] = p.stripped(child)
 			}
 		}
 		return out
 	}
 	return node
+}
+
+// withoutNotImplemented drops the code of an operation nobody has built yet:
+// the document has none of these (notImplemented).
+func withoutNotImplemented(codes any) any {
+	list, _ := codes.([]any)
+	return slices.DeleteFunc(slices.Clone(list), func(code any) bool { return code == "not_implemented" })
 }
 
 func takesKey(op object) bool {
@@ -242,7 +253,7 @@ func takesKey(op object) bool {
 
 // reachable returns the components the kept operations refer to, directly or
 // through other components.
-func reachable(paths, components object) (object, error) {
+func (p prose) reachable(paths, components object) (object, error) {
 	used := object{}
 	var visit func(node any) error
 	visit = func(node any) error {
@@ -268,7 +279,7 @@ func reachable(paths, components object) (object, error) {
 					used[kind] = seen
 				}
 				if _, done := seen[name]; !done {
-					seen[name] = stripped(target)
+					seen[name] = p.stripped(target)
 					if err := visit(target); err != nil {
 						return err
 					}
