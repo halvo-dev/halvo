@@ -80,10 +80,12 @@ It lists every container, path and mount first and asks you to type `purge`. **R
 
 - a Halvo panel is installed on the same host (see [Panel and node on one host](#panel-and-node-on-one-host)): purge the panel first or uninstall the node without `--purge`;
 - Docker is not reachable (it must remove the containers before deleting their data);
-- one of the directories is behind a symlink that `halvod` would refuse at its start ([Directories behind a symlink](configuration.md#directories-behind-a-symlink)), for example because the disk is not mounted;
+- one of the directories is behind a symlink that `halvod` would refuse at its start ([Directories behind a symlink](configuration.md#directories-behind-a-symlink)), for example because another user could change it; a symlink that leads to nothing is accepted, see below;
 - the daemon is still running after the stop.
 
-If a directory is [behind a symlink](configuration.md#directories-behind-a-symlink), the purge lists and deletes the real directory. The symlink is yours and stays. At the end the command names every symlink that now leads to nothing. Remove it with `sudo rm LINK` before you install `halvod` or run the purge again, because both refuse a symlink that leads to nothing.
+If a directory is [behind a symlink](configuration.md#directories-behind-a-symlink), the purge lists and deletes the real directory. The symlink is yours and stays. At the end the command names every symlink that now leads to nothing. Remove it with `sudo rm LINK` before you install `halvod` again, because the daemon does not start with it.
+
+A symlink that already leads to nothing counts as deleted, so you can run an interrupted purge again. The command names such a symlink before it asks for confirmation. **If its disk is only not mounted, do not confirm:** the data on it would stay. Mount the disk and run the purge again.
 
 The mounts it unmounts are the ones Halvo makes: each server's quota bind mount in the servers directory and the staging mounts of admin mounts. It unmounts them deepest first, after the containers are gone; unmounting never deletes the data of the mounted filesystem, so an admin mount's source stays as it is. A mount *at* a configured directory itself (for example a dedicated disk mounted on the servers directory) stays mounted: its contents are deleted and `rm` reports that it cannot remove the mount point. Mounts outside these paths are never touched. If a mount below them cannot be unmounted, the purge names it and stops before the package and any data are deleted (the containers are already removed); unmount it by hand and run `halvod uninstall --purge` again.
 

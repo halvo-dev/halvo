@@ -92,6 +92,8 @@ If `halvod` does not start and the journal says `unsafe directories`, the messag
 |---|---|
 | `is owned by another user than root` | `sudo chown -h root LINK`, after you checked where it leads. |
 | `is in a directory that other users can write to` | Put the link into a directory of root, or take the write permission away: `sudo chmod go-w DIR`. |
+| `another user could exchange`, `other users could exchange` | A directory above the real one is not only root's. Run the `chmod` from the message, or move the data below directories of root. |
+| `is or overlaps a refused directory`, `would be inside` | Servers could reach a directory of the daemon. Move the directory or the `--mount-root` the message names. If the paths look separate, `findmnt` shows the bind mount that joins them. |
 | `which does not exist` | Mount the disk or correct the link. If the directory exists, a drop-in of `halvod.service` hides it from the service. |
 | `it is read-only` | Mount the disk writable. If a drop-in of `halvod.service` makes it read-only, add `ReadWritePaths=` with the real directory. |
 | `was replaced during the start` | Something changed the directory while `halvod` started. Restart `halvod.service`. |

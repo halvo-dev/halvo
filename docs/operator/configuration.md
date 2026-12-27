@@ -87,14 +87,47 @@ sudo systemctl start halvod.service
 The start fails and names the path if
 
 - a link belongs to another user than root, or lies in a directory that belongs to another user or that others can write to;
+- a directory above the real directory belongs to another user, or others can write to it, because they could put another directory in its place (a sticky directory such as `/tmp` is accepted here if the next directory belongs to root);
 - more than 8 links follow each other, or a link leads to nothing;
 - a link leads to `/proc`, `/sys` or `/dev`;
-- the real directories would overlap where servers write, for example the state directory inside the servers directory;
+- the real directories would overlap where servers write, for example the state directory inside the servers directory or around a `--mount-root`. This also counts when a bind mount hides it;
 - the real directory does not pass the [checks for every data directory](troubleshooting.md#node-data-directory-permissions) or is read-only for the service.
+
+The message names the path, the reason and what to do. Only directories behind a link are checked this strictly. For `--install-log-dir` and `--update-dir` without a link, and for an overlap that only a mount makes, `halvod` starts and `halvod doctor` warns.
 
 `--mount-root` and `--mount-staging-dir` must be real directories without a link.
 
 The installed `halvod.service` does not restrict the file system. If you added a drop-in with `ProtectSystem=`, `ProtectHome=` or similar settings, the service may not see the target or may not write to it. Run `sudo systemctl edit halvod.service`, remove that setting and restart the service. If you want to keep a setting that only makes the directory read-only, add `ReadWritePaths=/mnt/data/halvo/servers` below `[Service]` instead. Admin mounts do not work while such a setting is active ([`mount_namespace`](doctor.md#halvod-doctor)). If the disk is not mounted at boot yet when `halvod` starts, add `RequiresMountsFor=/mnt/data` below `[Unit]`.
+
+#### Check the links before an update
+
+`halvod` 1.0.0-beta.1 followed a link to the state, backups, install-log or update directory without most of these checks. A newer version refuses some setups that run today, for example:
+
+- a link in a directory with mode `0775`, even if that directory belongs to root;
+- a link in a user's home directory, or one that leads into it: the user could replace the link or the directory;
+- a state directory that leads to `/data` while `--mount-root` is `/data/mounts`: servers with such a mount would write inside the state directory.
+
+If none of the directories is behind a link, nothing changes for you. Otherwise look at every directory you set in `/etc/halvo/halvod.env`, and at the defaults, before you update:
+
+```sh
+sudo namei -l /var/lib/halvod /var/lib/halvod/servers /var/lib/halvod/backups /var/lib/halvod/install-logs
+```
+
+The output has one line for each directory and link on the way:
+
+```text
+drwxr-xr-x root root     halvod
+lrwxrwxrwx root root     servers -> /mnt/data/halvo/servers
+drwxr-xr-x root root       /
+drwxr-xr-x root root       mnt
+drwxrwxr-x root root       data
+```
+
+1. For a path with a link (a line that starts with `l`), every line must name `root` as the owner. Change it with `sudo chown -h root PATH`, or move the link or the data to a directory of root.
+2. No line of such a path that starts with `d` may give the group or others a `w`, as `data` does above. Take it away with `sudo chmod go-w /mnt/data`.
+3. No `--mount-root` may contain one of the real directories or lie inside one. Move it, for example to `/srv/halvo/mounts`.
+
+If you miss something, an update from the panel is undone by itself: the new daemon does not start, and after about 5 minutes the previous version runs again. Game servers keep running meanwhile. After an update with `node.sh` the daemon stays off until the path is fixed; the journal (`journalctl -u halvod.service`) and `sudo halvod doctor` name it.
 
 ### Registry credentials
 
