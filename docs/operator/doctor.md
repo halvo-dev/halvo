@@ -40,7 +40,7 @@ It uses the same flags and `halvod.env` as `halvod run`. Without `--probe` it wr
 | `disk_quota` | `project_quota` | `project_quota_without_userns` (fix: enable userns-remap) or `measured` (fix: an XFS volume with `prjquota` at the servers directory, or ext4 with `project,quota`) | the probe could not run (servers directory not writable for root), or the probe project ID is in use (fix: another `--project-id-range`) |
 | `memory` | node RAM ≥ 2048 MiB | – | less, or unknown |
 | `docker_data_root` | `/var/lib/docker` on its own filesystem | on the same filesystem as `/` | Docker unreachable |
-| `installer_scratch` | the kernel limits what a package-mode installer writes outside the server's directory (`--installer-scratch`), or not known before the first start of `halvod` | `halvod` measures the limit every 5 seconds and stops an installer that exceeds it (fix: Docker's data-root on XFS mounted with `pquota` and the `overlay2` storage driver, not the containerd image store) | – |
+| `installer_scratch` | the kernel limits what a package-mode installer writes outside the server's directory (`--installer-scratch`), or not known before the first start of `halvod` | only `halvod` enforces the limit, see [below](#limit-of-package-mode-installers) (fix: Docker's data-root on XFS mounted with `pquota`, the `overlay2` storage driver, not the containerd image store, and userns-remap) | – |
 | `userland_proxy` | disabled | enabled or unknown (fix: `"userland-proxy": false` in `/etc/docker/daemon.json`, restart Docker) | – |
 | `transparent_huge_pages` | `madvise` | `always`, `never` or unknown (fix: `echo madvise \| sudo tee /sys/kernel/mm/transparent_hugepage/enabled`, persist it in the boot configuration; the fix line `halvod doctor` prints uses `>`, which needs a root shell) | – |
 | `cgroup` | `cpu`, `cpuset`, `memory` and `cpu.max.burst` available | `burst_unsupported` (kernel older than 5.14; servers start without burst) | a cgroup v2 controller missing |
@@ -58,3 +58,17 @@ It uses the same flags and `halvod.env` as `halvod run`. Without `--probe` it wr
 `halvod doctor --quick` runs only what a freshly updated daemon must pass before the updater keeps it ([Updates](updates.md#node-updates)): `enrollment` (the node identity loads; fix: re-enroll with a new token), `docker` (a supported Docker, 29.4.3 or newer, answers; threat T-C02, CVE-2026-31431) and `cgroup`. A failed quick check makes the updater roll back; warnings do not.
 
 The panel's node page shows the reported checks, and `halvo doctor` repeats them per node.
+
+### Limit of package-mode installers
+
+An egg whose installer has a writable root filesystem can write to Docker's storage, which all servers of the node share. `halvod` reserves `--installer-scratch` there before it starts such an installer, and stops the installer when it
+
+- wrote more than that (measured every 5 seconds), or
+- left less free space than `--disk-reserve`, or less than 5 % of the inodes (checked every 250 milliseconds).
+
+The kernel limit makes writes fail at the limit instead. It covers the container's layer, not the container's `/etc/hosts`, `/etc/hostname` and `/etc/resolv.conf`, which Docker keeps outside of it, so `halvod` watches the installer in both cases. Without userns-remap the installer could leave the kernel limit, so `halvod` does not count on it there.
+
+What remains:
+
+- An installer can take all free space at once. The disk then stays full until `halvod` has noticed it and Docker has stopped and removed the installer, usually a second or two.
+- An installer keeps running while `halvod` is stopped, and nobody watches it until then. `halvod` checks it as soon as it runs again. With the kernel limit, only the three files are without a limit in this time.

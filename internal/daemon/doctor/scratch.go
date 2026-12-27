@@ -14,11 +14,11 @@ const ScratchStateFile = "installer-scratch.status"
 // ScratchState is the record in ScratchStateFile.
 type ScratchState struct {
 	// Kernel: Docker bounds the layer of a writable installer itself;
-	// otherwise the daemon measures it and kills the installer.
+	// otherwise only the daemon does, which measures and kills it.
 	Kernel bool `json:"kernel"`
 	// LimitBytes is --installer-scratch.
 	LimitBytes uint64 `json:"limit_bytes"`
-	// Reason says why Docker cannot bound a layer.
+	// Reason says why Docker's limit is none.
 	Reason string `json:"reason,omitempty"`
 	// Paths are the directories whose filesystems hold the layers, as far as
 	// the daemon knows: it reserves the budget there and watches their space.
@@ -46,12 +46,13 @@ func InstallerScratch(record []byte) Check {
 	}
 	limit := units.FormatBytes(int64(s.LimitBytes), units.Binary, "en")
 	if s.Kernel {
-		c.Detail = "limited to " + limit + " by the kernel"
+		c.Detail = "limited to " + limit + " by the kernel; halvod watches what the limit does not cover (/etc/hosts, /etc/hostname, /etc/resolv.conf)"
 		return c
 	}
 	c.Status = Warning
 	c.Detail = "limited to " + limit + " by measurement: " + s.Reason + "; watched: " + strings.Join(s.Paths, ", ")
-	c.Fix = "put Docker's data-root on an XFS filesystem mounted with pquota and use the overlay2 storage driver, not the containerd image store; " +
-		"until then a package-mode installer can exceed the limit for a few seconds. If containerd keeps its data in another directory than the watched ones, set root in /etc/containerd/config.toml"
+	c.Fix = "put Docker's data-root on an XFS filesystem mounted with pquota, use the overlay2 storage driver, not the containerd image store, and turn on userns-remap; " +
+		"until then a package-mode installer can exceed the limit, or fill the disk, until halvod stops it: seconds while halvod runs, and as long as halvod is stopped. " +
+		"If containerd keeps its data in another directory than the watched ones, set root in /etc/containerd/config.toml"
 	return c
 }
