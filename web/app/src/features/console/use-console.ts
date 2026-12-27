@@ -28,6 +28,9 @@ const MAX_SAMPLES = 400;
 /** The daemon closes with this after a permission is missing for a fatal action. */
 const PERMISSION_CLOSE_CODE = 4403;
 
+/** SPEC-0013 D35: a sign-in code is offered this long, like the daemon's replay. */
+const USER_CODE_LIFETIME_MS = 15 * 60 * 1000;
+
 const EMPTY_SAMPLES: readonly StatsSample[] = [];
 
 function createStatsStore() {
@@ -105,6 +108,10 @@ export function useConsole(
   // start: they are forgotten when a reconnect finds another server state.
   const [features, setFeatures] = useState<ServerFeatureDetectedFeature[]>([]);
   const [dismissed, setDismissed] = useState<ServerFeatureDetectedFeature[]>([]);
+  // SPEC-0013 D35: the latest Hytale sign-in code, in memory only (S-13). It
+  // lives and goes with its feature; a new code shows a hidden notice again.
+  const [userCode, setUserCode] = useState<string | undefined>(undefined);
+  const lastUserCodeRef = useRef<string | undefined>(undefined);
   const [canCommand, setCanCommand] = useState(false);
   const [generation, setGeneration] = useState(0);
   const socketRef = useRef<ConsoleSocket | undefined>(undefined);
@@ -153,6 +160,7 @@ export function useConsole(
         if (next.kind !== "open") setCanCommand(false);
         if (next.kind === "connecting") {
           setFeatures([]);
+          setUserCode(undefined);
           resubscribedRef.current = true;
         }
       },
@@ -172,11 +180,20 @@ export function useConsole(
             lastStateRef.current = message.state;
             if (message.state === "starting") {
               setFeatures([]);
+              setUserCode(undefined);
               setDismissed([]);
             }
             break;
           case "feature_detected": {
             const feature = message.feature;
+            const code = message.params?.user_code;
+            if (code !== undefined) {
+              setUserCode(code);
+              if (code !== lastUserCodeRef.current) {
+                lastUserCodeRef.current = code;
+                setDismissed((previous) => previous.filter((id) => id !== feature));
+              }
+            }
             setFeatures((previous) =>
               previous.includes(feature) ? previous : [...previous, feature],
             );
@@ -231,6 +248,14 @@ export function useConsole(
   const dismissFeature = useCallback((feature: ServerFeatureDetectedFeature) => {
     setDismissed((previous) => (previous.includes(feature) ? previous : [...previous, feature]));
   }, []);
+  useEffect(() => {
+    if (userCode === undefined) return;
+    const timer = setTimeout(() => {
+      setUserCode(undefined);
+      setFeatures((previous) => previous.filter((feature) => feature !== "hytale_oauth"));
+    }, USER_CODE_LIFETIME_MS);
+    return () => clearTimeout(timer);
+  }, [userCode]);
   const detected = features.filter((feature) => !dismissed.includes(feature));
 
   // A shorter graph period drops the older samples at once.
@@ -249,6 +274,7 @@ export function useConsole(
     reconnect,
     attachTerminal: stream.attach,
     features: detected,
+    userCode,
     dismissFeature,
     attach,
     stats,

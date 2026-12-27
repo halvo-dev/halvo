@@ -2,7 +2,7 @@
 // notices and dialogs on the server page, driven by the console WebSocket.
 import type { ServerFeatureDetectedFeature } from "@halvo/ws-types";
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "@/lib/api";
 import { daemonPreflight, daemonProblem, onDaemonPut } from "@/mocks/daemon-http";
 import {
@@ -441,5 +441,161 @@ describe("EULA permissions (review M2)", () => {
     expect(
       await within(dialog).findByRole("button", { name: "Save the token and restart" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Hytale sign-in (D35, T-E02)", () => {
+  const VERIFY = "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code=";
+  const NAME = "Weltenbummler";
+  type Opened = Awaited<ReturnType<typeof openServer>>;
+  const detectCode = ({ ws }: Pick<Opened, "ws">, code?: string) =>
+    act(() =>
+      ws.receive({
+        type: "feature_detected",
+        feature: "hytale_oauth",
+        ...(code === undefined ? {} : { params: { user_code: code } }),
+      }),
+    );
+  async function openDialog({ user }: Opened) {
+    await user.click(
+      within(await waitFor(() => notice("hytale_oauth"))).getByRole("button", { name: "Review" }),
+    );
+    return await screen.findByRole("dialog");
+  }
+  const code = () => document.querySelector("[data-user-code]")?.textContent;
+  const subuser = (...permissions: NonNullable<Server["effective_permissions"]>) => ({
+    name: NAME,
+    access: "subuser" as const,
+    effective_permissions: ["server.console.read" as const, ...permissions],
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  // Task: TASK-0572 AC-01
+  // AC: SPEC-0013 AC-10
+  it.each([
+    ["the owner", { name: NAME, access: "owner" as const }],
+    ["a subuser with console commands", subuser("server.console.command")],
+  ])("shows the code, copy and the constant link to %s", async (_who, overrides) => {
+    const opened = await openServer(overrides, { root: false });
+    detectCode(opened, "ABCD-EFGH");
+    expect(
+      await screen.findByText("The server is waiting for a Hytale account sign-in."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("ABCD-EFGH");
+    const dialog = await openDialog(opened);
+    expect(dialog).toHaveTextContent(NAME);
+    expect(within(dialog).getByRole("status", { name: "Sign-in code" })).toHaveTextContent(
+      "ABCD-EFGH",
+    );
+    const link = within(dialog).getByRole("link", { name: /Open the Hytale page/ });
+    expect(link).toHaveAttribute("href", `${VERIFY}ABCD-EFGH`);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await opened.user.click(within(dialog).getByRole("button", { name: "Copy code" }));
+    expect(await within(dialog).findByText("Copied")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe("ABCD-EFGH");
+    await opened.user.click(within(dialog).getByRole("button", { name: "Later" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // "Later" keeps the notice.
+    expect(within(notice("hytale_oauth")).getByRole("button", { name: "Review" })).toHaveFocus();
+  });
+
+  // Task: TASK-0572 AC-01
+  // AC: SPEC-0013 AC-10
+  it.each([
+    ["a read-only subuser", subuser(), false],
+    ["a root admin on a tenant's server", { access: "admin" as const }, true],
+    ["a caller the panel did not describe", { access: undefined }, true],
+  ])("shows %s the notice only", async (_who, overrides, root) => {
+    const opened = await openServer(overrides as Partial<Server>, { root });
+    detectCode(opened, "ABCD-EFGH");
+    const element = await waitFor(() => notice("hytale_oauth"));
+    expect(element).toHaveTextContent(/waiting for its operator to sign in to Hytale/);
+    expect(within(element).queryByRole("button", { name: "Review" })).toBeNull();
+    expect(within(element).queryByRole("link")).toBeNull();
+    expect(document.documentElement.outerHTML).not.toContain("ABCD-EFGH");
+  });
+
+  // Task: TASK-0572 AC-01
+  it("replaces the code in the open dialog and shows a hidden notice for a new code only", async () => {
+    const opened = await openServer({ access: "owner" });
+    detectCode(opened, "AAAA-1111");
+    const dialog = await openDialog(opened);
+    detectCode(opened, "BBBB-2222");
+    expect(code()).toBe("BBBB-2222");
+    expect(within(dialog).getByRole("link")).toHaveAttribute("href", `${VERIFY}BBBB-2222`);
+    await opened.user.click(within(dialog).getByRole("button", { name: "Later" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await opened.user.click(screen.getByRole("button", { name: "Hide until the next start" }));
+    expect(document.querySelector("[data-feature]")).toBeNull();
+    // The daemon resends the latest code to every new connection.
+    const next = await opened.reconnect("offline");
+    detectCode({ ws: next }, "BBBB-2222");
+    expect(document.querySelector("[data-feature]")).toBeNull();
+    detectCode({ ws: next }, "CCCC-3333");
+    await waitFor(() => notice("hytale_oauth"));
+  });
+
+  // Task: TASK-0572 AC-01
+  it("drops the code with the next start, after which an event without a code explains itself", async () => {
+    const opened = await openServer({ access: "owner" });
+    detectCode(opened, "ABCD-EFGH");
+    await openDialog(opened);
+    act(() => opened.ws.receive({ type: "status", state: "starting" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(document.querySelector("[data-feature]")).toBeNull();
+    detectCode(opened);
+    const dialog = await openDialog(opened);
+    expect(dialog).toHaveTextContent(/its code did not arrive/);
+    expect(within(dialog).queryByRole("link")).toBeNull();
+    expect(code()).toBeUndefined();
+  });
+
+  // Task: TASK-0572 AC-01
+  it("drops the notice and the code 15 minutes after it arrived", async () => {
+    const opened = await openServer({ access: "owner" });
+    vi.useFakeTimers();
+    detectCode(opened, "ABCD-EFGH");
+    act(() => vi.advanceTimersByTime(15 * 60_000 - 1));
+    expect(document.querySelector('[data-feature="hytale_oauth"]')).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(document.querySelector('[data-feature="hytale_oauth"]')).toBeNull();
+  });
+
+  // Task: TASK-0572 AC-02
+  it("sends the code nowhere and logs nothing", async () => {
+    const written: unknown[] = [];
+    for (const method of ["log", "info", "warn", "error", "debug"] as const) {
+      vi.spyOn(console, method).mockImplementation((...args) => void written.push(args));
+    }
+    const requests: string[] = [];
+    const record = async ({ request }: { request: Request }) => {
+      const copy = request.clone();
+      requests.push(`${copy.url} ${await copy.text()}`);
+    };
+    const opened = await openServer({ access: "owner" });
+    server.events.on("request:start", record);
+    try {
+      detectCode(opened, "ABCD-EFGH");
+      const dialog = await openDialog(opened);
+      await opened.user.click(within(dialog).getByRole("button", { name: "Copy code" }));
+      await opened.user.click(within(dialog).getByRole("button", { name: "Later" }));
+    } finally {
+      server.events.removeListener("request:start", record);
+    }
+    const stored = JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]);
+    for (const text of [
+      JSON.stringify(written),
+      requests.join("\n"),
+      stored,
+      opened.ws.sent.join("\n"),
+    ]) {
+      expect(text).not.toContain("ABCD-EFGH");
+    }
   });
 });

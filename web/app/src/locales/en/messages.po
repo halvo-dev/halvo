@@ -5766,6 +5766,10 @@ msgstr "Continue"
 msgid "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
 msgstr "Continue only if the fingerprint your browser shows matches the one <0>sudo halvo setup code</0> printed in the terminal."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Continue only if you expect this sign-in: the server then runs with the Hytale account you use."
+msgstr "Continue only if you expect this sign-in: the server then runs with the Hytale account you use."
+
 #: src/features/setup/setup-steps.tsx
 msgid "Continue signing in"
 msgstr "Continue signing in"
@@ -5817,6 +5821,10 @@ msgstr "Copy address"
 #: src/features/console/console-panel.tsx
 msgid "Copy all"
 msgstr "Copy all"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Copy code"
+msgstr "Copy code"
 
 #: src/features/auth/factor-ui.tsx
 msgid "Copy codes"
@@ -10533,6 +10541,10 @@ msgstr "Last used"
 msgid "Last used <0/>"
 msgstr "Last used <0/>"
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Later"
+msgstr "Later"
+
 #: src/features/updates/updates-page.tsx
 msgid "Latest updates"
 msgstr "Latest updates"
@@ -13971,6 +13983,10 @@ msgstr "Open the batch"
 #: src/components/node-trust-hint.tsx
 msgid "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
 msgstr "Open the certificate file and install the profile under Settings › General › VPN & Device Management."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Open the Hytale page (opens in a new tab)"
+msgstr "Open the Hytale page (opens in a new tab)"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-users/user-list-pages.tsx
@@ -17506,6 +17522,10 @@ msgstr "Sign-in and security"
 #: src/features/activity/activity-sentences.ts
 msgid "Sign-in as {object} failed"
 msgstr "Sign-in as {object} failed"
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "Sign-in code"
+msgstr "Sign-in code"
 
 #: src/features/auth/login-form.tsx
 msgid "Sign-in failed. Check your connection and try again."
@@ -21571,6 +21591,14 @@ msgstr "The selected radio button marks the primary allocation players connect t
 msgid "The server “{name}” and all its files are deleted on the node. This cannot be undone."
 msgstr "The server “{name}” and all its files are deleted on the node. This cannot be undone."
 
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server \"{name}\" asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
+msgstr "The server \"{name}\" asks for a Hytale sign-in, but its code did not arrive. Follow the instructions in the console output."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server \"{name}\" needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
+msgstr "The server \"{name}\" needs a Hytale account. Open the Hytale page, sign in and check that it shows this code."
+
 #: src/features/transfers/transfer-dialog.tsx
 msgid "The server already has a transfer that has not finished."
 msgstr "The server already has a transfer that has not finished."
@@ -21825,6 +21853,10 @@ msgstr "The server is suspended. Only an admin can unsuspend it."
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server is waiting for a Hytale account sign-in."
 msgstr "The server is waiting for a Hytale account sign-in."
+
+#: src/features/egg-features/feature-dialogs.tsx
+msgid "The server is waiting for its operator to sign in to Hytale. Only the owner and subusers who may send console commands can do that."
+msgstr "The server is waiting for its operator to sign in to Hytale. Only the owner and subusers who may send console commands can do that."
 
 #: src/features/resources/server-resources.tsx
 msgid "The server keeps its previous values."

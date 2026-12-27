@@ -175,6 +175,7 @@ export function ConsolePanel({
             server={server}
             state={live.state}
             features={live.features}
+            userCode={live.userCode}
             onDismiss={live.dismissFeature}
           />
         </div>
