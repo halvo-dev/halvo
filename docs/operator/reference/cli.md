@@ -21,10 +21,10 @@ usage:
   halvo user list [--query PREFIX] [--suspended] [--root-admin] [--dev]
   halvo user delete [--dev] EMAIL|USERNAME
   halvo user set-root [--off] [--dev] EMAIL|USERNAME
-  halvo node list [--dev]
+  halvo node list [--json] [--dev]
   halvo node create --name NAME --public-url URL [--dev]   (prints the enrollment token once)
   halvo node token [--dev] NODE_ID   (a new enrollment token; earlier unused ones end)
-  halvo server power --node NODE_ID --action start|stop|restart|kill (--all | SERVER_ID...) [--dev]
+  halvo server power --node NODE_ID [--node NODE_ID...] --action start|stop|restart|kill (--all | SERVER_ID...) [--dev]
   halvo info [--dev]
   halvo node update [--name NAME] [--public-url URL] [--maintenance on|off] [--dev] NODE_ID
   halvo maintenance cleanup [--dev]   (runs the panel's prune jobs now)
@@ -47,6 +47,7 @@ usage:
 Every command but version, update, recover and the backup gateways reads
 /etc/halvo/halvo.env if it exists; --env-file PATH names another one and
 --env-file= reads none (the process environment wins over the file).
+"halvo nodes" and "halvo servers" are the same as "halvo node" and "halvo server".
   halvo version [--json]   (version, contract and built-in release key IDs)
   halvo update apply   (root: the self-update helper of halvo-update.service; also recovers an interrupted run)
   halvo update rollback [--restore-database]   (root: roll the last run back)
@@ -208,6 +209,8 @@ Usage of user set-root:
 Usage of node list:
   -dev
         dev mode (a plain-HTTP loopback public URL)
+  -json
+        print JSON for scripts
   -master-key-file string
         master key file (env HALVO_MASTER_KEY_FILE)
 ```
@@ -249,13 +252,13 @@ Usage of server power:
   -action string
         start, stop, restart or kill
   -all
-        every server of the node
+        every server of the nodes
   -dev
         dev mode (a plain-HTTP loopback public URL)
   -master-key-file string
         master key file (env HALVO_MASTER_KEY_FILE)
-  -node string
-        the node whose servers get the action
+  -node value
+        the node whose servers get the action; repeat it for several nodes
 ```
 
 ### halvo info

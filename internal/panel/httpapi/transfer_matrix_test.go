@@ -173,6 +173,7 @@ func TestTransferConflictMatrix(t *testing.T) {
 	w.eggID = w.freshEgg()
 	w.serverID, _ = p.CreateServer(cookie, d.NodeID, owner.ID)
 	w.victimID, _ = p.CreateServer(cookie, d.NodeID, owner.ID)
+	w.powerNodeID = d.NodeID
 	w.allocID = w.freeAlloc(w.serverID)
 	w.exec(`UPDATE servers.servers SET provisioning = 'ready', runtime_state = 'offline', primary_allocation_id = $2, allocation_limit = 100 WHERE id = $1`, w.serverID, w.allocID)
 	w.exec(`UPDATE infra.nodes SET auto_allocation_enabled = true, auto_allocation_port_start = 30000, auto_allocation_port_end = 30100 WHERE id = $1`, d.NodeID)

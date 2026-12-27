@@ -117,6 +117,9 @@ type world struct {
 	// the counter of fresh role names and descriptions.
 	roleID string
 	roleN  int
+	// powerNodeID is the node sendNodePowerAction acts on (TASK-0537): every
+	// server of it must be ready and needs the caller's power grant.
+	powerNodeID string
 }
 
 // reviveVictim takes the victim out of its deletion state again (its open
@@ -205,6 +208,34 @@ func (w *world) freeAlloc(server string) string {
 		w.p.T.Fatal(err)
 	}
 	return id
+}
+
+// movableAlloc leaves exactly one free allocation on the address from and
+// none on to, so moving the address always changes something.
+func (w *world) movableAlloc(from, to string) {
+	if _, err := w.p.Pool.Exec(context.Background(), `DELETE FROM infra.allocations WHERE node_id = $1 AND ip = ANY($2)`, w.nodeID, []string{from, to}); err != nil {
+		w.p.T.Fatal(err)
+	}
+	if _, err := w.p.Pool.Exec(context.Background(), `INSERT INTO infra.allocations (id, node_id, ip, port, created_at)
+		VALUES ($1, $2, $3, 25565, now())`, ids.New(ids.Alloc), w.nodeID, from); err != nil {
+		w.p.T.Fatal(err)
+	}
+}
+
+// powerNode enrolls the node of sendNodePowerAction. With an owner it gets
+// one ready server.
+func (w *world) powerNode(rootCookie, owner string) {
+	d := w.p.EnrollNode("matrix-power")
+	d.MustHello(w.p.T)
+	w.powerNodeID = d.NodeID
+	if owner == "" {
+		return
+	}
+	id, _ := w.p.CreateServer(rootCookie, d.NodeID, owner)
+	if _, err := w.p.Pool.Exec(context.Background(), `UPDATE servers.servers SET provisioning = 'ready', install_state = 'succeeded',
+		runtime_state = 'offline' WHERE id = $1`, id); err != nil {
+		w.p.T.Fatal(err)
+	}
 }
 
 // extras releases every allocation of the matrix server except its primary
@@ -422,6 +453,14 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 		},
 		"updateNodeAllocation": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodPatch, Path: node + "/allocations/" + alloc, Cookie: c, Body: map[string]any{"alias": "play"}}
+		},
+		"bulkUpdateNodeAllocationIP": func(c string, _ paneltest.User) paneltest.Request {
+			w.movableAlloc("127.0.0.250", "127.0.0.251")
+			return paneltest.Request{Method: http.MethodPatch, Path: node + "/allocations/ip", Cookie: c,
+				Body: map[string]any{"old_ip": "127.0.0.250", "new_ip": "127.0.0.251"}}
+		},
+		"sendNodePowerAction": func(c string, _ paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + w.powerNodeID + "/power", Cookie: c, Body: map[string]any{"action": "stop"}}
 		},
 		"deleteNodeAllocation": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: http.MethodDelete, Path: node + "/allocations/" + w.freeAlloc(""), Cookie: c}
@@ -735,6 +774,11 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	if rule.OperationID == "setServerMounts" && removed == permissions.AdminServersRead && who == "root" {
 		return "403"
 	}
+	// TASK-0537: sendNodePowerAction needs the action's grant on every server
+	// of the node as well.
+	if rule.OperationID == "sendNodePowerAction" && (removed == permissions.ServerPowerStop || removed == permissions.ServerDetailsRead) {
+		return "403"
+	}
 	// SPEC-0012 (TASK-0114): startNodeUpdates needs admin.nodes.read on
 	// every listed node (404 for the whole request otherwise).
 	if rule.OperationID == "startNodeUpdates" && removed == permissions.AdminNodesRead && who == "root" {
@@ -905,6 +949,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 	w.eggID = w.freshEgg()
 	w.serverID, _ = p.CreateServer(sessions["root"], d.NodeID, owner.ID)
 	w.victimID, _ = p.CreateServer(sessions["root"], d.NodeID, owner.ID)
+	w.powerNode(sessions["root"], owner.ID)
 	// SPEC-0005 (TASK-0043): the server's primary allocation, a client
 	// limit and the node's auto-allocation range.
 	w.allocID = w.freeAlloc(w.serverID)
@@ -2891,6 +2936,9 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	w.eggID = w.freshEgg()
 	w.serverID, _ = p.CreateServer(rootCookie, d.NodeID, owner.ID)
 	w.victimID, _ = p.CreateServer(rootCookie, d.NodeID, owner.ID)
+	// A role holds no server grants, so its node has no servers;
+	// TestNodePowerPermissions covers them.
+	w.powerNode(rootCookie, "")
 	w.allocID = w.freeAlloc(w.serverID)
 	if _, err := p.Pool.Exec(context.Background(), `UPDATE servers.servers SET provisioning = 'ready', runtime_state = 'offline',
 		primary_allocation_id = $2, allocation_limit = 100 WHERE id = $1`, w.serverID, w.allocID); err != nil {

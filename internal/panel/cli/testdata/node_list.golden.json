@@ -1,0 +1,20 @@
+{
+  "nodes": [
+    {
+      "id": "node_00000000000000000000000001",
+      "name": "eins",
+      "public_url": "https://eins.example.test",
+      "public": true,
+      "status": "online",
+      "daemon_version": "test"
+    },
+    {
+      "id": "node_00000000000000000000000002",
+      "name": "zwei",
+      "public_url": "https://zwei.example.test",
+      "public": false,
+      "status": "pending_enrollment",
+      "daemon_version": null
+    }
+  ]
+}

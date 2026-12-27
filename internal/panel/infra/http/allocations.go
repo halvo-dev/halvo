@@ -26,7 +26,8 @@ import (
 // allocationJSON renders an Allocation of the admin list.
 func allocationJSON(v servers.NodeAllocationView) openapi.Allocation {
 	out := openapi.Allocation{Id: v.ID, NodeId: v.NodeID, Ip: v.IP, Port: int(v.Port), Alias: v.Alias,
-		ServerId: v.ServerID, ServerName: v.ServerName, Notes: v.Notes, Primary: v.Primary, Kind: servershttp.AllocationKindJSON(v.Kind)}
+		ServerId: v.ServerID, ServerName: v.ServerName, Notes: v.Notes, Primary: v.Primary, Kind: servershttp.AllocationKindJSON(v.Kind),
+		ShowPort: &v.ShowPort, IsLocked: &v.Locked}
 	if v.Hold != nil {
 		id := v.Hold.ServerID
 		out.HeldByServerId = &id
@@ -162,6 +163,20 @@ func nullableText(f *jsonbody.Fields, obj jsonbody.Object, name string, n int) *
 	return &s
 }
 
+// optionalBool reads an optional boolean member; null is no boolean.
+func optionalBool(f *jsonbody.Fields, obj jsonbody.Object, name string) *bool {
+	v, present := obj[name]
+	if !present {
+		return nil
+	}
+	b, ok := v.(bool)
+	if !ok {
+		f.Add("/"+name, apierrors.ValidationFailed)
+		return nil
+	}
+	return &b
+}
+
 func validIdempotencyKey(k string) bool {
 	if len(k) < 1 || len(k) > 128 {
 		return false
@@ -215,18 +230,51 @@ func (h *Handlers) UpdateNodeAllocation(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	var f jsonbody.Fields
-	f.Only("", obj, "alias")
-	alias := nullableText(&f, obj, "alias", infra.MaxAliasRunes)
+	f.Only("", obj, "alias", "show_port", "is_locked")
+	in := servers.NodeAllocationUpdate{Alias: nullableText(&f, obj, "alias", infra.MaxAliasRunes),
+		ShowPort: optionalBool(&f, obj, "show_port"), Locked: optionalBool(&f, obj, "is_locked")}
 	if err := f.Err(); err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	v, err := h.resources.UpdateNodeAllocation(r.Context(), authz.SubjectFrom(r.Context()), nodeID, allocationID, alias)
+	v, err := h.resources.UpdateNodeAllocation(r.Context(), authz.SubjectFrom(r.Context()), nodeID, allocationID, in)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
 	jsonbody.Write(w, http.StatusOK, allocationJSON(v))
+}
+
+// BulkUpdateNodeAllocationIP implements PATCH /api/application/nodes/{node_id}/allocations/ip.
+func (h *Handlers) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, nodeID openapi.NodeID) {
+	if !h.adminNode(w, r, permissions.AdminNodesManage, nodeID) {
+		return
+	}
+	obj, err := jsonbody.Read(r)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	var f jsonbody.Fields
+	f.Only("", obj, "old_ip", "new_ip")
+	oldIP, hasOld := f.String("", obj, "old_ip", true)
+	if canon, ok := servers.CanonicalIP(oldIP); hasOld && (!ok || canon != oldIP) {
+		f.Add("/old_ip", apierrors.ValidationFailed)
+	}
+	newIP, hasNew := f.String("", obj, "new_ip", true)
+	if addr, ok := infra.ParseAllocationIP(newIP); hasNew && (!ok || addr.String() != newIP || newIP == oldIP) {
+		f.Add("/new_ip", apierrors.ValidationFailed)
+	}
+	if err := f.Err(); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	n, err := h.resources.MoveNodeAllocations(r.Context(), authz.SubjectFrom(r.Context()), nodeID, oldIP, newIP)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	jsonbody.Write(w, http.StatusOK, openapi.AllocationBulkIPUpdateResult{Updated: n})
 }
 
 // DeleteNodeAllocation implements DELETE /api/application/nodes/{node_id}/allocations/{allocation_id}.

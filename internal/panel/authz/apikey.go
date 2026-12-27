@@ -93,6 +93,18 @@ func (s Subject) owner() Subject {
 	return Subject{UserID: s.UserID, RootAdmin: s.Key.ownerRoot}
 }
 
+// Creator returns the account behind an application key, with its current
+// root flag; ok is false for every other subject. It serves the one kind of
+// decision that asks for server grants a key cannot hold: an admin operation
+// on a node's servers (sendNodePowerAction) that the key's own scopes have
+// already allowed. It never replaces the check of the key itself.
+func (s Subject) Creator() (Subject, bool) {
+	if s.Key == nil || s.Key.kind != ApplicationKey {
+		return Subject{}, false
+	}
+	return s.owner(), true
+}
+
 // keyScope is the only scope a key kind acts in.
 func (k *KeyGrant) keyScope() permissions.Scope {
 	if k.kind == ApplicationKey {

@@ -148,6 +148,10 @@ type Allocation struct {
 	ServerID *string // the desired holder
 	Notes    *string
 	Hold     *Hold
+	// ShowPort shows the port in the address users see; Locked lets only an
+	// admin take the allocation from its server (TASK-0537).
+	ShowPort bool
+	Locked   bool
 	// Kind is port or macvlan (SPEC-0013 D3, D31(1)): a macvlan row is a
 	// pool address of a macvlan server; it is never free and never
 	// selected, and it is deleted once no holder and no hold remain.
@@ -185,7 +189,8 @@ func (a Allocation) FreeFor(serverID string) bool {
 type allocRow = store.GetAllocationRow
 
 func fromAlloc(r allocRow) Allocation {
-	a := Allocation{ID: r.ID, NodeID: r.NodeID, IP: r.Ip, Port: r.Port, Alias: r.Alias, ServerID: r.ServerID, Notes: r.Notes, Kind: r.Kind}
+	a := Allocation{ID: r.ID, NodeID: r.NodeID, IP: r.Ip, Port: r.Port, Alias: r.Alias, ServerID: r.ServerID, Notes: r.Notes, Kind: r.Kind,
+		ShowPort: r.ShowPort, Locked: r.IsLocked}
 	if r.HoldServerID != nil && r.HoldState != nil {
 		a.Hold = &Hold{ServerID: *r.HoldServerID, State: *r.HoldState, CommandID: r.HoldCommandID,
 			ContainerID: r.HoldContainerID, Generation: r.HoldGeneration}
@@ -677,10 +682,39 @@ func entryContains(e string, p int32) bool {
 	return int(p) >= lo && int(p) <= hi
 }
 
-// SetAlias changes an allocation's alias; false if it is not the node's.
-func (s *Service) SetAlias(ctx context.Context, tx pgx.Tx, nodeID, id string, alias *string) (bool, error) {
-	n, err := store.New(tx).SetAllocationAlias(ctx, store.SetAllocationAliasParams{ID: id, NodeID: nodeID, Alias: alias})
+// AllocationDisplay are the operator's fields of an allocation.
+type AllocationDisplay struct {
+	Alias    *string
+	ShowPort bool
+	Locked   bool
+}
+
+// SetDisplay stores the operator's fields; false if the allocation is not
+// the node's.
+func (s *Service) SetDisplay(ctx context.Context, tx pgx.Tx, nodeID, id string, d AllocationDisplay) (bool, error) {
+	n, err := store.New(tx).SetAllocationDisplay(ctx, store.SetAllocationDisplayParams{ID: id, NodeID: nodeID, Alias: d.Alias, ShowPort: d.ShowPort, IsLocked: d.Locked})
 	return n == 1, err
+}
+
+// MoveFree moves every port allocation of the node from one address to
+// another (canonical, allowed, different). The caller holds the node row FOR
+// UPDATE, has locked the rows on oldIP and checked that they are free and
+// that newIP is outside the macvlan pool.
+func (s *Service) MoveFree(ctx context.Context, tx pgx.Tx, nodeID, oldIP, newIP string) (int, error) {
+	q := store.New(tx)
+	hit, err := q.AllocationIPConflict(ctx, store.AllocationIPConflictParams{NodeID: nodeID, OldIp: oldIP, NewIp: newIP,
+		Ipv6: strings.Contains(newIP, ":"), Wildcard: newIP == WildcardIPv4 || newIP == WildcardIPv6})
+	if err != nil {
+		return 0, fmt.Errorf("infra: address conflict: %w", err)
+	}
+	if hit != nil && *hit {
+		return 0, problem.New(apierrors.AllocationConflict, "A port of the old address is already in use on the new address, on the wildcard address or by a macvlan address.")
+	}
+	n, err := q.MoveAllocationsIP(ctx, store.MoveAllocationsIPParams{NodeID: nodeID, OldIp: oldIP, NewIp: newIP})
+	if err != nil {
+		return 0, fmt.Errorf("infra: move allocations: %w", err)
+	}
+	return int(n), nil
 }
 
 // DeleteFree deletes the given allocations of a node that are free; the
@@ -812,7 +846,7 @@ func (s *Service) CreateAt(ctx context.Context, tx pgx.Tx, nodeID, ip string, lo
 // locks them (LockAllocations) before it changes one.
 func (s *Service) TransferHolds(ctx context.Context, q db.DBTX, transferID string) ([]Allocation, error) {
 	rows, err := q.Query(ctx, `SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind FROM infra.allocations WHERE hold_transfer_id = $1 ORDER BY id`, transferID)
+       hold_container_id, hold_generation, kind, show_port, is_locked FROM infra.allocations WHERE hold_transfer_id = $1 ORDER BY id`, transferID)
 	if err != nil {
 		return nil, fmt.Errorf("infra: transfer holds: %w", err)
 	}
@@ -821,7 +855,7 @@ func (s *Service) TransferHolds(ctx context.Context, q db.DBTX, transferID strin
 	for rows.Next() {
 		var r allocRow
 		if err := rows.Scan(&r.ID, &r.NodeID, &r.Ip, &r.Port, &r.Alias, &r.ServerID, &r.Notes, &r.HoldServerID, &r.HoldState,
-			&r.HoldCommandID, &r.HoldContainerID, &r.HoldGeneration, &r.Kind); err != nil {
+			&r.HoldCommandID, &r.HoldContainerID, &r.HoldGeneration, &r.Kind, &r.ShowPort, &r.IsLocked); err != nil {
 			return nil, fmt.Errorf("infra: transfer holds: %w", err)
 		}
 		a := fromAlloc(r)
