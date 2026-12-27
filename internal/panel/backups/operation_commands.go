@@ -21,6 +21,12 @@ import (
 )
 
 func (s *Service) queueOperationTx(ctx context.Context, tx pgx.Tx, v serverRow, repo, kind, op, attempt string, expires time.Time) error {
+	return s.queueCommandTx(ctx, tx, v, repo, kind, op, attempt, expires, false)
+}
+
+// queueCommandTx is queueOperationTx that also marks the download of a digest
+// build, which is nobody's download.
+func (s *Service) queueCommandTx(ctx context.Context, tx pgx.Tx, v serverRow, repo, kind, op, attempt string, expires time.Time, forDigest bool) error {
 	id := ids.New(ids.Command)
 	if kind == "compare" || attempt == "" {
 		// Older daemons/panels understand cmd_ attempt identities during
@@ -28,7 +34,7 @@ func (s *Service) queueOperationTx(ctx context.Context, tx pgx.Tx, v serverRow, 
 		// The second Prepare of a download has no attempt of its own either.
 		attempt = id
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO backups.operation_commands(id,repository_id,server_id,node_id,epoch,operation,operation_id,attempt_id,expires_at,created_at,generation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, repo, v.id, v.node, v.epoch, kind, op, attempt, expires, s.Clock.Now(), v.generation); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO backups.operation_commands(id,repository_id,server_id,node_id,epoch,operation,operation_id,attempt_id,expires_at,created_at,generation,for_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, repo, v.id, v.node, v.epoch, kind, op, attempt, expires, s.Clock.Now(), v.generation, forDigest); err != nil {
 		return err
 	}
 	return s.enqueue(ctx, tx, JobArgs{Operation: "operation_deliver", CommandID: id})
@@ -41,11 +47,12 @@ type operationCommand struct {
 	lease                                            *string
 	expires, created                                 time.Time
 	deadline                                         *time.Time
+	unsent                                           bool // built, but never handed to a connection
 }
 
 func readCommand(ctx context.Context, q db.DBTX, id string) (operationCommand, error) {
 	var c operationCommand
-	err := q.QueryRow(ctx, `SELECT id,repository_id,coalesce(server_id,''),node_id,epoch,operation,operation_id,attempt_id,state,payload,lease_id,expires_at,created_at,execution_deadline,generation FROM backups.operation_commands WHERE id=$1`, id).Scan(&c.id, &c.repo, &c.server, &c.node, &c.epoch, &c.kind, &c.op, &c.attempt, &c.state, &c.payload, &c.lease, &c.expires, &c.created, &c.deadline, &c.generation)
+	err := q.QueryRow(ctx, `SELECT id,repository_id,coalesce(server_id,''),node_id,epoch,operation,operation_id,attempt_id,state,payload,lease_id,expires_at,created_at,execution_deadline,generation,unsent FROM backups.operation_commands WHERE id=$1`, id).Scan(&c.id, &c.repo, &c.server, &c.node, &c.epoch, &c.kind, &c.op, &c.attempt, &c.state, &c.payload, &c.lease, &c.expires, &c.created, &c.deadline, &c.generation, &c.unsent)
 	return c, err
 }
 
@@ -73,6 +80,11 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 		}
 		if forDigest && !digest.wanted {
 			return nil, problem.New(apierrors.OperationCanceled, "The digest is not wanted any more.")
+		}
+		if forDigest {
+			if err := s.digestRepositoryFreeTx(ctx, tx, r.ID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if c.kind == "download" && !forDigest {
@@ -216,7 +228,7 @@ func (s *Service) buildOperationTx(ctx context.Context, tx pgx.Tx, c operationCo
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE backups.operation_commands SET payload=$2,lease_id=$3,expires_at=$4 WHERE id=$1`, c.id, encrypted, lease, c.expires)
+	_, err = tx.Exec(ctx, `UPDATE backups.operation_commands SET payload=$2,lease_id=$3,expires_at=$4,unsent=operation='download' WHERE id=$1`, c.id, encrypted, lease, c.expires)
 	return cmd, err
 }
 
@@ -345,7 +357,23 @@ func (s *Service) DeliverOperation(ctx context.Context, id string) error {
 	if s.Sender == nil {
 		return unavailable()
 	}
+	// From here on the node may have the command. An error of SendEpoch says
+	// that it was not handed to a connection, so the first send takes the mark
+	// back; after a later one the node may still have the command.
+	var first bool
+	err = s.Pool.QueryRow(ctx, `UPDATE backups.operation_commands c SET unsent=false FROM (SELECT id,unsent FROM backups.operation_commands WHERE id=$1 AND state='pending' FOR UPDATE) o WHERE c.id=o.id RETURNING o.unsent`, id).Scan(&first)
+	if db.IsNoRows(err) {
+		return nil // settled meanwhile
+	}
+	if err != nil {
+		return err
+	}
 	if err := s.Sender.SendEpoch(ctx, c.node, c.epoch, cmd); err != nil {
+		if first {
+			if _, err := s.Pool.Exec(ctx, `UPDATE backups.operation_commands SET unsent=true WHERE id=$1 AND state='pending'`, id); err != nil {
+				return err
+			}
+		}
 		return unavailable()
 	}
 	return river.JobSnooze(5 * time.Second)

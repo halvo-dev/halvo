@@ -640,7 +640,7 @@ func (s *Service) sweepOperationCommands(ctx context.Context, cutoff *time.Time)
 			if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET last_swept_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
 				return err
 			}
-			if c.state == "pending" && c.payload == nil {
+			if c.state == "pending" && (c.payload == nil || c.unsent) {
 				if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET state='failed',completed_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
 					return err
 				}
@@ -750,8 +750,9 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 	}
 	// A reserved safety-restore lease whose command was never built cannot
 	// have reached a node. Release it when preparation expires or is refused.
-	if c.kind == "restore" && c.state == "pending" && c.payload == nil && c.lease != nil {
-		if _, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, c.lease, s.Clock.Now()); err != nil {
+	// The same holds for a Prepare that was never handed to a connection.
+	if c.state == "pending" && c.lease != nil && (c.kind == "restore" && c.payload == nil || c.unsent) {
+		if _, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1 AND ended_at IS NULL`, c.lease, s.Clock.Now()); err != nil {
 			return err
 		}
 	}
@@ -787,7 +788,11 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		_, err := tx.Exec(ctx, `UPDATE backups.comparisons SET state='failed',error_code=$2,finished_at=$3 WHERE id=$1 AND state='pending'`, c.op, code, s.Clock.Now())
 		return err
 	case "download":
-		if err := s.digestBuildFailed(ctx, tx, c.op); err != nil {
+		end := s.digestBuildFailed
+		if code == string(apierrors.BackupRepositoryBusy) && c.lease == nil {
+			end = s.putOffDigestBuild
+		}
+		if err := end(ctx, tx, c.op); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$5,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, code)

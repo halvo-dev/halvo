@@ -50,6 +50,15 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+## SHA-256 of a backup archive
+
+A download of a backup gets the SHA-256 of its archive once a node has built the archive as a file. With `backup_archive_digest` set to `after_backup`, a node setting in the API, the node builds it right after every successful backup, so the SHA-256 is known before anybody downloads. This reads the whole backup once more.
+
+- A node builds one such archive at a time, and only while nobody downloads from it and no deletion, check or prune waits for the repository.
+- A deletion, also the one that makes room for the next scheduled backup, stops a running build. The panel tries a backup up to three times; after that the SHA-256 comes with the first download.
+- A download that a user starts while the node builds an archive for the same server is streamed: it works, but it cannot be resumed after an interruption, and it has no SHA-256.
+- With `backup_export_max_bytes` set to 0 the node builds no archives at all.
+
 ## Recovery words
 
 Create them once, on the panel host, during the wizard or later:

@@ -1,14 +1,20 @@
 package backups_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
+	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
 )
 
 // digestWorld is exportWorld on a node with after_backup. Its first backup
@@ -157,16 +163,19 @@ func TestDigestAfterBackup(t *testing.T) {
 // Task: TASK-0637 AC-02 AC-03
 func TestNoDigestAfterBackup(t *testing.T) {
 	w := newDigestWorld(t)
-	for name, set := range map[string]string{
-		"on_download":     `backup_archive_digest='on_download'`,
-		"exports off":     `backup_export_max_bytes=0`,
-		"node without it": `supports_backup_exports=false`,
-	} {
+	reset := func() {
 		w.exec(t, `UPDATE infra.nodes SET backup_archive_digest='after_backup',backup_export_max_bytes=NULL,supports_backup_exports=true WHERE id=$1`, w.node)
-		w.exec(t, `UPDATE infra.nodes SET `+set+` WHERE id=$1`, w.node)
-		w.wantBuild(t, name, w.succeed(t), "- 0")
 	}
-	w.exec(t, `UPDATE infra.nodes SET backup_export_max_bytes=1,supports_backup_exports=true WHERE id=$1`, w.node)
+	for _, c := range []struct{ name, set string }{
+		{"on_download", `backup_archive_digest='on_download'`},
+		{"exports off", `backup_export_max_bytes=0`},
+		{"node without it", `supports_backup_exports=false`},
+	} {
+		w.exec(t, `UPDATE infra.nodes SET `+c.set+` WHERE id=$1`, w.node)
+		w.wantBuild(t, c.name, w.succeed(t), "- 0")
+		reset()
+	}
+	w.exec(t, `UPDATE infra.nodes SET backup_export_max_bytes=1 WHERE id=$1`, w.node)
 	failed := w.createBackup(t, false)
 	w.result(t, w.deliverBackup(t, failed).CommandId, "backup_failed")
 	w.wantBuild(t, "a failed backup", failed.Id, "- 0")
@@ -314,6 +323,7 @@ func TestLostDigestBuild(t *testing.T) {
 func TestDigestBuildNotWantedAnyMore(t *testing.T) {
 	for name, set := range map[string]string{
 		"setting off":         `UPDATE infra.nodes SET backup_archive_digest='on_download' WHERE id=(SELECT node_id FROM servers.servers WHERE id=(SELECT server_id FROM backups.backups WHERE id=$1))`,
+		"exports off":         `UPDATE infra.nodes SET backup_export_max_bytes=0 WHERE id=(SELECT node_id FROM servers.servers WHERE id=(SELECT server_id FROM backups.backups WHERE id=$1))`,
 		"backup deleted":      `UPDATE backups.backups SET deleted_at=now() WHERE id=$1`,
 		"digest known":        `UPDATE backups.backups SET archive_sha256=repeat('b',64),archive_sha256_at=now() WHERE id=$1`,
 		"a day without start": `UPDATE backups.digest_builds SET created_at=created_at-interval '1 day' WHERE backup_id=$1`,
@@ -326,19 +336,31 @@ func TestDigestBuildNotWantedAnyMore(t *testing.T) {
 			w.wantBuild(t, "waiting", waiting, "- 0")
 		})
 	}
-	w := newDigestWorld(t)
-	backup := w.succeed(t)
-	w.sweep(t)
-	download, _ := w.build(t, backup)
-	w.exec(t, `UPDATE infra.nodes SET backup_archive_digest='on_download' WHERE id=$1`, w.node)
-	if cmd := w.deliver(t, download); cmd != nil {
-		t.Fatalf("sent %v", cmd)
+	for name, set := range map[string]string{
+		"setting off":     `UPDATE infra.nodes SET backup_archive_digest='on_download' WHERE id=(SELECT node_id FROM servers.servers WHERE id=(SELECT server_id FROM backups.backups WHERE id=$1))`,
+		"exports off":     `UPDATE infra.nodes SET backup_export_max_bytes=0 WHERE id=(SELECT node_id FROM servers.servers WHERE id=(SELECT server_id FROM backups.backups WHERE id=$1))`,
+		"backup deleted":  `UPDATE backups.backups SET deleted_at=now() WHERE id=$1`,
+		"backup deleting": `UPDATE backups.backups SET deletion_state='failed' WHERE id=$1`,
+	} {
+		t.Run(name+" before the delivery", func(t *testing.T) {
+			w := newDigestWorld(t)
+			backup := w.succeed(t)
+			w.sweep(t)
+			download, _ := w.build(t, backup)
+			w.exec(t, set, backup)
+			if cmd := w.deliver(t, download); cmd != nil {
+				t.Fatalf("sent %v", cmd)
+			}
+			if got := w.str(t, `SELECT state FROM backups.operation_commands WHERE operation_id=$1`, download); got != "failed" {
+				t.Errorf("the command is %s", got)
+			}
+			w.p.Clock.Advance(15 * time.Minute)
+			w.sweep(t)
+			if download, _ := w.build(t, backup); strings.HasPrefix(download, "bdl_") {
+				t.Error("asked again")
+			}
+		})
 	}
-	if got := w.str(t, `SELECT state FROM backups.operation_commands WHERE operation_id=$1`, download); got != "failed" {
-		t.Errorf("the command is %s", got)
-	}
-	w.sweep(t)
-	w.wantBuild(t, "turned off before the delivery", backup, "- 0")
 }
 
 // What refuses a download of a user puts a build off without an attempt, and
@@ -350,10 +372,17 @@ func TestDigestBuildPutOff(t *testing.T) {
 		"maintenance":        {`UPDATE infra.nodes SET maintenance_mode=true`, `UPDATE infra.nodes SET maintenance_mode=false`},
 		"suspended server":   {`UPDATE servers.servers SET suspended_at=now()`, `UPDATE servers.servers SET suspended_at=NULL`},
 		"repository in use":  {`UPDATE backups.repositories SET exclusive_op='prune'`, `UPDATE backups.repositories SET exclusive_op=NULL`},
-		"backup is deleting": {`UPDATE backups.backups SET deletion_state='pending'`, `UPDATE backups.backups SET deletion_state=NULL`},
+		"backup is deleting": {`UPDATE backups.backups SET deletion_state='failed'`, `UPDATE backups.backups SET deletion_state=NULL`},
+		"another is deleting": {`UPDATE backups.backups SET deletion_state='pending' WHERE id NOT IN (SELECT backup_id FROM backups.digest_builds)`,
+			`UPDATE backups.backups SET deletion_state=NULL`},
+		"prune waits": {`INSERT INTO river_job(state,attempt,max_attempts,kind,args,queue,priority) SELECT 'retryable',1,25,'backups.infrastructure',jsonb_build_object('operation','prune','repository_id',id),'default',1 FROM backups.repositories`,
+			`DELETE FROM river_job WHERE args->>'operation'='prune'`},
+		"transfer": {`INSERT INTO servers.transfers(id,server_id,source_node_id,target_node_id,state,take_node_local_repository,start_on_completion,created_at) SELECT 'trf_'||repeat('0',26),id,node_id,(SELECT id FROM infra.nodes WHERE name='other'),'pending',false,false,now() FROM servers.servers`,
+			`DELETE FROM servers.transfers`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newDigestWorld(t)
+			w.p.EnrollNode("other")
 			backup := w.succeed(t)
 			w.exec(t, c.set)
 			w.sweep(t)
@@ -373,4 +402,348 @@ func TestDigestBuildPutOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.wantBuild(t, "offline", backup, "waiting 0")
+}
+
+// A backup that is put off does not use up the minute of its node.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildAfterOneThatIsPutOff(t *testing.T) {
+	w := newDigestWorld(t)
+	first, second := w.succeed(t), w.succeed(t)
+	w.exec(t, `UPDATE backups.digest_builds SET next_at=next_at-interval '1 second' WHERE backup_id=$1`, first)
+	w.exec(t, `UPDATE backups.backups SET deletion_state='failed' WHERE id=$1`, first)
+	w.sweep(t)
+	w.wantBuild(t, "deleting", first, "waiting 0")
+	w.wantBuild(t, "the next one", second, "running 1")
+}
+
+// Two sweeps at once start one build on a node: the second one waits for the
+// node before it looks for open downloads.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildsOfConcurrentSweeps(t *testing.T) {
+	w := newDigestWorld(t)
+	w.succeed(t)
+	w.succeed(t)
+	w.exec(t, `UPDATE infra.nodes SET last_seen_at=$2 WHERE id=$1`, w.node, w.p.Clock.Now())
+	pool, ready, release := pausedPool(w.p, 1, containing("SELECT b.id,v.id,b.repository_id FROM backups.digest_builds"))
+	paused := *w.s
+	paused.Pool = pool
+	errFirst, errSecond := raceLocks(t, w.p, ready, release,
+		func() error { return paused.SweepOperations(context.Background()) },
+		func() error { return w.s.SweepOperations(context.Background()) })
+	if errFirst != nil || errSecond != nil {
+		t.Fatal(errFirst, errSecond)
+	}
+	if n := w.str(t, `SELECT count(*)::text FROM backups.digest_builds WHERE download_id IS NOT NULL`); n != "1" {
+		t.Errorf("%s builds run", n)
+	}
+}
+
+// Events of the node after a new enrollment do not answer for a build of the
+// enrollment before (S-04).
+//
+// Task: TASK-0637 AC-02
+func TestDigestOfAnotherEnrollment(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	download, _ := w.started(t, backup)
+	w.exec(t, `UPDATE infra.nodes SET enrollment_epoch=2 WHERE id=$1`, w.node)
+	for seq, e := range []*daemonv1.OperationEvent{
+		{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: download, ExportId: "e1", SizeBytes: 1, Sha256: digestTree}}},
+		{Event: &daemonv1.OperationEvent_Download{Download: &daemonv1.BackupDownloadOutcome{DownloadId: download, ServerId: w.server, ErrorCode: "backup_failed"}}},
+	} {
+		e.Epoch, e.Seq = 2, uint64(seq+1)
+		if _, err := w.p.App.NodeLink.ProcessOperation(t.Context(), w.node, 2, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.wantBackup(t, backup, "")
+	w.wantBuild(t, "after foreign events", backup, "running 1")
+}
+
+// rotation is a server that may keep one backup: every new one replaces the one
+// before, which has to be forgotten before the next.
+func (w *digestWorld) rotation(t *testing.T) {
+	t.Helper()
+	w.exec(t, `UPDATE servers.servers SET backup_limit=1 WHERE id=$1`, w.server)
+	w.exec(t, `UPDATE backups.backups SET snapshot_id=md5(id)||md5(id)`)
+}
+
+// scheduled creates the next scheduled backup.
+func (w *digestWorld) scheduled(t *testing.T) (openapi.Backup, error) {
+	t.Helper()
+	return w.s.Create(t.Context(), w.subj, w.server, backups.CreateInput{}, backups.CreateOptions{Rotate: true, Scheduled: true})
+}
+
+func (w *digestWorld) forget(t *testing.T, backup string) error {
+	t.Helper()
+	return w.s.Work(t.Context(), backups.JobArgs{Operation: "forget_backup", CommandID: backup})
+}
+
+// A build does not take the repository from a deletion that waits for it, so
+// the next scheduled backup finds its place. Being put off costs no attempt.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildWaitsBehindADeletion(t *testing.T) {
+	w := newDigestWorld(t)
+	w.rotation(t)
+	b, err := w.scheduled(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := w.deliverBackup(t, b)
+	if err := w.forget(t, w.backup.Id); err == nil {
+		t.Fatal("forgotten beside a running backup")
+	}
+	w.succeedBackup(t, b, cmd, false)
+	w.sweep(t)
+	w.wantBuild(t, "the old backup is not forgotten yet", b.Id, "waiting 0")
+	if err := w.forget(t, w.backup.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.scheduled(t); err != nil {
+		t.Fatalf("the next scheduled backup: %v", err)
+	}
+}
+
+// The deletion was asked for between the start of a build and its delivery.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildGivesWayBeforeItsDelivery(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	w.sweep(t)
+	download, _ := w.build(t, backup)
+	if err := w.s.Delete(t.Context(), w.subj, w.server, w.backup.Id, false); err != nil {
+		t.Fatal(err)
+	}
+	if cmd := w.deliver(t, download); cmd != nil {
+		t.Fatalf("sent %v", cmd)
+	}
+	w.wantBuild(t, "after the delivery", backup, "waiting 0")
+	if err := w.forget(t, w.backup.Id); err != nil {
+		t.Fatal(err)
+	}
+	w.p.Clock.Advance(5 * time.Minute)
+	w.sweep(t)
+	w.wantBuild(t, "after the deletion", backup, "running 1")
+}
+
+// A build that already runs is stopped as soon as only it keeps a deletion from
+// the repository, so it costs no scheduled backup either. The lease ends with
+// the word of the node, never before.
+//
+// Task: TASK-0637 AC-02
+func TestDeletionStopsTheDigestBuild(t *testing.T) {
+	w := newDigestWorld(t)
+	w.rotation(t)
+	first, err := w.scheduled(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.succeedBackup(t, first, w.deliverBackup(t, first), false)
+	if err := w.forget(t, w.backup.Id); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range w.drops(t) { // of the forgotten backup
+		w.result(t, id, "")
+	}
+	w.p.Clock.Advance(5 * time.Minute)
+	download, prepare := w.started(t, first.Id)
+	w.p.Clock.Advance(time.Hour)
+	w.exec(t, `UPDATE backups.backups SET snapshot_id=md5(id)||md5(id)`)
+
+	second, err := w.scheduled(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := w.deliverBackup(t, second)
+	if err := w.forget(t, first.Id); err == nil || len(w.drops(t)) != 0 {
+		t.Fatal("the build is stopped although the backup still holds the repository", err)
+	}
+	w.succeedBackup(t, second, backup, false)
+	for range 2 {
+		if err := w.forget(t, first.Id); problem.CodeOf(err) != apierrors.BackupRepositoryBusy {
+			t.Fatalf("beside the build: %v", err)
+		}
+	}
+	drops := w.drops(t)
+	if len(drops) != 1 {
+		t.Fatalf("%d commands", len(drops))
+	}
+	d := w.drop(t, drops[0]).GetDropBackupExport()
+	if d.GetServerId() != w.server || d.GetBackupId() != first.Id {
+		t.Fatal(d)
+	}
+	if err := w.forget(t, first.Id); problem.CodeOf(err) != apierrors.BackupRepositoryBusy {
+		t.Fatalf("before the node reports the end: %v", err)
+	}
+	w.failed(t, download, "operation_interrupted")
+	w.lease(t, prepare, leaseEnded)
+	w.result(t, drops[0], "")
+	if n := len(w.drops(t)); n != 0 {
+		t.Errorf("%d commands are left", n)
+	}
+	if err := w.forget(t, first.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.scheduled(t); err != nil {
+		t.Fatalf("the next scheduled backup: %v", err)
+	}
+}
+
+// Deleting all backups answers at once, and the build that nobody asked for is
+// stopped for the next try. The build has used its attempt.
+//
+// Task: TASK-0637 AC-02
+func TestDeleteAllStopsTheDigestBuild(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	download, prepare := w.started(t, backup)
+	if err := w.s.DeleteAll(t.Context(), w.subj, w.server); problem.CodeOf(err) != apierrors.BackupRepositoryBusy {
+		t.Fatal(err)
+	}
+	drops := w.drops(t)
+	if len(drops) != 1 {
+		t.Fatalf("%d commands", len(drops))
+	}
+	w.failed(t, download, "operation_interrupted")
+	w.wantBuild(t, "stopped", backup, "waiting 1")
+	w.lease(t, prepare, leaseEnded)
+	// Nothing is left to stop: the command ends without the node.
+	if cmd := w.drop(t, drops[0]); cmd != nil || len(w.drops(t)) != 0 {
+		t.Errorf("sent %v, %d commands left", cmd, len(w.drops(t)))
+	}
+	if err := w.s.DeleteAll(t.Context(), w.subj, w.server); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The job that forgets the backups a transfer left out needs the repository in
+// the same way.
+//
+// Task: TASK-0637 AC-02
+func TestForgetAfterATransferStopsTheDigestBuild(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	w.started(t, backup)
+	w.exec(t, `UPDATE backups.targets SET kind='node_local',root=NULL,gateway_url=NULL WHERE id=$1`, w.target)
+	w.exec(t, `UPDATE backups.backups SET deletion_state='pending' WHERE id=$1`, w.backup.Id)
+	err := w.s.Work(t.Context(), backups.JobArgs{Operation: "forget_transferred", CommandID: "trf_1", BackupIDs: []string{w.backup.Id},
+		RepositoryID: w.str(t, `SELECT repository_id FROM backups.backups WHERE id=$1`, backup)})
+	if problem.CodeOf(err) != apierrors.BackupRepositoryBusy {
+		t.Fatal(err)
+	}
+	if n := len(w.drops(t)); n != 1 {
+		t.Errorf("%d commands", n)
+	}
+}
+
+// Stopping a build would also cancel the download of a user of the same backup.
+// It waits for it, also when a stream outlives its token.
+//
+// Task: TASK-0637 AC-02
+func TestDigestBuildIsNotStoppedBelowADownload(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	_, prepare := w.started(t, backup)
+	if err := w.s.DeleteAll(t.Context(), w.subj, w.server); err == nil {
+		t.Fatal("deleted beside a build")
+	}
+	stop := w.drops(t)[0]
+	w.backup.Id = backup
+	id := w.create(t)
+	if cmd := w.drop(t, stop); cmd != nil {
+		t.Fatal("stopped before the delivery of a download")
+	}
+	stream := w.deliver(t, id)
+	w.result(t, stream.CommandId, "")
+	w.lease(t, stream, leaseStarted)
+	w.p.Clock.Advance(time.Hour)
+	w.sweep(t)
+	if cmd := w.drop(t, stop); cmd != nil {
+		t.Fatal("stopped below a stream")
+	}
+	w.lease(t, stream, leaseEnded)
+	if cmd := w.drop(t, stop); cmd == nil {
+		t.Fatal("not stopped after the download")
+	}
+	w.lease(t, prepare, leaseEnded)
+}
+
+// offlineSender has no connection to the node.
+type offlineSender struct{}
+
+func (offlineSender) SendEpoch(context.Context, string, int64, *daemonv1.Command) error {
+	return errors.New("not connected")
+}
+
+// A Prepare that was built but never handed to a connection cannot run on the
+// node, so its lease ends when the command expires. One that was sent once may
+// run, whatever became of the later sends: its lease stays for its whole time.
+//
+// Task: TASK-0637 AC-02
+func TestUndeliveredPrepareReleasesTheRepository(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T, *digestWorld) string{
+		"digest build": func(t *testing.T, w *digestWorld) string {
+			backup := w.succeed(t)
+			w.sweep(t)
+			download, _ := w.build(t, backup)
+			return download
+		},
+		"download": func(t *testing.T, w *digestWorld) string { return w.create(t) },
+	} {
+		for _, sent := range []bool{false, true} {
+			t.Run(name+map[bool]string{false: " never sent", true: " sent once"}[sent], func(t *testing.T) {
+				w := newDigestWorld(t)
+				download := prepare(t, w)
+				if sent {
+					w.deliver(t, download)
+				}
+				w.s.Sender = offlineSender{}
+				for range 2 {
+					if err := w.s.DeliverOperation(t.Context(), w.commands(t, download)[0]); err == nil {
+						t.Fatal("delivered")
+					}
+				}
+				w.sweep(t)
+				if n := w.openLeases(t, download); n != "1" {
+					t.Fatalf("%s leases before the expiry", n)
+				}
+				w.p.Clock.Advance(6 * time.Minute)
+				w.sweep(t)
+				err := w.s.DeleteAll(t.Context(), w.subj, w.server)
+				if left := w.openLeases(t, download); (left == "1") != sent || (err != nil) != sent {
+					t.Errorf("%s leases after the expiry, deleting says %v", left, err)
+				}
+			})
+		}
+	}
+}
+
+// Running builds of a deleted account keep their place in the limit of their
+// server; a digest build takes none, also when its own row is gone while its
+// lease still runs.
+//
+// Task: TASK-0637 AC-02
+func TestDownloadLimitWithoutTheirRows(t *testing.T) {
+	w := newDigestWorld(t)
+	backup := w.succeed(t)
+	digest, _ := w.started(t, backup)
+	w.exec(t, `DELETE FROM backups.digest_builds WHERE backup_id=$1`, backup)
+	if n := w.openLeases(t, digest); n != "1" {
+		t.Fatalf("%s leases of the digest build", n)
+	}
+	w.p.CreateUser("left", false)
+	w.building(t)
+	w.building(t)
+	w.exec(t, `UPDATE backups.downloads SET user_id=(SELECT id FROM auth.users WHERE username='left')`)
+	w.exec(t, `DELETE FROM auth.users WHERE username='left'`)
+	if n := w.str(t, `SELECT count(*)::text FROM backups.downloads`); n != "0" {
+		t.Fatalf("%s downloads", n)
+	}
+	if res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: strings.TrimSuffix(w.path(""), "s/"), Cookie: w.cookie}); res.Status != http.StatusTooManyRequests {
+		t.Fatalf("third download: %d %s", res.Status, res.Body)
+	}
 }

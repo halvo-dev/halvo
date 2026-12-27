@@ -26,9 +26,13 @@ import (
 // never signed, and it gets no second Prepare. ExportReady brings the SHA-256;
 // the node drops the unused file after ten minutes.
 //
-// Nobody waits for the digest, so it never gets in the way: a build starts only
-// while the node serves no download somebody asked for, one at a time for each
-// node, and its failure changes nothing about the backup.
+// Nobody waits for the digest, so it gives way: a build starts only while the
+// node serves no download somebody asked for and no exclusive work waits for the
+// repository, one at a time for each node, and its failure changes nothing about
+// the backup. A build that already runs is stopped when a deletion needs the
+// repository (interruptDigestBuild), because the next scheduled backup may need
+// the place of the deleted one. What it still costs: a download that somebody
+// starts for the same server meanwhile streams and cannot be resumed.
 
 const (
 	// A build that failed, also because the export had no room or the node was
@@ -42,6 +46,9 @@ const (
 	// export: maintenance, a transfer, a repository in use.
 	digestBuildPutOff = 5 * time.Minute
 	digestBuildExpiry = 5 * time.Minute
+	// digestBuildTries bounds the backups one sweep looks at for each node, when
+	// the ones before them were put off.
+	digestBuildTries = 20
 )
 
 // openDownload holds for a command c, with its lease l, of a download that the
@@ -80,7 +87,7 @@ func (s *Service) sweepDigestBuilds(ctx context.Context) error {
 		}
 	}
 	if _, err := s.Pool.Exec(ctx, `DELETE FROM backups.digest_builds g USING backups.backups b LEFT JOIN servers.servers v ON v.id=b.server_id LEFT JOIN infra.nodes n ON n.id=v.node_id
- WHERE b.id=g.backup_id AND g.download_id IS NULL AND (g.created_at<=$1 OR b.deleted_at IS NOT NULL OR b.archive_sha256 IS NOT NULL OR n.backup_archive_digest IS DISTINCT FROM $2)`,
+ WHERE b.id=g.backup_id AND g.download_id IS NULL AND (g.created_at<=$1 OR b.deleted_at IS NOT NULL OR b.archive_sha256 IS NOT NULL OR n.backup_archive_digest IS DISTINCT FROM $2 OR n.backup_export_max_bytes=0)`,
 		now.Add(-digestBuildAge), string(openapi.BackupArchiveDigestAfterBackup)); err != nil {
 		return err
 	}
@@ -94,59 +101,71 @@ func (s *Service) sweepDigestBuilds(ctx context.Context) error {
 		return err
 	}
 	for _, node := range nodes {
-		if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error { return s.startDigestBuildTx(ctx, tx, node) }); err != nil {
-			if ctx.Err() != nil {
+		// One transaction for each backup: it locks the server.
+		for range digestBuildTries {
+			var next bool
+			err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) (err error) {
+				next, err = s.startDigestBuildTx(ctx, tx, node)
 				return err
+			})
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
-			// A digest never keeps the rest of the maintenance from running.
-			s.Logger.WarnContext(ctx, "Backup digest build not started", "node_id", node, "error", err.Error())
+			if err != nil {
+				// A digest never keeps the rest of the maintenance from running.
+				s.Logger.WarnContext(ctx, "Backup digest build not started", "node_id", node, "error", err.Error())
+			}
+			if err != nil || !next {
+				break
+			}
 		}
 	}
 	return nil
 }
 
 // startDigestBuildTx starts the oldest due build of a node that has no download
-// open. It locks like CreateDownload: node, server, repository, backup.
-func (s *Service) startDigestBuildTx(ctx context.Context, tx pgx.Tx, node string) error {
+// open. It locks like CreateDownload: node, server, repository, backup. next
+// reports that it put this backup off instead, so another one may start.
+func (s *Service) startDigestBuildTx(ctx context.Context, tx pgx.Tx, node string) (next bool, err error) {
 	now := s.Clock.Now()
 	if err := tx.QueryRow(ctx, `SELECT id FROM infra.nodes WHERE id=$1 FOR NO KEY UPDATE`, node).Scan(&node); err != nil {
-		return err
+		return false, err
 	}
 	if exports, err := infra.SupportsBackupExports(ctx, tx, node); err != nil || !exports {
-		return err
+		return false, err
 	}
 	var busy bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands c LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$1 AND c.expires_at>$3 AND `+openDownload+`)`, node, now, now.Add(-maxLeaseDuration-ClockAllowance)).Scan(&busy); err != nil || busy {
-		return err
+		return false, err
 	}
 	var backup, server, repo string
-	err := tx.QueryRow(ctx, `SELECT b.id,v.id,b.repository_id FROM backups.digest_builds g JOIN backups.backups b ON b.id=g.backup_id JOIN servers.servers v ON v.id=b.server_id
+	err = tx.QueryRow(ctx, `SELECT b.id,v.id,b.repository_id FROM backups.digest_builds g JOIN backups.backups b ON b.id=g.backup_id JOIN servers.servers v ON v.id=b.server_id
  WHERE v.node_id=$1 AND g.download_id IS NULL AND g.next_at<=$2 ORDER BY g.next_at,b.id LIMIT 1`, node, now).Scan(&backup, &server, &repo)
 	if db.IsNoRows(err) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	v, err := loadServer(ctx, tx, server, true)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if v.node != node {
-		return nil // moved meanwhile; the next sweep asks its new node
+		return false, nil // moved meanwhile; the next sweep asks its new node
 	}
 	if err := s.digestBuildAdmittedTx(ctx, tx, v, repo, backup); err != nil {
 		if problem.CodeOf(err) == apierrors.Internal {
-			return err
+			return false, err
 		}
 		_, err = tx.Exec(ctx, `UPDATE backups.digest_builds SET next_at=$2 WHERE backup_id=$1`, backup, now.Add(digestBuildPutOff))
-		return err
+		return true, err
 	}
 	id := ids.New(ids.BackupDownload)
 	if tag, err := tx.Exec(ctx, `UPDATE backups.digest_builds SET download_id=$2,attempts=attempts+1 WHERE backup_id=$1 AND download_id IS NULL`, backup, id); err != nil || tag.RowsAffected() == 0 {
-		return err
+		return false, err
 	}
-	return s.queueOperationTx(ctx, tx, v, repo, "download", id, id, now.Add(digestBuildExpiry))
+	return false, s.queueCommandTx(ctx, tx, v, repo, "download", id, id, now.Add(digestBuildExpiry), true)
 }
 
 // digestBuildAdmittedTx refuses what CreateDownload refuses a user, too.
@@ -160,7 +179,7 @@ func (s *Service) digestBuildAdmittedTx(ctx context.Context, tx pgx.Tx, v server
 	if err := transferstate.BackupConflict(ctx, tx, v.id); err != nil {
 		return err
 	}
-	if err := s.checkSharedAdmissionTx(ctx, tx, repo); err != nil {
+	if err := s.digestRepositoryFreeTx(ctx, tx, repo); err != nil {
 		return err
 	}
 	var ready bool
@@ -173,16 +192,60 @@ func (s *Service) digestBuildAdmittedTx(ctx context.Context, tx pgx.Tx, v server
 	return nil
 }
 
+// digestExclusiveJobs are the jobs that need a repository for themselves and
+// that a build would keep waiting. Measuring and scanning are missing: they
+// follow every backup and take minutes.
+var digestExclusiveJobs = []string{opForgetTransferred, "prune", "check", "sample", "delete_repository", "suspicious_delete", "recovery"}
+
+// digestRepositoryFreeTx refuses a build while exclusive work holds the
+// repository or waits for it: a deleted backup, also one that is rotated out by
+// a backup that still runs, or a job. It locks the repository row, as whoever
+// asks for such work does.
+func (s *Service) digestRepositoryFreeTx(ctx context.Context, tx pgx.Tx, repo string) error {
+	if err := s.checkSharedAdmissionTx(ctx, tx, repo); err != nil {
+		return err
+	}
+	var waiting bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND deletion_state='pending' AND deleted_at IS NULL)
+ OR EXISTS(SELECT 1 FROM river_job WHERE kind=$2 AND state IN ('available','pending','running','retryable','scheduled') AND args @> jsonb_build_object('repository_id',$1::text) AND args->>'operation'=ANY($3))`,
+		repo, JobArgs{}.Kind(), digestExclusiveJobs).Scan(&waiting); err != nil {
+		return err
+	}
+	if waiting {
+		return busy()
+	}
+	return nil
+}
+
+// interruptDigestBuild asks the node to stop the digest build that alone keeps
+// a deletion from the repository, with the DropBackupExport of its backup. The
+// node ends the lease only when the build has ended. The attempt counts, so
+// that frequent backups do not make the node build in vain all day.
+func (s *Service) interruptDigestBuild(ctx context.Context, repo string) error {
+	command, now := ids.New(ids.Command), s.Clock.Now()
+	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `INSERT INTO backups.export_drops(command_id,node_id,epoch,server_id,backup_id,created_at,download_id)
+ SELECT $3,c.node_id,c.epoch,c.server_id,g.backup_id,$2,g.download_id FROM backups.digest_builds g JOIN backups.backups b ON b.id=g.backup_id
+ JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id AND c.attempt_id=g.download_id JOIN backups.repository_leases l ON l.id=c.lease_id
+ WHERE b.repository_id=$1 AND c.server_id IS NOT NULL AND l.ended_at IS NULL AND NOT EXISTS(SELECT 1 FROM backups.repository_leases o WHERE o.repository_id=$1 AND o.id<>l.id AND o.ended_at IS NULL
+ AND $2<=coalesce(o.confirmed_deadline,o.command_expires_at+make_interval(secs=>o.max_duration_seconds::double precision))+interval '2 minutes') ON CONFLICT DO NOTHING`, repo, now, command)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		return s.enqueue(ctx, tx, JobArgs{Operation: "export_drop", CommandID: command})
+	})
+}
+
 // digestBuild is the running build behind a download without a grant.
 type digestBuild struct {
 	bytes  int64
-	wanted bool // the backup exists and the setting is still on
+	wanted bool // the backup exists, and the setting and exports are still on
 }
 
 // digestBuildOf returns the build that asked for a download. None was found when
 // the download is the grant of a user.
 func digestBuildOf(ctx context.Context, q db.DBTX, download string) (b digestBuild, found bool, err error) {
-	err = q.QueryRow(ctx, `SELECT coalesce(b.total_bytes,0),b.state='succeeded' AND b.deleted_at IS NULL AND b.deletion_state IS NULL AND coalesce(n.backup_archive_digest=$2,false)
+	err = q.QueryRow(ctx, `SELECT coalesce(b.total_bytes,0),b.state='succeeded' AND b.deleted_at IS NULL AND b.deletion_state IS NULL AND coalesce(n.backup_archive_digest=$2,false) AND n.backup_export_max_bytes IS DISTINCT FROM 0
  FROM backups.digest_builds g JOIN backups.backups b ON b.id=g.backup_id LEFT JOIN servers.servers v ON v.id=b.server_id LEFT JOIN infra.nodes n ON n.id=v.node_id WHERE g.download_id=$1`,
 		download, string(openapi.BackupArchiveDigestAfterBackup)).Scan(&b.bytes, &b.wanted)
 	if db.IsNoRows(err) {
@@ -234,5 +297,13 @@ func (s *Service) digestBuiltTx(ctx context.Context, tx pgx.Tx, node string, epo
 func (s *Service) digestBuildFailed(ctx context.Context, q db.DBTX, download string) error {
 	_, err := q.Exec(ctx, `WITH last AS (DELETE FROM backups.digest_builds WHERE download_id=$1 AND attempts>=$2)
  UPDATE backups.digest_builds SET download_id=NULL,next_at=$3 WHERE download_id=$1 AND attempts<$2`, download, digestBuildAttempts, s.Clock.Now().Add(digestBuildRetry))
+	return err
+}
+
+// putOffDigestBuild gives a build back whose Prepare was never built because the
+// repository was taken meanwhile. That says nothing about the export, so it
+// costs no attempt.
+func (s *Service) putOffDigestBuild(ctx context.Context, q db.DBTX, download string) error {
+	_, err := q.Exec(ctx, `UPDATE backups.digest_builds SET download_id=NULL,attempts=attempts-1,next_at=$2 WHERE download_id=$1`, download, s.Clock.Now().Add(digestBuildPutOff))
 	return err
 }
