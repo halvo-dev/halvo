@@ -465,7 +465,7 @@ func TestBackupReviewFencedRetryHonorsCurrentServerState(t *testing.T) {
 			}
 			if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
 				attempt := cmd.GetBackupServer().AttemptId
-				if err := w.s.FenceAttemptTx(t.Context(), tx, w.node, 1, attempt); err != nil {
+				if err := w.s.FenceAttemptTx(t.Context(), tx, w.node, 1, cmd.GetCommandId(), attempt); err != nil {
 					return err
 				}
 				return w.s.ReconcileFencedTx(t.Context(), tx, w.node, 1, attempt)

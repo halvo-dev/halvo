@@ -159,6 +159,21 @@ func (n Node) SupportsDeleteFiles() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
 
+// SupportsBackupExports reports whether the node said in the last Hello of its
+// enrollment that it builds exports for resumable backup downloads, in a minor
+// that carries them (v1.13, SPEC-0006 D124).
+func SupportsBackupExports(ctx context.Context, q db.DBTX, nodeID string) (bool, error) {
+	var n Node
+	var supports bool
+	if err := q.QueryRow(ctx, `SELECT contract_version,supports_backup_exports FROM infra.nodes WHERE id=$1`, nodeID).Scan(&n.ContractVersion, &supports); err != nil {
+		if db.IsNoRows(err) {
+			return false, ErrNodeNotFound
+		}
+		return false, fmt.Errorf("infra: backup exports: %w", err)
+	}
+	return supports && n.knowsContract(DeleteFilesContractVersion), nil
+}
+
 func (n Node) knowsContract(minimum string) bool {
 	if n.ContractVersion == nil {
 		return false
@@ -807,7 +822,7 @@ func (s *Service) Enroll(ctx context.Context, in EnrollInput) (EnrollResult, err
 			return err
 		}
 		origin := u.Scheme + "://" + u.Host
-		if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET enrolled_panel_origin=$2,supports_panel_origins=false WHERE id=$1`, row.NodeID, origin); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET enrolled_panel_origin=$2,supports_panel_origins=false,supports_backup_exports=false WHERE id=$1`, row.NodeID, origin); err != nil {
 			return err
 		}
 		res = EnrollResult{NodeID: row.NodeID, Epoch: epoch, PanelOrigin: origin}
@@ -843,6 +858,9 @@ type HelloInput struct {
 	// certificate (the caller has validated the length).
 	DataTLSSPKI          []byte
 	SupportsPanelOrigins bool
+	// SupportsBackupExports is HelloRequest.supports_backup_exports
+	// (SPEC-0006 D124): the node builds exports for resumable downloads.
+	SupportsBackupExports bool
 }
 
 // SftpInfo is the node's SFTP listener (SPEC-0003 § Behavior 5.1).
@@ -898,7 +916,7 @@ func (s *Service) RecordHello(ctx context.Context, tx pgx.Tx, in HelloInput) (in
 	if len(in.DataTLSSPKI) == DataTLSSPKISize {
 		spki = in.DataTLSSPKI
 	}
-	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET data_tls_spki_sha256=$2,supports_panel_origins=$3 WHERE id=$1`, in.NodeID, spki, in.SupportsPanelOrigins); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET data_tls_spki_sha256=$2,supports_panel_origins=$3,supports_backup_exports=$4 WHERE id=$1`, in.NodeID, spki, in.SupportsPanelOrigins, in.SupportsBackupExports); err != nil {
 		return 0, fmt.Errorf("infra: record data-path pin: %w", err)
 	}
 	return session, nil

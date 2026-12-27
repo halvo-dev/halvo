@@ -30,7 +30,8 @@ func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository
 
 // storeSuspicious keeps a listed snapshot that no backup of the repository knows
 // as evidence. Every listing stores through it: a snapshot without tags arrives
-// as a nil slice, which would be NULL in the column.
+// as a nil slice, which would be NULL in the column. An entry without a time,
+// such as one that could not be read, is completed once a listing has the time.
 func (s *Service) storeSuspicious(ctx context.Context, q db.DBTX, repository, snapshot string, at time.Time, tags []string) error {
 	if tags == nil {
 		tags = []string{}
@@ -41,7 +42,7 @@ func (s *Service) storeSuspicious(ctx context.Context, q db.DBTX, repository, sn
 			attempt = &value
 		}
 	}
-	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2) ON CONFLICT(repository_id,snapshot_id) DO NOTHING`, repository, snapshot, at, tags, attempt, s.Clock.Now())
+	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attempt, s.Clock.Now(), time.Time{})
 	return err
 }
 

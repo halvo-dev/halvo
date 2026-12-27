@@ -52,6 +52,7 @@ import {
   autoDraftErrors,
   autoRequest,
   EMPTY_AUTO,
+  repositoryRefusal,
   type Transfer,
   type TransferCreate,
 } from "@/features/transfers/transfer-model";
@@ -240,7 +241,7 @@ function TransferForm({
   admin: AdminServer;
   onStarted: (transfer: Transfer) => Promise<void>;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const formId = useId();
   const user = useCurrentUser();
   const failureFor = useTransferFailureText();
@@ -402,7 +403,11 @@ function TransferForm({
       setErrors(mapped.errors);
       focusFirst(mapped.errors);
       if (mapped.errors.size === 0 || mapped.unmapped) {
-        setFormError(failureFor(error, t`The transfer could not be started. Try again.`));
+        // The switch it points at is not there when the backups are listed one by one.
+        setFormError(
+          repositoryRefusal(i18n, error, [server]) ??
+            failureFor(error, t`The transfer could not be started. Try again.`),
+        );
       }
     } finally {
       setPending(false);

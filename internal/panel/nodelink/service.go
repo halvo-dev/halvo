@@ -323,6 +323,13 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	defer h.logRefusedHelloCommands(ctx, nodeID, &refused)
 	commands := make([]*daemonv1.CommandStatus, 0, len(req.GetCommands()))
 	for _, st := range req.GetCommands() {
+		// A malformed ID can never name an own command or attempt (S-04). Its
+		// entry is discarded before any handler sees it, like on the stream: a
+		// NUL byte would reach PostgreSQL and fail the whole Hello.
+		if !ids.Valid(ids.Command, st.GetCommandId()) || st.GetFenced() && !validAttemptID(st.GetAttemptId()) {
+			dropped.add(st.GetCommandId(), true)
+			continue
+		}
 		if err := servers.ValidateCommandStatus(st); err != nil {
 			// Known backup operations own a durable failure path for malformed
 			// values; their entry goes on to that path.
@@ -356,10 +363,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	commandIDs := make([]string, 0, len(commands))
 	var attempts []string
 	for _, st := range commands {
-		// A malformed ID is dropped with its entry alone.
-		if ids.Valid(ids.Command, st.GetCommandId()) {
-			commandIDs = append(commandIDs, st.GetCommandId())
-		}
+		commandIDs = append(commandIDs, st.GetCommandId())
 		if st.GetFenced() {
 			attempts = append(attempts, st.GetAttemptId())
 		}
@@ -380,7 +384,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		epoch = id.Epoch
 		session, err := h.Infra.RecordHello(ctx, tx, infra.HelloInput{
 			NodeID: nodeID, Epoch: epoch, Version: req.GetVersion(), ContractVersion: req.GetContractVersion(),
-			System: systemInfo(req.GetSystem()), Sftp: sftp, Facts: nodeFacts, DataTLSSPKI: req.GetDataTlsSpkiSha256(), SupportsPanelOrigins: req.GetSupportsPanelOrigins(),
+			System: systemInfo(req.GetSystem()), Sftp: sftp, Facts: nodeFacts, DataTLSSPKI: req.GetDataTlsSpkiSha256(), SupportsPanelOrigins: req.GetSupportsPanelOrigins(), SupportsBackupExports: req.GetSupportsBackupExports(),
 		})
 		if err != nil {
 			return err
@@ -415,6 +419,15 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		}
 		if err := h.Servers.LockCommandTransfers(ctx, tx, nodeID, commandIDs); err != nil {
 			return err
+		}
+		// The entries reach backup repositories in that order, too: with the
+		// result of a backup operation, of a resource update, of a deletion or
+		// of a create from a backup, or with the restore that a finished safety
+		// backup starts. This lock is the transaction's, not an entry's.
+		if h.Backups != nil && len(commands) > 0 {
+			if err := h.Backups.ShareRepositoriesTx(ctx, tx); err != nil {
+				return err
+			}
 		}
 		// A revocation command is applied by the revocation log; every other
 		// entry by the servers module. SPEC-0005 D60: a truncated section is
@@ -535,6 +548,12 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 
 var errEpoch = errors.New("nodelink: message of another enrollment epoch")
 
+// validAttemptID reports whether id has the form of an attempt ID: of a backup,
+// a restore or a download, or the command ID of a management operation (D96).
+func validAttemptID(id string) bool {
+	return ids.Valid(ids.BackupAttempt, id) || ids.Valid(ids.Restore, id) || ids.Valid(ids.BackupDownload, id) || ids.Valid(ids.Command, id)
+}
+
 // applyHelloEntry applies one checked Hello command entry in the Hello
 // transaction: node settings, daemon updates and backup operations first,
 // then revocations, then the servers module. servers.ErrInvalidMessage means
@@ -568,7 +587,7 @@ func (h *Handler) applyHelloEntry(ctx context.Context, tx pgx.Tx, nodeID string,
 					}
 				}
 			}
-			if err := h.Backups.FenceAttemptTx(ctx, tx, nodeID, epoch, st.GetAttemptId()); err != nil {
+			if err := h.Backups.FenceAttemptTx(ctx, tx, nodeID, epoch, st.GetCommandId(), st.GetAttemptId()); err != nil {
 				return err
 			}
 			return h.Backups.ReconcileFencedTx(ctx, tx, nodeID, epoch, st.GetAttemptId())
