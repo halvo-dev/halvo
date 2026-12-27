@@ -190,6 +190,36 @@ func TestShellEggNeedsACurrentNode(t *testing.T) {
 	}
 }
 
+// Node power goes through the same gate: one server whose egg the node cannot
+// run refuses the start of all of them and is named; stopping still works.
+//
+// Task: TASK-0564 AC-03
+func TestNodePowerRefusesAShellEggOnAnOlderNode(t *testing.T) {
+	t.Parallel()
+	w, owner, srv := powerWorld(t)
+	w.d.Contract = "v1.12"
+	w.d.MustHello(t)
+	plain := paneltest.EggDefinition()
+	plain.Name = "Before the update"
+	egg := w.p.CreateEgg(w.root, plain).ID
+	shell := w.mustCreateWith(explicit(w.alloc("10.0.0.1", 25567)), map[string]any{"owner_id": owner.ID, "egg": "egg_id", "egg_id": egg})
+	w.wantQueued("before the update", w.admin, "stop", 3)
+	if _, err := w.p.App.Eggs.Update(t.Context(), paneltest.Subject(w.root), egg, 1, shellEgg()); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"start", "restart"} {
+		res := w.nodePower(w.admin, w.d.NodeID, map[string]any{"action": action})
+		outdatedReason(t, action, res)
+		if body := string(res.Body); !strings.Contains(body, shell) || strings.Contains(body, srv[0]) || strings.Contains(body, srv[1]) {
+			t.Errorf("%s: the answer does not name just %s: %s", action, shell, body)
+		}
+		if n := w.commands(action); n != 0 {
+			t.Errorf("%s: %d commands queued", action, n)
+		}
+	}
+	w.wantQueued("stop", w.admin, "stop", 3)
+}
+
 // negotiateV113 adds v1.13 for one test, as the release that builds all of
 // its features will. The tests that use it do not run in parallel.
 func negotiateV113(t *testing.T) {
