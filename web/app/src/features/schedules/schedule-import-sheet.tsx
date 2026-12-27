@@ -242,6 +242,10 @@ function ImportForm({
       local.push({ pointer: "/schedule/cron", text: texts.cronInvalid() });
     }
   }
+  // The refusal stands at its field; there are no next runs to show then.
+  const refusedTimes = local.some(
+    ({ pointer }) => pointer === "/schedule/cron" || pointer === "/schedule/timezone",
+  );
   const problems = [...local, ...refused];
   const forbidden = (schedule?.tasks ?? []).filter(
     (task) =>
@@ -426,7 +430,7 @@ function ImportForm({
             schedule={schedule}
             problems={problems}
             forbidden={forbidden}
-            cron={canPreview ? cron : undefined}
+            cron={canPreview && !refusedTimes ? cron : undefined}
             timezone={timezone}
           />
         )}
@@ -455,7 +459,7 @@ function Preview({
   schedule: ImportedSchedule;
   problems: readonly Problem[];
   forbidden: readonly ImportedTask[];
-  /** Set when the panel can be asked for the next runs. */
+  /** Set when there are next runs to ask the panel for. */
   cron: string | undefined;
   timezone: string;
 }) {

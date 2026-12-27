@@ -381,6 +381,8 @@ describe("importing a schedule", () => {
     await waitFor(() =>
       expect(within(dialog).getByRole("status")).toHaveTextContent("Problems found: 5"),
     );
+    // Once, at its field, and not again where the next runs would be.
+    expect(within(dialog).getAllByText(/This expression is not valid/)).toHaveLength(1);
     expect(submit).toHaveAttribute("aria-disabled", "true");
     await user.click(submit);
     const refusal = await within(dialog).findByText("The file has problems. Nothing was saved.");
