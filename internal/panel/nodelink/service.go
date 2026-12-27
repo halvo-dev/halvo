@@ -323,6 +323,13 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	defer h.logRefusedHelloCommands(ctx, nodeID, &refused)
 	commands := make([]*daemonv1.CommandStatus, 0, len(req.GetCommands()))
 	for _, st := range req.GetCommands() {
+		// A malformed ID can never name an own command or attempt (S-04). Its
+		// entry is discarded before any handler sees it, like on the stream: a
+		// NUL byte would reach PostgreSQL and fail the whole Hello.
+		if !ids.Valid(ids.Command, st.GetCommandId()) || st.GetFenced() && !validAttemptID(st.GetAttemptId()) {
+			dropped.add(st.GetCommandId(), true)
+			continue
+		}
 		if err := servers.ValidateCommandStatus(st); err != nil {
 			// Known backup operations own a durable failure path for malformed
 			// values; their entry goes on to that path.
@@ -356,10 +363,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	commandIDs := make([]string, 0, len(commands))
 	var attempts []string
 	for _, st := range commands {
-		// A malformed ID is dropped with its entry alone.
-		if ids.Valid(ids.Command, st.GetCommandId()) {
-			commandIDs = append(commandIDs, st.GetCommandId())
-		}
+		commandIDs = append(commandIDs, st.GetCommandId())
 		if st.GetFenced() {
 			attempts = append(attempts, st.GetAttemptId())
 		}
@@ -534,6 +538,12 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 }
 
 var errEpoch = errors.New("nodelink: message of another enrollment epoch")
+
+// validAttemptID reports whether id has the form of an attempt ID: of a backup,
+// a restore or a download, or the command ID of a management operation (D96).
+func validAttemptID(id string) bool {
+	return ids.Valid(ids.BackupAttempt, id) || ids.Valid(ids.Restore, id) || ids.Valid(ids.BackupDownload, id) || ids.Valid(ids.Command, id)
+}
 
 // applyHelloEntry applies one checked Hello command entry in the Hello
 // transaction: node settings, daemon updates and backup operations first,
