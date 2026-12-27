@@ -24,7 +24,6 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	"github.com/halvo/halvo/internal/panel/servers/store"
 	"github.com/halvo/halvo/internal/panel/servers/transferstate"
-	"github.com/halvo/halvo/internal/shared/ids"
 )
 
 // Server details, client settings, suspension and the install state toggle
@@ -371,96 +370,6 @@ func (s *Service) updateSettings(ctx context.Context, subj authz.Subject, server
 			if err := s.recordServer(ctx, tx, subj, cur, genactivity.ServerSettingsDescription, map[string]any{}); err != nil {
 				return err
 			}
-		}
-		return s.runBeforeCommit(ctx, tx)
-	})
-	return out, err
-}
-
-// SuspensionResult is SuspensionResult (D53).
-type SuspensionResult struct {
-	Suspended     bool
-	Generation    int64
-	StopCommandID *string
-}
-
-// SetSuspension suspends or unsuspends a server (D30, admin.servers.suspend).
-// Suspend, in one transaction: suspended_at, generation + 1, RevokeServer
-// (S-03) and a StopServer command unless the server is offline. Unsuspend:
-// suspended_at cleared, generation + 1, nothing started. install_state is
-// never touched (D29). A request for the current state changes nothing.
-func (s *Service) SetSuspension(ctx context.Context, subj authz.Subject, serverID string, suspended bool) (SuspensionResult, error) {
-	if err := s.adminServerCheck(ctx, subj, permissions.AdminServersSuspend, serverID); err != nil {
-		return SuspensionResult{}, err
-	}
-	if _, err := s.load(ctx, s.Pool, serverID); err != nil {
-		return SuspensionResult{}, err
-	}
-	var out SuspensionResult
-	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		cur, err := s.lockAndLoad(ctx, tx, serverID)
-		if err != nil {
-			return err
-		}
-		if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersSuspend); err != nil {
-			return err
-		}
-		// SPEC-0011 D29: 409 server_transferring before any change.
-		if err := transferstate.Conflict(ctx, tx, cur.ID); err != nil {
-			return err
-		}
-		if cur.DeletionState != nil {
-			return errDeleting
-		}
-		out = SuspensionResult{Suspended: cur.SuspendedAt != nil, Generation: cur.Generation}
-		if out.Suspended == suspended {
-			return nil
-		}
-		// The generation bump would make an open resource update's success
-		// outdated (as an egg update, SPEC-0004 D88).
-		if open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
-			return err
-		} else if open {
-			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
-		}
-		now := s.Clock.Now()
-		var at *time.Time
-		if suspended {
-			at = &now
-		}
-		q := store.New(tx)
-		gen, err := q.SetSuspended(ctx, store.SetSuspendedParams{ID: cur.ID, SuspendedAt: at})
-		if err != nil {
-			return dbErr("set suspended", err)
-		}
-		out = SuspensionResult{Suspended: suspended, Generation: gen}
-		if !suspended {
-			if err := s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerUnsuspend, map[string]any{}, serverSubject(cur.ID)); err != nil {
-				return err
-			}
-			return s.runBeforeCommit(ctx, tx)
-		}
-		if err := s.revoke(ctx, tx, cur.ID); err != nil {
-			return err
-		}
-		if cur.RuntimeState != "offline" {
-			cmdID := ids.New(ids.Command)
-			cur.Generation = gen
-			if err := s.insertCommand(ctx, tx, cmdID, cur, ActionStop, now.Add(PowerExpiry), now); err != nil {
-				return err
-			}
-			if err := q.SetLastCommand(ctx, store.SetLastCommandParams{ID: cur.ID, LastCommandID: &cmdID}); err != nil {
-				return dbErr("set last command", err)
-			}
-			out.StopCommandID = &cmdID
-		}
-		// T-P07: the suspension's stop command, if one was queued.
-		p, err := activity.Properties(genactivity.AdminServerSuspendProperties{CommandId: deref(out.StopCommandID)})
-		if err != nil {
-			return err
-		}
-		if err := s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerSuspend, p, serverSubject(cur.ID)); err != nil {
-			return err
 		}
 		return s.runBeforeCommit(ctx, tx)
 	})

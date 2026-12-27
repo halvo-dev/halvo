@@ -682,7 +682,10 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0508StubRequests() {
 		requests[key] = fn
 	}
-	for key, fn := range w.task0509StubRequests() {
+	for key, fn := range w.task0509LookupRequests() {
+		requests[key] = fn
+	}
+	for key, fn := range w.task0545Requests() {
 		requests[key] = fn
 	}
 	w.exec("UPDATE auth.users SET external_id = 'billing-123' WHERE id = $1", w.owner.ID)
@@ -788,6 +791,11 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	// TASK-0537: sendNodePowerAction needs the action's grant on every server
 	// of the node as well.
 	if rule.OperationID == "sendNodePowerAction" && (removed == permissions.ServerPowerStop || removed == permissions.ServerDetailsRead) {
+		return "403"
+	}
+	// TASK-0545: setAdminUserServersSuspension needs admin.servers.suspend on
+	// the node of every server of the user as well.
+	if rule.OperationID == "setAdminUserServersSuspension" && removed == permissions.AdminServersSuspend {
 		return "403"
 	}
 	// SPEC-0012 (TASK-0114): startNodeUpdates needs admin.nodes.read on
@@ -1019,7 +1027,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 				if after := w.after[r.OperationID]; after != nil {
 					after(users[who])
 				}
-				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] || task0512StubbedOperations[r.OperationID] || task0514StubbedOperations[r.OperationID] {
+				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0512StubbedOperations[r.OperationID] || task0514StubbedOperations[r.OperationID] {
 					// SPEC-0009 D32, D37: reachable through the generated router,
 					// 501 for every caller until the owner replaces the stub —
 					// after the access decision of the caller's session (D38,
@@ -1704,11 +1712,15 @@ var spec0010ImplementedOperations = map[string]bool{
 }
 
 // adminHandlerExtras are the exported methods of adminhttp.Handlers that
-// are no SPEC-0010 operation: wiring, listUsers (SPEC-0010 D50, TASK-0092)
-// and the external ID lookup (TASK-0544).
+// are no SPEC-0010 operation: wiring, listUsers (SPEC-0010 D50, TASK-0092),
+// the external ID lookup (TASK-0544) and the admin actions on another user's
+// preferences, keys, identities, reset mail and servers (TASK-0545).
 var adminHandlerExtras = map[string]bool{
 	"WithRoles": true, "WithUsers": true, "WithBranding": true, "ListUsers": true,
-	"GetAdminUserByExternalID": true,
+	"GetAdminUserByExternalID":   true,
+	"UpdateAdminUserPreferences": true, "ListAdminUserApiKeys": true, "DeleteAdminUserApiKey": true,
+	"ListAdminUserSshKeys": true, "DeleteAdminUserSshKey": true, "UnlinkAdminUserIdentity": true,
+	"SendAdminUserPasswordReset": true, "SetAdminUserServersSuspension": true,
 }
 
 // spec0010PendingReadOperations are the earlier admin reads whose contract
@@ -2908,6 +2920,9 @@ func expectDelegate(rule permissions.Rule, held []permissions.Permission) string
 	if rule.OperationID == "restoreAdminBackup" || rule.OperationID == "setServerMounts" {
 		need = append(need, permissions.AdminServersRead)
 	}
+	if rule.OperationID == "setAdminUserServersSuspension" {
+		need = append(need, permissions.AdminServersSuspend)
+	}
 	if rule.OperationID == "createApplicationApiKey" {
 		need = append(need, matrixApplicationKeyScope)
 	}
@@ -3008,7 +3023,7 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	cookie := p.Login(delegate)
 	var adminRules []permissions.Rule
 	for _, r := range permissions.Rules() {
-		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] && !task0512StubbedOperations[r.OperationID] && !task0514StubbedOperations[r.OperationID] {
+		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0512StubbedOperations[r.OperationID] && !task0514StubbedOperations[r.OperationID] {
 			adminRules = append(adminRules, r)
 		}
 	}
