@@ -7259,6 +7259,10 @@ msgstr "Disk"
 msgid "Disk ({mib})"
 msgstr "Disk ({mib})"
 
+#: src/features/console/server-charts.tsx
+msgid "Disk access"
+msgstr "Disk access"
+
 #: src/features/servers/server-summary-strip.tsx
 msgid "Disk in use"
 msgstr "Disk in use"
@@ -13560,14 +13564,6 @@ msgstr "Not trusted"
 msgid "Not used"
 msgstr "Not used"
 
-#: src/features/account/preferences-page.tsx
-msgid "Not used yet: the console shows the font from the list until a later version applies yours."
-msgstr "Not used yet: the console shows the font from the list until a later version applies yours."
-
-#: src/features/account/preferences-page.tsx
-msgid "Not used yet: your choice is saved, and a later version of the panel applies it."
-msgstr "Not used yet: your choice is saved, and a later version of the panel applies it."
-
 #: src/features/egg-index/egg-index.tsx
 msgid "Not valid"
 msgstr "Not valid"
@@ -15150,6 +15146,10 @@ msgstr "RE2 regular expressions."
 #: src/features/nodes/node-reachability.tsx
 msgid "Reachability from this browser"
 msgstr "Reachability from this browser"
+
+#: src/features/console/server-charts.tsx
+msgid "Read"
+msgstr "Read"
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "Read only"
@@ -17364,10 +17364,6 @@ msgstr "Settings"
 #: src/features/activity/activity-event-list.tsx
 msgid "Settings and configuration"
 msgstr "Settings and configuration"
-
-#: src/features/account/preferences-page.tsx
-msgid "Settings marked “Not used yet” take effect with a later version of the panel."
-msgstr "Settings marked “Not used yet” take effect with a later version of the panel."
 
 #: src/features/nodes/node-settings.tsx
 msgid "Settings of this node"
@@ -20606,8 +20602,8 @@ msgid "The message is too large."
 msgstr "The message is too large."
 
 #: src/features/console/server-charts.tsx
-msgid "The meters show the samples of this page (every 10 seconds). The chart shows one sample per minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core."
-msgstr "The meters show the samples of this page (every 10 seconds). The chart shows one sample per minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core."
+msgid "The meters show the samples of this page: up to one per second, or one every 10 seconds from a node with an older version. The chart shows one sample per minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core."
+msgstr "The meters show the samples of this page: up to one per second, or one every 10 seconds from a node with an older version. The chart shows one sample per minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The Minecraft EULA needs to be accepted"
@@ -25403,6 +25399,10 @@ msgstr "Writes more detail to the panel log. Responses do not change."
 #: src/features/files/operations-panel.tsx
 msgid "Writing the files"
 msgstr "Writing the files"
+
+#: src/features/console/server-charts.tsx
+msgid "Written"
+msgstr "Written"
 
 #: src/features/activity/activity-sentences.ts
 msgid "wrong credentials"
