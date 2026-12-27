@@ -8,6 +8,7 @@ import (
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/restic"
@@ -17,6 +18,9 @@ import (
 const (
 	// A succeeded, undeleted backup's snapshot is absent from the repository.
 	IntegritySnapshotMissing = "snapshot_missing"
+	// restic cannot read a snapshot that it lists: prune fails until the
+	// snapshot is deleted (TASK-0663).
+	IntegritySnapshotDamaged = "snapshot_damaged"
 	// restic check (index, packs and snapshot trees) found errors.
 	IntegrityCheckFailed = "check_failed"
 	// The index lists a blob more than once and reading every pack failed.
@@ -105,14 +109,13 @@ func (s *Service) verifyBeforePrune(ctx context.Context, r Repository, repo Repo
 		return s.refusePrune(ctx, r, IntegritySnapshotMissing)
 	}
 	if err := s.Runner.Check(ctx, repo, restic.CheckStructure); err != nil {
-		refusal := s.checkRefusal(ctx, r, IntegrityCheckFailed, err)
-		if errors.Is(refusal, errPruneRefused) {
-			// Only for the log: the refusal stands without it.
-			if damaged, err := s.Runner.DamagedSnapshots(ctx, repo); err == nil {
-				s.logDamaged(ctx, r.ID, damaged)
-			}
+		reason := IntegrityCheckFailed
+		// The refusal stands without it, so a failure here only costs the reason.
+		if damaged, readErr := s.Runner.DamagedSnapshots(ctx, repo); readErr == nil && len(damaged) > 0 {
+			reason = IntegritySnapshotDamaged
+			s.logDamaged(ctx, r.ID, damaged)
 		}
-		return refusal
+		return s.checkRefusal(ctx, r, reason, err)
 	}
 	duplicate, err := s.Runner.DuplicateBlobs(ctx, repo)
 	if err != nil {
@@ -125,7 +128,17 @@ func (s *Service) verifyBeforePrune(ctx context.Context, r Repository, repo Repo
 			return s.checkRefusal(ctx, r, IntegrityReadDataFailed, err)
 		}
 	}
-	_, err = s.Pool.Exec(ctx, `UPDATE backups.repositories SET integrity_refused_at=NULL,integrity_refusal=NULL WHERE id=$1 AND integrity_refused_at IS NOT NULL`, r.ID)
+	return clearRefusal(ctx, s.Pool, r.ID)
+}
+
+func clearRefusal(ctx context.Context, q db.DBTX, repository string) error {
+	_, err := q.Exec(ctx, `UPDATE backups.repositories SET integrity_refused_at=NULL,integrity_refusal=NULL WHERE id=$1 AND integrity_refused_at IS NOT NULL`, repository)
+	return err
+}
+
+// flagRefusal keeps the time of the first refusal in a row.
+func (s *Service) flagRefusal(ctx context.Context, q db.DBTX, repository, reason string) error {
+	_, err := q.Exec(ctx, `UPDATE backups.repositories SET integrity_refused_at=coalesce(integrity_refused_at,$2),integrity_refusal=$3 WHERE id=$1`, repository, s.Clock.Now(), reason)
 	return err
 }
 
@@ -141,7 +154,7 @@ func (s *Service) checkRefusal(ctx context.Context, r Repository, reason string,
 }
 
 func (s *Service) refusePrune(ctx context.Context, r Repository, reason string) error {
-	if _, err := s.Pool.Exec(ctx, `UPDATE backups.repositories SET integrity_refused_at=coalesce(integrity_refused_at,$2),integrity_refusal=$3 WHERE id=$1`, r.ID, s.Clock.Now(), reason); err != nil {
+	if err := s.flagRefusal(ctx, s.Pool, r.ID, reason); err != nil {
 		return err
 	}
 	s.Logger.ErrorContext(ctx, "Backup repository failed its integrity check; prune refused", "repository_id", r.ID, "code", reason)

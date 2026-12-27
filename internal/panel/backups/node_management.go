@@ -389,7 +389,12 @@ func (s *Service) nodeWork(ctx context.Context, r Repository, op, runID string) 
 		return err
 	}
 	if op == "prune" {
-		return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error { return s.AfterBackupTx(ctx, tx, r.ID) })
+		return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+			if err := clearRefusal(ctx, tx, r.ID); err != nil {
+				return err
+			}
+			return s.AfterBackupTx(ctx, tx, r.ID)
+		})
 	}
 	return nil
 }

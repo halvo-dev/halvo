@@ -6,11 +6,6 @@ import (
 	"github.com/halvo/halvo/internal/shared/restic"
 )
 
-// reasonSnapshotDamaged is the log code of a repository that frees no space
-// because restic cannot read a snapshot that it lists: prune fails until it is
-// removed (TASK-0663).
-const reasonSnapshotDamaged = "snapshot_damaged"
-
 func snapshotPath(snapshot string) string { return "snapshots/" + snapshot }
 
 // forgetSnapshot deletes one snapshot from a gateway repository. restic forget
@@ -63,5 +58,5 @@ func (s *Service) logDamaged(ctx context.Context, repository string, damaged []s
 	if err := s.Pool.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY id),'{}') FROM backups.backups WHERE repository_id=$1 AND snapshot_id=ANY($2) AND deleted_at IS NULL`, repository, damaged).Scan(&owners); err != nil {
 		owners = nil
 	}
-	s.Logger.ErrorContext(ctx, "Backup repository frees no space: a snapshot is damaged", "repository_id", repository, "code", reasonSnapshotDamaged, "snapshot_ids", damaged, "backup_ids", owners)
+	s.Logger.ErrorContext(ctx, "Backup repository frees no space: a snapshot is damaged", "repository_id", repository, "code", IntegritySnapshotDamaged, "snapshot_ids", damaged, "backup_ids", owners)
 }

@@ -172,7 +172,8 @@ func TestPinnedPruneAfterDeletingDamagedSnapshots(t *testing.T) {
 		}
 		return log.String()
 	}
-	if got := prune(); strings.Count(got, `"code":"snapshot_damaged"`) != 1 || !strings.Contains(got, snapshots[1]) || !strings.Contains(got, snapshots[2]) || strings.Contains(got, snapshots[0]) {
+	// The error that names the snapshots, and the refusal.
+	if got := prune(); strings.Count(got, `"code":"snapshot_damaged"`) != 2 || !strings.Contains(got, snapshots[1]) || !strings.Contains(got, snapshots[2]) || strings.Contains(got, snapshots[0]) {
 		t.Fatalf("logged %s", got)
 	}
 

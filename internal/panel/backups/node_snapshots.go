@@ -90,6 +90,13 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 				return err
 			}
 		}
+		// The node gives no reason for a failed prune, and with a damaged
+		// snapshot every prune fails; the next one that works clears the flag.
+		if len(damaged) > 0 {
+			if err := s.flagRefusal(ctx, tx, r.ID, IntegritySnapshotDamaged); err != nil {
+				return err
+			}
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO backups.snapshot_cursors(repository_id,cursor,updated_at) VALUES($1,$2,$3) ON CONFLICT(repository_id) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`, r.ID, next, s.Clock.Now())
 		return err
 	})

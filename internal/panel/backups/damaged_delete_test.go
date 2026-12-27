@@ -181,8 +181,17 @@ func TestDeletingADamagedSnapshot(t *testing.T) {
 	}
 }
 
-// The log of a refused prune tells a damaged snapshot, with the backup it
-// belongs to, from every other failure of the check.
+// refusal is why the repository is flagged, empty when it is not.
+func (w *world) refusal(t *testing.T, repository string) (reason string) {
+	t.Helper()
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT coalesce(integrity_refusal,'') FROM backups.repositories WHERE id=$1`, repository).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	return reason
+}
+
+// The log and the state after a refused prune tell a damaged snapshot, with the
+// backup it belongs to, from every other failure of the check.
 //
 // Task: TASK-0663 AC-02
 func TestRefusedPruneNamesADamagedSnapshot(t *testing.T) {
@@ -206,22 +215,33 @@ func TestRefusedPruneNamesADamagedSnapshot(t *testing.T) {
 		}
 		return log.String()
 	}
+	state := func(want string) {
+		t.Helper()
+		if got := w.refusal(t, repository); got != want {
+			t.Errorf("the repository is %q, want %q", got, want)
+		}
+	}
 	w.runner.checkErr = map[string]error{restic.CheckStructure: &restic.Error{Code: apierrors.BackupFailed, ExitCode: 1}}
 	const line = `"code":"snapshot_damaged"`
-	if got := prune(taggedSnapshot); strings.Count(got, line) != 1 || !strings.Contains(got, `"snapshot_ids":["`+taggedSnapshot+`"],"backup_ids":["`+b.Id+`"]`) {
+	// The error that names the snapshot, and the refusal.
+	if got := prune(taggedSnapshot); strings.Count(got, line) != 2 || !strings.Contains(got, `"snapshot_ids":["`+taggedSnapshot+`"],"backup_ids":["`+b.Id+`"]`) {
 		t.Errorf("logged %s", got)
 	}
+	state("snapshot_damaged")
 	if got := prune(); strings.Contains(got, line) || !strings.Contains(got, `"code":"check_failed"`) {
 		t.Errorf("another failure logged %s", got)
 	}
+	state("check_failed")
 	w.runner.checkErr = nil
 	if got := prune(taggedSnapshot); strings.Contains(got, line) || w.runner.prunes != 1 {
 		t.Errorf("a prune that works logged %s", got)
 	}
+	state("")
 }
 
 // The listing of a node-local repository with a damaged snapshot is stored as a
-// whole, and the log names the damaged one.
+// whole, the log names the damaged one, and the repository is flagged until a
+// prune works.
 //
 // Task: TASK-0663 AC-02, AC-03
 func TestNodeListingWithADamagedSnapshot(t *testing.T) {
@@ -248,5 +268,21 @@ func TestNodeListingWithADamagedSnapshot(t *testing.T) {
 	got := log.String()
 	if strings.Count(got, `"code":"snapshot_damaged"`) != 1 || !strings.Contains(got, `"snapshot_ids":["`+untaggedSnapshot+`","`+digestSnapshot+`"]`) || slices.Contains(strings.Split(got, `"`), taggedSnapshot) {
 		t.Errorf("logged %s", got)
+	}
+	if got := w.refusal(t, r.ID); got != "snapshot_damaged" {
+		t.Errorf("the repository is %q", got)
+	}
+
+	sender := &operationSender{}
+	w.s.Sender = sender
+	prune := backups.JobArgs{Operation: "prune", RepositoryID: r.ID, RunID: "after"}
+	for _, state := range []string{"snapshot_damaged", ""} {
+		if err := w.s.Work(t.Context(), prune); (err == nil) != (state == "") {
+			t.Fatal(err)
+		}
+		if got := w.refusal(t, r.ID); got != state {
+			t.Errorf("the repository is %q, want %q", got, state)
+		}
+		w.exec(t, `UPDATE backups.management_commands SET state='succeeded',result='' WHERE repository_id=$1 AND operation='prune'`, r.ID)
 	}
 }
