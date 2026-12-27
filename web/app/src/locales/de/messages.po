@@ -105,6 +105,10 @@ msgstr "(Standard)"
 msgid "(done)"
 msgstr "(erledigt)"
 
+#: src/features/schedules/schedule-ui.tsx
+msgid "(empty line)"
+msgstr "(leere Zeile)"
+
 #: src/features/activity/activity-model.ts
 #: src/features/eggs/egg-preview.tsx
 #: src/features/servers/create-server-page.tsx
@@ -1531,10 +1535,6 @@ msgstr "{address} gelöscht."
 msgid "{address} is now the primary port."
 msgstr "{address} ist jetzt der primäre Port."
 
-#: src/features/backups/delete-all-backups.tsx
-msgid "{asked, plural, one {# backup is removed from the backup storage. This cannot be undone.} other {# backups are removed from the backup storage. This cannot be undone.}}"
-msgstr "{asked, plural, one {# Backup wird aus dem Backup-Speicher entfernt. Das lässt sich nicht rückgängig machen.} other {# Backups werden aus dem Backup-Speicher entfernt. Das lässt sich nicht rückgängig machen.}}"
-
 #: src/features/eggs/egg-updates.tsx
 msgid "{available, plural, one {An update is available for # egg} other {Updates are available for # eggs}}"
 msgstr "{available, plural, one {Für # Egg gibt es ein Update} other {Für # Eggs gibt es Updates}}"
@@ -1646,10 +1646,6 @@ msgstr "{count, plural, one {# Variable} other {# Variablen}}"
 #: src/features/allocations/ports-table.tsx
 msgid "{count, plural, one {Delete # selected} other {Delete # selected}}"
 msgstr "{count, plural, one {# ausgewählten löschen} other {# ausgewählte löschen}}"
-
-#: src/features/backups/server-backups-page.tsx
-msgid "{count, plural, one {The deletion of # backup has started.} other {The deletion of # backups has started.}}"
-msgstr "{count, plural, one {Das Löschen von # Backup hat begonnen.} other {Das Löschen von # Backups hat begonnen.}}"
 
 #: src/features/backups/backup-ui.tsx
 msgid "{count, plural, one {The last restore skipped # absolute symbolic link because absolute links cannot be restored safely. Recreate it yourself if the server needs it.} other {The last restore skipped # absolute symbolic links because absolute links cannot be restored safely. Recreate them yourself if the server needs them.}}"
@@ -2845,7 +2841,7 @@ msgid "A runtime is suggested"
 msgstr "Eine Laufzeitumgebung wird vorgeschlagen"
 
 #: src/features/schedules/schedule-dialog.tsx
-#: src/features/schedules/schedule-import-sheet.tsx
+#: src/features/schedules/task-texts.ts
 msgid "A schedule can have at most 10 tasks."
 msgstr "Ein Zeitplan kann höchstens 10 Aufgaben haben."
 
@@ -5615,6 +5611,10 @@ msgstr "Zum Auswählen von Eggs brauchen Sie die Berechtigung, Eggs zu sehen."
 #: src/features/servers/create-server-page.tsx
 msgid "Choosing nodes needs the permission to see nodes."
 msgstr "Zum Auswählen von Knoten brauchen Sie die Berechtigung, Knoten zu sehen."
+
+#: src/features/transfers/backup-choice.tsx
+msgid "Choosing single backups needs the permission to see backups. Without it you can only move all node-local backups or none."
+msgstr "Um einzelne Backups auszuwählen, brauchen Sie die Berechtigung, Backups zu sehen. Ohne sie können Sie nur alle Backups auf dem Knoten mitnehmen oder keines."
 
 #: src/features/files/operations-panel.tsx
 msgid "Cleaning up"
@@ -8826,6 +8826,10 @@ msgstr "Alle Authenticator-Apps, E-Mail-Codes, Passkeys und Wiederherstellungsco
 msgid "Every backup of the instance, including backups of deleted servers."
 msgstr "Alle Backups der Instanz, auch die Backups gelöschter Server."
 
+#: src/features/backups/delete-all-backups.tsx
+msgid "Every backup of this server is removed from the backup storage: {listed} at the moment, and any that is added before the deletion starts. This cannot be undone."
+msgstr "Alle Backups dieses Servers werden aus dem Backup-Speicher entfernt: derzeit {listed} und jedes, das bis zum Beginn des Löschens noch dazukommt. Das lässt sich nicht rückgängig machen."
+
 #: src/features/schedules/cron-editor.tsx
 msgid "Every day at 04:00"
 msgstr "Täglich um 04:00"
@@ -10310,6 +10314,10 @@ msgstr "Bleiben die Meldungen aus, gilt der Knoten als offline und seine Server 
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "Ist der Server langsam, ohne gedrosselt zu werden, ist der Knoten ausgelastet."
 
+#: src/features/schedules/schedule-ui.tsx
+msgid "Ignore list of this task"
+msgstr "Ausschlussliste dieser Aufgabe"
+
 #: src/features/backups/backup-ui.tsx
 msgid "Ignored"
 msgstr "Ausgelassen"
@@ -10737,7 +10745,7 @@ msgstr "Er enthält Aufgaben, für die Sie keine Berechtigung haben (unten marki
 
 #: src/features/schedules/schedule-import-sheet.tsx
 msgid "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
-msgstr "Sie enthält Aufgaben, für die Ihnen die Berechtigung fehlt (unten markiert). Importieren kann sie nur, wer jede Aufgabe ausführen darf."
+msgstr "Er enthält Aufgaben, für die Ihnen die Berechtigung fehlt (unten markiert). Importieren kann ihn nur, wer jede Aufgabe ausführen darf."
 
 #: src/features/admin-health/health-model.ts
 msgid "It did not finish within 5 seconds."
@@ -12968,6 +12976,14 @@ msgstr "Noch keine Aktivität. Starts, Stopps, Dateiänderungen und Backups ersc
 msgid "No address assigned"
 msgstr "Keine Adresse zugewiesen"
 
+#: src/features/backups/delete-all-backups.tsx
+msgid "No answer came from the panel, so it is unknown whether the deletion has started. Check the list before you try again."
+msgstr "Vom Panel kam keine Antwort. Ob das Löschen begonnen hat, ist deshalb unbekannt. Prüfen Sie die Liste, bevor Sie es erneut versuchen."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "No answer came from the panel, so it is unknown whether the schedule was saved. Close this and look for “{name}” in the list before you import it again."
+msgstr "Vom Panel kam keine Antwort. Ob der Zeitplan gespeichert wurde, ist deshalb unbekannt. Schließen Sie dieses Fenster und suchen Sie „{name}“ in der Liste, bevor Sie ihn erneut importieren."
+
 #: src/features/activity/activity-sentences.ts
 msgid "no automatic restart"
 msgstr "kein automatischer Neustart"
@@ -13919,13 +13935,13 @@ msgstr "Nicht verfügbar"
 msgid "Not available right now"
 msgstr "Gerade nicht verfügbar"
 
-#: src/features/backups/backup-checksums.tsx
-msgid "Not available yet: the panel knows it only once it has built the download file."
-msgstr "Noch nicht verfügbar: Das Panel kennt sie erst, wenn es die Download-Datei erstellt hat."
-
 #: src/features/resources/server-resources.tsx
 msgid "Not available yet."
 msgstr "Noch nicht verfügbar."
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Not available: this version does not compute a checksum of the file."
+msgstr "Nicht verfügbar: Diese Version berechnet keine Prüfsumme der Datei."
 
 #: src/features/allocations/ports-table.tsx
 #: src/features/network/network-page.tsx
@@ -13973,10 +13989,6 @@ msgstr "nicht genug freier Arbeitsspeicher"
 #: src/features/databases/admin-server-databases.tsx
 msgid "Not every database host could be loaded: {0}"
 msgstr "Nicht alle Datenbank-Hosts konnten geladen werden: {0}"
-
-#: src/features/schedules/schedule-dialog.tsx
-msgid "Not every node can do this yet. If this server's node cannot, the panel refuses to save the schedule."
-msgstr "Noch nicht jeder Knoten kann das. Kann es der Knoten dieses Servers nicht, lehnt das Panel das Speichern des Zeitplans ab."
 
 #: src/features/files/file-dialogs.tsx
 msgid "Not every node can extract {suffix} files yet. If this one cannot, the operation fails and your files stay as they are."
@@ -19666,6 +19678,7 @@ msgid "Task"
 msgstr "Aufgabe"
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Task {number}"
 msgstr "Aufgabe {number}"
@@ -20032,6 +20045,10 @@ msgstr "Das Backup hat zu lange gedauert und wurde gestoppt."
 msgid "The backup was interrupted by a node restart and could not be retried in time."
 msgstr "Das Backup wurde durch einen Neustart des Knotens unterbrochen und konnte nicht rechtzeitig wiederholt werden."
 
+#: src/features/transfers/transfer-dialog.tsx
+msgid "The backups could not be checked once more before the start. Nothing was started. Try again."
+msgstr "Die Backups konnten vor dem Start nicht noch einmal geprüft werden. Es wurde nichts gestartet. Versuchen Sie es erneut."
+
 #: src/features/backups/delete-all-backups.tsx
 msgid "The backups could not be deleted. Try again."
 msgstr "Die Backups konnten nicht gelöscht werden. Versuchen Sie es erneut."
@@ -20048,6 +20065,10 @@ msgstr "Die Backups konnten nicht geladen werden. Sie können daher nur alle Bac
 #: src/features/backups/move-repository.tsx
 msgid "The backups of this repository are stored on the backup gateway, not on the lost node. Moving the repository gives the chosen node access to them: it gets a new gateway password, and the lost node's password stops working."
 msgstr "Die Backups dieses Repositorys liegen auf dem Backup-Gateway, nicht auf dem verlorenen Knoten. Durch das Verschieben erhält der gewählte Knoten Zugriff darauf: Er bekommt ein neues Gateway-Passwort, und das Passwort des verlorenen Knotens funktioniert nicht mehr."
+
+#: src/features/transfers/transfer-dialog.tsx
+msgid "The backups of this server have changed. Check the selection and start again. Nothing was started."
+msgstr "Die Backups dieses Servers haben sich geändert. Prüfen Sie die Auswahl und starten Sie erneut. Es wurde nichts gestartet."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The backups stay in the backup list as backups of a deleted server; admins can restore them or create a new server from them."
@@ -20538,6 +20559,10 @@ msgstr "Die Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneu
 #: src/features/backups/server-backups-page.tsx
 msgid "The deletion of “{name}” has started."
 msgstr "Das Löschen von „{name}“ hat begonnen."
+
+#: src/features/backups/server-backups-page.tsx
+msgid "The deletion of all backups has started."
+msgstr "Das Löschen aller Backups hat begonnen."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The deletion was queued."
@@ -22725,8 +22750,8 @@ msgid "The schedule could not be exported. Try again."
 msgstr "Der Zeitplan konnte nicht exportiert werden. Versuchen Sie es erneut."
 
 #: src/features/schedules/schedule-import-sheet.tsx
-msgid "The schedule could not be imported. Check your connection and try again."
-msgstr "Der Zeitplan konnte nicht importiert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+msgid "The schedule could not be imported. Try again."
+msgstr "Der Zeitplan konnte nicht importiert werden. Versuchen Sie es erneut."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The schedule could not be saved. Check your connection and try again."
@@ -23671,6 +23696,14 @@ msgstr "Das Token wurde gespeichert. Es gilt ab dem nächsten Start des Servers.
 msgid "The transfer could not be loaded."
 msgstr "Die Übertragung konnte nicht geladen werden."
 
+#: src/features/transfers/transfer-section.tsx
+msgid "The transfer could not be refreshed. This is the last known state; the page keeps trying."
+msgstr "Die Übertragung konnte nicht aktualisiert werden. Sie sehen den letzten bekannten Stand; die Seite versucht es weiter."
+
+#: src/features/transfers/transfer-section.tsx
+msgid "The transfer could not be refreshed. This is the last known state."
+msgstr "Die Übertragung konnte nicht aktualisiert werden. Sie sehen den letzten bekannten Stand."
+
 #: src/features/transfers/transfer-dialog.tsx
 msgid "The transfer could not be started. Try again."
 msgstr "Die Übertragung konnte nicht gestartet werden. Versuchen Sie es erneut."
@@ -24605,6 +24638,10 @@ msgstr "Dieser Server hat ein eigenes Limit. Es lässt sich ändern, aber nicht 
 msgid "This server has its own picture."
 msgstr "Dieser Server hat ein eigenes Bild."
 
+#: src/features/transfers/backup-choice.tsx
+msgid "This server has more than {listedMax} backups. That is too many to choose single ones, so you can only move all node-local backups or none."
+msgstr "Dieser Server hat mehr als {listedMax} Backups. Das sind zu viele, um einzelne auszuwählen. Sie können deshalb nur alle Backups auf dem Knoten mitnehmen oder keines."
+
 #: src/features/servers/create-server-page.tsx
 msgid "This server has no bridge address yet; it gets one at its first start."
 msgstr "Dieser Server hat noch keine Bridge-Adresse; er erhält sie beim ersten Start."
@@ -24653,6 +24690,10 @@ msgstr "Dieser Server wurde noch nie auf einen anderen Knoten verschoben."
 #: src/features/schedules/task-texts.ts
 msgid "This server's node cannot delete files for a schedule yet. Nothing was saved."
 msgstr "Der Knoten dieses Servers kann noch keine Dateien für einen Zeitplan löschen. Es wurde nichts gespeichert."
+
+#: src/features/schedules/schedule-dialog.tsx
+msgid "This server's node must support it. If it does not, the panel refuses to save the schedule."
+msgstr "Der Knoten dieses Servers muss das unterstützen. Tut er das nicht, lehnt das Panel das Speichern des Zeitplans ab."
 
 #: src/features/account/sessions-section.tsx
 msgid "This session"
