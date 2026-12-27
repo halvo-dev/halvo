@@ -100,11 +100,17 @@ func (s *Service) reserve(ctx context.Context, tx pgx.Tx, v Schedule, kind, stat
 		return r, s.recordRun(ctx, tx, v.ServerID, v.ID, r.ID, kind, state)
 	}
 	for i, t := range v.Tasks {
-		ready := deadline
+		// settle sets the times of a later step when it is its turn.
+		ready, limit := deadline, deadline
 		if i == 0 {
 			ready = now.Add(time.Duration(t.Offset) * time.Second)
+			bound, err := stepBound(ctx, tx, v.ServerID, t.Action, t.Payload)
+			if err != nil {
+				return r, err
+			}
+			limit = minTime(ready.Add(bound), deadline)
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO schedules.run_steps(run_id,sequence,action,payload,offset_seconds,continue_on_failure,state,effect_id,ready_at,deadline) VALUES($1,$2,$3,$4,$5,$6,'waiting',$7,$8,$9)`, r.ID, t.Sequence, t.Action, t.Payload, t.Offset, t.Continue, effectID(r.ID, t.Sequence, t.Action == "backup"), ready, minTime(ready.Add(10*time.Minute), deadline))
+		_, err := tx.Exec(ctx, `INSERT INTO schedules.run_steps(run_id,sequence,action,payload,offset_seconds,continue_on_failure,state,effect_id,ready_at,deadline) VALUES($1,$2,$3,$4,$5,$6,'waiting',$7,$8,$9)`, r.ID, t.Sequence, t.Action, t.Payload, t.Offset, t.Continue, effectID(r.ID, t.Sequence, t.Action == "backup"), ready, limit)
 		if err != nil {
 			return r, err
 		}
@@ -121,6 +127,44 @@ func (s *Service) reserve(ctx context.Context, tx pgx.Tx, v Schedule, kind, stat
 	}
 	return r, nil
 }
+
+// Bounds of a step (SPEC-0007 D81).
+const (
+	minStepBound = 10 * time.Minute
+	powerMargin  = 5 * time.Minute
+)
+
+// stepBound is how long a step may take before the run gives up on it. A power
+// step gets the timeouts of the egg that apply to it, so that a server that
+// uses them in full does not fail the step.
+func stepBound(ctx context.Context, tx pgx.Tx, server, action string, payload []byte) (time.Duration, error) {
+	if action != "power" {
+		return minStepBound, nil
+	}
+	var p struct {
+		Power string `json:"power"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return 0, err
+	}
+	var stop, start int
+	err := tx.QueryRow(ctx, `SELECT coalesce((e.definition->>'stop_timeout_seconds')::int,0),coalesce((e.definition->>'startup_timeout_seconds')::int,0) FROM servers.servers s JOIN eggs.eggs e ON e.id=s.egg_id WHERE s.id=$1`, server).Scan(&stop, &start)
+	if db.IsNoRows(err) {
+		return minStepBound, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	bound := powerMargin
+	if p.Power == servers.ActionStop || p.Power == servers.ActionRestart {
+		bound += time.Duration(stop) * time.Second
+	}
+	if p.Power == servers.ActionStart || p.Power == servers.ActionRestart {
+		bound += time.Duration(start) * time.Second
+	}
+	return max(bound, minStepBound), nil
+}
+
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {
 		return a
@@ -649,7 +693,9 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, r Run, step Step, state
 		return s.finish(ctx, tx, r, "failed")
 	}
 	var seq, offset int
-	err := tx.QueryRow(ctx, `SELECT sequence,offset_seconds FROM schedules.run_steps WHERE run_id=$1 AND sequence>$2 ORDER BY sequence LIMIT 1`, r.ID, step.Sequence).Scan(&seq, &offset)
+	var action string
+	var payload []byte
+	err := tx.QueryRow(ctx, `SELECT sequence,offset_seconds,action,payload FROM schedules.run_steps WHERE run_id=$1 AND sequence>$2 ORDER BY sequence LIMIT 1`, r.ID, step.Sequence).Scan(&seq, &offset, &action, &payload)
 	if db.IsNoRows(err) {
 		state := "succeeded"
 		var failed bool
@@ -664,8 +710,12 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, r Run, step Step, state
 	if err != nil {
 		return err
 	}
+	bound, err := stepBound(ctx, tx, r.server, action, payload)
+	if err != nil {
+		return err
+	}
 	ready := now.Add(time.Duration(offset) * time.Second)
-	if _, err := tx.Exec(ctx, `UPDATE schedules.run_steps SET ready_at=$3,deadline=$4 WHERE run_id=$1 AND sequence=$2`, r.ID, seq, ready, minTime(ready.Add(10*time.Minute), r.deadline)); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE schedules.run_steps SET ready_at=$3,deadline=$4 WHERE run_id=$1 AND sequence=$2`, r.ID, seq, ready, minTime(ready.Add(bound), r.deadline)); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE schedules.runs SET state='waiting' WHERE id=$1`, r.ID); err != nil {
