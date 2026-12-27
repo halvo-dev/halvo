@@ -11,6 +11,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/ids"
 )
 
 const (
@@ -124,25 +125,83 @@ func TestServerPendingStart(t *testing.T) {
 	w.wantWaiting("the end", srv, "null")
 }
 
-// The report of a crash can overtake the state change. The page shows the
-// waiting start once the server is offline.
+// The report of a crash can overtake the state changes before it, several of
+// them after an outage of the panel. The page shows the waiting start once the
+// server is offline. When the process ran, the node reports that nothing waits,
+// and no later stop brings the old value back.
 //
 // Task: TASK-0653 AC-01
-func TestPendingStartBeforeTheStateChange(t *testing.T) {
+func TestPendingStartBeforeTheStateChanges(t *testing.T) {
 	w := v113World(t)
 	srv := w.ownedServer(nil)
-	w.mustProcess(paneltest.Event(w.d.Epoch, 1, srv, isRunning))
 	w.mustProcess(runtimeMessage(pendingReport(srv, afterCrash, time.Time{})))
-	w.wantWaiting("still running", srv, "null")
-	w.mustProcess(paneltest.Event(w.d.Epoch, 2, srv, isOffline))
+	for i, state := range []daemonv1.ServerState{daemonv1.ServerState_SERVER_STATE_STARTING, isRunning} {
+		w.mustProcess(paneltest.Event(w.d.Epoch, uint64(i+1), srv, state))
+		w.wantWaiting(state.String(), srv, "null")
+	}
+	w.mustProcess(paneltest.Event(w.d.Epoch, 3, srv, isOffline))
 	w.wantWaiting("offline", srv, "crash_backoff")
+
+	w.mustProcess(paneltest.Event(w.d.Epoch, 4, srv, isRunning))
+	w.mustProcess(runtimeMessage(&daemonv1.ServerRuntimeReport{ServerId: srv}))
+	w.mustProcess(paneltest.Event(w.d.Epoch, 5, srv, isOffline))
+	w.wantWaiting("stopped after it ran", srv, "null")
 }
 
-// A waiting start ends when the server runs, is stopped, suspended or deleted,
-// when the node does not know the server any more and when it goes back to a
-// version without the field, also without another report. A report that the
-// node sent before it learned of a suspension or deletion does not bring it
-// back.
+// A report with a crash time from the future is dropped, but not the news that
+// nothing waits any more: no later report repeats it.
+//
+// Task: TASK-0653 AC-01
+func TestPendingStartEndsWithADroppedReport(t *testing.T) {
+	w := v113World(t)
+	srv := w.ownedServer(nil)
+	future := func(r *daemonv1.ServerRuntimeReport) *daemonv1.ConnectRequest {
+		r.LastCrashAt = timestamppb.New(w.p.Clock.Now().Add(servers.MaxRuntimeSkew + time.Second))
+		r.RestartDecision = daemonv1.RestartDecision_RESTART_DECISION_RESTARTED
+		return runtimeMessage(r)
+	}
+	w.mustProcess(runtimeMessage(pendingReport(srv, afterHostRestart, time.Time{})))
+	w.mustProcess(future(pendingReport(srv, afterCrash, time.Time{})))
+	w.wantWaiting("a dropped report", srv, "host_restart")
+	w.mustProcess(future(&daemonv1.ServerRuntimeReport{ServerId: srv}))
+	w.wantWaiting("a dropped report of the end", srv, "null")
+	if n := w.text(`SELECT coalesce(last_crash_decision, '-') FROM servers.servers WHERE id = $1`, srv); str(n) != "-" {
+		t.Errorf("the crash is stored: %s", str(n))
+	}
+}
+
+// While a server is suspended its page shows no waiting start. The node may
+// have nothing new to report after that, so the start is shown again.
+//
+// Task: TASK-0653 AC-01
+func TestPendingStartOfASuspendedServer(t *testing.T) {
+	w := v113World(t)
+	srv := w.ownedServer(nil)
+	w.exec("UPDATE servers.servers SET install_state = 'succeeded' WHERE id = $1", srv)
+	w.mustProcess(runtimeMessage(pendingReport(srv, afterHostRestart, time.Time{})))
+	suspend := func(on bool) {
+		t.Helper()
+		okStatus(t, "suspension", w.do(w.admin, http.MethodPost, w.adminPath(srv, "/suspension"), map[string]bool{"suspended": on}), http.StatusOK)
+	}
+	suspend(true)
+	w.wantWaiting("suspended", srv, "null")
+	suspend(false)
+	w.wantWaiting("unsuspended", srv, "host_restart")
+	suspend(true)
+	w.mustProcess(runtimeMessage(pendingReport(srv, afterCrash, time.Time{})))
+	w.wantWaiting("a report while suspended", srv, "null")
+	suspend(false)
+	w.wantWaiting("unsuspended after the report", srv, "crash_backoff")
+	suspend(true)
+	w.mustProcess(runtimeMessage(&daemonv1.ServerRuntimeReport{ServerId: srv}))
+	suspend(false)
+	w.wantWaiting("ended while suspended", srv, "null")
+}
+
+// A waiting start ends when the server is stopped or deleted, when the node
+// does not know the server any more and when it goes back to a version without
+// the field, also without another report. A report that the node sent before it
+// learned of a deletion does not bring it back.
 //
 // Task: TASK-0653 AC-01
 func TestPendingStartIsCleared(t *testing.T) {
@@ -162,18 +221,9 @@ func TestPendingStartIsCleared(t *testing.T) {
 			t.Errorf("%s: %s is still stored", when, got)
 		}
 	}
-	late := func(when, srv string) {
-		t.Helper()
-		w.mustProcess(runtimeMessage(pendingReport(srv, afterCrash, w.p.Clock.Now().Add(time.Minute))))
-		cleared(when, srv)
-	}
-
-	srv := pending()
-	w.mustProcess(paneltest.Event(w.d.Epoch, 1, srv, daemonv1.ServerState_SERVER_STATE_STARTING))
-	cleared("starting", srv)
 
 	for _, action := range []string{"stop", "kill"} {
-		srv = pending()
+		srv := pending()
 		refused := commandID(t, w.power(w.admin, srv, action))
 		w.mustProcess(paneltest.Result(refused, "server_not_running"))
 		if got := w.stored(srv); got != "crash_backoff at" {
@@ -183,15 +233,11 @@ func TestPendingStartIsCleared(t *testing.T) {
 		cleared(action, srv)
 	}
 
-	srv = pending()
-	okStatus(t, "suspend", w.do(w.admin, http.MethodPost, w.adminPath(srv, "/suspension"), map[string]bool{"suspended": true}), http.StatusOK)
-	cleared("suspended", srv)
-	late("a late report of a suspended server", srv)
-
-	srv = pending()
+	srv := pending()
 	w.mustDelete(srv, false)
 	cleared("deleted", srv)
-	late("a late report of a deleted server", srv)
+	w.mustProcess(runtimeMessage(pendingReport(srv, afterCrash, w.p.Clock.Now().Add(time.Minute))))
+	cleared("a late report of a deleted server", srv)
 
 	kept, unknown := pending(), pending()
 	hello := func() {
@@ -245,6 +291,15 @@ func TestPendingStartStaysBehindOnATransfer(t *testing.T) {
 	stored("a late report of the source", 0)
 	report(w.dst)
 	stored("a report of the target", 2)
+	// The late result of a stop from before the move is about the source (S-04).
+	stop := ids.New(ids.Command)
+	w.exec(`INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, expires_at, created_at)
+VALUES ($1, $2, $3, 'stop', 1, 'sent', $4, $5)`, stop, w.srv, w.src.NodeID, w.p.Clock.Now().Add(time.Hour), w.p.Clock.Now())
+	w.result(w.src, stop, "", nil)
+	if got := w.str(`SELECT status FROM servers.commands WHERE id=$1`, stop); got != "succeeded" {
+		t.Fatalf("setup: the stop is %s", got)
+	}
+	stored("a late stop of the source", 2)
 	w.result(w.dst, w.cmd(id, "commit_command_id"), "not_found", nil)
 	w.advance(id)
 	wantStatus(t, "revert", w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/servers/" + w.srv + "/transfer/revert", Cookie: w.admin}), http.StatusAccepted, "")

@@ -2,12 +2,15 @@ package server
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/store"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -110,6 +113,38 @@ func TestPendingStartEndsWithARefusedCrashStart(t *testing.T) {
 			t.Fatalf("setup: the start did not fail: %v", e.state(t))
 		}
 		wantPending(t, e.m, "refused", id, nil)
+	})
+}
+
+// A start that somebody asked for is not reported while it pulls its image,
+// also after a crash that the daemon does not restart.
+//
+// Task: TASK-0653 AC-01
+func TestManualStartIsNoPendingStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newEggHarness(t, true)
+		defer e.close()
+		id := e.spec.GetServerId()
+		e.spec.CrashPolicy = crashPolicyOf(60, 0)
+		e.installed(t)
+		e.send(t, "start")
+		e.crash(t, 1) // starts again at once
+		if got := e.crash(t, 1); got != activity.DecisionCrashLocked {
+			t.Fatalf("setup: the second crash is %s", got)
+		}
+		wantPending(t, e.m, "locked", id, nil)
+		e.images.mu.Lock()
+		e.images.delay = 10 * time.Second
+		e.images.mu.Unlock()
+		e.submit(t, command(id, "start"))
+		synctest.Sleep(5 * time.Second)
+		open := slices.DeleteFunc(e.openCommands(t), func(c *store.Command) bool { return c.Phase == "done" })
+		if len(open) != 1 || isCrashStart(open[0]) || e.state(t) != daemonv1.ServerState_SERVER_STATE_OFFLINE {
+			t.Fatalf("setup: %d open, the server is %v", len(open), e.state(t))
+		}
+		wantPending(t, e.m, "pulling", id, nil)
+		synctest.Sleep(time.Minute)
+		wantPending(t, e.m, "running", id, nil)
 	})
 }
 

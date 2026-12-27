@@ -3155,9 +3155,7 @@ func (q *Queries) SetResourceUpdateState(ctx context.Context, arg SetResourceUpd
 const setRuntimeState = `-- name: SetRuntimeState :execrows
 UPDATE servers.servers
 SET runtime_state = $1,
-    observed_generation = $2,
-    pending_start = CASE WHEN $1 = 'offline' THEN pending_start END,
-    pending_start_at = CASE WHEN $1 = 'offline' THEN pending_start_at END
+    observed_generation = $2
 WHERE id = $3 AND node_id = $4
 `
 
@@ -3168,8 +3166,9 @@ type SetRuntimeStateParams struct {
 	NodeID             string
 }
 
-// Bound to the node: a server of another node is never changed (S-04). A
-// server that is not offline waits for no start (TASK-0653).
+// Bound to the node: a server of another node is never changed (S-04). It
+// leaves a waiting start alone: the report of one can overtake the buffered
+// state changes before it, and the node reports its end (TASK-0653).
 func (q *Queries) SetRuntimeState(ctx context.Context, arg SetRuntimeStateParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setRuntimeState,
 		arg.RuntimeState,
@@ -3306,8 +3305,7 @@ func (q *Queries) SetStorageMigration(ctx context.Context, arg SetStorageMigrati
 }
 
 const setSuspended = `-- name: SetSuspended :one
-UPDATE servers.servers SET suspended_at = $1, generation = generation + 1,
-    pending_start = NULL, pending_start_at = NULL
+UPDATE servers.servers SET suspended_at = $1, generation = generation + 1
 WHERE id = $2 RETURNING generation
 `
 
@@ -3317,7 +3315,8 @@ type SetSuspendedParams struct {
 }
 
 // D30: suspend (now) or unsuspend (NULL); both bump the generation, neither
-// touches install_state (D29). The node starts no suspended server by itself.
+// touches install_state (D29). A waiting start stays stored and is not shown
+// meanwhile: after an unsuspension the node may have nothing new to report.
 func (q *Queries) SetSuspended(ctx context.Context, arg SetSuspendedParams) (int64, error) {
 	row := q.db.QueryRow(ctx, setSuspended, arg.SuspendedAt, arg.ID)
 	var generation int64

@@ -129,9 +129,9 @@ func ValidateServerRuntime(r *daemonv1.ServerRuntimeReport) error {
 // node's server, or a malformed ID, changes nothing (S-04) and is logged.
 //
 // A waiting start is kept whatever the runtime state is, because the report can
-// overtake the state change of the crash; only an offline server shows it. The
-// node may not know yet that a server is suspended or being deleted: then it is
-// not kept.
+// overtake the state changes before it, and also while the server is suspended;
+// shownPendingStart decides who sees it. A server that is being deleted keeps
+// none: the node may not know yet.
 func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID string, r *daemonv1.ServerRuntimeReport) error {
 	id := r.GetServerId()
 	if !ids.Valid(ids.Server, id) {
@@ -142,6 +142,10 @@ func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID stri
 	// ResourceReport sample beyond the skew bound.
 	if ts := r.GetLastCrashAt(); ts != nil && ts.AsTime().After(s.Clock.Now().Add(MaxRuntimeSkew)) {
 		s.Logger.WarnContext(ctx, "ServerRuntimeReport with a crash time in the future dropped", "node_id", nodeID, "server_id", id)
+		if r.GetPendingStart() == nil {
+			// Its end is news that no later report has to bring again.
+			return dbErr2("clear pending start", store.New(tx).ClearPendingStart(ctx, store.ClearPendingStartParams{ID: id, NodeID: nodeID}))
+		}
 		return nil
 	}
 	var at *time.Time
@@ -168,8 +172,8 @@ func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID stri
 last_crash_at = coalesce($6, last_crash_at), last_crash_exit_code = CASE WHEN $6::timestamptz IS NULL THEN last_crash_exit_code ELSE $7 END,
 last_crash_oom = CASE WHEN $6::timestamptz IS NULL THEN last_crash_oom ELSE $8 END,
 last_crash_decision = CASE WHEN $6::timestamptz IS NULL THEN last_crash_decision ELSE $9 END,
-pending_start = CASE WHEN suspended_at IS NULL AND deletion_state IS NULL THEN $10::text END,
-pending_start_at = CASE WHEN suspended_at IS NULL AND deletion_state IS NULL THEN $11::timestamptz END
+pending_start = CASE WHEN deletion_state IS NULL THEN $10::text END,
+pending_start_at = CASE WHEN deletion_state IS NULL THEN $11::timestamptz END
 WHERE id = $1 AND node_id = $2`, id, nodeID, r.GetCrashLocked(), r.GetConsoleDetached(), ioState, at, code, oom, decision, pending, pendingAt)
 	if err != nil {
 		return dbErr("server runtime", err)
@@ -187,10 +191,11 @@ func (s *Service) ForgetPendingStarts(ctx context.Context, tx pgx.Tx, nodeID str
 }
 
 // shownPendingStart is the waiting start of a server as its page shows it: only
-// an offline server waits for one, and a time that has passed says nothing.
+// an offline server that is not suspended waits for one, and a time that has
+// passed says nothing.
 func (s *Service) shownPendingStart(srv *Server, node infra.Node) *PendingStart {
 	p := srv.Runtime.PendingStart
-	if p == nil || srv.RuntimeState != "offline" || !ReportsPendingStarts(node) {
+	if p == nil || srv.RuntimeState != "offline" || srv.SuspendedAt != nil || !ReportsPendingStarts(node) {
 		return nil
 	}
 	if p.At != nil && !p.At.After(s.Clock.Now()) {
