@@ -55,7 +55,11 @@ func start() {
 	err := pastDyingReaper(func() (err error) {
 		c, err = runPostgres(ctx, image)
 		return err
-	}, func(id string) { awaitRemoval(ctx, id) })
+	}, func(id string) {
+		if err := removal(ctx, id)(); err != nil {
+			slog.Info("paneltest: waited for the cleanup container", "container", id, "error", err)
+		}
+	})
 	if err != nil {
 		setupErr = fmt.Errorf("paneltest: cannot start PostgreSQL with testcontainers (is Docker running?): %w", err)
 		return
@@ -109,8 +113,8 @@ func runPostgres(ctx context.Context, image string) (*tcpostgres.PostgresContain
 }
 
 // dyingReaper finds the ID of testcontainers' shared cleanup container in the
-// error of a start that failed because of it.
-var dyingReaper = regexp.MustCompile(`wait for reaper ([0-9a-f]+)`)
+// error of a start that failed because that container is stopping or stopped.
+var dyingReaper = regexp.MustCompile(`wait for reaper ([0-9a-f]+): .*(?:unexpected container status|container exited with code)`)
 
 // pastDyingReaper calls run again, at most twice, while it fails because of
 // testcontainers' shared cleanup container: a test binary that starts just
@@ -133,21 +137,26 @@ func pastDyingReaper(run func() error, gone func(id string)) error {
 	return err
 }
 
-// awaitRemoval returns once Docker has removed the container, does not know
-// it, or 30 s have passed. The caller's next start reports what is wrong.
-func awaitRemoval(ctx context.Context, id string) {
+// removal starts to watch for the removal of a container and returns a function
+// that waits until Docker has removed it. That function returns an error when
+// Docker does not know the container or 30 s have passed.
+func removal(ctx context.Context, id string) func() error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	docker, err := testcontainers.NewDockerClientWithOpts(ctx)
 	if err != nil {
-		return
+		cancel()
+		return func() error { return err }
 	}
-	defer func() { _ = docker.Close() }()
 	removed := docker.ContainerWait(ctx, id, client.ContainerWaitOptions{Condition: container.WaitConditionRemoved})
-	select {
-	case <-removed.Result:
-	case err = <-removed.Error:
-		slog.Info("paneltest: waited for the cleanup container", "container", id, "error", err)
+	return func() error {
+		defer cancel()
+		defer func() { _ = docker.Close() }()
+		select {
+		case <-removed.Result:
+			return nil
+		case err := <-removed.Error:
+			return err
+		}
 	}
 }
 

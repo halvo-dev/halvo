@@ -4,7 +4,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/containerd/errdefs"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
 	"github.com/testcontainers/testcontainers-go"
 
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -85,6 +88,8 @@ func TestDatabaseCleanupToleratesDroppedDatabase(t *testing.T) {
 // Task: TASK-0634 AC-02
 func TestPastDyingReaper(t *testing.T) {
 	dying := errors.New(`run postgres: generic container: create container: reaper: from container "1f12798d": wait for reaper 1f12798d: unexpected container status "removing"`)
+	exited := errors.New(`reaper: from container "1f12798d": wait for reaper 1f12798d: container exited with code 0`)
+	slow := errors.New(`reaper: from container "1f12798d": wait for reaper 1f12798d: context deadline exceeded`)
 	other := errors.New("Cannot connect to the Docker daemon")
 	for name, tc := range map[string]struct {
 		results     []error
@@ -93,6 +98,8 @@ func TestPastDyingReaper(t *testing.T) {
 	}{
 		"starts":               {[]error{nil}, nil, 1, 0},
 		"reaper on its way":    {[]error{dying, nil}, nil, 2, 1},
+		"reaper stopped":       {[]error{exited, nil}, nil, 2, 1},
+		"slow reaper is final": {[]error{slow}, slow, 1, 0},
 		"reaper twice":         {[]error{dying, dying, nil}, nil, 3, 2},
 		"reaper every time":    {[]error{dying, dying, dying}, dying, 3, 2},
 		"other error is final": {[]error{other}, other, 1, 0},
@@ -113,23 +120,52 @@ func TestPastDyingReaper(t *testing.T) {
 	}
 }
 
-// A container that goes away ends the wait, and so does one that is gone.
+// The wait outlasts a container that has only stopped, ends when the container
+// is removed, and ends at once for one that is gone.
 //
 // Task: TASK-0634 AC-02
-func TestAwaitRemoval(t *testing.T) {
+func TestRemoval(t *testing.T) {
 	c, err := testcontainers.Run(t.Context(), DefaultImage, testcontainers.WithEntrypoint("sleep", "300"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := c.GetContainerID()
-	done := make(chan struct{})
-	go func() { defer close(done); awaitRemoval(t.Context(), id) }()
+	docker, err := testcontainers.NewDockerClientWithOpts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = docker.Close() }()
+
+	wait := removal(t.Context(), id)
+	waited, inspected := make(chan error, 1), make(chan error, 1)
+	go func() {
+		waited <- wait()
+		_, err := docker.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{})
+		inspected <- err
+	}()
+	stopped := docker.ContainerWait(t.Context(), id, client.ContainerWaitOptions{Condition: container.WaitConditionNextExit})
+	if _, err := docker.ContainerKill(t.Context(), id, client.ContainerKillOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-stopped.Result:
+	case err := <-stopped.Error:
+		t.Fatal(err)
+	}
+	// The container still exists here; a wait that ended already sees it.
+	if _, err := docker.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	if err := c.Terminate(t.Context(), testcontainers.StopTimeout(0)); err != nil {
 		t.Fatal(err)
 	}
-	<-done
-	awaitRemoval(t.Context(), id)
-	if t.Context().Err() != nil {
-		t.Fatal(t.Context().Err())
+	if err := <-waited; err != nil {
+		t.Fatalf("wait for the removal: %v", err)
+	}
+	if err := <-inspected; !errdefs.IsNotFound(err) {
+		t.Fatalf("the wait ended while the container existed: inspect = %v", err)
+	}
+	if err := removal(t.Context(), id)(); !errdefs.IsNotFound(err) {
+		t.Fatalf("wait for a container that is gone: %v", err)
 	}
 }
