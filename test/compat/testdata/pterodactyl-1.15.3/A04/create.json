@@ -1,0 +1,49 @@
+{
+  "case": "create",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A04",
+  "request": {
+    "body": {
+      "email": "fifth@example.com",
+      "external_id": "crm-1005",
+      "first_name": "Fifth",
+      "last_name": "Example",
+      "password": "REDACTED_PASSWORD",
+      "username": "fifth"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/users"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": false,
+        "created_at": "2026-12-27T17:38:09+00:00",
+        "email": "fifth@example.com",
+        "external_id": "crm-1005",
+        "first_name": "Fifth",
+        "id": 5,
+        "language": "en",
+        "last_name": "Example",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:38:09+00:00",
+        "username": "fifth",
+        "uuid": "35657690-62fb-496d-b888-18a4da8845c0"
+      },
+      "meta": {
+        "resource": "http://pterodactyl.example.com/api/application/users/5"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

@@ -30,6 +30,10 @@ const (
 
 // Command is the write-ahead record. Absolute deadlines are never extended.
 type Command struct {
+	// NodeSettings is the encoded NodeSettingsOutcome of an ApplyNodeSettings
+	// command. NodeSettingsRevision is its revision and all that a daemon
+	// before v1.13 stored (SetNodeSettings).
+	NodeSettings         []byte         `json:",omitempty"`
 	NodeSettingsRevision *uint64        `json:",omitempty"`
 	Console              *ConsoleWrite  `json:",omitempty"`
 	Backup               *BackupAttempt `json:",omitempty"`
@@ -191,6 +195,20 @@ type InstallOutcome struct {
 	LogTruncated bool     `json:",omitempty"`
 }
 
+// SetNodeSettings journals the answer to the node settings; nil removes it.
+func (c *Command) SetNodeSettings(o *daemonv1.NodeSettingsOutcome) (err error) {
+	c.NodeSettings, c.NodeSettingsRevision = nil, nil
+	if o == nil {
+		return nil
+	}
+	if c.NodeSettings, err = proto.Marshal(o); err != nil {
+		return err
+	}
+	revision := o.GetSettingsRevision()
+	c.NodeSettingsRevision = &revision
+	return nil
+}
+
 func (c *Command) Result() *daemonv1.CommandResult {
 	if c.Backup != nil && len(c.Backup.Result) > 0 {
 		var result daemonv1.CommandResult
@@ -208,6 +226,10 @@ func (c *Command) Result() *daemonv1.CommandResult {
 	r := &daemonv1.CommandResult{CommandId: c.ID, Outcome: c.Outcome, ErrorCode: c.ErrorCode, CompletedAt: timestamppb.New(c.CompletedAt)}
 	if c.NodeSettingsRevision != nil && c.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
 		r.NodeSettings = &daemonv1.NodeSettingsOutcome{SettingsRevision: *c.NodeSettingsRevision}
+		var outcome daemonv1.NodeSettingsOutcome
+		if len(c.NodeSettings) > 0 && proto.Unmarshal(c.NodeSettings, &outcome) == nil {
+			r.NodeSettings = &outcome
+		}
 	}
 	if c.Console != nil {
 		r.Console = &daemonv1.ConsoleCommandOutcome{State: c.Console.State, BytesWritten: c.Console.BytesWritten}

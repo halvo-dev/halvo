@@ -1,0 +1,33 @@
+{
+  "case": "update",
+  "dialect": "pelican-1.0.0",
+  "id": "A75",
+  "request": {
+    "body": {
+      "name": "Support team"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/roles/3"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:51+00:00",
+        "id": 3,
+        "name": "Support team",
+        "updated_at": "2026-12-27T17:38:51+00:00"
+      },
+      "object": "role"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

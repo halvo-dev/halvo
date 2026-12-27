@@ -68,14 +68,15 @@ func (h *Handler) dropReport(ctx context.Context, nodeID string, cause error) {
 	}
 }
 
-// logHostFacts logs the host facts a stored report was stripped of
-// (TASK-0580). They only inform, so they never cost the rest of the report.
+// logHostFacts logs the host facts and the values in force a stored report was
+// stripped of (TASK-0580, TASK-0539). They only inform, so they never cost the
+// rest of the report.
 func (h *Handler) logHostFacts(ctx context.Context, nodeID string, leftOut error) {
 	if leftOut == nil {
 		return
 	}
 	if suppressed, ok := h.hostFactsLog.allow(nodeID, h.Clock, DroppedReportLogInterval); ok {
-		h.Logger.WarnContext(ctx, "invalid host facts of a report left out", "node_id", nodeID, "reports", suppressed+1, "error", leftOut.Error())
+		h.Logger.WarnContext(ctx, "invalid host facts or settings of a report left out", "node_id", nodeID, "reports", suppressed+1, "error", leftOut.Error())
 	}
 }
 

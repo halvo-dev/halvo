@@ -1,0 +1,31 @@
+{
+  "case": "node-maintenance",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-state-maintenance",
+  "id": "C28",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/731e6753/files/list",
+    "query": "directory=/"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ServerStateConflictException",
+          "detail": "The node of this server is currently under maintenance and the functionality requested is unavailable.",
+          "status": "409"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 409
+  }
+}

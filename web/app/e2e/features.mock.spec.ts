@@ -207,11 +207,35 @@ test.describe("macvlan admin forms", () => {
   // AC: SPEC-0013 AC-06
   test("the network mode needs a pool, then switches", async ({ page }, testInfo) => {
     const text = uiText(testInfo);
+    /** Sets or removes the node's pool, as another admin would meanwhile. */
+    const setPool = (pool: Record<string, string> | null) =>
+      page.evaluate(async (change) => {
+        const answer = await fetch("/api/application/nodes/node_01jd0000000000000000000001", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ macvlan: { pool: change } }),
+        });
+        return answer.status;
+      }, pool);
+    const pool = {
+      subnet: "192.168.10.0/24",
+      gateway: "192.168.10.1",
+      ip_range: "192.168.10.128/25",
+    };
+
+    // TASK-0597: without a pool the mode is not offered, with the reason.
     await page.goto(`${SURVIVAL_ADMIN}?tab=startup&mock=servers`);
+    await expect(page.locator("[data-refused-modes]")).toBeVisible();
     const macvlan = page.locator('input[type=radio][value="macvlan"]');
+    await expect(macvlan).toHaveCount(0);
+    expect(await setPool(pool)).toBe(200);
+
+    await page.goto(`${SURVIVAL_ADMIN}?tab=startup`);
     await macvlan.focus();
     await page.keyboard.press("Space");
     await expect(macvlan).toBeChecked();
+    // The pool can disappear between loading and saving: the panel refuses.
+    expect(await setPool(null)).toBe(200);
     // TASK-0435: the one startup editor saves through the settings save bar.
     await pressButton(page, text("Save startup settings"));
     await expect(
@@ -220,6 +244,11 @@ test.describe("macvlan admin forms", () => {
       ),
       // The admin page loads several queries; under a full parallel run the save can take longer.
     ).toBeVisible({ timeout: 15_000 });
+    expect(await setPool(pool)).toBe(200);
+    await pressButton(page, text("Save startup settings"));
+    await expect(page.getByText(text("Startup saved. It applies at the next start."))).toBeVisible({
+      timeout: 15_000,
+    });
   });
 });
 
@@ -258,7 +287,7 @@ const states: State[] = [
     name: "admin server page with the network mode",
     open: async (page) => {
       await page.goto(`${SURVIVAL_ADMIN}?tab=startup&mock=servers`);
-      await expect(page.locator('input[type=radio][value="macvlan"]')).toBeVisible();
+      await expect(page.locator("[data-refused-modes]")).toBeVisible();
     },
   },
 ];

@@ -38,7 +38,7 @@ func (n *eggNode) remapped() bool {
 
 func (n *eggNode) withResources() {
 	n.m.Close()
-	n.o.Resources = server.ResourceOptions{Cgroups: resources.HostCgroups{}, Burst: true, Placement: &server.Placement{Runtime: n.r, Tasks: n.r, Updater: n.r}}
+	n.o.Resources = server.ResourceOptions{Cgroups: resources.HostCgroups{}, Burst: func() bool { return true }, Placement: &server.Placement{Runtime: n.r, Tasks: n.r, Updater: n.r}}
 	m, err := server.New(context.Background(), n.o)
 	if err != nil {
 		n.t.Fatal(err)

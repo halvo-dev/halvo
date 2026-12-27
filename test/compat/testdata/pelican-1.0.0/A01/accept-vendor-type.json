@@ -1,0 +1,55 @@
+{
+  "case": "accept-vendor-type",
+  "dialect": "pelican-1.0.0",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "Application/vnd.pterodactyl.v1+json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users",
+    "query": "per_page=1"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "2fa": false,
+            "2fa_enabled": false,
+            "created_at": "2026-12-27T17:35:28+00:00",
+            "email": "admin@example.com",
+            "external_id": null,
+            "id": 1,
+            "is_managed_externally": false,
+            "language": "en",
+            "root_admin": true,
+            "updated_at": "2026-12-27T17:35:28+00:00",
+            "username": "admin",
+            "uuid": "acb54d9f-8cde-4bf9-a81d-a9bdacfb106d"
+          },
+          "object": "user"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {
+            "next": "http://pelican.example.com/api/application/users?page=2"
+          },
+          "per_page": 1,
+          "total": 4,
+          "total_pages": 4
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
