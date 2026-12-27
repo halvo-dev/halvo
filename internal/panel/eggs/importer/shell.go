@@ -7,6 +7,7 @@ import (
 
 	"github.com/halvo/halvo/gen/egg"
 	"github.com/halvo/halvo/internal/panel/eggs/format"
+	"github.com/halvo/halvo/internal/shared/units"
 )
 
 // Import in shell mode (SPEC-0002 D63, D67): an egg whose startup needs a
@@ -107,7 +108,8 @@ func (t *translator) shellLine(def *format.Definition, e startupEntry, tgt strin
 	case !format.ValidShellText(line):
 		t.errorf(CodeFieldInvalid, e.src, at, "The startup command contains a line break or another control character.")
 	case kind == egg.ErrorTooLong:
-		t.errorf(CodeLimitExceeded, e.src, at, "The startup command is longer than 4 KiB or has more than 64 placeholders.")
+		t.errorf(CodeLimitExceeded, e.src, at, "The startup command is longer than %s or has more than %d placeholders.",
+			units.Bound(egg.MaxTemplateBytes), egg.MaxPlaceholdersPerTemplate)
 	case kind == egg.ErrorSyntax:
 		t.errorf(CodeFieldInvalid, e.src, at, "The startup command has an incomplete or nested placeholder.")
 	}
