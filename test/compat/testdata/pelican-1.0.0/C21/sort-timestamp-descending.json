@@ -1,0 +1,67 @@
+{
+  "case": "sort-timestamp-descending",
+  "dialect": "pelican-1.0.0",
+  "id": "C21",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/activity",
+    "query": "sort=-timestamp&per_page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:reinstall",
+            "has_additional_metadata": false,
+            "id": "c66c65175fecc3103b3b587be9b5b230889c8628",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": [],
+            "timestamp": "2026-12-27T17:38:29+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:settings.description",
+            "has_additional_metadata": false,
+            "id": "a17554a0d2b15a664c0e73900184544f19e70227",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "new": "Another description",
+              "old": "Recorded server Alpha"
+            },
+            "timestamp": "2026-12-27T17:38:28+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {
+            "next": "http://pelican.example.com/api/client/servers/d6c1afa9/activity?sort=-timestamp&per_page=2&page=2"
+          },
+          "per_page": 2,
+          "total": 51,
+          "total_pages": 26
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

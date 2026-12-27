@@ -1,0 +1,29 @@
+{
+  "case": "primary",
+  "dialect": "pelican-1.0.0",
+  "id": "C54",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/client/servers/d6c1afa9/network/allocations/1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "DisplayException",
+          "detail": "You cannot delete a locked allocation.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "case": "after-maintenance-off",
+  "dialect": "pelican-1.0.0",
+  "id": "A11",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes/1"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocated_resources": {
+          "cpu": 190,
+          "disk": 4272,
+          "memory": 544
+        },
+        "behind_proxy": false,
+        "cpu": 400,
+        "cpu_overallocate": 0,
+        "created_at": "2026-12-27T17:35:35+00:00",
+        "daemon_base": "/var/lib/pelican/volumes",
+        "daemon_config": null,
+        "daemon_connect": 8080,
+        "daemon_listen": 8080,
+        "daemon_sftp": 2022,
+        "daemon_sftp_alias": null,
+        "description": "The first node",
+        "disk": 20480,
+        "disk_overallocate": 0,
+        "fqdn": "node1.pelican.example.com",
+        "id": 1,
+        "maintenance_mode": true,
+        "memory": 4096,
+        "memory_overallocate": 0,
+        "name": "node1",
+        "public": true,
+        "scheme": "http",
+        "tags": [
+          "fra"
+        ],
+        "updated_at": "2026-12-27T17:40:51+00:00",
+        "upload_size": 100,
+        "uuid": "cd2afaa7-bf5b-4676-9501-f5644aae07f1"
+      },
+      "object": "node"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

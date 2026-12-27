@@ -1,0 +1,43 @@
+{
+  "case": "update",
+  "dialect": "pelican-1.0.0",
+  "id": "A05",
+  "request": {
+    "body": {
+      "email": "fifth@example.com",
+      "external_id": "crm-1005",
+      "username": "fifth.renamed"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PATCH",
+    "path": "/api/application/users/5"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": false,
+        "2fa_enabled": false,
+        "created_at": "2026-12-27T17:38:35+00:00",
+        "email": "fifth@example.com",
+        "external_id": "crm-1005",
+        "id": 5,
+        "is_managed_externally": false,
+        "language": "en",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:38:36+00:00",
+        "username": "fifth.renamed",
+        "uuid": "e52f2a34-05e1-45c9-8a2e-bb319bf9396b"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

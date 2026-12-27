@@ -1,0 +1,41 @@
+{
+  "case": "variable",
+  "dialect": "pelican-1.0.0",
+  "id": "C69",
+  "request": {
+    "body": {
+      "key": "GREETING",
+      "value": "welcome"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "PUT",
+    "path": "/api/client/servers/d6c1afa9/startup/variable"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "default_value": "hello",
+        "description": "A variable of the recording.",
+        "env_variable": "GREETING",
+        "is_editable": true,
+        "name": "Greeting",
+        "rules": "required|string|max:20",
+        "server_value": "welcome"
+      },
+      "meta": {
+        "raw_startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "startup_command": "sh ./serve.sh 25565 welcome"
+      },
+      "object": "egg_variable"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

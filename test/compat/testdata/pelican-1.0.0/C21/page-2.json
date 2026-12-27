@@ -1,0 +1,67 @@
+{
+  "case": "page-2",
+  "dialect": "pelican-1.0.0",
+  "id": "C21",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/activity",
+    "query": "per_page=2&page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:console.command",
+            "has_additional_metadata": false,
+            "id": "1574bddb75c78a6fd2251d61e2993b5146201319",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": {
+              "command": "hello"
+            },
+            "timestamp": "2026-12-27T17:37:41+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "description": null,
+            "event": "server:power.restart",
+            "has_additional_metadata": false,
+            "id": "0716d9708d321ffb6a00818614779e779925365c",
+            "ip": "192.0.2.31",
+            "is_api": true,
+            "properties": [],
+            "timestamp": "2026-12-27T17:37:42+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 2,
+          "links": {
+            "next": "http://pelican.example.com/api/client/servers/d6c1afa9/activity?per_page=2&page=3",
+            "previous": "http://pelican.example.com/api/client/servers/d6c1afa9/activity?per_page=2&page=1"
+          },
+          "per_page": 2,
+          "total": 51,
+          "total_pages": 26
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

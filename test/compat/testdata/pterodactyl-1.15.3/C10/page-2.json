@@ -1,0 +1,55 @@
+{
+  "case": "page-2",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C10",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account/activity",
+    "query": "per_page=1&page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "user:api-key.create",
+            "has_additional_metadata": false,
+            "id": "c5b76da3e608d34edb07244cd9b875ee86906328",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "identifier": "REDACTED_KEY"
+            },
+            "timestamp": "2026-12-27T17:38:06+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 2,
+          "links": {
+            "next": "http://pterodactyl.example.com/api/client/account/activity?per_page=1&page=3",
+            "previous": "http://pterodactyl.example.com/api/client/account/activity?per_page=1&page=1"
+          },
+          "per_page": 1,
+          "total": 3,
+          "total_pages": 3
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "case": "limit",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-task-limit",
+  "id": "C47",
+  "request": {
+    "body": {
+      "action": "command",
+      "payload": "hello",
+      "time_offset": 0
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/schedules/2/tasks"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ServiceLimitExceededException",
+          "detail": "Schedules may not have more than 10 tasks associated with them. Creating this task would put this schedule over the limit.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

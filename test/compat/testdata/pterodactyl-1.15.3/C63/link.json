@@ -1,0 +1,26 @@
+{
+  "case": "link",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C63",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/backups/e9f6b3fa-d5ac-420d-8cdf-043cbf8002e5/download"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "url": "http://node1.pterodactyl.example.com:8080/download/backup?token=REDACTED_JWT"
+      },
+      "object": "signed_url"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

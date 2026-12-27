@@ -1,0 +1,156 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A16",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes/1/allocations"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 1,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25565
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 2,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25566
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 3,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25567
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 4,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25568
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": false,
+            "id": 5,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25569
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 6,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25570
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": false,
+            "id": 7,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25571
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": false,
+            "id": 8,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25572
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": false,
+            "id": 9,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25573
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": false,
+            "id": 10,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25574
+          },
+          "object": "allocation"
+        },
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": false,
+            "id": 11,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25580
+          },
+          "object": "allocation"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 11,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 11,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
