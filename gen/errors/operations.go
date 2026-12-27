@@ -128,6 +128,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountOwnsServers, AccountSuspended, ApiKeyNotAllowed, BadRequest, ChallengeInvalid, CrossOriginRejected, Internal, InvalidCredentials, LastRootAdmin, Maintenance, MfaRequired, PasskeySuspect, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
 	case "deleteAccountApiKey":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, CrossOriginRejected, Internal, Maintenance, MfaRequired, NotFound, RateLimited, SudoRequired, Unauthorized, ValidationFailed}, true
+	case "deleteAccountAvatar":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "deleteAccountConsoleFont":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "deleteAccountSession":
@@ -140,6 +142,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountOwnsServers, AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, LastRootAdmin, Maintenance, MfaRequired, NotFound, RateLimited, TargetNotDominated, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "deleteAdminUserApiKey":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, SudoRequired, TargetNotDominated, Unauthorized, ValidationFailed}, true
+	case "deleteAdminUserAvatar":
+		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TargetNotDominated, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "deleteAdminUserSshKey":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, SudoRequired, TargetNotDominated, Unauthorized, ValidationFailed}, true
 	case "deleteAdminWebhook":
@@ -266,6 +270,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getAuthState":
 		return []Code{ApiKeyNotAllowed, Internal, Maintenance, RateLimited}, true
+	case "getAvatar":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "getBackup":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "getBackupComparison":
@@ -676,6 +682,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{ApiKeyNotAllowed, BadRequest, Conflict, CrossOriginRejected, Forbidden, Internal, Maintenance, RateLimited, SetupCompleted, SetupStepDone, TokenInvalid, ValidationFailed}, true
 	case "updateSubuser":
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, ServerRestoring, ServerSuspended, TokenInvalid, Unauthorized, ValidationFailed}, true
+	case "uploadAccountAvatar":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, AvatarInvalid, BadRequest, CrossOriginRejected, Forbidden, IntegrationDisabled, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "uploadAccountConsoleFont":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, CrossOriginRejected, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, Unauthorized, ValidationFailed}, true
 	case "uploadBrandingAsset":

@@ -36,6 +36,8 @@ const sentences: Partial<Record<ActivityName, Sentence>> = {
   // Account
   "account:api-key.create": msg`${actor} created ${object}`,
   "account:api-key.delete": msg`${actor} deleted ${object}`,
+  "account:avatar.delete": msg`${actor} removed the profile picture`,
+  "account:avatar.update": msg`${actor} uploaded a profile picture`,
   "account:data.export": msg`${actor} exported the account data`,
   "account:delete": msg`${actor} deleted the account`,
   "account:email.change": msg`${actor} changed the email address`,
@@ -251,6 +253,7 @@ const sentences: Partial<Record<ActivityName, Sentence>> = {
   "admin:update.start": msg`${actor} started the panel update`,
   "admin:user.api-key-delete": msg`${actor} revoked an API key of ${object}`,
   "admin:user.api-keys-read": msg`${actor} viewed the API keys of ${object}`,
+  "admin:user.avatar-delete": msg`${actor} removed the profile picture of ${object}`,
   "admin:user.create": msg`${actor} created the user ${object}`,
   "admin:user.data-export": msg`${actor} exported the account data of ${object}`,
   "admin:user.delete": msg`${actor} deleted the user ${object}`,

@@ -5028,7 +5028,7 @@ paths:
       operationId: "updateSettings"
       tags: ["application"]
       summary: "Update settings"
-      description: "TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every change of them, null included, with 422 validation_failed and saves nothing of the update; integrations.telemetry.enabled stays refused with it. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable."
+      description: "TASK-0068 implements this SPEC-0008 operation.  SPEC-0009 D49, D84 (enforced by TASK-0086): changing a key whose catalog entry is root_only needs a human root admin session in sudo mode (403 root_session_required or sudo_required); application keys are refused for them. A change of auth.mfa_required bumps the auth policy version (auth.Service.BumpPolicy) in the same transaction. SPEC-0010 D56, D60 (TASK-0512, implemented by TASK-0543): integrations.* are root_only. A panel without the implementation refuses every value for them with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. integrations.telemetry.enabled is refused with null too, with or without the implementation. With it, turning integrations.paste.enabled on without integrations.paste.url is 422 integration_not_configured, and a change of the switch also records admin:integration.enable or admin:integration.disable. SPEC-0009 D101, D102 (TASK-0514, implemented by TASK-0548): app.avatars.* and auth.recaptcha.* are root_only, and auth.recaptcha.secret_key is a secret (S-13). A panel without the implementation refuses every value for them and the value recaptcha of auth.captcha with 422 validation_failed and saves nothing of the update; null, which clears a key, is accepted. It reads a stored recaptcha as pow. With it, auth.captcha = recaptcha while auth.recaptcha.site_key or auth.recaptcha.secret_key is empty is 422 integration_not_configured, and turning recaptcha, gravatar or uiavatars on or off also records admin:integration.enable or admin:integration.disable."
       security:
         -
           session: []
@@ -6283,7 +6283,7 @@ paths:
       tags: [client]
       security: []
       summary: "Get a captcha challenge"
-      description: "TASK-0152 implements this SPEC-0009 operation. auth.captcha = off answers kind off; pow answers an HMAC-signed proof-of-work challenge (D48 format v1, difficulty from auth.captcha.pow_difficulty, 5 min, single use; issuance ≤ 10 per min per IP /64 and ≤ 30 per hour per browser cookie); turnstile answers only the public site key, and nothing contacts Cloudflare while it is off (D59)."
+      description: "TASK-0152 implements this SPEC-0009 operation. auth.captcha = off answers kind off; pow answers an HMAC-signed proof-of-work challenge (D48 format v1, difficulty from auth.captcha.pow_difficulty, 5 min, single use; issuance ≤ 10 per min per IP /64 and ≤ 30 per hour per browser cookie); turnstile answers only the public site key, and nothing contacts Cloudflare while it is off (D59). recaptcha (D101; TASK-0514, implemented by TASK-0548) answers only the public site key of Google reCAPTCHA v2 invisible. While it is selected, and only then, the login, password reset and account setup pages load Google's script: the visitor's browser contacts www.google.com and www.gstatic.com and sends Google its IP address and browser data. The panel then sends Google the token and the secret key, never the visitor's address, and accepts the answer only for its own host name. With off, pow or turnstile nothing contacts Google. A panel without the implementation cannot select recaptcha and never answers it."
       x-halvo-permission: none
       x-halvo-access: primary_login
       x-halvo-transfer: allowed
@@ -6758,6 +6758,124 @@ paths:
       responses:
         '204':
           description: Success.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/account/avatar:
+    put:
+      operationId: uploadAccountAvatar
+      tags: [client]
+      security:
+        - session: []
+      summary: Upload the own avatar
+      description: >-
+        TASK-0514 contract for TASK-0548 (SPEC-0009 D102, D104; F2-UI-02). 403
+        integration_disabled while app.avatars.upload is off, before the body is
+        read. The picture rules are those of uploadServerIcon: the body is the raw
+        image; its format is detected from its bytes, never from Content-Type or a
+        file name: PNG, JPEG, GIF (first frame) or WebP, at most 1 MiB; SVG and
+        every other format are refused. The body is read into a bounded buffer and
+        width, height (each 16–4096) and width × height ≤ 4194304 are checked
+        before the same bytes are decoded (2 s CPU deadline, at most 2 concurrent
+        decodes panel-wide); the image is downscaled to fit 512 × 512 without
+        cropping, re-encoded as PNG without metadata and stored in the database.
+        Any failure, including an oversize body or the deadline, is 422
+        avatar_invalid. Replaces the own avatar; no sudo; a user managed by an
+        external system may use it too. At most 30 uploads per user per 10
+        minutes; 429 rate_limited beyond that, and also when no decode slot is free
+        within 5 s. Nothing leaves the panel. Records account:avatar.update. Until
+        implemented, returns 501.
+      x-halvo-permission: none
+      x-halvo-access: avatar
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, avatar_invalid, bad_request, cross_origin_rejected, forbidden, integration_disabled, internal, mfa_required, not_implemented, rate_limited, unauthorized, validation_failed]
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+              maxLength: 1048576
+      responses:
+        '200':
+          description: The address of the stored, re-encoded avatar.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountAvatar'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: deleteAccountAvatar
+      tags: [client]
+      security:
+        - session: []
+      summary: Remove the own avatar
+      description: >-
+        TASK-0514 contract for TASK-0548 (SPEC-0009 D102). Works whether or not
+        app.avatars.upload is on. Idempotent: without an uploaded avatar it answers
+        204 and records nothing; otherwise it records account:avatar.delete. The
+        picture of app.avatars.provider shows again. No sudo. Until implemented,
+        returns 501.
+      x-halvo-permission: none
+      x-halvo-access: avatar
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_implemented, rate_limited, unauthorized, validation_failed]
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/client/avatars/{avatar_id}:
+    get:
+      operationId: getAvatar
+      tags: [client]
+      security:
+        - session: []
+      summary: Read a user's avatar
+      description: >-
+        TASK-0514 contract for TASK-0548 (SPEC-0009 D102, D104; F2-UI-02). Clients
+        take the address from an avatar_url and never build it. Answers only for
+        users the caller may see: the caller, members of a server the caller owns
+        or is a subuser of, and everybody for admins with admin.users.read. A
+        membership shows no picture until that user has signed in after being added
+        to the server: avatar_url is null and this operation answers 404, for the
+        owner and the other subusers, with every provider, also for the initials of
+        uiavatars. Otherwise a picture would tell that an added email address
+        already had an account, which createSubuser does not reveal (SPEC-0005 D17,
+        D52). The user and admins with admin.users.read see it at once. Anyone
+        else, an unknown ID and a user without a picture are the same 404 not_found;
+        the client then shows initials. The picture is the uploaded avatar while
+        app.avatars.upload is on, else the one of app.avatars.provider, which the
+        panel fetches itself, decodes within the bounds of uploadServerIcon and
+        re-encodes: the browser never contacts Gravatar or UI Avatars, and with
+        initials nobody does. A failed fetch is 404 too. Content-Type image/png,
+        X-Content-Type-Options nosniff, Content-Security-Policy default-src 'none',
+        Cache-Control private, max-age=86400. Until implemented, returns 501.
+      x-halvo-permission: none
+      x-halvo-access: avatar
+      x-halvo-transfer: allowed
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AvatarID'
+        - name: v
+          in: query
+          required: false
+          description: The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. It is random or a counter and never derived from the email address, its hash or the picture's address at a third party. The answer does not depend on it.
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{8}$'
+      responses:
+        '200':
+          description: The avatar.
+          headers:
+            Content-Security-Policy:
+              $ref: '#/components/headers/BrandingContentSecurityPolicy'
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
         default:
           $ref: '#/components/responses/Problem'
   /api/client/account/dashboard-seen:
@@ -7521,7 +7639,7 @@ paths:
       security:
         - session: []
       summary: "Create an identity provider"
-      description: "TASK-0083 implements this SPEC-0009 operation. Requires admin.settings.manage and, for every creation, a human root session in sudo mode (auth_trust class, D89): a new provider is a new login authority, so API keys (403 api_key_not_allowed) and role holders without root (403 root_session_required) are refused. At most 64 providers per instance (409 conflict). The client secret is write-only and envelope-encrypted; discovery, JWKS, token, UserInfo and Steam calls use one safehttp policy client per provider (D57, D78). Records admin:identity-provider.create."
+      description: "TASK-0083 implements this SPEC-0009 operation. Requires admin.settings.manage and, for every creation, a human root session in sudo mode (auth_trust class, D89): a new provider is a new login authority, so API keys (403 api_key_not_allowed) and role holders without root (403 root_session_required) are refused. At most 64 providers per instance (409 conflict). The client secret is write-only and envelope-encrypted; discovery, JWKS, token, UserInfo and Steam calls use one safehttp policy client per provider (D57, D78). SPEC-0009 D99, D100, D104 (TASK-0514, implemented by TASK-0547): the kinds facebook, x and bitbucket; a panel without the implementation refuses them with 422 validation_failed at /kind and stores nothing. Which fields a kind refuses: IdentityProvider. Records admin:identity-provider.create."
       x-halvo-permission: admin.settings.manage
       x-halvo-access: auth_trust
       x-halvo-transfer: allowed
@@ -9573,6 +9691,27 @@ paths:
                 $ref: '#/components/schemas/AdminUser'
         default:
           $ref: '#/components/responses/Problem'
+  /api/application/users/{user_id}/avatar:
+    delete:
+      operationId: deleteAdminUserAvatar
+      tags: [application]
+      security:
+        - session: []
+        - apiKeyBearer: []
+      summary: Remove a user's avatar
+      description: "TASK-0514 contract for TASK-0548 (SPEC-0009 D102): moderation of an uploaded avatar, whether or not app.avatars.upload is on. Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Idempotent: without an uploaded avatar it answers 204 and records nothing; otherwise it records admin:user.avatar-delete. The user may upload another one. Until implemented, returns 501."
+      x-halvo-permission: admin.users.manage
+      x-halvo-access: application
+      x-halvo-transfer: allowed
+      x-halvo-dominance: true
+      x-halvo-errors: [account_suspended, api_key_ip_denied, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mfa_required, not_found, not_implemented, rate_limited, target_not_dominated, token_invalid, unauthorized, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/AdminUserID'
+      responses:
+        '204':
+          description: Removed.
+        default:
+          $ref: '#/components/responses/Problem'
   /api/application/users/{user_id}/api-keys:
     get:
       operationId: listAdminUserApiKeys
@@ -9931,6 +10070,14 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/RoleID'
+    AvatarID:
+      name: avatar_id
+      in: path
+      required: true
+      description: SPEC-0009 D104, an opaque ID per user that is not the user ID and says nothing about it; every user has one, with or without an upload.
+      schema:
+        type: string
+        pattern: '^avt_[0-9a-z]{26}$'
     AdminUserID:
       name: user_id
       in: path
@@ -10642,6 +10789,7 @@ components:
             - urn:halvo:problem:daemon_timezone_unknown
             - urn:halvo:problem:daemon_setting_out_of_range
             - urn:halvo:problem:network_mode_unavailable
+            - urn:halvo:problem:avatar_invalid
         title:
           type: string
         status:
@@ -10656,7 +10804,7 @@ components:
         code:
           description: Stable extension member from contracts/errors.yaml.
           type: string
-          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded, integration_not_configured, integration_disabled, preview_stale, integration_failed, daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range, network_mode_unavailable]
+          enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, avatar_invalid, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded, integration_not_configured, integration_disabled, preview_stale, integration_failed, daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range, network_mode_unavailable]
           x-go-type: apierrors.Code
           x-go-type-import:
             path: github.com/halvo/halvo/gen/errors
@@ -10739,7 +10887,7 @@ components:
           description: Idle expiry 30 days and absolute 90 days instead of 24 h and 14 days (SPEC-0009 D10, D55); absent means false.
           type: boolean
         captcha:
-          description: Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before the Argon2 check, else 422 captcha_failed.
+          description: Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before the Argon2 check, else 422 captcha_failed.
           $ref: '#/components/schemas/CaptchaSolution'
     LoginResult:
       type: object
@@ -13385,6 +13533,24 @@ components:
           minLength: 9
           maxLength: 2048
           pattern: '^https://[!-~]+$'
+    AvatarUrl:
+      description: >-
+        SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the
+        panel's own origin (getAvatar), never an address of an outside service. Null
+        when the user has none or the caller may not see it; the client then shows
+        initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients
+        use the path as it is. Absent before TASK-0548.
+      type: [string, 'null']
+      maxLength: 96
+      pattern: '^/api/client/avatars/avt_[0-9a-z]{26}\?v=[0-9a-f]{8}$'
+    AccountAvatar:
+      description: "SPEC-0009 D102 (TASK-0514): the answer of uploadAccountAvatar."
+      type: object
+      additionalProperties: false
+      required: [avatar_url]
+      properties:
+        avatar_url:
+          $ref: '#/components/schemas/AvatarUrl'
     IconInfo:
       description: "F2-UI-01 (TASK-0510): a stored server or egg icon, always a re-encoded PNG of at most 512 × 512."
       type: object
@@ -15519,6 +15685,9 @@ components:
       additionalProperties: false
       required: [id, email, permissions, created_at, updated_at]
       properties:
+        avatar_url:
+          description: The picture of the subuser; null until that user has signed in after being added to the server, whatever the provider (getAvatar), so that it never tells whether the email address already had an account.
+          $ref: '#/components/schemas/AvatarUrl'
         id:
           $ref: '#/components/schemas/SubuserID'
         email:
@@ -17868,6 +18037,11 @@ components:
       additionalProperties: false
       required: ["kind", "id", "name"]
       properties:
+        avatar_url:
+          description: "The picture of a user actor; null for every other kind and for a deleted user."
+          allOf:
+            -
+              $ref: "#/components/schemas/AvatarUrl"
         kind:
           type: "string"
           enum: ["user", "api_key", "system", "node"]
@@ -17906,6 +18080,11 @@ components:
       additionalProperties: false
       required: ["kind", "id", "name"]
       properties:
+        avatar_url:
+          description: "The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4), and for a subuser until that user has signed in after being added to the server, whatever the provider (getAvatar)."
+          allOf:
+            -
+              $ref: "#/components/schemas/AvatarUrl"
         kind:
           type: "string"
           enum: ["user", "api_key", "system", "node"]
@@ -18060,7 +18239,7 @@ components:
         values:
           type: "object"
           additionalProperties: false
-          maxProperties: 67
+          maxProperties: 71
           properties:
             databases.client_creation_enabled:
               oneOf:
@@ -18180,6 +18359,22 @@ components:
                   maximum: 100000
                 -
                   type: "null"
+            app.avatars.provider:
+              description: "SPEC-0009 D102: where the picture of a user without an own upload comes from. initials (the default) sends nothing anywhere. With gravatar the panel sends gravatar.com the SHA-256 of the user's trimmed, lower-cased email address; with uiavatars it sends ui-avatars.com the two initials and a color derived from the user ID. Both see the panel's address, never a visitor's: the panel fetches the picture when somebody looks at the user, never the browser."
+              oneOf:
+                -
+                  type: "string"
+                  enum: ["initials", "gravatar", "uiavatars"]
+                  x-enum-varnames: ["SettingsUpdateValuesAppAvatarsProviderInitials", "SettingsUpdateValuesAppAvatarsProviderGravatar", "SettingsUpdateValuesAppAvatarsProviderUiavatars"]
+                -
+                  type: "null"
+            app.avatars.upload:
+              description: "SPEC-0009 D102: whether users may upload their own avatar. An upload leaves nothing. Turning it off hides stored avatars without deleting them."
+              oneOf:
+                -
+                  type: "boolean"
+                -
+                  type: "null"
             app.debug:
               oneOf:
                 -
@@ -18236,7 +18431,7 @@ components:
               oneOf:
                 -
                   type: "string"
-                  enum: ["off", "pow", "turnstile"]
+                  enum: ["off", "pow", "turnstile", "recaptcha"]
                 -
                   type: "null"
             auth.captcha.pow_difficulty:
@@ -18260,6 +18455,24 @@ components:
                   type: "string"
                   enum: ["enabled", "disabled"]
                   x-enum-varnames: ["SettingsUpdateValuesAuthPasswordLoginEnabled", "SettingsUpdateValuesAuthPasswordLoginDisabled"]
+                -
+                  type: "null"
+            auth.recaptcha.secret_key:
+              oneOf:
+                -
+                  type: "string"
+                  maxLength: 256
+                  pattern: "^[^\\x00]*$"
+                  writeOnly: true
+                -
+                  type: "null"
+              writeOnly: true
+            auth.recaptcha.site_key:
+              oneOf:
+                -
+                  type: "string"
+                  maxLength: 256
+                  pattern: "^[^\\x00]*$"
                 -
                   type: "null"
             auth.turnstile.secret_key:
@@ -18530,7 +18743,7 @@ components:
           pattern: "^[^\\x00]*$"
           format: "email"
         captcha:
-          description: Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before any other work, else 422 captcha_failed.
+          description: Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before any other work, else 422 captcha_failed.
           $ref: "#/components/schemas/CaptchaSolution"
     AccountSetupResendRequest:
       type: "object"
@@ -18543,7 +18756,7 @@ components:
           pattern: "^[^\\x00]*$"
           format: "email"
         captcha:
-          description: Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before any other work, else 422 captcha_failed.
+          description: Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before any other work, else 422 captcha_failed.
           $ref: "#/components/schemas/CaptchaSolution"
     PasswordResetConfirm:
       type: "object"
@@ -19149,7 +19362,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region", "integrations.paste.allow_private_network", "integrations.paste.enabled", "integrations.paste.preset", "integrations.paste.url", "integrations.telemetry.allow_private_network", "integrations.telemetry.enabled", "integrations.telemetry.preset", "integrations.telemetry.url"]
+          enum: ["activity.retention_days", "activity.show_admin_on_servers", "api.rate_limit.application", "api.rate_limit.client", "api.rate_limit.session", "app.avatars.provider", "app.avatars.upload", "app.debug", "app.default_console_font", "app.default_locale", "app.default_navigation", "app.name", "app.public_url", "app.units", "auth.captcha", "auth.captcha.pow_difficulty", "auth.mfa_required", "auth.password_login", "auth.recaptcha.site_key", "auth.turnstile.site_key", "backups.throttle_limit", "backups.throttle_period", "daemon.connect_timeout", "daemon.request_timeout", "files.pull_enabled", "logs.retention_days", "mail.allow_private_network", "mail.encryption", "mail.from_address", "mail.from_name", "mail.host", "mail.notify.backup_finished", "mail.notify.install_finished", "mail.notify.password_changed", "mail.notify.reinstall_finished", "mail.notify.restore_finished", "mail.notify.subuser_added", "mail.notify.subuser_removed", "mail.notify.transfer_finished", "mail.port", "mail.username", "security.edge", "security.trusted_proxies", "servers.description_editable", "transfers.concurrency", "update.base_url", "update.channel", "webhooks.allow_private_network", "webhooks.retention_days", "databases.client_creation_enabled", "databases.prefer_local_hosts", "files.editor_max_bytes", "schedules.task_limit", "mail.transport", "mail.mailgun_domain", "mail.mailgun_region", "integrations.paste.allow_private_network", "integrations.paste.enabled", "integrations.paste.preset", "integrations.paste.url", "integrations.telemetry.allow_private_network", "integrations.telemetry.enabled", "integrations.telemetry.preset", "integrations.telemetry.url"]
         value:
           oneOf:
             -
@@ -19186,7 +19399,7 @@ components:
         key:
           type: "string"
           maxLength: 96
-          enum: ["auth.turnstile.secret_key", "mail.password", "mail.mailgun_api_key", "mail.postmark_token", "mail.mandrill_api_key", "integrations.paste.token"]
+          enum: ["auth.recaptcha.secret_key", "auth.turnstile.secret_key", "mail.password", "mail.mailgun_api_key", "mail.postmark_token", "mail.mandrill_api_key", "integrations.paste.token"]
         value:
           type: "null"
         has_value:
@@ -19368,7 +19581,7 @@ components:
     LoginMethod:
       description: The first factor that created the session (auth:login method).
       type: string
-      enum: [password, passkey, oidc, discord, github, steam, recovery]
+      enum: [password, passkey, oidc, discord, github, steam, recovery, facebook, x, bitbucket]
     AuthState:
       type: object
       additionalProperties: false
@@ -19403,15 +19616,17 @@ components:
       description: >-
         D15, D48: pow sends the challenge from GET /api/client/auth/captcha
         (base64url of the 38-byte challenge and its 32-byte MAC) and an 8-byte
-        nonce (unpadded base64url); turnstile sends the widget token. Verified
-        before the password check and before any outbox write (D48).
+        nonce (unpadded base64url); turnstile and recaptcha (D101) send the
+        widget token. Verified before the password check and before any outbox
+        write (D48). A token that is missing, wrong or cannot be verified,
+        because the service does not answer, is 422 captcha_failed.
       type: object
       additionalProperties: false
       required: [kind]
       properties:
         kind:
           type: string
-          enum: [pow, turnstile]
+          enum: [pow, turnstile, recaptcha]
         challenge:
           type: string
           pattern: '^[A-Za-z0-9_-]{94}$'
@@ -19419,9 +19634,10 @@ components:
           type: string
           pattern: '^[A-Za-z0-9_-]{11}$'
         token:
+          description: turnstile at most 2048 characters, recaptcha at most 4096 (D101).
           type: string
           minLength: 1
-          maxLength: 2048
+          maxLength: 4096
           pattern: '^[!-~]+$'
     CaptchaChallenge:
       type: object
@@ -19430,7 +19646,7 @@ components:
       properties:
         kind:
           type: string
-          enum: ['off', pow, turnstile]
+          enum: ['off', pow, turnstile, recaptcha]
         challenge:
           description: pow only; base64url(challenge ‖ HMAC-SHA256), D48 format v1.
           type: [string, 'null']
@@ -19444,7 +19660,7 @@ components:
           type: [string, 'null']
           format: date-time
         site_key:
-          description: turnstile only; the public site key, never the secret key.
+          description: turnstile and recaptcha only; the public site key, never the secret key.
           type: [string, 'null']
           maxLength: 256
     MfaCodeVerify:
@@ -20119,6 +20335,8 @@ components:
       additionalProperties: false
       required: [id, username, email, email_verified, root_admin, has_password, timezone, language, preferences, security_notices, sftp, created_at]
       properties:
+        avatar_url:
+          $ref: '#/components/schemas/AvatarUrl'
         first_name:
           type: "string"
           maxLength: 64
@@ -20324,8 +20542,16 @@ components:
         email_verified:
           type: boolean
     IdentityProviderKind:
+      description: >-
+        SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by
+        TASK-0547; until then a provider of these kinds is refused with 422
+        validation_failed at /kind). Every kind but oidc has fixed endpoints:
+        facebook talks to www.facebook.com and graph.facebook.com, x to x.com and
+        api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket
+        Cloud). Nothing contacts a provider before a user clicks its button, and
+        only enabled providers have one.
       type: string
-      enum: [oidc, discord, github, steam]
+      enum: [oidc, discord, github, steam, facebook, x, bitbucket]
     Identity:
       type: object
       additionalProperties: false
@@ -20745,7 +20971,14 @@ components:
       type: string
       enum: [RS256, ES256, EdDSA, PS256]
     IdentityProvider:
-      description: The client secret is write-only; only has_client_secret is returned (S-13).
+      description: >-
+        The client secret is write-only; only has_client_secret is returned
+        (S-13). SPEC-0009 D99, D104, per kind: discord, github, facebook, x and
+        bitbucket refuse issuer, discovery_url, allowed_algs, azp_required, ca_pem
+        and allow_private_network = true (422 validation_failed). facebook and x
+        also refuse link_by_email = true and create_users = true, because Halvo
+        gets no verified email from them; bitbucket allows both and uses only an
+        address that is primary and confirmed there.
       type: object
       additionalProperties: false
       required: [id, kind, name, client_id, has_client_secret, issuer, discovery_url, scopes, allowed_algs, azp_required, allow_private_network, create_users, link_by_email, enabled, ca_pem, redirect_uri, identity_count, created_at, updated_at]
@@ -20772,6 +21005,7 @@ components:
           type: [string, 'null']
           maxLength: 512
         scopes:
+          description: Defaults of the kinds with fixed endpoints added by D100, facebook public_profile, x users.read and tweet.read, bitbucket account and email.
           type: array
           maxItems: 16
           items:
@@ -20829,6 +21063,7 @@ components:
           type: [string, 'null']
           maxLength: 512
     IdentityProviderCreate:
+      description: "Which fields a kind refuses: IdentityProvider. A new provider is disabled unless enabled is true."
       type: object
       additionalProperties: false
       required: [kind, name]
@@ -21131,6 +21366,8 @@ components:
       additionalProperties: false
       required: [id, username, email, email_verified, root_admin, suspended, suspended_at, setup_pending, has_password, mfa_enabled, roles, created_at]
       properties:
+        avatar_url:
+          $ref: '#/components/schemas/AvatarUrl'
         timezone:
           $ref: "#/components/schemas/ScheduleTimezone"
         language:

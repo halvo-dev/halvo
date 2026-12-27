@@ -152,7 +152,7 @@ func loadBaseline(in baselineInputs) (*contractState, error) {
 	if err != nil {
 		return nil, fmt.Errorf("baseline permissions: %w", err)
 	}
-	data, err := readBounded(in.openAPI)
+	data, err := readAtMost(in.openAPI, maxOpenAPIBytes)
 	if err != nil {
 		return nil, fmt.Errorf("baseline OpenAPI: %w", err)
 	}

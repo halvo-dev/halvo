@@ -48,6 +48,12 @@ export function useProviderKindLabel() {
         return "GitHub";
       case "steam":
         return "Steam";
+      case "facebook":
+        return "Facebook";
+      case "x":
+        return "X";
+      case "bitbucket":
+        return "Bitbucket";
     }
   };
 }

@@ -12,15 +12,21 @@ import (
 
 const maxCatalogBytes = 1 << 20
 
+// maxOpenAPIBytes bounds the panel contract, which is larger than every other
+// contract file.
+const maxOpenAPIBytes = 2 << 20
+
 var decimalStatus = regexp.MustCompile("^[1-9][0-9]*$")
 
-func readBounded(r io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxCatalogBytes+1))
+func readBounded(r io.Reader) ([]byte, error) { return readAtMost(r, maxCatalogBytes) }
+
+func readAtMost(r io.Reader, limit int) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
 	if err != nil {
 		return nil, fmt.Errorf("read catalog: %w", err)
 	}
-	if len(data) > maxCatalogBytes {
-		return nil, fmt.Errorf("catalog exceeds %d bytes", maxCatalogBytes)
+	if len(data) > limit {
+		return nil, fmt.Errorf("catalog exceeds %d bytes", limit)
 	}
 	return data, nil
 }

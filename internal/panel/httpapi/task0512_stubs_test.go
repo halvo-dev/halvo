@@ -132,9 +132,11 @@ func TestTASK0512BridgeMTUIsStillRefused(t *testing.T) {
 	}
 }
 
-// Every change of an integrations.* setting is refused with 422, one field
+// Every value for an integrations.* setting is refused with 422, one field
 // error per key, and nothing of the update is saved: nothing checks the target
-// URLs before the integrations exist. The root-only rule still comes first.
+// URLs before the integrations exist. null, which clears a key, is refused for
+// the telemetry switch only (SPEC-0010 D59). The root-only rule still comes
+// first.
 //
 // Task: TASK-0512 AC-02 AC-03
 func TestTASK0512IntegrationSettings(t *testing.T) {
@@ -164,6 +166,7 @@ func TestTASK0512IntegrationSettings(t *testing.T) {
 		{"integrations.telemetry.preset", "custom"},
 		{"integrations.telemetry.url", "https://telemetry.example.com"},
 	}
+	const telemetrySwitch = "integrations.telemetry.enabled"
 	all, cleared, pointers := map[string]any{}, map[string]any{}, []string(nil)
 	for _, s := range set {
 		all[s.key], cleared[s.key], pointers = s.value, nil, append(pointers, "/values/"+s.key)
@@ -175,7 +178,6 @@ func TestTASK0512IntegrationSettings(t *testing.T) {
 		}
 		for name, values := range map[string]map[string]any{
 			"set":   {s.key: s.value},
-			"clear": {s.key: nil},
 			"mixed": {s.key: s.value, "app.name": "Renamed"},
 		} {
 			if got := patch(sudo, values); !refusesField(got, pointer) {
@@ -183,10 +185,15 @@ func TestTASK0512IntegrationSettings(t *testing.T) {
 			}
 		}
 	}
-	for name, values := range map[string]map[string]any{"set": all, "clear": cleared} {
-		if got := patch(sudo, values); !refusesField(got, pointers...) {
-			t.Errorf("%s all: %d %s, want one field error per key", name, got.Status, got.Body)
-		}
+	if got := patch(sudo, all); !refusesField(got, pointers...) {
+		t.Errorf("set all: %d %s, want one field error per key", got.Status, got.Body)
+	}
+	if got := patch(sudo, cleared); !refusesField(got, "/values/"+telemetrySwitch) {
+		t.Errorf("clear all: %d %s, want 422 for the telemetry switch only", got.Status, got.Body)
+	}
+	delete(cleared, telemetrySwitch)
+	if got := patch(sudo, cleared); got.Status != http.StatusOK {
+		t.Errorf("clear the other keys: %d %s, want 200", got.Status, got.Body)
 	}
 	for _, url := range []string{"http://169.254.169.254/latest", "file:///etc/passwd", ""} {
 		for _, key := range []string{"integrations.paste.url", "integrations.telemetry.url"} {

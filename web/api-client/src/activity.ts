@@ -31,6 +31,34 @@ export const activityCatalog = [
     "description_de": "Konto-API-Schlüssel: Gelöscht."
   },
   {
+    "name": "account:avatar.delete",
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/profile",
+    "description_en": "Avatar removed.",
+    "description_de": "Profilbild: Entfernt."
+  },
+  {
+    "name": "account:avatar.update",
+    "scope": "account",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/profile",
+    "description_en": "Avatar uploaded.",
+    "description_de": "Profilbild: Hochgeladen."
+  },
+  {
     "name": "account:data.export",
     "scope": "account",
     "subjects": [
@@ -102,7 +130,10 @@ export const activityCatalog = [
           "oidc",
           "discord",
           "github",
-          "steam"
+          "steam",
+          "facebook",
+          "x",
+          "bitbucket"
         ]
       }
     },
@@ -129,7 +160,10 @@ export const activityCatalog = [
           "oidc",
           "discord",
           "github",
-          "steam"
+          "steam",
+          "facebook",
+          "x",
+          "bitbucket"
         ]
       }
     },
@@ -1091,7 +1125,10 @@ export const activityCatalog = [
           "oidc",
           "discord",
           "github",
-          "steam"
+          "steam",
+          "facebook",
+          "x",
+          "bitbucket"
         ]
       }
     },
@@ -2185,6 +2222,20 @@ export const activityCatalog = [
     "description_de": "Metadaten der API-Schlüssel eines Benutzers angezeigt."
   },
   {
+    "name": "admin:user.avatar-delete",
+    "scope": "admin",
+    "subjects": [
+      "user"
+    ],
+    "properties": {},
+    "webhook": true,
+    "mail": null,
+    "node_allowed": false,
+    "emitted_by": "panel/admin",
+    "description_en": "Avatar of a user removed.",
+    "description_de": "Benutzer: Profilbild entfernt."
+  },
+  {
     "name": "admin:user.create",
     "scope": "admin",
     "subjects": [
@@ -2780,7 +2831,10 @@ export const activityCatalog = [
           "oidc",
           "discord",
           "github",
-          "steam"
+          "steam",
+          "facebook",
+          "x",
+          "bitbucket"
         ]
       }
     },
@@ -4409,6 +4463,22 @@ export const activityTemplatePlaceholders = {
     "server.id",
     "server.name"
   ],
+  "account:avatar.delete": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "account:avatar.update": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
   "account:data.export": [
     "event",
     "occurred_at",
@@ -5390,6 +5460,14 @@ export const activityTemplatePlaceholders = {
     "server.name"
   ],
   "admin:user.api-keys-read": [
+    "event",
+    "occurred_at",
+    "actor.kind",
+    "actor.id",
+    "server.id",
+    "server.name"
+  ],
+  "admin:user.avatar-delete": [
     "event",
     "occurred_at",
     "actor.kind",

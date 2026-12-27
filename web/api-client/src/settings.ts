@@ -44,6 +44,27 @@ export const settingsCatalog = [
     "env": "HALVO_API_RATE_LIMIT_SESSION"
   },
   {
+    "key": "app.avatars.provider",
+    "type": "enum",
+    "default": "initials",
+    "secret": false,
+    "env": "HALVO_APP_AVATARS_PROVIDER",
+    "values": [
+      "initials",
+      "gravatar",
+      "uiavatars"
+    ],
+    "root_only": true
+  },
+  {
+    "key": "app.avatars.upload",
+    "type": "bool",
+    "default": false,
+    "secret": false,
+    "env": "HALVO_APP_AVATARS_UPLOAD",
+    "root_only": true
+  },
+  {
     "key": "app.debug",
     "type": "bool",
     "default": false,
@@ -123,7 +144,8 @@ export const settingsCatalog = [
     "values": [
       "off",
       "pow",
-      "turnstile"
+      "turnstile",
+      "recaptcha"
     ],
     "root_only": true
   },
@@ -160,6 +182,24 @@ export const settingsCatalog = [
       "enabled",
       "disabled"
     ],
+    "root_only": true
+  },
+  {
+    "key": "auth.recaptcha.secret_key",
+    "type": "string",
+    "default": "",
+    "max_len": 256,
+    "secret": true,
+    "env": "HALVO_AUTH_RECAPTCHA_SECRET_KEY",
+    "root_only": true
+  },
+  {
+    "key": "auth.recaptcha.site_key",
+    "type": "string",
+    "default": "",
+    "max_len": 256,
+    "secret": false,
+    "env": "HALVO_AUTH_RECAPTCHA_SITE_KEY",
     "root_only": true
   },
   {

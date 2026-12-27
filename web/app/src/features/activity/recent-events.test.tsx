@@ -98,6 +98,27 @@ describe("RecentEvents", () => {
     expect(trial).toHaveTextContent(/^admin checked .*Frankfurt-1 for unused images/);
   });
 
+  // Task: TASK-0514 AC-02
+  it("says whose profile picture was changed", () => {
+    const user = { type: "user" as const, id: "usr_2", name: "anna" };
+    const event = (
+      id: number,
+      name: string,
+      actor: { kind: "user"; id: string; name: string },
+    ) => ({
+      event: makeActivityEvent({ id, event: name, actor, subjects: [user], properties: {} }),
+    });
+    const anna = { kind: "user" as const, id: "usr_2", name: "anna" };
+    const [upload, own, moderation] = rows([
+      event(3, "account:avatar.update", anna),
+      event(2, "account:avatar.delete", anna),
+      event(1, "admin:user.avatar-delete", admin),
+    ]);
+    expect(upload).toHaveTextContent(/^anna uploaded a profile picture/);
+    expect(own).toHaveTextContent(/^anna removed the profile picture/);
+    expect(moderation).toHaveTextContent(/^admin removed the profile picture of .*anna/);
+  });
+
   it("never shows the IP address, which only the audit log's own rows show", () => {
     const [row] = rows([
       {

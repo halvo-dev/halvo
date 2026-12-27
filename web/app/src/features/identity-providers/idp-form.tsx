@@ -25,6 +25,7 @@ import {
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
 
+/** The kinds the form offers. The panel refuses facebook, x and bitbucket until TASK-0547. */
 export const IDP_KINDS: readonly IdentityProviderKind[] = ["oidc", "discord", "github", "steam"];
 export const IDP_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA", "PS256"];
 const DEFAULT_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA"];
@@ -101,6 +102,12 @@ export function useKindLabel() {
         return "GitHub";
       case "steam":
         return "Steam";
+      case "facebook":
+        return "Facebook";
+      case "x":
+        return "X";
+      case "bitbucket":
+        return "Bitbucket";
     }
   };
 }

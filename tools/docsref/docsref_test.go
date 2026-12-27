@@ -178,6 +178,42 @@ func TestStaticReferencesRender(t *testing.T) {
 	}
 }
 
+// The page of this repository says which variables and values the panel does not
+// start with yet. TASK-0548 removes the notes and this test together with
+// settings.NotImplemented.
+//
+// Task: TASK-0514 AC-03
+func TestTASK0514ConfigNamesWhatIsNotAvailable(t *testing.T) {
+	s, err := loadSource("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := settingsTable(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key, value = "not available yet: the panel does not start while it is set", "`recaptcha` is not available yet: the panel does not start with it"
+	want := map[string]string{
+		"HALVO_APP_AVATARS_PROVIDER": key, "HALVO_APP_AVATARS_UPLOAD": key, "HALVO_AUTH_RECAPTCHA_SECRET_KEY": key, "HALVO_AUTH_RECAPTCHA_SITE_KEY": key,
+		"HALVO_AUTH_CAPTCHA": value,
+	}
+	for _, line := range strings.Split(table, "\n") {
+		_, rest, _ := strings.Cut(line, "| `")
+		variable, _, _ := strings.Cut(rest, "`")
+		note, listed := want[variable]
+		delete(want, variable)
+		if listed && !strings.Contains(line, note) {
+			t.Errorf("%s lacks %q", line, note)
+		}
+		if !listed && strings.Contains(line, "not available yet") {
+			t.Errorf("%s is available", line)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("rows not found: %v", want)
+	}
+}
+
 // TestCheckFindsMissingLiteral: a new HALVO_* literal fails the coverage
 // check (TASK-0157 Goal) until the pages are regenerated.
 func TestCheckFindsMissingLiteral(t *testing.T) {

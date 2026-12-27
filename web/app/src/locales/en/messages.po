@@ -1206,6 +1206,14 @@ msgid "{actor} removed the passkey {detail}"
 msgstr "{actor} removed the passkey {detail}"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed the profile picture"
+msgstr "{actor} removed the profile picture"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} removed the profile picture of {object}"
+msgstr "{actor} removed the profile picture of {object}"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} removed the SSH key {detail}"
 msgstr "{actor} removed the SSH key {detail}"
 
@@ -1428,6 +1436,10 @@ msgstr "{actor} unsuspended the user {object}"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
 msgstr "{actor} uploaded {object} over SFTP"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded a profile picture"
+msgstr "{actor} uploaded a profile picture"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded the diagnostics of {object} to the paste service"
@@ -3939,6 +3951,10 @@ msgstr "An update is in progress. Some actions may be briefly unavailable."
 #: src/features/updates/updates-page.tsx
 msgid "An update is running."
 msgstr "An update is running."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "An uploaded picture stays on the panel and wins over the external service. Turning this off hides uploaded pictures without deleting them."
+msgstr "An uploaded picture stays on the panel and wins over the external service. Turning this off hides uploaded pictures without deleting them."
 
 #. placeholder {0}: count(backup.ignored.length - 5)
 #. placeholder {0}: n(moreEvents)
@@ -9277,6 +9293,14 @@ msgstr "From port"
 msgid "From the Cloudflare dashboard. Only used with Cloudflare Turnstile."
 msgstr "From the Cloudflare dashboard. Only used with Cloudflare Turnstile."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "From the Google reCAPTCHA console, for reCAPTCHA v2 invisible. Only used with Google reCAPTCHA."
+msgstr "From the Google reCAPTCHA console, for reCAPTCHA v2 invisible. Only used with Google reCAPTCHA."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "From the Google reCAPTCHA console. Only used with Google reCAPTCHA."
+msgstr "From the Google reCAPTCHA console. Only used with Google reCAPTCHA."
+
 #: src/features/resources/server-resources.tsx
 msgid "From the kernel quota at {measured}"
 msgstr "From the kernel quota at {measured}"
@@ -9418,6 +9442,14 @@ msgstr "Goes back to the default ({defaultText}) when you save."
 #: src/features/nodes/nodes-rail.tsx
 msgid "Good to know"
 msgstr "Good to know"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Google reCAPTCHA (sends visitor data to Google)"
+msgstr "Google reCAPTCHA (sends visitor data to Google)"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Gravatar (receives a hash of the email address)"
+msgstr "Gravatar (receives a hash of the email address)"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "GSL token"
@@ -10087,6 +10119,10 @@ msgstr "Information:"
 msgctxt "navigation group"
 msgid "Infrastructure"
 msgstr "Infrastructure"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Initials (sends nothing)"
+msgstr "Initials (sends nothing)"
 
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/eggs/egg-editor.tsx
@@ -15026,6 +15062,10 @@ msgstr "Processors seen by Java"
 msgid "Profile"
 msgstr "Profile"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Profile pictures"
+msgstr "Profile pictures"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Program"
 msgstr "Program"
@@ -15213,6 +15253,14 @@ msgstr "Ready-made templates. Import opens a preview; nothing is added before yo
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Reason"
 msgstr "Reason"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "reCAPTCHA secret key"
+msgstr "reCAPTCHA secret key"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "reCAPTCHA site key"
+msgstr "reCAPTCHA site key"
 
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Receive codes by email"
@@ -21577,6 +21625,10 @@ msgstr "The process limit of a server can be changed, but not removed. Enter a n
 msgid "the process was killed"
 msgstr "the process was killed"
 
+#: src/lib/problem-messages.ts
+msgid "The profile picture was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
+msgstr "The profile picture was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
+
 #. placeholder {0}: failureText( i18n, query.error, t`Check your connection.`, )
 #: src/features/databases/database-ui.tsx
 msgid "The progress of this change could not be loaded: {0}"
@@ -24140,6 +24192,10 @@ msgstr "Type your username <0>{0}</0> to confirm"
 msgid "Type your username exactly as shown to confirm."
 msgstr "Type your username exactly as shown to confirm."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "UI Avatars (receives the initials)"
+msgstr "UI Avatars (receives the initials)"
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "Underscores in grants"
 msgstr "Underscores in grants"
@@ -24839,6 +24895,10 @@ msgstr "Users can edit server descriptions"
 msgid "Users can sign in with the provider."
 msgstr "Users can sign in with the provider."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Users can upload a profile picture"
+msgstr "Users can upload a profile picture"
+
 #: src/features/admin-servers/owner-picker.tsx
 msgid "Users could not be loaded."
 msgstr "Users could not be loaded."
@@ -25203,6 +25263,10 @@ msgstr "Where the main navigation sits on wide screens. â€œTop bar and sidebarâ€
 #: src/features/admin-settings/settings-text.ts
 msgid "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 msgstr "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
+msgstr "Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
 
 #: src/features/account/sessions-section.tsx
 msgid "Where your account is signed in right now."

@@ -1023,3 +1023,8 @@ errors:
     type: urn:halvo:problem:network_mode_unavailable
     title: Network mode not allowed on this node
     status: 422
+  # TASK-0514 (SPEC-0009 D102, D104): uploaded avatars.
+  - code: avatar_invalid
+    type: urn:halvo:problem:avatar_invalid
+    title: Invalid avatar image
+    status: 422
