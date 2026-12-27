@@ -75,3 +75,11 @@ Jonas delegated the open residual decisions to the coordinator on 2026-12-04; [A
 
 - **accepted residual:** T-I04 (the user clicks the warning away, on the panel and on each node's self-signed data-path certificate; Let's Encrypt IP address certificates are a post-v1 follow-up).
 - **gap:** none in this file.
+
+## TASK-0507 rows (2026-12-27)
+
+These rows belong to threats that the parity specs added to `docs/architecture/threat-model.md`. Every file:line below is at `2e7e83d16`. The Results above do not count them.
+
+| ID | P | Threat | Countermeasure (as specified) | Implementing file:line | Proving test / AC (CI job) | Status | Note | fix task | re-checked at | re-check evidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| T-I05 | l | The listener for ACME HTTP-01 on port 80 of a node is used to hold connections open or to probe the node | Only when the operator chooses HTTP-01; open only during an order; answers one path; limits on time and connections (SPEC-0017 D12) | `internal/shared/acmecert/http01.go:62` (open during an order, without a listen address nothing opens), `internal/shared/acmecert/http01.go:98` (one path, everything else 404), `internal/shared/acmecert/http01.go:19` (limits); used only with this challenge: `internal/daemon/platform/dataacme.go:104` | `TestHTTP01ListenerExistsOnlyDuringAnOrder`, `TestHTTP01ListenerAnswersOnePath`, `TestHTTP01ListenerLimits` (`internal/shared/acmecert/http01_test.go:144`, `:255`, `:307`) (go-tests) | mitigated | No residual in the threat model | |  | |
