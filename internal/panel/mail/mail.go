@@ -108,12 +108,20 @@ type Outbox struct {
 	// business transactions on a hot row.
 	mu    sync.Mutex
 	drops map[string]int64
-	// refused counts the notifications of invalid messages, by template and
-	// causing server, until the next Delivery.Sweep logs them.
+	// refused counts the notifications that could not be queued, until the
+	// next Delivery.Sweep logs them.
 	refused map[refusal]int
 }
 
-type refusal struct{ template, serverID string }
+// refusal is why a notification mail was not queued, and the server that
+// caused it, if any.
+type refusal struct{ template, serverID, reason string }
+
+// Reasons of a refusal.
+const (
+	refusedMessage       = "message"
+	refusedConfiguration = "mail_configuration"
+)
 
 var _ Enqueuer = (*Outbox)(nil)
 
@@ -288,13 +296,13 @@ func (o *Outbox) drop(key string) {
 	o.drops[key]++
 }
 
-func (o *Outbox) refuse(template, serverID string) {
+func (o *Outbox) refuse(r refusal) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.refused == nil {
 		o.refused = map[refusal]int{}
 	}
-	o.refused[refusal{template, serverID}]++
+	o.refused[r]++
 }
 
 func (o *Outbox) takeRefused() map[refusal]int {

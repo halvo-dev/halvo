@@ -610,9 +610,9 @@ func (d *Delivery) Sweep(ctx context.Context) error {
 // refusedSample bounds the server IDs in one line of logRefused.
 const refusedSample = 5
 
-// logRefused logs the notifications that the outbox refused since the last
-// sweep in one line: only templates and server IDs, never the recipient or a
-// value (S-13).
+// logRefused logs the notifications that were refused since the last sweep in
+// one line: only reasons, templates and server IDs, never the recipient, a
+// setting or a value (S-13).
 func (d *Delivery) logRefused(ctx context.Context) {
 	if d.Outbox == nil {
 		return
@@ -622,9 +622,10 @@ func (d *Delivery) logRefused(ctx context.Context) {
 		return
 	}
 	count := 0
-	templates, servers := map[string]bool{}, map[string]bool{}
+	reasons, templates, servers := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for r, n := range refused {
 		count += n
+		reasons[r.reason] = true
 		templates[r.template] = true
 		if r.serverID != "" {
 			servers[r.serverID] = true
@@ -632,7 +633,7 @@ func (d *Delivery) logRefused(ctx context.Context) {
 	}
 	sample := slices.Sorted(maps.Keys(servers))
 	d.logger().WarnContext(ctx, "Notification mails refused as invalid and dropped (summary)", "count", count,
-		"templates", slices.Sorted(maps.Keys(templates)), "sample_server_ids", sample[:min(len(sample), refusedSample)])
+		"reasons", slices.Sorted(maps.Keys(reasons)), "templates", slices.Sorted(maps.Keys(templates)), "sample_server_ids", sample[:min(len(sample), refusedSample)])
 }
 
 func (d *Delivery) flushDrops(ctx context.Context) error {

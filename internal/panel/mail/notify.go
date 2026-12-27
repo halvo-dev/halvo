@@ -96,9 +96,16 @@ func (n *Notifier) WriteOutbox(ctx context.Context, tx pgx.Tx, rec activity.Reco
 			return nil
 		}
 	}
+	// A mail that cannot be sent costs only itself, never the event or the
+	// change around it: a node whose message caused the change would send it
+	// again and again.
 	cfg, err := LoadConfig(ctx, n.Settings, tx)
 	if err != nil {
-		return err
+		if _, lost := tx.Exec(ctx, "SELECT 1"); lost != nil {
+			return err // an error of the database, which the change shares
+		}
+		n.Outbox.refuse(refusal{template: tmpl, serverID: rec.Event.ServerID, reason: refusedConfiguration})
+		return nil
 	}
 	if !cfg.Configured() {
 		return nil
@@ -122,11 +129,8 @@ func (n *Notifier) WriteOutbox(ctx context.Context, tx pgx.Tx, rec activity.Reco
 	}
 	_, err = n.Outbox.Enqueue(ctx, tx, m)
 	if errors.Is(err, ErrInvalidMessage) {
-		// Nothing was written. A mail that cannot be sent costs only itself,
-		// never the event or the change around it: a node whose message caused
-		// the change would send it again and again.
-		n.Outbox.refuse(tmpl, rec.Event.ServerID)
-		return nil
+		n.Outbox.refuse(refusal{template: tmpl, serverID: rec.Event.ServerID, reason: refusedMessage})
+		return nil // nothing was written
 	}
 	return err
 }

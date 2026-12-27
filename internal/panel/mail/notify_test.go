@@ -1,8 +1,10 @@
 package mail_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"mime"
 	netmail "net/mail"
 	"reflect"
@@ -10,15 +12,19 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
+	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/panel/mail/smtpfake"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/settings"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 type notifyWorld struct {
@@ -269,57 +275,148 @@ func TestNotifierQueuesNamesWithAnEscapeSequence(t *testing.T) {
 	}
 }
 
-// A mail that the outbox refuses costs only itself: the event and the change
-// around it stay, and the sweep logs one line without a value of the mail.
+// A mail that cannot be queued costs only itself: the event and the change
+// around it stay, and the sweep logs one line without a value of the mail or
+// of the settings.
 //
 // Task: TASK-0661
 func TestNotifierDropsARefusedMailAlone(t *testing.T) {
+	for _, c := range []struct {
+		name, reason string
+		// secret must not be in the log.
+		secret  string
+		prepare func(t *testing.T, w *notifyWorld)
+	}{
+		{"no recipient address", "message", "no-address", func(t *testing.T, w *notifyWorld) {
+			if _, err := w.p.Pool.Exec(t.Context(), `UPDATE auth.users SET email = 'no-address' WHERE id = $1`, w.owner.ID); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"changed master key", "mail_configuration", "mail-password", func(t *testing.T, w *notifyWorld) {
+			before, err := keys.Seal(secret.FromBytes(bytes.Repeat([]byte{7}, 32)), "setting/mail.password", secret.New("mail-password"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.p.App.Settings.Update(t.Context(), genactivity.Event{Actor: genactivity.Actor{Kind: genactivity.SystemActor}},
+				map[string]settings.Change{"mail.password": {Value: "mail-password"}}); err != nil {
+				t.Fatal(err)
+			}
+			if tag, err := w.p.Pool.Exec(t.Context(), `UPDATE platform.settings SET ciphertext = $1 WHERE key = 'mail.password'`, before); err != nil || tag.RowsAffected() != 1 {
+				t.Fatal(tag, err)
+			}
+			if _, err := w.p.App.MailDelivery.Config(t.Context()); err == nil {
+				t.Fatal("the password of another master key was read")
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newNotifyWorld(t)
+			configure(t, w.p, "127.0.0.1", 2525, mail.EncryptionNone)
+			c.prepare(t, w)
+			summaries := func() (found []string) {
+				t.Helper()
+				if err := w.p.App.MailDelivery.Sweep(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				logs := w.p.Logs.String()
+				if strings.Contains(logs, c.secret) {
+					t.Errorf("a value is in the log:\n%s", logs)
+				}
+				for line := range strings.SplitSeq(logs, "\n") {
+					if strings.Contains(line, "Notification mails refused as invalid and dropped (summary)") {
+						found = append(found, line)
+					}
+				}
+				return found
+			}
+			if got := summaries(); len(got) != 0 {
+				t.Fatalf("logged without a refused mail: %v", got)
+			}
+			system := genactivity.Actor{Kind: genactivity.SystemActor}
+			for range 3 {
+				w.record(t, genactivity.Event{Name: genactivity.ServerInstallFinish, Actor: system, ServerID: w.srv,
+					Properties: props(t, genactivity.ServerInstallFinishProperties{Succeeded: false, ExitCode: 3})})
+			}
+			var events, notifications int
+			if err := w.p.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM activity.events WHERE event = 'server:install.finish'),
+				(SELECT count(*) FROM notifications.notifications WHERE kind = 'server_install_failed' AND user_id = $1)`, w.owner.ID).Scan(&events, &notifications); err != nil {
+				t.Fatal(err)
+			}
+			if rows := w.rows(t); events != 3 || notifications != 3 || len(rows) != 0 {
+				t.Fatalf("%d events, %d notifications in the panel, mails %+v; want 3, 3 and none", events, notifications, rows)
+			}
+			got := summaries()
+			if len(got) != 1 {
+				t.Fatalf("%d summaries, want one: %v", len(got), got)
+			}
+			line := jsonData(t, got[0])
+			if line["count"] != float64(3) || !reflect.DeepEqual(line["reasons"], []any{c.reason}) ||
+				!reflect.DeepEqual(line["templates"], []any{"install_finished"}) || !reflect.DeepEqual(line["sample_server_ids"], []any{w.srv}) {
+				t.Errorf("summary %v", line)
+			}
+			if again := summaries(); len(again) != 1 {
+				t.Errorf("the next sweep logged the same mails again: %v", again)
+			}
+		})
+	}
+}
+
+// readFault makes the settings fail on one key.
+type readFault struct {
+	mail.Settings
+	secret func(ctx context.Context, dbtx db.DBTX) error
+	port   int64
+}
+
+func (f readFault) Secret(ctx context.Context, dbtx db.DBTX, k gensettings.Key) (secret.Secret, error) {
+	if f.secret != nil {
+		return secret.Secret{}, f.secret(ctx, dbtx)
+	}
+	return f.Settings.Secret(ctx, dbtx, k)
+}
+
+func (f readFault) Int(ctx context.Context, dbtx db.DBTX, k gensettings.Key) (int64, error) {
+	if f.port != 0 && k == gensettings.MailPort {
+		return f.port, nil
+	}
+	return f.Settings.Int(ctx, dbtx, k)
+}
+
+// Settings that are read but make no sense cost the mail. An error of the
+// database while they are read still fails the change.
+//
+// Task: TASK-0661
+func TestNotifierTellsSettingsFromTheDatabase(t *testing.T) {
 	w := newNotifyWorld(t)
 	configure(t, w.p, "127.0.0.1", 2525, mail.EncryptionNone)
-	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE auth.users SET email = 'no-address' WHERE id = $1`, w.owner.ID); err != nil {
-		t.Fatal(err)
-	}
-	summaries := func() (found []string) {
-		t.Helper()
-		if err := w.p.App.MailDelivery.Sweep(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		logs := w.p.Logs.String()
-		if strings.Contains(logs, "no-address") {
-			t.Errorf("the recipient is in the log:\n%s", logs)
-		}
-		for line := range strings.SplitSeq(logs, "\n") {
-			if strings.Contains(line, "Notification mails refused as invalid and dropped (summary)") {
-				found = append(found, line)
+	for _, c := range []struct {
+		name  string
+		fault readFault
+		code  string // of the database error, if the change fails
+	}{
+		{"port out of range", readFault{port: 70000}, ""},
+		{"failed statement", readFault{secret: func(ctx context.Context, dbtx db.DBTX) error {
+			_, err := dbtx.Exec(ctx, "SELECT 1/0")
+			return err
+		}}, "22012"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.fault.Settings = w.p.App.Settings
+			recorder := activity.NewRecorder(w.p.Clock)
+			if err := recorder.RegisterOutbox(activity.OutboxMail, &mail.Notifier{Outbox: w.p.App.Mail, Settings: c.fault}); err != nil {
+				t.Fatal(err)
 			}
-		}
-		return found
-	}
-	if got := summaries(); len(got) != 0 {
-		t.Fatalf("logged without a refused mail: %v", got)
-	}
-	system := genactivity.Actor{Kind: genactivity.SystemActor}
-	for range 3 {
-		w.record(t, genactivity.Event{Name: genactivity.ServerInstallFinish, Actor: system, ServerID: w.srv,
-			Properties: props(t, genactivity.ServerInstallFinishProperties{Succeeded: false, ExitCode: 3})})
-	}
-	var events, notifications int
-	if err := w.p.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM activity.events WHERE event = 'server:install.finish'),
-		(SELECT count(*) FROM notifications.notifications WHERE kind = 'server_install_failed' AND user_id = $1)`, w.owner.ID).Scan(&events, &notifications); err != nil {
-		t.Fatal(err)
-	}
-	if rows := w.rows(t); events != 3 || notifications != 3 || len(rows) != 0 {
-		t.Fatalf("%d events, %d notifications in the panel, mails %+v; want 3, 3 and none", events, notifications, rows)
-	}
-	got := summaries()
-	if len(got) != 1 {
-		t.Fatalf("%d summaries, want one: %v", len(got), got)
-	}
-	line := jsonData(t, got[0])
-	if line["count"] != float64(3) || !reflect.DeepEqual(line["templates"], []any{"install_finished"}) || !reflect.DeepEqual(line["sample_server_ids"], []any{w.srv}) {
-		t.Errorf("summary %v", line)
-	}
-	if again := summaries(); len(again) != 1 {
-		t.Errorf("the next sweep logged the same mails again: %v", again)
+			err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
+				return recorder.Record(t.Context(), tx, genactivity.Event{Name: genactivity.ServerInstallFinish, Actor: genactivity.Actor{Kind: genactivity.SystemActor}, ServerID: w.srv,
+					Properties: props(t, genactivity.ServerInstallFinishProperties{Succeeded: true})})
+			})
+			var pgErr *pgconn.PgError
+			if c.code == "" && err != nil || c.code != "" && (!errors.As(err, &pgErr) || pgErr.Code != c.code) {
+				t.Errorf("record: %v, want the database error %q", err, c.code)
+			}
+			if rows := w.rows(t); len(rows) != 0 {
+				t.Errorf("queued %+v", rows)
+			}
+		})
 	}
 }
