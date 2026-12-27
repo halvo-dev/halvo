@@ -819,28 +819,7 @@ func (s *Service) UnlinkIdentity(ctx context.Context, sess Session, identityID s
 		if kind == "" {
 			return ErrIdentityNotFound
 		}
-		m, err := q.UserLoginMethods(ctx, store.UserLoginMethodsParams{UserID: u.ID, ExceptIdentity: identityID})
-		if err != nil {
-			return err
-		}
-		if !m.HasPassword && m.Passkeys == 0 && m.Identities == 0 {
-			return ErrLastLoginMethod
-		}
-		s.Hooks.Run(ctx, HookLoginMethodsChecked)
-		var idpID string
-		remove := func() error {
-			var err error
-			idpID, err = q.DeleteIdentity(ctx, store.DeleteIdentityParams{ID: identityID, UserID: u.ID})
-			if db.IsNoRows(err) {
-				return ErrIdentityNotFound
-			}
-			return err
-		}
-		if u.RootAdmin {
-			err = s.RootGuard().keepUsableRoot(ctx, tx, ErrLastLoginMethod, remove)
-		} else {
-			err = remove()
-		}
+		idpID, err := s.removeIdentity(ctx, tx, u.ID, u.RootAdmin, identityID, ErrLastLoginMethod)
 		if err != nil {
 			return err
 		}
@@ -854,6 +833,38 @@ func (s *Service) UnlinkIdentity(ctx context.Context, sess Session, identityID s
 		return s.record(ctx, tx, ev)
 	})
 	return mfaErr(err)
+}
+
+// removeIdentity deletes the identity identityID of the user and returns its
+// provider. It is the one last-method rule of D14 and D70, for the own account
+// and for an admin: refusal answers a removal that would leave the user with no
+// password, no passkey and no identity of another enabled provider, or the
+// instance without a root admin who can sign in. The caller holds
+// lockLoginMethods and the user row FOR UPDATE.
+func (s *Service) removeIdentity(ctx context.Context, tx pgx.Tx, userID string, rootAdmin bool, identityID string, refusal error) (idpID string, err error) {
+	q := store.New(tx)
+	m, err := q.UserLoginMethods(ctx, store.UserLoginMethodsParams{UserID: userID, ExceptIdentity: identityID})
+	if err != nil {
+		return "", err
+	}
+	if !m.HasPassword && m.Passkeys == 0 && m.Identities == 0 {
+		return "", refusal
+	}
+	s.Hooks.Run(ctx, HookLoginMethodsChecked)
+	remove := func() error {
+		var err error
+		idpID, err = q.DeleteIdentity(ctx, store.DeleteIdentityParams{ID: identityID, UserID: userID})
+		if db.IsNoRows(err) {
+			return ErrIdentityNotFound
+		}
+		return err
+	}
+	if rootAdmin {
+		err = s.RootGuard().keepUsableRoot(ctx, tx, refusal, remove)
+	} else {
+		err = remove()
+	}
+	return idpID, err
 }
 
 // hasEnabledIdentity reports whether a user has an identity of an enabled
