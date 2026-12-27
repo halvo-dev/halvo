@@ -139,6 +139,29 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+for (const locale of ["en-US", "de-DE"]) {
+  test.describe(`columns in ${locale}`, () => {
+    test.use({ viewport: { width: 1440, height: 900 }, locale });
+
+    test("are about equally long, so no card ends in a large empty area", async ({ page }) => {
+      await page.goto(PAGE);
+      await expect(page.locator("[data-settings-section]")).toHaveCount(5);
+      // The cards of a row share the bottom edge (patterns.md "Card rows"): the
+      // shorter column's last card takes the difference below its last row.
+      const empty = await page
+        .locator("[data-settings-section] > :last-child")
+        .evaluateAll((cards) =>
+          cards.map(
+            (card) =>
+              card.getBoundingClientRect().bottom -
+              (card.lastElementChild?.getBoundingClientRect().bottom ?? 0),
+          ),
+        );
+      expect(Math.max(...empty)).toBeLessThan(150);
+    });
+  });
+}
+
 test.describe("reflow at 320 CSS px with German text", () => {
   test.use({ viewport: { width: 320, height: 640 }, locale: "de-DE" });
 

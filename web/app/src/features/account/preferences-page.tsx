@@ -190,9 +190,8 @@ function pointerOf(key: keyof Draft): string {
   return `/preferences/${key}`;
 }
 
+/** The order on the page: the first wrong field takes the focus. */
 const FIELD_ORDER: readonly (keyof Draft)[] = [
-  "language",
-  "timezone",
   "navigation",
   "content_width",
   "button_style",
@@ -201,6 +200,8 @@ const FIELD_ORDER: readonly (keyof Draft)[] = [
   "dashboard_layout",
   "servers_per_page",
   "redirect_to_admin",
+  "language",
+  "timezone",
   "console_font_family",
   "use_custom_console_font",
   "console_font_size",
@@ -696,6 +697,102 @@ function PreferencesForm({ account }: { account: Account }) {
           first={
             <>
               <SettingsSection
+                id={SECTION.display}
+                title={t`Display`}
+                description={<Trans>The layout of the panel and the graphs.</Trans>}
+              >
+                {radioRow(
+                  "navigation",
+                  t`Navigation`,
+                  navigationOptions,
+                  effect(
+                    "navigation",
+                    t`Where the main navigation sits on wide screens.`,
+                    extended ? "navigation_mixed" : undefined,
+                  ),
+                )}
+                {extended &&
+                  selectRow(
+                    "content_width",
+                    t`Content width`,
+                    widthOptions,
+                    effect(
+                      "content_width",
+                      t`How much of a wide screen the pages fill. Small screens always use the full width.`,
+                      "content_width",
+                    ),
+                  )}
+                {extended &&
+                  selectRow(
+                    "button_style",
+                    t`Button style`,
+                    buttonOptions,
+                    effect(
+                      "button_style",
+                      t`Whether buttons with an icon also show their label.`,
+                      "button_style",
+                    ),
+                  )}
+                {selectRow(
+                  "units",
+                  t`Units for memory and disk sizes`,
+                  unitOptions,
+                  effect(
+                    "units",
+                    t`Binary sizes count in steps of 1,024, decimal ones in steps of 1,000.`,
+                  ),
+                )}
+                {numberRow(
+                  "graph_period_minutes",
+                  t`Period of the resource graphs in minutes`,
+                  t`From ${limitsOf("graph_period_minutes").min} to ${limitsOf("graph_period_minutes").max}.`,
+                )}
+              </SettingsSection>
+              {extended && (
+                <SettingsSection
+                  id={SECTION.servers}
+                  title={t`Server list`}
+                  description={
+                    offersAdminStart ? (
+                      <Trans>How your servers are listed and where you start.</Trans>
+                    ) : (
+                      <Trans>How your servers are listed.</Trans>
+                    )
+                  }
+                >
+                  {radioRow(
+                    "dashboard_layout",
+                    t`Layout`,
+                    layoutOptions,
+                    effect(
+                      "dashboard_layout",
+                      t`Shows your servers as rows or as cards. The switch above the server list changes the same setting.`,
+                    ),
+                  )}
+                  {numberRow(
+                    "servers_per_page",
+                    t`Servers per page`,
+                    t`How many servers the list loads at once, from ${limitsOf("servers_per_page").min} to ${limitsOf("servers_per_page").max}.`,
+                  )}
+                  {offersAdminStart &&
+                    toggleRow(
+                      "redirect_to_admin",
+                      t`Start in the admin area`,
+                      effect(
+                        "redirect_to_admin",
+                        isAdmin
+                          ? t`After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page.`
+                          : t`It has no effect for you, because your account has no admin rights any more.`,
+                        "redirect_to_admin",
+                      ),
+                    )}
+                </SettingsSection>
+              )}
+            </>
+          }
+          second={
+            <>
+              <SettingsSection
                 id={SECTION.region}
                 title={t`Language and time zone`}
                 description={
@@ -753,103 +850,6 @@ function PreferencesForm({ account }: { account: Account }) {
                   )}
                 </SettingsRow>
               </SettingsSection>
-
-              <SettingsSection
-                id={SECTION.display}
-                title={t`Display`}
-                description={<Trans>The layout of the panel and the graphs.</Trans>}
-              >
-                {radioRow(
-                  "navigation",
-                  t`Navigation`,
-                  navigationOptions,
-                  effect(
-                    "navigation",
-                    t`Where the main navigation sits on wide screens.`,
-                    extended ? "navigation_mixed" : undefined,
-                  ),
-                )}
-                {extended &&
-                  selectRow(
-                    "content_width",
-                    t`Content width`,
-                    widthOptions,
-                    effect(
-                      "content_width",
-                      t`How much of a wide screen the pages fill. Small screens always use the full width.`,
-                      "content_width",
-                    ),
-                  )}
-                {extended &&
-                  selectRow(
-                    "button_style",
-                    t`Button style`,
-                    buttonOptions,
-                    effect(
-                      "button_style",
-                      t`Whether buttons with an icon also show their label.`,
-                      "button_style",
-                    ),
-                  )}
-                {selectRow(
-                  "units",
-                  t`Units for memory and disk sizes`,
-                  unitOptions,
-                  effect(
-                    "units",
-                    t`Binary sizes count in steps of 1,024, decimal ones in steps of 1,000.`,
-                  ),
-                )}
-                {numberRow(
-                  "graph_period_minutes",
-                  t`Period of the resource graphs in minutes`,
-                  t`From ${limitsOf("graph_period_minutes").min} to ${limitsOf("graph_period_minutes").max}.`,
-                )}
-              </SettingsSection>
-            </>
-          }
-          second={
-            <>
-              {extended && (
-                <SettingsSection
-                  id={SECTION.servers}
-                  title={t`Server list`}
-                  description={
-                    offersAdminStart ? (
-                      <Trans>How your servers are listed and where you start.</Trans>
-                    ) : (
-                      <Trans>How your servers are listed.</Trans>
-                    )
-                  }
-                >
-                  {radioRow(
-                    "dashboard_layout",
-                    t`Layout`,
-                    layoutOptions,
-                    effect(
-                      "dashboard_layout",
-                      t`Shows your servers as rows or as cards. The switch above the server list changes the same setting.`,
-                    ),
-                  )}
-                  {numberRow(
-                    "servers_per_page",
-                    t`Servers per page`,
-                    t`How many servers the list loads at once, from ${limitsOf("servers_per_page").min} to ${limitsOf("servers_per_page").max}.`,
-                  )}
-                  {offersAdminStart &&
-                    toggleRow(
-                      "redirect_to_admin",
-                      t`Start in the admin area`,
-                      effect(
-                        "redirect_to_admin",
-                        isAdmin
-                          ? t`After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page.`
-                          : t`It has no effect for you, because your account has no admin rights any more.`,
-                        "redirect_to_admin",
-                      ),
-                    )}
-                </SettingsSection>
-              )}
               <SettingsSection
                 id={SECTION.console}
                 title={t`Server console`}
@@ -890,7 +890,6 @@ function PreferencesForm({ account }: { account: Account }) {
                   t`From ${limitsOf("console_scrollback").min} to ${limitsOf("console_scrollback").max}. More lines use more memory in the browser.`,
                 )}
               </SettingsSection>
-
               <SettingsSection
                 id={SECTION.notices}
                 title={t`Security notices`}
