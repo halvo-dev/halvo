@@ -40,6 +40,7 @@ Paths are relative to `web/app/src/`.
 17. [Status marks](#status-marks)
 18. [Usage meter](#usage-meter)
 19. [Times and actors in lists](#times-and-actors-in-lists)
+    - [Pictures of accounts](#pictures-of-accounts)
 20. [Toolbar menus](#toolbar-menus)
 21. [Button style "Icon only"](#button-style-icon-only)
 22. [Keyboard and focus](#keyboard-and-focus)
@@ -756,6 +757,22 @@ TASK-0438. One time label for every list (activity, files):
 - Reference: `features/activity/activity-event-list.tsx`,
   `features/files/file-browser.tsx` (column "Geändert", the usage line).
 - Also the `/admin/nodes` rail, the activity under `/servers` and the dashboard.
+
+### Pictures of accounts
+
+TASK-0601. One component for an account's picture: `Avatar`
+(`components/avatar.tsx`).
+
+- `src` is the `avatar_url` of the read model, unchanged; the app never builds
+  an address. Without one, and when the picture does not load, the initials
+  (`avatarInitials`) stand in the same circle, so nothing moves.
+- One size per place: `xl` at the head of `/account`, `lg` before the title of
+  a user page (`PageHeader picture`), `md` in list rows and the account block
+  of the sidebar, `sm` in the header button, `xs` before the actor of an
+  activity entry. `own` is only for the signed-in account in the shell.
+- It is decoration (`aria-hidden`): the name always stands beside it.
+- The rows of a dense log show the picture only when there is one; repeated
+  initials would add nothing. The details of an entry always show it.
 
 ## Toolbar menus
 
