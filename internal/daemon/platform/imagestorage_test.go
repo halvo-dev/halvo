@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -171,6 +172,63 @@ func TestAttackPullChecksTheImageStore(t *testing.T) {
 	}
 }
 
+// D33, D69, S-06: a pull while an installer holds its scratch reservation. On
+// one filesystem both count, each of them once. On two the pull needs only its
+// own bytes next to the scratch on the filesystem of the images.
+//
+// Task: TASK-0642 AC-01
+func TestAttackPullDuringAnInstaller(t *testing.T) {
+	const scratch = 4
+	for name, c := range map[string]struct {
+		dataRoot string
+		store    docker.ImageStore
+	}{
+		"one filesystem, overlay2":    {t.TempDir(), overlay2},
+		"one filesystem, containerd":  {t.TempDir(), containerd},
+		"two filesystems, overlay2":   {otherFilesystem, overlay2},
+		"two filesystems, containerd": {otherFilesystem, containerd},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := newPullNode(t, c.dataRoot, c.store)
+			images := n.dataRoot
+			if c.store.Containerd {
+				images = n.containerd
+			}
+			s, _, err := installerScratch(t.Context(), config.Config{InstallerScratch: scratch * gib, DiskReserve: testReserve}, &fakeScratchDocker{support: docker.ScratchSupport{Store: c.store}}, true, n.storage, n.disks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, err := s.Storage(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			n.free(n.dataRoot, scratch*gib)
+			n.free(n.containerd, scratch*gib)
+			n.free(images, (scratch+3)*gib)
+			for _, d := range st.Disks {
+				if err := d.Admission.Hold(t.Context(), "scratch:cmd", s.Limit); err != nil {
+					t.Fatal(err)
+				}
+			}
+			n.during = func() {
+				if n.room(t, images) != 0 {
+					t.Error("the reservations do not add up")
+				}
+			}
+			if err := n.pull(t); err != nil {
+				t.Fatalf("refused although both fit: %v", err)
+			}
+			if got := n.room(t, images); got != 3 {
+				t.Fatalf("%d GiB of room after the pull, want 3 next to the scratch", got)
+			}
+			n.free(images, (scratch+3)*gib-1)
+			if err := n.pull(t); runtime.Code(err) != "disk_reserve_exceeded" {
+				t.Fatalf("the pull takes the space of the installer: %v", err)
+			}
+		})
+	}
+}
+
 // D33: Docker's store changes with an upgrade while the daemon runs. The next
 // pull is checked where the images are then, and the reservation of a pull
 // ends on the filesystem where it was made.
@@ -250,6 +308,44 @@ func TestPullWithoutAnAnswerOfDocker(t *testing.T) {
 	}
 	if got := n.room(t, n.dataRoot); got != 100 {
 		t.Fatalf("%d GiB of room", got)
+	}
+}
+
+// D69, S-06: a limit of the kernel counts only in the store that was probed at
+// the start. Containerd accepts the size and ignores it.
+//
+// Task: TASK-0642 AC-01
+// AC: SPEC-0002 AC-61
+func TestAttackScratchStorageAfterADockerUpgrade(t *testing.T) {
+	n := newPullNode(t, otherFilesystem, overlay2)
+	s, state, err := installerScratch(t.Context(), config.Config{InstallerScratch: gib, DiskReserve: testReserve}, &fakeScratchDocker{support: docker.ScratchSupport{Quota: true, Store: overlay2}}, true, n.storage, n.disks)
+	if err != nil || !state.Kernel || !slices.Equal(state.Paths, []string{n.dataRoot}) {
+		t.Fatalf("%+v, %v", state, err)
+	}
+	for _, c := range []struct {
+		store  docker.ImageStore
+		kernel bool
+		disks  []*runtime.Admission
+	}{
+		{overlay2, true, []*runtime.Admission{n.disks.For(n.dataRoot)}},
+		{containerd, false, []*runtime.Admission{n.disks.For(n.dataRoot), n.disks.For(n.containerd)}},
+		{docker.ImageStore{Driver: "btrfs"}, false, []*runtime.Admission{n.disks.For(n.dataRoot)}},
+		{overlay2, true, []*runtime.Admission{n.disks.For(n.dataRoot)}},
+	} {
+		n.store = c.store
+		st, err := s.Storage(t.Context())
+		if err != nil || st.Kernel != c.kernel || len(st.Disks) != len(c.disks) {
+			t.Fatalf("%+v: %+v, %v", c.store, st, err)
+		}
+		for i, d := range st.Disks {
+			if d.Admission != c.disks[i] {
+				t.Errorf("%+v: disk %d is another one", c.store, i)
+			}
+		}
+	}
+	n.storeErr = errors.New("docker restarts")
+	if st, err := s.Storage(t.Context()); !errors.Is(err, n.storeErr) || st.Kernel || st.Disks != nil {
+		t.Fatalf("%+v, %v", st, err)
 	}
 }
 

@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
 	"sync"
 	"time"
 
@@ -175,7 +174,8 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0002 D69: the installers that outlived the last daemon keep the
 	// reservation of their layers, too.
-	scratch, scratchState, err := installerScratch(ctx, c, rt, mapping.Remapped, admission, disks, probePath, docker.ContainerdRoot(docker.ContainerdConfig))
+	images := imageStorage{docker: rt, dataRoot: probePath, containerdConfig: docker.ContainerdConfig}
+	scratch, scratchState, err := installerScratch(ctx, c, rt, mapping.Remapped, images, disks)
 	if err != nil {
 		return err
 	}
@@ -192,7 +192,6 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	defer public.CloseIdleConnections()
 	// SPEC-0014 D53: the node's registry credentials, for checks and pulls.
-	images := imageStorage{docker: rt, dataRoot: probePath, containerdConfig: docker.ContainerdConfig}
 	puller := newPuller(c, policy.Images, rt, image.Registry{Client: public.Unary(), Platform: image.HostPlatform(), Auth: c.RegistryAuth}, images, disks, logger)
 	panelHost, panelPort, err := panelEndpoint(state.Panel)
 	if err != nil {
@@ -386,7 +385,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
-		s.InstallerScratch = reportedScratch(contractVersion, scratch)
+		s.InstallerScratch = reportedScratch(contractVersion, scratchState)
 		return s
 	}
 	monitor := manager.NewMonitor()
@@ -710,16 +709,19 @@ func Run(ctx context.Context, c config.Config) error {
 }
 
 // installerScratch is the budget of writable installers (SPEC-0002 D69). Their
-// layers are on Docker's storage, which admission guards at dataRoot. With the
-// containerd image store they are in containerd's directory instead; if that is
-// on another filesystem, the budget is reserved and watched there as well.
+// layers are on Docker's storage, which admission guards at the data-root. With
+// the containerd image store they are in containerd's directory instead; if
+// that is on another filesystem, the budget is reserved and watched there as
+// well.
 //
 // A quota of the kernel is a limit only with userns-remap: without it, the
 // installer's root may change the quota's project of its own files (T-D08).
+// And it is one only in the store that was probed: another one may accept the
+// size and ignore it.
 func installerScratch(ctx context.Context, c config.Config, rt interface {
 	ProbeScratch(ctx context.Context, size uint64) (docker.ScratchSupport, error)
 	LayerBytes(ctx context.Context, id string) (uint64, error)
-}, remapped bool, admission *runtime.Admission, disks *diskAdmissions, dataRoot, containerdRoot string) (*server.Scratch, doctor.ScratchState, error) {
+}, remapped bool, images imageStorage, disks *diskAdmissions) (*server.Scratch, doctor.ScratchState, error) {
 	support, err := rt.ProbeScratch(ctx, c.InstallerScratch)
 	if err != nil {
 		return nil, doctor.ScratchState{}, err
@@ -727,18 +729,24 @@ func installerScratch(ctx context.Context, c config.Config, rt interface {
 	if support.Quota && !remapped {
 		support.Quota, support.Reason = false, "Docker runs without userns-remap, so an installer can leave its quota"
 	}
-	disk := func(a *runtime.Admission, path string) server.ScratchDisk {
-		return server.ScratchDisk{Admission: a, Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
+	disk := func(path string) server.ScratchDisk {
+		return server.ScratchDisk{Admission: disks.For(path), Free: func(context.Context) (server.ScratchSpace, error) { return scratchSpace(path) }}
 	}
-	s := &server.Scratch{Limit: c.InstallerScratch, Kernel: support.Quota, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes, Disks: []server.ScratchDisk{disk(admission, dataRoot)}}
-	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{dataRoot}}
-	if support.Containerd {
-		if _, err := os.Stat(containerdRoot); !errors.Is(err, os.ErrNotExist) {
-			state.Paths = append(state.Paths, containerdRoot)
-			if a := disks.For(containerdRoot); a != admission {
-				s.Disks = append(s.Disks, disk(a, containerdRoot))
-			}
+	s := &server.Scratch{Limit: c.InstallerScratch, Reserve: c.DiskReserve, LayerBytes: rt.LayerBytes}
+	s.Storage = func(ctx context.Context) (server.ScratchStorage, error) {
+		store, dir, _, err := images.find(ctx)
+		if err != nil {
+			return server.ScratchStorage{}, err
 		}
+		st := server.ScratchStorage{Kernel: support.Quota && store == support.Store, Disks: []server.ScratchDisk{disk(images.dataRoot)}}
+		if d := disk(dir); d.Admission != st.Disks[0].Admission {
+			st.Disks = append(st.Disks, d)
+		}
+		return st, nil
+	}
+	state := doctor.ScratchState{Kernel: support.Quota, LimitBytes: c.InstallerScratch, Reason: support.Reason, Paths: []string{images.dataRoot}}
+	if dir, _ := support.Store.Dir(images.dataRoot, images.containerdConfig); dir != images.dataRoot {
+		state.Paths = append(state.Paths, dir)
 	}
 	return s, state, nil
 }
@@ -758,7 +766,7 @@ func scratchSpace(path string) (server.ScratchSpace, error) {
 
 // reportedScratch is SystemInfo.installer_scratch, which exists from NodeLink
 // v1.13 on.
-func reportedScratch(contract string, s *server.Scratch) *daemonv1.InstallerScratch {
+func reportedScratch(contract string, s doctor.ScratchState) *daemonv1.InstallerScratch {
 	var major, minor int
 	if n, err := fmt.Sscanf(contract, "v%d.%d", &major, &minor); n != 2 || err != nil || major < 1 || major == 1 && minor < 13 {
 		return nil
@@ -767,5 +775,5 @@ func reportedScratch(contract string, s *server.Scratch) *daemonv1.InstallerScra
 	if s.Kernel {
 		mode = daemonv1.InstallerScratchMode_INSTALLER_SCRATCH_MODE_KERNEL
 	}
-	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.Limit}
+	return &daemonv1.InstallerScratch{Mode: mode, LimitBytes: s.LimitBytes}
 }
