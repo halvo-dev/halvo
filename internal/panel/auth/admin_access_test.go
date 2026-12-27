@@ -17,6 +17,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/auth/authfake"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -425,6 +426,24 @@ func TestAdminListsKeysOfOneUser(t *testing.T) {
 	if err != nil || len(keys) != 1 || !sameSSHKey(keys[0], u.ssh) {
 		t.Fatalf("SSH keys %+v (%v), want %+v and not %s", keys, err, u.ssh, other.ssh.ID)
 	}
+	// Every answer recorded who read whose keys, the empty last page too.
+	for _, c := range []struct {
+		name string
+		ev   []authfake.Event
+		want int
+	}{
+		{"API keys", w.rec.Events(t, activity.AdminUserApiKeysRead), pages + 1},
+		{"SSH keys", w.rec.Events(t, activity.AdminUserSshKeysRead), 1},
+	} {
+		if len(c.ev) != c.want {
+			t.Fatalf("%s: %d events, want %d", c.name, len(c.ev), c.want)
+		}
+		for _, ev := range c.ev {
+			if ev.Subject("user") != u.ID || len(ev.Subjects) != 1 || len(ev.Properties) != 0 || actorID(ev) != w.admin.ID {
+				t.Errorf("%s: event %+v", c.name, ev)
+			}
+		}
+	}
 }
 
 // Deleting a key or unlinking a provider raises auth_version, ends every
@@ -437,23 +456,35 @@ func TestAttackAdminCredentialRemovalRevokes(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct {
 		name          string
-		event         activity.Name
+		events        func(t *testing.T, w *accessWorld) []authfake.Event
 		subject, left string
 		id            func(w *accessWorld, tg accessTarget) string
 		remove        func(w *accessWorld, a auth.AdminActor, userID string, tg accessTarget) error
 		missing       error
 	}{
-		{"API key", activity.AdminUserApiKeyDelete, "api_key", "ssh,identity",
+		{"API key",
+			func(t *testing.T, w *accessWorld) []authfake.Event {
+				return w.rec.Events(t, activity.AdminUserApiKeyDelete)
+			},
+			"api_key", "ssh,identity",
 			func(_ *accessWorld, tg accessTarget) string { return tg.key.ID },
 			func(w *accessWorld, a auth.AdminActor, userID string, tg accessTarget) error {
 				return w.adm.DeleteKey(ctx, a, userID, tg.key.ID)
 			}, auth.ErrKeyNotFound},
-		{"SSH key", activity.AdminUserSshKeyDelete, "ssh_key", "api,identity",
+		{"SSH key",
+			func(t *testing.T, w *accessWorld) []authfake.Event {
+				return w.rec.Events(t, activity.AdminUserSshKeyDelete)
+			},
+			"ssh_key", "api,identity",
 			func(_ *accessWorld, tg accessTarget) string { return tg.ssh.ID },
 			func(w *accessWorld, a auth.AdminActor, userID string, tg accessTarget) error {
 				return w.adm.DeleteSSHKey(ctx, a, userID, tg.ssh.ID)
 			}, auth.ErrSSHKeyNotFound},
-		{"identity", activity.AdminUserIdentityUnlink, "identity_provider", "api,ssh",
+		{"identity",
+			func(t *testing.T, w *accessWorld) []authfake.Event {
+				return w.rec.Events(t, activity.AdminUserIdentityUnlink)
+			},
+			"identity_provider", "api,ssh",
 			func(w *accessWorld, _ accessTarget) string { return w.idp },
 			func(w *accessWorld, a auth.AdminActor, userID string, _ accessTarget) error {
 				return w.adm.UnlinkIdentity(ctx, a, userID, w.idp)
@@ -544,10 +575,10 @@ func TestAttackAdminCredentialRemovalRevokes(t *testing.T) {
 				}
 			}
 
-			ev := w.rec.Events(t, c.event)
+			ev := c.events(t, w)
 			if len(ev) != 1 || ev[0].Subject("user") != tg.ID || ev[0].Subject(c.subject) != c.id(w, tg) || len(ev[0].Subjects) != 2 ||
 				len(ev[0].Properties) != 0 || actorID(ev[0]) != w.admin.ID {
-				t.Fatalf("%s %+v", c.event, ev)
+				t.Fatalf("event %+v", ev)
 			}
 			w.noSecrets(tg, ev[0].Raw+w.p.Logs.String()[logged:])
 			// Again: gone, and nothing more is revoked.

@@ -23,14 +23,6 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminUserApiKeyDelete:         "TASK-0509 contract stub",
-	genactivity.AdminUserApiKeysRead:          "TASK-0509 contract stub",
-	genactivity.AdminUserIdentityUnlink:       "TASK-0509 contract stub",
-	genactivity.AdminUserPasswordResetSend:    "TASK-0509 contract stub",
-	genactivity.AdminUserPreferencesUpdate:    "TASK-0509 contract stub",
-	genactivity.AdminUserServersSuspension:    "TASK-0509 contract stub",
-	genactivity.AdminUserSshKeyDelete:         "TASK-0509 contract stub",
-	genactivity.AdminUserSshKeysRead:          "TASK-0509 contract stub",
 	genactivity.AdminIntegrationDisable:       "TASK-0543 (SPEC-0010 D56)",
 	genactivity.AdminIntegrationEnable:        "TASK-0543 (SPEC-0010 D56)",
 	genactivity.AdminLogsUpload:               "TASK-0543 (SPEC-0010 D57)",
@@ -102,6 +94,11 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 				// The node event comes on top of one power event per server.
 				power := activitytest.OperationEvents["powerServer"]
 				events = slices.DeleteFunc(slices.Clone(events), func(n genactivity.Name) bool { return slices.Contains(power, n) })
+			}
+			if fixture.operation == "setAdminUserServersSuspension" {
+				// The user event comes on top of one suspension event per server.
+				single := activitytest.OperationEvents["setServerSuspension"]
+				events = slices.DeleteFunc(slices.Clone(events), func(n genactivity.Name) bool { return slices.Contains(single, n) })
 			}
 			if !slices.Equal(events, []genactivity.Name{fixture.event}) {
 				t.Fatalf("operation maps to %v, want %s", events, fixture.event)
