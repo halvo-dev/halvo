@@ -20,12 +20,16 @@ import (
 // PerFileTimeout bounds one file's read, evaluation and staging (§ Limits).
 const PerFileTimeout = 2 * time.Second
 
-// Target is one config file of the spec with its rendered edits.
+// Target is one config file of the spec with its rendered edits. A Path with
+// placeholders goes through RenderPath first.
 type Target struct {
 	Path   string
 	Parser Parser
 	Create bool
 	Edits  []Edit
+
+	template string // the Path before RenderPath
+	refused  error  // why RenderPath left it
 }
 
 // Entry states of the config_plan journal field (D53).
@@ -102,9 +106,10 @@ func Plan(ctx context.Context, root *fs.Root, stagingDir string, files []Target)
 }
 
 // Warning is a file of a Lenient parser whose patch was refused (SPEC-0014
-// D46): the file is left unchanged and the start log reports Code with the
-// validated relative path and, for a refused edit, its key path. It never
-// carries file content.
+// D46) or a file whose interpolated name was (path.go): the file is left
+// unchanged and the start log reports Code with the validated relative path
+// and, for a refused edit, its key path. A refused name is the text of the
+// egg, never the value. It never carries file content.
 type Warning struct {
 	Path string
 	Key  string
@@ -114,7 +119,8 @@ type Warning struct {
 // PlanWarn is Plan with the D46/D75 rule for the ini, xml and toml
 // editors: with a non-nil warn, a refusal (ErrPatch) or the 2 s per-file
 // limit of a Lenient parser's file leaves that file unplanned and is
-// reported through warn; the other files are planned as usual. The config
+// reported through warn, and so does a refused interpolated name for every
+// parser; the other files are planned as usual. The config
 // deadline (ctx) and fs refusals still fail the plan, and with a nil warn
 // every refusal does (Plan).
 func PlanWarn(ctx context.Context, root *fs.Root, stagingDir string, files []Target, warn func(Warning)) ([]Entry, error) {
@@ -125,7 +131,15 @@ func PlanWarn(ctx context.Context, root *fs.Root, stagingDir string, files []Tar
 		return nil, err
 	}
 	var plan []Entry
+	refused := refusedNames(files)
 	for i, f := range files {
+		if refused[i] != nil {
+			if warn == nil {
+				return nil, &FileError{Path: f.template, Err: refused[i]}
+			}
+			warn(Warning{Path: f.template, Code: CodeFailed})
+			continue
+		}
 		entry, changed, err := planOne(ctx, root, stagingDir, i, f)
 		if err != nil && warn != nil && softFailure(ctx, f.Parser, err) {
 			w := Warning{Path: f.Path, Code: CodeFailed}

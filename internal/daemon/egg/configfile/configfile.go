@@ -4,7 +4,8 @@
 // The parsers here are pure functions over bytes; all file I/O goes through
 // internal/daemon/fs (plan.go). Every parser has size, depth, node and time
 // limits. Edit conditions (when_current_equals) are evaluated against the file
-// as read, never against the result of earlier edits.
+// as read, never against the result of earlier edits. File names may hold
+// placeholders (path.go).
 //
 // A json or yaml key is a dot path. `name[n]` is element n of an array and
 // `name[]` every element of an existing array; like `*`, `name[]` never
