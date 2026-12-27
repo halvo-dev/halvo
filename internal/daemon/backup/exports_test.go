@@ -576,6 +576,53 @@ func TestExportSlotIsNotWaitedForLong(t *testing.T) {
 	})
 }
 
+// The build of an export holds its repository like every other command: a
+// transfer waits for it, and a repository in transfer refuses a build. A
+// finished export needs no repository.
+//
+// Task: TASK-0551 AC-01, TASK-0638 AC-01
+func TestExportBuildAndTransferExcludeEachOther(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, r := newExportFixture(t)
+		finish := make(chan struct{})
+		r.dump = func(ctx context.Context, w io.Writer) error {
+			select {
+			case <-finish:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			_, err := w.Write(r.tar)
+			return err
+		}
+		b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		synctest.Wait()
+		held := f.hold(t.Context())
+		synctest.Wait()
+		if len(held) != 0 {
+			t.Fatal("a transfer streams the repository of a running build")
+		}
+		close(finish)
+		f.joinDownload(b)
+		transfer := <-held
+		_, ready, code := f.downloadEvents(t, b)
+		if ready == nil || transfer.err != nil {
+			t.Fatal(code, transfer.err)
+		}
+		readExport(t, f.s, ready.GetExportId())
+		refused := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownload(refused)
+		if _, ready, code := f.downloadEvents(t, refused); ready != nil || code != "backup_repository_busy" || r.dumps.Load() != 1 {
+			t.Fatal("a build during the transfer", code, r.dumps.Load())
+		}
+		transfer.release()
+		again := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownload(again)
+		if _, ready, code := f.downloadEvents(t, again); ready == nil {
+			t.Fatal("a build after the transfer", code)
+		}
+	})
+}
+
 // An export that fails after it got its name leaves no file, journal entry or
 // budget behind; one that cannot be removed yet stays counted until it can.
 //
@@ -752,7 +799,9 @@ func TestExportDeletionHoldsUpNobody(t *testing.T) {
 			t.Fatal("the drop did not wait for the build")
 		}
 		close(end)
-		<-drops
+		if err := <-drops; err != nil {
+			t.Fatal(err)
+		}
 	})
 }
 
