@@ -509,7 +509,6 @@ function ScheduleRow({
                 disabled={blocked}
                 aria-disabled={pending === "run" || running}
                 aria-label={`${runText}: ${name}`}
-                title={runText}
                 {...(showBlocked ? { "aria-describedby": reasonId } : {})}
                 onClick={() => void execute()}
               >
