@@ -1,9 +1,9 @@
-// The profile of `/account` (SPEC-0009 D25, D33, D46; P-AUTH-09): the username
-// and the email address. Both changes need sudo (D9); `sudo.run` asks once
+// The profile of `/account` (SPEC-0009 D25, D33, D46; P-AUTH-09): the username,
+// the names and the email address. A change of the username or the address
+// needs sudo (D9), one of the names does not; `sudo.run` asks once
 // after a `sudo_required` answer. An email change only sends a confirmation
 // link to the new address (`/account/email/confirm#token=…`, D80); the address
-// changes when that link is opened. First and last name (TASK-0599) are shown
-// only: `AccountUpdate` has no names, an administrator changes them.
+// changes when that link is opened.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
 import { Badge, QueryFrame, SectionCard } from "@/features/account/account-ui";
 import { SudoCancelled, useSudo } from "@/features/auth/sudo";
-import { type Account, ApiError, api, unwrap } from "@/lib/api";
+import { type Account, ApiError, api, type Schemas, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatWait } from "@/lib/format";
 import { sessionQueryKey } from "@/lib/session";
@@ -24,6 +24,10 @@ import { sessionQueryKey } from "@/lib/session";
 export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9_.-]{2,31}$/;
 /** `EmailChangeRequest.email`: 3 to 254 characters. */
 export const EMAIL_MAX_LENGTH = 254;
+/** `AccountUpdate.first_name` and `last_name`, in characters (code points) as the panel counts. */
+const NAME_MAX_LENGTH = 64;
+const NAMES = ["first_name", "last_name"] as const;
+type Name = (typeof NAMES)[number];
 /** A rough shape check only; the panel validates the address. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/u;
 
@@ -48,17 +52,7 @@ export function ProfileSection() {
               <>
                 <UsernameForm account={data} />
                 {data.first_name !== undefined && data.last_name !== undefined && (
-                  <div className="flex min-w-0 flex-col gap-3">
-                    <Facts
-                      facts={[
-                        { label: t`First name`, value: data.first_name },
-                        { label: t`Last name`, value: data.last_name },
-                      ]}
-                    />
-                    <p className="text-sm break-words text-muted-foreground">
-                      <Trans>Only an administrator can change your name.</Trans>
-                    </p>
-                  </div>
+                  <NamesForm account={data} />
                 )}
                 <EmailForm account={data} />
               </>
@@ -271,6 +265,134 @@ function UsernameForm({ account }: { account: Account }) {
         aria-disabled={pending}
       >
         {pending ? <Trans>Saving…</Trans> : <Trans>Change username</Trans>}
+      </Button>
+    </form>
+  );
+}
+
+/** First and last name (TASK-0639). An empty field clears its name. */
+function NamesForm({ account }: { account: Account }) {
+  const { t, i18n } = useLingui();
+  const id = useId();
+  const queryClient = useQueryClient();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [errors, setErrors] = useState<Partial<Record<Name, string>>>({});
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  const input = (name: Name) => formRef.current?.querySelector<HTMLInputElement>(`[name=${name}]`);
+
+  function fieldErrors(messages: Partial<Record<Name, string>>) {
+    setErrors(messages);
+    const first = NAMES.find((name) => messages[name] !== undefined);
+    if (first !== undefined) input(first)?.focus();
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    const body: Schemas["AccountUpdate"] = {};
+    const tooLong: Partial<Record<Name, string>> = {};
+    for (const name of NAMES) {
+      const value = String(data.get(name) ?? "").trim();
+      if (value === account[name]) continue;
+      body[name] = value;
+      if ([...value].length > NAME_MAX_LENGTH) {
+        tooLong[name] = t`The name may have at most 64 characters.`;
+      }
+    }
+    setErrors({});
+    setFailure(undefined);
+    setSaved(false);
+    if (Object.keys(body).length === 0) {
+      return fieldErrors({ first_name: t`This is already your name.` });
+    }
+    if (Object.keys(tooLong).length > 0) return fieldErrors(tooLong);
+    setPending(true);
+    try {
+      const updated = await unwrap(api.PATCH("/api/client/account", { body }));
+      queryClient.setQueryData(accountQueryKey, updated);
+      for (const name of NAMES) {
+        const field = input(name);
+        if (field) field.value = updated[name] ?? "";
+      }
+      setSaved(true);
+    } catch (failed) {
+      const refused = failed instanceof ApiError && failed.code === "validation_failed";
+      const pointers = refused ? failed.fieldErrors.map((field) => field.pointer) : [];
+      const refusedNames = NAMES.filter((name) => pointers.includes(`/${name}`));
+      if (refusedNames.length > 0) {
+        const message = t`The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it.`;
+        fieldErrors(Object.fromEntries(refusedNames.map((name) => [name, message])));
+      } else {
+        setFailure(
+          failureText(
+            i18n,
+            failed,
+            t`Your name could not be saved. Check your connection and try again.`,
+          ),
+        );
+        // Another system manages the account now: the section shows it read-only.
+        if (failed instanceof ApiError && failed.code === "conflict") {
+          await queryClient.invalidateQueries({ queryKey: accountQueryKey });
+        }
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const fields = [
+    { name: "first_name", label: t`First name`, autoComplete: "given-name" },
+    { name: "last_name", label: t`Last name`, autoComplete: "family-name" },
+  ] as const;
+  return (
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => void handleSubmit(event)}
+      className="flex min-w-0 flex-col gap-3"
+    >
+      <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
+        {fields.map(({ name, label, autoComplete }) => (
+          <div key={name} className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor={`${id}-${name}`}>{label}</Label>
+            <Input
+              id={`${id}-${name}`}
+              name={name}
+              defaultValue={account[name]}
+              autoComplete={autoComplete}
+              spellCheck={false}
+              className="h-10 max-w-sm"
+              aria-invalid={errors[name] !== undefined}
+              aria-describedby={describedBy(
+                `${id}-hint`,
+                errors[name] !== undefined && `${id}-${name}-error`,
+              )}
+            />
+            {errors[name] !== undefined && (
+              <p id={`${id}-${name}-error`} className="text-sm break-words text-destructive">
+                {errors[name]}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+      <p id={`${id}-hint`} className="text-sm break-words text-muted-foreground">
+        <Trans>Both names are optional. Administrators of this panel can see them.</Trans>
+      </p>
+      <FailureMessage text={failure} />
+      <SuccessStatus>{saved && <Trans>Your name was saved.</Trans>}</SuccessStatus>
+      <Button
+        type="submit"
+        variant="outline"
+        className="self-start"
+        aria-busy={pending}
+        aria-disabled={pending}
+      >
+        {pending ? <Trans>Saving…</Trans> : <Trans>Save name</Trans>}
       </Button>
     </form>
   );

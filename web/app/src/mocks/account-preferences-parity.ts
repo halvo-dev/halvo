@@ -2,7 +2,8 @@
 // console font as the panel answers them (TASK-0546). Registered before the
 // account handlers of auth-account.ts, which store every preference they get:
 // these add the panel's defaults to the answer, check the new values and serve
-// the font. The font lives in this module only and is gone after a reload.
+// the font. The font and the names (TASK-0639) live in this module only and are
+// gone after a reload.
 import { getResponse, HttpHandler, type HttpResponse, type WebSocketHandler } from "msw";
 import { CONSOLE_FONT_MAX_BYTES, consoleFontProblem } from "@/features/account/console-font";
 import type { Account } from "@/lib/api";
@@ -10,6 +11,9 @@ import { json, onDelete, onGet, onPatch, onPut, problem } from "@/mocks/http";
 
 /** An sfnt header with its table directory entry; anything shorter is no font. */
 const SHORTEST_FONT = 28;
+
+/** The panel's rule for a name: no control and no direction character. */
+const REFUSED_IN_NAME = /[\p{Cc}\p{Bidi_Control}]/u;
 
 function refused(pointer: string) {
   return problem("validation_failed", { errors: [{ pointer, code: "validation_failed" }] });
@@ -21,6 +25,7 @@ export function createAccountPreferenceHandlers(
 ): HttpHandler[] {
   let font: ArrayBuffer | undefined;
   let useFont = false;
+  let names = { first_name: "Alex", last_name: "" };
 
   /** The answer of the handlers after these. */
   async function answer(request: Request): Promise<HttpResponse<never>> {
@@ -36,8 +41,7 @@ export function createAccountPreferenceHandlers(
     if (!response.ok) return response;
     const account = (await response.json()) as Account;
     return json<Account>({
-      first_name: "Alex",
-      last_name: "",
+      ...names,
       is_managed_externally: false,
       ...account,
       preferences: {
@@ -55,7 +59,13 @@ export function createAccountPreferenceHandlers(
   const own: HttpHandler[] = [
     onGet("/api/client/account", async ({ request }) => complete(await answer(request))),
     onPatch("/api/client/account", async ({ request }) => {
-      const { preferences } = await request.clone().json();
+      const {
+        preferences,
+        first_name = names.first_name,
+        last_name = names.last_name,
+      } = await request.clone().json();
+      if (REFUSED_IN_NAME.test(first_name)) return refused("/first_name");
+      if (REFUSED_IN_NAME.test(last_name)) return refused("/last_name");
       const perPage = preferences?.servers_per_page;
       if (perPage !== undefined && (!Number.isInteger(perPage) || perPage < 1 || perPage > 100)) {
         return refused("/preferences/servers_per_page");
@@ -64,7 +74,10 @@ export function createAccountPreferenceHandlers(
         return refused("/preferences/use_custom_console_font");
       }
       const response = await answer(request);
-      if (response.ok) useFont = preferences?.use_custom_console_font ?? useFont;
+      if (response.ok) {
+        useFont = preferences?.use_custom_console_font ?? useFont;
+        names = { first_name, last_name };
+      }
       return complete(response);
     }),
     onGet("/api/client/account/console-font", () => {

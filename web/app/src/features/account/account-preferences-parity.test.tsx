@@ -1,6 +1,7 @@
 // TASK-0599 (F2-UI-03, F2-UI-04, F2-API-05): the preferences of TASK-0508 on
-// `/account/preferences`, the own console font, and the read-only names of the
-// profile. Every test here proves Task: TASK-0599 AC-01.
+// `/account/preferences`, the own console font, and the names of the profile.
+// Every test here proves Task: TASK-0599 AC-01; the tests of the names prove
+// Task: TASK-0639 AC-03.
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountQueryKey } from "@/features/account/account-queries";
@@ -621,19 +622,171 @@ describe("first and last name", () => {
     return card;
   }
 
-  it("shows the names read-only and who changes them", async () => {
-    const card = await profile({ first_name: "Ayşe", last_name: "" });
-    expect(within(card).getByText("Ayşe").tagName).toBe("DD");
-    expect(within(card).getByText("Last name").nextElementSibling).toHaveTextContent("Not set");
-    expect(
-      within(card).getByText("Only an administrator can change your name."),
-    ).toBeInTheDocument();
-    expect(within(card).queryByRole("textbox", { name: /first name|last name/i })).toBeNull();
+  /** A profile whose PATCH stores the names, or answers `refuse`. */
+  async function names(
+    stored: { first_name: string; last_name: string },
+    refuse?: () => Response | undefined,
+    locale?: "de",
+  ) {
+    const bodies: AccountUpdate[] = [];
+    let current = makeAccount({ ...stored, language: locale ?? "en" });
+    signIn();
+    server.use(
+      onGet("/api/client/account", () => json(current)),
+      onPatch("/api/client/account", async ({ request }) => {
+        const body = await request.json();
+        bodies.push(body);
+        const refusal = refuse?.();
+        if (refusal !== undefined) return refusal;
+        if (body.first_name !== undefined) current = { ...current, first_name: body.first_name };
+        if (body.last_name !== undefined) current = { ...current, last_name: body.last_name };
+        return json(current);
+      }),
+    );
+    const { user } = renderApp("/account", locale === undefined ? {} : { locale });
+    const card = await screen.findByRole("region", {
+      name: locale === "de" ? "Profil" : "Profile",
+    });
+    const first = await within(card).findByLabelText(locale === "de" ? "Vorname" : "First name");
+    const last = within(card).getByLabelText(locale === "de" ? "Nachname" : "Last name");
+    const saveNames = () =>
+      user.click(
+        within(card).getByRole("button", {
+          name: locale === "de" ? "Namen speichern" : "Save name",
+        }),
+      );
+    return {
+      user,
+      card,
+      first,
+      last,
+      saveNames,
+      bodies,
+      change: (next: Partial<Account>) => {
+        current = { ...current, ...next };
+      },
+    };
+  }
+
+  it("saves only the changed name and shows what the panel stored", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: "Ayşe",
+      last_name: "",
+    });
+    expect(first).toHaveValue("Ayşe");
+    expect(first).toHaveAttribute("autocomplete", "given-name");
+    expect(last).toHaveValue("");
+    expect(last).toHaveAttribute("autocomplete", "family-name");
+    expect(last).toHaveAccessibleDescription(
+      "Both names are optional. Administrators of this panel can see them.",
+    );
+    await user.type(last, "  Dvořák ");
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ last_name: "Dvořák" }]);
+    expect(last).toHaveValue("Dvořák");
+    expect(first).toHaveValue("Ayşe");
+  });
+
+  it("clears both names with empty fields", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: "Ayşe",
+      last_name: "Dvořák",
+    });
+    await user.clear(first);
+    await user.clear(last);
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ first_name: "", last_name: "" }]);
+  });
+
+  it("checks the length in characters and whether anything changed before sending", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: "Ayşe",
+      last_name: "",
+    });
+    await saveNames();
+    expect(first).toHaveFocus();
+    expect(first).toHaveAccessibleDescription(/This is already your name\.$/);
+    await user.click(last);
+    await user.paste("𠮷".repeat(65));
+    await saveNames();
+    expect(last).toHaveFocus();
+    expect(last).toHaveAttribute("aria-invalid", "true");
+    expect(last).toHaveAccessibleDescription(/The name may have at most 64 characters\.$/);
+    expect(first).toHaveAttribute("aria-invalid", "false");
+    expect(bodies).toEqual([]);
+    // 64 characters outside the basic plane are 128 UTF-16 units and still fit.
+    await user.clear(last);
+    await user.paste("𠮷".repeat(64));
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ last_name: "𠮷".repeat(64) }]);
+  });
+
+  it("puts the refusal of the panel on each refused field and keeps what was typed", async () => {
+    const { user, card, first, last, saveNames } = await names(
+      { first_name: "", last_name: "" },
+      () =>
+        problem("validation_failed", {
+          errors: [{ pointer: "/last_name", code: "validation_failed" }],
+        }),
+    );
+    await user.type(first, "Ayşe");
+    await user.type(last, "Dvo\u202eřák");
+    await saveNames();
+    await waitFor(() => expect(last).toHaveFocus());
+    expect(last).toHaveAttribute("aria-invalid", "true");
+    expect(last).toHaveAccessibleDescription(
+      /The panel does not accept this name\. It may contain an invisible character/,
+    );
+    expect(last).toHaveValue("Dvo\u202eřák");
+    expect(first).toHaveAttribute("aria-invalid", "false");
+    expect(within(card).queryByText("Your name was saved.")).not.toBeInTheDocument();
+  });
+
+  it("says so when the save fails for another reason", async () => {
+    const { user, card, first, saveNames } = await names({ first_name: "", last_name: "" }, () =>
+      problem("rate_limited", { retryAfterSeconds: 3_600 }),
+    );
+    await user.type(first, "Ayşe");
+    await saveNames();
+    expect(await within(card).findByRole("alert")).toHaveTextContent(
+      "Too many requests. Try again in 60 minutes.",
+    );
+    expect(first).toHaveValue("Ayşe");
+  });
+
+  it("turns read-only when another system took the account over meanwhile", async () => {
+    const { user, card, first, saveNames, change } = await names(
+      { first_name: "Ayşe", last_name: "" },
+      () => problem("conflict"),
+    );
+    change({ is_managed_externally: true });
+    await user.type(first, "gül");
+    await saveNames();
+    expect(await within(card).findByText(/Another system manages this account/)).toBeVisible();
+    expect(within(card).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(card).getByText("Ayşe")).toBeInTheDocument();
+  });
+
+  it("has German copy in the formal address", async () => {
+    const { card, first, saveNames } = await names(
+      { first_name: "Ayşe", last_name: "" },
+      undefined,
+      "de",
+    );
+    await saveNames();
+    expect(first).toHaveAccessibleDescription(
+      "Beide Namen sind optional. Administratoren dieses Panels können sie sehen. Das ist bereits Ihr Name.",
+    );
+    expect(card.textContent ?? "").not.toMatch(/\b(du|dich|dir|dein|deine)\b/i);
   });
 
   it("shows no names when the panel returns none", async () => {
     const card = await profile({});
-    expect(within(card).queryByText("First name")).not.toBeInTheDocument();
+    expect(within(card).queryByLabelText("First name")).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Save name" })).not.toBeInTheDocument();
   });
 
   it("offers no form for an externally managed account", async () => {
