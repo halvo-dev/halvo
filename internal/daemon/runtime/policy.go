@@ -376,23 +376,13 @@ func validateStarted(s *daemonv1.ServerSpec) error {
 	return nil
 }
 
-// ValidConfigPath is egg validation rule 4 for config file paths: relative,
-// UTF-8, ≤ 255 bytes, ≤ 16 components, no empty, "." or ".." component, no
-// backslash, NUL or control character, no placeholder (D3, S-12).
-func ValidConfigPath(p string) bool {
-	if p == "" || len(p) > 255 || !utf8.ValidString(p) || strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\\") || hasControl(p) || strings.Contains(p, "{{") || strings.Contains(p, "${") {
-		return false
+// validConfigPath checks the path of a config file, or with path_template the
+// text around its placeholders (S-12).
+func validConfigPath(f *daemonv1.ConfigFile) bool {
+	if f.GetPathTemplate() {
+		return configfile.ValidPathTemplate(f.GetPath())
 	}
-	parts := strings.Split(p, "/")
-	if len(parts) > 16 {
-		return false
-	}
-	for _, part := range parts {
-		if part == "" || part == "." || part == ".." {
-			return false
-		}
-	}
-	return true
+	return configfile.ValidPath(f.GetPath())
 }
 
 // UnknownConfigParser reports a parser value this daemon has no editor for
@@ -453,10 +443,15 @@ func validateConfigFiles(s *daemonv1.ServerSpec) error {
 		// D56: a parser this daemon does not know is skipped at the start;
 		// the rest of the entry is bounded as for every other parser.
 		unknown := UnknownConfigParser(f.GetParser())
-		if (!ok && !unknown) || !ValidConfigPath(f.GetPath()) || seen[f.GetPath()] || len(f.GetEdits()) < 1 || len(f.GetEdits()) > MaxEditsPerFile {
+		if (!ok && !unknown) || !validConfigPath(f) || seen[f.GetPath()] || len(f.GetEdits()) < 1 || len(f.GetEdits()) > MaxEditsPerFile {
 			return Failure("validation_failed")
 		}
 		seen[f.GetPath()] = true
+		if f.GetPathTemplate() {
+			if err := template.Validate(f.GetPath(), s.GetEnvironment()); err != nil {
+				return Failure(template.Code)
+			}
+		}
 		edits += len(f.GetEdits())
 		for _, e := range f.GetEdits() {
 			validKey := configfile.ValidKey(parser, e.GetKey())

@@ -129,16 +129,17 @@ func TestProxyConfigEdits(t *testing.T) {
 }
 
 // The other parsers keep comparing a condition literally, whatever it says,
-// and keep brackets in their keys.
+// and, except for toml, keep brackets in their keys.
 // Task: TASK-0562 AC-01
 func TestRegexAndArraysOnlyInJSONAndYAML(t *testing.T) {
 	run(t, []parserCase{
 		{name: "properties condition", parser: Properties, in: "a=x\nb=regex:x\n", edits: append(regexEdits("a", "x", "y"), regexEdits("b", "x", "$1y")...), want: "a=x\nb=$1y\n"},
 		{name: "properties key", parser: Properties, in: "a[0]=x\n", edits: set1("a[0]", "y"), want: "a[0]=y\n"},
 		{name: "file condition", parser: File, in: "a x\n", edits: regexEdits("a", "x", "a y"), want: "a x\n"},
+		{name: "toml condition", parser: TOML, in: "a = \"x\"\nb = \"regex:x\"\n", edits: append(regexEdits("a", "x", "y"), regexEdits("b", "x", "$1y")...), want: "a = \"x\"\nb = \"$1y\"\n"},
 		{name: "ini condition and key", parser: INI, in: "[s]\na[0]=x\n", edits: append(regexEdits("s.a[0]", "x", "z"), set1("s.a[0]", "y")...), want: "[s]\na[0]=y\n"},
 	})
-	for _, p := range []Parser{INI, XML, TOML} {
+	for _, p := range []Parser{INI, XML} {
 		if ValidKey(p, `a\[0\]`) {
 			t.Errorf("parser %d accepts escaped brackets", p)
 		}
