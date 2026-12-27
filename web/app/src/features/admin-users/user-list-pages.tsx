@@ -40,6 +40,17 @@ import {
 } from "@/features/admin/admin-ui";
 import { roleListQueryOptions } from "@/features/admin-roles/role-queries";
 import { useMailSetup } from "@/features/admin-settings/settings-model";
+import {
+  ExternalIdField,
+  IDENTITY_FIELDS,
+  type IdentityField,
+  type IdentityValues,
+  isIdentityField,
+  ManagedCheckbox,
+  NameFields,
+  useIdentityProblem,
+  useTakenExternalId,
+} from "@/features/admin-users/identity-fields";
 import { RoleChecklist } from "@/features/admin-users/role-checklist";
 import {
   USER_QUERY_MIN,
@@ -401,7 +412,7 @@ export function UsersPage({
   );
 }
 
-type CreateField = "username" | "email" | "password" | "confirm" | "roles";
+type CreateField = "username" | "email" | IdentityField | "password" | "confirm" | "roles";
 
 function NewUserForm() {
   const { t, i18n } = useLingui();
@@ -412,6 +423,15 @@ function NewUserForm() {
   const roles = useQuery(roleListQueryOptions);
   const [withPassword, setWithPassword] = useState(false);
   const [roleIds, setRoleIds] = useState<ReadonlySet<string>>(new Set());
+  const identityProblem = useIdentityProblem();
+  const takenExternalId = useTakenExternalId();
+  const [identity, setIdentity] = useState<IdentityValues>({
+    first_name: "",
+    last_name: "",
+    external_id: "",
+  });
+  const [managed, setManaged] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<CreateField, string>>>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
@@ -421,20 +441,25 @@ function NewUserForm() {
   const passwordRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
   const focusAfterErrors = useRef(false);
+  const identityError = IDENTITY_FIELDS.find((field) => errors[field] !== undefined);
 
   useEffect(() => {
     if (!focusAfterErrors.current) return;
     focusAfterErrors.current = false;
     if (errors.username !== undefined) usernameRef.current?.focus();
     else if (errors.email !== undefined) emailRef.current?.focus();
-    else if (errors.password !== undefined) passwordRef.current?.focus();
+    else if (identityError !== undefined) {
+      document.getElementById(`${id}-${identityError}`)?.focus();
+    } else if (errors.password !== undefined) passwordRef.current?.focus();
     else if (errors.confirm !== undefined) confirmRef.current?.focus();
     else if (errors.roles !== undefined) document.getElementById(`${id}-roles`)?.focus();
-  }, [errors, id]);
+  }, [errors, id, identityError]);
 
   function show(found: Partial<Record<CreateField, string>>) {
     focusAfterErrors.current = true;
     setErrors(found);
+    // A wrong entry is never hidden behind the closed line.
+    if (IDENTITY_FIELDS.some((field) => found[field] !== undefined)) setMoreOpen(true);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -452,6 +477,10 @@ function NewUserForm() {
     if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) {
       found.email = t`Enter a valid email address.`;
     }
+    for (const field of IDENTITY_FIELDS) {
+      const problem = identityProblem(field, identity[field]);
+      if (problem !== undefined) found[field] = problem;
+    }
     if (withPassword) Object.assign(found, validatePassword(password, confirm));
     if (roleIds.size > 20) found.roles = t`A user can hold at most 20 roles.`;
     setFormError(undefined);
@@ -468,6 +497,12 @@ function NewUserForm() {
           body: {
             username,
             email,
+            ...Object.fromEntries(
+              IDENTITY_FIELDS.map((field) => [field, identity[field].trim()]).filter(
+                ([, value]) => value !== "",
+              ),
+            ),
+            ...(managed ? { is_managed_externally: true } : {}),
             ...(withPassword ? { password } : {}),
             ...(roleIds.size > 0 ? { role_ids: [...roleIds] } : {}),
           },
@@ -490,12 +525,17 @@ function NewUserForm() {
               ? head
               : head === "role_ids"
                 ? "roles"
-                : undefined;
+                : isIdentityField(head)
+                  ? head
+                  : undefined;
           if (field !== undefined && mapped[field] === undefined) {
-            mapped[field] = problemMessage(i18n, fieldError.code);
+            mapped[field] =
+              field === "external_id" && error.code === "conflict"
+                ? takenExternalId
+                : problemMessage(i18n, fieldError.code);
           }
         }
-        if (error.code === "conflict") {
+        if (error.code === "conflict" && mapped.external_id === undefined) {
           mapped.username = t`This username or email address is already used by another account.`;
         }
         if (error.code === "role_permission_not_held" || error.code === "role_limit_reached") {
@@ -605,6 +645,29 @@ function NewUserForm() {
               confirmRef={confirmRef}
             />
           )}
+          <Disclosure
+            label={t`Name and external ID (optional)`}
+            open={moreOpen}
+            onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+          >
+            <div className="flex min-w-0 flex-col gap-4 pt-2 pb-3">
+              <NameFields
+                id={id}
+                values={identity}
+                errors={errors}
+                onChange={(field, value) =>
+                  setIdentity((current) => ({ ...current, [field]: value }))
+                }
+              />
+              <ExternalIdField
+                id={id}
+                value={identity.external_id}
+                error={errors.external_id}
+                onChange={(value) => setIdentity((current) => ({ ...current, external_id: value }))}
+              />
+              <ManagedCheckbox id={id} checked={managed} onChange={setManaged} />
+            </div>
+          </Disclosure>
           <p className="text-sm break-words text-muted-foreground">
             <Trans>
               A new user is never a root admin. Make them root admin afterwards on their page.

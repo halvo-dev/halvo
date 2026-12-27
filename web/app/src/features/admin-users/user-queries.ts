@@ -61,6 +61,8 @@ export const userKeys = {
   all: ["admin", "users"] as const,
   list: (filters: UserFilters) => [...userKeys.all, "list", filters] as const,
   detail: (userId: string) => [...userKeys.all, "detail", userId] as const,
+  apiKeys: (userId: string) => [...userKeys.all, "api-keys", userId] as const,
+  sshKeys: (userId: string) => [...userKeys.all, "ssh-keys", userId] as const,
 };
 
 /** The query parameters of the filters (empty filters are omitted). */
@@ -103,5 +105,48 @@ export function adminUserQueryOptions(userId: string) {
         api.GET("/api/application/users/{user_id}", { params: { path: { user_id: userId } } }),
       ),
     retry: false,
+  });
+}
+
+// Every reading of a user's keys is recorded in the activity log. So they are
+// asked for once, when somebody opens the list, and not again by themselves.
+const READ_ONCE = {
+  staleTime: Number.POSITIVE_INFINITY,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  retry: false,
+} as const;
+
+export function userApiKeysQueryOptions(userId: string) {
+  return infiniteQueryOptions({
+    queryKey: userKeys.apiKeys(userId),
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/application/users/{user_id}/api-keys", {
+          params: {
+            path: { user_id: userId },
+            query: {
+              limit: USER_PAGE_SIZE,
+              ...(pageParam !== undefined ? { cursor: pageParam } : {}),
+            },
+          },
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    ...READ_ONCE,
+  });
+}
+
+export function userSshKeysQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: userKeys.sshKeys(userId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/application/users/{user_id}/ssh-keys", {
+          params: { path: { user_id: userId } },
+        }),
+      ),
+    ...READ_ONCE,
   });
 }

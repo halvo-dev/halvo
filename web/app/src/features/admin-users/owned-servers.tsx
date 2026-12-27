@@ -34,7 +34,7 @@ export function useOwnedServers(userId: string) {
 type Result = { server: AdminServerListItem; error?: string };
 
 /** Every server of the owner, fresh from the panel (all pages). */
-async function allOwned(ownerId: string): Promise<AdminServerListItem[]> {
+export async function allOwned(ownerId: string): Promise<AdminServerListItem[]> {
   const out: AdminServerListItem[] = [];
   let cursor: string | undefined;
   do {
