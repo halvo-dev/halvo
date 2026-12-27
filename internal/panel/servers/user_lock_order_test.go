@@ -3,6 +3,7 @@ package servers_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/authz"
@@ -97,5 +98,43 @@ func TestCreateForAnOwnerThatIsGone(t *testing.T) {
 		func() error { return deleteAccount(w.p, owner) })
 	if errDelete != nil || problem.CodeOf(errCreate) != apierrors.NotFound {
 		t.Errorf("create: %v, want %s; account deletion: %v", errCreate, apierrors.NotFound, errDelete)
+	}
+}
+
+// The daily cleanup deletes the expired keys in the order of the table, the
+// deletion of an account those of its user in the order of the index.
+// Task: TASK-0658 AC-01
+func TestIdempotencyKeyCleanupVersusAccountDeletionLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newTW(t)
+	user := w.p.CreateUser("second", true)
+	insert := `INSERT INTO servers.idempotency_keys (caller_id, key, request_sha256, created_at) SELECT $1, k, sha256(k::bytea), $2 FROM unnest($3::text[]) k`
+	expired := w.p.Clock.Now().Add(-servers.IdempotencyRetention - time.Hour)
+	w.exec(insert, user.ID, expired, []string{"b", "a"})
+	// Enough keys for the index to be used.
+	w.exec(`INSERT INTO servers.idempotency_keys (caller_id, key, request_sha256, created_at) SELECT $1, 'k' || n, sha256('k'), $2 FROM generate_series(1, 5000) n`, w.root.ID, w.p.Clock.Now())
+	w.exec(`ANALYZE servers.idempotency_keys`)
+
+	// Both wait for the key "b", the cleanup first.
+	hold, err := w.p.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Rollback(context.Background()) //nolint:errcheck // rolled back below
+	if _, err := hold.Exec(t.Context(), `SELECT key FROM servers.idempotency_keys WHERE caller_id = $1 AND key = 'b' FOR UPDATE`, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	pruned := untilBlocked(t, w.p, 1, func() error { return w.p.App.Servers.PruneIdempotencyKeys(context.Background()) })
+	waits := 2
+	if len(pruned) > 0 {
+		waits = 1
+	}
+	deleted := untilBlocked(t, w.p, waits, func() error { return deleteAccount(w.p, user) })
+	if err := hold.Rollback(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	wantNoError(t, map[string]error{"cleanup": paneltest.Outcome(t, pruned), "account deletion": paneltest.Outcome(t, deleted)})
+	if n := w.keys(); n != 5000 {
+		t.Errorf("%d keys left, want 5000", n)
 	}
 }
