@@ -30,7 +30,7 @@ export interface DnsProblem {
 }
 
 /** An address no container may use as its resolver, whatever the node. */
-function isRefused(ip: string): boolean {
+export function isRefused(ip: string): boolean {
   if (!ip.includes(":")) {
     const [first = 0, second = 0] = ip.split(".").map(Number);
     return first === 0 || first === 127 || first >= 224 || (first === 169 && second === 254);

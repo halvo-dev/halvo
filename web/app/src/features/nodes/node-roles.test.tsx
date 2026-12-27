@@ -65,6 +65,23 @@ function serve(role: Grant[], node: Partial<Node> = {}) {
       return problem("forbidden");
     }),
     onGet("/api/application/nodes/{node_id}/stats", () => problem("not_implemented")),
+    // TASK-0596: admin.nodes.read reads these; the diagnostics need admin.nodes.manage.
+    onGet("/api/application/nodes/{node_id}/docker/disk-usage", () => problem("not_implemented")),
+    onGet("/api/application/nodes/{node_id}/docker/image-prune", () => problem("not_implemented")),
+    onGet("/api/application/nodes/{node_id}/daemon-settings", () => problem("not_implemented")),
+    onGet("/api/application/nodes/{node_id}/diagnostics", ({ params }) => {
+      if (
+        role.some(
+          ({ permission, scope }) =>
+            permission === "admin.nodes.manage" &&
+            (scope.all || scope.node_ids.includes(params.node_id)),
+        )
+      ) {
+        return problem("not_implemented");
+      }
+      refused.push(`GET diagnostics of ${params.node_id}`);
+      return problem("forbidden");
+    }),
   );
 }
 

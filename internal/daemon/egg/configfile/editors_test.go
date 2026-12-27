@@ -69,7 +69,7 @@ func TestXML(t *testing.T) {
 		{name: "CDATA text replaced", parser: X, in: "<a><![CDATA[x<y]]></a>", edits: set1("a", "z"), want: "<a>z</a>"},
 		{name: "unchanged value leaves the file unchanged", parser: X, in: "<a k='1'>&#49;</a>", edits: []Edit{{Key: "a", Value: "1"}, {Key: "a.@k", Value: "1"}}, want: "<a k='1'>&#49;</a>"},
 		{name: "BOM kept", parser: X, in: "\ufeff<a>1</a>", edits: set1("a", "2"), want: "\ufeff<a>2</a>"},
-		{name: "missing element is not created", parser: X, in: "<a/>", edits: set1("a.b", "1"), fails: true},
+		{name: "missing element is created", parser: X, in: "<a/>", edits: set1("a.b", "1"), want: "<a>\n  <b>1</b>\n</a>"},
 		{name: "wrong root", parser: X, in: "<a/>", edits: set1("b", "1"), fails: true},
 		{name: "element with child elements", parser: X, in: "<a><b/></a>", edits: set1("a", "1"), fails: true},
 		{name: "element with a comment inside", parser: X, in: "<a><!-- c -->1</a>", edits: set1("a", "2"), fails: true},
@@ -79,7 +79,7 @@ func TestXML(t *testing.T) {
 		{name: "text outside the root", parser: X, in: "<a/>x", edits: set1("a", "1"), fails: true},
 		{name: "mismatched end tag", parser: X, in: "<a></b>", edits: set1("a", "1"), fails: true},
 		{name: "declared non-UTF-8 encoding", parser: X, in: "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a/>", edits: set1("a", "1"), fails: true},
-		{name: "missing file", parser: X, in: "<missing>", edits: set1("a", "1"), fails: true},
+		{name: "missing file", parser: X, in: "<missing>", edits: set1("a", "1"), want: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<a>1</a>\n"},
 	})
 }
 
@@ -135,7 +135,7 @@ func TestTOML(t *testing.T) {
 		{name: "key inside an [[array]] table", parser: T, in: "[[servers]]\nname = \"a\"\n", edits: set1("servers.name", "b"), fails: true},
 		{name: "new key inside an [[array]] table", parser: T, in: "[[servers]]\nname = \"a\"\n", edits: set1("servers.port", "1"), fails: true},
 		{name: "sub-table of an [[array]] table", parser: T, in: "[[s]]\n[s.t]\nk = 1\n", edits: set1("s.t.k", "2"), fails: true},
-		{name: "inline table is not entered", parser: T, in: "a = { b = 1 }\n", edits: set1("a.b", "2"), fails: true},
+		{name: "inline table is entered", parser: T, in: "a = { b = 1 }\n", edits: set1("a.b", "2"), want: "a = { b = 2 }\n"},
 		{name: "array at the last segment", parser: T, in: "a = [1, 2]\n", edits: set1("a", "2"), fails: true},
 		{name: "path through a scalar", parser: T, in: "a = 1\n", edits: set1("a.b", "2"), fails: true},
 		{name: "table at the last segment", parser: T, in: "[a]\nb = 1\n", edits: set1("a", "2"), fails: true},
@@ -275,11 +275,13 @@ func FuzzIniEdit(f *testing.F) {
 }
 
 func FuzzXmlEdit(f *testing.F) {
-	fuzzParser(f, XML, []string{"<a><b>1</b></a>", "<?xml version=\"1.0\"?><!--c--><a k='v'><b/><x><y>1</y></x></a>", "<a>&amp;<![CDATA[x]]></a>", "<!DOCTYPE a><a/>", "<ns:a xmlns:ns='u' b=\"&lt;\"/>"})
+	fuzzParser(f, XML, []string{"<a><b>1</b></a>", "<?xml version=\"1.0\"?><!--c--><a k='v'><b/><x><y>1</y></x></a>", "<a>&amp;<![CDATA[x]]></a>", "<!DOCTYPE a><a/>", "<ns:a xmlns:ns='u' b=\"&lt;\"/>",
+		"", "<?xml version=\"1.0\"?>\n<!--c-->", "<a>\r\n\t<c/>\r\n\t<x>\r\n\t\t<y/></x>\r\n</a>", "<a><!--c--></a>", "<a k='1' />", "<x><a/> <a><y>1</y></a></x>"})
 }
 
 func FuzzTomlEdit(f *testing.F) {
-	fuzzParser(f, TOML, []string{"a = 1\n[a]\nb = 2\n", "# c\n[x.y]\nz = 'v' # d\n", "[[x]]\ny = 1\n", "s = \"\"\"\na = 1\n\"\"\"\n", "a = [1, {b = 2}]\nd = 1979-05-27 07:32:00Z\n", "a.b = true\n"})
+	fuzzParser(f, TOML, []string{"a = 1\n[a]\nb = 2\n", "# c\n[x.y]\nz = 'v' # d\n", "[[x]]\ny = 1\n", "s = \"\"\"\na = 1\n\"\"\"\n", "a = [1, {b = 2}]\nd = 1979-05-27 07:32:00Z\n", "a.b = true\n",
+		"", "[[a]]\n[a.c]\nd = 1\n[[a]]\nb = 1\n", "a = [{b = 1, c = {}}, { }]", "a = { b = { c.d = 1 } } # c\n[x]", "[[a]]\n[[a.b]]\n[y]\n[a.b.c]\n", "[a.b]\n[a]\nc = [[1], [2]]\n"})
 }
 
 // allocated runs f and returns the bytes it allocated.
