@@ -454,7 +454,7 @@ func publicPort(raw string) int32 {
 		port = schemePorts[u.Scheme]
 	}
 	n, _ := strconv.ParseUint(port, 10, 16)
-	return int32(n) //nolint:gosec // 16 bits
+	return int32(n)
 }
 
 // hides reports whether a data-path listener is out of reach for browsers: a
