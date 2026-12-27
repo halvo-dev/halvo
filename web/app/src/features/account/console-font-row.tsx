@@ -4,7 +4,7 @@
 // console uses the font is a preference of the page's save bar.
 import { useLingui } from "@lingui/react/macro";
 import { Trash2Icon, UploadIcon } from "lucide-react";
-import { type ChangeEvent, type ReactNode, useId, useRef, useState } from "react";
+import { type ChangeEvent, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { SettingsRow } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ export function ConsoleFontRow({
   uploaded,
   uploadId,
   problem,
-  note,
   onChanged,
 }: {
   /** The account has a font of its own (`has_custom_console_font`). */
@@ -34,8 +33,6 @@ export function ConsoleFontRow({
   uploadId: string;
   /** Why a saved choice needs an upload, e.g. that the font is gone. */
   problem?: string | undefined;
-  /** Shown with the description, e.g. that the console does not use the font yet. */
-  note?: ReactNode;
   /** The panel stored (true) or removed (false) the font. */
   onChanged: (uploaded: boolean) => Promise<void>;
 }) {
@@ -97,7 +94,6 @@ export function ConsoleFontRow({
 
   const describedBy = [
     `${id}-hint`,
-    note !== undefined && `${id}-note`,
     problem !== undefined && `${id}-problem`,
     error !== undefined && `${id}-error`,
   ]
@@ -109,12 +105,9 @@ export function ConsoleFontRow({
       data-console-font={uploaded ? "uploaded" : "none"}
       label={<h3 className="text-sm leading-snug font-medium">{t`Your own font`}</h3>}
       description={
-        <>
-          <p id={`${id}-hint`}>
-            {t`A TTF or WOFF2 file of at most ${size}. Choose a monospaced font, so that columns line up. Only you see it.`}
-          </p>
-          {note !== undefined && <div id={`${id}-note`}>{note}</div>}
-        </>
+        <p id={`${id}-hint`}>
+          {t`A TTF or WOFF2 file of at most ${size}. Choose a monospaced font, so that columns line up. Only you see it.`}
+        </p>
       }
     >
       <p className="text-sm break-words">

@@ -797,9 +797,8 @@ func netDevFile(rx, tx uint64) string {
 }
 
 // SPEC-0014 AC-05, D22, D57: the sampler adds the container's network
-// counters to ServerResources and the node's CPU usage to NodeResources;
-// the console stats message carries the same window values (and the disk
-// figures) to attached clients only.
+// counters to ServerResources and the node's CPU usage to NodeResources; the
+// console stats message carries the counters and the disk figures.
 // AC: SPEC-0014 AC-05
 func TestNetworkNodeAndConsoleStats(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -817,17 +816,20 @@ func TestNetworkNodeAndConsoleStats(t *testing.T) {
 			return &used, 1 << 30, daemonv1.DiskState_DISK_STATE_WARNING, daemonv1.DiskSource_DISK_SOURCE_SCAN, time.Now()
 		}
 		pipeline, _ := u.m.Pipeline(u.spec.GetServerId())
-		// Without a console client nothing is published.
 		mo.Tick(context.Background())
-		_, _, queue, unsubscribe := pipeline.Subscribe()
-		defer unsubscribe()
 		synctest.Sleep(SampleInterval)
 		proc["4242/net/dev"] = &fstest.MapFile{Data: []byte(netDevFile(5000, 7000))}
 		proc["stat"] = &fstest.MapFile{Data: []byte("cpu  400 0 400 1200 0 0 0 0\ncpu0 1 1 1 1\ncpu1 1 1 1 1\n")}
 		u.cg.mu.Lock()
 		u.cg.files["memory.current"] = "1048576\n"
 		u.cg.files["memory.max"] = "134217728\n"
+		u.cg.files["io.stat"] = "8:0 rbytes=300 wbytes=400 rios=1 wios=1 dbytes=0 dios=0\n"
 		u.cg.mu.Unlock()
+		// A console client gets a sample at once and then every second, none
+		// from the 10 s sampler (SPEC-0017 D7).
+		_, _, queue, unsubscribe := pipeline.Subscribe()
+		defer unsubscribe()
+		synctest.Sleep(1500 * time.Millisecond)
 		mo.Tick(context.Background())
 		var stats []ws.ServerStats
 	drain:
@@ -841,17 +843,20 @@ func TestNetworkNodeAndConsoleStats(t *testing.T) {
 				break drain
 			}
 		}
-		if len(stats) != 1 {
+		if len(stats) != 2 {
 			t.Fatalf("stats %v", stats)
 		}
-		s := stats[0]
+		s := stats[1]
+		if s.BlockIo == nil || s.BlockIo.ReadBytes != 300 || s.BlockIo.WriteBytes != 400 {
+			t.Fatalf("block_io %+v", s.BlockIo)
+		}
 		if s.NetworkRxBytes != 5000 || s.NetworkTxBytes != 7000 || s.MemoryCurrentBytes != 1<<20 || s.MemoryMaxBytes != 128<<20 || s.DiskUsedBytes != 4096 || s.DiskState != ws.ServerStatsDiskStateWarning || s.Validate() != nil {
 			t.Fatalf("stats %+v", s)
 		}
 		r := mo.Report(context.Background(), nil, func(context.Context) (*daemonv1.NodeResources, []*daemonv1.MigrationStatus) {
 			return &daemonv1.NodeResources{MemoryTotalBytes: 8 << 30}, nil
 		})
-		if len(r.GetServers()) != 1 || r.GetServers()[0].GetNetworkRxBytes() != 5000 || r.GetServers()[0].GetNetworkTxBytes() != 7000 {
+		if len(r.GetServers()) != 1 || r.GetServers()[0].GetNetworkRxBytes() != 5000 || r.GetServers()[0].GetNetworkTxBytes() != 7000 || r.GetServers()[0].GetIoReadBytes() != 300 || r.GetServers()[0].GetIoWriteBytes() != 400 {
 			t.Fatalf("server resources %v", r.GetServers())
 		}
 		// 600 of 1000 jiffies busy on 2 CPUs.

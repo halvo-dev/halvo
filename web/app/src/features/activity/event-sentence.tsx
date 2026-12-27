@@ -6,6 +6,7 @@
 import type { I18n } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import type { ReactNode } from "react";
+import { Avatar } from "@/components/avatar";
 import {
   type AnyActivityEvent,
   activityLabel,
@@ -92,7 +93,19 @@ export function eventSentence(i18n: I18n, event: AnyActivityEvent): EventSentenc
   const node = parts.map((part, index) => {
     // The parts never reorder between renders, so the index is a stable key.
     const key = `${index}-${part}`;
-    if (part === ACTOR) return <Name key={key}>{actor}</Name>;
+    if (part === ACTOR) {
+      const picture = event.actor.avatar_url;
+      // A dense log: a picture tells people apart, repeated initials would not.
+      if (typeof picture !== "string") return <Name key={key}>{actor}</Name>;
+      return (
+        // The picture stands in the padding of the name, so that a long address
+        // cannot leave it alone on a line.
+        <span key={key} className="relative pl-6.5">
+          <Avatar size="xs" name={actor} src={picture} className="absolute -top-px left-0" />
+          <Name>{actor}</Name>
+        </span>
+      );
+    }
     if (part === OBJECT) return <span key={key}>{object.node}</span>;
     return <span key={key}>{part}</span>;
   });

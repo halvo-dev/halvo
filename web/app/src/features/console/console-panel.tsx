@@ -235,7 +235,11 @@ export function ConsolePanel({
             />
           </div>
           {detached && <DetachedNotice />}
-          <TerminalView label={t`Console output`} onReady={view.onTerminal}>
+          <TerminalView
+            label={t`Console output`}
+            onReady={view.onTerminal}
+            reading={!view.following || view.selectionText !== ""}
+          >
             <MatchHighlight view={view} markKey={view.markKey} />
             {/* Only with a selection. Over the output, never in the toolbar: a
                 toolbar that wraps resizes the terminal, and xterm then drops the

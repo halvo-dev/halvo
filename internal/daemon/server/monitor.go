@@ -10,7 +10,6 @@ import (
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
-	"github.com/halvo/halvo/gen/ws"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -32,6 +31,7 @@ type sample struct {
 	limit    uint64
 	oomKills uint64
 	net      resources.NetCounters
+	io       *resources.IOCounters // nil without io.stat
 }
 
 // nodeSample is one /proc/stat reading (SPEC-0014 D57).
@@ -50,8 +50,8 @@ type Monitor struct {
 	// Proc is /proc: /proc/<pid>/net/dev of each container and /proc/stat
 	// (SPEC-0014 D57); nil reads neither.
 	Proc iofs.FS
-	// Disk fills the disk figures of the console stats (D57); nil reports
-	// them unknown.
+	// Disk fills the disk figures of the live stats (D57); nil reports them
+	// unknown.
 	Disk DiskFields
 
 	mu      sync.Mutex
@@ -61,9 +61,11 @@ type Monitor struct {
 	node    []nodeSample
 }
 
-// NewMonitor returns the monitor of m.
+// NewMonitor returns the monitor of m, which the live stats use as well.
 func (m *Manager) NewMonitor() *Monitor {
-	return &Monitor{m: m, Now: time.Now, Proc: os.DirFS("/proc"), samples: map[string][]sample{}, server: map[string]string{}, burst: map[string]resources.BurstState{}}
+	mo := &Monitor{m: m, Now: time.Now, Proc: os.DirFS("/proc"), samples: map[string][]sample{}, server: map[string]string{}, burst: map[string]resources.BurstState{}}
+	m.monitor.Store(mo)
+	return mo
 }
 
 // Tick takes one sample of every running server container, records every
@@ -149,7 +151,6 @@ func (mo *Monitor) Tick(ctx context.Context) {
 	if err := o.Resources.Placement.Widen(ctx); err != nil {
 		o.Logger.Warn("shared pool not reconciled", "error", err.Error())
 	}
-	mo.publishStats(ctx, now)
 }
 
 // readNet reads the cumulative counters of the container's network
@@ -228,54 +229,6 @@ func windowOf(s []sample, now time.Time) (first, last sample) {
 	return first, s[len(s)-1]
 }
 
-// maxJSONInt is the largest integer the console schema allows (2^53 − 1).
-const maxJSONInt = 1<<53 - 1
-
-func jsonInt(v uint64) int64 { return int64(min(v, maxJSONInt)) }
-
-var statsDiskStates = map[daemonv1.DiskState]ws.ServerStatsDiskState{
-	daemonv1.DiskState_DISK_STATE_OK:       ws.ServerStatsDiskStateOk,
-	daemonv1.DiskState_DISK_STATE_WARNING:  ws.ServerStatsDiskStateWarning,
-	daemonv1.DiskState_DISK_STATE_EXCEEDED: ws.ServerStatsDiskStateExceeded,
-}
-
-// publishStats sends the console stats message of SPEC-0014 D57 to the
-// console clients of every sampled server: the same window values as the
-// ResourceReport, only while a client is attached.
-func (mo *Monitor) publishStats(ctx context.Context, now time.Time) {
-	type entry struct {
-		server      string
-		first, last sample
-	}
-	var entries []entry
-	mo.mu.Lock()
-	for id, s := range mo.samples {
-		if len(s) > 0 && sampleFresh(s[len(s)-1].at, now) {
-			first, last := windowOf(s, now)
-			entries = append(entries, entry{mo.server[id], first, last})
-		}
-	}
-	mo.mu.Unlock()
-	for _, e := range entries {
-		p, ok := mo.m.Pipeline(e.server)
-		if !ok || !p.Attached() {
-			continue
-		}
-		w := Window(e.first, e.last)
-		stats := ws.ServerStats{SampledAt: e.last.at.UTC().Format(time.RFC3339Nano), CpuUsagePermille: int64(w.GetCpuUsagePermille()), MemoryCurrentBytes: jsonInt(w.GetMemoryCurrentBytes()), MemoryMaxBytes: jsonInt(w.GetMemoryMaxBytes()), NetworkRxBytes: jsonInt(w.GetNetworkRxBytes()), NetworkTxBytes: jsonInt(w.GetNetworkTxBytes()), DiskState: ws.ServerStatsDiskStateUnknown}
-		if mo.Disk != nil {
-			used, _, state, _, _ := mo.Disk(ctx, e.server)
-			if st, ok := statsDiskStates[state]; ok {
-				stats.DiskState = st
-				if used != nil {
-					stats.DiskUsedBytes = jsonInt(*used)
-				}
-			}
-		}
-		p.Stats(stats)
-	}
-}
-
 func readSample(cg resources.Cgroups, dir string, now time.Time) (sample, bool) {
 	b, err := cg.Read(dir, "cpu.stat")
 	if err != nil {
@@ -295,6 +248,11 @@ func readSample(cg resources.Cgroups, dir string, now time.Time) (sample, bool) 
 	if b, err = cg.Read(dir, "memory.events"); err == nil {
 		if e, err := resources.ParseMemoryEvents(b); err == nil {
 			s.oomKills = e.OOMKill
+		}
+	}
+	if b, err = cg.Read(dir, "io.stat"); err == nil {
+		if io, err := resources.ParseIOStat(b); err == nil {
+			s.io = &io
 		}
 	}
 	return s, true
@@ -328,6 +286,9 @@ func Window(first, last sample) *daemonv1.ServerResources {
 	r.CpuBursts = delta(first.cpu.NrBursts, last.cpu.NrBursts)
 	// SPEC-0014 D57: cumulative since the container start.
 	r.NetworkRxBytes, r.NetworkTxBytes = last.net.RxBytes, last.net.TxBytes
+	if last.io != nil { // SPEC-0017 D7
+		r.IoReadBytes, r.IoWriteBytes = &last.io.ReadBytes, &last.io.WriteBytes
+	}
 	return r
 }
 

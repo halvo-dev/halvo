@@ -10,6 +10,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
 	"time"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -62,6 +64,9 @@ type RecordJSON struct {
 	ImportWarnings []openapi.EggImportWarning `json:"import_warnings"`
 	// TASK-0571: always sent, also as null.
 	IconUpdatedAt *time.Time `json:"icon_updated_at"`
+	// TASK-0570: the marker is absent until a check had a result.
+	UpdateAvailable *bool      `json:"update_available,omitempty"`
+	UpdateCheckedAt *time.Time `json:"update_checked_at"`
 }
 
 func canonical(d format.Definition) json.RawMessage {
@@ -75,7 +80,8 @@ func canonical(d format.Definition) json.RawMessage {
 // Record renders a stored egg.
 func Record(e eggs.Egg) RecordJSON {
 	out := RecordJSON{ID: e.ID, Version: e.Version, Definition: canonical(e.Definition), ServerCount: e.ServerCount,
-		CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC(), ImportWarnings: []openapi.EggImportWarning{}, IconUpdatedAt: e.IconUpdatedAt}
+		CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC(), ImportWarnings: []openapi.EggImportWarning{}, IconUpdatedAt: e.IconUpdatedAt,
+		UpdateAvailable: e.UpdateAvailable, UpdateCheckedAt: e.UpdateCheckedAt}
 	for _, w := range e.ImportWarnings {
 		out.ImportWarnings = append(out.ImportWarnings, openapi.EggImportWarning(w))
 	}
@@ -145,7 +151,7 @@ func (h *Handlers) ListEggs(w http.ResponseWriter, r *http.Request, params opena
 	out := SummaryListJSON{Data: []openapi.EggSummary{}}
 	for _, s := range list {
 		e := openapi.EggSummary{Id: s.ID, Version: int(s.Version), Name: s.Name, Tags: s.Tags, ImageCount: int(s.ImageCount),
-			ServerCount: int(s.ServerCount), UpdatedAt: s.UpdatedAt.UTC(), IconUpdatedAt: s.IconUpdatedAt}
+			ServerCount: int(s.ServerCount), UpdatedAt: s.UpdatedAt.UTC(), IconUpdatedAt: s.IconUpdatedAt, UpdateAvailable: s.UpdateAvailable}
 		if s.SourceFormat != nil {
 			f := openapi.EggSourceFormat(*s.SourceFormat)
 			e.SourceFormat = &f
@@ -264,6 +270,62 @@ func (h *Handlers) RefreshEgg(w http.ResponseWriter, r *http.Request, eggID open
 		return
 	}
 	jsonbody.Write(w, http.StatusCreated, PreviewOf(p))
+}
+
+// ApplyEggUpdates implements POST /api/application/egg-updates (TASK-0570).
+func (h *Handlers) ApplyEggUpdates(w http.ResponseWriter, r *http.Request) {
+	if !h.allow(w, r, permissions.AdminEggsManage) {
+		return
+	}
+	obj, err := jsonbody.Read(r)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	eggIDs, err := parseEggIDs(obj)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	results, err := h.svc.UpdateFromSources(r.Context(), authz.SubjectFrom(r.Context()), eggIDs)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	out := openapi.EggBulkUpdateResult{Results: make([]openapi.EggBulkUpdateItem, 0, len(results))}
+	for _, u := range results {
+		item := openapi.EggBulkUpdateItem{EggId: u.EggID, Outcome: openapi.EggBulkUpdateOutcome(u.Outcome)}
+		if u.Version != nil {
+			v := int(*u.Version)
+			item.Version = &v
+		}
+		if u.ErrorCode != nil {
+			c := string(*u.ErrorCode)
+			item.ErrorCode = &c
+		}
+		out.Results = append(out.Results, item)
+	}
+	jsonbody.Write(w, http.StatusOK, out)
+}
+
+// parseEggIDs reads an EggBulkUpdateRequest: 1 to 50 unique egg IDs.
+func parseEggIDs(obj jsonbody.Object) ([]string, error) {
+	var f jsonbody.Fields
+	f.Only("", obj, "egg_ids")
+	arr, ok := obj["egg_ids"].([]any)
+	if !ok || len(arr) < 1 || len(arr) > eggs.MaxBulkUpdates {
+		f.Add("/egg_ids", apierrors.ValidationFailed)
+		return nil, f.Err()
+	}
+	out := make([]string, 0, len(arr))
+	for i, v := range arr {
+		id, _ := v.(string)
+		if !ids.Valid(ids.Egg, id) || slices.Contains(out, id) {
+			f.Add("/egg_ids/"+strconv.Itoa(i), apierrors.ValidationFailed)
+		}
+		out = append(out, id)
+	}
+	return out, f.Err()
 }
 
 // ParseImport reads an EggImportRequest: exactly one of content and url is
