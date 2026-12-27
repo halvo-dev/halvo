@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/admin"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/settings"
+	"github.com/halvo/halvo/internal/shared/clientip"
 )
 
 // SPEC-0010 AC-15, D18, D28, D39, D44 (S-09, T-B11, T-B13): the
@@ -53,7 +55,7 @@ func TestAttackClientIPThroughTheMiddleware(t *testing.T) {
 		}
 		return res.Status, ip
 	}
-	cf := admin.CloudflareRanges()[0].Addr().Next().String() // inside the bundled ranges
+	cf := clientip.CloudflareRanges()[0].Addr().Next().String() // inside the bundled ranges
 	forged := map[string]string{"X-Forwarded-For": "203.0.113.7", "CF-Connecting-IP": "198.51.100.9"}
 
 	// No trusted proxy: the socket peer, forged headers ignored.
@@ -99,9 +101,10 @@ func TestAttackClientIPThroughTheMiddleware(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		body, err := io.ReadAll(res.Body)
 		_ = res.Body.Close()
-		if res.StatusCode != http.StatusBadRequest {
-			t.Errorf("%s: %d, want 400", name, res.StatusCode)
+		if err != nil || res.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), `"bad_request"`) || !strings.Contains(string(body), "The forwarding headers of the request are invalid.") {
+			t.Errorf("%s: %d %s, %v; want 400 bad_request", name, res.StatusCode, body, err)
 		}
 	}
 	// An invalid stored list is refused by the store (cidr_list, ≤ 64).
@@ -130,7 +133,7 @@ func request(t *testing.T, p *paneltest.Panel, h map[string][]string) *http.Requ
 
 // SPEC-0010 AC-15, D39 (seam): no panel HTTP consumer reads the socket
 // address or a forwarding header itself; the one resolver
-// (internal/panel/auth/clientip) does, and consumers read its result from
+// (internal/shared/clientip) does, and consumers read its result from
 // the request context (authhttp.ClientIP).
 // AC: SPEC-0010 AC-15
 func TestAttackClientIPSeam(t *testing.T) {
@@ -142,7 +145,7 @@ func TestAttackClientIPSeam(t *testing.T) {
 		}
 		rel := filepath.ToSlash(path)
 		if d.IsDir() {
-			if strings.HasSuffix(rel, "/auth/clientip") || strings.HasSuffix(rel, "/paneltest") {
+			if strings.HasSuffix(rel, "/paneltest") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -172,7 +175,7 @@ func TestAttackClientIPSeam(t *testing.T) {
 					s, _ := strconv.Unquote(v.Value)
 					for _, h := range headers {
 						if strings.EqualFold(s, h) {
-							t.Errorf("%s names the forwarding header %q; only internal/panel/auth/clientip reads it", rel, s)
+							t.Errorf("%s names the forwarding header %q; only internal/shared/clientip reads it", rel, s)
 						}
 					}
 				}

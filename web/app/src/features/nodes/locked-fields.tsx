@@ -1,16 +1,15 @@
 // SPEC-0014 D7, D59 (TASK-0137): under --no-remote-settings the node keeps
-// its local values for the operator-tunable NodeSettings fields; the panel
-// answers a change of one with 409 remote_settings_disabled. Every form on
-// the node page shows such a field read-only with the same note.
+// its local values for the operator-tunable NodeSettings fields, and since
+// NodeLink v1.13 also for a single one its operator set (SPEC-0017 D9). The
+// panel answers a change of one with 409 remote_settings_disabled. Every form
+// on the node page shows such a field read-only with the same note.
 import { Trans } from "@lingui/react/macro";
 import { LockIcon } from "lucide-react";
 import type { Node } from "@/lib/api";
 
-/** The fields the node keeps at its local values (empty unless remote settings are off). */
+/** The fields the node keeps at its local values (empty until the node reported some). */
 export function lockedFieldsOf(node: Node): ReadonlySet<string> {
-  return new Set<string>(
-    node.remote_settings_disabled === true ? (node.remote_settings_locked_fields ?? []) : [],
-  );
+  return new Set<string>(node.remote_settings_locked_fields ?? []);
 }
 
 /** The note under a locked field; its id goes into the input's aria-describedby. */

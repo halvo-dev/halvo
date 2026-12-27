@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/halvo/halvo/internal/panel/auth/clientip"
+	"github.com/halvo/halvo/internal/shared/clientip"
 )
 
 func FuzzClientIPResolve(f *testing.F) {

@@ -82,7 +82,7 @@ Halvo must isolate servers of **other, paying tenants** on the same node from ea
 - Errors to the outside only with codes from `contracts/errors.yaml`.
 - No network calls inside DB transactions; daemon commands only via jobs (transactional outbox).
 
-**Security-critical paths** (S-16, protected via `.github/CODEOWNERS`, checked by `tools/repocheck`): `internal/daemon/fs`, `internal/daemon/sftp`, `internal/daemon/archive`, `internal/daemon/egg/template`, `internal/panel/auth`, `internal/panel/authz`, `internal/shared/tokens`, `internal/shared/safehttp`, `internal/shared/release`, `internal/daemon/selfupdate`, `internal/panel/platform/updates`, `deploy/install`, `tools/gen`, `gen/`, `contracts/`. This list is the source; the threat model (S-16), 01 §1, 03 §1 and 06 §7 repeat it unchanged.
+**Security-critical paths** (S-16, protected via `.github/CODEOWNERS`, checked by `tools/repocheck`): `internal/daemon/fs`, `internal/daemon/sftp`, `internal/daemon/archive`, `internal/daemon/egg/template`, `internal/panel/auth`, `internal/panel/authz`, `internal/shared/tokens`, `internal/shared/safehttp`, `internal/shared/clientip`, `internal/shared/release`, `internal/daemon/selfupdate`, `internal/panel/platform/updates`, `deploy/install`, `tools/gen`, `gen/`, `contracts/`. This list is the source; the threat model (S-16), 01 §1, 03 §1 and 06 §7 repeat it unchanged.
 
 Security measures are **never** turned off to get a test green (seccomp, AppArmor, cap-drop, no-new-privileges, limits, checks). Tests are never skipped or deleted to get green.
 
