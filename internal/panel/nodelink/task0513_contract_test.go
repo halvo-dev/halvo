@@ -121,11 +121,18 @@ func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 
 // The daemon repeats a sequenced event until the panel acknowledges it, so an
 // event that ForContract refuses blocks every later one for good. Exhaustive:
-// whatever new shape such an event carries, it passes without the shape.
+// whatever new shape such an event carries, it passes without the shape. Only
+// a v1.13 node keeps the shapes that are built.
 //
-// Task: TASK-0513 AC-03
+// Task: TASK-0513 AC-03, TASK-0551 AC-01
 func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
-	versions, shapes, probes := task0513Versions(t), v113Shapes(), map[string]int{}
+	versions, shapes, unbuilt, probes := task0513Versions(t), v113Shapes(), v113Shapes(), map[string]int{}
+	for message, numbers := range v113Built {
+		fields := daemonv1.File_halvo_daemon_v1_node_link_proto.Messages().ByName(message.Name()).Fields()
+		for _, n := range numbers {
+			delete(unbuilt, fields.ByNumber(n).FullName())
+		}
+	}
 	state, operation, activity := &daemonv1.ServerStateChanged{}, &daemonv1.OperationEvent{}, &daemonv1.ActivityBatch{}
 	for _, c := range []struct {
 		root proto.Message
@@ -138,7 +145,11 @@ func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
 		eachNewShape(c.root, shapes, func(path string) {
 			probes[path]++
 			for _, version := range versions {
-				if got, ok := ForContract(c.msg, version); !ok || newShape(got.ProtoReflect(), shapes) != "" {
+				refused := shapes
+				if version == infra.DeleteFilesContractVersion {
+					refused = unbuilt
+				}
+				if got, ok := ForContract(c.msg, version); !ok || newShape(got.ProtoReflect(), refused) != "" {
 					t.Errorf("%s of a %s node = %v, %v; want the event without it", path, version, got, ok)
 				}
 			}

@@ -966,9 +966,8 @@ paths:
         - downloadSession: []
       summary: Download the session's backup export, in full or one byte range
       description: >-
-        TASK-0551 implements this SPEC-0006 operation (D124); until then every
-        request answers 404 download_session_invalid. Authorized only by the
-        session cookie __Secure-halvo_dl of downloadBackup, never by a token.
+        SPEC-0006 D124 (TASK-0551). Authorized only by the session cookie
+        __Secure-halvo_dl of downloadBackup, never by a token.
         The session is bound to the user, server, backup, export and the jti of
         the exchange, accepts new requests for 10 minutes after it and is
         revocable (S-03). Every refusal (no or another user's cookie, another
@@ -1045,8 +1044,7 @@ paths:
         - downloadSession: []
       summary: Read the headers of the session's backup export
       description: >-
-        TASK-0551 implements this SPEC-0006 operation (D124); until then every
-        request answers 404 download_session_invalid. The headers of
+        SPEC-0006 D124 (TASK-0551). The headers of
         getBackupDownloadSession without a body, under the same cookie binding,
         the same range rules and the same uniform 404; not recorded.
       x-halvo-scope: backup.download

@@ -14,6 +14,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/infra/nodemaint"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -99,12 +100,20 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		if state != "succeeded" || deletion != nil {
 			return problem.New(apierrors.BackupNotReady, "The backup is not ready.")
 		}
+		// A canceled build may still run for hours. It keeps its place in the
+		// limit of its server, which could otherwise start builds without end,
+		// but takes none from the other servers of the node: the node streams
+		// when its build slots are taken. A canceled stream counts, because the
+		// node may still send it.
 		var serverCount, nodeCount int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE server_id=$1),count(*) FROM backups.operation_commands c LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$2 AND c.operation='download' AND ((c.lease_id IS NULL AND c.state='pending' AND c.expires_at>$3) OR (l.ended_at IS NULL AND $3<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, server, v.node, s.Clock.Now()).Scan(&serverCount, &nodeCount); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE c.server_id=$1),count(*) FILTER(WHERE d.state IS DISTINCT FROM 'failed' OR d.error_code IS DISTINCT FROM 'operation_canceled' OR d.resumable IS FALSE) FROM backups.operation_commands c LEFT JOIN backups.downloads d ON d.id=c.operation_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$2 AND c.operation='download' AND ((c.lease_id IS NULL AND c.state='pending' AND c.expires_at>$3) OR (l.ended_at IS NULL AND $3<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, server, v.node, s.Clock.Now()).Scan(&serverCount, &nodeCount); err != nil {
 			return err
 		}
 		if serverCount >= 2 || nodeCount >= 4 {
 			return problem.RateLimited(time.Second)
+		}
+		if err := s.checkExportTokensTx(ctx, tx, server); err != nil {
+			return err
 		}
 		var gg int64
 		if err := tx.QueryRow(ctx, `SELECT grant_generation FROM servers.servers WHERE id=$1`, server).Scan(&gg); err != nil {
@@ -117,12 +126,22 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		if err != nil {
 			return err
 		}
+		// A node without exports streams, as before (D124); any other one
+		// decides at its Prepare.
+		exports, err := infra.SupportsBackupExports(ctx, tx, v.node)
+		if err != nil {
+			return err
+		}
+		var resumable *bool
+		if !exports {
+			resumable = new(bool)
+		}
 		id := ids.New(ids.BackupDownload)
 		encrypted, err := s.seal("download/"+id, tok)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at,token_envelope,issued_auth_version,issued_grant_generation) VALUES($1,$2,$3,$4,$5,'preparing',$6,$7,$8,$9)`, id, backup, sub.UserID, claims.ID, claims.ExpiresAt, s.Clock.Now(), encrypted, av, gg); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at,token_envelope,issued_auth_version,issued_grant_generation,resumable) VALUES($1,$2,$3,$4,$5,'preparing',$6,$7,$8,$9,$10)`, id, backup, sub.UserID, claims.ID, claims.ExpiresAt, s.Clock.Now(), encrypted, av, gg, resumable); err != nil {
 			return err
 		}
 		if err := s.queueOperationTx(ctx, tx, v, repo, "download", id, id, minTime(claims.ExpiresAt.Add(-30*time.Second), s.Clock.Now().Add(5*time.Minute))); err != nil {
@@ -145,7 +164,10 @@ func (s *Service) Download(ctx context.Context, sub authz.Subject, server, backu
 	var code *string
 	var publicURL string
 	var revoked bool
-	err := s.Pool.QueryRow(ctx, `SELECT d.id,d.state,d.expires_at,d.error_code,d.token_envelope,n.public_url,coalesce(d.issued_auth_version<>u.auth_version OR d.issued_grant_generation<>s.grant_generation,false) FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id JOIN servers.servers s ON s.id=b.server_id JOIN auth.users u ON u.id=d.user_id JOIN infra.nodes n ON n.id=s.node_id WHERE d.id=$1 AND d.backup_id=$2 AND b.server_id=$3 AND d.user_id=$4 AND b.deleted_at IS NULL`, id, backup, server, sub.UserID).Scan(&out.DownloadId, &out.State, &out.ExpiresAt, &code, &encrypted, &publicURL, &revoked)
+	var resumable *bool
+	var progress, size *int64
+	var sum *string
+	err := s.Pool.QueryRow(ctx, `SELECT d.id,d.state,d.expires_at,d.error_code,d.token_envelope,n.public_url,coalesce(d.issued_auth_version<>u.auth_version OR d.issued_grant_generation<>s.grant_generation,false),d.resumable,d.progress_bytes,d.size_bytes,d.sha256 FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id JOIN servers.servers s ON s.id=b.server_id JOIN auth.users u ON u.id=d.user_id JOIN infra.nodes n ON n.id=s.node_id WHERE d.id=$1 AND d.backup_id=$2 AND b.server_id=$3 AND d.user_id=$4 AND b.deleted_at IS NULL`, id, backup, server, sub.UserID).Scan(&out.DownloadId, &out.State, &out.ExpiresAt, &code, &encrypted, &publicURL, &revoked, &resumable, &progress, &size, &sum)
 	if err != nil {
 		return out, domainError(err)
 	}
@@ -156,7 +178,11 @@ func (s *Service) Download(ctx context.Context, sub authz.Subject, server, backu
 		v := problem.TypeURI(*code)
 		out.ErrorType = &v
 	}
+	if out.State == "preparing" && size == nil {
+		out.ProgressBytes = progress
+	}
 	if out.State == "ready" {
+		out.Resumable, out.SizeBytes, out.Sha256 = resumable, size, sum
 		tok, err := s.open("download/"+id, encrypted)
 		if err != nil {
 			return out, err
@@ -169,12 +195,16 @@ func (s *Service) Download(ctx context.Context, sub authz.Subject, server, backu
 	return out, nil
 }
 
-// ApplyDownloadOutcomeTx ends only the matching prepared stream lease; the
-// independent operation sequence makes lost acknowledgments safe to replay.
+// ApplyDownloadOutcomeTx ends only the matching prepared lease; the
+// independent operation sequence makes lost acknowledgments safe to replay. A
+// grant that waited for an export streams or fails now (D124).
 func (s *Service) ApplyDownloadOutcomeTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, o *daemonv1.BackupDownloadOutcome) error {
 	if o == nil {
 		return validation("/download")
 	}
-	_, err := tx.Exec(ctx, `UPDATE backups.repository_leases l SET state='ended',ended_at=$5 FROM backups.operation_commands c WHERE c.lease_id=l.id AND c.node_id=$1 AND c.epoch=$2 AND c.operation='download' AND c.operation_id=$3 AND c.server_id=$4`, node, epoch, o.DownloadId, o.ServerId, s.Clock.Now())
+	if err := s.applyExportFailedTx(ctx, tx, node, epoch, o); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE backups.repository_leases l SET state='ended',ended_at=$5 FROM backups.operation_commands c WHERE c.lease_id=l.id AND l.ended_at IS NULL AND c.node_id=$1 AND c.epoch=$2 AND c.operation='download' AND c.operation_id=$3 AND c.server_id=$4`, node, epoch, o.DownloadId, o.ServerId, s.Clock.Now())
 	return err
 }
