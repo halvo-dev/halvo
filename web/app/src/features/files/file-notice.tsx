@@ -6,6 +6,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export interface NoticeNames {
   text: string;
+  /** Says what the names are, when the text does not lead over to them. */
+  title?: string;
   /** Files the text is about, already readable (`visibleName`). */
   names: string[];
   /** More names exist than are listed. */
@@ -29,9 +31,12 @@ function NameList({ detail }: { detail: NoticeNames }) {
   return (
     <>
       <div className="break-words">{detail.text}</div>
+      {shown.length > 0 && detail.title !== undefined && (
+        <div className="mt-1 font-medium">{detail.title}</div>
+      )}
       {shown.length > 0 && (
         <section
-          aria-label={t`Files concerned`}
+          aria-label={detail.title ?? t`Files concerned`}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable block must be reachable by keyboard (WCAG 2.1.1).
           tabIndex={0}
           className={scrollClass}

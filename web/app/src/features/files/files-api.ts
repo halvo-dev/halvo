@@ -100,7 +100,7 @@ function octetStream(body: Blob | string): string {
 /** The daemon accepts at most this many items per move, delete or archive request. */
 export const MAX_BATCH_ITEMS = 100;
 
-/** The bounds of the look at what a partial removal left (`FilesApi.remaining`). */
+/** The bounds of the look at what one deletion left (`FilesApi.remaining`). */
 export const MAX_REMAINING_REQUESTS = 10;
 export const MAX_REMAINING_PATHS = 50;
 
@@ -293,42 +293,53 @@ export class FilesApi {
   }
 
   /**
-   * What a partial removal left below `path`, by listing it: the daemon only
-   * counts the kept entries. Files and the folders that cannot be looked into or
-   * are empty are named, the folders above them are not. Bounded; `complete` is
-   * false when a bound or a failed request may have hidden more.
+   * What a deletion left below each of `roots`, by listing them: the daemon only
+   * counts entries. Files and the folders that cannot be looked into or are
+   * empty are named, the folders above them are not. The bounds hold for all
+   * roots together, and every root gets its first look before any gets a second
+   * one; `complete` is false when a bound or a failed request may hide more.
    */
-  async remaining(path: string): Promise<{ paths: string[]; complete: boolean }> {
-    const paths: string[] = [];
-    const folders = [path];
-    let complete = true;
-    for (let requests = 0; folders.length > 0; requests += 1) {
-      const folder = folders.shift() ?? path;
-      if (requests >= MAX_REMAINING_REQUESTS || paths.length >= MAX_REMAINING_PATHS) {
-        return { paths, complete: false };
+  async remaining(roots: readonly string[]): Promise<{ paths: string[]; complete: boolean }[]> {
+    const results = roots.map(() => ({ paths: [] as string[], complete: true }));
+    const folders = roots.map((folder, index) => ({ folder, result: results[index] }));
+    let requests = 0;
+    let found = 0;
+    for (let next = folders.shift(); next !== undefined; next = folders.shift()) {
+      const { folder, result } = next;
+      if (result === undefined) continue;
+      if (requests >= MAX_REMAINING_REQUESTS || found >= MAX_REMAINING_PATHS) {
+        result.complete = false;
+        continue;
       }
+      requests += 1;
+      const add = (path: string) => {
+        if (found >= MAX_REMAINING_PATHS) {
+          result.complete = false;
+          return;
+        }
+        found += 1;
+        result.paths.push(path);
+      };
       let entries: FileEntry[];
       try {
         const listing = await this.list(folder);
         entries = listing.entries;
-        if (listing.truncated) complete = false;
+        if (listing.truncated) result.complete = false;
       } catch (error) {
         // A folder the egg protects is itself what was kept; one that is gone is not.
-        if (isDaemonError(error, "file_denied")) paths.push(folder);
-        else if (!isDaemonError(error, "not_found")) complete = false;
+        if (isDaemonError(error, "file_denied")) add(folder);
+        else if (!isDaemonError(error, "not_found")) result.complete = false;
         continue;
       }
-      if (entries.length === 0) paths.push(folder);
+      if (entries.length === 0) add(folder);
       for (const entry of entries) {
         const child = `${folder}/${entry.name}`;
-        if (entry.type === "directory" && entry.addressable) folders.push(child);
-        else paths.push(child);
+        if (entry.type === "directory" && entry.addressable) {
+          folders.push({ folder: child, result });
+        } else add(child);
       }
     }
-    return {
-      paths: paths.slice(0, MAX_REMAINING_PATHS),
-      complete: complete && paths.length <= MAX_REMAINING_PATHS,
-    };
+    return results;
   }
 
   createDirectory(path: string): Promise<FileEntry> {

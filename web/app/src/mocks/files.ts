@@ -61,28 +61,32 @@ const LONG_GERMAN_FOLDER = "Sicherungskopien-der-Hauptwelt-vom-Wochenende-mit-se
 const NEXT_UPLOAD_LIMIT_MIB = 2;
 const NEXT_KEY = "halvo.mock.files";
 
+type MockNode = "today" | "next";
+
 /**
  * TASK-0588: the mock node answers like today's daemon (no upload limit; tar.bz2,
- * tar.xz, merge and plain http refused; 7z fails as an operation). Opening a page
- * with `?mock-files=next` switches this tab to a node that has them, plus a
- * folder with files the egg protects and an empty new file.
+ * tar.xz, merge and plain http refused; 7z fails as an operation; a delete stops
+ * at the first protected entry). Opening a page with `?mock-files=today` adds a
+ * folder with files the egg protects; `?mock-files=next` switches this tab to a
+ * newer node, which also has an empty new file.
  */
-function nextNode(): boolean {
+function mockNode(): MockNode | undefined {
   try {
     const wanted = new URLSearchParams(window.location.search).get("mock-files");
     if (wanted !== null) window.sessionStorage.setItem(NEXT_KEY, wanted);
-    return window.sessionStorage.getItem(NEXT_KEY) === "next";
+    const node = window.sessionStorage.getItem(NEXT_KEY);
+    return node === "next" || node === "today" ? node : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-/** What the egg of the newer mock node protects inside "modpack". */
+/** What the egg protects inside "modpack". */
 function isKept(path: string): boolean {
   return /^modpack\/(?:license\.key|config\/.*\.lock)$/.test(path);
 }
 
-function seed(next: boolean): Map<string, MockFile> {
+function seed(node: MockNode | undefined): Map<string, MockFile> {
   const at = "2026-11-23T09:30:00Z";
   const file = (content: string, extra: Partial<MockFile> = {}): MockFile => ({
     type: "file",
@@ -133,16 +137,20 @@ function seed(next: boolean): Map<string, MockFile> {
     ["current-world", { type: "symlink", mode: "0777", modified: at, content: "", version: 1 }],
     ["console.fifo", { type: "other", mode: "0600", modified: at, content: "", version: 1 }],
     ["bad\\name.txt", file("not addressable")],
-    ...(next
+    ...(node === "next"
       ? ([
           ["new-plugin.yml", file("")],
           ["maps.7z", file("7z", { size: 2 * MiB })],
+        ] satisfies [string, MockFile][])
+      : []),
+    ...(node !== undefined
+      ? ([
           ["modpack", dir()],
+          ["modpack/mods.txt", file("mods\n")],
           ["modpack/config", dir()],
           ["modpack/config/server.lock", file("lock")],
           ["modpack/config/settings.toml", file("a = 1\n")],
           ["modpack/license.key", file("EXAMPLE")],
-          ["modpack/mods.txt", file("mods\n")],
         ] satisfies [string, MockFile][])
       : []),
   ]);
@@ -180,13 +188,14 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
   let counter = 0;
   let authVersion = 1;
   let partialOnce = true;
-  const next = nextNode();
+  const node = mockNode();
+  const next = node === "next";
   const now = () => new Date().toISOString();
 
   const treeOf = (serverId: string) => {
     let tree = trees.get(serverId);
     if (tree === undefined) {
-      tree = seed(next);
+      tree = seed(node);
       trees.set(serverId, tree);
     }
     return tree;
@@ -475,9 +484,19 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
           partialOnce = false;
           return { path, error: "file_limit_exceeded", partial: true, deleted_entries: 10_000 };
         }
-        const kept = [...tree.keys()].filter(
-          (key) => next && key.startsWith(`${path}/`) && isKept(key),
-        );
+        const kept = [...tree.keys()].filter((key) => key.startsWith(`${path}/`) && isKept(key));
+        if (kept.length > 0 && !next) {
+          // Today's daemon ends the removal at the first denied entry, counts no
+          // kept ones and leaves everything after it.
+          let deleted = 0;
+          for (const key of [...tree.keys()]) {
+            if (!key.startsWith(`${path}/`) || tree.get(key)?.type === "directory") continue;
+            if (isKept(key)) break;
+            tree.delete(key);
+            deleted += 1;
+          }
+          return { path, error: "file_denied", partial: deleted > 0, deleted_entries: deleted };
+        }
         if (kept.length > 0) {
           // SPEC-0014 D77: the denied files and the folders above them stay.
           let deleted = 0;
@@ -537,6 +556,7 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
       const tree = treeOf(params.server_id);
       const { paths, destination, format } = await request.json();
       if (!next && format !== "zip" && format !== "tar.gz") return invalid("/format");
+      if (!validPath(destination) || destination === ".") return invalid("/destination");
       if (paths.some((path) => !tree.has(path))) return daemonProblem("not_found");
       if (tree.has(destination)) return daemonProblem("file_exists");
       if (
@@ -586,8 +606,15 @@ export function createMockFiles(ctx: FilesContext): HttpHandler[] {
       const tree = treeOf(params.server_id);
       const { path, destination, mode } = await request.json();
       const merge = mode === "merge";
+      // The daemon's order: path, destination, mode, then what exists. "." is a
+      // destination only for a merge, which a node without it does not know.
+      if (!validPath(path) || path === ".") return invalid("/path");
+      if (!validPath(destination) || (destination === "." && !(next && merge))) {
+        return invalid("/destination");
+      }
       if (merge && !next) return invalid("/mode");
       if (!tree.has(path)) return daemonProblem("not_found");
+      if (tree.get(path)?.type !== "file") return daemonProblem("file_type_unsupported");
       if (merge) {
         if (destination !== "." && tree.get(destination)?.type !== "directory") {
           return daemonProblem(tree.has(destination) ? "file_type_unsupported" : "not_found");

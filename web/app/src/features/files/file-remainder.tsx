@@ -67,9 +67,13 @@ export function pullUrlProblem(value: string): UrlProblem | undefined {
   return undefined;
 }
 
-/** Whether the address is plain http, as far as it is typed. */
+/** Whether the address is plain http, read the way the browser reads it. */
 export function isPlainHttp(value: string): boolean {
-  return /^\s*http:\/\//i.test(value);
+  try {
+    return new URL(value).protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 /** D11: the name search below the open folder. */

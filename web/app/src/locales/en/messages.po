@@ -213,6 +213,11 @@ msgstr "{0, plural, one {# container, listed in the notice above} other {# conta
 msgid "{0, plural, one {# egg} other {# eggs}}"
 msgstr "{0, plural, one {# egg} other {# eggs}}"
 
+#. placeholder {0}: errors.length
+#: src/features/files/file-browser.tsx
+msgid "{0, plural, one {# entry was not moved} other {# entries were not moved}}"
+msgstr "{0, plural, one {# entry was not moved} other {# entries were not moved}}"
+
 #. placeholder {0}: day.count
 #: src/features/activity/activity-event-list.tsx
 msgid "{0, plural, one {# entry} other {# entries}}"
@@ -445,11 +450,6 @@ msgstr "{0} copied"
 #: src/features/mounts/mount-pages.tsx
 msgid "{0} eggs"
 msgstr "{0} eggs"
-
-#. placeholder {0}: errors.length
-#: src/features/files/file-browser.tsx
-msgid "{0} entries were not moved"
-msgstr "{0} entries were not moved"
 
 #. placeholder {0}: n(day.parts)
 #: src/features/admin-logs/logs-page.tsx
@@ -1481,6 +1481,10 @@ msgstr "{count, plural, one {# backup} other {# backups}}"
 msgid "{count, plural, one {# crash} other {# crashes}} ({list})"
 msgstr "{count, plural, one {# crash} other {# crashes}} ({list})"
 
+#: src/features/files/operations-panel.tsx
+msgid "{count, plural, one {# entry} other {# entries}}, {processed}"
+msgstr "{count, plural, one {# entry} other {# entries}}, {processed}"
+
 #: src/features/account/since-last-visit.tsx
 msgid "{count, plural, one {# failed backup} other {# failed backups}} ({list})"
 msgstr "{count, plural, one {# failed backup} other {# failed backups}} ({list})"
@@ -1590,10 +1594,6 @@ msgstr "{count} checks passed"
 msgid "{count} eggs were imported."
 msgstr "{count} eggs were imported."
 
-#: src/features/files/operations-panel.tsx
-msgid "{count} entries, {processed}"
-msgstr "{count} entries, {processed}"
-
 #: src/components/incident-callout.tsx
 msgid "{count} nodes are not reporting right now"
 msgstr "{count} nodes are not reporting right now"
@@ -1630,6 +1630,10 @@ msgstr "{countText} chosen"
 #: src/features/settings/settings-page.tsx
 msgid "{cpuPercent} % ({cores} cores)"
 msgstr "{cpuPercent} % ({cores} cores)"
+
+#: src/features/files/file-browser.tsx
+msgid "{done, plural, one {Moved # entry.} other {Moved # entries.}}"
+msgstr "{done, plural, one {Moved # entry.} other {Moved # entries.}}"
 
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{done, plural, one {Upload complete: # file} other {Upload complete: # files}}"
@@ -1839,16 +1843,16 @@ msgid "{name} was restored"
 msgstr "{name} was restored"
 
 #: src/features/files/file-browser.tsx
-msgid "{name}: {count} entries were deleted, but the folder could not be removed completely in time. Delete it again to continue."
-msgstr "{name}: {count} entries were deleted, but the folder could not be removed completely in time. Delete it again to continue."
+msgid "{name}: {deleted, plural, one {# entry was deleted.} other {# entries were deleted.}} Then the deletion stopped at an entry that the egg of this server protects; the rest is still there."
+msgstr "{name}: {deleted, plural, one {# entry was deleted.} other {# entries were deleted.}} Then the deletion stopped at an entry that the egg of this server protects; the rest is still there."
 
 #: src/features/files/file-browser.tsx
-msgid "{name}: {deleted} entries were deleted, {count} were kept because the egg of this server protects them."
-msgstr "{name}: {deleted} entries were deleted, {count} were kept because the egg of this server protects them."
+msgid "{name}: {deleted, plural, one {# entry was deleted} other {# entries were deleted}}, {kept, plural, one {# was kept because the egg of this server protects it.} other {# were kept because the egg of this server protects them.}}"
+msgstr "{name}: {deleted, plural, one {# entry was deleted} other {# entries were deleted}}, {kept, plural, one {# was kept because the egg of this server protects it.} other {# were kept because the egg of this server protects them.}}"
 
 #: src/features/files/file-browser.tsx
-msgid "{name}: {deleted} entries were deleted, the others were kept because the egg of this server protects them."
-msgstr "{name}: {deleted} entries were deleted, the others were kept because the egg of this server protects them."
+msgid "{name}: {deleted, plural, one {# entry was deleted} other {# entries were deleted}}, but the folder could not be removed completely in time. Delete it again to continue."
+msgstr "{name}: {deleted, plural, one {# entry was deleted} other {# entries were deleted}}, but the folder could not be removed completely in time. Delete it again to continue."
 
 #: src/features/servers/deploy-fields.tsx
 msgid "{name}: {reason}"
@@ -10328,6 +10332,10 @@ msgstr "Keeps running while you move around the panel. Please keep this tab open
 msgid "Kept"
 msgstr "Kept"
 
+#: src/features/files/file-browser.tsx
+msgid "Kept files"
+msgstr "Kept files"
+
 #: src/features/backups/backup-targets-page.tsx
 msgid "Kept free"
 msgstr "Kept free"
@@ -11921,10 +11929,6 @@ msgstr "Move to another node: {label}"
 msgid "Move to another node…"
 msgstr "Move to another node…"
 
-#: src/features/files/file-browser.tsx
-msgid "Moved {done} entries."
-msgstr "Moved {done} entries."
-
 #: src/lib/notification-messages.ts
 msgid "Moving {server_name} to another node failed."
 msgstr "Moving {server_name} to another node failed."
@@ -12271,6 +12275,10 @@ msgstr "New sign-in provider"
 #: src/features/webhooks/secret-panel.tsx
 msgid "New signing secret"
 msgstr "New signing secret"
+
+#: src/features/files/draft-notice.tsx
+msgid "New text is not kept until you restore or discard the unsaved version above."
+msgstr "New text is not kept until you restore or discard the unsaved version above."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "New user"
@@ -18301,6 +18309,10 @@ msgstr "Still checking for a late result."
 #: src/features/eggs/import-page.tsx
 msgid "Still chosen: <0>{0}</0>"
 msgstr "Still chosen: <0>{0}</0>"
+
+#: src/features/files/file-browser.tsx
+msgid "Still there"
+msgstr "Still there"
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/eggs/egg-preview.tsx
@@ -25720,6 +25732,10 @@ msgstr "You receive recovery codes when you set up a second factor."
 #: src/features/account/profile-section.tsx
 msgid "You sign in and connect to SFTP with it. It can change at most 3 times in 30 days."
 msgstr "You sign in and connect to SFTP with it. It can change at most 3 times in 30 days."
+
+#: src/features/files/draft-notice.tsx
+msgid "You signed out, so this browser keeps no copy of the unsaved text."
+msgstr "You signed out, so this browser keeps no copy of the unsaved text."
 
 #: src/features/account/delete-account-section.tsx
 msgid "You still own servers. Delete them first, or ask an administrator to give them to another user."

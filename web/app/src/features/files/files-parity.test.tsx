@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { FileOperation } from "@/features/files/daemon";
 import { DaemonError } from "@/features/files/daemon";
-import { PullDialog } from "@/features/files/file-remainder";
+import { isPlainHttp, PullDialog } from "@/features/files/file-remainder";
 import { capabilitiesOf, type FilesApi, MAX_REMAINING_REQUESTS } from "@/features/files/files-api";
 import {
   archiveStem,
@@ -118,9 +118,24 @@ describe("upload preflight (TASK-0588 AC-03)", () => {
   });
 
   // Task: TASK-0588 AC-03
-  it("checks nothing when the panel reports no limit or zero", async () => {
-    await openFiles({ limitMib: 0 });
+  it.each([undefined, 0])("sends a file of any size when the limit is %s", async (limitMib) => {
+    const { container, user } = await openFiles(limitMib === undefined ? {} : { limitMib });
+    const sent: string[] = [];
+    server.use(
+      onDaemonPut("/api/servers/{server_id}/fs/content", ({ request }) => {
+        sent.push(new URL(request.url).searchParams.get("path") ?? "");
+        return json(makeEntry(), 201);
+      }),
+    );
     expect(screen.queryByText(/per file\./)).toBeNull();
+    const input = container.querySelector<HTMLInputElement>(
+      "input[type=file]:not([webkitdirectory])",
+    );
+    if (input === null) throw new Error("no file input");
+    await user.upload(input, [fakeFile("world.zip", 5 * 1024 * MiB)]);
+    await waitFor(() => expect(sent).toEqual(["world.zip"]));
+    expect(screen.queryByText("Some items were not uploaded")).toBeNull();
+    resetUploads();
   });
 });
 
@@ -158,7 +173,7 @@ describe("partial delete (TASK-0588 AC-03)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Not everything was deleted");
     expect(alert).toHaveTextContent("world: 7 entries were deleted, 3 were kept");
-    const kept = within(alert).getByRole("region", { name: "Files concerned" });
+    const kept = await within(alert).findByRole("region", { name: "Kept files" });
     expect(
       within(kept)
         .getAllByRole("listitem")
@@ -166,6 +181,79 @@ describe("partial delete (TASK-0588 AC-03)", () => {
     ).toEqual(["world/license.key", "world/data/a⟨U+202E⟩b.lock", "world/locked"]);
     expect(kept).toHaveAttribute("tabindex", "0");
     expect(alert).not.toHaveTextContent("There may be more.");
+  });
+
+  // Task: TASK-0588 AC-03
+  it("does not call ordinary files protected when the node stopped at a protected one", async () => {
+    // A node that does not report kept_entries ends the removal at the first
+    // protected entry and leaves everything after it, protected or not.
+    const { user } = await openFiles({
+      listings: {
+        ".": makeEntryList(),
+        world: makeEntryList({ entries: [file("license.key"), file("zz-ordinary.txt")] }),
+      },
+    });
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/deletions", () =>
+        json({
+          results: [{ path: "world", error: "file_denied", partial: true, deleted_entries: 1 }],
+        }),
+      ),
+    );
+    await action(user, "world", "Delete");
+    await user.click(await screen.findByRole("button", { name: "Delete entry" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "world: 1 entry was deleted. Then the deletion stopped at an entry that the egg of this server protects; the rest is still there.",
+    );
+    const left = await within(alert).findByRole("region", { name: "Still there" });
+    expect(left).toHaveTextContent("world/license.key");
+    expect(left).toHaveTextContent("world/zz-ordinary.txt");
+    expect(alert).not.toHaveTextContent(/kept/i);
+  });
+
+  // Task: TASK-0588 AC-03
+  it("shows the result before the names, with one bound for the whole deletion", async () => {
+    const names = Array.from({ length: 20 }, (_, index) => `f${index}`);
+    const { user, urls } = await openFiles({
+      listings: { ".": makeEntryList({ entries: names.map(folder) }) },
+    });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const looked: string[] = [];
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/deletions", () =>
+        json({
+          results: names.map((path) => ({
+            path,
+            error: "file_denied" as const,
+            partial: true,
+            deleted_entries: 1,
+            kept_entries: 1,
+          })),
+        }),
+      ),
+      onDaemonGet("/api/servers/{server_id}/fs/entries", async ({ request }) => {
+        const path = new URL(request.url).searchParams.get("path") ?? ".";
+        if (path === ".") return json({ ...makeEntryList({ entries: names.map(folder) }), path });
+        looked.push(path);
+        await held;
+        return json({ ...makeEntryList({ entries: [file("kept.lock")] }), path });
+      }),
+    );
+    await user.click(await screen.findByRole("checkbox", { name: "Select all entries" }));
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Delete entries" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("f19: 1 entry was deleted, 1 was kept");
+    expect(within(alert).queryByText("f0/kept.lock")).toBeNull();
+    release();
+    expect(await within(alert).findByText("f0/kept.lock")).toBeVisible();
+    await waitFor(() => expect(within(alert).getAllByText("There may be more.")).toHaveLength(10));
+    expect(looked).toHaveLength(MAX_REMAINING_REQUESTS);
+    expect(urls.length).toBeGreaterThan(0);
   });
 
   // Task: TASK-0588 AC-03
@@ -344,6 +432,33 @@ describe("archive options (TASK-0588 AC-04)", () => {
   });
 
   // Task: TASK-0588 AC-04
+  it("says so too when the node already refuses the top folder as a destination", async () => {
+    const { user } = await openFiles({ current: true });
+    const refuse = (pointer: string) =>
+      onDaemonPost("/api/servers/{server_id}/fs/extractions", () =>
+        daemonProblem("validation_failed", { errors: [{ pointer, code: "validation_failed" }] }),
+      );
+    // A node without merge checks the destination first, and "." is none for it.
+    server.use(refuse("/destination"));
+    await action(user, "backup.zip", "Extract");
+    await user.click(await screen.findByRole("radio", { name: "An existing folder" }));
+    const target = screen.getByLabelText("Target folder");
+    // For any other folder a refused destination stays what it is.
+    await user.clear(target);
+    await user.type(target, "world");
+    await user.click(screen.getByRole("button", { name: "Extract" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The name or path is not valid.");
+    await user.clear(target);
+    await user.type(target, ".");
+    await user.click(screen.getByRole("button", { name: "Extract" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "This node cannot extract into an existing folder yet. Choose a new folder.",
+      ),
+    );
+  });
+
+  // Task: TASK-0588 AC-04
   it("names the archive when a newer format fails on this node", async () => {
     const { user } = await openFiles({
       current: true,
@@ -366,6 +481,16 @@ describe("archive options (TASK-0588 AC-04)", () => {
 });
 
 describe("pull over plain http (TASK-0588 AC-04)", () => {
+  // Task: TASK-0588 AC-04
+  it("recognizes plain http the way the browser reads the address", () => {
+    for (const url of ["http://example.com/a", " HTTP://example.com", "http:example.com/a"]) {
+      expect(isPlainHttp(url), url).toBe(true);
+    }
+    for (const url of ["https://example.com/http://", "http://", "example.com", ""]) {
+      expect(isPlainHttp(url), url).toBe(false);
+    }
+  });
+
   // Task: TASK-0588 AC-04
   it("warns, sends it to the node and explains a refusal", async () => {
     const pull = vi.fn(

@@ -218,7 +218,8 @@ function LanguageField({
       </label>
       <select
         id={id}
-        className={cn(selectClass, "w-auto")}
+        // A long choice is cut on phones, so the Tab option stays in the same row.
+        className={cn(selectClass, "w-auto truncate max-sm:max-w-44")}
         value={value ?? "auto"}
         onChange={(event) => {
           const next = event.target.value;
@@ -371,9 +372,9 @@ function FileEditor({
         // Text typed while the request was in flight was not sent: it stays unsaved.
         if (revisionRef.current === revision) {
           markDirty(false);
-          draftSaved();
           setStatus(t`Saved.`);
         }
+        draftSaved(text, revisionRef.current === revision);
       } catch (error) {
         if (isDaemonError(error, "file_changed")) setConflict(true);
         // The buffer stays as it is on every error (§ 7.6).
@@ -435,7 +436,7 @@ function FileEditor({
     <EditorDraftNotice
       draft={offer}
       missing={loaded.kind === "error" && isDaemonError(loaded.error, "not_found")}
-      hasContent={loaded.kind === "text" && loaded.text !== ""}
+      hasContent={draft.savedOther || (loaded.kind === "text" && loaded.text !== "")}
       onRestore={canSave && loaded.kind === "text" ? () => restoreDraft(offer.text) : undefined}
       onDownload={() => saveLocally(offer.text, name)}
       onDiscard={() => {

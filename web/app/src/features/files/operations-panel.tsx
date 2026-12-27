@@ -1,5 +1,5 @@
 import type { I18n, MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
+import { msg, plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -142,7 +142,9 @@ export function OperationsPanel({
                 <span className="font-mono text-xs break-all">{visibleName(file)}</span>
               )}
               <span className="text-xs text-muted-foreground">
-                {operation.kind === "pull" ? processed : t`${count} entries, ${processed}`}
+                {operation.kind === "pull"
+                  ? processed
+                  : t`${plural(count, { one: "# entry", other: "# entries" })}, ${processed}`}
                 {skippedTexts(operation, i18n).map((text) => ` · ${text}`)}
               </span>
               {operation.error_type !== null && (

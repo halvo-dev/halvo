@@ -161,10 +161,24 @@ test("a partial delete lists what the egg kept", async ({ page }) => {
   await pressButton(page, "Delete entry");
   const alert = page.getByRole("alert").filter({ hasText: "Not everything was deleted" });
   await expect(alert).toContainText("modpack: 2 entries were deleted, 2 were kept");
-  await expect(
-    alert.getByRole("region", { name: "Files concerned" }).getByRole("listitem"),
-  ).toHaveText(["modpack/license.key", "modpack/config/server.lock"]);
+  await expect(alert.getByRole("region", { name: "Kept files" }).getByRole("listitem")).toHaveText([
+    "modpack/license.key",
+    "modpack/config/server.lock",
+  ]);
   await check(page, "partial-delete");
+});
+
+// Task: TASK-0588 AC-03
+test("today's node: a delete that stopped does not call the rest protected", async ({ page }) => {
+  await openFiles(page, "today");
+  await rowAction(page, "modpack", "Delete");
+  await pressButton(page, "Delete entry");
+  const alert = page.getByRole("alert").filter({ hasText: "Not everything was deleted" });
+  await expect(alert).toContainText("modpack: 1 entry was deleted. Then the deletion stopped");
+  await expect(alert.getByRole("region", { name: "Still there" }).getByRole("listitem")).toHaveText(
+    ["modpack/license.key", "modpack/config/server.lock", "modpack/config/settings.toml"],
+  );
+  await check(page, "stopped-delete");
 });
 
 // Task: TASK-0588 AC-04

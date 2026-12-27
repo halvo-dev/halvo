@@ -4,6 +4,7 @@
 // stays untouched until the person restores or discards it.
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorHandle } from "@/features/files/code-editor";
+import { draftSession } from "@/features/files/draft-session";
 import {
   type DraftOutcome,
   type FileDraft,
@@ -22,7 +23,12 @@ export function useFileDraft(
   handle: RefObject<EditorHandle | null>,
 ) {
   const [offer, setOffer] = useState<FileDraft | undefined>(undefined);
-  const offered = useRef(false);
+  const offered = useRef<FileDraft | undefined>(undefined);
+  /** Other text than the offered one was saved meanwhile. */
+  const [savedOther, setSavedOther] = useState(false);
+  // Signing out in any tab changes it. This page may stay open after that, and
+  // must not put text back into the browser.
+  const [session] = useState(draftSession);
   const [outcome, setOutcome] = useState<DraftOutcome | undefined>(undefined);
   /** The open file has never been saved with content. */
   const isNew = useRef(false);
@@ -36,8 +42,12 @@ export function useFileDraft(
   const keep = useCallback(() => {
     stopTimer();
     if (userId === undefined || handle.current === null) return;
+    if (draftSession() !== session) {
+      setOutcome("signed_out");
+      return;
+    }
     setOutcome(storeDraft(userId, serverId, path, handle.current.getValue(), Date.now()));
-  }, [userId, serverId, path, handle, stopTimer]);
+  }, [userId, serverId, path, handle, session, stopTimer]);
 
   /** The file was read (its text), or could not be (undefined). */
   const opened = useCallback(
@@ -51,15 +61,20 @@ export function useFileDraft(
         draft = undefined;
       }
       isNew.current = text === "";
-      offered.current = draft !== undefined;
+      offered.current = draft;
       setOffer(draft);
+      setSavedOther(false);
       setOutcome(undefined);
     },
     [userId, serverId, path, stopTimer],
   );
 
   const changed = useCallback(() => {
-    if (!isNew.current || offered.current) return;
+    if (!isNew.current) return;
+    if (offered.current !== undefined) {
+      setOutcome("offer_open");
+      return;
+    }
     stopTimer();
     timer.current = setTimeout(keep, DRAFT_DELAY_MS);
   }, [keep, stopTimer]);
@@ -72,24 +87,42 @@ export function useFileDraft(
 
   /** The person gave up the editor's text (left the page, reloaded the file). */
   const abandoned = useCallback(() => {
-    if (!offered.current) remove();
+    if (offered.current === undefined) remove();
   }, [remove]);
 
-  /** Everything the editor shows is on the node now. */
-  const saved = useCallback(() => {
-    if (!offered.current) remove();
-    isNew.current = false;
-  }, [remove]);
+  /**
+   * `text` is on the node now; `current` when the editor still shows exactly
+   * it, so there is nothing left to keep.
+   */
+  const saved = useCallback(
+    (text: string, current: boolean) => {
+      if (offered.current?.text === text) {
+        offered.current = undefined;
+        setOffer(undefined);
+      }
+      if (offered.current !== undefined) setSavedOther(text !== "");
+      if (!current) {
+        // Typed while the save was running: only kept if no offer blocks it.
+        changed();
+        return;
+      }
+      if (offered.current === undefined) remove();
+      if (text !== "") isNew.current = false;
+    },
+    [changed, remove],
+  );
 
   const discard = useCallback(() => {
-    offered.current = false;
+    offered.current = undefined;
     setOffer(undefined);
     remove();
-  }, [remove]);
+    // What was typed next to the offer is the text worth keeping now.
+    if (isNew.current && (handle.current?.getValue() ?? "") !== "") changed();
+  }, [changed, handle, remove]);
 
   /** The editor shows the draft now; it stays kept until the file is saved. */
   const restored = useCallback(() => {
-    offered.current = false;
+    offered.current = undefined;
     isNew.current = true;
     setOffer(undefined);
     setOutcome("stored");
@@ -112,5 +145,5 @@ export function useFileDraft(
   }, [keep]);
   useEffect(() => stopTimer, [stopTimer]);
 
-  return { offer, outcome, opened, changed, abandoned, saved, discard, restored };
+  return { offer, savedOther, outcome, opened, changed, abandoned, saved, discard, restored };
 }

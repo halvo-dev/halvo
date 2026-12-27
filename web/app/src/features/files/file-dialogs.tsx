@@ -28,6 +28,7 @@ import {
   type NameProblem,
   nameProblem,
   newerArchiveSuffix,
+  ROOT_PATH,
   visibleName,
 } from "@/features/files/paths";
 
@@ -292,7 +293,12 @@ export function ExtractDialog({
       await onSubmit(value, mode);
       onClose();
     } catch (failure) {
-      if (merge && refusedField(failure, "/mode")) {
+      // A node without merge checks the destination before the mode, and the top
+      // folder is no destination for a new extraction.
+      const noMode =
+        refusedField(failure, "/mode") ||
+        (value === ROOT_PATH && refusedField(failure, "/destination"));
+      if (merge && noMode) {
         onMergeRefused();
         setModeError(noMerge);
         mergeRef.current?.focus();

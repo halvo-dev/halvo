@@ -1,3 +1,4 @@
+import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -66,7 +67,7 @@ import {
   UploadConflictDialog,
   useNameProblemText,
 } from "@/features/files/file-dialogs";
-import { type FileDraft, loadDrafts, removeDrafts } from "@/features/files/file-drafts";
+import { type FileDraft, loadDrafts, moveDrafts, removeDrafts } from "@/features/files/file-drafts";
 import {
   FileItemError,
   fileErrorMessage,
@@ -321,6 +322,14 @@ export function FileBrowser({
     setDrafts(loadDrafts(userId, serverId, at));
   }
 
+  /** Renamed or moved: the drafts follow, so a new file under the old name starts empty. */
+  function moveKeptDrafts(moves: readonly { from: string; to: string }[]) {
+    if (userId === undefined) return;
+    const at = Date.now();
+    for (const { from, to } of moves) moveDrafts(userId, serverId, from, to, at);
+    setDrafts(loadDrafts(userId, serverId, at));
+  }
+
   // A new folder starts without a selection or an old notice.
   useEffect(() => {
     void path;
@@ -452,6 +461,7 @@ export function FileBrowser({
       throw new FileItemError(fileProblemMessage(i18n, result.error));
     }
     renamed.current = to;
+    moveKeptDrafts([{ from: childPath(path, from), to: childPath(path, to) }]);
     await refresh();
     setSelected(new Set());
     setNotice({ kind: "success", text: t`Renamed.` });
@@ -464,6 +474,7 @@ export function FileBrowser({
     const moved = results.filter((result) => result.error === null);
     if (names.length > 1) removal.removed();
     else if (moved.length === 1) removal.removed(names[0]);
+    moveKeptDrafts(moved);
     await refresh();
     setSelected(new Set());
     const errors = itemErrors(results.map((r) => ({ name: baseName(r.from), error: r.error })));
@@ -471,11 +482,17 @@ export function FileBrowser({
     if (errors.length > 0) {
       setNotice({
         kind: "error",
-        text: t`${errors.length} entries were not moved`,
+        text: t`${plural(errors.length, {
+          one: "# entry was not moved",
+          other: "# entries were not moved",
+        })}`,
         details: errors,
       });
     } else {
-      setNotice({ kind: "success", text: t`Moved ${done} entries.` });
+      setNotice({
+        kind: "success",
+        text: t`${plural(done, { one: "Moved # entry.", other: "Moved # entries." })}`,
+      });
     }
   }
 
@@ -487,35 +504,77 @@ export function FileBrowser({
     await refresh();
     setSelected(new Set());
     const details: (string | NoticeNames)[] = [];
+    // The folders whose rest is looked up below, with their place in `details`.
+    const lookups: { path: string; index: number; expected: number }[] = [];
     for (const result of results) {
       const name = visibleName(baseName(result.path));
+      const deleted = result.deleted_entries;
       if (result.partial && itemErrorCode(result.error ?? "") === "file_denied") {
-        // SPEC-0014 D77: the daemon counts what it kept; the listing names it.
-        const deleted = result.deleted_entries;
-        const count = result.kept_entries ?? 0;
-        const left = await api.remaining(result.path);
-        details.push({
-          text:
-            count > 0
-              ? t`${name}: ${deleted} entries were deleted, ${count} were kept because the egg of this server protects them.`
-              : t`${name}: ${deleted} entries were deleted, the others were kept because the egg of this server protects them.`,
-          names: left.paths.map(visibleName),
-          more: !left.complete || left.paths.length < count,
-        });
-      } else if (result.partial) {
-        const count = result.deleted_entries;
+        // SPEC-0014 D77: a node that keeps only what the egg protects counts it.
+        // Without the count it stopped at the first protected entry, and
+        // ordinary files are still there too.
+        const kept = result.kept_entries;
+        lookups.push({ path: result.path, index: details.length, expected: kept ?? 0 });
         details.push(
-          t`${name}: ${count} entries were deleted, but the folder could not be removed completely in time. Delete it again to continue.`,
+          kept !== undefined
+            ? {
+                text: t`${name}: ${plural(deleted, {
+                  one: "# entry was deleted",
+                  other: "# entries were deleted",
+                })}, ${plural(kept, {
+                  one: "# was kept because the egg of this server protects it.",
+                  other: "# were kept because the egg of this server protects them.",
+                })}`,
+                title: t`Kept files`,
+                names: [],
+              }
+            : {
+                text: t`${name}: ${plural(deleted, {
+                  one: "# entry was deleted.",
+                  other: "# entries were deleted.",
+                })} Then the deletion stopped at an entry that the egg of this server protects; the rest is still there.`,
+                title: t`Still there`,
+                names: [],
+              },
+        );
+      } else if (result.partial) {
+        details.push(
+          t`${name}: ${plural(deleted, {
+            one: "# entry was deleted",
+            other: "# entries were deleted",
+          })}, but the folder could not be removed completely in time. Delete it again to continue.`,
         );
       } else if (result.error !== null) {
         details.push(`${name}: ${fileProblemMessage(i18n, result.error)}`);
       }
     }
-    if (details.length > 0) {
-      setNotice({ kind: "error", text: t`Not everything was deleted`, details });
-    } else {
+    if (details.length === 0) {
       setNotice({ kind: "success", text: t`Deleted ${results.length} entries.` });
+      return;
     }
+    const shown: Notice = { kind: "error", text: t`Not everything was deleted`, details };
+    setNotice(shown);
+    if (lookups.length > 0) void nameRemaining(shown, lookups);
+  }
+
+  /** Adds the names to a result that is already shown, unless another one replaced it. */
+  async function nameRemaining(
+    shown: Extract<Notice, { kind: "error" }>,
+    lookups: readonly { path: string; index: number; expected: number }[],
+  ) {
+    const found = await api.remaining(lookups.map((lookup) => lookup.path));
+    const details = [...shown.details];
+    lookups.forEach(({ index, expected }, position) => {
+      const detail = details[index];
+      const left = found[position];
+      if (left === undefined || typeof detail !== "object") return;
+      details[index] = {
+        ...detail,
+        names: left.paths.map(visibleName),
+        more: !left.complete || left.paths.length < expected,
+      };
+    });
+    setNotice((current) => (current === shown ? { ...shown, details } : current));
   }
 
   /** SPEC-0014 D10: a copy next to the source, "<name> copy<.ext>". */

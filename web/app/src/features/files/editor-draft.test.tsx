@@ -3,10 +3,12 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearFileDrafts, DRAFT_KEY_PREFIX } from "@/features/files/draft-session";
 import { loadDrafts, storeDraft } from "@/features/files/file-drafts";
 import { endUploadSession } from "@/features/files/upload-session";
-import { daemonProblem, onDaemonGet, onDaemonPut } from "@/mocks/daemon-http";
+import { daemonProblem, onDaemonGet, onDaemonPost, onDaemonPut } from "@/mocks/daemon-http";
 import { makeEntry, makeUser } from "@/mocks/fixtures";
+import { onPost } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { FILES_URL, SERVER_ID, serveFiles } from "@/test/files";
 import { server } from "@/test/msw";
@@ -109,6 +111,109 @@ describe("draft of a new file in the editor (TASK-0588 AC-02)", () => {
     expect(drafts()).toEqual([]);
     expect(await editor()).toHaveFocus();
     expect(await editor()).toHaveValue("x");
+    // From now on the new text is the one worth keeping.
+    await waitFor(() => expect(drafts().map((draft) => draft.text)).toEqual(["x"]));
+  });
+
+  // Task: TASK-0588 AC-02
+  it("says that new text is not kept while the offer is open", async () => {
+    keepDraft("kept: true");
+    const { user } = openEditor("");
+    const hint = /New text is not kept until you restore or discard/;
+    await editor();
+    expect(screen.queryByText(hint)).toBeNull();
+    await user.type(await editor(), "x");
+    expect(await screen.findByText(hint)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByText(hint)).toBeNull();
+  });
+
+  // Task: TASK-0588 AC-02
+  it("no longer calls the file unsaved once other text was saved", async () => {
+    keepDraft("kept: true");
+    const { user, bodies } = openEditor("");
+    expect(await screen.findByText(/It was not saved to the server/)).toBeVisible();
+    await user.type(await editor(), "x");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    expect(bodies).toEqual(["x"]);
+    expect(screen.queryByText(/It was not saved to the server/)).toBeNull();
+    expect(screen.getByText(/The file has content by now/)).toBeVisible();
+    expect(drafts().map((draft) => draft.text)).toEqual(["kept: true"]);
+  });
+
+  // Task: TASK-0588 AC-02
+  it("drops the offer when exactly its text was saved", async () => {
+    keepDraft("kept");
+    const { user } = openEditor("");
+    await user.type(await editor(), "kept");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    expect(screen.queryByText("There is an unsaved version of this file")).toBeNull();
+    expect(drafts()).toEqual([]);
+  });
+
+  // Task: TASK-0588 AC-02
+  it("keeps what was typed while the offered text was being saved", async () => {
+    keepDraft("kept");
+    const { user } = openEditor("");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      onDaemonPut("/api/servers/{server_id}/fs/content", async () => {
+        await held;
+        return HttpResponse.json(makeEntry(), { headers: { ETag: '"v2"' } });
+      }),
+    );
+    await user.type(await editor(), "kept");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(await editor(), "!");
+    release();
+    await waitFor(() => expect(drafts().map((draft) => draft.text)).toEqual(["kept!"]));
+    expect(screen.queryByText("There is an unsaved version of this file")).toBeNull();
+  });
+
+  // Task: TASK-0588 AC-02
+  it("keeps nothing after signing out, even if the person stays on the page", async () => {
+    const { user } = openEditor("");
+    server.use(onPost("/api/client/auth/logout", () => new HttpResponse(null, { status: 204 })));
+    await user.type(await editor(), "a");
+    fireEvent(window, new Event("pagehide"));
+    expect(drafts()).toHaveLength(1);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await user.click(await screen.findByRole("button", { name: /^User menu/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(drafts()).toEqual([]);
+    await user.type(await editor(), "b");
+    fireEvent(window, new Event("pagehide"));
+    expect(drafts()).toEqual([]);
+    expect(await screen.findByText(/You signed out, so this browser keeps no copy/)).toBeVisible();
+    confirm.mockRestore();
+  });
+
+  // Task: TASK-0588 AC-02
+  it("keeps nothing after a sign-out in another tab", async () => {
+    const { user } = openEditor("");
+    await editor();
+    clearFileDrafts(); // what the other tab does to the shared storage
+    await user.type(await editor(), "a");
+    fireEvent(window, new Event("pagehide"));
+    expect(drafts()).toEqual([]);
+  });
+
+  // Task: TASK-0588 AC-02
+  it("removes another account's drafts when the signed-in area opens", async () => {
+    storeDraft("usr_someone_else", SERVER_ID, PATH, "theirs", Date.now());
+    keepDraft("mine", "other.yml");
+    openEditor("");
+    await editor();
+    await waitFor(() =>
+      expect(window.localStorage.getItem(`${DRAFT_KEY_PREFIX}usr_someone_else`)).toBeNull(),
+    );
+    expect(drafts().map((draft) => draft.text)).toEqual(["mine"]);
   });
 
   // Task: TASK-0588 AC-02
@@ -149,7 +254,7 @@ describe("draft of a new file in the editor (TASK-0588 AC-02)", () => {
   it("is gone after signing out", () => {
     keepDraft("kept: true");
     endUploadSession();
-    expect(window.localStorage.length).toBe(0);
+    expect(drafts()).toEqual([]);
   });
 });
 
@@ -178,5 +283,28 @@ describe("draft above the file list (TASK-0588 AC-02)", () => {
     expect(screen.queryByText(/was not saved/)).toBeNull();
     expect(screen.getByRole("heading", { name: "Files" })).toHaveFocus();
     expect(drafts()).toEqual([]);
+  });
+
+  // Task: TASK-0588 AC-02
+  it("moves the draft with a renamed file", async () => {
+    keepDraft("kept", "server.properties");
+    signIn();
+    serveFiles();
+    server.use(
+      onDaemonPost("/api/servers/{server_id}/fs/moves", async ({ request }) => {
+        const { items } = await request.json();
+        return HttpResponse.json({ results: items.map((item) => ({ ...item, error: null })) });
+      }),
+    );
+    const { user } = renderApp(FILES_URL);
+    await screen.findByText("Your new file server.properties was not saved");
+    await user.click(await screen.findByRole("button", { name: "Actions for server.properties" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const name = await screen.findByLabelText("New name");
+    await user.clear(name);
+    await user.type(name, "renamed.properties");
+    await user.click(screen.getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("Your new file renamed.properties was not saved")).toBeVisible();
+    expect(drafts().map((draft) => draft.path)).toEqual(["renamed.properties"]);
   });
 });

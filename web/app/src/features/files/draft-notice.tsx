@@ -6,11 +6,8 @@ import { DownloadIcon, FileClockIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  DRAFT_MAX_AGE_DAYS,
-  type DraftOutcome,
-  type FileDraft,
-} from "@/features/files/file-drafts";
+import { DRAFT_MAX_AGE_DAYS } from "@/features/files/draft-session";
+import type { DraftOutcome, FileDraft } from "@/features/files/file-drafts";
 import { visibleName } from "@/features/files/paths";
 import { formatDateTime } from "@/lib/format";
 
@@ -158,5 +155,11 @@ export function DraftHint({ outcome }: { outcome: DraftOutcome }) {
       );
     case "unavailable":
       return <Trans>This browser could not keep a copy. Save the text so it is not lost.</Trans>;
+    case "offer_open":
+      return (
+        <Trans>New text is not kept until you restore or discard the unsaved version above.</Trans>
+      );
+    case "signed_out":
+      return <Trans>You signed out, so this browser keeps no copy of the unsaved text.</Trans>;
   }
 }

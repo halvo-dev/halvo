@@ -308,7 +308,7 @@ describe("write actions (AC-41)", () => {
     await user.type(target, "world");
     await user.click(screen.getByRole("button", { name: "Move" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("1 entries were not moved");
+    expect(alert).toHaveTextContent("1 entry was not moved");
     expect(alert).toHaveTextContent("backup.zip: A file or folder with this name already exists.");
     expect(bodies).toEqual([
       { items: [{ from: "server.properties", to: "server.old" }] },
@@ -355,7 +355,7 @@ describe("write actions (AC-41)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Not everything was deleted");
     expect(alert).toHaveTextContent(
-      "world: 10000 entries were deleted, but the folder could not be removed completely in time.",
+      "world: 10,000 entries were deleted, but the folder could not be removed completely in time.",
     );
   });
 
