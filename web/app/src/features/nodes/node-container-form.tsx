@@ -4,13 +4,14 @@
 // console limits, and a refused update saves nothing. The node applies them
 // from NodeLink v1.11; the panel answers a non-default value for an older node
 // with 503 feature_unavailable. `bridge_mtu` is not offered: the panel refuses
-// it for now.
+// it for now. A field the node keeps at its own value is read-only (TASK-0682).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { SettingsToggle } from "@/components/layout/settings-layout";
 import { Input } from "@/components/ui/input";
 import { textareaClass } from "@/features/eggs/form-fields";
+import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
 import { useMayManageNode } from "@/features/nodes/node-access";
 import {
   CONTAINER_DEFAULTS,
@@ -73,6 +74,20 @@ function draftOf(settings: NodeSettings | undefined): Draft {
   };
 }
 
+/** The input without what was typed into a field before the node locked it. */
+function withoutLocked(input: Draft, stored: Draft, locked: ReadonlySet<string>): Draft {
+  const keep = <T extends object>(typed: T, kept: T): T =>
+    ({
+      ...typed,
+      ...Object.fromEntries(Object.entries(kept).filter(([field]) => locked.has(field))),
+    }) as T;
+  return {
+    numbers: keep(input.numbers, stored.numbers),
+    switches: keep(input.switches, stored.switches),
+    dns: locked.has("dns_servers") ? stored.dns : input.dns,
+  };
+}
+
 export function NodeContainerForm({ node, group }: { node: Node; group: ContainerGroup }) {
   const { t, i18n } = useLingui();
   const id = useId();
@@ -80,16 +95,22 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
   const formRef = useRef<HTMLFormElement>(null);
   const settings = node.settings;
   const stored = draftOf(settings);
-  const [draft, setDraft] = useState(stored);
+  // SPEC-0014 D59: a locked field shows the stored value and is never sent.
+  const locked = lockedFieldsOf(node);
+  const [input, setInput] = useState(stored);
+  const draft = withoutLocked(input, stored, locked);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
-  const editable = useMayManageNode(node.id);
+  const mayManage = useMayManageNode(node.id);
   const numbers = NUMBERS[group];
   const switches = SWITCHES[group];
   const withDns = group === "containers";
+  const mayEdit = (field: Field) => mayManage && !locked.has(field);
+  const editable =
+    numbers.some(mayEdit) || switches.some(mayEdit) || (withDns && mayEdit("dns_servers"));
   const dirty =
     numbers.some((field) => draft.numbers[field] !== stored.numbers[field]) ||
     switches.some((field) => draft.switches[field] !== stored.switches[field]) ||
@@ -247,7 +268,7 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
         );
         queryClient.setQueryData([...nodeKeys.detail(node.id), "resources"], updated);
         void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
-        setDraft(draftOf(updated.settings));
+        setInput(draftOf(updated.settings));
         setStatus(t`The settings were saved.`);
       },
       { onError: showFailure, onSettled: () => setPending(false) },
@@ -267,10 +288,13 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
       </p>
     );
   }
+  const lockedNote = (field: Field): ReactNode =>
+    locked.has(field) ? <LockedNote id={`${id}-${field}-locked`} field={field} /> : null;
   const describedBy = (field: Field) =>
     [
       `${id}-${field}-hint`,
       ...(unappliedText(field) !== undefined ? [`${id}-${field}-unapplied`] : []),
+      ...(locked.has(field) ? [`${id}-${field}-locked`] : []),
       ...(errors[field] !== undefined ? [`${id}-${field}-error`] : []),
     ].join(" ");
 
@@ -301,18 +325,19 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
             value={draft.numbers[field]}
             onChange={(event) => {
               const value = event.currentTarget.value;
-              setDraft((current) => ({
+              setInput((current) => ({
                 ...current,
                 numbers: { ...current.numbers, [field]: value },
               }));
             }}
-            readOnly={!editable}
+            readOnly={!mayEdit(field)}
             autoComplete="off"
             className={numberFieldClass}
             aria-invalid={errors[field] !== undefined}
             aria-describedby={describedBy(field)}
           />
           {unappliedNote(field)}
+          {lockedNote(field)}
         </FieldRow>
       ))}
       {switches.map((field) => (
@@ -326,10 +351,10 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
               id={`${id}-${field}`}
               name={field}
               checked={draft.switches[field]}
-              disabled={!editable}
+              disabled={!mayEdit(field)}
               onChange={(event) => {
                 const { checked } = event.currentTarget;
-                setDraft((current) => ({
+                setInput((current) => ({
                   ...current,
                   switches: { ...current.switches, [field]: checked },
                 }));
@@ -339,6 +364,7 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
           }
         >
           {unappliedNote(field)}
+          {lockedNote(field)}
         </FieldRow>
       ))}
       {withDns && (
@@ -360,9 +386,9 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
             value={draft.dns}
             onChange={(event) => {
               const { value } = event.currentTarget;
-              setDraft((current) => ({ ...current, dns: value }));
+              setInput((current) => ({ ...current, dns: value }));
             }}
-            readOnly={!editable}
+            readOnly={!mayEdit("dns_servers")}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -371,6 +397,7 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
             aria-describedby={describedBy("dns_servers")}
           />
           {unappliedNote("dns_servers")}
+          {lockedNote("dns_servers")}
         </FieldRow>
       )}
       {editable && (

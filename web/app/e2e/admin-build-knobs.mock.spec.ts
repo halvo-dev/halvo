@@ -2,12 +2,15 @@
 // edit, validate and show the defaults, from the keyboard. AC-02: a running
 // server asks for a restart after the change. Reflow at 320 CSS px in German
 // and axe in both colour schemes, with screenshots for the task's Results.
+// TASK-0682 AC-01: the defaults that a node keeps at its own values.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 
 // The admin link opens the admin sections of the server page, folded for its owner.
 const STARTUP = "/admin/servers/srv_01jd0000000000000000000001?tab=startup&mock=servers";
 const NODE = "/admin/nodes/node_01jd0000000000000000000001?tab=settings&mock=servers";
+/** A node that keeps some of its container defaults and all console limits. */
+const LOCKED_NODE = "/admin/nodes/node_01jd0000000000000000000001?tab=settings&mock=parity";
 const CREATE = "/admin/servers/new?mock=servers";
 const LONG_LABEL = "traefik.http.routers.rechenzentrum-frankfurt-nord-weltkarte.middlewares";
 const LONG_VALUE = "weiterleitung-auf-https@docker,kopfzeilen-fuer-die-weltkarte@docker";
@@ -107,6 +110,35 @@ test.describe("keyboard and flows", () => {
     await expect(limits).toContainText("Allowed");
   });
 
+  // Task: TASK-0682 AC-01
+  test("a node keeps its locked defaults and takes the others", async ({ page }) => {
+    await page.goto(LOCKED_NODE);
+    const containers = page.locator("[data-node-containers=containers]");
+    const pids = containers.getByLabel("Process limit per server");
+    await expect(pids).toHaveAttribute("readonly", "");
+    await expect(pids).toHaveAccessibleDescription(/Locked by the node's configuration\.$/);
+    await expect(containers.getByRole("switch", { name: "Run programs from /tmp" })).toBeDisabled();
+    await expect(containers.getByLabel("DNS servers")).toHaveAttribute("readonly", "");
+    const console = page.locator("[data-node-containers=console]");
+    await expect(console.locator("[data-locked-field]")).toHaveCount(2);
+    await expect(console.getByRole("button")).toHaveCount(0);
+    const sftp = page.locator("[data-node-sftp]");
+    await expect(sftp.locator("[data-locked-field=upload_limit_mib]")).toBeVisible();
+
+    // The read-only field stays reachable, so its note can be read.
+    await pids.focus();
+    await page.keyboard.type("9");
+    await expect(pids).toHaveValue("512");
+    await page.keyboard.press("Tab");
+    const size = containers.getByLabel("Size of /tmp (MiB)");
+    await expect(size).toBeFocused();
+    await size.fill("256");
+    await page.keyboard.press("Enter");
+    await expect(containers.getByText("The settings were saved.")).toBeVisible();
+    await expect(size).toHaveValue("256");
+    await expect(pids).toHaveValue("512");
+  });
+
   // Task: TASK-0592 AC-01
   test("the create form shows the defaults of the chosen node", async ({ page }) => {
     await page.goto(CREATE);
@@ -169,6 +201,15 @@ const STATES = [
       await console.getByLabel("Konsolenzeilen pro Sekunde").fill("4000");
       await console.getByRole("button", { name: "Konsolenlimits speichern" }).click();
       await expect(console.getByRole("alert")).toBeVisible();
+    },
+  },
+  {
+    name: "node-locked",
+    path: LOCKED_NODE,
+    ready: async (page: Page) => {
+      const locked = page.locator("[data-node-containers] [data-locked-field]");
+      await expect(locked).toHaveCount(5);
+      await expect(locked.first()).toContainText("Durch die Konfiguration des Knotens gesperrt");
     },
   },
   {
