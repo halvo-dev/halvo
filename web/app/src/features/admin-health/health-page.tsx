@@ -572,7 +572,7 @@ function MonitoringToken() {
           <Button
             ref={createRef}
             variant="outline"
-            className="self-start"
+            className="keeps-label self-start"
             onClick={() => setConfirming(true)}
           >
             <KeyRoundIcon aria-hidden="true" />

@@ -118,7 +118,12 @@ export function InstallOutput({ server }: { server: Server }) {
         </Trans>
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <Button
+          variant="outline"
+          className="keeps-label"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+        >
           {open ? <SquareIcon aria-hidden="true" /> : <PlayIcon aria-hidden="true" />}
           {open ? (
             <Trans>Stop following the output</Trans>

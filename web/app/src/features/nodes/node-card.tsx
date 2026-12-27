@@ -578,6 +578,7 @@ export function NodeCard({
                 <Button
                   variant="outline"
                   size="wrap"
+                  className="keeps-label"
                   aria-disabled={issuing}
                   aria-label={t`New enrollment token for ${nodeName}`}
                   onClick={(event) => {
