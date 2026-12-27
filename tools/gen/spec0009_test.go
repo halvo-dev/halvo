@@ -207,6 +207,20 @@ var task0509AccountClasses = map[string]permissions.RouteClass{
 	"setAdminUserServersSuspension": permissions.ClassAccountMutation,
 }
 
+// task0512Classes are the routes of TASK-0512 below /api/application/ that are
+// stricter than the application class: they read or send out what a node or a
+// log holds, or switch telemetry. An application key is refused.
+var task0512Classes = map[string]permissions.RouteClass{
+	"createNodeDiagnostics":           permissions.ClassAccountMutation,
+	"getNodeDiagnostics":              permissions.ClassAccountRead,
+	"downloadNodeDiagnostics":         permissions.ClassAccountRead,
+	"getNodeDiagnosticsUploadPreview": permissions.ClassAccountRead,
+	"uploadNodeDiagnostics":           permissions.ClassAccountMutation,
+	"uploadPanelLog":                  permissions.ClassAccountMutation,
+	"enableTelemetry":                 permissions.ClassAuthTrust,
+	"disableTelemetry":                permissions.ClassAuthTrust,
+}
+
 // specCell reads a cell of the spec table: ✓ allow, ✗ deny, sudo, sudo +
 // human root, – not applicable.
 func specCell(cell string) string {
@@ -322,6 +336,10 @@ func TestSPEC0009AccessMatrixMatchesSpec(t *testing.T) {
 			}
 		case task0509AccountClasses[rule.OperationID] != "":
 			if want := task0509AccountClasses[rule.OperationID]; class != want {
+				t.Errorf("%s class %s, want %s", rule.OperationID, class, want)
+			}
+		case task0512Classes[rule.OperationID] != "":
+			if want := task0512Classes[rule.OperationID]; class != want {
 				t.Errorf("%s class %s, want %s", rule.OperationID, class, want)
 			}
 		case strings.HasPrefix(rule.Path, "/api/application/") && rule.Permission != permissions.AdminApiKeysManage && rule.Permission != permissions.AdminApiKeysRead:
