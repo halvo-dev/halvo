@@ -203,7 +203,7 @@ func TestDoctorKnowsTheRemoteSettings(t *testing.T) {
 		if got := withStoredRemote("v1.12", h.local); got.Listen != ":8443" || remoteSettingsCheck("v1.12", h.local, doctor.Check{}).Detail != "" {
 			t.Errorf("v1.12: %s", got.Listen)
 		}
-		h.net.fail[":25565"] = syscall.EADDRINUSE
+		h.net.refuse(":25565", syscall.EADDRINUSE)
 		h.want("refused", h.deliver(`{"listen":":25565"}`), statusRejected, "listen=daemon_port_in_use")
 		if got := check(); got.Status != doctor.Warning || !strings.Contains(got.Detail, "refused: listen (daemon_port_in_use)") {
 			t.Errorf("after a refusal %+v", got)
