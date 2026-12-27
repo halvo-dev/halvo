@@ -88,6 +88,31 @@ export function groupNavEntries<E>(candidates: readonly NavCandidate<E>[]): NavS
   return sections;
 }
 
+export type NavLayout = "sidebar" | "top" | "mixed";
+
+/**
+ * Where the sections stand in the wanted layout; every entry has one place.
+ * `mixed`: the everyday pages in the bar, the admin groups and Settings in the
+ * sidebar. Without an admin group that sidebar would be empty, so the bar
+ * takes everything (`top`).
+ */
+export function splitNavigation<E>(
+  sections: readonly NavSection<E>[],
+  wanted: NavLayout,
+): { layout: NavLayout; bar: E[]; side: NavSection<E>[] } {
+  const hasGroups = sections.some(({ id }) => id !== undefined && id !== "foot");
+  const layout = wanted === "mixed" && !hasGroups ? "top" : wanted;
+  if (layout === "sidebar") return { layout, bar: [], side: [...sections] };
+  if (layout === "top") {
+    return { layout, bar: sections.flatMap((section) => section.entries), side: [] };
+  }
+  return {
+    layout,
+    bar: sections.filter(({ id }) => id === undefined).flatMap((section) => section.entries),
+    side: sections.filter(({ id }) => id !== undefined),
+  };
+}
+
 /**
  * Whether `pathname` belongs to the entry `to`: the path itself, or (unless
  * `exact`) a page below it. `/admin` (the dashboard) is exact, so it never

@@ -201,6 +201,7 @@ function OrphanCard({
             <div className="flex min-w-0 flex-wrap gap-2">
               <Button
                 variant="outline"
+                className="keeps-label"
                 aria-busy={busy}
                 disabled={busy}
                 aria-disabled={pending}

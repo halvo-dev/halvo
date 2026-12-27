@@ -3,6 +3,7 @@ package backups
 import (
 	"context"
 	"strings"
+	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -24,6 +25,23 @@ func (s *Service) recordMaintenance(ctx context.Context, repository, operation s
 func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository, operation string, ok bool) error {
 	_, err := q.Exec(ctx, `WITH recorded AS (INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,$4) ON CONFLICT(repository_id,operation) DO UPDATE SET checked_at=excluded.checked_at,ok=excluded.ok,event_seq=excluded.event_seq RETURNING repository_id)
  UPDATE backups.repositories SET last_prune_at=CASE WHEN $2='prune' AND $4 THEN $3 ELSE last_prune_at END,forgets_since_prune=CASE WHEN $2='prune' AND $4 THEN 0 ELSE forgets_since_prune END,last_check_at=CASE WHEN $2='check' THEN $3 ELSE last_check_at END,last_check_ok=CASE WHEN $2='check' THEN $4 ELSE last_check_ok END,last_sample_at=CASE WHEN $2='sample' THEN $3 ELSE last_sample_at END,last_sample_ok=CASE WHEN $2='sample' THEN $4 ELSE last_sample_ok END WHERE id IN (SELECT repository_id FROM recorded)`, repository, operation, s.Clock.Now(), ok)
+	return err
+}
+
+// storeSuspicious keeps a listed snapshot that no backup of the repository knows
+// as evidence. Every listing stores through it: a snapshot without tags arrives
+// as a nil slice, which would be NULL in the column.
+func (s *Service) storeSuspicious(ctx context.Context, q db.DBTX, repository, snapshot string, at time.Time, tags []string) error {
+	if tags == nil {
+		tags = []string{}
+	}
+	var attempt *string
+	for _, tag := range tags {
+		if value, ok := strings.CutPrefix(tag, "halvo:attempt="); ok {
+			attempt = &value
+		}
+	}
+	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2) ON CONFLICT(repository_id,snapshot_id) DO NOTHING`, repository, snapshot, at, tags, attempt, s.Clock.Now())
 	return err
 }
 
@@ -62,14 +80,7 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 			return err
 		}
 		for _, info := range list.Snapshots {
-			var attempt *string
-			for _, tag := range info.Tags {
-				if strings.HasPrefix(tag, "halvo:attempt=") {
-					value := strings.TrimPrefix(tag, "halvo:attempt=")
-					attempt = &value
-				}
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2) ON CONFLICT(repository_id,snapshot_id) DO NOTHING`, r.ID, info.Id, info.Time.AsTime(), info.Tags, attempt, s.Clock.Now()); err != nil {
+			if err := s.storeSuspicious(ctx, tx, r.ID, info.Id, info.Time.AsTime(), info.Tags); err != nil {
 				return err
 			}
 		}

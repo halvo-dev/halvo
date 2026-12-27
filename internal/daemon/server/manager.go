@@ -78,6 +78,9 @@ type Options struct {
 	// (SPEC-0014 D36: SyncServer, create, the stored spec at daemon start),
 	// so the server's fs roots enforce the current list. Nil drops it.
 	Denylist func(serverID string, generation uint64, patterns []string)
+	// BootIDFile holds the kernel's boot ID, which tells a restart of the
+	// host from one of the daemon (TASK-0557); "" is the kernel's own file.
+	BootIDFile string
 }
 
 // Updates accepts UpdateDaemon (a node command, journaled as
@@ -103,6 +106,11 @@ type Manager struct {
 
 	deleteReady chan struct{}
 	deleteOnce  sync.Once
+
+	// TASK-0557: the host's boot ID ("" unknown) and, under mu, the time the
+	// next server may start after a host restart.
+	bootID        string
+	nextBootStart time.Time
 
 	// updating holds the IDs of servers whose resource update is applying
 	// its steps. The monitor does not reconcile their cgroup values to the
@@ -154,6 +162,12 @@ func New(ctx context.Context, o Options) (result *Manager, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	m := &Manager{options: o, ctx: ctx, cancel: cancel, actors: map[string]*actor{}, updating: map[string]bool{}, Errors: make(chan error, 1), deleteReady: make(chan struct{}), nodeSettingsGate: make(chan struct{}, 1),
 		known: map[string]bool{}, runtime: map[string]*daemonv1.ServerRuntimeReport{}, runtimeDirty: map[string]bool{}, runtimeChanged: make(chan struct{}, 1)}
+	if o.BootIDFile == "" {
+		o.BootIDFile = kernelBootID
+	}
+	if m.bootID, err = readBootID(o.BootIDFile); err != nil {
+		o.Logger.Warn("boot ID not readable; servers do not start again after a host restart", "error", err.Error())
+	}
 	if !o.DeferDelete {
 		m.deleteOnce.Do(func() { close(m.deleteReady) })
 	}
@@ -294,8 +308,15 @@ func New(ctx context.Context, o Options) (result *Manager, err error) {
 	// A started actor may reap itself at once (a resumed deletion that
 	// finishes), so the map is not iterated while actors run.
 	started := make([]*actor, 0, len(m.actors))
+	waiting := 0
 	for _, a := range m.actors {
 		started = append(started, a)
+		if a.record.StartAfterBoot {
+			waiting++
+		}
+	}
+	if waiting > 0 {
+		o.Logger.Info("host restarted; servers start again once the firewall is verified and the panel is connected", "servers", waiting)
 	}
 	for _, a := range started {
 		a.publishRuntime()

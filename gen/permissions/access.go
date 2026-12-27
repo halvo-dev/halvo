@@ -44,6 +44,7 @@ const (
 	ClassAccountRead      RouteClass = "account_read"
 	ClassAccountMutation  RouteClass = "account_mutation"
 	ClassAccountSettings  RouteClass = "account_settings"
+	ClassAvatar           RouteClass = "avatar"
 	ClassClient           RouteClass = "client"
 	ClassApplication      RouteClass = "application"
 	ClassAuthTrust        RouteClass = "auth_trust"
@@ -79,6 +80,7 @@ func RouteClasses() []RouteClass {
 		ClassAccountRead,
 		ClassAccountMutation,
 		ClassAccountSettings,
+		ClassAvatar,
 		ClassClient,
 		ClassApplication,
 		ClassAuthTrust,
@@ -271,6 +273,21 @@ func ClassAccess(class RouteClass, credential Credential) (Access, bool) {
 			return AccessDeny, true
 		}
 	case ClassAccountSettings:
+		switch credential {
+		case CredentialNoSession:
+			return AccessDeny, true
+		case CredentialMfaPending:
+			return AccessDeny, true
+		case CredentialMfaSetupRequired:
+			return AccessDeny, true
+		case CredentialAuthenticated:
+			return AccessAllow, true
+		case CredentialAccountKey:
+			return AccessDeny, true
+		case CredentialApplicationKey:
+			return AccessDeny, true
+		}
+	case ClassAvatar:
 		switch credential {
 		case CredentialNoSession:
 			return AccessDeny, true
@@ -489,6 +506,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassAccountMutation, true
 	case "deleteAccountApiKey":
 		return ClassAccountMutation, true
+	case "deleteAccountAvatar":
+		return ClassAvatar, true
 	case "deleteAccountConsoleFont":
 		return ClassAccountSettings, true
 	case "deleteAccountSession":
@@ -501,6 +520,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "deleteAdminUserApiKey":
 		return ClassAccountMutation, true
+	case "deleteAdminUserAvatar":
+		return ClassApplication, true
 	case "deleteAdminUserSshKey":
 		return ClassAccountMutation, true
 	case "deleteAdminWebhook":
@@ -627,6 +648,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassApplication, true
 	case "getAuthState":
 		return ClassAuthState, true
+	case "getAvatar":
+		return ClassAvatar, true
 	case "getBackup":
 		return ClassClient, true
 	case "getBackupComparison":
@@ -1037,6 +1060,8 @@ func OperationClass(operationID string) (RouteClass, bool) {
 		return ClassSetupSession, true
 	case "updateSubuser":
 		return ClassClient, true
+	case "uploadAccountAvatar":
+		return ClassAvatar, true
 	case "uploadAccountConsoleFont":
 		return ClassAccountSettings, true
 	case "uploadBrandingAsset":

@@ -1014,6 +1014,7 @@ func (e BrandingAssetName) Valid() bool {
 const (
 	CaptchaChallengeKindOff       CaptchaChallengeKind = "off"
 	CaptchaChallengeKindPow       CaptchaChallengeKind = "pow"
+	CaptchaChallengeKindRecaptcha CaptchaChallengeKind = "recaptcha"
 	CaptchaChallengeKindTurnstile CaptchaChallengeKind = "turnstile"
 )
 
@@ -1023,6 +1024,8 @@ func (e CaptchaChallengeKind) Valid() bool {
 	case CaptchaChallengeKindOff:
 		return true
 	case CaptchaChallengeKindPow:
+		return true
+	case CaptchaChallengeKindRecaptcha:
 		return true
 	case CaptchaChallengeKindTurnstile:
 		return true
@@ -1034,6 +1037,7 @@ func (e CaptchaChallengeKind) Valid() bool {
 // Defines values for CaptchaSolutionKind.
 const (
 	CaptchaSolutionKindPow       CaptchaSolutionKind = "pow"
+	CaptchaSolutionKindRecaptcha CaptchaSolutionKind = "recaptcha"
 	CaptchaSolutionKindTurnstile CaptchaSolutionKind = "turnstile"
 )
 
@@ -1041,6 +1045,8 @@ const (
 func (e CaptchaSolutionKind) Valid() bool {
 	switch e {
 	case CaptchaSolutionKindPow:
+		return true
+	case CaptchaSolutionKindRecaptcha:
 		return true
 	case CaptchaSolutionKindTurnstile:
 		return true
@@ -2227,22 +2233,31 @@ func (e IdentityProviderAlg) Valid() bool {
 
 // Defines values for IdentityProviderKind.
 const (
-	IdentityProviderKindDiscord IdentityProviderKind = "discord"
-	IdentityProviderKindGithub  IdentityProviderKind = "github"
-	IdentityProviderKindOidc    IdentityProviderKind = "oidc"
-	IdentityProviderKindSteam   IdentityProviderKind = "steam"
+	IdentityProviderKindBitbucket IdentityProviderKind = "bitbucket"
+	IdentityProviderKindDiscord   IdentityProviderKind = "discord"
+	IdentityProviderKindFacebook  IdentityProviderKind = "facebook"
+	IdentityProviderKindGithub    IdentityProviderKind = "github"
+	IdentityProviderKindOidc      IdentityProviderKind = "oidc"
+	IdentityProviderKindSteam     IdentityProviderKind = "steam"
+	IdentityProviderKindX         IdentityProviderKind = "x"
 )
 
 // Valid indicates whether the value is a known member of the IdentityProviderKind enum.
 func (e IdentityProviderKind) Valid() bool {
 	switch e {
+	case IdentityProviderKindBitbucket:
+		return true
 	case IdentityProviderKindDiscord:
+		return true
+	case IdentityProviderKindFacebook:
 		return true
 	case IdentityProviderKindGithub:
 		return true
 	case IdentityProviderKindOidc:
 		return true
 	case IdentityProviderKindSteam:
+		return true
+	case IdentityProviderKindX:
 		return true
 	default:
 		return false
@@ -2383,19 +2398,26 @@ func (e LastCommandStatus) Valid() bool {
 
 // Defines values for LoginMethod.
 const (
-	LoginMethodDiscord  LoginMethod = "discord"
-	LoginMethodGithub   LoginMethod = "github"
-	LoginMethodOidc     LoginMethod = "oidc"
-	LoginMethodPasskey  LoginMethod = "passkey"
-	LoginMethodPassword LoginMethod = "password"
-	LoginMethodRecovery LoginMethod = "recovery"
-	LoginMethodSteam    LoginMethod = "steam"
+	LoginMethodBitbucket LoginMethod = "bitbucket"
+	LoginMethodDiscord   LoginMethod = "discord"
+	LoginMethodFacebook  LoginMethod = "facebook"
+	LoginMethodGithub    LoginMethod = "github"
+	LoginMethodOidc      LoginMethod = "oidc"
+	LoginMethodPasskey   LoginMethod = "passkey"
+	LoginMethodPassword  LoginMethod = "password"
+	LoginMethodRecovery  LoginMethod = "recovery"
+	LoginMethodSteam     LoginMethod = "steam"
+	LoginMethodX         LoginMethod = "x"
 )
 
 // Valid indicates whether the value is a known member of the LoginMethod enum.
 func (e LoginMethod) Valid() bool {
 	switch e {
+	case LoginMethodBitbucket:
+		return true
 	case LoginMethodDiscord:
+		return true
+	case LoginMethodFacebook:
 		return true
 	case LoginMethodGithub:
 		return true
@@ -2408,6 +2430,8 @@ func (e LoginMethod) Valid() bool {
 	case LoginMethodRecovery:
 		return true
 	case LoginMethodSteam:
+		return true
+	case LoginMethodX:
 		return true
 	default:
 		return false
@@ -3246,6 +3270,7 @@ const (
 	UrnHalvoProblemArchiveLimitExceeded        ProblemType = "urn:halvo:problem:archive_limit_exceeded"
 	UrnHalvoProblemAuthorizationUnavailable    ProblemType = "urn:halvo:problem:authorization_unavailable"
 	UrnHalvoProblemAutoAllocationUnavailable   ProblemType = "urn:halvo:problem:auto_allocation_unavailable"
+	UrnHalvoProblemAvatarInvalid               ProblemType = "urn:halvo:problem:avatar_invalid"
 	UrnHalvoProblemBackupBusy                  ProblemType = "urn:halvo:problem:backup_busy"
 	UrnHalvoProblemBackupFailed                ProblemType = "urn:halvo:problem:backup_failed"
 	UrnHalvoProblemBackupIgnoreInvalid         ProblemType = "urn:halvo:problem:backup_ignore_invalid"
@@ -3489,6 +3514,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemAuthorizationUnavailable:
 		return true
 	case UrnHalvoProblemAutoAllocationUnavailable:
+		return true
+	case UrnHalvoProblemAvatarInvalid:
 		return true
 	case UrnHalvoProblemBackupBusy:
 		return true
@@ -3924,6 +3951,8 @@ const (
 	ApiRateLimitApplication                  PublicSettingKey = "api.rate_limit.application"
 	ApiRateLimitClient                       PublicSettingKey = "api.rate_limit.client"
 	ApiRateLimitSession                      PublicSettingKey = "api.rate_limit.session"
+	AppAvatarsProvider                       PublicSettingKey = "app.avatars.provider"
+	AppAvatarsUpload                         PublicSettingKey = "app.avatars.upload"
 	AppDebug                                 PublicSettingKey = "app.debug"
 	AppDefaultConsoleFont                    PublicSettingKey = "app.default_console_font"
 	AppDefaultLocale                         PublicSettingKey = "app.default_locale"
@@ -3935,6 +3964,7 @@ const (
 	AuthCaptchaPowDifficulty                 PublicSettingKey = "auth.captcha.pow_difficulty"
 	AuthMfaRequired                          PublicSettingKey = "auth.mfa_required"
 	AuthPasswordLogin                        PublicSettingKey = "auth.password_login"
+	AuthRecaptchaSiteKey                     PublicSettingKey = "auth.recaptcha.site_key"
 	AuthTurnstileSiteKey                     PublicSettingKey = "auth.turnstile.site_key"
 	BackupsThrottleLimit                     PublicSettingKey = "backups.throttle_limit"
 	BackupsThrottlePeriod                    PublicSettingKey = "backups.throttle_period"
@@ -3995,6 +4025,10 @@ func (e PublicSettingKey) Valid() bool {
 		return true
 	case ApiRateLimitSession:
 		return true
+	case AppAvatarsProvider:
+		return true
+	case AppAvatarsUpload:
+		return true
 	case AppDebug:
 		return true
 	case AppDefaultConsoleFont:
@@ -4016,6 +4050,8 @@ func (e PublicSettingKey) Valid() bool {
 	case AuthMfaRequired:
 		return true
 	case AuthPasswordLogin:
+		return true
+	case AuthRecaptchaSiteKey:
 		return true
 	case AuthTurnstileSiteKey:
 		return true
@@ -4555,6 +4591,7 @@ func (e ScheduleRunStepState) Valid() bool {
 
 // Defines values for SecretSettingKey.
 const (
+	AuthRecaptchaSecretKey SecretSettingKey = "auth.recaptcha.secret_key"
 	AuthTurnstileSecretKey SecretSettingKey = "auth.turnstile.secret_key"
 	IntegrationsPasteToken SecretSettingKey = "integrations.paste.token"
 	MailMailgunApiKey      SecretSettingKey = "mail.mailgun_api_key"
@@ -4566,6 +4603,8 @@ const (
 // Valid indicates whether the value is a known member of the SecretSettingKey enum.
 func (e SecretSettingKey) Valid() bool {
 	switch e {
+	case AuthRecaptchaSecretKey:
+		return true
 	case AuthTurnstileSecretKey:
 		return true
 	case IntegrationsPasteToken:
@@ -4919,6 +4958,27 @@ func (e SessionState) Valid() bool {
 	}
 }
 
+// Defines values for SettingsUpdateValuesAppAvatarsProvider.
+const (
+	SettingsUpdateValuesAppAvatarsProviderGravatar  SettingsUpdateValuesAppAvatarsProvider = "gravatar"
+	SettingsUpdateValuesAppAvatarsProviderInitials  SettingsUpdateValuesAppAvatarsProvider = "initials"
+	SettingsUpdateValuesAppAvatarsProviderUiavatars SettingsUpdateValuesAppAvatarsProvider = "uiavatars"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateValuesAppAvatarsProvider enum.
+func (e SettingsUpdateValuesAppAvatarsProvider) Valid() bool {
+	switch e {
+	case SettingsUpdateValuesAppAvatarsProviderGravatar:
+		return true
+	case SettingsUpdateValuesAppAvatarsProviderInitials:
+		return true
+	case SettingsUpdateValuesAppAvatarsProviderUiavatars:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SettingsUpdateValuesAppDefaultConsoleFont.
 const (
 	SettingsUpdateValuesAppDefaultConsoleFontFiraCode      SettingsUpdateValuesAppDefaultConsoleFont = "fira_code"
@@ -5004,6 +5064,7 @@ func (e SettingsUpdateValuesAppUnits) Valid() bool {
 const (
 	SettingsUpdateValuesAuthCaptchaOff       SettingsUpdateValuesAuthCaptcha = "off"
 	SettingsUpdateValuesAuthCaptchaPow       SettingsUpdateValuesAuthCaptcha = "pow"
+	SettingsUpdateValuesAuthCaptchaRecaptcha SettingsUpdateValuesAuthCaptcha = "recaptcha"
 	SettingsUpdateValuesAuthCaptchaTurnstile SettingsUpdateValuesAuthCaptcha = "turnstile"
 )
 
@@ -5013,6 +5074,8 @@ func (e SettingsUpdateValuesAuthCaptcha) Valid() bool {
 	case SettingsUpdateValuesAuthCaptchaOff:
 		return true
 	case SettingsUpdateValuesAuthCaptchaPow:
+		return true
+	case SettingsUpdateValuesAuthCaptchaRecaptcha:
 		return true
 	case SettingsUpdateValuesAuthCaptchaTurnstile:
 		return true
@@ -6835,7 +6898,9 @@ func (e ListServersParamsOwnership) Valid() bool {
 
 // Account defines model for Account.
 type Account struct {
-	CreatedAt time.Time `json:"created_at"`
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
 
 	// DashboardSeenAt SPEC-0015 D37 (W4): the latest stored dashboard view of the current visit (debounced to one write per 5 min); null before the first visit. Absent before W4.
 	DashboardSeenAt *time.Time `json:"dashboard_seen_at,omitempty"`
@@ -6873,6 +6938,12 @@ type AccountAdminGrants struct {
 	AuthVersion int64        `json:"auth_version"`
 	Grants      []AdminGrant `json:"grants"`
 	Root        bool         `json:"root"`
+}
+
+// AccountAvatar SPEC-0009 D102 (TASK-0514): the answer of uploadAccountAvatar.
+type AccountAvatar struct {
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	AvatarUrl *AvatarUrl `json:"avatar_url"`
 }
 
 // AccountDelete The password, or a user-verified passkey assertion of a sudo challenge, re-entered (D26); when Account.has_password is false the sudo ticket alone suffices and the object may be empty (D88).
@@ -7089,7 +7160,7 @@ type AccountSetupRequest struct {
 
 // AccountSetupResendRequest defines model for AccountSetupResendRequest.
 type AccountSetupResendRequest struct {
-	// Captcha Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before any other work, else 422 captcha_failed.
+	// Captcha Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before any other work, else 422 captcha_failed.
 	Captcha *CaptchaSolution    `json:"captcha,omitempty"`
 	Email   openapi_types.Email `json:"email"`
 }
@@ -7115,6 +7186,9 @@ type AccountUpdateLanguage string
 
 // ActivityActor defines model for ActivityActor.
 type ActivityActor struct {
+	// AvatarUrl The picture of a user actor; null for every other kind and for a deleted user.
+	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
+
 	// Id Global actor ID (usr_, key_ or node_), null for system or unknown actors. Account and admin projection (D4).
 	Id   *ActivityGlobalID `json:"id"`
 	Kind ActivityActorKind `json:"kind"`
@@ -7569,9 +7643,11 @@ type AdminStartupUpdate struct {
 
 // AdminUser A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token.
 type AdminUser struct {
-	CreatedAt     time.Time `json:"created_at"`
-	Email         string    `json:"email"`
-	EmailVerified bool      `json:"email_verified"`
+	// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+	AvatarUrl     *AvatarUrl `json:"avatar_url,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	Email         string     `json:"email"`
+	EmailVerified bool       `json:"email_verified"`
 
 	// ExternalId Unique across users, compared exactly. Null clears it.
 	ExternalId  *string `json:"external_id,omitempty"`
@@ -7970,6 +8046,9 @@ type AutoAllocationSettings struct {
 	// PortStart A host port; 1024 is allowed (D3).
 	PortStart Port `json:"port_start"`
 }
+
+// AvatarUrl SPEC-0009 D102, D104 (TASK-0514): where the user's picture is, a path on the panel's own origin (getAvatar), never an address of an outside service. Null when the user has none or the caller may not see it; the client then shows initials, also when the address answers 404. The ID in it is opaque and never the user ID. Clients use the path as it is. Absent before TASK-0548.
+type AvatarUrl = string
 
 // Backup defines model for Backup.
 type Backup struct {
@@ -8396,19 +8475,21 @@ type CaptchaChallenge struct {
 	ExpiresAt  *time.Time           `json:"expires_at"`
 	Kind       CaptchaChallengeKind `json:"kind"`
 
-	// SiteKey turnstile only; the public site key, never the secret key.
+	// SiteKey turnstile and recaptcha only; the public site key, never the secret key.
 	SiteKey *string `json:"site_key"`
 }
 
 // CaptchaChallengeKind defines model for CaptchaChallenge.Kind.
 type CaptchaChallengeKind string
 
-// CaptchaSolution D15, D48: pow sends the challenge from GET /api/client/auth/captcha (base64url of the 38-byte challenge and its 32-byte MAC) and an 8-byte nonce (unpadded base64url); turnstile sends the widget token. Verified before the password check and before any outbox write (D48).
+// CaptchaSolution D15, D48: pow sends the challenge from GET /api/client/auth/captcha (base64url of the 38-byte challenge and its 32-byte MAC) and an 8-byte nonce (unpadded base64url); turnstile and recaptcha (D101) send the widget token. Verified before the password check and before any outbox write (D48). A token that is missing, wrong or cannot be verified, because the service does not answer, is 422 captcha_failed.
 type CaptchaSolution struct {
 	Challenge *string             `json:"challenge,omitempty"`
 	Kind      CaptchaSolutionKind `json:"kind"`
 	Nonce     *string             `json:"nonce,omitempty"`
-	Token     *string             `json:"token,omitempty"`
+
+	// Token turnstile at most 2048 characters, recaptcha at most 4096 (D101).
+	Token *string `json:"token,omitempty"`
 }
 
 // CaptchaSolutionKind defines model for CaptchaSolution.Kind.
@@ -9632,11 +9713,13 @@ type Identity struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// ExternalName The display name the IdP reported at linking, if any.
-	ExternalName *string              `json:"external_name"`
-	Id           IdentityID           `json:"id"`
-	IdpId        IdentityProviderID   `json:"idp_id"`
-	IdpName      string               `json:"idp_name"`
-	Kind         IdentityProviderKind `json:"kind"`
+	ExternalName *string            `json:"external_name"`
+	Id           IdentityID         `json:"id"`
+	IdpId        IdentityProviderID `json:"idp_id"`
+	IdpName      string             `json:"idp_name"`
+
+	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	Kind IdentityProviderKind `json:"kind"`
 }
 
 // IdentityID defines model for IdentityID.
@@ -9647,7 +9730,7 @@ type IdentityList struct {
 	Data []Identity `json:"data"`
 }
 
-// IdentityProvider The client secret is write-only; only has_client_secret is returned (S-13).
+// IdentityProvider The client secret is write-only; only has_client_secret is returned (S-13). SPEC-0009 D99, D104, per kind: discord, github, facebook, x and bitbucket refuse issuer, discovery_url, allowed_algs, azp_required, ca_pem and allow_private_network = true (422 validation_failed). facebook and x also refuse link_by_email = true and create_users = true, because Halvo gets no verified email from them; bitbucket allows both and uses only an address that is primary and confirmed there.
 type IdentityProvider struct {
 	AllowPrivateNetwork bool `json:"allow_private_network"`
 
@@ -9673,21 +9756,25 @@ type IdentityProvider struct {
 	IdentityCount   int                `json:"identity_count"`
 
 	// Issuer oidc only; read-only once identities are linked (D43).
-	Issuer      *string              `json:"issuer"`
+	Issuer *string `json:"issuer"`
+
+	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 	Kind        IdentityProviderKind `json:"kind"`
 	LinkByEmail bool                 `json:"link_by_email"`
 	Name        string               `json:"name"`
 
 	// RedirectUri The fixed callback, <public URL>/api/client/auth/oauth/{idp_id}/callback (D13).
-	RedirectUri *string   `json:"redirect_uri,omitempty"`
-	Scopes      []string  `json:"scopes"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	RedirectUri *string `json:"redirect_uri,omitempty"`
+
+	// Scopes Defaults of the kinds with fixed endpoints added by D100, facebook public_profile, x users.read and tweet.read, bitbucket account and email.
+	Scopes    []string  `json:"scopes"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // IdentityProviderAlg defines model for IdentityProviderAlg.
 type IdentityProviderAlg string
 
-// IdentityProviderCreate defines model for IdentityProviderCreate.
+// IdentityProviderCreate Which fields a kind refuses: IdentityProvider. A new provider is disabled unless enabled is true.
 type IdentityProviderCreate struct {
 	AllowPrivateNetwork *bool                  `json:"allow_private_network,omitempty"`
 	AllowedAlgs         *[]IdentityProviderAlg `json:"allowed_algs,omitempty"`
@@ -9698,21 +9785,23 @@ type IdentityProviderCreate struct {
 	ClientId *string `json:"client_id,omitempty"`
 
 	// ClientSecret Write-only, envelope-encrypted at rest; never returned.
-	ClientSecret *string              `json:"client_secret,omitempty"`
-	CreateUsers  *bool                `json:"create_users,omitempty"`
-	DiscoveryUrl *string              `json:"discovery_url,omitempty"`
-	Enabled      *bool                `json:"enabled,omitempty"`
-	Issuer       *string              `json:"issuer,omitempty"`
-	Kind         IdentityProviderKind `json:"kind"`
-	LinkByEmail  *bool                `json:"link_by_email,omitempty"`
-	Name         string               `json:"name"`
-	Scopes       *[]string            `json:"scopes,omitempty"`
+	ClientSecret *string `json:"client_secret,omitempty"`
+	CreateUsers  *bool   `json:"create_users,omitempty"`
+	DiscoveryUrl *string `json:"discovery_url,omitempty"`
+	Enabled      *bool   `json:"enabled,omitempty"`
+	Issuer       *string `json:"issuer,omitempty"`
+
+	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+	Kind        IdentityProviderKind `json:"kind"`
+	LinkByEmail *bool                `json:"link_by_email,omitempty"`
+	Name        string               `json:"name"`
+	Scopes      *[]string            `json:"scopes,omitempty"`
 }
 
 // IdentityProviderID defines model for IdentityProviderID.
 type IdentityProviderID = string
 
-// IdentityProviderKind defines model for IdentityProviderKind.
+// IdentityProviderKind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 type IdentityProviderKind string
 
 // IdentityProviderList defines model for IdentityProviderList.
@@ -9869,7 +9958,7 @@ type LoginMethod string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
-	// Captcha Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before the Argon2 check, else 422 captcha_failed.
+	// Captcha Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before the Argon2 check, else 422 captcha_failed.
 	Captcha *CaptchaSolution `json:"captcha,omitempty"`
 
 	// Identifier Username or email; trimmed and lowercased by the panel.
@@ -11056,7 +11145,9 @@ type NullableString = string
 
 // OAuthProvider defines model for OAuthProvider.
 type OAuthProvider struct {
-	Id   IdentityProviderID   `json:"id"`
+	Id IdentityProviderID `json:"id"`
+
+	// Kind SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
 	Kind IdentityProviderKind `json:"kind"`
 	Name string               `json:"name"`
 }
@@ -11198,7 +11289,7 @@ type PasswordResetConfirm struct {
 
 // PasswordResetRequest defines model for PasswordResetRequest.
 type PasswordResetRequest struct {
-	// Captcha Required while auth.captcha is pow or turnstile (SPEC-0009 D15, D59); verified before any other work, else 422 captcha_failed.
+	// Captcha Required while auth.captcha is pow, turnstile or recaptcha (SPEC-0009 D15, D59, D101); verified before any other work, else 422 captcha_failed.
 	Captcha *CaptchaSolution    `json:"captcha,omitempty"`
 	Email   openapi_types.Email `json:"email"`
 }
@@ -11853,6 +11944,9 @@ type ServerRuntimeState string
 
 // ServerActivityActor defines model for ServerActivityActor.
 type ServerActivityActor struct {
+	// AvatarUrl The picture of the owner and of current subusers; null for everybody else, admins without a membership included, whose name is all a server shows (D4), and for a subuser until that user has signed in after being added to the server, whatever the provider (getAvatar).
+	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
+
 	// Id D4 server projection: a user actor is the sub_ membership ID, owner, or null with name (other admins); api_key and node actors keep their IDs; system is null. No usr_ prefix is admitted.
 	Id   *string                 `json:"id"`
 	Kind ServerActivityActorKind `json:"kind"`
@@ -12471,16 +12565,22 @@ type SettingsList struct {
 type SettingsUpdate struct {
 	// Values Absent keys stay unchanged; null clears the database override. Secret keys are write-only. Environment-locked keys return setting_locked.
 	Values struct {
-		ActivityRetentionDays      *int                                       `json:"activity.retention_days,omitempty"`
-		ActivityShowAdminOnServers *bool                                      `json:"activity.show_admin_on_servers,omitempty"`
-		ApiRateLimitApplication    *int                                       `json:"api.rate_limit.application,omitempty"`
-		ApiRateLimitClient         *int                                       `json:"api.rate_limit.client,omitempty"`
-		ApiRateLimitSession        *int                                       `json:"api.rate_limit.session,omitempty"`
-		AppDebug                   *bool                                      `json:"app.debug,omitempty"`
-		AppDefaultConsoleFont      *SettingsUpdateValuesAppDefaultConsoleFont `json:"app.default_console_font,omitempty"`
-		AppDefaultLocale           *SettingsUpdateValuesAppDefaultLocale      `json:"app.default_locale,omitempty"`
-		AppDefaultNavigation       *SettingsUpdateValuesAppDefaultNavigation  `json:"app.default_navigation,omitempty"`
-		AppName                    *string                                    `json:"app.name,omitempty"`
+		ActivityRetentionDays      *int  `json:"activity.retention_days,omitempty"`
+		ActivityShowAdminOnServers *bool `json:"activity.show_admin_on_servers,omitempty"`
+		ApiRateLimitApplication    *int  `json:"api.rate_limit.application,omitempty"`
+		ApiRateLimitClient         *int  `json:"api.rate_limit.client,omitempty"`
+		ApiRateLimitSession        *int  `json:"api.rate_limit.session,omitempty"`
+
+		// AppAvatarsProvider SPEC-0009 D102: where the picture of a user without an own upload comes from. initials (the default) sends nothing anywhere. With gravatar the panel sends gravatar.com the SHA-256 of the user's trimmed, lower-cased email address; with uiavatars it sends ui-avatars.com the two initials and a color derived from the user ID. Both see the panel's address, never a visitor's: the panel fetches the picture when somebody looks at the user, never the browser.
+		AppAvatarsProvider *SettingsUpdateValuesAppAvatarsProvider `json:"app.avatars.provider,omitempty"`
+
+		// AppAvatarsUpload SPEC-0009 D102: whether users may upload their own avatar. An upload leaves nothing. Turning it off hides stored avatars without deleting them.
+		AppAvatarsUpload      *bool                                      `json:"app.avatars.upload,omitempty"`
+		AppDebug              *bool                                      `json:"app.debug,omitempty"`
+		AppDefaultConsoleFont *SettingsUpdateValuesAppDefaultConsoleFont `json:"app.default_console_font,omitempty"`
+		AppDefaultLocale      *SettingsUpdateValuesAppDefaultLocale      `json:"app.default_locale,omitempty"`
+		AppDefaultNavigation  *SettingsUpdateValuesAppDefaultNavigation  `json:"app.default_navigation,omitempty"`
+		AppName               *string                                    `json:"app.name,omitempty"`
 
 		// AppPublicUrl SPEC-0012 D56: HTTPS origin used by node commands, mail links, WebAuthn and setup handover. No credentials, path, query or fragment; cannot be cleared. HALVO_PUBLIC_URL overrides and locks it. Root-only in sudo mode; committed changes apply without a panel restart.
 		AppPublicUrl                             *string                                          `json:"app.public_url,omitempty"`
@@ -12489,6 +12589,8 @@ type SettingsUpdate struct {
 		AuthCaptchaPowDifficulty                 *int                                             `json:"auth.captcha.pow_difficulty,omitempty"`
 		AuthMfaRequired                          *SettingsUpdateValuesAuthMfaRequired             `json:"auth.mfa_required,omitempty"`
 		AuthPasswordLogin                        *SettingsUpdateValuesAuthPasswordLogin           `json:"auth.password_login,omitempty"`
+		AuthRecaptchaSecretKey                   *string                                          `json:"auth.recaptcha.secret_key,omitempty"`
+		AuthRecaptchaSiteKey                     *string                                          `json:"auth.recaptcha.site_key,omitempty"`
 		AuthTurnstileSecretKey                   *string                                          `json:"auth.turnstile.secret_key,omitempty"`
 		AuthTurnstileSiteKey                     *string                                          `json:"auth.turnstile.site_key,omitempty"`
 		BackupsThrottleLimit                     *int                                             `json:"backups.throttle_limit,omitempty"`
@@ -12542,6 +12644,9 @@ type SettingsUpdate struct {
 		WebhooksRetentionDays                    *int                                             `json:"webhooks.retention_days,omitempty"`
 	} `json:"values"`
 }
+
+// SettingsUpdateValuesAppAvatarsProvider defines model for SettingsUpdate.Values.AppAvatarsProvider.
+type SettingsUpdateValuesAppAvatarsProvider string
 
 // SettingsUpdateValuesAppDefaultConsoleFont defines model for SettingsUpdate.Values.AppDefaultConsoleFont.
 type SettingsUpdateValuesAppDefaultConsoleFont string
@@ -12765,8 +12870,10 @@ type StartupVariableValues map[string]string
 
 // Subuser A subuser membership; never contains a user ID (D52).
 type Subuser struct {
-	CreatedAt time.Time `json:"created_at"`
-	Email     string    `json:"email"`
+	// AvatarUrl The picture of the subuser; null until that user has signed in after being added to the server, whatever the provider (getAvatar), so that it never tells whether the email address already had an account.
+	AvatarUrl *AvatarUrl `json:"avatar_url,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	Email     string     `json:"email"`
 
 	// Id A server-local, opaque subuser membership ID; never a user ID (D52).
 	Id SubuserID `json:"id"`
@@ -13893,6 +14000,9 @@ type AllocationPageLimit = int
 // AllocationPort A host port; 1024 is allowed (D3).
 type AllocationPort = Port
 
+// AvatarID defines model for AvatarID.
+type AvatarID = string
+
 // BrandingAsset The branding images of SPEC-0010 D17; their activity keys are app.logo and app.favicon (D50).
 type BrandingAsset = BrandingAssetName
 
@@ -14350,6 +14460,12 @@ type OauthCallbackParams struct {
 	OpenidAssocHandle   *string `form:"openid.assoc_handle,omitempty" json:"openid.assoc_handle,omitempty"`
 	OpenidSigned        *string `form:"openid.signed,omitempty" json:"openid.signed,omitempty"`
 	OpenidSig           *string `form:"openid.sig,omitempty" json:"openid.sig,omitempty"`
+}
+
+// GetAvatarParams defines parameters for GetAvatar.
+type GetAvatarParams struct {
+	// V The version in an avatar_url; it changes with the picture, so that a cached one is not shown any longer. It is random or a counter and never derived from the email address, its hash or the picture's address at a third party. The answer does not depend on it.
+	V *string `form:"v,omitempty" json:"v,omitempty"`
 }
 
 // ListNotificationsParams defines parameters for ListNotifications.
@@ -16192,6 +16308,9 @@ type ServerInterface interface {
 	// DeleteAdminUserApiKey Revoke a user’s API key
 	// (DELETE /api/application/users/{user_id}/api-keys/{key_id})
 	DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request, userId AdminUserID, keyId ApiKeyID)
+	// DeleteAdminUserAvatar Remove a user's avatar
+	// (DELETE /api/application/users/{user_id}/avatar)
+	DeleteAdminUserAvatar(w http.ResponseWriter, r *http.Request, userId AdminUserID)
 	// ExportAdminUser Export a user's account data
 	// (GET /api/application/users/{user_id}/export)
 	ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID)
@@ -16273,6 +16392,12 @@ type ServerInterface interface {
 	// DeleteAccountApiKey Delete an account API key
 	// (DELETE /api/client/account/api-keys/{key_id})
 	DeleteAccountApiKey(w http.ResponseWriter, r *http.Request, keyId ApiKeyID)
+	// DeleteAccountAvatar Remove the own avatar
+	// (DELETE /api/client/account/avatar)
+	DeleteAccountAvatar(w http.ResponseWriter, r *http.Request)
+	// UploadAccountAvatar Upload the own avatar
+	// (PUT /api/client/account/avatar)
+	UploadAccountAvatar(w http.ResponseWriter, r *http.Request)
 	// DeleteAccountConsoleFont Delete the custom console font
 	// (DELETE /api/client/account/console-font)
 	DeleteAccountConsoleFont(w http.ResponseWriter, r *http.Request)
@@ -16462,6 +16587,9 @@ type ServerInterface interface {
 	// BeginSudoPasskey Begin a passkey sudo assertion
 	// (POST /api/client/auth/sudo/passkey/options)
 	BeginSudoPasskey(w http.ResponseWriter, r *http.Request)
+	// GetAvatar Read a user's avatar
+	// (GET /api/client/avatars/{avatar_id})
+	GetAvatar(w http.ResponseWriter, r *http.Request, avatarId AvatarID, params GetAvatarParams)
 	// ListBanners List the banners shown to the caller
 	// (GET /api/client/banners)
 	ListBanners(w http.ResponseWriter, r *http.Request)
@@ -21875,6 +22003,32 @@ func (siw *ServerInterfaceWrapper) DeleteAdminUserApiKey(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteAdminUserAvatar operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAdminUserAvatar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId AdminUserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", r.PathValue("user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAdminUserAvatar(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportAdminUser operation middleware
 func (siw *ServerInterfaceWrapper) ExportAdminUser(w http.ResponseWriter, r *http.Request) {
 
@@ -22650,6 +22804,34 @@ func (siw *ServerInterfaceWrapper) DeleteAccountApiKey(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAccountApiKey(w, r, keyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAccountAvatar operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAccountAvatar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAccountAvatar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadAccountAvatar operation middleware
+func (siw *ServerInterfaceWrapper) UploadAccountAvatar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadAccountAvatar(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23908,6 +24090,48 @@ func (siw *ServerInterfaceWrapper) BeginSudoPasskey(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.BeginSudoPasskey(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAvatar operation middleware
+func (siw *ServerInterfaceWrapper) GetAvatar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "avatar_id" -------------
+	var avatarId AvatarID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "avatar_id", r.PathValue("avatar_id"), &avatarId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "avatar_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAvatarParams
+
+	// ------------- Optional query parameter "v" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "v", r.URL.Query(), &params.V, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "v"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "v", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAvatar(w, r, avatarId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -27262,6 +27486,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/account/console-font", wrapper.DeleteAccountConsoleFont)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account/console-font", wrapper.GetAccountConsoleFont)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/client/account/console-font", wrapper.UploadAccountConsoleFont)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/client/account/avatar", wrapper.DeleteAccountAvatar)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/client/account/avatar", wrapper.UploadAccountAvatar)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/avatars/{avatar_id}", wrapper.GetAvatar)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/client/account/dashboard-seen", wrapper.MarkDashboardSeen)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account/export", wrapper.ExportAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/client/account/admin-grants", wrapper.GetAccountAdminGrants)
@@ -27378,6 +27605,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/application/nodes/{node_id}/power", wrapper.SendNodePowerAction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/database-hosts/{host_id}/databases", wrapper.ListDatabaseHostDatabases)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/application/users/{user_id}/preferences", wrapper.UpdateAdminUserPreferences)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/avatar", wrapper.DeleteAdminUserAvatar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/api-keys", wrapper.ListAdminUserApiKeys)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/application/users/{user_id}/api-keys/{key_id}", wrapper.DeleteAdminUserApiKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/application/users/{user_id}/ssh-keys", wrapper.ListAdminUserSshKeys)
@@ -34345,6 +34573,43 @@ func (response DeleteAdminUserApiKeydefaultApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type DeleteAdminUserAvatarRequestObject struct {
+	UserId AdminUserID `json:"user_id"`
+}
+
+type DeleteAdminUserAvatarResponseObject interface {
+	VisitDeleteAdminUserAvatarResponse(w http.ResponseWriter) error
+}
+
+type DeleteAdminUserAvatar204Response struct {
+}
+
+func (response DeleteAdminUserAvatar204Response) VisitDeleteAdminUserAvatarResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAdminUserAvatardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteAdminUserAvatardefaultApplicationProblemPlusJSONResponse) VisitDeleteAdminUserAvatarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportAdminUserRequestObject struct {
 	UserId AdminUserID `json:"user_id"`
 }
@@ -35464,6 +35729,85 @@ type DeleteAccountApiKeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteAccountApiKeydefaultApplicationProblemPlusJSONResponse) VisitDeleteAccountApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAccountAvatarRequestObject struct {
+}
+
+type DeleteAccountAvatarResponseObject interface {
+	VisitDeleteAccountAvatarResponse(w http.ResponseWriter) error
+}
+
+type DeleteAccountAvatar204Response struct {
+}
+
+func (response DeleteAccountAvatar204Response) VisitDeleteAccountAvatarResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAccountAvatardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response DeleteAccountAvatardefaultApplicationProblemPlusJSONResponse) VisitDeleteAccountAvatarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountAvatarRequestObject struct {
+	Body io.Reader
+}
+
+type UploadAccountAvatarResponseObject interface {
+	VisitUploadAccountAvatarResponse(w http.ResponseWriter) error
+}
+
+type UploadAccountAvatar200JSONResponse AccountAvatar
+
+func (response UploadAccountAvatar200JSONResponse) VisitUploadAccountAvatarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountAvatardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response UploadAccountAvatardefaultApplicationProblemPlusJSONResponse) VisitUploadAccountAvatarResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -38092,6 +38436,64 @@ type BeginSudoPasskeydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response BeginSudoPasskeydefaultApplicationProblemPlusJSONResponse) VisitBeginSudoPasskeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAvatarRequestObject struct {
+	AvatarId AvatarID `json:"avatar_id"`
+	Params   GetAvatarParams
+}
+
+type GetAvatarResponseObject interface {
+	VisitGetAvatarResponse(w http.ResponseWriter) error
+}
+
+type GetAvatar200ResponseHeaders struct {
+	ContentSecurityPolicy *string
+}
+
+type GetAvatar200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetAvatar200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAvatar200ImagepngResponse) VisitGetAvatarResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAvatardefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	Headers    ProblemResponseHeaders
+	StatusCode int
+}
+
+func (response GetAvatardefaultApplicationProblemPlusJSONResponse) VisitGetAvatarResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -42728,6 +43130,9 @@ type StrictServerInterface interface {
 	// DeleteAdminUserApiKey Revoke a user’s API key
 	// (DELETE /api/application/users/{user_id}/api-keys/{key_id})
 	DeleteAdminUserApiKey(ctx context.Context, request DeleteAdminUserApiKeyRequestObject) (DeleteAdminUserApiKeyResponseObject, error)
+	// DeleteAdminUserAvatar Remove a user's avatar
+	// (DELETE /api/application/users/{user_id}/avatar)
+	DeleteAdminUserAvatar(ctx context.Context, request DeleteAdminUserAvatarRequestObject) (DeleteAdminUserAvatarResponseObject, error)
 	// ExportAdminUser Export a user's account data
 	// (GET /api/application/users/{user_id}/export)
 	ExportAdminUser(ctx context.Context, request ExportAdminUserRequestObject) (ExportAdminUserResponseObject, error)
@@ -42809,6 +43214,12 @@ type StrictServerInterface interface {
 	// DeleteAccountApiKey Delete an account API key
 	// (DELETE /api/client/account/api-keys/{key_id})
 	DeleteAccountApiKey(ctx context.Context, request DeleteAccountApiKeyRequestObject) (DeleteAccountApiKeyResponseObject, error)
+	// DeleteAccountAvatar Remove the own avatar
+	// (DELETE /api/client/account/avatar)
+	DeleteAccountAvatar(ctx context.Context, request DeleteAccountAvatarRequestObject) (DeleteAccountAvatarResponseObject, error)
+	// UploadAccountAvatar Upload the own avatar
+	// (PUT /api/client/account/avatar)
+	UploadAccountAvatar(ctx context.Context, request UploadAccountAvatarRequestObject) (UploadAccountAvatarResponseObject, error)
 	// DeleteAccountConsoleFont Delete the custom console font
 	// (DELETE /api/client/account/console-font)
 	DeleteAccountConsoleFont(ctx context.Context, request DeleteAccountConsoleFontRequestObject) (DeleteAccountConsoleFontResponseObject, error)
@@ -42998,6 +43409,9 @@ type StrictServerInterface interface {
 	// BeginSudoPasskey Begin a passkey sudo assertion
 	// (POST /api/client/auth/sudo/passkey/options)
 	BeginSudoPasskey(ctx context.Context, request BeginSudoPasskeyRequestObject) (BeginSudoPasskeyResponseObject, error)
+	// GetAvatar Read a user's avatar
+	// (GET /api/client/avatars/{avatar_id})
+	GetAvatar(ctx context.Context, request GetAvatarRequestObject) (GetAvatarResponseObject, error)
 	// ListBanners List the banners shown to the caller
 	// (GET /api/client/banners)
 	ListBanners(ctx context.Context, request ListBannersRequestObject) (ListBannersResponseObject, error)
@@ -47876,6 +48290,32 @@ func (sh *strictHandler) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// DeleteAdminUserAvatar operation middleware
+func (sh *strictHandler) DeleteAdminUserAvatar(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
+	var request DeleteAdminUserAvatarRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAdminUserAvatar(ctx, request.(DeleteAdminUserAvatarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAdminUserAvatar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAdminUserAvatarResponseObject); ok {
+		if err := validResponse.VisitDeleteAdminUserAvatarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportAdminUser operation middleware
 func (sh *strictHandler) ExportAdminUser(w http.ResponseWriter, r *http.Request, userId AdminUserID) {
 	var request ExportAdminUserRequestObject
@@ -48618,6 +49058,56 @@ func (sh *strictHandler) DeleteAccountApiKey(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAccountApiKeyResponseObject); ok {
 		if err := validResponse.VisitDeleteAccountApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAccountAvatar operation middleware
+func (sh *strictHandler) DeleteAccountAvatar(w http.ResponseWriter, r *http.Request) {
+	var request DeleteAccountAvatarRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAccountAvatar(ctx, request.(DeleteAccountAvatarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAccountAvatar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAccountAvatarResponseObject); ok {
+		if err := validResponse.VisitDeleteAccountAvatarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadAccountAvatar operation middleware
+func (sh *strictHandler) UploadAccountAvatar(w http.ResponseWriter, r *http.Request) {
+	var request UploadAccountAvatarRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UploadAccountAvatar(ctx, request.(UploadAccountAvatarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadAccountAvatar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadAccountAvatarResponseObject); ok {
+		if err := validResponse.VisitUploadAccountAvatarResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -50325,6 +50815,33 @@ func (sh *strictHandler) BeginSudoPasskey(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(BeginSudoPasskeyResponseObject); ok {
 		if err := validResponse.VisitBeginSudoPasskeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAvatar operation middleware
+func (sh *strictHandler) GetAvatar(w http.ResponseWriter, r *http.Request, avatarId AvatarID, params GetAvatarParams) {
+	var request GetAvatarRequestObject
+
+	request.AvatarId = avatarId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAvatar(ctx, request.(GetAvatarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAvatar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAvatarResponseObject); ok {
+		if err := validResponse.VisitGetAvatarResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

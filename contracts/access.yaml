@@ -72,6 +72,13 @@ classes:
       login mode (D23) need an authenticated session but no sudo; a username
       inside the profile update additionally needs sudo (D9, D25).
     cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
+  - class: avatar
+    row: Avatar image
+    note: >-
+      GET /api/client/avatars/{avatar_id} (404 for users the caller may not see)
+      and the own avatar, PUT and DELETE /api/client/account/avatar, without sudo
+      (D102, D104).
+    cells: {no_session: deny, mfa_pending: deny, mfa_setup_required: deny, authenticated: allow, account_key: deny, application_key: deny}
   - class: client
     row: Other client API
     note: Session grants; an account key acts with its scopes ∩ the user's grants.

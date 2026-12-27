@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/halvo/halvo/gen/ws"
 	"github.com/halvo/halvo/internal/daemon/console"
+	"github.com/halvo/halvo/internal/daemon/install"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -304,6 +306,112 @@ func TestHytaleCodeOverTheSocket(t *testing.T) {
 	})
 }
 
+func crashReport(line string) *ws.ServerCrashReport {
+	return &ws.ServerCrashReport{CrashedAt: "2026-12-27T12:00:00Z", ExitCode: 1, Reason: ws.ServerCrashReportReasonExited, RestartDecision: ws.ServerCrashReportRestartDecisionCrashLocked, Lines: []string{line}}
+}
+
+// SPEC-0017 D2: a console client gets the report of the server's last crash
+// right after the backlog on every connect, and a new crash live. Reading the
+// console is enough.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557CrashReportFollowsBacklog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newSocketHarness(t)
+		defer h.close()
+		h.backend.pipeline.Line("last words")
+		h.backend.pipeline.CrashReport(crashReport("last words"))
+		for range 2 { // connect, then reconnect
+			c := h.dial(t)
+			auth(t, h, c, nil)
+			if output, ok := read(t, c).(ws.ServerOutput); !ok || output.Lines[0] != "last words" {
+				t.Fatal("backlog first", output)
+			}
+			if m, ok := read(t, c).(ws.ServerCrashReport); !ok || m.ExitCode != 1 || len(m.Lines) != 1 || m.Lines[0] != "last words" {
+				t.Fatal("crash_report after the backlog", m)
+			}
+			_ = c.CloseNow()
+			synctest.Wait()
+		}
+		c := h.dial(t)
+		defer func() { _ = c.CloseNow() }()
+		auth(t, h, c, nil)
+		read(t, c)
+		read(t, c)
+		next := crashReport("again")
+		next.CrashedAt = "2026-12-27T12:01:00Z"
+		h.backend.pipeline.CrashReport(next)
+		if m, ok := read(t, c).(ws.ServerCrashReport); !ok || m.CrashedAt != next.CrashedAt {
+			t.Fatal("live crash_report", m)
+		}
+	})
+}
+
+// S-02: the install stream never carries the crash report, and its token opens
+// no console. The negative tokens of the console are in
+// TestAttackEveryNegativeTokenCloses4401WithoutOutput.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557InstallStreamHasNoCrashReport(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, server := ids.New(ids.Node), ids.New(ids.Server)
+	verifier, err := tokens.NewDataPathVerifier(node, tokens.KeySet{"current": pub}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := tokens.NewDataPathSigner("current", secret.FromBytes(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := signer.Sign(tokens.DataPathRequest{NodeID: node, UserID: ids.New(ids.User), ServerID: server, Scope: tokens.ScopeInstallRead, AuthVersion: 1, GrantGeneration: 1}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, stream := &backend{pipeline: console.NewPipeline(nil)}, &install.Stream{}
+	b.pipeline.CrashReport(crashReport("private"))
+	handler := NewConsole(verifier, b, panelOrigin)
+	handler.InstallLogDir, handler.Installs = t.TempDir(), stream
+	srv := httptest.NewServer(Handler(handler, nil))
+	defer srv.Close()
+	connect := func(path string) *websocket.Conn {
+		c, res, err := websocket.Dial(context.Background(), "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/servers/"+server+path, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": []string{panelOrigin}}})
+		if res != nil && res.Body != nil {
+			_ = res.Body.Close()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		send(t, c, ws.ClientAuth{Token: token.Reveal()})
+		return c
+	}
+	c := connect("/install/stream")
+	defer func() { _ = c.CloseNow() }()
+	if _, ok := read(t, c).(ws.ServerAuthOK); !ok {
+		t.Fatal("auth_ok")
+	}
+	if m, ok := read(t, c).(ws.ServerInstallState); !ok || m.State != ws.ServerInstallStateStateNone {
+		t.Fatal("state none", m)
+	}
+	next := crashReport("private too")
+	next.CrashedAt = "2026-12-27T12:01:00Z"
+	b.pipeline.CrashReport(next)
+	stream.Begin(server, ids.New(ids.Command))
+	if m, ok := read(t, c).(ws.ServerInstallState); !ok || m.State != ws.ServerInstallStateStateRunning {
+		t.Fatal("state running", m)
+	}
+	refused := connect("/console")
+	defer func() { _ = refused.CloseNow() }()
+	if m, ok := read(t, refused).(ws.ServerError); !ok || m.Code != ws.ServerErrorCodeTokenInvalid {
+		t.Fatal("an install token opened the console", m)
+	}
+	if _, _, err = refused.Read(context.Background()); websocket.CloseStatus(err) != 4401 {
+		t.Fatal("close", err)
+	}
+}
+
 // AC: SPEC-0001 AC-40
 func TestReadOnlyConsole(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -333,6 +441,7 @@ func TestAttackEveryNegativeTokenCloses4401WithoutOutput(t *testing.T) {
 		h := socketServer(t, verifier, fixture.ServerID)
 		defer h.close()
 		h.backend.pipeline.Line("must remain private")
+		h.backend.pipeline.CrashReport(crashReport("must remain private"))
 		for _, negative := range fixture.Cases {
 			func() {
 				c := h.dial(t)

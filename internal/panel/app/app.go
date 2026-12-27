@@ -326,6 +326,13 @@ func New(o Options) (*App, error) {
 	} else if residual != "" {
 		o.Logger.Warn(migrations.ResidualWarning(residual))
 	}
+	// After a rollback the database may hold a captcha kind of the newer
+	// version (SPEC-0009 D101): say what sign-in uses instead.
+	if captcha, err := a.Settings.Get(startup, nil, gensettings.AuthCaptcha); err != nil {
+		return nil, err
+	} else if captcha.Replaced {
+		o.Logger.Warn("This version of Halvo has no reCAPTCHA; sign-in asks for a proof of work instead", "setting", string(captcha.Key), "used", captcha.Value)
+	}
 	if a.Auth, err = auth.NewService(o.Pool, o.Clock, o.Hasher, o.Logger); err != nil {
 		return nil, err
 	}

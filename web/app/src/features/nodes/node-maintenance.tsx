@@ -92,6 +92,7 @@ export function NodeMaintenanceSection({ node }: { node: Node }) {
           <Button
             size="wrap"
             ref={toggleRef}
+            className="keeps-label"
             variant={on ? "default" : "outline"}
             aria-busy={pending}
             aria-disabled={pending}

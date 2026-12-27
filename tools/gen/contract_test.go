@@ -47,7 +47,7 @@ func TestGeneratedErrorCatalogM1(t *testing.T) {
 		"server_not_running": 409, "message_too_large": 413,
 	}
 	all := catalogerrors.All()
-	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses)+len(task0512ErrorStatuses)+len(task0513ErrorStatuses) || !slices.IsSorted(all) {
+	if len(all) != len(task0003)+len(m1)+len(spec0002ErrorStatuses)+len(spec0003ErrorStatuses)+len(spec0004ErrorStatuses)+len(spec0005ErrorStatuses)+len(spec0006ErrorStatuses)+len(spec0007ErrorStatuses)+len(spec0008ErrorStatuses)+len(spec0009ErrorStatuses)+len(spec0010ErrorStatuses)+len(spec0011ErrorStatuses)+len(spec0012ErrorStatuses)+len(spec0013ErrorStatuses)+len(spec0014ErrorStatuses)+len(spec0012D58ErrorStatuses)+len(task0510ErrorStatuses)+len(task0511ErrorStatuses)+len(task0512ErrorStatuses)+len(task0513ErrorStatuses)+len(task0514ErrorStatuses) || !slices.IsSorted(all) {
 		t.Fatalf("catalog = %v", all)
 	}
 	for code, want := range task0003 {
@@ -183,7 +183,7 @@ func TestGeneratedOperationTable(t *testing.T) {
 	}
 	op := task0491Operation
 	want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, false})
-	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations) {
+	for _, op := range slices.Concat(task0508Operations, task0509Operations, task0510Operations, task0511Operations, task0512Operations, task0514Operations) {
 		want = append(want, row{op.ID, op.Method, op.Path, op.Authenticated, "", "", op.Permission, op.Permission == ""})
 	}
 	// SPEC-0010 D2, D3: the sanctioned manage → read re-annotations.

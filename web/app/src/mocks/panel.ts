@@ -15,6 +15,7 @@ import {
 } from "@/mocks/activity-webhooks";
 import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
+import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
 import {
   type AuthMockState,
@@ -1627,6 +1628,7 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ),
 
     ...createBuildKnobHandlers(core, () => handlers),
+    ...createEggParityHandlers(core),
     ...createAdminNodeHandlers(core, () => state.scheduleDb),
     onGet("/api/application/nodes", ({ request }) => {
       if (!state.signedIn) return unauthorized();

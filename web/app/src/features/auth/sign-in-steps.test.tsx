@@ -1,9 +1,9 @@
 // SPEC-0009 AC-15 (TASK-0088): login, the second step for each factor, the
 // first-factor setup, the passkey and OAuth buttons and the recovery page.
-import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Schemas } from "@/lib/api";
-import { makeSession, makeUser } from "@/mocks/fixtures";
+import { makeAccount, makeSession, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, serializedQueryCache } from "@/test/app";
 import { FAKE_CREDENTIAL_ID, makeAuthState, serveAuthState, stubCredentials } from "@/test/auth";
@@ -479,5 +479,145 @@ describe("recovery link (SPEC-0009 D45, D80)", () => {
     expect(
       await screen.findByRole("heading", { name: "This recovery link does not work" }),
     ).toHaveFocus();
+  });
+});
+
+// Task: TASK-0600 AC-01
+describe("the page after a sign-in (redirect_to_admin)", () => {
+  afterEach(() => window.sessionStorage.clear());
+
+  const MARK = "halvo.sign-in-without-target";
+  const PROVIDER = { id: "idp_01jd0000000000000000000001", kind: "oidc" as const, name: "Firma" };
+
+  /** A panel where every password signs in; the account wants the admin area. */
+  function serveStart({ root = true, wanted = true, grants = false, signedIn = false } = {}) {
+    const user = makeUser({ root_admin: root });
+    const base = makeAccount({ root_admin: root });
+    let session = signedIn;
+    serveServers();
+    server.use(
+      onGet("/api/client/auth/oauth/providers", () => json({ data: [PROVIDER] })),
+      onGet("/api/client/auth/session", () =>
+        session ? json(makeSession(user)) : problem("unauthorized"),
+      ),
+      onPost("/api/client/auth/login", () => {
+        session = true;
+        return json({ state: "authenticated" as const, user });
+      }),
+      onGet("/api/client/account", () =>
+        json({ ...base, preferences: { ...base.preferences, redirect_to_admin: wanted } }),
+      ),
+      onGet("/api/client/account/admin-grants", () =>
+        json({
+          root,
+          grants: grants
+            ? [{ permission: "admin.nodes.read" as const, scope: { all: true, node_ids: [] } }]
+            : [],
+          auth_version: 1,
+        }),
+      ),
+    );
+  }
+
+  async function signInAt(path: string) {
+    const app = renderApp(path);
+    await signIn(app.user);
+    await waitFor(() => expect(app.router.state.location.pathname).not.toMatch(/^\/login/));
+    return app.router.state.location.href;
+  }
+
+  it("is the admin area for a root admin who wants it", async () => {
+    serveStart();
+    expect(await signInAt("/login")).toBe("/admin");
+  });
+
+  it("is the admin area for a role holder too", async () => {
+    serveStart({ root: false, grants: true });
+    expect(await signInAt("/login")).toBe("/admin");
+  });
+
+  it.each([
+    ["without the preference", { wanted: false }],
+    ["without admin rights", { root: false }],
+  ])("is the server list %s", async (_, options) => {
+    serveStart(options);
+    expect(await signInAt("/login")).toBe("/servers");
+  });
+
+  it("is always the page that was asked for", async () => {
+    serveStart();
+    expect(await signInAt("/account/security")).toBe("/account/security");
+  });
+
+  it("is the server list if that was asked for", async () => {
+    serveStart();
+    expect(await signInAt("/servers")).toBe("/servers");
+  });
+
+  it("does not take the bare panel address for a page", async () => {
+    serveStart();
+    expect(await signInAt("/")).toBe("/admin");
+  });
+
+  it.each(["https://evil.example/admin", "//evil.example", "/\\evil.example"])(
+    "never leaves the panel for %s",
+    async (next) => {
+      serveStart();
+      expect(await signInAt(`/login?next=${encodeURIComponent(next)}`)).toBe("/admin");
+    },
+  );
+
+  it("is the server list when the account cannot be read", async () => {
+    serveStart();
+    server.use(onGet("/api/client/account", () => problem("internal")));
+    expect(await signInAt("/login")).toBe("/servers");
+  });
+
+  it("opens the server list at the bare address in a running session", async () => {
+    serveStart({ signedIn: true });
+    const { router } = renderApp("/");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/servers"));
+  });
+
+  /** Follows the provider's link without leaving the test page. */
+  async function leaveForProvider(path: string) {
+    const { user, unmount } = renderApp(path);
+    const link = await screen.findByRole("link", { name: "Sign in with Firma" });
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    unmount();
+  }
+
+  it("follows an external sign-in without a target, once", async () => {
+    serveStart();
+    await leaveForProvider("/login");
+    // The mark holds no address.
+    expect(window.sessionStorage.getItem(MARK)).toBe("1");
+    serveStart({ signedIn: true });
+    const back = renderApp("/");
+    await waitFor(() => expect(back.router.state.location.pathname).toBe("/admin"));
+    expect(window.sessionStorage.getItem(MARK)).toBeNull();
+    back.unmount();
+    const later = renderApp("/");
+    await waitFor(() => expect(later.router.state.location.pathname).toBe("/servers"));
+  });
+
+  it("leaves no mark for an external sign-in with a target", async () => {
+    serveStart();
+    await leaveForProvider("/login?next=/account");
+    expect(window.sessionStorage.getItem(MARK)).toBeNull();
+  });
+
+  it("forgets the mark with another sign-in and with a sign-out", async () => {
+    serveStart();
+    window.sessionStorage.setItem(MARK, "1");
+    await signInAt("/login");
+    expect(window.sessionStorage.getItem(MARK)).toBeNull();
+
+    window.sessionStorage.setItem(MARK, "1");
+    server.use(onPost("/api/client/auth/logout", () => new Response(null, { status: 204 })));
+    fireEvent.click(screen.getByRole("button", { name: /^User menu/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+    await waitFor(() => expect(window.sessionStorage.getItem(MARK)).toBeNull());
   });
 });

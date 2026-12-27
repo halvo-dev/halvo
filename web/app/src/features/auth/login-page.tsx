@@ -4,6 +4,11 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { FingerprintIcon, LogInIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { oauthProvidersQueryOptions } from "@/features/account/account-queries";
+import {
+  markSignInWithoutTarget,
+  startPageAfterSignIn,
+  takeSignInMark,
+} from "@/features/account/applied-preferences";
 import { AuthCardPage, authLinkClass } from "@/features/auth/auth-card-page";
 import { type LoginStep, STEP_PATH, stepOf } from "@/features/auth/auth-state";
 import { FailureAlert, StepButton } from "@/features/auth/factor-ui";
@@ -21,8 +26,19 @@ export function oauthStartHref(provider: Pick<OAuthProvider, "id">): string {
 }
 
 /**
- * Continues a sign-in: into the app (only a same-origin `next`), or to the
- * second step or the first-factor setup with `next` kept for afterwards.
+ * The page the user asked for before the sign-in: a same-origin `next`
+ * (`safeNext` alone decides that). "/" is none, it only forwards.
+ */
+function targetOf(next: string | undefined): string | undefined {
+  const target = safeNext(next);
+  if (target === undefined) return undefined;
+  return new URL(target, window.location.origin).pathname === "/" ? undefined : target;
+}
+
+/**
+ * Continues a sign-in: into the app (the page asked for, else the account's
+ * start page), or to the second step or the first-factor setup with `next`
+ * kept for afterwards.
  */
 export function useContinueSignIn(next: string | undefined) {
   const router = useRouter();
@@ -31,10 +47,12 @@ export function useContinueSignIn(next: string | undefined) {
     if (step === "done") {
       // Nothing from a previous session may survive into the new one.
       queryClient.clear();
-      await router.navigate({ href: safeNext(next) ?? "/servers", replace: true });
+      takeSignInMark();
+      const href = targetOf(next) ?? (await startPageAfterSignIn(queryClient));
+      await router.navigate({ href, replace: true });
       return;
     }
-    const target = safeNext(next);
+    const target = targetOf(next);
     await router.navigate({
       to: STEP_PATH[step],
       search: target !== undefined ? { next: target } : {},
@@ -106,6 +124,10 @@ export function LoginPage({ next }: { next: string | undefined }) {
                   <li key={provider.id}>
                     <a
                       href={oauthStartHref(provider)}
+                      onClick={() => {
+                        if (targetOf(next) === undefined) markSignInWithoutTarget();
+                        else takeSignInMark();
+                      }}
                       className={cn(
                         buttonVariants({ variant: "outline", size: "wrap" }),
                         "w-full justify-start text-left",

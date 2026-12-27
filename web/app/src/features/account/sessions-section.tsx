@@ -69,7 +69,12 @@ export function SessionsSection() {
       description={<Trans>Where your account is signed in right now.</Trans>}
       action={
         others > 0 && (
-          <Button size="wrap" variant="outline" onClick={() => void ask({ kind: "others" })}>
+          <Button
+            size="wrap"
+            variant="outline"
+            className="keeps-label"
+            onClick={() => void ask({ kind: "others" })}
+          >
             <LogOutIcon aria-hidden="true" />
             <Trans>Sign out all other sessions</Trans>
           </Button>
@@ -230,6 +235,12 @@ function useMethodLabel() {
         return "GitHub";
       case "steam":
         return "Steam";
+      case "facebook":
+        return "Facebook";
+      case "x":
+        return "X";
+      case "bitbucket":
+        return "Bitbucket";
       case "recovery":
         return t`a recovery link`;
     }

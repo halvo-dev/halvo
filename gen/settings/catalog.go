@@ -9,6 +9,8 @@ const (
 	ApiRateLimitApplication                  Key = "api.rate_limit.application"
 	ApiRateLimitClient                       Key = "api.rate_limit.client"
 	ApiRateLimitSession                      Key = "api.rate_limit.session"
+	AppAvatarsProvider                       Key = "app.avatars.provider"
+	AppAvatarsUpload                         Key = "app.avatars.upload"
 	AppDebug                                 Key = "app.debug"
 	AppDefaultConsoleFont                    Key = "app.default_console_font"
 	AppDefaultLocale                         Key = "app.default_locale"
@@ -20,6 +22,8 @@ const (
 	AuthCaptchaPowDifficulty                 Key = "auth.captcha.pow_difficulty"
 	AuthMfaRequired                          Key = "auth.mfa_required"
 	AuthPasswordLogin                        Key = "auth.password_login"
+	AuthRecaptchaSecretKey                   Key = "auth.recaptcha.secret_key"
+	AuthRecaptchaSiteKey                     Key = "auth.recaptcha.site_key"
 	AuthTurnstileSecretKey                   Key = "auth.turnstile.secret_key"
 	AuthTurnstileSiteKey                     Key = "auth.turnstile.site_key"
 	BackupsThrottleLimit                     Key = "backups.throttle_limit"
@@ -97,6 +101,8 @@ func All() []Key {
 		ApiRateLimitApplication,
 		ApiRateLimitClient,
 		ApiRateLimitSession,
+		AppAvatarsProvider,
+		AppAvatarsUpload,
 		AppDebug,
 		AppDefaultConsoleFont,
 		AppDefaultLocale,
@@ -108,6 +114,8 @@ func All() []Key {
 		AuthCaptchaPowDifficulty,
 		AuthMfaRequired,
 		AuthPasswordLogin,
+		AuthRecaptchaSecretKey,
+		AuthRecaptchaSiteKey,
 		AuthTurnstileSecretKey,
 		AuthTurnstileSiteKey,
 		BackupsThrottleLimit,
@@ -173,6 +181,10 @@ func Describe(key Key) (Definition, bool) {
 		return Definition{Key: key, Type: "int", Default: 240, Min: 1, Max: 100000, MaxLen: 0, Secret: false, Env: "HALVO_API_RATE_LIMIT_CLIENT", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case ApiRateLimitSession:
 		return Definition{Key: key, Type: "int", Default: 600, Min: 1, Max: 100000, MaxLen: 0, Secret: false, Env: "HALVO_API_RATE_LIMIT_SESSION", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
+	case AppAvatarsProvider:
+		return Definition{Key: key, Type: "enum", Default: "initials", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_AVATARS_PROVIDER", Values: []string{"initials", "gravatar", "uiavatars"}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case AppAvatarsUpload:
+		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_AVATARS_UPLOAD", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case AppDebug:
 		return Definition{Key: key, Type: "bool", Default: false, Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_DEBUG", Values: []string{}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case AppDefaultConsoleFont:
@@ -188,13 +200,17 @@ func Describe(key Key) (Definition, bool) {
 	case AppUnits:
 		return Definition{Key: key, Type: "enum", Default: "binary", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_UNITS", Values: []string{"binary", "decimal"}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case AuthCaptcha:
-		return Definition{Key: key, Type: "enum", Default: "off", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_AUTH_CAPTCHA", Values: []string{"off", "pow", "turnstile"}, RootOnly: true, Format: "", MaxItems: 0}, true
+		return Definition{Key: key, Type: "enum", Default: "off", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_AUTH_CAPTCHA", Values: []string{"off", "pow", "turnstile", "recaptcha"}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case AuthCaptchaPowDifficulty:
 		return Definition{Key: key, Type: "int", Default: 18, Min: 16, Max: 24, MaxLen: 0, Secret: false, Env: "HALVO_AUTH_CAPTCHA_POW_DIFFICULTY", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case AuthMfaRequired:
 		return Definition{Key: key, Type: "enum", Default: "none", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_AUTH_MFA_REQUIRED", Values: []string{"none", "admins", "all"}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case AuthPasswordLogin:
 		return Definition{Key: key, Type: "enum", Default: "enabled", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_AUTH_PASSWORD_LOGIN", Values: []string{"enabled", "disabled"}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case AuthRecaptchaSecretKey:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 256, Secret: true, Env: "HALVO_AUTH_RECAPTCHA_SECRET_KEY", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
+	case AuthRecaptchaSiteKey:
+		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 256, Secret: false, Env: "HALVO_AUTH_RECAPTCHA_SITE_KEY", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case AuthTurnstileSecretKey:
 		return Definition{Key: key, Type: "string", Default: "", Min: 0, Max: 0, MaxLen: 256, Secret: true, Env: "HALVO_AUTH_TURNSTILE_SECRET_KEY", Values: []string{}, RootOnly: true, Format: "", MaxItems: 0}, true
 	case AuthTurnstileSiteKey:

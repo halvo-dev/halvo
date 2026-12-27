@@ -83,6 +83,8 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // a v1.13 node sends and receives them, no other node does. The task that
 // builds another feature adds its fields here. TASK-0622: DeleteServerFiles and
 // its outcome. TASK-0550: the tree_id of a backup and of a listed snapshot.
+// TASK-0557: the crash lock window and excerpt, and the autostart after a host
+// restart.
 // TASK-0580: the swap accounting and the interface addresses of the runtime
 // report, the load, the swap and the disks of the resource report.
 // TASK-0555: the startup mode, the installer's rootfs and the node's budget for
@@ -94,7 +96,8 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.SnapshotInfo":      {5},
 	"halvo.daemon.v1.NodeRuntimeReport": {12, 13},
 	"halvo.daemon.v1.NodeResources":     {10, 11, 12, 13, 14, 15},
-	"halvo.daemon.v1.ServerSpec":        {33},
+	"halvo.daemon.v1.CrashPolicy":       {3, 4},
+	"halvo.daemon.v1.ServerSpec":        {33, 36},
 	"halvo.daemon.v1.InstallSpec":       {5},
 	"halvo.daemon.v1.SystemInfo":        {19},
 }

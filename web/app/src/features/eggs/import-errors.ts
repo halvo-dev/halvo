@@ -1,7 +1,21 @@
+import type { I18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { ApiError } from "@/lib/api";
+import { ApiError, isApiError } from "@/lib/api";
+import { failureText } from "@/lib/form-errors";
 import { formatBytes, formatWait } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
+
+/** The panel's limit for the source text (EggImportRequest.content). */
+export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Someone deleted the egg this page still shows; the catalog text speaks of a server. */
+export const EGG_GONE = msg`This egg no longer exists.`;
+
+/** `failureText` for an action on one egg. */
+export function eggFailureText(i18n: I18n, error: unknown, fallback: string): string {
+  return isApiError(error, "not_found") ? i18n._(EGG_GONE) : failureText(i18n, error, fallback);
+}
 
 /**
  * Text for a failed import or refresh (AC-36): `egg_source_invalid` with the
@@ -10,7 +24,7 @@ import { problemMessage } from "@/lib/problem-messages";
  */
 export function useImportErrorText() {
   const { t, i18n } = useLingui();
-  const max = formatBytes(1024 * 1024, i18n.locale);
+  const max = formatBytes(IMPORT_MAX_BYTES, i18n.locale);
   return (error: unknown): string => {
     if (!(error instanceof ApiError) || error.code === undefined) {
       return t`The egg could not be imported. Check your connection and try again.`;
@@ -18,7 +32,7 @@ export function useImportErrorText() {
     switch (error.code) {
       case "egg_source_invalid": {
         const base = problemMessage(i18n, "egg_source_invalid");
-        const accepted = t`Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs (JSON or YAML) and halvo.egg/v1 (JSON), up to ${max}, without YAML anchors, aliases or tags.`;
+        const accepted = t`Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs and Halvo export files (JSON or YAML) and halvo.egg/v1 (JSON), up to ${max}, without YAML anchors, aliases or tags.`;
         return error.detail !== undefined
           ? `${base} ${error.detail} ${accepted}`
           : `${base} ${accepted}`;
@@ -36,6 +50,8 @@ export function useImportErrorText() {
       }
       case "conflict":
         return t`This egg has no source URL to refresh from.`;
+      case "not_found":
+        return i18n._(EGG_GONE);
       default:
         return problemMessage(i18n, error.code);
     }

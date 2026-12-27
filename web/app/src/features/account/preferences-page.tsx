@@ -157,8 +157,7 @@ type FieldError = "choose_zone" | "unknown_zone" | "language" | "range" | "optio
 
 /** Whether `body` changes something the app does not apply yet. */
 function changesUnapplied(body: PreferencesUpdate): boolean {
-  if (body.navigation === "mixed" && NOT_APPLIED_YET.has("navigation_mixed")) return true;
-  return [...NOT_APPLIED_YET].some((key) => key !== "navigation_mixed" && body[key] !== undefined);
+  return [...NOT_APPLIED_YET].some((key) => body[key] !== undefined);
 }
 
 /** The digit group separator of `locale` ("." in German, "," in English). */
@@ -577,9 +576,7 @@ function PreferencesForm({ account }: { account: Account }) {
       <p>{text}</p>
       {unapplied !== undefined && NOT_APPLIED_YET.has(unapplied) && (
         <NotUsedYet>
-          {unapplied === "navigation_mixed"
-            ? t`Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar until a later version applies it.`
-            : t`Not used yet: your choice is saved, and a later version of the panel applies it.`}
+          {t`Not used yet: your choice is saved, and a later version of the panel applies it.`}
         </NotUsedYet>
       )}
     </div>
@@ -746,8 +743,11 @@ function PreferencesForm({ account }: { account: Account }) {
                   navigationOptions,
                   effect(
                     "navigation",
-                    t`Where the main navigation sits on wide screens.`,
-                    extended ? "navigation_mixed" : undefined,
+                    !extended
+                      ? t`Where the main navigation sits on wide screens.`
+                      : isAdmin
+                        ? t`Where the main navigation sits on wide screens. “Top bar and sidebar” keeps the everyday pages at the top and the admin pages at the side.`
+                        : t`Where the main navigation sits on wide screens. “Top bar and sidebar” shows you only the bar, because your account has no admin pages.`,
                   ),
                 )}
                 {extended &&
@@ -757,8 +757,7 @@ function PreferencesForm({ account }: { account: Account }) {
                     widthOptions,
                     effect(
                       "content_width",
-                      t`How much of a wide screen the pages fill. Small screens always use the full width.`,
-                      "content_width",
+                      t`How much of a wide screen the pages fill. The wider choices differ from the default only on very large screens.`,
                     ),
                   )}
                 {extended &&
@@ -768,8 +767,7 @@ function PreferencesForm({ account }: { account: Account }) {
                     buttonOptions,
                     effect(
                       "button_style",
-                      t`Whether buttons with an icon also show their label.`,
-                      "button_style",
+                      t`Whether buttons with an icon also show their label. With “Icon only” it appears when you point at the button or reach it with the keyboard. Dangerous actions, dialogs and touch screens always show it.`,
                     ),
                   )}
                 {selectRow(
@@ -822,7 +820,6 @@ function PreferencesForm({ account }: { account: Account }) {
                         isAdmin
                           ? t`After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page.`
                           : t`It has no effect for you, because your account has no admin rights any more.`,
-                        "redirect_to_admin",
                       ),
                     )}
                 </SettingsSection>

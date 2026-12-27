@@ -36,14 +36,16 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 
 // builtShapes are the v1.13 fields with a feature: DeleteServerFiles and its
 // outcome (TASK-0622), the tree_id of a backup and of a listed snapshot
-// (TASK-0550), the host facts of the reports (TASK-0580), and the startup mode,
-// the installer's rootfs and its scratch budget (TASK-0555).
+// (TASK-0550), the host facts of the reports (TASK-0580), the crash lock window
+// and excerpt, and the autostart (TASK-0557), and the startup mode, the
+// installer's rootfs and its scratch budget (TASK-0555).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
 	"halvo.daemon.v1.NodeRuntimeReport.swap_accounting", "halvo.daemon.v1.NodeRuntimeReport.interface_addresses",
 	"halvo.daemon.v1.NodeResources.load_avg1_permille", "halvo.daemon.v1.NodeResources.load_avg5_permille", "halvo.daemon.v1.NodeResources.load_avg15_permille",
 	"halvo.daemon.v1.NodeResources.swap_total_bytes", "halvo.daemon.v1.NodeResources.swap_used_bytes", "halvo.daemon.v1.NodeResources.disks",
+	"halvo.daemon.v1.CrashPolicy.lock_seconds", "halvo.daemon.v1.CrashPolicy.excerpt_lines", "halvo.daemon.v1.ServerSpec.autostart",
 	"halvo.daemon.v1.ServerSpec.startup_mode", "halvo.daemon.v1.InstallSpec.rootfs", "halvo.daemon.v1.SystemInfo.installer_scratch",
 }
 
@@ -51,7 +53,7 @@ var builtShapes = []protoreflect.FullName{
 // unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0580 AC-01, TASK-0555 AC-01 AC-04
+// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0557 AC-01 AC-02, TASK-0580 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()
@@ -115,7 +117,8 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48}, "halvo.daemon.v1.CommandResult": {20},
 		"halvo.daemon.v1.BackupOutcome": {11}, "halvo.daemon.v1.SnapshotInfo": {5},
 		"halvo.daemon.v1.NodeRuntimeReport": {12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
-		"halvo.daemon.v1.ServerSpec": {33}, "halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}}
+		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 36},
+		"halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)
 	}

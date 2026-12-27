@@ -15,6 +15,8 @@ type Name string
 const (
 	AccountApiKeyCreate               Name = "account:api-key.create"
 	AccountApiKeyDelete               Name = "account:api-key.delete"
+	AccountAvatarDelete               Name = "account:avatar.delete"
+	AccountAvatarUpdate               Name = "account:avatar.update"
 	AccountDataExport                 Name = "account:data.export"
 	AccountDelete                     Name = "account:delete"
 	AccountEmailChange                Name = "account:email.change"
@@ -123,6 +125,7 @@ const (
 	AdminUpdateStart                  Name = "admin:update.start"
 	AdminUserApiKeyDelete             Name = "admin:user.api-key-delete"
 	AdminUserApiKeysRead              Name = "admin:user.api-keys-read"
+	AdminUserAvatarDelete             Name = "admin:user.avatar-delete"
 	AdminUserCreate                   Name = "admin:user.create"
 	AdminUserDataExport               Name = "admin:user.data-export"
 	AdminUserDelete                   Name = "admin:user.delete"
@@ -262,6 +265,8 @@ func All() []Name {
 	return []Name{
 		AccountApiKeyCreate,
 		AccountApiKeyDelete,
+		AccountAvatarDelete,
+		AccountAvatarUpdate,
 		AccountDataExport,
 		AccountDelete,
 		AccountEmailChange,
@@ -370,6 +375,7 @@ func All() []Name {
 		AdminUpdateStart,
 		AdminUserApiKeyDelete,
 		AdminUserApiKeysRead,
+		AdminUserAvatarDelete,
 		AdminUserCreate,
 		AdminUserDataExport,
 		AdminUserDelete,
@@ -481,6 +487,10 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user", "api_key"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Account API key created.", DescriptionDE: "Konto-API-Schlüssel: Erstellt."}, true
 	case AccountApiKeyDelete:
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user", "api_key"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Account API key deleted.", DescriptionDE: "Konto-API-Schlüssel: Gelöscht."}, true
+	case AccountAvatarDelete:
+		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/profile", DescriptionEN: "Avatar removed.", DescriptionDE: "Profilbild: Entfernt."}, true
+	case AccountAvatarUpdate:
+		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/profile", DescriptionEN: "Avatar uploaded.", DescriptionDE: "Profilbild: Hochgeladen."}, true
 	case AccountDataExport:
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Account data exported.", DescriptionDE: "Kontodaten: Exportiert."}, true
 	case AccountDelete:
@@ -491,11 +501,11 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Email change requested.", DescriptionDE: "E-Mail: Änderung angefordert."}, true
 	case AccountIdentityLink:
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user", "identity", "identity_provider"}, Properties: map[string]Property{
-			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam"}, Optional: false},
+			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "External identity linked.", DescriptionDE: "Externe Identität: Verknüpft."}, true
 	case AccountIdentityUnlink:
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user", "identity", "identity_provider"}, Properties: map[string]Property{
-			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam"}, Optional: false},
+			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "External identity unlinked.", DescriptionDE: "Externe Identität: Getrennt."}, true
 	case AccountMfaDisable:
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{
@@ -678,7 +688,7 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Health token rotate.", DescriptionDE: "Status-Token: Erneuert."}, true
 	case AdminIdentityProviderCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"identity_provider"}, Properties: map[string]Property{
-			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam"}, Optional: false},
+			"kind": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Identity provider created.", DescriptionDE: "Identitätsanbieter: Erstellt."}, true
 	case AdminIdentityProviderDelete:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"identity_provider"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Identity provider deleted.", DescriptionDE: "Identitätsanbieter: Gelöscht."}, true
@@ -901,6 +911,8 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user", "api_key"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User API key revoked.", DescriptionDE: "API-Schlüssel eines Benutzers widerrufen."}, true
 	case AdminUserApiKeysRead:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "User API key metadata listed.", DescriptionDE: "Metadaten der API-Schlüssel eines Benutzers angezeigt."}, true
+	case AdminUserAvatarDelete:
+		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/admin", DescriptionEN: "Avatar of a user removed.", DescriptionDE: "Benutzer: Profilbild entfernt."}, true
 	case AdminUserCreate:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"user"}, Properties: map[string]Property{
 			"setup_pending": {Type: "bool", MaxLen: 0, MaxItems: 0, Prefix: "", Values: []string{}, Optional: false},
@@ -1004,7 +1016,7 @@ func Describe(name Name) (Definition, bool) {
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Recovery ticket redeemed.", DescriptionDE: "Wiederherstellungsticket: Eingelöst."}, true
 	case AuthSudo:
 		return Definition{Name: name, Scope: "account", Subjects: []string{"user"}, Properties: map[string]Property{
-			"method": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"password", "passkey", "totp", "recovery_code", "email", "oidc", "discord", "github", "steam"}, Optional: false},
+			"method": {Type: "string", MaxLen: 16, MaxItems: 0, Prefix: "", Values: []string{"password", "passkey", "totp", "recovery_code", "email", "oidc", "discord", "github", "steam", "facebook", "x", "bitbucket"}, Optional: false},
 		}, Webhook: true, Mail: "", TestOnly: false, NodeAllowed: false, EmittedBy: "panel/auth", DescriptionEN: "Sudo mode entered.", DescriptionDE: "Sudo-Modus: Aktiviert."}, true
 	case HalvoWebhookTest:
 		return Definition{Name: name, Scope: "admin", Subjects: []string{"webhook"}, Properties: map[string]Property{
@@ -1403,6 +1415,10 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AccountApiKeyDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AccountAvatarDelete:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AccountAvatarUpdate:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AccountDataExport:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AccountDelete:
@@ -1618,6 +1634,8 @@ func TemplatePlaceholders(name Name) ([]string, bool) {
 	case AdminUserApiKeyDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserApiKeysRead:
+		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
+	case AdminUserAvatarDelete:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name"}, true
 	case AdminUserCreate:
 		return []string{"event", "occurred_at", "actor.kind", "actor.id", "server.id", "server.name", "properties.setup_pending", "properties.source"}, true
@@ -1978,6 +1996,40 @@ func (p AccountApiKeyDeleteProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AccountApiKeyDelete, values)
+}
+
+type AccountAvatarDeleteProperties struct {
+}
+
+func (p AccountAvatarDeleteProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AccountAvatarDelete, values)
+}
+
+type AccountAvatarUpdateProperties struct {
+}
+
+func (p AccountAvatarUpdateProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AccountAvatarUpdate, values)
 }
 
 type AccountDataExportProperties struct {
@@ -3938,6 +3990,23 @@ func (p AdminUserApiKeysReadProperties) Build() (map[string]any, error) {
 		return nil, err
 	}
 	return values, ValidateProperties(AdminUserApiKeysRead, values)
+}
+
+type AdminUserAvatarDeleteProperties struct {
+}
+
+func (p AdminUserAvatarDeleteProperties) Build() (map[string]any, error) {
+	raw, err := CanonicalJSON(p)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if err = d.Decode(&values); err != nil {
+		return nil, err
+	}
+	return values, ValidateProperties(AdminUserAvatarDelete, values)
 }
 
 type AdminUserCreateProperties struct {

@@ -8,6 +8,8 @@ type EggImage = Schemas["EggImage"];
 type EggInstall = Schemas["EggInstall"];
 type EggConfigEdit = Schemas["EggConfigEdit"];
 type EggConfigFile = Schemas["EggConfigFile"];
+type EggFeature = Schemas["EggFeature"];
+type EggStopSignal = Schemas["EggStopSignal"];
 type EggVariable = Schemas["EggVariable"];
 type EggVariableRules = Schemas["EggVariableRules"];
 
@@ -54,23 +56,39 @@ export interface DraftVariable {
   rules: DraftRules;
 }
 
+export interface DraftImage {
+  label: string;
+  ref: string;
+  java_major: string;
+}
+
 export interface DraftStartup {
   label: string;
   argv: Item<string>[];
+  /** The one startup line of shell mode; kept beside the arguments while the mode is chosen. */
+  line: string;
+  /**
+   * The arguments and the line that belong together, so switching back and forth
+   * loses nothing. `raw`: the arguments are only the line in one piece, not a
+   * list that somebody wrote.
+   */
+  twin?: { argv: readonly string[]; line: string; raw: boolean };
 }
 
 export interface DraftEdit {
   key: string;
   value: string;
   type: EggConfigEdit["type"];
-  conditional: boolean;
+  condition: "always" | "equals" | "matches";
   when_current_equals: string;
+  when_current_matches: string;
 }
 
 export interface DraftConfigFile {
   path: string;
   parser: EggConfigFile["parser"];
   create: boolean;
+  path_template: boolean | undefined;
   edits: Item<DraftEdit>[];
 }
 
@@ -79,6 +97,19 @@ export interface DraftInstall {
   shell: EggInstall["shell"];
   script: string;
   timeout_seconds: string;
+  rootfs: EggInstall["rootfs"];
+}
+
+/**
+ * Values the egg came with that not every panel version accepts. The editor offers
+ * them for this egg only: nothing tells it whether the panel takes them for another.
+ */
+export interface CarriedValues {
+  features: readonly EggFeature[];
+  signals: readonly EggStopSignal[];
+  nativeStop: boolean;
+  /** It came in shell mode already. */
+  shell: boolean;
 }
 
 export interface EggDraft {
@@ -87,7 +118,10 @@ export interface EggDraft {
   description: string;
   tags: Item<string>[];
   features: EggDefinition["features"];
-  images: Item<EggImage>[];
+  runtime: EggDefinition["runtime"];
+  images: Item<DraftImage>[];
+  /** Absent means argv (SPEC-0002 D63); written back as it came. */
+  startup_mode: EggDefinition["startup_mode"];
   startup: Item<DraftStartup>[];
   default_port: string;
   stopKind: Schemas["EggStop"]["kind"];
@@ -103,17 +137,20 @@ export interface EggDraft {
   install: DraftInstall;
   variables: Item<DraftVariable>[];
   file_denylist: Item<string>[];
+  readonly carried: CarriedValues;
 }
 
-export const FEATURES: readonly EggDefinition["features"][number][] = [
+export const FEATURES: readonly EggFeature[] = [
   "eula",
   "java_version",
   "gsl_token",
   "pid_limit",
   "steam_disk_space",
 ];
+export const STOP_SIGNALS: readonly EggStopSignal[] = ["SIGTERM", "SIGINT"];
 
-const numberText = (value: number | null): string => (value === null ? "" : String(value));
+const numberText = (value: number | null | undefined): string =>
+  value === null || value === undefined ? "" : String(value);
 
 export function emptyRules(type: EggVariableRules["type"] = "string"): DraftRules {
   return {
@@ -142,15 +179,111 @@ export function emptyVariable(): DraftVariable {
 }
 
 export function emptyEdit(): DraftEdit {
-  return { key: "", value: "", type: "auto", conditional: false, when_current_equals: "" };
+  return {
+    key: "",
+    value: "",
+    type: "auto",
+    condition: "always",
+    when_current_equals: "",
+    when_current_matches: "",
+  };
 }
 
 export function emptyConfigFile(): DraftConfigFile {
-  return { path: "", parser: "properties", create: true, edits: keyed([emptyEdit()]) };
+  return {
+    path: "",
+    parser: "properties",
+    create: true,
+    path_template: undefined,
+    edits: keyed([emptyEdit()]),
+  };
+}
+
+export function emptyImage(): DraftImage {
+  return { label: "", ref: "", java_major: "" };
 }
 
 export function emptyStartup(label = ""): DraftStartup {
-  return { label, argv: keyed([""]) };
+  return { label, argv: keyed([""]), line: "" };
+}
+
+/** Words of a shell that would not be read as a program at the start of a line. */
+const SHELL_KEYWORDS: ReadonlySet<string> = new Set([
+  ...["if", "then", "else", "elif", "fi", "do", "done", "case", "esac", "while", "until", "for"],
+  ...["in", "function", "select", "time", "coproc"],
+]);
+
+/**
+ * Writes `text` between two `quote`s so that no pair of braces is left in it: the
+ * start scripts replace every `{{` and `}}`, not only those of a placeholder.
+ */
+function splitBraces(text: string, quote: "'" | '"'): string {
+  return text.replaceAll(/\{(?=\{)|\}(?=\})/g, `$&${quote}${quote}`);
+}
+
+/**
+ * One argument as a POSIX shell reads it back. A placeholder stays as it is and
+ * always stands in double quotes: single quotes would hide it from the start
+ * script, and without quotes a value with blanks would become several arguments.
+ */
+function shellWord(argument: string, first: boolean): string {
+  const parts = argument.split(/(\{\{[^{}]*\}\})/);
+  if (parts.length > 1) {
+    const written = parts.map((part, index) => {
+      if (index % 2 === 1) return part;
+      const text = splitBraces(part.replaceAll(/[\\"$`]/g, "\\$&"), '"');
+      // A brace right before a placeholder would pair up with its first one.
+      return text.endsWith("{") && index < parts.length - 1 ? `${text}""` : text;
+    });
+    return `"${written.join("")}"`;
+  }
+  const plain = /^[A-Za-z0-9_@%+=:,./-]+$/.test(argument);
+  // At the start, `a=b` sets a variable and a keyword begins a command of the shell.
+  const special = first && (argument.includes("=") || SHELL_KEYWORDS.has(argument));
+  return plain && !special ? argument : `'${splitBraces(argument.replaceAll("'", "'\\''"), "'")}'`;
+}
+
+/** The argument list as one startup line for shell mode. */
+export function shellLine(argv: readonly string[]): string {
+  // A command that has nothing in it yet.
+  if (argv.every((argument) => argument === "")) return "";
+  return argv.map((argument, index) => shellWord(argument, index === 0)).join(" ");
+}
+
+function sameWords(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((word, index) => word === b[index]);
+}
+
+/**
+ * Writes a command for the other startup mode. A line is never split: only the admin
+ * can. Arguments that somebody wrote stay as they are beside the line, however the line
+ * is edited.
+ */
+export function convertStartup(command: DraftStartup, mode: "argv" | "shell"): DraftStartup {
+  const argv = unkeyed(command.argv);
+  const { twin, line } = command;
+  if (mode === "shell") {
+    const same = twin !== undefined && sameWords(twin.argv, argv);
+    const next = same ? twin.line : shellLine(argv);
+    const raw = same ? twin.raw : argv.every((argument) => argument === "");
+    return { ...command, line: next, twin: { argv, line: next, raw } };
+  }
+  if (twin !== undefined && !twin.raw) return { ...command, twin: { ...twin, line } };
+  if (twin?.line === line) return command;
+  return { ...command, argv: keyed([line]), twin: { argv: [line], line, raw: true } };
+}
+
+/** Whether going back to argument lists gives back at least one that was kept beside its line. */
+export function keepsArguments(draft: Pick<EggDraft, "startup">): boolean {
+  return draft.startup.some(({ value }) => value.twin?.raw === false);
+}
+
+/**
+ * The panel takes the Java runtime only with an argument list (D63): a change to
+ * shell mode gives it up, together with the Java versions of the images.
+ */
+export function losesRuntime(draft: EggDraft): boolean {
+  return draft.startup_mode === "shell" && draft.runtime === "jvm" && !draft.carried.shell;
 }
 
 /** A new, blank definition with the import defaults of § Import translation. */
@@ -192,15 +325,33 @@ function rulesToDraft(rules: EggVariableRules): DraftRules {
 }
 
 export function toDraft(definition: EggDefinition): EggDraft {
+  const shell = definition.startup_mode === "shell";
+  const signal = definition.stop.signal;
   return {
     name: definition.name,
     author: definition.author,
     description: definition.description,
     tags: keyed(definition.tags),
     features: [...definition.features],
-    images: keyed(definition.images.map((image) => ({ ...image }))),
+    runtime: definition.runtime,
+    images: keyed(
+      definition.images.map((image) => ({
+        label: image.label,
+        ref: image.ref,
+        java_major: numberText(image.java_major),
+      })),
+    ),
+    startup_mode: definition.startup_mode,
     startup: keyed(
-      definition.startup.map((command) => ({ label: command.label, argv: keyed(command.argv) })),
+      definition.startup.map((command) => ({
+        label: command.label,
+        argv: keyed(command.argv),
+        // Shell mode has exactly one element, the line (SPEC-0002 D63).
+        line: shell ? command.argv.join(" ") : "",
+        ...(shell
+          ? { twin: { argv: [...command.argv], line: command.argv.join(" "), raw: true } }
+          : {}),
+      })),
     ),
     default_port: String(definition.default_port),
     stopKind: definition.stop.kind,
@@ -216,13 +367,20 @@ export function toDraft(definition: EggDefinition): EggDraft {
         path: file.path,
         parser: file.parser,
         create: file.create,
+        path_template: file.path_template,
         edits: keyed(
           file.edits.map((edit) => ({
             key: edit.key,
             value: edit.value,
             type: edit.type,
-            conditional: edit.when_current_equals !== null,
+            condition:
+              edit.when_current_equals !== null
+                ? "equals"
+                : typeof edit.when_current_matches === "string"
+                  ? "matches"
+                  : "always",
             when_current_equals: edit.when_current_equals ?? "",
+            when_current_matches: edit.when_current_matches ?? "",
           })),
         ),
       })),
@@ -230,8 +388,14 @@ export function toDraft(definition: EggDefinition): EggDraft {
     hasInstall: definition.install !== null,
     install:
       definition.install !== null
-        ? { ...definition.install, timeout_seconds: String(definition.install.timeout_seconds) }
-        : { image: "", shell: "bash", script: "", timeout_seconds: "1800" },
+        ? {
+            image: definition.install.image,
+            shell: definition.install.shell,
+            script: definition.install.script,
+            timeout_seconds: String(definition.install.timeout_seconds),
+            rootfs: definition.install.rootfs,
+          }
+        : { image: "", shell: "bash", script: "", timeout_seconds: "1800", rootfs: undefined },
     variables: keyed(
       definition.variables.map((variable) => ({
         env_name: variable.env_name,
@@ -243,17 +407,35 @@ export function toDraft(definition: EggDefinition): EggDraft {
       })),
     ),
     file_denylist: keyed(definition.file_denylist),
+    carried: {
+      features: definition.features.filter((feature) => !FEATURES.includes(feature)),
+      signals: signal !== null && !STOP_SIGNALS.includes(signal) ? [signal] : [],
+      nativeStop: definition.stop.kind === "native",
+      shell,
+    },
   };
 }
 
+function stopFromDraft(draft: EggDraft): EggDefinition["stop"] {
+  switch (draft.stopKind) {
+    case "signal":
+      return { kind: "signal", signal: draft.stopSignal, command: null };
+    case "command":
+      return { kind: "command", signal: null, command: draft.stopCommand };
+    case "native":
+      return { kind: "native", signal: null, command: null };
+  }
+}
+
 /** A client-side problem with one field, by JSON Pointer into the definition. */
-export type DraftProblem = "integer" | "required";
+export type DraftProblem = "integer" | "required" | "line_break" | "jvm_opts";
 
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 
 /**
  * Converts the draft back into a definition. Only text that cannot become a
- * number is reported here; every other rule is the panel's (422 pointers).
+ * number, a startup line with a line break and one that still asks for the Java
+ * options of Halvo are reported here; every other rule is the panel's (422 pointers).
  */
 export function fromDraft(
   draft: EggDraft,
@@ -275,6 +457,16 @@ export function fromDraft(
   };
   const optionalInt = (text: string, pointer: string): number | null =>
     text.trim() === "" ? null : int(text, pointer);
+
+  const shell = draft.startup_mode === "shell";
+  if (shell) {
+    for (const [index, { value }] of draft.startup.entries()) {
+      const field = `/startup/${index}/argv/0`;
+      if (/[\r\n]/.test(value.line)) problems.set(field, "line_break");
+      else if (value.line.includes("{{JVM_OPTS}}")) problems.set(field, "jvm_opts");
+    }
+  }
+  const withoutRuntime = losesRuntime(draft);
 
   const variables = draft.variables.map(({ value: variable }, index): EggVariable => {
     const base = `/variables/${index}/rules`;
@@ -302,6 +494,8 @@ export function fromDraft(
     };
   });
 
+  // An optional field of the contract is written only when the egg has it: a panel that
+  // does not know the field refuses the whole egg.
   const definition: EggDefinition = {
     format: "halvo.egg/v1",
     name: draft.name,
@@ -309,13 +503,25 @@ export function fromDraft(
     description: draft.description,
     tags: unkeyed(draft.tags),
     features: [...draft.features],
-    images: unkeyed(draft.images),
-    startup: draft.startup.map(({ value }) => ({ label: value.label, argv: unkeyed(value.argv) })),
+    ...(draft.runtime !== undefined && !withoutRuntime ? { runtime: draft.runtime } : {}),
+    images: draft.images.map(({ value: image }, index): EggImage => {
+      // Only the Java runtime may have it; what is left out is not checked either.
+      const javaMajor = withoutRuntime
+        ? null
+        : optionalInt(image.java_major, `/images/${index}/java_major`);
+      return {
+        label: image.label,
+        ref: image.ref,
+        ...(javaMajor !== null ? { java_major: javaMajor } : {}),
+      };
+    }),
+    ...(draft.startup_mode !== undefined ? { startup_mode: draft.startup_mode } : {}),
+    startup: draft.startup.map(({ value }) => ({
+      label: value.label,
+      argv: shell ? [value.line] : unkeyed(value.argv),
+    })),
     default_port: int(draft.default_port, "/default_port"),
-    stop:
-      draft.stopKind === "signal"
-        ? { kind: "signal", signal: draft.stopSignal, command: null }
-        : { kind: "command", signal: null, command: draft.stopCommand },
+    stop: stopFromDraft(draft),
     stop_timeout_seconds: int(draft.stop_timeout_seconds, "/stop_timeout_seconds"),
     startup_timeout_seconds: int(draft.startup_timeout_seconds, "/startup_timeout_seconds"),
     started: {
@@ -327,11 +533,15 @@ export function fromDraft(
       path: file.path,
       parser: file.parser,
       create: file.create,
+      ...(file.path_template !== undefined ? { path_template: file.path_template } : {}),
       edits: file.edits.map(({ value: edit }) => ({
         key: edit.key,
         value: edit.value,
         type: edit.type,
-        when_current_equals: edit.conditional ? edit.when_current_equals : null,
+        when_current_equals: edit.condition === "equals" ? edit.when_current_equals : null,
+        ...(edit.condition === "matches"
+          ? { when_current_matches: edit.when_current_matches }
+          : {}),
       })),
     })),
     install: draft.hasInstall
@@ -340,6 +550,7 @@ export function fromDraft(
           shell: draft.install.shell,
           script: draft.install.script,
           timeout_seconds: int(draft.install.timeout_seconds, "/install/timeout_seconds"),
+          ...(draft.install.rootfs !== undefined ? { rootfs: draft.install.rootfs } : {}),
         }
       : null,
     variables,

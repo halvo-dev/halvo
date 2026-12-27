@@ -2,27 +2,33 @@
 // effect: the navigation layout in the app shell and the console font, size
 // and scrollback in the open terminal. Unknown or out-of-range values never
 // throw; they fall back to the default or are clamped to the contract range.
+import { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { visibleEntryCount } from "@/components/layout/app-shell";
-import { accountQueryKey } from "@/features/account/account-queries";
+import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
 import {
   CONSOLE_FONT_STACKS,
   clampToRange,
   consoleSettingsOf,
   DEFAULT_CONSOLE_SETTINGS,
+  loadShell,
   navigationLayoutOf,
   PREFERENCE_LIMITS,
   rememberedLayout,
+  shellPreferencesOf,
+  startPageAfterSignIn,
 } from "@/features/account/applied-preferences";
 import { loadConsoleFont } from "@/features/console/console-fonts";
 import type { Account, Schemas } from "@/lib/api";
 import { formatBytes, getUnitSystem } from "@/lib/format";
+import { sessionQueryOptions } from "@/lib/session";
 import {
   consoleSessionFrames,
   makeAccount,
   makeConsoleToken,
   makeServer,
+  makeSession,
   makeUser,
 } from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
@@ -49,12 +55,31 @@ describe("preference mapping", () => {
   it("maps the navigation layout and falls back to the sidebar", () => {
     expect(navigationLayoutOf({ navigation: "top" })).toBe("top");
     expect(navigationLayoutOf({ navigation: "sidebar" })).toBe("sidebar");
-    for (const value of ["mixed", "TOP", "", 1, null, undefined, {}]) {
+    expect(navigationLayoutOf({ navigation: "mixed" })).toBe("mixed");
+    for (const value of ["MIXED", "TOP", "", 1, null, undefined, {}]) {
       expect(navigationLayoutOf({ navigation: value })).toBe("sidebar");
     }
     expect(navigationLayoutOf(undefined)).toBe("sidebar");
     expect(navigationLayoutOf(null)).toBe("sidebar");
     expect(navigationLayoutOf("top")).toBe("sidebar");
+  });
+
+  // Task: TASK-0600 AC-01
+  it("maps content width and button style, each with its own default", () => {
+    expect(
+      shellPreferencesOf({ navigation: "top", content_width: "full", button_style: "icon_button" }),
+    ).toEqual({ navigation: "top", contentWidth: "full", buttonStyle: "icon_button" });
+    const defaults = { navigation: "sidebar", contentWidth: "default", buttonStyle: "icon" };
+    for (const value of [
+      undefined,
+      null,
+      "broken",
+      {},
+      { content_width: "80rem", button_style: "__proto__" },
+      { content_width: 5, button_style: null },
+    ]) {
+      expect(shellPreferencesOf(value)).toEqual(defaults);
+    }
   });
 
   it("maps every font option to its fixed stack and an unknown name to the system font", () => {
@@ -230,6 +255,105 @@ describe("navigation layout on a full load", () => {
     expect(layouts).toEqual(["top"]);
   });
 
+  // Task: TASK-0600 AC-02
+  it("renders the account's width and button style on the first paint and remembers them", async () => {
+    signIn();
+    server.use(
+      onGet("/api/client/account", () =>
+        json(account({ content_width: "wide", button_style: "icon_button" })),
+      ),
+    );
+    const seen: string[] = [];
+    const observer = new MutationObserver(() => {
+      const shell = document.querySelector<HTMLElement>("[data-navigation]");
+      const value = shell && `${shell.dataset.contentWidth} ${shell.dataset.buttonStyle}`;
+      if (value !== null && value !== seen.at(-1)) seen.push(value);
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() =>
+      expect(window.localStorage.getItem("halvo.button-style.usr_01jd0000000000000000000001")).toBe(
+        "icon_button",
+      ),
+    );
+    observer.disconnect();
+    expect(seen).toEqual(["wide icon_button"]);
+    expect(window.localStorage.getItem("halvo.content-width.usr_01jd0000000000000000000001")).toBe(
+      "wide",
+    );
+  });
+
+  // Task: TASK-0600 AC-02
+  it("uses the remembered width and button style when the account does not answer in time", async () => {
+    signIn();
+    window.localStorage.setItem("halvo.content-width.usr_01jd0000000000000000000001", "full");
+    window.localStorage.setItem("halvo.button-style.usr_01jd0000000000000000000001", "icon_button");
+    server.use(onGet("/api/client/account", () => new Promise<never>(() => {})));
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    const shell = document.querySelector("[data-navigation]");
+    expect(shell).toHaveAttribute("data-content-width", "full");
+    expect(shell).toHaveAttribute("data-button-style", "icon_button");
+  });
+
+  // Task: TASK-0600 AC-02
+  it("forgets a remembered value once the account is back at the default", async () => {
+    signIn();
+    window.localStorage.setItem("halvo.content-width.usr_01jd0000000000000000000001", "full");
+    window.localStorage.setItem("halvo.button-style.usr_01jd0000000000000000000001", "icon_button");
+    server.use(onGet("/api/client/account", () => json(account({}))));
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    await waitFor(() =>
+      expect(Object.keys(window.localStorage).filter((key) => key.startsWith("halvo."))).toEqual(
+        [],
+      ),
+    );
+  });
+
+  // Task: TASK-0600 AC-02
+  it("remembers nothing from the account of another user", async () => {
+    const user = signIn(makeUser({ id: "usr_01jd0000000000000000000002" }));
+    server.use(
+      onGet("/api/client/account", () =>
+        json(account({ navigation: "top", content_width: "wide", button_style: "icon_button" })),
+      ),
+    );
+    window.localStorage.setItem(`halvo.content-width.${user.id}`, "narrow");
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Main" });
+    expect(document.querySelector("[data-navigation]")).toHaveAttribute("data-navigation", "top");
+    expect(Object.keys(window.localStorage).filter((key) => key.startsWith("halvo."))).toEqual([
+      `halvo.content-width.${user.id}`,
+    ]);
+    expect(window.localStorage.getItem(`halvo.content-width.${user.id}`)).toBe("narrow");
+  });
+
+  // Task: TASK-0600 AC-02
+  it("waits for a role holder's rights before it splits the navigation", async () => {
+    const user = signIn(makeUser({ root_admin: false }));
+    server.use(
+      onGet("/api/client/account", () =>
+        json({ ...account({ navigation: "mixed" }), root_admin: false }),
+      ),
+      onGet("/api/client/account/admin-grants", () =>
+        json({
+          root: false,
+          grants: [{ permission: "admin.nodes.read", scope: { all: true, node_ids: [] } }],
+          auth_version: 1,
+        }),
+      ),
+    );
+    const layouts = recordLayouts();
+    renderApp("/servers");
+    await screen.findByRole("navigation", { name: "Admin area" });
+    await waitFor(() =>
+      expect(window.localStorage.getItem(`halvo.navigation.${user.id}`)).toBe("mixed"),
+    );
+    expect(layouts).toEqual(["mixed"]);
+  });
+
   it("uses the remembered layout when the account does not answer in time", async () => {
     signIn();
     window.localStorage.setItem(HINT_KEY, "top");
@@ -258,6 +382,60 @@ describe("navigation layout on a full load", () => {
     });
     expect(rememberedLayout("usr_01jd0000000000000000000001")).toBeUndefined();
     expect(rememberedLayout(undefined)).toBeUndefined();
+  });
+});
+
+// Task: TASK-0600 AC-02
+describe("waiting for the shell", () => {
+  const LIMIT = 1500;
+  afterEach(() => vi.useRealTimers());
+
+  /** Whether `wait` is over after `ms`. */
+  async function overAfter(wait: Promise<unknown>, ms: number): Promise<boolean> {
+    const state = { over: false };
+    void wait.then(() => {
+      state.over = true;
+    });
+    await vi.advanceTimersByTimeAsync(ms);
+    return state.over;
+  }
+
+  function client() {
+    vi.useFakeTimers();
+    const queryClient = new QueryClient();
+    const user = makeUser({ root_admin: false });
+    queryClient.setQueryData(sessionQueryOptions.queryKey, makeSession(user));
+    return queryClient;
+  }
+
+  it("waits once for rights that hang, not at every navigation", async () => {
+    const never = vi.fn(() => new Promise<never>(() => {}));
+    server.use(onGet("/api/client/account/admin-grants", never));
+    const queryClient = client();
+    queryClient.setQueryData(accountQueryOptions.queryKey, account({ navigation: "mixed" }));
+    const first = loadShell(queryClient);
+    expect(await overAfter(first, LIMIT - 1)).toBe(false);
+    expect(await overAfter(first, 1)).toBe(true);
+    expect(await overAfter(loadShell(queryClient), 0)).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await overAfter(loadShell(queryClient), 0)).toBe(true);
+    queryClient.clear();
+  });
+
+  it("shares one limit between the start page and the shell, for each sign-in", async () => {
+    server.use(onGet("/api/client/account", () => new Promise<never>(() => {})));
+    const queryClient = client();
+    const start = startPageAfterSignIn(queryClient);
+    expect(await overAfter(start, LIMIT - 1)).toBe(false);
+    expect(await overAfter(start, 1)).toBe(true);
+    expect(await start).toBe("/servers");
+    expect(await overAfter(loadShell(queryClient), 0)).toBe(true);
+    // A sign-in clears the cache; its first page may wait again.
+    queryClient.clear();
+    const next = loadShell(queryClient);
+    expect(await overAfter(next, LIMIT - 1)).toBe(false);
+    expect(await overAfter(next, 1)).toBe(true);
+    queryClient.clear();
   });
 });
 

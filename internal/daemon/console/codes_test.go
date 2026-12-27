@@ -425,3 +425,74 @@ func TestReplayParts(t *testing.T) {
 		})
 	}
 }
+
+// colors are the terminal sequences that a program can print anywhere in a
+// line without a visible change.
+var colors = map[string]string{
+	"plain":       "",
+	"color":       "\x1b[1;32m",
+	"8-bit color": "\u009b32m",
+	"title":       "\x1b]0;server\x07",
+	"link":        "\x1b]8;;https://example.com\x1b\\",
+	"charset":     "\x1b(B",
+	"control":     "\x07",
+	"zero width":  "\u200b",
+}
+
+// A sign-in code is never stored (SPEC-0013 D35): no recorded prompt keeps it
+// or a part of it, wherever a color sequence stands in the line.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557MaskCodesOfRecordedPrompts(t *testing.T) {
+	type prompt struct{ line, code string }
+	var prompts []prompt
+	for _, line := range strings.Split(hytalePrompt("ABCD-EFGH"), "\r\n") {
+		prompts = append(prompts, prompt{line, "ABCD-EFGH"})
+	}
+	codes := 0
+	for _, v := range loadFeatureVectors(t) {
+		if v.Params.UserCode != "" {
+			prompts = append(prompts, prompt{v.raw(t), v.Params.UserCode})
+			codes++
+		}
+	}
+	if codes < 5 {
+		t.Fatalf("only %d vectors with a code", codes)
+	}
+	// A link that shows another text than its target.
+	prompts = append(prompts, prompt{"\x1b]8;;" + hytaleURL + "ABCD-EFGH\x07Sign in\x1b]8;;\x07", "ABCD-EFGH"},
+		prompt{"\x1b]8;;" + hytaleURL + "ABCD-EFGH", "ABCD-EFGH"})
+	for _, p := range prompts {
+		for name, sequence := range colors {
+			for at := range len(p.line) + 1 {
+				got := MaskCodes(p.line[:at] + sequence + p.line[at:])
+				for part := range strings.SplitSeq(p.code, "-") {
+					if strings.Contains(got, part) || strings.Contains(StripANSI(got), part) || strings.Contains(visible(got), part) {
+						t.Fatalf("%s at %d of %q: %q", name, at, p.line, got)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Lines without a code keep every byte, their colors too.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557MaskCodesKeepsOrdinaryLines(t *testing.T) {
+	lines := []string{
+		"", "Done (1.2s)!", "\x1b[33m[10:00:00 WARN]\x1b[0m: Can't keep up!", "tab\there", "\x1b]0;title\x07> ", "50%\r100%",
+		"Process finished with exit code 1", "exit code: 137", "Error code: E-1234", "status code=404", "Enter codeword: x", "Enter code: ", "Enter code:",
+		hytaleURL, hytaleURL + "&x=1",
+	}
+	for i, line := range strings.Split(hytalePrompt(""), "\r\n") {
+		if i != 4 { // the colored line with the URL and no code
+			lines = append(lines, line)
+		}
+	}
+	for _, line := range lines {
+		if got := MaskCodes(line); got != line {
+			t.Errorf("%q became %q", line, got)
+		}
+	}
+}

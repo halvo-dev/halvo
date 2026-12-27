@@ -622,7 +622,7 @@ func (a *actor) startLeader(c *store.Command) bool {
 // kickStarts continues starts that waited for a leader.
 func (a *actor) kickStarts() error {
 	for _, c := range a.open("start") {
-		if (c.Phase == "accepted" || c.Phase == "stopped") && a.work[c.ID] == nil {
+		if (c.Phase == "accepted" || c.Phase == "stopped") && a.work[c.ID] == nil && !a.crashStartWaits(c) {
 			if err := a.start(c, false); err != nil {
 				return err
 			}

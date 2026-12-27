@@ -182,6 +182,8 @@ var specAccessRows = map[string]string{
 	"Application API": "application", "Auth-trust settings and root flag": "auth_trust",
 	// SPEC-0012 D45(9) (TASK-0111).
 	"Setup wizard": "setup_session",
+	// D102, D104 (TASK-0514).
+	"Avatar image": "avatar",
 }
 
 // spec0009ExtraClasses are classes of contracts/access.yaml that are not a
@@ -203,6 +205,20 @@ var task0509AccountClasses = map[string]permissions.RouteClass{
 	"unlinkAdminUserIdentity":       permissions.ClassAccountMutation,
 	"sendAdminUserPasswordReset":    permissions.ClassAccountMutation,
 	"setAdminUserServersSuspension": permissions.ClassAccountMutation,
+}
+
+// task0512Classes are the routes of TASK-0512 below /api/application/ that are
+// stricter than the application class: they read or send out what a node or a
+// log holds, or switch telemetry. An application key is refused.
+var task0512Classes = map[string]permissions.RouteClass{
+	"createNodeDiagnostics":           permissions.ClassAccountMutation,
+	"getNodeDiagnostics":              permissions.ClassAccountRead,
+	"downloadNodeDiagnostics":         permissions.ClassAccountRead,
+	"getNodeDiagnosticsUploadPreview": permissions.ClassAccountRead,
+	"uploadNodeDiagnostics":           permissions.ClassAccountMutation,
+	"uploadPanelLog":                  permissions.ClassAccountMutation,
+	"enableTelemetry":                 permissions.ClassAuthTrust,
+	"disableTelemetry":                permissions.ClassAuthTrust,
 }
 
 // specCell reads a cell of the spec table: ✓ allow, ✗ deny, sudo, sudo +
@@ -320,6 +336,10 @@ func TestSPEC0009AccessMatrixMatchesSpec(t *testing.T) {
 			}
 		case task0509AccountClasses[rule.OperationID] != "":
 			if want := task0509AccountClasses[rule.OperationID]; class != want {
+				t.Errorf("%s class %s, want %s", rule.OperationID, class, want)
+			}
+		case task0512Classes[rule.OperationID] != "":
+			if want := task0512Classes[rule.OperationID]; class != want {
 				t.Errorf("%s class %s, want %s", rule.OperationID, class, want)
 			}
 		case strings.HasPrefix(rule.Path, "/api/application/") && rule.Permission != permissions.AdminApiKeysManage && rule.Permission != permissions.AdminApiKeysRead:
@@ -645,6 +665,8 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 		settings.IntegrationsPasteAllowPrivateNetwork: true, settings.IntegrationsPasteEnabled: true, settings.IntegrationsPastePreset: true,
 		settings.IntegrationsPasteToken: true, settings.IntegrationsPasteUrl: true, settings.IntegrationsTelemetryAllowPrivateNetwork: true,
 		settings.IntegrationsTelemetryEnabled: true, settings.IntegrationsTelemetryPreset: true, settings.IntegrationsTelemetryUrl: true,
+		// SPEC-0009 D101, D102 (TASK-0514): the same for reCAPTCHA and avatars.
+		settings.AppAvatarsProvider: true, settings.AppAvatarsUpload: true, settings.AuthRecaptchaSecretKey: true, settings.AuthRecaptchaSiteKey: true,
 	}
 	for _, key := range settings.All() {
 		d, _ := settings.Describe(key)
@@ -678,7 +700,7 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 			t.Errorf("frozen key %s changed beyond root_only: %s", e.Key, b)
 		}
 	}
-	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount {
+	if len(current) != len(frozen)+spec0009SettingCount+spec0010SettingCount+spec0011SettingCount+spec0012SettingCount+spec0014SettingCount+spec0012D56SettingCount+task0509SettingCount+task0512SettingCount+task0514SettingCount {
 		t.Errorf("%d settings, want %d + %d", len(current), len(frozen), spec0009SettingCount)
 	}
 	for key, want := range map[settings.Key]struct {
@@ -689,7 +711,7 @@ func TestSPEC0009SettingsRootOnly(t *testing.T) {
 	}{
 		settings.AuthMfaRequired:          {"enum", "none", 0, 0, []string{"none", "admins", "all"}},
 		settings.AuthPasswordLogin:        {"enum", "enabled", 0, 0, []string{"enabled", "disabled"}},
-		settings.AuthCaptcha:              {"enum", "off", 0, 0, []string{"off", "pow", "turnstile"}},
+		settings.AuthCaptcha:              {"enum", "off", 0, 0, []string{"off", "pow", "turnstile", "recaptcha"}},
 		settings.AuthCaptchaPowDifficulty: {"int", 18, 16, 24, []string{}},
 		settings.SecurityEdge:             {"enum", "none", 0, 0, []string{"none", "cloudflare"}},
 		settings.ApiRateLimitClient:       {"int", 240, 1, 100000, []string{}},

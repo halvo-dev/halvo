@@ -176,6 +176,14 @@ func (a *actor) installStart(c *store.Command) error {
 			}
 			return a.installStop(c)
 		}
+		if c.Reinstall {
+			// SPEC-0017 D2: a reinstall removes the crash excerpt.
+			a.forgetCrashReport()
+			if err := a.commit(nil, nil); err != nil {
+				return err
+			}
+			a.pipeline.CrashReport(a.crashReport())
+		}
 		return a.installPull(c)
 	case "applying_stop", "stopping":
 		if a.record.State == daemonv1.ServerState_SERVER_STATE_OFFLINE {

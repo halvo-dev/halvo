@@ -88,6 +88,25 @@ describe("/admin/eggs (AC-35 list states and paging)", () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
+  // Task: TASK-0595: a page that failed says so below the eggs that are there.
+  it("keeps the loaded eggs when the next page cannot be loaded", async () => {
+    signIn();
+    server.use(
+      onGet("/api/application/eggs", ({ request }) =>
+        new URL(request.url).searchParams.has("cursor")
+          ? problem("internal")
+          : json({ data: [makeEggSummary()], next_cursor: "next" }),
+      ),
+    );
+    const { user } = renderApp("/admin/eggs");
+    await user.click(await screen.findByRole("button", { name: "Load more eggs" }));
+    expect(
+      await screen.findByText("More eggs could not be loaded. Try again."),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Paper" })[0]).toBeInTheDocument();
+    expect(screen.queryByText("The egg list could not be loaded again")).toBeNull();
+  });
+
   // AC: SPEC-0002 AC-35
   it("lists eggs with their facts and pages with the cursor", async () => {
     signIn();

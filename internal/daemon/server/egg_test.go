@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -90,10 +91,10 @@ func (f *fakeImages) Ensure(ctx context.Context, _, ref string) (string, string,
 	return ref, "", nil
 }
 
-type fakeNetwork struct{ down bool }
+type fakeNetwork struct{ down atomic.Bool }
 
 func (n *fakeNetwork) Require() error {
-	if n.down {
+	if n.down.Load() {
 		return runtime.Failure("network_unavailable")
 	}
 	return nil
@@ -998,7 +999,7 @@ func TestQuarantineAndFailedVolume(t *testing.T) {
 		c := installCommand(e.spec.GetServerId(), false)
 		e.submit(t, c)
 		synctest.Wait()
-		e.net.down = true
+		e.net.down.Store(true)
 		e.m.Quarantine(context.Background())
 		synctest.Wait()
 		if got := e.result(t, c); got.ErrorCode != "network_unavailable" {
@@ -1009,7 +1010,7 @@ func TestQuarantineAndFailedVolume(t *testing.T) {
 		if got := e.result(t, start); got.ErrorCode != "network_unavailable" {
 			t.Fatalf("start %+v", got)
 		}
-		e.net.down = false
+		e.net.down.Store(false)
 		e.volumes.failed[e.spec.GetServerId()] = true
 		e.restart(t)
 		start = e.send(t, "start")
