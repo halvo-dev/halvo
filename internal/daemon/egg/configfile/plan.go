@@ -32,6 +32,26 @@ type Target struct {
 	refused  error  // why RenderPath left it
 }
 
+// messageName is how a warning or an error names a config file: a name with
+// placeholders by the text of the egg (template), since the rendered path
+// holds the value of a variable.
+func messageName(path, template string) string {
+	if template != "" {
+		return template
+	}
+	return path
+}
+
+// fileError is the error of a config file. An error of fs has the rendered
+// path as well, so an interpolated name keeps only its cause.
+func fileError(path, template string, err error) error {
+	var fe *fs.Error
+	if template != "" && errors.As(err, &fe) {
+		err = fe.Cause
+	}
+	return &FileError{Path: messageName(path, template), Err: err}
+}
+
 // Entry states of the config_plan journal field (D53).
 const (
 	StatePlanned   = "planned"
@@ -39,11 +59,13 @@ const (
 )
 
 // Entry is one journaled plan row: {path, original_sha256, result_sha256,
-// mode, state}. Index names the staging file; Missing marks a file created by
-// the plan (original_sha256 is then empty).
+// mode, state}, and template for messages. Index names the staging file;
+// Missing marks a file created by the plan (original_sha256 is then empty).
 type Entry struct {
-	Index          int    `json:"index"`
-	Path           string `json:"path"`
+	Index int    `json:"index"`
+	Path  string `json:"path"`
+	// Template is the name before RenderPath, empty for a literal one.
+	Template       string `json:"template,omitempty"`
 	OriginalSHA256 string `json:"original_sha256"`
 	ResultSHA256   string `json:"result_sha256"`
 	Mode           uint32 `json:"mode"`
@@ -51,8 +73,8 @@ type Entry struct {
 	State          string `json:"state"`
 }
 
-// FileError names the failing file by its validated relative path only; it
-// never carries file content.
+// FileError names the failing file by its validated relative path only
+// (messageName); it never carries file content.
 type FileError struct {
 	Path string
 	Err  error
@@ -108,8 +130,8 @@ func Plan(ctx context.Context, root *fs.Root, stagingDir string, files []Target)
 // Warning is a file of a Lenient parser whose patch was refused (SPEC-0014
 // D46) or a file whose interpolated name was (path.go): the file is left
 // unchanged and the start log reports Code with the validated relative path
-// and, for a refused edit, its key path. A refused name is the text of the
-// egg, never the value. It never carries file content.
+// (messageName) and, for a refused edit, its key path. It never carries file
+// content or the value of a placeholder.
 type Warning struct {
 	Path string
 	Key  string
@@ -120,9 +142,9 @@ type Warning struct {
 // editors: with a non-nil warn, a refusal (ErrPatch) or the 2 s per-file
 // limit of a Lenient parser's file leaves that file unplanned and is
 // reported through warn, and so does a refused interpolated name for every
-// parser; the other files are planned as usual. The config
-// deadline (ctx) and fs refusals still fail the plan, and with a nil warn
-// every refusal does (Plan).
+// parser, also one that names something else than a file (noFile); the other
+// files are planned as usual. The config deadline (ctx) and every other fs
+// refusal still fail the plan, and with a nil warn every refusal does (Plan).
 func PlanWarn(ctx context.Context, root *fs.Root, stagingDir string, files []Target, warn func(Warning)) ([]Entry, error) {
 	if err := Discard(stagingDir); err != nil {
 		return nil, err
@@ -135,14 +157,14 @@ func PlanWarn(ctx context.Context, root *fs.Root, stagingDir string, files []Tar
 	for i, f := range files {
 		if refused[i] != nil {
 			if warn == nil {
-				return nil, &FileError{Path: f.template, Err: refused[i]}
+				return nil, fileError(f.Path, f.template, refused[i])
 			}
 			warn(Warning{Path: f.template, Code: CodeFailed})
 			continue
 		}
 		entry, changed, err := planOne(ctx, root, stagingDir, i, f)
-		if err != nil && warn != nil && softFailure(ctx, f.Parser, err) {
-			w := Warning{Path: f.Path, Code: CodeFailed}
+		if err != nil && warn != nil && (softFailure(ctx, f.Parser, err) || f.template != "" && noFile(err)) {
+			w := Warning{Path: messageName(f.Path, f.template), Code: CodeFailed}
 			var ke *KeyError
 			if errors.As(err, &ke) {
 				w.Key = ke.Key
@@ -151,7 +173,7 @@ func PlanWarn(ctx context.Context, root *fs.Root, stagingDir string, files []Tar
 			continue
 		}
 		if err != nil {
-			return nil, &FileError{Path: f.Path, Err: err}
+			return nil, fileError(f.Path, f.template, err)
 		}
 		if changed {
 			plan = append(plan, entry)
@@ -173,6 +195,13 @@ func softFailure(ctx context.Context, parser Parser, err error) bool {
 	return errors.Is(err, ErrPatch) || (errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil)
 }
 
+// noFile reports that fs refused a path because no regular file of the server
+// is there: a directory, a link, a FIFO, a socket or a device, or one of them
+// where the path needs a directory. fs never follows or opens it.
+func noFile(err error) bool {
+	return errors.Is(err, fs.ErrNotRegular) || errors.Is(err, fs.ErrSymlinkRefused) || errors.Is(err, fs.ErrHardlinkRefused)
+}
+
 func planOne(ctx context.Context, root *fs.Root, stagingDir string, i int, f Target) (Entry, bool, error) {
 	fileCtx, cancel := context.WithTimeout(ctx, PerFileTimeout)
 	defer cancel()
@@ -190,7 +219,7 @@ func planOne(ctx context.Context, root *fs.Root, stagingDir string, i int, f Tar
 	if exists && bytes.Equal(result, content) {
 		return Entry{}, false, nil
 	}
-	e := Entry{Index: i, Path: f.Path, ResultSHA256: digest(result), Mode: uint32(mode), Missing: !exists, State: StatePlanned}
+	e := Entry{Index: i, Path: f.Path, Template: f.template, ResultSHA256: digest(result), Mode: uint32(mode), Missing: !exists, State: StatePlanned}
 	if exists {
 		e.OriginalSHA256 = digest(content)
 	}
@@ -231,7 +260,7 @@ func Publish(ctx context.Context, root *fs.Root, stagingDir string, plan []Entry
 			continue
 		}
 		if err := publishOne(ctx, root, stagingDir, e); err != nil {
-			return &FileError{Path: e.Path, Err: err}
+			return fileError(e.Path, e.Template, err)
 		}
 		e.State = StatePublished
 		if err := published(i); err != nil {

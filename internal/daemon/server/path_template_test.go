@@ -1,7 +1,12 @@
 package server
 
 import (
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/egg/template"
@@ -43,4 +48,43 @@ func TestConfigFileNameTemplate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A value that names a directory of the server skips this file only: the start
+// goes on and patches the others, and the log has the name as the egg writes it.
+// Task: TASK-0563 AC-02
+func TestConfigFileNameOfADirectory(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		e := newEggHarness(t, true)
+		defer e.close()
+		var logs syncBuffer
+		e.o.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+		e.restart(t)
+		if e.spec.Environment == nil {
+			e.spec.Environment = map[string]string{}
+		}
+		e.spec.Environment["WORLD"] = "hunter2"
+		e.spec.ConfigFiles = append(e.spec.ConfigFiles, &daemonv1.ConfigFile{Path: "worlds/{{var.WORLD}}", PathTemplate: true, Create: true, Parser: daemonv1.ConfigParser_CONFIG_PARSER_JSON,
+			Edits: []*daemonv1.ConfigEdit{{Key: "a", Value: "1", Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_AUTO}}})
+		e.installed(t)
+		dir := e.volumes.Mountpoint(e.spec.GetServerId())
+		if err := os.WriteFile(filepath.Join(dir, "server.properties"), []byte("level=a\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "worlds", "hunter2"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		c := e.send(t, "start")
+		synctest.Wait()
+		if got := e.result(t, c); got.Phase != "done" || got.ErrorCode != "" {
+			t.Fatalf("start %+v", got)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, "server.properties")); string(b) != "level=b\nserver-port=25565\n" { //nolint:gosec // test path
+			t.Fatalf("other file not patched: %q", b)
+		}
+		out := logs.String()
+		if !strings.Contains(out, `"error_code":"config_patch_failed"`) || !strings.Contains(out, `"path":"worlds/{{var.WORLD}}"`) || strings.Contains(out, "hunter2") {
+			t.Fatalf("log %s", out)
+		}
+	})
 }

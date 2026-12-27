@@ -2,6 +2,7 @@ package configfile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -118,8 +119,10 @@ func TestInterpolatedNameEscapes(t *testing.T) {
 	}
 }
 
-// A valid name is one file of the volume and nothing else: what is there
-// already decides, exactly as for a literal name.
+// A valid name is one file of the volume and nothing else. What is there
+// instead of a file is never followed, opened or replaced: the value of a
+// variable chose the name, so only its file is skipped, with a warning. A name
+// the egg spells out fails the start as before.
 // Task: TASK-0563 AC-02
 func TestInterpolatedNameOnDisk(t *testing.T) {
 	host := filepath.Join(t.TempDir(), "host.json")
@@ -134,6 +137,10 @@ func TestInterpolatedNameOnDisk(t *testing.T) {
 		"symlinked directory": func(dir string) error {
 			return errors.Join(os.Symlink(filepath.Dir(host), filepath.Join(dir, "c")), os.Rename(host, filepath.Join(filepath.Dir(host), "world.json")), os.Link(filepath.Join(filepath.Dir(host), "world.json"), host))
 		},
+		"hard link": func(dir string) error {
+			return errors.Join(os.Mkdir(filepath.Join(dir, "c"), 0750), os.Link(host, filepath.Join(dir, "c", "world.json")))
+		},
+		"file instead of the directory": func(dir string) error { return os.WriteFile(filepath.Join(dir, "c"), nil, 0600) },
 		"fifo": func(dir string) error {
 			return errors.Join(os.Mkdir(filepath.Join(dir, "c"), 0750), unix.Mkfifo(filepath.Join(dir, "c", "world.json"), 0600))
 		},
@@ -143,11 +150,26 @@ func TestInterpolatedNameOnDisk(t *testing.T) {
 			if err := setup(dir); err != nil {
 				t.Fatal(err)
 			}
-			target := rendered(t, Target{Path: "c/{{var.NAME}}.json", Parser: JSON, Create: true, Edits: set1("a", "1")}, map[string]string{"NAME": "world"})
-			_, err := PlanWarn(context.Background(), r, staging, []Target{target}, func(w Warning) { t.Errorf("warning %+v", w) })
+			files := func(text string) []Target {
+				f := Target{Path: text, Parser: JSON, Create: true, Edits: set1("a", "1")}
+				if strings.Contains(text, "{{") {
+					f = rendered(t, f, map[string]string{"NAME": "world"})
+				}
+				return []Target{f, {Path: "other.json", Parser: JSON, Create: true, Edits: set1("a", "1")}}
+			}
+			const text = "c/{{var.NAME}}.json"
+			var warnings []Warning
+			plan, err := PlanWarn(context.Background(), r, staging, files(text), func(w Warning) { warnings = append(warnings, w) })
+			if err != nil || len(plan) != 1 || plan[0].Path != "other.json" || !slices.Equal(warnings, []Warning{{Path: text, Code: CodeFailed}}) {
+				t.Fatalf("plan %+v, warnings %+v, err %v", plan, warnings, err)
+			}
 			var fe *FileError
-			if !errors.As(err, &fe) || fe.Path != "c/world.json" {
+			if _, err = Plan(context.Background(), r, staging, files(text)); !errors.As(err, &fe) || fe.Path != text || strings.Contains(err.Error(), "world") {
 				t.Fatalf("err = %v", err)
+			}
+			_, err = PlanWarn(context.Background(), r, staging, files("c/world.json"), func(w Warning) { t.Errorf("warning %+v", w) })
+			if !errors.As(err, &fe) || fe.Path != "c/world.json" {
+				t.Fatalf("literal name: err = %v", err)
 			}
 			if b, _ := os.ReadFile(host); string(b) != `{"a":0}` { //nolint:gosec // test file
 				t.Fatalf("host file %q", b)
@@ -262,6 +284,68 @@ func FuzzConfigFileName(f *testing.F) {
 		}
 		if strings.Count(target.Path, "/") != strings.Count(text, "/") {
 			t.Fatalf("a value added a directory: %q became %q", text, target.Path)
+		}
+	})
+}
+
+// A message never has the value of a variable: it names an interpolated file
+// by the text of the egg, whatever refuses the file and whenever.
+// Task: TASK-0563 AC-02
+func TestMessagesNameTheTemplate(t *testing.T) {
+	const text, value = "c/{{var.NAME}}.txt", "hunter2"
+	for name, c := range map[string]struct {
+		parser  Parser
+		content string
+		edits   []Edit
+		key     string // of the warning; without one the plan fails
+	}{
+		"refused edit of a lenient parser": {XML, "<a/>", set1("b.c", "1"), "b.c"},
+		"refused edit":                     {JSON, `{"l":1}`, set1("l.k", "1"), ""},
+		"file over the size limit":         {JSON, strings.Repeat(" ", MaxFileBytes+1), set1("a", "1"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, dir, staging := volume(t)
+			if err := errors.Join(os.Mkdir(filepath.Join(dir, "c"), 0750), os.WriteFile(filepath.Join(dir, "c", value+".txt"), []byte(c.content), 0600)); err != nil {
+				t.Fatal(err)
+			}
+			target := rendered(t, Target{Path: text, Parser: c.parser, Edits: c.edits}, map[string]string{"NAME": value})
+			var warnings []Warning
+			_, err := PlanWarn(context.Background(), r, staging, []Target{target}, func(w Warning) { warnings = append(warnings, w) })
+			if c.key != "" {
+				if err != nil || !slices.Equal(warnings, []Warning{{Path: text, Key: c.key, Code: CodeFailed}}) {
+					t.Fatalf("warnings %+v, err %v", warnings, err)
+				}
+				return
+			}
+			var fe *FileError
+			if len(warnings) != 0 || !errors.As(err, &fe) || fe.Path != text || strings.Contains(err.Error(), value) {
+				t.Fatalf("warnings %+v, err %v", warnings, err)
+			}
+		})
+	}
+	t.Run("publication", func(t *testing.T) {
+		r, dir, staging := volume(t)
+		files := []Target{rendered(t, Target{Path: text, Parser: JSON, Create: true, Edits: set1("a", "1")}, map[string]string{"NAME": value})}
+		plan, err := Plan(context.Background(), r, staging, files)
+		if err != nil || len(plan) != 1 || plan[0].Path != "c/"+value+".txt" {
+			t.Fatalf("%+v, %v", plan, err)
+		}
+		// The journal of the command keeps the text of the egg over a restart.
+		journal, err := json.Marshal(plan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var again []Entry
+		if err := json.Unmarshal(journal, &again); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "c", value+".txt"), 0750); err != nil {
+			t.Fatal(err)
+		}
+		var fe *FileError
+		err = Publish(context.Background(), r, staging, again, func(int) error { return nil })
+		if !errors.As(err, &fe) || fe.Path != text || strings.Contains(err.Error(), value) {
+			t.Fatalf("err = %v", err)
 		}
 	})
 }

@@ -17,7 +17,8 @@ import (
 //
 // A refused value leaves the file alone with the warning config_patch_failed,
 // for every parser: there is no file the edits were meant for. The same holds
-// for a name that another config file of the egg already has, or that would
+// for a name at which the server has a directory or a link instead of a file,
+// and for a name that another config file of the egg already has, or that would
 // be a directory of one: both would be patched from the same snapshot, and
 // the later one would undo the first. A name the egg spells out always wins,
 // so that the value of a variable cannot take its file; between two
@@ -68,10 +69,6 @@ func (t *Target) RenderPath(render func(string) (string, error)) error {
 		return err // syntax, keys and limits of the whole template
 	}
 	t.template = t.Path
-	if !ValidPathTemplate(t.template) {
-		t.refused = fail("file name is not a relative path")
-		return nil
-	}
 	var out strings.Builder
 	at := 0
 	for _, m := range placeholder.FindAllStringIndex(t.template, -1) {
