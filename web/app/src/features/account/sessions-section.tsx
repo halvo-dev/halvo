@@ -230,6 +230,12 @@ function useMethodLabel() {
         return "GitHub";
       case "steam":
         return "Steam";
+      case "facebook":
+        return "Facebook";
+      case "x":
+        return "X";
+      case "bitbucket":
+        return "Bitbucket";
       case "recovery":
         return t`a recovery link`;
     }

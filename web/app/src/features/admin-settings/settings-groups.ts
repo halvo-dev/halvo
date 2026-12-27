@@ -5,6 +5,7 @@
 // holds it back. A section may name the order of its known keys; others follow
 // in catalog order.
 import { type SettingKey, settingsCatalog } from "@halvo/api-client";
+import type { CatalogEntry } from "@/features/admin-settings/settings-model";
 
 export type SettingsSection =
   | "general"
@@ -58,11 +59,20 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
 ];
 
 /**
- * Settings of the catalog that no section shows: nothing uses integrations.*
- * yet, and the panel refuses the telemetry switch in a settings update
- * (TASK-0512). TASK-0598 removes this when it adds the integrations section.
+ * Settings of the catalog that no section shows, by prefix: nothing uses them
+ * yet, and the panel refuses every change of them (TASK-0512, TASK-0514).
+ * TASK-0598 removes this when it adds the integrations section.
  */
-const NOT_SHOWN_YET = "integrations.";
+const NOT_SHOWN_YET = ["integrations.", "app.avatars.", "auth.recaptcha."] as const;
+
+/**
+ * The choices of an enum setting that the form offers. The panel refuses the
+ * captcha kind recaptcha until TASK-0548; TASK-0598 removes the exception.
+ */
+export function offeredValues(entry: CatalogEntry): readonly string[] {
+  const values = entry.values ?? [];
+  return entry.key === "auth.captcha" ? values.filter((value) => value !== "recaptcha") : values;
+}
 
 const ORDER: Partial<Record<SettingsSection, readonly SettingKey[]>> = {
   general: ["app.name", "servers.description_editable", "logs.retention_days", "app.debug"],
@@ -138,7 +148,10 @@ export function sectionOf(key: string): SettingsSection {
 export function sectionKeys(section: SettingsSection): SettingKey[] {
   const keys = settingsCatalog
     .map((entry) => entry.key)
-    .filter((key) => !key.startsWith(NOT_SHOWN_YET) && sectionOf(key) === section);
+    .filter(
+      (key) =>
+        !NOT_SHOWN_YET.some((prefix) => key.startsWith(prefix)) && sectionOf(key) === section,
+    );
   const named = (ORDER[section] ?? []).filter((key) => keys.includes(key));
   return [...named, ...keys.filter((key) => !named.includes(key))];
 }

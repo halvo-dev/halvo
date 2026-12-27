@@ -1206,6 +1206,14 @@ msgid "{actor} removed the passkey {detail}"
 msgstr "{actor} hat den Passkey {detail} entfernt"
 
 #: src/features/activity/activity-sentences.ts
+msgid "{actor} removed the profile picture"
+msgstr "{actor} hat das Profilbild entfernt"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} removed the profile picture of {object}"
+msgstr "{actor} hat das Profilbild von {object} entfernt"
+
+#: src/features/activity/activity-sentences.ts
 msgid "{actor} removed the SSH key {detail}"
 msgstr "{actor} hat den SSH-Schlüssel {detail} entfernt"
 
@@ -1428,6 +1436,10 @@ msgstr "{actor} hat den Benutzer {object} entsperrt"
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded {object} over SFTP"
 msgstr "{actor} hat {object} per SFTP hochgeladen"
+
+#: src/features/activity/activity-sentences.ts
+msgid "{actor} uploaded a profile picture"
+msgstr "{actor} hat ein Profilbild hochgeladen"
 
 #: src/features/activity/activity-sentences.ts
 msgid "{actor} uploaded the diagnostics of {object} to the paste service"
@@ -3935,6 +3947,10 @@ msgstr "Ein Update läuft. Manche Aktionen sind eventuell kurz nicht verfügbar.
 #: src/features/updates/updates-page.tsx
 msgid "An update is running."
 msgstr "Ein Update läuft."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "An uploaded picture stays on the panel and wins over the external service. Turning this off hides uploaded pictures without deleting them."
+msgstr "Ein hochgeladenes Bild bleibt auf dem Panel und hat Vorrang vor dem externen Dienst. Beim Ausschalten werden hochgeladene Bilder ausgeblendet, aber nicht gelöscht."
 
 #. placeholder {0}: count(backup.ignored.length - 5)
 #. placeholder {0}: n(moreEvents)
@@ -9273,6 +9289,14 @@ msgstr "Von Port"
 msgid "From the Cloudflare dashboard. Only used with Cloudflare Turnstile."
 msgstr "Aus dem Cloudflare-Dashboard. Nur für Cloudflare Turnstile."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "From the Google reCAPTCHA console, for reCAPTCHA v2 invisible. Only used with Google reCAPTCHA."
+msgstr "Aus der Google-reCAPTCHA-Konsole, für reCAPTCHA v2 (unsichtbar). Nur für Google reCAPTCHA."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "From the Google reCAPTCHA console. Only used with Google reCAPTCHA."
+msgstr "Aus der Google-reCAPTCHA-Konsole. Nur für Google reCAPTCHA."
+
 #: src/features/resources/server-resources.tsx
 msgid "From the kernel quota at {measured}"
 msgstr "Aus der Kernel-Quote, {measured}"
@@ -9414,6 +9438,14 @@ msgstr "Wird beim Speichern auf den Standardwert ({defaultText}) zurückgesetzt.
 #: src/features/nodes/nodes-rail.tsx
 msgid "Good to know"
 msgstr "Gut zu wissen"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Google reCAPTCHA (sends visitor data to Google)"
+msgstr "Google reCAPTCHA (sendet Besucherdaten an Google)"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Gravatar (receives a hash of the email address)"
+msgstr "Gravatar (erhält einen Hash der E-Mail-Adresse)"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "GSL token"
@@ -10083,6 +10115,10 @@ msgstr "Information:"
 msgctxt "navigation group"
 msgid "Infrastructure"
 msgstr "Infrastruktur"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Initials (sends nothing)"
+msgstr "Initialen (sendet nichts)"
 
 #: src/features/eggs/admin-server-page.tsx
 #: src/features/eggs/egg-editor.tsx
@@ -15026,6 +15062,10 @@ msgstr "Prozessoren für Java"
 msgid "Profile"
 msgstr "Profil"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Profile pictures"
+msgstr "Profilbilder"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Program"
 msgstr "Programm"
@@ -15213,6 +15253,14 @@ msgstr "Fertige Vorlagen. „Importieren“ öffnet eine Vorschau; hinzugefügt 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Reason"
 msgstr "Grund"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "reCAPTCHA secret key"
+msgstr "Geheimer reCAPTCHA-Schlüssel"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "reCAPTCHA site key"
+msgstr "reCAPTCHA-Websiteschlüssel"
 
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Receive codes by email"
@@ -21577,6 +21625,10 @@ msgstr "Das Prozesslimit eines Servers lässt sich ändern, aber nicht entfernen
 msgid "the process was killed"
 msgstr "Prozess abgebrochen"
 
+#: src/lib/problem-messages.ts
+msgid "The profile picture was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit."
+msgstr "Das Profilbild wurde nicht angenommen. Verwenden Sie ein PNG-, JPEG-, GIF- oder WebP-Bild innerhalb der Größengrenze."
+
 #. placeholder {0}: failureText( i18n, query.error, t`Check your connection.`, )
 #: src/features/databases/database-ui.tsx
 msgid "The progress of this change could not be loaded: {0}"
@@ -24140,6 +24192,10 @@ msgstr "Geben Sie zur Bestätigung Ihren Benutzernamen <0>{0}</0> ein"
 msgid "Type your username exactly as shown to confirm."
 msgstr "Geben Sie zur Bestätigung Ihren Benutzernamen genau wie angezeigt ein."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "UI Avatars (receives the initials)"
+msgstr "UI Avatars (erhält die Initialen)"
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "Underscores in grants"
 msgstr "Unterstriche in Grants"
@@ -24839,6 +24895,10 @@ msgstr "Benutzer können Serverbeschreibungen bearbeiten"
 msgid "Users can sign in with the provider."
 msgstr "Die Anmeldung mit dem Anbieter ist möglich."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Users can upload a profile picture"
+msgstr "Benutzer können ein Profilbild hochladen"
+
 #: src/features/admin-servers/owner-picker.tsx
 msgid "Users could not be loaded."
 msgstr "Benutzer konnten nicht geladen werden."
@@ -25195,6 +25255,10 @@ msgstr "Wo die Hauptnavigation auf breiten Bildschirmen sitzt."
 #: src/features/admin-settings/settings-text.ts
 msgid "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 msgstr "Hier sucht das Panel nach neuen signierten Releases. Updates werden nur von der Adresse in der Update-Konfiguration des Servers installiert; die Update-Prüfung warnt, wenn beide abweichen."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
+msgstr "Woher das Bild eines Benutzers ohne eigenes Bild kommt. Initialen senden nichts. Bei einem externen Dienst ruft das Panel die Bilder ab, nie der Browser."
 
 #: src/features/account/sessions-section.tsx
 msgid "Where your account is signed in right now."

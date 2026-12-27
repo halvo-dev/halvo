@@ -1,6 +1,6 @@
 // SPEC-0010 D16, D18 (TASK-0095 AC-06): the settings pages are generated from
 // the catalog — every key of contracts/settings.yaml is on exactly one page,
-// in exactly one section, except the integrations settings nothing uses yet.
+// in exactly one section, except the settings nothing uses yet.
 import { type SettingKey, settingsCatalog } from "@halvo/api-client";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,13 +8,19 @@ import {
   GENERAL_PAGE_SECTIONS,
   MAIL_PAGE_SECTIONS,
   mailServerKeys,
+  offeredValues,
   SETTINGS_AREAS,
   sectionKeys,
   sectionOf,
 } from "@/features/admin-settings/settings-groups";
+import { catalogEntry } from "@/features/admin-settings/settings-model";
 
-/** Named one by one, so that a new integrations.* key is not hidden unnoticed. */
+/** Named one by one, so that a new key below a hidden prefix is not hidden unnoticed. */
 const NOT_SHOWN_YET: readonly SettingKey[] = [
+  "app.avatars.provider",
+  "app.avatars.upload",
+  "auth.recaptcha.secret_key",
+  "auth.recaptcha.site_key",
   "integrations.paste.allow_private_network",
   "integrations.paste.enabled",
   "integrations.paste.preset",
@@ -37,10 +43,17 @@ describe("settings sections", () => {
     );
   });
 
-  // Task: TASK-0512 AC-03. TASK-0598 removes this test with the exception.
-  it("show no integrations setting while nothing uses them", () => {
+  // Task: TASK-0512 AC-03, TASK-0514 AC-03. TASK-0598 removes this test with the exception.
+  it("show no setting that nothing uses yet", () => {
     const shown = shownKeys();
     expect(NOT_SHOWN_YET.filter((key) => shown.includes(key))).toEqual([]);
+  });
+
+  // Task: TASK-0514 AC-03. TASK-0598 removes this test with the exception.
+  it("offer every captcha kind but recaptcha, and every choice of another setting", () => {
+    const values = (key: SettingKey) => offeredValues(catalogEntry(key));
+    expect(values("auth.captcha")).toEqual(["off", "pow", "turnstile"]);
+    expect(values("auth.mfa_required")).toEqual(["none", "admins", "all"]);
   });
 
   // Task: TASK-0305 AC-01

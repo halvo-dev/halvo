@@ -19,6 +19,7 @@ const messages: Record<string, MessageDescriptor> = {
   archive_limit_exceeded: msg`The archive is too large or contains too many files.`,
   authorization_unavailable: msg`The node cannot confirm your access right now. Try again shortly.`,
   auto_allocation_unavailable: msg`No port can be added automatically: the node has no free port in its range, the range is turned off, or the server has no primary allocation.`,
+  avatar_invalid: msg`The profile picture was not accepted. Use a PNG, JPEG, GIF or WebP image within the size limit.`,
   backup_busy: msg`The backup is still in progress or its outcome is not proven yet. Try again when it has finished.`,
   backup_failed: msg`The backup program failed on the node. An admin finds the details in the daemon log.`,
   backup_ignore_invalid: msg`The .halvoignore file of the server contains an invalid pattern.`,

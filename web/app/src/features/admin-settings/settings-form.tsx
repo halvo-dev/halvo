@@ -31,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DisclosureSummary } from "@/features/admin/admin-ui";
 import { useDirtyForms } from "@/features/admin-settings/settings-frame";
+import { offeredValues } from "@/features/admin-settings/settings-groups";
 import {
   type CatalogEntry,
   catalogEntry,
@@ -591,7 +592,7 @@ function SettingField({
           if (!locked) onDraft(event.currentTarget.value);
         }}
       >
-        {(entry.values ?? []).map((value) => (
+        {offeredValues(entry).map((value) => (
           <option key={value} value={value}>
             {settingText.enumLabel(entry.key, value)}
           </option>
