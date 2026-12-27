@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,9 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/activity"
-	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"google.golang.org/protobuf/proto"
@@ -307,22 +306,19 @@ func TestTASK0557RecordOfAnOlderDaemonLearnsTheBoot(t *testing.T) {
 }
 
 // The panel's current spec decides, not the one stored before the restart: a
-// server that was suspended, set to autostart = false or deleted meanwhile
-// stays down. A panel that does not answer yet is asked again.
+// server that was suspended or set to autostart = false meanwhile stays down. A panel that does not answer yet is asked again.
 //
 // Task: TASK-0557 AC-02
 func TestTASK0557HostRestartAsksThePanelFirst(t *testing.T) {
 	for name, c := range map[string]struct {
-		change  func(*daemonv1.ServerSpec)
-		refused error
-		starts  int
-		log     string
+		change func(*daemonv1.ServerSpec)
+		starts int
+		log    string
 	}{
 		"unchanged":       {starts: 1},
 		"autostart":       {change: func(s *daemonv1.ServerSpec) { s.Autostart = proto.Bool(true) }, starts: 1},
 		"no autostart":    {change: func(s *daemonv1.ServerSpec) { s.Autostart = proto.Bool(false) }},
 		"suspended":       {change: func(s *daemonv1.ServerSpec) { s.Suspended = true }, log: "server_suspended"},
-		"deleted":         {refused: runtime.Failure("not_found"), log: "not_found"},
 		"crash policy no": {change: func(s *daemonv1.ServerSpec) { s.CrashPolicy = &daemonv1.CrashPolicy{} }, starts: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -338,8 +334,7 @@ func TestTASK0557HostRestartAsksThePanelFirst(t *testing.T) {
 					c.change(b.specs[id])
 					b.specs[id].Generation++
 				}
-				b.refused[id] = c.refused
-				b.panel = errors.New("panel unreachable")
+				b.panel = connect.NewError(connect.CodeUnavailable, "panel unreachable")
 				b.mu.Unlock()
 				b.net.down.Store(false)
 				synctest.Sleep(time.Minute)
@@ -349,7 +344,7 @@ func TestTASK0557HostRestartAsksThePanelFirst(t *testing.T) {
 				b.mu.Lock()
 				b.panel = nil
 				b.mu.Unlock()
-				synctest.Sleep(time.Minute)
+				synctest.Sleep(BootStartInterval)
 				record := b.record(t, id)
 				if got := b.starts(id) - 1; got != c.starts || record.StartAfterBoot || record.Crash != nil {
 					t.Fatalf("%d starts, want %d; record %+v", got, c.starts, record)
@@ -442,7 +437,9 @@ func TestTASK0557DaemonRestartKeepsTheStartAfterBoot(t *testing.T) {
 				submitNode(t, b.harness, id, "create")
 				b.m.Close()
 				open := &store.Command{ID: bootStartPrefix + id + "-x", ServerID: id, Action: "start", Generation: 1, Phase: phase, ReceivedAt: time.Now(), ExecutionDeadline: time.Now().Add(time.Hour)}
-				if err := b.s.Commit(context.Background(), b.record(t, id), []*store.Command{open}, nil); err != nil {
+				record := b.record(t, id)
+				record.StartAfterBoot = true // stays while the start is open
+				if err := b.s.Commit(context.Background(), record, []*store.Command{open}, nil); err != nil {
 					t.Fatal(err)
 				}
 				b.net.down.Store(true)
@@ -570,35 +567,4 @@ func TestTASK0557HostRestartDuringAnOpenStart(t *testing.T) {
 			})
 		}
 	}
-}
-
-// A guard that is open at once lets the start from before the restart run in
-// its own time; the daemon does not start the server ahead of it.
-//
-// Task: TASK-0557 AC-02
-func TestTASK0557HostRestartKeepsTheCrashBackoff(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		b := newBootHarness(t, 1)
-		defer b.close()
-		id := b.order[0]
-		b.specs[id].CrashPolicy = crashPolicyOf(0, 0)
-		submitNode(t, b.harness, id, "create")
-		b.m.Close()
-		record := b.record(t, id)
-		record.Crash = &store.Crash{At: time.Now(), ExitCode: 1, Decision: activity.DecisionRestarted, Backoff: crashBackoffMax}
-		open := &store.Command{ID: crashStartPrefix + id + "-x", ServerID: id, Action: "start", Generation: 1, Phase: "accepted", ReceivedAt: time.Now(), ExecutionDeadline: time.Now().Add(time.Hour)}
-		if err := b.s.Commit(context.Background(), record, []*store.Command{open}, nil); err != nil {
-			t.Fatal(err)
-		}
-		b.boot(t, secondBoot)
-		b.start(t)
-		synctest.Sleep(crashBackoffMax - time.Second)
-		if b.starts(id) != 0 {
-			t.Fatal("started before the end of the backoff")
-		}
-		synctest.Sleep(time.Second + bootStartRetry)
-		if b.starts(id) != 1 || b.record(t, id).State != daemonv1.ServerState_SERVER_STATE_RUNNING || b.record(t, id).StartAfterBoot {
-			t.Fatalf("%d starts, %+v", b.starts(id), b.record(t, id))
-		}
-	})
 }

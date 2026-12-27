@@ -9,6 +9,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/gen/ws"
 	"github.com/halvo/halvo/internal/daemon/activity"
+	"github.com/halvo/halvo/internal/daemon/egg/configfile"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/backoff"
@@ -21,8 +22,9 @@ const (
 	// and crash-locked instead of restarting it.
 	CrashLockWindow = 60 * time.Second
 	// SPEC-0017 D2, D2.3: the bounds of crash_policy, and the restart backoff
-	// of lock_seconds 0, which never locks: it doubles up to its maximum and
-	// starts over after crashBackoffReset without a crash.
+	// of lock_seconds 0, which never locks, and of every other window below
+	// CrashLockWindow: it doubles up to its maximum and starts over after
+	// crashBackoffReset without a crash.
 	maxCrashLock       = time.Hour
 	defaultExcerpt     = 2
 	maxExcerptLines    = ws.ServerCrashReportLinesMaxItems
@@ -69,18 +71,19 @@ func crashPolicy(s *daemonv1.ServerSpec) policy {
 // transition's commit) and returns the restart decision: policy_disabled
 // without crash_policy.enabled, crash_locked when the previous crash was
 // less than the lock window ago (the persisted time, so the lock survives a
-// daemon restart), restarted otherwise. Without a window every crash
-// restarts, after a backoff.
+// daemon restart), restarted otherwise. With a window below CrashLockWindow
+// the restart waits for a backoff, which does not count as part of the window:
+// a window of 1 s could never lock otherwise.
 func (a *actor) decideCrash(reason string, code int32, now time.Time) string {
 	p, prev := crashPolicy(a.spec), a.record.Crash
 	next := &store.Crash{At: now, ExitCode: code, OOM: reason == activity.ExitOOMKilled, Decision: activity.DecisionRestarted, Latest: true, Excerpt: crashExcerpt(a.pipeline.Tail(p.excerpt))}
 	switch {
 	case !p.enabled:
 		next.Decision = activity.DecisionPolicyDisabled
-	case p.lock == 0:
-		next.Backoff = crashBackoff(prev, now)
-	case prev != nil && !prev.At.IsZero() && now.Sub(prev.At) < p.lock:
+	case prev != nil && !prev.At.IsZero() && now.Sub(prev.At)-a.crashPause() < p.lock:
 		next.Decision, next.Locked = activity.DecisionCrashLocked, true
+	case p.lock < CrashLockWindow:
+		next.Backoff = crashBackoff(prev, now)
 	}
 	a.record.Crash = next
 	return next.Decision
@@ -93,6 +96,13 @@ func crashBackoff(prev *store.Crash, now time.Time) time.Duration {
 		return crashBackoffMin
 	}
 	return backoff.Grow(prev.Backoff, crashBackoffMin, crashBackoffMax)
+}
+
+// crashPause is the part of the last crash's backoff that passed before the
+// server started again.
+func (a *actor) crashPause() time.Duration {
+	c := a.record.Crash
+	return min(max(a.record.StartedAt.Sub(c.At), 0), c.Backoff)
 }
 
 // crashDelay is how long the restart of the last crash still waits. The
@@ -169,7 +179,7 @@ func (a *actor) awaitOutput() {
 // the crash cancels it before any container exists, so it never
 // auto-restarts.
 //
-// The backoff of lock_seconds 0 passes before it runs (crashDelay); its
+// The backoff of a short lock window passes before it runs (crashDelay); its
 // deadline counts from then.
 func (a *actor) crashStart(now time.Time) *store.Command {
 	return a.internalStart(crashStartPrefix, now, a.crashDelay(now))
@@ -198,6 +208,20 @@ func (a *actor) crashStartWaits(c *store.Command) bool {
 
 // isCrashStart reports the daemon's own start after a crash.
 func isCrashStart(c *store.Command) bool { return strings.HasPrefix(c.ID, crashStartPrefix) }
+
+// endCrashStarts cancels the open crash starts when the host restarted: the
+// start after the restart, with the panel's current spec, takes over. The
+// caller commits them.
+func (a *actor) endCrashStarts() (ended []*store.Command) {
+	for _, c := range a.open("start") {
+		if isCrashStart(c) {
+			_ = configfile.Discard(a.stagingDir(c.ID))
+			done(c, "start_canceled")
+			ended = append(ended, c)
+		}
+	}
+	return ended
+}
 
 // runCrashStarts runs the open crash starts once the mailbox is drained.
 // The refusals of an accepted start apply to them as well
@@ -275,16 +299,11 @@ func (a *actor) internalStartRefusal() (string, error) {
 }
 
 // clearCrashLock is D37's "a manual start clears crash_locked": every
-// StartServer and RestartServer the panel sends. It also takes the place of a
-// start after a host restart.
+// StartServer and RestartServer the panel sends.
 func (a *actor) clearCrashLock() error {
-	locked := a.record.Crash != nil && a.record.Crash.Locked
-	if !locked && !a.record.StartAfterBoot {
+	if a.record.Crash == nil || !a.record.Crash.Locked {
 		return nil
 	}
-	if locked {
-		a.record.Crash.Locked = false
-	}
-	a.record.StartAfterBoot = false
+	a.record.Crash.Locked = false
 	return a.commit(nil, nil)
 }

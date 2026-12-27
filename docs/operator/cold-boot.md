@@ -14,6 +14,8 @@ When a node's host restarts, the servers that were running before come back on t
 
 A restart or an update of `halvod` alone is not a reboot: running servers keep running, and stopped ones stay stopped.
 
+Inside an LXC container the boot ID comes from the kernel of the host, so a restart of the container alone is probably not seen as a reboot.
+
 ## What stays stopped
 
 - Servers that were stopped, or were being stopped, when the host went down.
@@ -21,7 +23,7 @@ A restart or an update of `halvod` alone is not a reboot: running servers keep r
 - Servers that were suspended in the meantime, or that have a transfer, a restore or an installation in progress.
 - Servers for which the node no longer has enough memory, CPU or disk.
 
-`halvod` tries each of these starts once. A server that was refused stays stopped until someone starts it.
+A server that was refused for one of these reasons stays stopped until someone starts it. `halvod` does not try again on its own.
 
 ## Keeping servers down
 
@@ -33,7 +35,11 @@ sudo halvo server power --node NODE_ID --action stop --all
 
 This also works while maintenance mode is on. Wait until the servers are offline, then reboot. Afterwards start the ones you want; the command with `--action start --all` starts every server of the node, also those that were stopped before.
 
-If the host is already down, suspend the servers that must not start. A stop has no effect on a server that is only waiting for its start, because it already counts as offline.
+If the host is already down, suspend the servers that must not start; `halvod` sees that before it starts them. The panel refuses a stop while the node is offline. Once the node is online again, a stop or a kill also cancels a start that is still waiting, although the server already shows as offline:
+
+```sh
+sudo halvo server power --node NODE_ID --action stop SERVER_ID
+```
 
 ## What to check
 
@@ -55,6 +61,7 @@ If the host is already down, suspend the servers that must not start. A stop has
    |---|---|
    | `host restarted; servers start again once the firewall is verified and the panel is connected` | The reboot was detected. `servers` is the number of servers that will start. |
    | `server not started after the host restart` | This server stays stopped. `server_id` names it, and `error_code` is the reason ([Troubleshooting by error code](troubleshooting.md)). |
+   | `server waits after the host restart: the panel refuses its settings` | The panel answered, but did not give out the settings of this server; `reason` says why. `halvod` asks again, at most 5 minutes apart. After one hour of nothing but `not_found` it gives up, with the message above. |
    | `boot ID not readable; servers do not start again after a host restart` | `halvod` cannot tell a reboot from its own restart. Start the servers by hand. |
 
 4. The server list in the panel: the servers that ran before are running again. With many servers, allow 3 seconds for each.

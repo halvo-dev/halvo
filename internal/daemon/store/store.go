@@ -281,7 +281,7 @@ type Server struct {
 	// restarted since. "" in a record of an older daemon.
 	BootID string `json:",omitempty"`
 	// StartAfterBoot marks a server that was up when the host restarted and
-	// that the daemon has not started again yet (TASK-0557).
+	// that is not up again yet (TASK-0557). Accept clears it (EndsBootStart).
 	StartAfterBoot bool `json:",omitempty"`
 }
 
@@ -514,6 +514,11 @@ func (s *Store) Accept(ctx context.Context, c *Command, expires time.Time) (*Com
 	if err = writeCommand(ctx, tx, c); err != nil {
 		return nil, false, err
 	}
+	if EndsBootStart(c.Action) {
+		if err = clearBootStart(ctx, tx, c.ServerID); err != nil {
+			return nil, false, err
+		}
+	}
 	if c.Console != nil {
 		if _, err = tx.ExecContext(ctx, "INSERT INTO console_keys VALUES (?,?,?) ON CONFLICT(server_id,key) DO UPDATE SET command_id=excluded.command_id", c.ServerID, c.Console.Key, c.ID); err != nil {
 			return nil, false, err
@@ -535,6 +540,39 @@ func writeCommand(ctx context.Context, tx *sql.Tx, c *Command) error {
 		completed = c.CompletedAt.Unix()
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO commands VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,admission=excluded.admission,completed=excluded.completed", c.ID, b, c.Admission, completed)
+	return err
+}
+
+// EndsBootStart reports the commands that keep a server down which waits for
+// its start after a host restart (Server.StartAfterBoot).
+func EndsBootStart(action string) bool {
+	switch action {
+	case "stop", "kill", "install", "delete":
+		return true
+	}
+	return false
+}
+
+// clearBootStart clears StartAfterBoot in the stored record, in the transaction
+// that accepts the command: whatever fails afterwards, the command wins.
+func clearBootStart(ctx context.Context, tx *sql.Tx, id string) error {
+	var data []byte
+	err := tx.QueryRowContext(ctx, "SELECT data FROM servers WHERE id=?", id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var server Server
+	if err = json.Unmarshal(data, &server); err != nil || !server.StartAfterBoot {
+		return err
+	}
+	server.StartAfterBoot = false
+	if data, err = json.Marshal(&server); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE servers SET data=? WHERE id=?", data, id)
 	return err
 }
 

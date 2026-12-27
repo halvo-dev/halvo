@@ -108,12 +108,10 @@ type actor struct {
 	crashStartDue bool
 	monitorCtx    context.Context
 	// SPEC-0017 D2: the end of the crash backoff, and the end of the current
-	// attach stream. TASK-0557: the next look at a start after a host restart
-	// (zero: now) and its slot.
+	// attach stream. TASK-0557: the wait for the start after a host restart.
 	crashStartAt time.Time
 	scanned      chan struct{}
-	bootStartAt  time.Time
-	bootSlot     time.Time
+	boot         bootWait
 	input        *swapAttachment
 	streamLost   chan streamLoss
 	attachSeq    uint64
@@ -189,6 +187,8 @@ func (a *actor) event(state daemonv1.ServerState, exit *int32) *daemonv1.ServerS
 	a.record.State = state
 	if state == daemonv1.ServerState_SERVER_STATE_OFFLINE {
 		a.forgetCrashReport() // a crash of this exit is recorded after this
+	} else {
+		a.record.StartAfterBoot = false // up again
 	}
 	generation := uint64(0)
 	if a.spec != nil {
@@ -223,8 +223,8 @@ func done(c *store.Command, code string) {
 	}
 }
 func (a *actor) finish(c *store.Command, code string) error {
-	if isBootStart(c) && code != "" && code != "start_canceled" {
-		a.logBootStart(code)
+	if isBootStart(c) {
+		a.bootStartEnded(code)
 	}
 	if err := a.hook("before:done", c); err != nil {
 		return err
@@ -392,8 +392,13 @@ func (a *actor) resume() error {
 	// TASK-0557: a restart of the host ended the server, not a crash. The mark
 	// and the new boot ID are durable together with the transition.
 	restarted := a.hostRestarted()
-	if restarted && a.upBeforeBoot() {
-		a.record.StartAfterBoot = true
+	var crashStarts []*store.Command
+	if restarted {
+		a.record.StartAfterBoot = a.record.StartAfterBoot || a.upBeforeBoot()
+		crashStarts = a.endCrashStarts()
+	}
+	if a.keptDown() {
+		a.record.StartAfterBoot = false
 	}
 	if a.manager.bootID != "" {
 		a.record.BootID = a.manager.bootID
@@ -411,7 +416,6 @@ func (a *actor) resume() error {
 		}
 	}
 	var crashed *daemonv1.ActivityEvent
-	var crashStarts []*store.Command
 	if event != nil && event.ExitCode != nil && crash != "" {
 		// SPEC-0014 D1: a crash while the daemon was down is decided like
 		// any other; a restart resumes with the journal below.
@@ -452,8 +456,10 @@ func (a *actor) resume() error {
 		case "start":
 			// SPEC-0014 D1 (review M1): a crash start resumed after a
 			// daemon restart passes the refusals of an accepted start.
-			if isBootStart(c) && prePhases[c.Phase] && !a.record.ObservationFailed {
-				err = a.retryBootStart(c)
+			if isBootStart(c) && prePhases[c.Phase] {
+				// Interrupted before its container existed: the server waits
+				// again, for the guard and the panel's current spec.
+				err = a.failStart(c, "start_canceled")
 				break
 			}
 			if isCrashStart(c) && c.Phase == "accepted" {
@@ -462,7 +468,7 @@ func (a *actor) resume() error {
 					break
 				}
 			}
-			if (isCrashStart(c) || isBootStart(c)) && c.Phase == "accepted" {
+			if isCrashStart(c) && c.Phase == "accepted" {
 				code, e := a.internalStartRefusal()
 				if e != nil {
 					return e
@@ -781,8 +787,8 @@ func (a *actor) accept(req request) error {
 		return nil
 	}
 	a.pending = append(a.pending, c)
-	if action == "stop" || action == "kill" || action == "install" {
-		a.record.StartAfterBoot = false // committed with the command's effect
+	if store.EndsBootStart(action) {
+		a.record.StartAfterBoot = false // as Accept stored it
 	}
 	if err = a.hook("after:accepted", c); err != nil {
 		return err
@@ -1459,8 +1465,8 @@ func (a *actor) nextDeadline() time.Time {
 	if !a.crashStartAt.IsZero() && (deadline.IsZero() || a.crashStartAt.Before(deadline)) {
 		deadline = a.crashStartAt
 	}
-	if a.record.StartAfterBoot && (deadline.IsZero() || a.bootStartAt.Before(deadline)) {
-		deadline = a.bootStartAt
+	if a.record.StartAfterBoot && (deadline.IsZero() || a.boot.at.Before(deadline)) {
+		deadline = a.boot.at
 		if deadline.IsZero() {
 			deadline = time.Now()
 		}
@@ -1525,7 +1531,7 @@ func (a *actor) timeout() error {
 	if !a.crashStartAt.IsZero() && !time.Now().Before(a.crashStartAt) {
 		a.crashStartAt, a.crashStartDue = time.Time{}, true
 	}
-	if a.record.StartAfterBoot && !time.Now().Before(a.bootStartAt) {
+	if a.record.StartAfterBoot && !time.Now().Before(a.boot.at) {
 		if err := a.bootStart(); err != nil {
 			return err
 		}

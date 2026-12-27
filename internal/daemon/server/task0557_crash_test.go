@@ -57,6 +57,9 @@ func TestTASK0557CrashLockWindow(t *testing.T) {
 					if got := h.crash(t, 1); got != activity.DecisionRestarted {
 						t.Fatalf("first crash: %s", got)
 					}
+					if c.window < CrashLockWindow {
+						synctest.Sleep(crashBackoffMin) // the pause before the restart
+					}
 					wait, want := c.window, activity.DecisionRestarted
 					if inside {
 						wait, want = c.window-time.Millisecond, activity.DecisionCrashLocked
