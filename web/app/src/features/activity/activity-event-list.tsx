@@ -326,7 +326,7 @@ function EventRow({
       data-event-id={event.id}
       className={cn(
         "relative flex min-w-0 items-start gap-3 px-4 py-2.5 transition-colors xl:px-[23px] has-[>button:hover]:bg-accent/40 motion-reduce:transition-none",
-        nested && "pl-11 xl:pl-[3.1875rem]",
+        nested && "ps-11 xl:ps-[3.1875rem]",
         selected && "bg-accent/60",
       )}
     >
@@ -415,7 +415,7 @@ function RunRow({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
           <p id={sentenceId} className="min-w-0 flex-1 text-sm break-words text-foreground/90">
-            <span className="mr-1.5 inline-flex rounded-sm bg-secondary px-1.5 py-px text-xs font-semibold text-foreground tabular-nums">
+            <span className="me-1.5 inline-flex rounded-sm bg-secondary px-1.5 py-px text-xs font-semibold text-foreground tabular-nums">
               {count}×
             </span>
             {sentence.node}
@@ -583,7 +583,7 @@ function EventDetails({
               size="xs"
               name={event.actor.name ?? actorLabel(i18n, event.actor, event.event)}
               src={event.actor.avatar_url}
-              className="mr-1.5 align-middle"
+              className="me-1.5 align-middle"
             />
           )}
           {actorLabel(i18n, event.actor, event.event)}

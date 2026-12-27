@@ -128,7 +128,7 @@ export function ServerCard({
           <div className="relative z-10 min-w-0" data-quick-actions-place="card">
             {parts.quickActions}
           </div>
-          <div className="relative z-10 -mr-2 shrink-0">{parts.menu}</div>
+          <div className="relative z-10 -me-2 shrink-0">{parts.menu}</div>
         </div>
       </div>
     </li>

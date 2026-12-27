@@ -167,7 +167,7 @@ type RowDensity = keyof typeof cellY;
  * The server column takes the rest.
  */
 const col = {
-  server: "pl-[22px] @max-[78rem]/servers:pr-2.5",
+  server: "ps-[22px] @max-[78rem]/servers:pe-2.5",
   // From 60 rem (a 1280 px window) the longest state ("Einrichtung
   // fehlgeschlagen") stays on one line, from 78 rem in the larger text.
   state:
@@ -175,7 +175,7 @@ const col = {
   // The admin list has only the runtime states, which are shorter.
   adminState: "w-42 px-2.5 @max-[54rem]/servers:w-32",
   critical: "@min-[40rem]/servers:hidden",
-  actions: "w-14 pr-3 pl-1",
+  actions: "w-14 pe-3 ps-1",
 } as const;
 
 /** The widths of the shared usage, node and uptime columns. */
@@ -487,7 +487,7 @@ function FloatingQuickActions({ children }: { children: ReactNode }) {
       ref={group}
       data-quick-actions-place="float"
       data-dismissed={dismissed ? "" : undefined}
-      className="pointer-events-none absolute top-1/2 right-14 z-10 -translate-y-1/2 rounded-lg border bg-card p-0.5 opacity-0 transition-opacity duration-150 not-data-dismissed:group-focus-within/row:pointer-events-auto not-data-dismissed:group-focus-within/row:opacity-100 not-data-dismissed:group-hover/row:pointer-events-auto not-data-dismissed:group-hover/row:opacity-100 motion-reduce:transition-none @max-[40rem]/servers:hidden"
+      className="pointer-events-none absolute top-1/2 end-14 z-10 -translate-y-1/2 rounded-lg border bg-card p-0.5 opacity-0 transition-opacity duration-150 not-data-dismissed:group-focus-within/row:pointer-events-auto not-data-dismissed:group-focus-within/row:opacity-100 not-data-dismissed:group-hover/row:pointer-events-auto not-data-dismissed:group-hover/row:opacity-100 motion-reduce:transition-none @max-[40rem]/servers:hidden"
     >
       {children}
     </div>
@@ -570,7 +570,7 @@ function ServerTableSkeletonRow<T>({
               )}
               {coarse && !admin && (
                 <span className={cn("flex h-11 items-center", touchLineClass)} data-touch-line="">
-                  <Skeleton className="ml-3 h-6 w-28" />
+                  <Skeleton className="ms-3 h-6 w-28" />
                 </span>
               )}
             </div>

@@ -58,3 +58,28 @@ export function shortcutIsLocal(event: Pick<Event, "defaultPrevented" | "compose
         (node.dataset.shortcuts === "local" || node.isContentEditable),
     );
 }
+
+/**
+ * TASK-0676: where a key moves the focus in a row of controls (a tab list, a
+ * toolbar), or undefined for any other key. The arrows follow the eye: in a
+ * right-to-left row the next control stands at the left. Wraps at the ends.
+ */
+export function rowTarget(
+  key: string,
+  index: number,
+  count: number,
+  direction: "ltr" | "rtl",
+): number | undefined {
+  switch (key) {
+    case direction === "rtl" ? "ArrowLeft" : "ArrowRight":
+      return (index + 1) % count;
+    case direction === "rtl" ? "ArrowRight" : "ArrowLeft":
+      return (index - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return undefined;
+  }
+}

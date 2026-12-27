@@ -118,7 +118,7 @@ export function OwnerPicker({
                     size="wrap"
                     type="button"
                     variant={isChosen ? "default" : "outline"}
-                    className="max-w-full justify-start text-left"
+                    className="max-w-full justify-start text-start"
                     disabled={isCurrent}
                     aria-pressed={isChosen}
                     onClick={() =>

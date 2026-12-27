@@ -100,7 +100,7 @@ export function SearchField({
             }}
             autoComplete="off"
             spellCheck={false}
-            className={cn("h-10 ps-9 pointer-coarse:h-11", mono === true && "font-mono")}
+            className={cn("h-10 ps-9 pointer-coarse:h-11", mono === true && "font-mono rtl:ps-3 rtl:pe-9")}
             {...(placeholder !== undefined ? { placeholder } : {})}
             {...(maxLength !== undefined ? { maxLength } : {})}
             aria-invalid={error !== undefined}

@@ -83,7 +83,7 @@ const stack = {
   ...stackedLines,
   name: cn(
     stackedLines.name,
-    "@max-3xl/rows:min-h-7 @max-3xl/rows:pr-24 pointer-coarse:@max-3xl/rows:min-h-8 pointer-coarse:@max-3xl/rows:pr-26",
+    "@max-3xl/rows:min-h-7 @max-3xl/rows:pe-24 pointer-coarse:@max-3xl/rows:min-h-8 pointer-coarse:@max-3xl/rows:pe-26",
   ),
   // The two buttons stand in the corner of a stacked row; what "Redeliver"
   // answers follows in the row's own flow, so it never covers a value.
@@ -415,7 +415,7 @@ function DeliveryRow({
                 buttonVariants({ variant: "ghost", size: "icon" }),
                 "size-10",
                 stack.corner,
-                "@max-3xl/rows:right-2",
+                "@max-3xl/rows:end-2",
               )}
             >
               <ChevronDownIcon
@@ -487,7 +487,7 @@ function DeliveryRow({
 }
 
 const outcomeClass =
-  "w-0 min-w-full text-right text-xs whitespace-normal wrap-anywhere @max-3xl/rows:text-left";
+  "w-0 min-w-full text-end text-xs whitespace-normal wrap-anywhere @max-3xl/rows:text-start";
 
 function RedeliverDelivery({
   scope,
@@ -537,7 +537,7 @@ function RedeliverDelivery({
       <Button
         type="button"
         variant="ghost"
-        className={cn(stack.corner, "@max-3xl/rows:right-12 pointer-coarse:@max-3xl/rows:right-13")}
+        className={cn(stack.corner, "@max-3xl/rows:end-12 pointer-coarse:@max-3xl/rows:end-13")}
         aria-busy={pending}
         aria-disabled={pending}
         title={text}

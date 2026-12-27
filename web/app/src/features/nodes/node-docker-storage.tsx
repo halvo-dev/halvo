@@ -281,7 +281,7 @@ function ImageNames({ result, label }: { result: Schemas["NodeImagePrune"]; labe
   if (result.images.length === 0) return null;
   return (
     <Disclosure label={label}>
-      <ul className="flex min-w-0 flex-col gap-1 py-1 pl-5.5">
+      <ul className="flex min-w-0 flex-col gap-1 py-1 ps-5.5">
         {result.images.map((image) => (
           <li key={image}>
             <Mono>{image}</Mono>
@@ -289,7 +289,7 @@ function ImageNames({ result, label }: { result: Schemas["NodeImagePrune"]; labe
         ))}
       </ul>
       {result.images_removed > result.images.length && (
-        <p className="pl-5.5 text-[13px] text-muted-foreground">
+        <p className="ps-5.5 text-[13px] text-muted-foreground">
           <Trans>Only the first {result.images.length} are named.</Trans>
         </p>
       )}

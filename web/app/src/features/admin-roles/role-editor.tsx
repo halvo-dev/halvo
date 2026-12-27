@@ -310,11 +310,11 @@ export function RoleEditor({
           </span>
         </label>
         {isImplied ? (
-          <p id={noteId} className="ml-6 text-xs break-words text-muted-foreground">
+          <p id={noteId} className="ms-6 text-xs break-words text-muted-foreground">
             {t`Included in: ${sources}`}
           </p>
         ) : restricted ? (
-          <p id={noteId} className="ml-6 text-xs break-words text-muted-foreground">
+          <p id={noteId} className="ms-6 text-xs break-words text-muted-foreground">
             {t`Only for roles on all nodes.`}
           </p>
         ) : null}
@@ -399,7 +399,7 @@ export function RoleEditor({
               <Trans>Only the chosen nodes</Trans>
             </label>
             {!draft.allNodes && (
-              <div className="ml-6 flex min-w-0 flex-col gap-2" data-node-picker>
+              <div className="ms-6 flex min-w-0 flex-col gap-2" data-node-picker>
                 {nodes.isPending ? (
                   <p role="status" className="text-sm text-muted-foreground">
                     {t`Loading nodes…`}

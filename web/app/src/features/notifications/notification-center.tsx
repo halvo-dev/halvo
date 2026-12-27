@@ -79,7 +79,7 @@ export function NotificationCenter() {
             <span
               aria-hidden="true"
               data-unread-dot=""
-              className="absolute -top-[3px] -right-[3px] size-[11px] rounded-full border-2 border-sidebar bg-primary forced-colors:bg-[Highlight]"
+              className="absolute -top-[3px] -end-[3px] size-[11px] rounded-full border-2 border-sidebar bg-primary forced-colors:bg-[Highlight]"
             />
           )}
         </span>
@@ -322,7 +322,7 @@ function NotificationItem({
           {text}
         </span>
       </span>
-      <span className="pl-4 text-xs text-muted-foreground">{when}</span>
+      <span className="ps-4 text-xs text-muted-foreground">{when}</span>
     </>
   );
 
@@ -340,7 +340,7 @@ function NotificationItem({
         <button
           type="button"
           className={cn(
-            "flex min-h-12 w-full flex-col items-start gap-1 px-4 py-3 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "flex min-h-12 w-full flex-col items-start gap-1 px-4 py-3 text-start hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
             unread && "font-medium",
           )}
           onClick={() => void open()}
