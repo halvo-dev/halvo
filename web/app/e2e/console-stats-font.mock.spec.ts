@@ -329,6 +329,77 @@ test.describe("the own console font", () => {
   });
 });
 
+/** More output than any window shows; long lines wrap anew at every width. */
+async function fillOutput(page: Page) {
+  await page.evaluate(() => {
+    const lines = Array.from(
+      { length: 300 },
+      (_, index) => `line ${index} ${"with a text that wraps in small windows ".repeat(index % 4)}`,
+    ).concat("the last line");
+    window.dispatchEvent(
+      new CustomEvent("halvo:mock-console", { detail: [{ type: "output", lines }] }),
+    );
+  });
+  await expect(rows(page)).toContainText("the last line");
+}
+
+/** xterm corrects its scroll position some frames after a new size. */
+const frames = (page: Page, count = 20) =>
+  page.evaluate(async (total) => {
+    for (let done = 0; done < total; done += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  }, count);
+
+// Task: TASK-0590 AC-02
+test.describe("the end of the output after a new size", () => {
+  const follow = (page: Page) => page.locator("[data-console-follow]");
+  const quickSizes = async (page: Page) => {
+    for (const [width, height] of [
+      [1280, 900],
+      [330, 300],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // One frame: xterm is in the middle of its own correction then.
+      await frames(page, 1);
+    }
+  };
+
+  test("several window sizes in a row do not end the following", async ({ page }) => {
+    await openLive(page);
+    await fillOutput(page);
+    // Whether xterm slips depends on its frames: one round alone often went well.
+    for (let round = 0; round < 8; round += 1) {
+      await quickSizes(page);
+      await frames(page);
+      await expect(rows(page)).toContainText("the last line");
+      await expect(follow(page)).toHaveAttribute("data-console-follow", "on");
+    }
+
+    // A reader who went up is not led back to the end.
+    await output(page).press("Home");
+    await expect(rows(page)).not.toContainText("the last line");
+    await quickSizes(page);
+    await frames(page);
+    await expect(follow(page)).toHaveAttribute("data-console-follow", "off");
+    await expect(rows(page)).not.toContainText("the last line");
+  });
+
+  test("the own font does not end the following", async ({ page }) => {
+    await breakFont(page, "hold");
+    await useOwnFont(page, font("source-code-pro"));
+    await followToLobby(page);
+    await expect(output(page)).toHaveAttribute("data-console-font", "fira_code");
+    await fillOutput(page);
+    await page.evaluate(() => (window as unknown as { releaseFont: () => void }).releaseFont());
+    await quickSizes(page);
+    await expect(output(page)).toHaveAttribute("data-console-font", "own");
+    await frames(page);
+    await expect(rows(page)).toContainText("the last line");
+    await expect(follow(page)).toHaveAttribute("data-console-follow", "on");
+  });
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   for (const width of [1280, 390] as const) {
     test(`axe: live values and the own font (${colorScheme}, ${width} px)`, async ({ page }) => {
