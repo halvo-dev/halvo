@@ -243,6 +243,8 @@ message ServerObservation {
 // EXIT_REASON_PORT_CONFLICT and applies the rest of the state change: only a
 // daemon rolled back from v1.13 still has one in its journal, and it repeats a
 // sequenced event until the panel acknowledges it.
+// TASK-0551 amends the reserved v1.13 additively (SPEC-0006 D124): Command 55,
+// never sent to a node below v1.13, which builds no exports.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -670,6 +672,10 @@ message Command {
     ReadDockerDiskUsage read_docker_disk_usage = 52;
     PruneImages prune_images = 53;
     CollectDiagnostics collect_diagnostics = 54;
+    // SPEC-0006 D124 (TASK-0551, v1.13): sent only on the server's own node
+    // stream (S-04) and never to a node below v1.13; its result is accepted
+    // only from that node.
+    DropBackupExport drop_backup_export = 55;
   }
 }
 
@@ -712,6 +718,18 @@ message DeleteServerFiles {
   // ".", "/") is refused per path (validation_failed). An empty or longer
   // list refuses the whole command (validation_failed).
   repeated string paths = 2;
+}
+
+// SPEC-0006 D124 (TASK-0551, v1.13): a backup on a gateway target was deleted.
+// The node deletes its export of it, ends the download sessions that read the
+// export and cancels downloads of the backup that are still prepared. The
+// exports of a node_local backup go with ForgetSnapshots and
+// DeleteRepository. Idempotent and not journaled: a backup without an export
+// succeeds, and a repeated command_id runs again. A server that is not on this
+// node fails with backup_wrong_node and changes nothing (S-04).
+message DropBackupExport {
+  string server_id = 1; // srv_…, a server of this node
+  string backup_id = 2; // bkp_…
 }
 
 // TASK-0511 (v1.13): what happened to each path. The command succeeds when
