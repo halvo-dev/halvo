@@ -549,7 +549,13 @@ export function FileBrowser({
       }
     }
     if (details.length === 0) {
-      setNotice({ kind: "success", text: t`Deleted ${results.length} entries.` });
+      setNotice({
+        kind: "success",
+        text: t`${plural(results.length, {
+          one: "Deleted # entry.",
+          other: "Deleted # entries.",
+        })}`,
+      });
       return;
     }
     const shown: Notice = { kind: "error", text: t`Not everything was deleted`, details };

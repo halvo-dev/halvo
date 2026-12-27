@@ -36,23 +36,22 @@ import {
   SideSheetTitle,
   SideSheetTrigger,
 } from "@/components/ui/side-sheet";
-import { checkIgnored, IGNORE_PATTERNS_MAX, parseIgnored } from "@/features/backups/backup-model";
+import { parseIgnored } from "@/features/backups/backup-model";
 import { firstSheetField, revealFocused } from "@/features/backups/sheet-focus";
 import { checkboxClass, selectClass, textareaClass } from "@/features/eggs/form-fields";
 import { CronEditor } from "@/features/schedules/cron-editor";
 import {
   browserTimeZone,
-  CRON_BYTES_MAX,
-  checkCommand,
+  DELETE_PATHS_MAX,
   draftFromTask,
   draftPayload,
   emptyDraft,
   OFFSET_MAX,
   POWER_ACTIONS,
   type PowerAction,
+  parseDeletePaths,
   parseOffset,
   powerPermission,
-  SCHEDULE_NAME_MAX,
   type Schedule,
   TASK_ACTIONS,
   TASKS_MAX,
@@ -60,9 +59,9 @@ import {
   type TaskCreate,
   type TaskDraft,
   taskPermission,
-  utf8Length,
 } from "@/features/schedules/schedule-model";
-import { TaskSummary, useTaskLabels } from "@/features/schedules/schedule-ui";
+import { useTaskLabels } from "@/features/schedules/schedule-ui";
+import { useFieldTexts } from "@/features/schedules/task-texts";
 import { ApiError, api, type Server, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
@@ -93,7 +92,7 @@ function actionAllowed(
     case "backup":
       return holds("server.backups.create");
     case "delete_files":
-      return false;
+      return holds("server.files.delete");
   }
 }
 
@@ -125,6 +124,7 @@ export function ScheduleDialog({
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const labels = useTaskLabels();
+  const texts = useFieldTexts();
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -149,7 +149,6 @@ export function ScheduleDialog({
   const holds = (permission: Parameters<typeof canPerform>[1]) =>
     canPerform(user, permission, server);
   const editing = schedule !== undefined;
-  const readOnlyTasks = schedule?.tasks.some((task) => task.action === "delete_files") === true;
   const scheduleName = schedule?.name ?? "";
 
   function reset() {
@@ -234,38 +233,22 @@ export function ScheduleDialog({
 
   function validate(): FieldErrors {
     const next: FieldErrors = {};
-    const trimmed = name.trim();
-    if (trimmed === "" || [...trimmed].length > SCHEDULE_NAME_MAX) {
-      next.name = t`Enter a name with 1 to 191 characters.`;
-    }
-    if (cron.trim() === "") next.cron = t`Enter a cron expression.`;
-    else if (utf8Length(cron.trim()) > CRON_BYTES_MAX) {
-      next.cron = t`The expression may be at most 640 bytes long.`;
-    }
+    const put = (field: string, text: string | undefined) => {
+      if (text !== undefined) next[field] = text;
+    };
+    put("name", texts.name(name.trim()));
+    put("cron", texts.cron(cron.trim()));
     if (tasks.length > TASKS_MAX) next.tasks = t`A schedule can have at most 10 tasks.`;
     for (const draft of tasks) {
-      if (draft.action === "command") {
-        const problem = checkCommand(draft.command);
-        if (problem === "empty") next[`${draft.key}:command`] = t`Enter the console command.`;
-        else if (problem === "too_long")
-          next[`${draft.key}:command`] = t`The command may be at most 1,024 bytes long.`;
-        else if (problem === "control")
-          next[`${draft.key}:command`] =
-            t`The command may not contain control characters or line breaks.`;
-      }
+      const { key } = draft;
+      if (draft.action === "command") put(`${key}:command`, texts.command(draft.command));
       if (draft.action === "backup") {
-        const problem = checkIgnored(parseIgnored(draft.ignored));
-        if (problem?.kind === "too_many") {
-          const max = new Intl.NumberFormat(i18n.locale).format(IGNORE_PATTERNS_MAX);
-          next[`${draft.key}:ignored`] = t`Enter at most ${max} patterns.`;
-        } else if (problem?.kind === "too_long") {
-          const line = problem.line;
-          next[`${draft.key}:ignored`] = t`Line ${line} is longer than 512 bytes.`;
-        }
+        put(`${key}:ignored`, texts.ignored(parseIgnored(draft.ignored)));
       }
-      if (parseOffset(draft.offset) === undefined) {
-        next[`${draft.key}:offset`] = t`Enter a whole number of seconds from 0 to 900.`;
+      if (draft.action === "delete_files") {
+        put(`${key}:deleteFiles`, texts.deletePaths(parseDeletePaths(draft.deleteFiles)));
       }
+      if (parseOffset(draft.offset) === undefined) put(`${key}:offset`, texts.offset());
     }
     return next;
   }
@@ -282,23 +265,26 @@ export function ScheduleDialog({
     const rest = match[2] ?? "";
     if (rest.startsWith("payload/command")) return `${draft.key}:command`;
     if (rest.startsWith("payload/backup")) return `${draft.key}:ignored`;
+    if (rest.startsWith("payload/delete_files")) return `${draft.key}:deleteFiles`;
     if (rest.startsWith("payload/power")) return `${draft.key}:power`;
     if (rest === "offset_seconds") return `${draft.key}:offset`;
     if (rest === "sequence") return `${draft.key}:sequence`;
+    // A node without delete-files tasks is reported at the task's action.
+    if (rest === "action" && draft.action === "delete_files") return `${draft.key}:unavailable`;
     return `${draft.key}:action`;
   }
 
   function textForField(field: string, code: string): string {
     if (field === "name") return t`Enter a name with 1 to 191 characters.`;
     if (field === "cron")
-      return code === "cron_invalid"
-        ? t`This expression is not valid or never matches. Check the five fields.`
-        : t`Enter a valid cron expression.`;
-    if (field === "timezone") return t`Choose a time zone the panel knows.`;
+      return code === "cron_invalid" ? texts.cronInvalid() : t`Enter a valid cron expression.`;
+    if (field === "timezone") return texts.timezone();
     if (field === "tasks") return t`A schedule can have at most 10 tasks.`;
     if (field.endsWith(":command")) return t`The panel did not accept this command.`;
+    if (field.endsWith(":deleteFiles")) return t`The panel did not accept these paths.`;
+    if (field.endsWith(":unavailable")) return texts.deleteFilesUnavailable();
     if (field.endsWith(":ignored")) return t`The ignore list is not valid.`;
-    if (field.endsWith(":offset")) return t`Enter a whole number of seconds from 0 to 900.`;
+    if (field.endsWith(":offset")) return texts.offset();
     if (field.endsWith(":sequence"))
       return t`Two tasks have the same position. Reload and try again.`;
     return t`The panel did not accept this task.`;
@@ -323,7 +309,7 @@ export function ScheduleDialog({
         ? `[name="${first}"]`
         : first === "tasks"
           ? "[data-add-task]"
-          : `[data-field="${first}"]`;
+          : `[data-field="${first.replace(/:unavailable$/, ":action")}"]`;
     formRef.current?.querySelector<HTMLElement>(selector)?.focus();
   }
 
@@ -347,9 +333,7 @@ export function ScheduleDialog({
       timezone,
       active,
       only_when_online: onlyWhenOnline,
-      ...(readOnlyTasks
-        ? {}
-        : { tasks: tasks.map((draft, index) => toTaskCreate(draft, index + 1)) }),
+      tasks: tasks.map((draft, index) => toTaskCreate(draft, index + 1)),
     };
     setPending(true);
     try {
@@ -536,61 +520,55 @@ export function ScheduleDialog({
               </legend>
               <p id={`${id}-tasks-hint`} className="text-sm text-muted-foreground">
                 <Trans>
-                  Up to 10 tasks. A failed task stops the run unless it continues on failure.
+                  Up to 10 tasks, or fewer if the panel is set so. A failed task stops the run
+                  unless it continues on failure.
                 </Trans>
               </p>
               {errorText("tasks")}
-              {readOnlyTasks ? (
-                <TaskSummary tasks={schedule.tasks} />
+              {tasks.length === 0 ? (
+                <p className="text-sm text-muted-foreground" data-empty="tasks">
+                  <Trans>No tasks yet. A run without tasks does nothing.</Trans>
+                </p>
               ) : (
-                <>
-                  {tasks.length === 0 ? (
-                    <p className="text-sm text-muted-foreground" data-empty="tasks">
-                      <Trans>No tasks yet. A run without tasks does nothing.</Trans>
-                    </p>
-                  ) : (
-                    <ol className="flex flex-col gap-3">
-                      {tasks.map((draft, index) => (
-                        <TaskRow
-                          key={draft.key}
-                          formId={id}
-                          draft={draft}
-                          index={index}
-                          count={tasks.length}
-                          errors={errors}
-                          holds={holds}
-                          labels={labels}
-                          onChange={(change) => update(draft.key, change)}
-                          onMove={(delta) => move(draft.key, delta)}
-                          onRemove={() => remove(draft.key)}
-                        />
-                      ))}
-                    </ol>
-                  )}
-                  <div className="flex flex-col items-start gap-1">
-                    <Button
-                      ref={addRef}
-                      type="button"
-                      variant="outline"
-                      data-add-task=""
-                      disabled={
-                        tasks.length >= TASKS_MAX ||
-                        !TASK_ACTIONS.some((a) => actionAllowed(a, holds))
-                      }
-                      aria-describedby={tasks.length >= TASKS_MAX ? `${id}-tasks-full` : undefined}
-                      onClick={add}
-                    >
-                      <PlusIcon aria-hidden="true" />
-                      <Trans>Add task</Trans>
-                    </Button>
-                    {tasks.length >= TASKS_MAX && (
-                      <p id={`${id}-tasks-full`} className="text-sm text-muted-foreground">
-                        <Trans>The schedule has the maximum of 10 tasks.</Trans>
-                      </p>
-                    )}
-                  </div>
-                </>
+                <ol className="flex flex-col gap-3">
+                  {tasks.map((draft, index) => (
+                    <TaskRow
+                      key={draft.key}
+                      formId={id}
+                      draft={draft}
+                      index={index}
+                      count={tasks.length}
+                      errors={errors}
+                      holds={holds}
+                      labels={labels}
+                      onChange={(change) => update(draft.key, change)}
+                      onMove={(delta) => move(draft.key, delta)}
+                      onRemove={() => remove(draft.key)}
+                    />
+                  ))}
+                </ol>
               )}
+              <div className="flex flex-col items-start gap-1">
+                <Button
+                  ref={addRef}
+                  type="button"
+                  variant="outline"
+                  data-add-task=""
+                  disabled={
+                    tasks.length >= TASKS_MAX || !TASK_ACTIONS.some((a) => actionAllowed(a, holds))
+                  }
+                  aria-describedby={tasks.length >= TASKS_MAX ? `${id}-tasks-full` : undefined}
+                  onClick={add}
+                >
+                  <PlusIcon aria-hidden="true" />
+                  <Trans>Add task</Trans>
+                </Button>
+                {tasks.length >= TASKS_MAX && (
+                  <p id={`${id}-tasks-full`} className="text-sm text-muted-foreground">
+                    <Trans>The schedule has the maximum of 10 tasks.</Trans>
+                  </p>
+                )}
+              </div>
             </fieldset>
           </SideSheetBody>
           <SideSheetFooter>
@@ -711,7 +689,17 @@ function TaskRow({
               data-field={`${draft.key}:action`}
               className={selectClass}
               value={draft.action}
-              aria-describedby={describedBy("action", allowed ? undefined : `${base}-forbidden`)}
+              aria-invalid={
+                (errors[`${draft.key}:action`] ?? errors[`${draft.key}:unavailable`]) !== undefined
+              }
+              aria-describedby={
+                [
+                  describedBy("action", allowed ? undefined : `${base}-forbidden`),
+                  describedBy("unavailable"),
+                ]
+                  .filter((value) => value !== undefined)
+                  .join(" ") || undefined
+              }
               onChange={(event) => {
                 const action = event.currentTarget.value as TaskAction;
                 const change: Partial<TaskDraft> = { action };
@@ -738,6 +726,7 @@ function TaskRow({
               })}
             </select>
             {fieldError("action")}
+            {fieldError("unavailable")}
           </div>
           {draft.action === "power" && (
             <div className="flex min-w-0 flex-col gap-2">
@@ -790,6 +779,45 @@ function TaskRow({
               <Trans>One line, up to 1,024 bytes, as typed in the console.</Trans>
             </p>
             {fieldError("command")}
+          </div>
+        )}
+        {draft.action === "delete_files" && (
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor={`${base}-paths`}>
+              <Trans>Files and folders to delete</Trans>
+            </Label>
+            <textarea
+              id={`${base}-paths`}
+              data-field={`${draft.key}:deleteFiles`}
+              rows={3}
+              value={draft.deleteFiles}
+              onChange={(event) => onChange({ deleteFiles: event.currentTarget.value })}
+              spellCheck={false}
+              autoComplete="off"
+              translate="no"
+              className={`${textareaClass} font-mono`}
+              aria-invalid={errors[`${draft.key}:deleteFiles`] !== undefined}
+              aria-describedby={describedBy("deleteFiles", `${base}-paths-hint`)}
+            />
+            <div
+              id={`${base}-paths-hint`}
+              className="flex flex-col gap-1 text-sm text-muted-foreground"
+            >
+              <p>
+                <Trans>
+                  One path per line from the server's folder, up to {DELETE_PATHS_MAX}, for example
+                  “logs/old.log”. A folder is deleted with everything in it. Patterns such as “*”
+                  are not supported.
+                </Trans>
+              </p>
+              <p data-note="delete-files-node">
+                <Trans>
+                  This server's node must support it. If it does not, the panel refuses to save the
+                  schedule.
+                </Trans>
+              </p>
+            </div>
+            {fieldError("deleteFiles")}
           </div>
         )}
         {draft.action === "backup" && (

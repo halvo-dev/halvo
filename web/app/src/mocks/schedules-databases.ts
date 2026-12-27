@@ -88,8 +88,43 @@ export function initialScheduleDb(withServers: boolean, noHosts = false): Schedu
   };
 }
 
+const CRON_BOUNDS = [
+  [0, 59],
+  [0, 23],
+  [1, 31],
+  [1, 12],
+  [0, 7],
+] as const;
+const CRON_NAMES: Record<number, readonly string[]> = {
+  3: ["", ..."jan feb mar apr may jun jul aug sep oct nov dec".split(" ")],
+  4: "sun mon tue wed thu fri sat".split(" "),
+};
+
+/** Whether one field of an expression is inside its bounds, as the panel checks it. */
+function validCronField(field: string, index: number): boolean {
+  const [min, max] = CRON_BOUNDS[index] ?? [0, 0];
+  const number = (text: string) => {
+    const name = text === "" ? -1 : (CRON_NAMES[index] ?? []).indexOf(text.toLowerCase());
+    if (name >= 0) return name;
+    return /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  };
+  return field.split(",").every((item) => {
+    const [base = "", step, ...more] = item.split("/");
+    if (more.length > 0 || (step !== undefined && !(/^\d+$/.test(step) && Number(step) >= 1))) {
+      return false;
+    }
+    if (base === "*") return true;
+    const [from = "", to, ...rest] = base.split("-");
+    // A step needs a range or "*".
+    if (rest.length > 0 || (to === undefined && step !== undefined)) return false;
+    const first = number(from);
+    const last = to === undefined ? first : number(to);
+    return first >= min && last <= max && first <= last;
+  });
+}
+
 /** A rough next-runs stand-in for the mock (D42 is the panel's job). */
-function previewInstants(cron: string): string[] | undefined {
+export function previewInstants(cron: string): string[] | undefined {
   const macros: Record<string, string> = {
     "@hourly": "0 * * * *",
     "@daily": "0 0 * * *",
@@ -97,9 +132,8 @@ function previewInstants(cron: string): string[] | undefined {
     "@monthly": "0 0 1 * *",
     "@yearly": "0 0 1 1 *",
   };
-  const fields = (macros[cron] ?? cron).split(/\s+/);
-  if (fields.length !== 5 || fields.some((field) => !/^[\d*/,a-z-]+$/i.test(field)))
-    return undefined;
+  const fields = (macros[cron] ?? cron).trim().split(/\s+/);
+  if (fields.length !== 5 || !fields.every(validCronField)) return undefined;
   const [minute = "*", hour = "*", day = "*", month = "*", weekday = "*"] = fields;
   if (month === "2" && (day === "30" || day === "31")) return undefined;
   const start = new Date();
