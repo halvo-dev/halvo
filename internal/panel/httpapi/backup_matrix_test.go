@@ -75,6 +75,17 @@ func (w *world) backupRepository() string {
 	return id
 }
 
+// backupDownloadPath is a preparing download grant of the user u.
+func (w *world) backupDownloadPath(u paneltest.User) string {
+	path := w.operationBackupPath()
+	id := ids.New(ids.BackupDownload)
+	backup := path[len("/api/client/servers/"+w.serverID+"/backups/"):]
+	if _, err := w.p.Pool.Exec(context.Background(), `INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at) VALUES($1,$2,$3,$1,$4,'preparing',$5)`, id, backup, u.ID, w.p.Clock.Now().Add(time.Minute), w.p.Clock.Now()); err != nil {
+		w.p.T.Fatal(err)
+	}
+	return path + "/downloads/" + id
+}
+
 func (w *world) backupRequests() map[string]func(string, paneltest.User) paneltest.Request {
 	w.p.App.Backups.Gateway = backupMatrixGateway{}
 	w.p.App.Backups.ThrottleSettings = nil // the fields below, not the settings store (TASK-0092)
@@ -123,13 +134,10 @@ func (w *world) backupRequests() map[string]func(string, paneltest.User) panelte
 			return paneltest.Request{Method: "POST", Path: w.operationBackupPath() + "/download", Cookie: c}
 		},
 		"getBackupDownload": func(c string, u paneltest.User) paneltest.Request {
-			path := w.operationBackupPath()
-			id := ids.New(ids.BackupDownload)
-			backup := path[len("/api/client/servers/"+w.serverID+"/backups/"):]
-			if _, err := w.p.Pool.Exec(context.Background(), `INSERT INTO backups.downloads(id,backup_id,user_id,token_jti,expires_at,state,created_at) VALUES($1,$2,$3,$1,$4,'preparing',$5)`, id, backup, u.ID, w.p.Clock.Now().Add(time.Minute), w.p.Clock.Now()); err != nil {
-				w.p.T.Fatal(err)
-			}
-			return paneltest.Request{Method: "GET", Path: path + "/downloads/" + id, Cookie: c}
+			return paneltest.Request{Method: "GET", Path: w.backupDownloadPath(u), Cookie: c}
+		},
+		"cancelBackupDownload": func(c string, u paneltest.User) paneltest.Request {
+			return paneltest.Request{Method: "DELETE", Path: w.backupDownloadPath(u), Cookie: c}
 		},
 		"getBackupDescription": func(c string, _ paneltest.User) paneltest.Request {
 			return paneltest.Request{Method: "GET", Path: "/api/application/backups/" + w.operationBackup() + "/description", Cookie: c}
