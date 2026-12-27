@@ -3,7 +3,9 @@ package platform
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,6 +92,13 @@ func TestResolveDirs(t *testing.T) {
 			t.Errorf("%s: %s, want %s", name, p[0], p[1])
 		}
 	}
+	// Nobody can rename what the daemon's user owns in a sticky directory.
+	mkdir(t, os.ModeSticky|0o777, base, "disk")
+	if _, again, err := ResolveDirs(c); err != nil {
+		t.Errorf("target below a sticky directory: %v", err)
+	} else {
+		again.Close()
+	}
 	if len(dirs.Links) != 5 || dirs.Links[1].String() != "--servers-dir "+filepath.Join(base, "servers")+" → "+filepath.Join(data, "servers") {
 		t.Errorf("links: %v", dirs.Links)
 	}
@@ -140,7 +149,18 @@ func TestRefusedDirLinks(t *testing.T) {
 			mkdir(t, 0o700, base, "real")
 			symlink(t, filepath.Join(base, "real"), mkdir(t, 0o770, base, "open"), "servers")
 			return []string{"--servers-dir", filepath.Join(base, "open", "servers")}
-		}, "the symlink BASE/open/servers is in a directory that other users can write to (BASE/open, mode 0770"},
+		}, "the symlink BASE/open/servers is in a directory that other users can write to (BASE/open, mode 0770; chmod go-w BASE/open"},
+		{"target below a group-writable directory", func(t *testing.T, base string) []string {
+			mkdir(t, 0o700, base, "open", "disk", "servers")
+			mkdir(t, 0o770, base, "open")
+			symlink(t, "open/disk/servers", base, "servers")
+			return nil
+		}, "the symlink BASE/servers leads to BASE/open/disk/servers, but other users could exchange BASE/open/disk, because they can write to BASE/open (mode 0770); run chmod go-w BASE/open"},
+		{"missing directory in a sticky target", func(t *testing.T, base string) []string {
+			mkdir(t, os.ModeSticky|0o777, base, "tmp")
+			symlink(t, "tmp", base, "disk")
+			return []string{"--install-log-dir", filepath.Join(base, "disk", "logs")}
+		}, "--install-log-dir BASE/disk/logs: the symlink BASE/disk leads to BASE/tmp/logs, but other users could exchange BASE/tmp/logs"},
 		{"sticky world-writable parent in the middle of the chain", func(t *testing.T, base string) []string {
 			mkdir(t, 0o700, base, "real")
 			symlink(t, filepath.Join(base, "real"), mkdir(t, os.ModeSticky|0o777, base, "open"), "hop")
@@ -187,6 +207,11 @@ func TestRefusedDirLinks(t *testing.T) {
 			symlink(t, "mounts/backups", base, "backups")
 			return []string{"--mount-root", filepath.Join(base, "mounts")}
 		}, "--mount-root BASE/mounts is or overlaps a refused directory (BASE/mounts/backups)"},
+		{"the state around a mount root", func(t *testing.T, base string) []string {
+			mkdir(t, 0o700, base, "data", "mounts")
+			symlink(t, "data", base, "state")
+			return []string{"--mount-root", filepath.Join(base, "data", "mounts")}
+		}, "--state-dir BASE/state → BASE/data; --mount-root BASE/data/mounts is or overlaps a refused directory (BASE/data); choose a dedicated directory"},
 		{"the backups in the staging mounts", func(t *testing.T, base string) []string {
 			mkdir(t, 0o700, base, "staging", server)
 			symlink(t, "staging/"+server, base, "backups")
@@ -387,11 +412,164 @@ func TestUninstallThroughLinks(t *testing.T) {
 		t.Fatalf("dangling after the purge: %v", left)
 	}
 
+	// The purge was interrupted there: run again, it takes the rest and says
+	// what it does not find.
+	saved := openUninstallRuntime
+	t.Cleanup(func() { openUninstallRuntime = saved })
+	openUninstallRuntime = func(context.Context, config.Config) (Containers, func(), error) {
+		return nil, nil, errors.New("no Docker in this test")
+	}
+	backups := mkdir(t, 0o700, base, "backups")
 	c = runConfig(t, base)
 	c.Purge = true
-	var out bytes.Buffer
-	if code := UninstallDirs(t.Context(), c, strings.NewReader("purge\n"), &out); code != 1 || !strings.Contains(out.String(), "refused: ") || !strings.Contains(out.String(), link) || !strings.Contains(out.String(), "Nothing was changed") {
-		t.Fatalf("exit %d: %s", code, &out)
+	again, dirs, err := resolveDirs(c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs.Close()
+	targets, err = purgeTargets(again, filepath.Join(base, "env"), filepath.Join(base, "tls"), filepath.Join(base, "log"))
+	if err != nil || len(targets) != 1 || targets[0] != backups || again.ServersDir != real {
+		t.Fatalf("purge targets of the second run: %v %v", targets, err)
+	}
+	uninstall := func() string {
+		var out bytes.Buffer
+		if code := UninstallDirs(t.Context(), c, strings.NewReader("purge\n"), &out); code != 1 || !strings.Contains(out.String(), "Nothing was changed") {
+			t.Fatalf("exit %d: %s", code, &out)
+		}
+		return out.String()
+	}
+	if out := uninstall(); strings.Contains(out, "unsafe directories") || !strings.Contains(out, "--servers-dir "+link+" → "+real+" does not exist, so its data counts as already deleted") ||
+		!strings.Contains(out, "kept: the symlink "+link) {
+		t.Fatalf("second purge: %s", out)
+	}
+	// A symlink another user could have made is still refused.
+	if err = os.Chmod(base, 0o770); err != nil { //nolint:gosec // test: other users could replace the link
+		t.Fatal(err)
+	}
+	if out := uninstall(); !strings.Contains(out, "refused: halvod: unsafe directories: ") || !strings.Contains(out, link) {
+		t.Fatalf("purge through an unsafe link: %s", out)
+	}
+}
+
+// SPEC-0017 D13: what a link to the install logs, the update directory or the
+// ACME cache leads to passes the checks of the other directories. Configured
+// without a link such a directory never stopped the start, so there it is a
+// warning. The quick doctor of an update finds what would stop the start.
+// Task: TASK-0583 AC-04
+func TestLinkedDirectoriesAreChecked(t *testing.T) {
+	for name, set := range map[string]func(*config.Config, string){
+		"--install-log-dir": func(c *config.Config, dir string) { c.InstallLogDir = dir },
+		"--update-dir":      func(c *config.Config, dir string) { c.UpdateDir = dir },
+		"the ACME cache":    func(c *config.Config, dir string) { c.TLSACMEDir = dir },
+	} {
+		t.Run(name, func(t *testing.T) {
+			base := linkBase(t)
+			real := mkdir(t, 0o777, base, "real")
+			c := runConfig(t, base)
+			want := name + " " + real + " is world-writable (mode 0777)"
+
+			set(&c, symlink(t, "real", base, "link"))
+			resolved, dirs, err := ResolveDirs(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer dirs.Close()
+			if err = requireDirs(resolved, dirs); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("behind a link: %v", err)
+			}
+			if check := directoryCheck(c); check.Status != doctor.Failed || !strings.Contains(check.Detail, want) {
+				t.Errorf("doctor, behind a link: %+v", check)
+			}
+
+			set(&c, real)
+			resolved, plain, err := ResolveDirs(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer plain.Close()
+			if err = requireDirs(resolved, plain); err != nil {
+				t.Errorf("without a link: %v", err)
+			}
+			if check := directoryCheck(c); check.Status != doctor.Warning || !strings.Contains(check.Detail, want) {
+				t.Errorf("doctor, without a link: %+v", check)
+			}
+		})
+	}
+	base := linkBase(t)
+	symlink(t, mkdir(t, 0o777, base, "real"), base, "logs")
+	args := []string{"--state-dir", filepath.Join(base, "state"), "--servers-dir", filepath.Join(base, "servers"), "--install-log-dir", filepath.Join(base, "logs"), "--quick"}
+	if ch := doctorChecks(t, args...)["directories"]; ch.Status != doctor.Failed || !strings.Contains(ch.Detail, "is world-writable") {
+		t.Errorf("quick doctor: %+v", ch)
+	}
+}
+
+// SPEC-0017 D13: the overlap rules hold for the directories, whatever mount
+// shows them. A symlink stands for the bind mount here;
+// TestBindMountsDoNotHideAnOverlap makes real ones.
+// Task: TASK-0583 AC-04
+func TestOverlapThroughAMount(t *testing.T) {
+	saved := openMountTable
+	t.Cleanup(func() { openMountTable = saved })
+	const server = "srv_01jzzzzzzzzzzzzzzzzzzzzzzz"
+	base := linkBase(t)
+	mkdir(t, 0o700, base, "servers", server, "data")
+	mkdir(t, 0o700, base, "elsewhere")
+	bind := filepath.Join(base, "bind")
+	mounts := func(root string) {
+		openMountTable = func() (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader("1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 8:1 " + root + " " + bind + " rw - ext4 /dev/sda1 rw\n")), nil
+		}
+	}
+	c := runConfig(t, base)
+	check := func(set func(c *config.Config)) error {
+		c := c
+		set(&c)
+		return (&Dirs{}).checkMounts(c)
+	}
+	backups := func(c *config.Config) { c.BackupsDir = filepath.Join(bind, "backups") }
+
+	symlink(t, filepath.Join(base, "servers", server), bind)
+	mounts(filepath.Join(base, "servers", server))
+	for name, set := range map[string]func(c *config.Config){
+		"inside --servers-dir": func(c *config.Config) { c.StateDir = filepath.Join(bind, "data") },
+		// Not created yet: its parent decides.
+		bind + "/backups would be inside --servers-dir": backups,
+	} {
+		if err := check(set); err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "a mount shows the same directory") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := check(func(c *config.Config) {
+		c.ServersDir, c.MountRoots = filepath.Join(base, "other"), []string{bind}
+		c.BackupsDir = filepath.Join(base, "servers")
+	}); err == nil || !strings.Contains(err.Error(), "--mount-root "+bind+" is or overlaps") {
+		t.Errorf("a mount root: %v", err)
+	}
+	if err := check(func(*config.Config) {}); err != nil {
+		t.Errorf("no overlap: %v", err)
+	}
+	// Two exports of an NFS server can look alike in the mount table.
+	if err := os.Remove(bind); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, filepath.Join(base, "elsewhere"), bind)
+	if err := check(backups); err != nil {
+		t.Errorf("another directory with the same entry in the table: %v", err)
+	}
+	// Behind a symlink an unreadable table stops the start; without one
+	// nothing has changed for the node, so both cases are only a warning.
+	openMountTable = func() (io.ReadCloser, error) { return nil, os.ErrPermission }
+	if _, dirs, err := ResolveDirs(c); err != nil || dirs.Overlap == "" {
+		t.Errorf("without a symlink: %v", err)
+	} else {
+		dirs.Close()
+	}
+	if ch := directoryCheck(c); ch.Status != doctor.Warning || !strings.Contains(ch.Detail, "the mount table cannot be read") {
+		t.Errorf("doctor: %+v", ch)
+	}
+	symlink(t, "elsewhere", base, "logs")
+	if _, _, err := ResolveDirs(c); err == nil || !strings.Contains(err.Error(), "the mount table cannot be read") {
+		t.Errorf("behind a symlink: %v", err)
 	}
 }
 

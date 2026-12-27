@@ -25,10 +25,12 @@ func WithDirs(c config.Config, command func(config.Config) error) error {
 // deletes the data a symlink leads to, where deleting the configured path
 // would only remove the symlink. The symlinks are the operator's and stay;
 // the ones that lead to nothing afterwards are named, since halvod refuses
-// to start with them. Symlinks halvod would not start with make --purge
-// refuse; without it no directory is touched.
+// to start with them. A symlink that led to nothing before counts as already
+// deleted, so an interrupted purge can be repeated; it is named first, since
+// its disk may only not be mounted. Other symlinks halvod would not start with
+// make --purge refuse; without it no directory is touched.
 func UninstallDirs(ctx context.Context, c config.Config, in io.Reader, out io.Writer) int {
-	resolved, dirs, err := ResolveDirs(c)
+	resolved, dirs, err := resolveDirs(c, true)
 	if err != nil {
 		if c.Purge {
 			sayf(out, "refused: %v. Nothing was changed.\n", err)
@@ -37,10 +39,17 @@ func UninstallDirs(ctx context.Context, c config.Config, in io.Reader, out io.Wr
 		return UninstallHost(ctx, c, in, out)
 	}
 	dirs.Close() // an open directory would keep its disk busy
+	if c.Purge {
+		for _, l := range dirs.Links {
+			if l.Missing {
+				sayf(out, "%s: %s does not exist, so its data counts as already deleted. If it is on a disk that is not mounted, stop here, mount the disk and run this again.\n", l.Flag, l)
+			}
+		}
+	}
 	code := UninstallHost(ctx, resolved, in, out)
 	if c.Purge {
 		for _, link := range danglingLinks(dirs.Links) {
-			say(out, "kept: the symlink "+link+", whose target is deleted; remove it before you install halvod again")
+			say(out, "kept: the symlink "+link+", which leads to nothing now; remove it before you install halvod again")
 		}
 	}
 	return code

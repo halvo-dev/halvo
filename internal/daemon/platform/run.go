@@ -59,6 +59,9 @@ func Run(ctx context.Context, c config.Config) error {
 	for _, l := range dataDirs.Links {
 		slog.Info("directory behind a symlink", "setting", l.Flag, "configured", l.Configured, "resolved", l.Resolved)
 	}
+	if dataDirs.Overlap != "" {
+		slog.Warn("the directories overlap where servers write", "detail", dataDirs.Overlap)
+	}
 	// SPEC-0014 D9: unsafe directories fail the start before anything is
 	// read from or written to them.
 	if err := requireDirs(c, dataDirs); err != nil {

@@ -20,10 +20,17 @@ type dirProblem struct {
 	Fatal bool
 }
 
-// checkedDirs are the directories of D9 with their flags.
+// checkedDirs are the directories of D9 and the ones a symlink may lead to
+// (SPEC-0017 D13), with their flags.
 func checkedDirs(c config.Config) [][2]string {
-	return [][2]string{{"--state-dir", c.StateDir}, {"--servers-dir", c.ServersDir}, {"--backups-dir", c.BackupsDir}}
+	return [][2]string{{"--state-dir", c.StateDir}, {"--servers-dir", c.ServersDir}, {"--backups-dir", c.BackupsDir},
+		{"--install-log-dir", c.InstallLogDir}, {"--update-dir", c.UpdateDir}, {"the ACME cache", c.TLSACMEDir}}
 }
+
+// startDir reports the directories D9 checks at every start. An unsafe other
+// one stops the start only behind a symlink; configured directly it is a
+// warning, since halvod always started with it.
+func startDir(flag string) bool { return strictDir(flag) || flag == "--backups-dir" }
 
 // strictDir reports the directories SPEC-0012 D53 refuses when they are
 // group-writable too: the state root and the servers directory.
@@ -41,14 +48,18 @@ var euid = os.Geteuid
 // (D53) and is a warning otherwise. A missing --state-dir or --servers-dir
 // is created by the daemon (0700) in its nearest existing parent, so that
 // parent is checked the same way and named. A directory d holds open is
-// checked through its descriptor.
+// checked through its descriptor. The install log, update and ACME
+// directories follow startDir; one that is the same as an earlier directory is
+// not checked again.
 func (d *Dirs) check(dirs [][2]string) []dirProblem {
 	var out []dirProblem
+	seen := map[string]bool{"": true}
 	for _, entry := range dirs {
 		flag, dir := entry[0], entry[1]
-		if dir == "" {
+		if seen[dir] {
 			continue
 		}
+		seen[dir] = true
 		strict := strictDir(flag)
 		link, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {
@@ -63,27 +74,27 @@ func (d *Dirs) check(dirs [][2]string) []dirProblem {
 			continue
 		}
 		if err != nil {
-			out = append(out, dirProblem{flag, dir, "cannot be read", true})
+			out = append(out, dirProblem{flag, dir, "cannot be read", d.stops(flag)})
 			continue
 		}
 		if link.Mode()&os.ModeSymlink != 0 && !trustedOwner(link) {
-			out = append(out, dirProblem{flag, dir, "is a symlink owned by another user", true})
+			out = append(out, dirProblem{flag, dir, "is a symlink owned by another user", d.stops(flag)})
 			continue
 		}
 		if p, bad := d.finding(flag, dir, strict); bad {
+			p.Fatal = p.Fatal && d.stops(flag)
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
+// stops reports whether an unsafe directory of the setting stops the start.
+func (d *Dirs) stops(flag string) bool { return startDir(flag) || d.linked(flag) }
+
 // finding is the finding for the existing directory dir, if any.
 func (d *Dirs) finding(flag, dir string, strict bool) (dirProblem, bool) {
-	stat := func() (os.FileInfo, error) { return os.Stat(dir) }
-	if f := d.held[dir]; f != nil {
-		stat = f.Stat
-	}
-	info, err := stat()
+	info, err := d.stat(dir)
 	switch {
 	case err != nil:
 		return dirProblem{flag, dir, "cannot be read", true}, true
@@ -177,7 +188,7 @@ func directoryCheck(c config.Config) doctor.Check {
 	if err != nil {
 		check.Status = doctor.Failed
 		check.Detail = strings.TrimPrefix(err.Error(), "halvod: unsafe directories: ")
-		check.Fix = "make the symlinks and the directories they are in owned by root and writable by nobody else, or configure the real directory; then restart halvod.service"
+		check.Fix = "do what the detail says for each path (the symlinks, the directories they are in and all parents of the real directory belong to root and are writable by nobody else); then restart halvod.service"
 		return check
 	}
 	defer dirs.Close()
@@ -192,6 +203,12 @@ func directoryCheck(c config.Config) doctor.Check {
 	}
 	if check.Status != doctor.OK {
 		fixes = append(fixes, "make the directories owned by root and writable by nobody else (chown root; chmod go-w)")
+	}
+	if dirs.Overlap != "" {
+		details = append(details, dirs.Overlap)
+		if check.Status == doctor.OK {
+			check.Status = doctor.Warning
+		}
 	}
 	if len(dirs.Links) > 0 {
 		unit := unitSettings()

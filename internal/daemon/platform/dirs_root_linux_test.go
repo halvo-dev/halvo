@@ -109,7 +109,13 @@ func TestRefusedDirLinksAsRoot(t *testing.T) {
 				t.Fatal(err)
 			}
 			symlink(t, filepath.Join(base, "home", "hop"), base, "servers")
-		}, []string{"/home/hop is in a directory owned by another user"}},
+		}, []string{"/home/hop is in a directory owned by another user", "/home; put the link into a directory of root"}},
+		"target below a directory of another user": {func(t *testing.T, base string) {
+			symlink(t, mkdir(t, 0o700, base, "home", "disk", "servers"), base, "servers")
+			if err := os.Chown(mkdir(t, 0o755, base, "home"), tenantUID, tenantUID); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"another user could exchange ", "/home/disk, because ", "/home is owned by another user", "use a directory whose parents all belong to root"}},
 		"target of another user": {func(t *testing.T, base string) {
 			target := mkdir(t, 0o700, base, "target")
 			if err := os.Chown(target, tenantUID, tenantUID); err != nil {
@@ -143,6 +149,54 @@ func TestRefusedDirLinksAsRoot(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("%q does not say %q", err, want)
 				}
+			}
+		})
+	}
+}
+
+// A bind mount shows a directory below another path. Behind a symlink such an
+// overlap stops the start; without one it is the operator's mount alone, with
+// which halvod always started, and a warning.
+// Task: TASK-0583 AC-04
+func TestBindMountsDoNotHideAnOverlap(t *testing.T) {
+	const server = "srv_01jzzzzzzzzzzzzzzzzzzzzzzz"
+	base := linkBase(t)
+	disk := diskMount(t, filepath.Join(base, "disk"))
+	data := mkdir(t, 0o700, disk, "servers", server, "data")
+	mkdir(t, 0o700, disk, "free")
+	bind := func(source, name string) string {
+		target := filepath.Join(base, name)
+		mustMount(t, source, target, "", unix.MS_BIND)
+		t.Cleanup(func() { _ = unix.Unmount(target, unix.MNT_DETACH) })
+		return target
+	}
+	inServer, sameDisk, free := bind(data, "in server"), bind(disk, "same-disk"), bind(filepath.Join(disk, "free"), "free")
+	servers := filepath.Join(disk, "servers")
+	for name, tc := range map[string]struct{ backups, want string }{
+		"a directory of a server":     {inServer, inServer + " would be inside --servers-dir"},
+		"not created yet":             {filepath.Join(inServer, "new"), filepath.Join(inServer, "new") + " would be inside --servers-dir"},
+		"the servers directory":       {filepath.Join(sameDisk, "servers"), "--servers-dir"},
+		"around the servers":          {sameDisk, "--servers-dir must be separate from --backups-dir"},
+		"a separate directory":        {free, ""},
+		"a separate one, not created": {filepath.Join(free, "new"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := runConfig(t, base, "--servers-dir", servers, "--backups-dir", tc.backups)
+			_, dirs, err := ResolveDirs(c)
+			if err != nil {
+				t.Fatalf("without a symlink: %v", err)
+			}
+			dirs.Close()
+			if (tc.want == "") != (dirs.Overlap == "") || !strings.Contains(dirs.Overlap, tc.want) {
+				t.Errorf("without a symlink: overlap %q, want %q", dirs.Overlap, tc.want)
+			}
+			link := symlink(t, servers, linkBase(t), "link")
+			_, dirs, err = ResolveDirs(runConfig(t, base, "--servers-dir", link, "--backups-dir", tc.backups))
+			if err == nil {
+				dirs.Close()
+			}
+			if (tc.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("behind a symlink: %v, want %q", err, tc.want)
 			}
 		})
 	}

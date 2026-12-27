@@ -37,6 +37,9 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if dirErr == nil {
 		defer dirs.Close()
 		c = resolved
+		if c.Quick {
+			dirErr = requireDirs(c, dirs) // what else would stop the start
+		}
 	}
 	if c.Quick {
 		var extra []doctor.Check
