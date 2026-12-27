@@ -746,9 +746,11 @@ func TestDoctorChecksTheFilesystemOfContainerd(t *testing.T) {
 		t.Errorf("overlay2: %+v", c)
 	}
 	// Nobody sees which directories containerd uses, so ok would be a guess.
+	// Where containerd's usual directory is closed to the user of the test, it
+	// is the guess and gets advice, too.
 	fake.store = docker.ImageStore{Driver: "halvo-test-none", Containerd: true, Socket: testSocket}
 	host.stop(t)
-	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Detail, "containerd on "+testSocket+": nobody listens") || c.Fix != "see the check image_storage" {
+	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Detail, "containerd on "+testSocket+": nobody listens") || !strings.HasSuffix(c.Fix, "see the check image_storage") {
 		t.Errorf("a guess: %+v", c)
 	}
 	fake.storeErr = errors.New("no answer")
