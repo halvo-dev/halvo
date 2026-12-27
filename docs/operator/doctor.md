@@ -40,6 +40,7 @@ It uses the same flags and `halvod.env` as `halvod run`. Without `--probe` it wr
 | `disk_quota` | `project_quota` | `project_quota_without_userns` (fix: enable userns-remap) or `measured` (fix: an XFS volume with `prjquota` at the servers directory, or ext4 with `project,quota`) | the probe could not run (servers directory not writable for root), or the probe project ID is in use (fix: another `--project-id-range`) |
 | `memory` | node RAM ≥ 2048 MiB | – | less, or unknown |
 | `docker_data_root` | `/var/lib/docker` on its own filesystem | on the same filesystem as `/` | Docker unreachable |
+| `installer_scratch` | the kernel limits what a package-mode installer writes outside the server's directory (`--installer-scratch`), or not known before the first start of `halvod` | `halvod` measures the limit every 5 seconds and stops an installer that exceeds it (fix: Docker's data-root on XFS mounted with `pquota` and the `overlay2` storage driver, not the containerd image store) | – |
 | `userland_proxy` | disabled | enabled or unknown (fix: `"userland-proxy": false` in `/etc/docker/daemon.json`, restart Docker) | – |
 | `transparent_huge_pages` | `madvise` | `always`, `never` or unknown (fix: `echo madvise \| sudo tee /sys/kernel/mm/transparent_hugepage/enabled`, persist it in the boot configuration; the fix line `halvod doctor` prints uses `>`, which needs a root shell) | – |
 | `cgroup` | `cpu`, `cpuset`, `memory` and `cpu.max.burst` available | `burst_unsupported` (kernel older than 5.14; servers start without burst) | a cgroup v2 controller missing |

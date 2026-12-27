@@ -156,3 +156,20 @@ func TestDoctorReadsTheScratchRecord(t *testing.T) {
 		t.Fatalf("unreadable: %+v", c)
 	}
 }
+
+// halvod uninstall --purge deletes the record. The state directory goes only
+// when nothing is left in it, so a file it does not know would keep it.
+//
+// Task: TASK-0555 AC-04
+func TestPurgeDeletesTheScratchRecord(t *testing.T) {
+	c := config.Config{StateDir: t.TempDir(), UpdateDir: "/nonexistent/update"}
+	path := filepath.Join(c.StateDir, doctor.ScratchStateFile)
+	if err := persistStateFile(c.StateDir, doctor.ScratchStateFile, doctor.ScratchState{LimitBytes: 4 << 30}.Record()); err != nil {
+		t.Fatal(err)
+	}
+	c.ServersDir, c.BackupsDir, c.InstallLogDir, c.VolumeDir = "/nonexistent/servers", "/nonexistent/backups", "/nonexistent/logs", "/nonexistent/volumes"
+	targets, err := purgeTargets(c, "/nonexistent/env", "/nonexistent/tls", "/nonexistent/log")
+	if err != nil || !slices.Equal(targets, []string{path}) {
+		t.Fatalf("targets %q, %v", targets, err)
+	}
+}
