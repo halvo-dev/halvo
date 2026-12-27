@@ -114,6 +114,9 @@ func (s *Service) nodeEffect(ctx context.Context, r Repository, effect, operatio
 		return s.enqueue(ctx, tx, JobArgs{Operation: "node_deliver", CommandID: command})
 	})
 	if err != nil {
+		if !routineNodeEffect(effect, operation) {
+			s.StopDigestBuild(ctx, err)
+		}
 		return nil, err
 	}
 	return nil, errNodePending
@@ -123,9 +126,10 @@ func (s *Service) nodeEffect(ctx context.Context, r Repository, effect, operatio
 // failed: errNodeRefused after nodeEffectAttempts failures in the window, a
 // snooze until the exponential backoff since the latest failure elapsed.
 // routineNodeEffect reports background maintenance that no user waits for: the
-// sweep's measurement and sample, and the snapshot scan after a backup.
+// sweep's measurement and sample, the prune, and the snapshot scan after a
+// backup.
 func routineNodeEffect(effect, operation string) bool {
-	return operation == "measure" || operation == "sample" || strings.HasPrefix(effect, "scan/")
+	return operation == "prune" || operation == "measure" || operation == "sample" || strings.HasPrefix(effect, "scan/")
 }
 
 func (s *Service) nodeEffectRetry(ctx context.Context, repo, effect string) error {
@@ -389,12 +393,12 @@ func (s *Service) nodeWork(ctx context.Context, r Repository, op, runID string) 
 		return err
 	}
 	if op == "prune" {
-		return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-			if err := clearRefusal(ctx, tx, r.ID); err != nil {
-				return err
-			}
-			return s.AfterBackupTx(ctx, tx, r.ID)
-		})
+		// Not in the transaction below, which can reach a server after a restore
+		// and so must not hold the repository. A retry of the job clears it, too.
+		if err := clearRefusal(ctx, s.Pool, r.ID); err != nil {
+			return err
+		}
+		return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error { return s.AfterBackupTx(ctx, tx, r.ID) })
 	}
 	return nil
 }

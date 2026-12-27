@@ -31,17 +31,6 @@ func listenPort(listen string) uint16 {
 	return uint16(p)
 }
 
-// ownPorts are the daemon's API and SFTP ports, never published (D12).
-func ownPorts(api, sftp uint16) []uint16 {
-	var out []uint16
-	for _, p := range []uint16{api, sftp} {
-		if p != 0 {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // egressRecorder persists the firewall state after every egress change, so
 // the next start compares against the table that includes the egress chain
 // (D48).

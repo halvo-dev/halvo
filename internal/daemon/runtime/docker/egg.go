@@ -301,14 +301,20 @@ func validTaskName(name string) bool {
 	return false
 }
 
+// installerName reports the name of an installer, not of a fixup.
+func installerName(name string) bool {
+	return validTaskName(name) && strings.HasPrefix(name[len("halvo-")+30:], "-install-")
+}
+
 // CreateTask creates an installer or fixup container (runtime.Tasks) with the
 // hardening of § Container: CapDrop ALL plus only the requested
 // capabilities, no-new-privileges, default seccomp and AppArmor (the fixup
 // seccomp profile instead of the default seccomp for a task with
 // DAC_READ_SEARCH, T-C06), read-only rootfs, only the requested bind
-// mounts, limits, local log driver.
+// mounts, limits, local log driver. Only an installer in package mode has a
+// writable rootfs, with SETUID and SETGID (SPEC-0002 D68).
 func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string, error) {
-	if !validTaskName(t.Name) || !r.config.Policy.Images.Allowed(t.Image) || len(t.Cmd) == 0 || !t.ReadonlyRootfs {
+	if !validTaskName(t.Name) || !r.config.Policy.Images.Allowed(t.Image) || len(t.Cmd) == 0 {
 		return "", runtime.Failure("validation_failed")
 	}
 	host, err := taskHostConfig(t)
@@ -336,10 +342,19 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 // taskHostConfig validates a task's capabilities, mounts and limits and
 // builds its host config.
 func taskHostConfig(t runtime.TaskRequest) (*container.HostConfig, error) {
+	if !t.ReadonlyRootfs && !installerName(t.Name) || t.ReadonlyRootfs && t.ScratchBytes != 0 {
+		return nil, runtime.Failure("validation_failed")
+	}
 	security := []string{"no-new-privileges:true"}
 	for _, c := range t.CapAdd {
 		switch c {
 		case "CHOWN", "DAC_OVERRIDE", "FOWNER":
+		case "SETUID", "SETGID":
+			// apt switches to its own user; nothing in a read-only installer
+			// or a fixup needs to.
+			if t.ReadonlyRootfs {
+				return nil, runtime.Failure("validation_failed")
+			}
 		case "DAC_READ_SEARCH":
 			// T-C06: Docker's default profile would allow
 			// open_by_handle_at with this capability.
@@ -362,13 +377,16 @@ func taskHostConfig(t runtime.TaskRequest) (*container.HostConfig, error) {
 	}
 	pids := t.Pids
 	host := &container.HostConfig{
-		NetworkMode: "none", ReadonlyRootfs: true, CapDrop: []string{"ALL"}, CapAdd: append([]string{}, t.CapAdd...), SecurityOpt: security,
+		NetworkMode: "none", ReadonlyRootfs: t.ReadonlyRootfs, ReadonlyPaths: readonlyPaths(), CapDrop: []string{"ALL"}, CapAdd: append([]string{}, t.CapAdd...), SecurityOpt: security,
 		Tmpfs: t.Tmpfs, Mounts: mounts,
 		Resources: container.Resources{Memory: int64(t.MemoryBytes), MemorySwap: int64(t.MemoryBytes), NanoCPUs: int64(t.CPUPercent) * 10000000, CpusetCpus: t.Cpuset, PidsLimit: &pids},
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": "10m", "max-file": "3"}},
 	}
 	if t.Network {
 		host.NetworkMode = container.NetworkMode(networkName)
+	}
+	if t.ScratchBytes != 0 {
+		host.StorageOpt = scratchOption(t.ScratchBytes)
 	}
 	return host, nil
 }
@@ -387,6 +405,9 @@ func (r *Runtime) InspectTask(ctx context.Context, name string) (*runtime.TaskSt
 		return nil, errors.New("docker: unexpected container under a task name")
 	}
 	st := &runtime.TaskState{ID: c.ID, Name: name, Labels: c.Config.Labels}
+	if h := c.HostConfig; h != nil && !h.ReadonlyRootfs {
+		st.Writable, st.ScratchBytes = true, scratchBytes(h.StorageOpt)
+	}
 	if created, err := time.Parse(time.RFC3339Nano, c.Created); err == nil {
 		st.Created = created
 	}

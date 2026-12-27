@@ -1,0 +1,40 @@
+{
+  "case": "rate-limited",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-rate-limited",
+  "id": "C42",
+  "request": {
+    "body": {
+      "day_of_month": "*",
+      "day_of_week": "*",
+      "hour": "0",
+      "minute": "0",
+      "month": "*",
+      "name": "Again"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/schedules"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ThrottleRequestsException",
+          "detail": "Too Many Attempts.",
+          "status": "429"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "retry-after": "60",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 429
+  }
+}

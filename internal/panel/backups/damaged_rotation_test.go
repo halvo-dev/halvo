@@ -441,3 +441,29 @@ func TestNodeListingWithoutTagsIsNotDamaged(t *testing.T) {
 		t.Errorf("the repository is %q, logged %s", got, log)
 	}
 }
+
+// A deletion whose repository is taken by something else has not failed, not
+// even at its last attempt: the job waits, and the rotation keeps its slot.
+//
+// Task: TASK-0663 AC-01
+// Task: TASK-0669 AC-03
+func TestRotationWaitsForATakenRepository(t *testing.T) {
+	w := opsWorld(t, 1)
+	repository, dir := w.readyDisk(t)
+	writeSnapshot(t, dir, taggedSnapshot, "good")
+	old := w.oldBackups(t, repository, taggedSnapshot)[0]
+	if _, err := w.rotate(t, untaggedSnapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.holdRepositoryLease(t.Context(), repository); err != nil {
+		t.Fatal(err)
+	}
+	job := &river.Job[backups.JobArgs]{JobRow: &rivertype.JobRow{Attempt: 25, MaxAttempts: 25, Metadata: []byte(`{}`)}, Args: backups.JobArgs{Operation: "forget_backup", CommandID: old}}
+	var snooze *river.JobSnoozeError
+	if err := (&backups.Worker{Service: w.s}).Work(t.Context(), job); !errors.As(err, &snooze) {
+		t.Errorf("the forget of a taken repository: %v", err)
+	}
+	if got := w.deletion(t, old); got != "pending" {
+		t.Errorf("the deletion is %q", got)
+	}
+}

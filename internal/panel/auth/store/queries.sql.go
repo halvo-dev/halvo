@@ -987,6 +987,24 @@ func (q *Queries) DeleteTotpFactor(ctx context.Context, userID string) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const deleteUserApiKey = `-- name: DeleteUserApiKey :execrows
+DELETE FROM auth.api_keys WHERE id = $1 AND user_id = $2
+`
+
+type DeleteUserApiKeyParams struct {
+	ID     string
+	UserID string
+}
+
+// A key of either kind; the caller holds the key user's row FOR UPDATE (D41).
+func (q *Queries) DeleteUserApiKey(ctx context.Context, arg DeleteUserApiKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserApiKey, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteUserApiKeys = `-- name: DeleteUserApiKeys :execrows
 DELETE FROM auth.api_keys WHERE user_id = $1
 `
@@ -2755,6 +2773,60 @@ func (q *Queries) ListIdentityProviders(ctx context.Context, arg ListIdentityPro
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IdentityCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserApiKeys = `-- name: ListUserApiKeys :many
+
+SELECT id, kind, description, expires_at, last_used_at, created_at
+FROM auth.api_keys
+WHERE user_id = $1 AND id > $2
+ORDER BY id LIMIT $3
+`
+
+type ListUserApiKeysParams struct {
+	UserID string
+	After  string
+	N      int32
+}
+
+type ListUserApiKeysRow struct {
+	ID          string
+	Kind        string
+	Description string
+	ExpiresAt   *time.Time
+	LastUsedAt  *time.Time
+	CreatedAt   time.Time
+}
+
+// TASK-0545
+// One keyset page of the account keys a user owns and the application keys it
+// created, as an admin may see them: no hash, prefix, scope or IP address
+// (S-13).
+func (q *Queries) ListUserApiKeys(ctx context.Context, arg ListUserApiKeysParams) ([]ListUserApiKeysRow, error) {
+	rows, err := q.db.Query(ctx, listUserApiKeys, arg.UserID, arg.After, arg.N)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserApiKeysRow{}
+	for rows.Next() {
+		var i ListUserApiKeysRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Description,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

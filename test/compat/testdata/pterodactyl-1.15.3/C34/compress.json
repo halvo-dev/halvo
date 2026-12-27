@@ -1,0 +1,42 @@
+{
+  "case": "compress",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C34",
+  "request": {
+    "body": {
+      "files": [
+        "notes.txt",
+        "renamed.txt"
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/files/compress"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:36:56+00:00",
+        "is_file": true,
+        "is_symlink": false,
+        "mimetype": "application/tar+gzip",
+        "mode": "-rw-r--r--",
+        "mode_bits": "644",
+        "modified_at": "2026-12-27T17:36:56+00:00",
+        "name": "archive-2026-12-27T173656Z.tar.gz",
+        "size": 151
+      },
+      "object": "file_object"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

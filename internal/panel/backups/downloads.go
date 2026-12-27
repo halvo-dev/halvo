@@ -104,9 +104,13 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		// limit of its server, which could otherwise start builds without end,
 		// but takes none from the other servers of the node: the node streams
 		// when its build slots are taken. A canceled stream counts, because the
-		// node may still send it.
+		// node may still send it. A digest build is nobody's download and takes no
+		// place, also after it was given up (for_digest); the running build of a
+		// deleted account keeps its own. No lease outlives the expiry of its
+		// command by more than maxLeaseDuration, so older commands need no look
+		// (their number grows with the history of the node).
 		var serverCount, nodeCount int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE c.server_id=$1),count(*) FILTER(WHERE d.state IS DISTINCT FROM 'failed' OR d.error_code IS DISTINCT FROM 'operation_canceled' OR d.resumable IS FALSE) FROM backups.operation_commands c LEFT JOIN backups.downloads d ON d.id=c.operation_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$2 AND c.operation='download' AND ((c.lease_id IS NULL AND c.state='pending' AND c.expires_at>$3) OR (l.ended_at IS NULL AND $3<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, server, v.node, s.Clock.Now()).Scan(&serverCount, &nodeCount); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE c.server_id=$1),count(*) FILTER(WHERE d.state IS DISTINCT FROM 'failed' OR d.error_code IS DISTINCT FROM 'operation_canceled' OR d.resumable IS FALSE) FROM backups.operation_commands c LEFT JOIN backups.downloads d ON d.id=c.operation_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.node_id=$2 AND c.expires_at>$4 AND c.operation='download' AND NOT c.for_digest AND ((c.lease_id IS NULL AND c.state='pending' AND c.expires_at>$3) OR (l.ended_at IS NULL AND $3<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes'))`, server, v.node, s.Clock.Now(), s.Clock.Now().Add(-maxLeaseDuration-ClockAllowance)).Scan(&serverCount, &nodeCount); err != nil {
 			return err
 		}
 		if serverCount >= 2 || nodeCount >= 4 {

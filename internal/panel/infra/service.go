@@ -128,6 +128,11 @@ const UploadSFTPContractVersion = "v1.12"
 // supports the command until then.
 const DeleteFilesContractVersion = "v1.13"
 
+// DaemonSettingsContractVersion is the first minor with the daemon settings and
+// the locks of single settings (TASK-0512, TASK-0539). It is not negotiated yet
+// either.
+const DaemonSettingsContractVersion = "v1.13"
+
 // SupportedContractVersions lists the negotiated minors from newest to oldest.
 var SupportedContractVersions = []string{UploadSFTPContractVersion, ContractVersion, PreviousContractVersion}
 
@@ -159,6 +164,12 @@ func (n Node) SupportsDeleteFiles() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
 
+// SupportsDaemonSettings reports whether the current enrollment negotiated a
+// minor with the daemon settings (TASK-0539).
+func (n Node) SupportsDaemonSettings() bool {
+	return n.LastSeenAt != nil && n.knowsContract(DaemonSettingsContractVersion)
+}
+
 // SupportsBackupExports reports whether the node said in the last Hello of its
 // enrollment that it builds exports for resumable backup downloads, in a minor
 // that carries them (v1.13, SPEC-0006 D124).
@@ -172,6 +183,13 @@ func SupportsBackupExports(ctx context.Context, q db.DBTX, nodeID string) (bool,
 		return false, fmt.Errorf("infra: backup exports: %w", err)
 	}
 	return supports && n.knowsContract(DeleteFilesContractVersion), nil
+}
+
+// KnowsBackupExports reports whether the current enrollment negotiated a minor
+// with the settings and messages for backup exports (v1.13, SPEC-0006 D124).
+// Whether the node builds exports is another question: SupportsBackupExports.
+func (n Node) KnowsBackupExports() bool {
+	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
 
 func (n Node) knowsContract(minimum string) bool {
@@ -278,6 +296,10 @@ func (s *Service) AddOriginsListener(fn func()) {
 	defer s.originMu.Unlock()
 	s.originListeners = append(s.originListeners, fn)
 }
+
+// NodeAddressChanged tells the listeners of AddOriginsListener that the public
+// URL of a node changed with its data-path listener. Call it after the commit.
+func (s *Service) NodeAddressChanged() { s.originsChanged() }
 
 func (s *Service) originsChanged() {
 	s.originMu.Lock()

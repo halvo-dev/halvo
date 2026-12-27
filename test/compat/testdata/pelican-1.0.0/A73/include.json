@@ -1,0 +1,36 @@
+{
+  "case": "include",
+  "dialect": "pelican-1.0.0",
+  "id": "A73",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/roles/3",
+    "query": "include=permissions,users"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:38:51+00:00",
+        "id": 3,
+        "name": "Support team",
+        "relationships": {
+          "permissions": {
+            "data": [],
+            "object": "list"
+          }
+        },
+        "updated_at": "2026-12-27T17:38:51+00:00"
+      },
+      "object": "role"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

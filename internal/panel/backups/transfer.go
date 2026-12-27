@@ -85,7 +85,8 @@ func (s *Service) TransferRepository(ctx context.Context, q db.DBTX, serverID, n
 // server_busy) or an exclusive repository operation runs (409
 // backup_repository_busy). With takeLocal it returns the repository to take
 // along from node (TransferRepository; D26, D41(4)). An operation that is
-// admitted later sees the transfer (BackupConflict).
+// admitted later sees the transfer (BackupConflict). The caller hands a refusal
+// to StopDigestBuild after its transaction.
 func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, node string, takeLocal bool) (string, int64, error) {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
@@ -107,7 +108,7 @@ func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, 
 			}
 		}
 		if active {
-			return "", 0, problem.New(apierrors.ServerBusy, "A backup, restore, prune or download of the server is running.")
+			return "", 0, s.digestHeldTx(ctx, tx, r.id, problem.New(apierrors.ServerBusy, "A backup, restore, prune or download of the server is running."))
 		}
 	}
 	if !takeLocal {

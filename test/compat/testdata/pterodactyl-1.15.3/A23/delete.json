@@ -1,0 +1,19 @@
+{
+  "case": "delete",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A23",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/locations/3"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

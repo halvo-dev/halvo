@@ -1,0 +1,164 @@
+{
+  "case": "validation",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-validation",
+  "id": "A30",
+  "request": {
+    "body": {
+      "name": "x"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/servers"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ValidationException",
+          "detail": "The user field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "user"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The egg field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "egg"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The docker image field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "docker_image"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The startup field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "startup"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The environment field must be present.",
+          "meta": {
+            "rule": "present",
+            "source_field": "environment"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The limits field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "limits"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The limits.memory field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "limits.memory"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The limits.swap field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "limits.swap"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The limits.disk field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "limits.disk"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The limits.io field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "limits.io"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The limits.cpu field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "limits.cpu"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The feature limits field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "feature_limits"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The feature limits.databases field must be present.",
+          "meta": {
+            "rule": "present",
+            "source_field": "feature_limits.databases"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The feature limits.backups field must be present.",
+          "meta": {
+            "rule": "present",
+            "source_field": "feature_limits.backups"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The allocation.default field is required.",
+          "meta": {
+            "rule": "required",
+            "source_field": "allocation.default"
+          },
+          "status": "422"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 422
+  }
+}

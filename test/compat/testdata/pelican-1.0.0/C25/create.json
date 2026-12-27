@@ -1,0 +1,47 @@
+{
+  "case": "create",
+  "dialect": "pelican-1.0.0",
+  "id": "C25",
+  "request": {
+    "body": {
+      "database": "world",
+      "remote": "%"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/databases"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "connections_from": "%",
+        "host": {
+          "address": "db.example.com",
+          "port": 3306
+        },
+        "id": 1,
+        "max_connections": null,
+        "name": "s1_world",
+        "relationships": {
+          "password": {
+            "attributes": {
+              "password": "REDACTED_PASSWORD"
+            },
+            "object": "database_password"
+          }
+        },
+        "username": "u1_mhVmATEJ3O"
+      },
+      "object": "server_database"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "2"
+    },
+    "status": 200
+  }
+}

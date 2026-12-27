@@ -121,12 +121,13 @@ func (s *Service) queueBackupDeletion(ctx context.Context, tx pgx.Tx, b backupDe
 }
 
 // DeleteAll checks the whole batch under the server and repository locks
-// before scheduling any deletion or recording its activity event.
+// before scheduling any deletion or recording its activity event. A digest build
+// that nobody asked for refuses it only until its node has stopped the build.
 func (s *Service) DeleteAll(ctx context.Context, sub authz.Subject, server string) error {
 	if err := s.CheckClient(ctx, sub, server, permissions.ServerBackupsDelete); err != nil {
 		return err
 	}
-	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		v, err := s.lockServer(ctx, tx, server)
 		if err != nil {
 			return err
@@ -146,7 +147,7 @@ func (s *Service) DeleteAll(ctx context.Context, sub authz.Subject, server strin
 			return err
 		}
 		for _, repo := range repositories {
-			if err := s.lockIdle(ctx, tx, repo); err != nil {
+			if err := s.lockFreeTx(ctx, tx, repo); err != nil {
 				return err
 			}
 		}
@@ -178,6 +179,8 @@ func (s *Service) DeleteAll(ctx context.Context, sub authz.Subject, server strin
 		}
 		return nil
 	})
+	s.StopDigestBuild(ctx, err)
+	return err
 }
 
 // ForgetBackup addresses exactly the panel's stored snapshot ID. The local

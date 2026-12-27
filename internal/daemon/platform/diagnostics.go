@@ -44,7 +44,9 @@ const (
 // The text exists in memory only.
 type diagnostics struct {
 	config config.Config
-	panel  enroll.State
+	// live returns the values in force for each bundle; nil keeps config.
+	live  func() liveSettings
+	panel enroll.State
 	// The sources; each may fail, and then its part says so.
 	versions   func(context.Context) advisory.Versions
 	checks     func(context.Context) []doctor.Check
@@ -133,6 +135,11 @@ var (
 
 // collect writes the bundle and returns the names of what it left out.
 func (d *diagnostics) collect(ctx context.Context, options *daemonv1.CollectDiagnostics) (string, []string) {
+	if d.live != nil {
+		current := *d
+		current.config = d.live().Config
+		d = &current
+	}
 	b := &bundle{redacted: map[string]bool{}}
 	b.line("Halvo node diagnostics")
 	b.line("collected: %s", time.Now().UTC().Format(time.RFC3339))
@@ -405,9 +412,9 @@ func (d *diagnostics) writeLog(b *bundle, lines int) {
 }
 
 // newDiagnostics is the bundle of a running daemon.
-func newDiagnostics(c config.Config, panel enroll.State, rt *docker.Runtime, kernel string, settings func(context.Context) (*daemonv1.NodeSettings, error), checks func(context.Context) []doctor.Check, log *logTail) *diagnostics {
+func newDiagnostics(live func() liveSettings, panel enroll.State, rt *docker.Runtime, kernel string, settings func(context.Context) (*daemonv1.NodeSettings, error), checks func(context.Context) []doctor.Check, log *logTail) *diagnostics {
 	return &diagnostics{
-		config: c, panel: panel, settings: settings, checks: checks, containers: rt.Containers, addresses: nodeAddresses, log: log,
+		live: live, panel: panel, settings: settings, checks: checks, containers: rt.Containers, addresses: nodeAddresses, log: log,
 		versions: func(ctx context.Context) advisory.Versions { return runtimeVersions(ctx, rt, kernel) },
 	}
 }

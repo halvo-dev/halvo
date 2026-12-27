@@ -90,7 +90,7 @@ func TestEggFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.VolumeDir != "/var/lib/halvod/volumes" || c.ServersDir != "/var/lib/halvod/servers" || c.InstallLogDir != "/var/lib/halvod/install-logs" || c.BackupsDir != "/var/lib/halvod/backups" || c.ImageMaxCompressed != 4<<30 ||
-		c.BridgeIPv4.String() != "172.29.0.0/16" || c.BridgeIPv6.String() != "fd48:616c:766f::/64" || c.InstallerMemory != 1024<<20 || c.UsernsRemapUser != "dockremap" || len(c.ImagePrefixes) != 6 {
+		c.BridgeIPv4.String() != "172.29.0.0/16" || c.BridgeIPv6.String() != "fd48:616c:766f::/64" || c.InstallerMemory != 1024<<20 || c.InstallerScratch != 4<<30 || c.UsernsRemapUser != "dockremap" || len(c.ImagePrefixes) != 6 {
 		t.Fatalf("defaults: %+v", c)
 	}
 	c, err = Parse(append(base, "--allowed-image-prefix", "registry.example.com/eggs/", "--allowed-image", "halvo/test-server:m1"))
@@ -105,6 +105,11 @@ func TestEggFlags(t *testing.T) {
 		{"--servers-dir", "/var/lib/halvod/volumes/x"},
 		{"--image-max-compressed", "0"},
 		{"--installer-memory", "1m"},
+		{"--installer-scratch", "255MiB"},
+		{"--installer-scratch", "68719476737"},
+		{"--installer-scratch", "0"},
+		{"--installer-scratch", "-1"},
+		{"--installer-scratch", ""},
 		{"--bridge-ipv4-subnet", "172.29.0.1/16"},
 		{"--bridge-ipv4-subnet", "fd00::/64"},
 		{"--bridge-ipv6-subnet", "10.0.0.0/8"},
@@ -113,6 +118,25 @@ func TestEggFlags(t *testing.T) {
 		if _, err = Parse(append(append([]string{}, base...), extra...)); err == nil {
 			t.Errorf("accepted %v", extra)
 		}
+	}
+}
+
+// D69: the budget of a writable installer is set per node, for `halvod run` and
+// what else reads the same configuration, within fixed bounds.
+//
+// Task: TASK-0555 AC-04
+// AC: SPEC-0002 AC-61
+func TestInstallerScratchFlag(t *testing.T) {
+	for value, want := range map[string]uint64{"256MiB": 256 << 20, "8GiB": 8 << 30, "64GiB": 64 << 30, "1073741824": 1 << 30} {
+		for _, command := range [][]string{{"run", "--dev", "--listen", "127.0.0.1:8443"}, {"doctor"}} {
+			if c, err := Parse(append(command, "--installer-scratch", value)); err != nil || c.InstallerScratch != want {
+				t.Errorf("%s %s: %d, %v", command[0], value, c.InstallerScratch, err)
+			}
+		}
+	}
+	_, err := Parse([]string{"doctor", "--installer-scratch", "1TiB"})
+	if err == nil || err.Error() != "--installer-scratch must be between 256 MiB and 64 GiB" {
+		t.Errorf("the error does not name the range: %v", err)
 	}
 }
 

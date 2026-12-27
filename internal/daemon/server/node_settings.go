@@ -37,13 +37,14 @@ func (m *Manager) submitNodeSettings(ctx context.Context, command *daemonv1.Comm
 	if !fresh {
 		return report(c), nil
 	}
-	revision, err := m.options.NodeSettings(ctx, command.GetApplyNodeSettings().GetNodeSettings())
+	outcome, err := m.options.NodeSettings(ctx, command.GetApplyNodeSettings().GetNodeSettings())
 	code := ""
-	c.NodeSettingsRevision = nil
+	if err == nil {
+		err = c.SetNodeSettings(outcome)
+	}
 	if err != nil {
+		_ = c.SetNodeSettings(nil)
 		code = runtime.Code(err)
-	} else {
-		c.NodeSettingsRevision = &revision
 	}
 	done(c, code)
 	if err = m.options.Store.Commit(m.ctx, nil, []*store.Command{c}, nil); err != nil {

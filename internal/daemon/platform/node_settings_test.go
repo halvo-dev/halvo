@@ -198,7 +198,7 @@ func TestNodeSettingsPushReadBackRevisionAndStaleSnapshots(t *testing.T) {
 		manager, err := server.New(t.Context(), server.Options{Store: db, Runtime: settingsRuntime{}, Admission: runtime.NewAdmission(func(context.Context) (uint64, error) { return 1 << 40, nil }, 1<<30, 1<<20), GetSpec: func(context.Context, string) (*daemonv1.ServerSpec, error) {
 			t.Error("node command fetched server")
 			return nil, runtime.Failure("not_found")
-		}, NodeSettings: c.Apply})
+		}, NodeSettings: c.Outcome})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,7 +359,7 @@ func TestUnchangedNodeSettingsRequireReadBackAndCanRepairHelloFailure(t *testing
 	manager, err := server.New(t.Context(), server.Options{Store: db, Runtime: settingsRuntime{}, Admission: runtime.NewAdmission(func(context.Context) (uint64, error) { return 1 << 40, nil }, 1<<30, 1<<20), GetSpec: func(context.Context, string) (*daemonv1.ServerSpec, error) {
 		t.Error("node command fetched server")
 		return nil, runtime.Failure("not_found")
-	}, NodeSettings: c.Apply})
+	}, NodeSettings: c.Outcome})
 	if err != nil {
 		t.Fatal(err)
 	}

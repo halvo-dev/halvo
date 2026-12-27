@@ -190,19 +190,25 @@ func (r *RotatingFile) Close() error {
 // standard error).
 func ConfigureLogger(stderr io.Writer, path string, level slog.Level) (*slog.Logger, io.Closer, error) {
 	if path == "" {
-		return newLevelLogger(stderr, level), io.NopCloser(nil), nil
+		processLevel.Set(level)
+		return newLevelLogger(stderr, &processLevel), io.NopCloser(nil), nil
 	}
 	f, err := OpenRotatingFile(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	return newLevelLogger(f, level), f, nil
+	processLevel.Set(level)
+	return newLevelLogger(f, &processLevel), f, nil
 }
+
+// processLevel is the level of the process logger: --log-level or the value of
+// the panel (SPEC-0017 D9).
+var processLevel slog.LevelVar
 
 // newLevelLogger is a JSON logger at level whose attributes pass the shared
 // credential redaction, as on the panel (S-13, GA-16). The daemon has no
 // known-secret values to pin: its own secrets are secret.Secret typed; the
 // patterns catch credentials inside untyped foreign errors.
-func newLevelLogger(w io.Writer, level slog.Level) *slog.Logger {
+func newLevelLogger(w io.Writer, level slog.Leveler) *slog.Logger {
 	return slog.New(logredact.NewJSONHandler(w, level, logredact.New()))
 }

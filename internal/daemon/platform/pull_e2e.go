@@ -21,7 +21,7 @@ const PullTestOriginsEnv = "HALVO_PULL_TEST_ORIGINS"
 // through safehttp.NewTestOriginClient (its 1 MiB and 60 s bounds apply)
 // when HALVO_PULL_TEST_ORIGINS is set, plain http included; otherwise it
 // is the release client.
-func pullClient(own []uint16, settings func(context.Context) (*daemonv1.NodeSettings, error)) (fileops.Doer, bool, error) {
+func pullClient(own func() []uint16, settings func(context.Context) (*daemonv1.NodeSettings, error)) (fileops.Doer, bool, error) {
 	origins := os.Getenv(PullTestOriginsEnv)
 	if origins == "" {
 		return &publicPulls{own: own, settings: settings}, false, nil

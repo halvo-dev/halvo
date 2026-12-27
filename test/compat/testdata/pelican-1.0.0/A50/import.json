@@ -1,0 +1,101 @@
+{
+  "case": "import",
+  "dialect": "pelican-1.0.0",
+  "id": "A50",
+  "request": {
+    "body": {
+      "_comment": "invented",
+      "author": "author@example.com",
+      "config": {
+        "files": "{}",
+        "logs": "{}",
+        "startup": "{\"done\":\"ready\"}",
+        "stop": "stop"
+      },
+      "description": "An egg for the import case.",
+      "docker_images": {
+        "Alpine": "ghcr.io/pterodactyl/yolks:alpine"
+      },
+      "exported_at": "2026-12-27T00:00:00+00:00",
+      "features": [],
+      "file_denylist": [],
+      "image": null,
+      "meta": {
+        "update_url": null,
+        "version": "PLCN_v3"
+      },
+      "name": "Imported Egg",
+      "scripts": {
+        "installation": {
+          "container": "ghcr.io/pterodactyl/installers:alpine",
+          "entrypoint": "ash",
+          "script": "#!/bin/sh\ntrue\n"
+        }
+      },
+      "startup_commands": {
+        "Default": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+      },
+      "tags": [
+        "games"
+      ],
+      "uuid": "66666666-6666-4666-8666-666666666666",
+      "variables": []
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/eggs/import"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "author": "author@example.com",
+        "config": {
+          "extends": null,
+          "file_denylist": [],
+          "files": [],
+          "logs": [],
+          "startup": {
+            "done": "ready"
+          },
+          "stop": "stop"
+        },
+        "created_at": "2026-12-27T17:38:54+00:00",
+        "description": "An egg for the import case.",
+        "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+        "docker_images": {
+          "Alpine": "ghcr.io/pterodactyl/yolks:alpine"
+        },
+        "features": [],
+        "icon": null,
+        "id": 4,
+        "name": "Imported Egg",
+        "script": {
+          "container": "ghcr.io/pterodactyl/installers:alpine",
+          "entry": "ash",
+          "extends": null,
+          "install": "#!/bin/sh\ntrue\n",
+          "privileged": true
+        },
+        "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+        "startup_commands": {
+          "Default": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "tags": [
+          "games"
+        ],
+        "updated_at": "2026-12-27T17:38:54+00:00",
+        "uuid": "66666666-6666-4666-8666-666666666666"
+      },
+      "object": "egg"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 201
+  }
+}

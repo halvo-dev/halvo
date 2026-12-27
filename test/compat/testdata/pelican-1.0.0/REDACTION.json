@@ -1,0 +1,903 @@
+{
+  "A01/accept-vendor-type.json": {
+    "secret-field": 1
+  },
+  "A01/client-key-of-admin.json": {
+    "secret-field": 1
+  },
+  "A01/client-key.json": {
+    "secret-field": 1
+  },
+  "A01/filter-email.json": {
+    "secret-field": 1
+  },
+  "A01/filter-external-id.json": {
+    "secret-field": 1
+  },
+  "A01/include-not-permitted.json": {
+    "secret-field": 1
+  },
+  "A01/include.json": {
+    "secret-field": 1
+  },
+  "A01/ip-denied.json": {
+    "secret-field": 1
+  },
+  "A01/list.json": {
+    "secret-field": 1
+  },
+  "A01/page-2.json": {
+    "secret-field": 1
+  },
+  "A01/sort-id-descending.json": {
+    "secret-field": 1
+  },
+  "A01/unknown-filter.json": {
+    "secret-field": 1
+  },
+  "A01/unknown-include.json": {
+    "secret-field": 1
+  },
+  "A01/unknown-key.json": {
+    "secret-field": 1
+  },
+  "A01/unknown-sort.json": {
+    "secret-field": 1
+  },
+  "A02/include.json": {
+    "secret-field": 1
+  },
+  "A02/not-found.json": {
+    "secret-field": 1
+  },
+  "A02/one.json": {
+    "secret-field": 1
+  },
+  "A02/two-factor.json": {
+    "secret-field": 1
+  },
+  "A02/with-role.json": {
+    "secret-field": 1
+  },
+  "A03/external.json": {
+    "secret-field": 1
+  },
+  "A03/not-found.json": {
+    "secret-field": 1
+  },
+  "A04/create.json": {
+    "secret-field": 2
+  },
+  "A04/email-taken.json": {
+    "secret-field": 1
+  },
+  "A04/malformed-json.json": {
+    "secret-field": 1
+  },
+  "A04/read-only-key.json": {
+    "secret-field": 1
+  },
+  "A04/validation.json": {
+    "secret-field": 1
+  },
+  "A05/update.json": {
+    "secret-field": 1
+  },
+  "A06/api-created-role.json": {
+    "secret-field": 1
+  },
+  "A06/assign.json": {
+    "secret-field": 1
+  },
+  "A07/remove.json": {
+    "secret-field": 1
+  },
+  "A08/delete.json": {
+    "secret-field": 1
+  },
+  "A08/has-servers.json": {
+    "secret-field": 1
+  },
+  "A09/filter-name.json": {
+    "secret-field": 1
+  },
+  "A09/include.json": {
+    "secret-field": 1
+  },
+  "A09/internal-error.json": {
+    "secret-field": 1
+  },
+  "A09/key-without-resource.json": {
+    "secret-field": 1
+  },
+  "A09/list.json": {
+    "secret-field": 1
+  },
+  "A09/page-2.json": {
+    "secret-field": 1
+  },
+  "A09/sort-memory-descending.json": {
+    "secret-field": 1
+  },
+  "A10/deployable.json": {
+    "secret-field": 1
+  },
+  "A11/after-maintenance-off.json": {
+    "secret-field": 1
+  },
+  "A11/include.json": {
+    "secret-field": 1
+  },
+  "A11/one.json": {
+    "secret-field": 1
+  },
+  "A13/create.json": {
+    "secret-field": 1
+  },
+  "A14/maintenance-off.json": {
+    "secret-field": 1
+  },
+  "A14/maintenance-on.json": {
+    "secret-field": 1
+  },
+  "A14/update.json": {
+    "secret-field": 1
+  },
+  "A15/delete.json": {
+    "secret-field": 1
+  },
+  "A15/has-servers.json": {
+    "secret-field": 1
+  },
+  "A16/filter-ip-alias.json": {
+    "secret-field": 1
+  },
+  "A16/filter-ip.json": {
+    "secret-field": 1
+  },
+  "A16/filter-port.json": {
+    "secret-field": 1
+  },
+  "A16/filter-unassigned.json": {
+    "secret-field": 1
+  },
+  "A16/include.json": {
+    "secret-field": 1
+  },
+  "A16/list.json": {
+    "secret-field": 1
+  },
+  "A16/page-2.json": {
+    "secret-field": 1
+  },
+  "A17/create.json": {
+    "secret-field": 1
+  },
+  "A18/assigned.json": {
+    "secret-field": 1
+  },
+  "A18/delete.json": {
+    "secret-field": 1
+  },
+  "A24/filter-external-id.json": {
+    "secret-field": 1
+  },
+  "A24/filter-name.json": {
+    "secret-field": 1
+  },
+  "A24/include.json": {
+    "secret-field": 1
+  },
+  "A24/list.json": {
+    "secret-field": 1
+  },
+  "A24/page-2.json": {
+    "secret-field": 1
+  },
+  "A24/sort-id-descending.json": {
+    "secret-field": 1
+  },
+  "A24/unknown-filter.json": {
+    "secret-field": 1
+  },
+  "A25/include-not-permitted.json": {
+    "secret-field": 1
+  },
+  "A25/include-transfer.json": {
+    "secret-field": 1
+  },
+  "A25/include.json": {
+    "secret-field": 1
+  },
+  "A25/install-failed.json": {
+    "secret-field": 1
+  },
+  "A25/installing.json": {
+    "secret-field": 1
+  },
+  "A25/not-found.json": {
+    "secret-field": 1
+  },
+  "A25/one.json": {
+    "secret-field": 1
+  },
+  "A25/suspended.json": {
+    "secret-field": 1
+  },
+  "A25/transferring-include.json": {
+    "secret-field": 1
+  },
+  "A25/transferring.json": {
+    "secret-field": 1
+  },
+  "A25/with-databases.json": {
+    "secret-field": 1
+  },
+  "A25/with-subusers.json": {
+    "secret-field": 1
+  },
+  "A26/external.json": {
+    "secret-field": 1
+  },
+  "A27/details.json": {
+    "secret-field": 1
+  },
+  "A28/build.json": {
+    "secret-field": 1
+  },
+  "A28/remove-allocation.json": {
+    "secret-field": 1
+  },
+  "A29/startup.json": {
+    "secret-field": 1
+  },
+  "A30/create.json": {
+    "secret-field": 1
+  },
+  "A30/deploy.json": {
+    "secret-field": 1
+  },
+  "A30/no-node.json": {
+    "secret-field": 1
+  },
+  "A30/validation.json": {
+    "secret-field": 1
+  },
+  "A31/suspend.json": {
+    "secret-field": 1
+  },
+  "A32/unsuspend.json": {
+    "secret-field": 1
+  },
+  "A33/reinstall.json": {
+    "secret-field": 1
+  },
+  "A34/transfer.json": {
+    "secret-field": 1
+  },
+  "A35/cancel.json": {
+    "secret-field": 1
+  },
+  "A35/not-transferring.json": {
+    "secret-field": 1
+  },
+  "A36/daemon-offline.json": {
+    "secret-field": 1
+  },
+  "A36/delete.json": {
+    "secret-field": 1
+  },
+  "A37/force.json": {
+    "secret-field": 1
+  },
+  "A38/include.json": {
+    "secret-field": 2
+  },
+  "A38/list.json": {
+    "secret-field": 1
+  },
+  "A39/include.json": {
+    "secret-field": 2
+  },
+  "A39/one.json": {
+    "secret-field": 1
+  },
+  "A40/create.json": {
+    "secret-field": 1
+  },
+  "A41/reset.json": {
+    "secret-field": 1
+  },
+  "A42/delete.json": {
+    "secret-field": 1
+  },
+  "A47/include.json": {
+    "secret-field": 1
+  },
+  "A47/list.json": {
+    "secret-field": 1
+  },
+  "A47/page-2.json": {
+    "secret-field": 1
+  },
+  "A48/include.json": {
+    "secret-field": 1
+  },
+  "A48/one.json": {
+    "secret-field": 1
+  },
+  "A49/export-json.json": {
+    "secret-field": 1
+  },
+  "A49/export.json": {
+    "secret-field": 1
+  },
+  "A50/import.json": {
+    "secret-field": 1
+  },
+  "A51/delete.json": {
+    "secret-field": 1
+  },
+  "A51/in-use.json": {
+    "secret-field": 1
+  },
+  "A52/delete.json": {
+    "secret-field": 1
+  },
+  "A53/include.json": {
+    "secret-field": 1
+  },
+  "A53/list.json": {
+    "secret-field": 1
+  },
+  "A53/with-databases.json": {
+    "secret-field": 1
+  },
+  "A54/one.json": {
+    "secret-field": 1
+  },
+  "A55/create.json": {
+    "secret-field": 2
+  },
+  "A56/update.json": {
+    "secret-field": 2
+  },
+  "A57/delete.json": {
+    "secret-field": 1
+  },
+  "A58/include.json": {
+    "secret-field": 1
+  },
+  "A58/list.json": {
+    "secret-field": 1
+  },
+  "A59/one.json": {
+    "secret-field": 1
+  },
+  "A60/list.json": {
+    "secret-field": 1
+  },
+  "A61/list.json": {
+    "secret-field": 1
+  },
+  "A62/list.json": {
+    "secret-field": 1
+  },
+  "A63/create.json": {
+    "secret-field": 1
+  },
+  "A64/add.json": {
+    "secret-field": 1
+  },
+  "A65/add.json": {
+    "secret-field": 1
+  },
+  "A66/add.json": {
+    "secret-field": 1
+  },
+  "A66/node-not-linked.json": {
+    "secret-field": 1
+  },
+  "A67/update.json": {
+    "secret-field": 1
+  },
+  "A68/delete.json": {
+    "secret-field": 1
+  },
+  "A68/in-use.json": {
+    "secret-field": 1
+  },
+  "A69/remove.json": {
+    "secret-field": 1
+  },
+  "A70/remove.json": {
+    "secret-field": 1
+  },
+  "A71/remove.json": {
+    "secret-field": 1
+  },
+  "A72/include.json": {
+    "secret-field": 1
+  },
+  "A72/list.json": {
+    "secret-field": 1
+  },
+  "A73/include.json": {
+    "secret-field": 1
+  },
+  "A73/one.json": {
+    "secret-field": 1
+  },
+  "A74/create.json": {
+    "secret-field": 1
+  },
+  "A75/update.json": {
+    "secret-field": 1
+  },
+  "A76/api-created-role.json": {
+    "secret-field": 1
+  },
+  "A76/delete-in-use.json": {
+    "secret-field": 1
+  },
+  "A87/list.json": {
+    "secret-field": 1
+  },
+  "A88/types.json": {
+    "secret-field": 1
+  },
+  "A89/events.json": {
+    "secret-field": 1
+  },
+  "A90/one.json": {
+    "secret-field": 1
+  },
+  "A91/create.json": {
+    "secret-field": 1
+  },
+  "A92/test.json": {
+    "secret-field": 1
+  },
+  "A93/update.json": {
+    "secret-field": 1
+  },
+  "A94/delete.json": {
+    "secret-field": 1
+  },
+  "C01/application-key.json": {
+    "secret-field": 1
+  },
+  "C01/filter-any.json": {
+    "secret-field": 1
+  },
+  "C01/filter-external-id.json": {
+    "secret-field": 1
+  },
+  "C01/filter-name.json": {
+    "secret-field": 1
+  },
+  "C01/include.json": {
+    "secret-field": 1
+  },
+  "C01/ip-denied.json": {
+    "secret-field": 1
+  },
+  "C01/list.json": {
+    "secret-field": 1
+  },
+  "C01/maintenance.json": {
+    "secret-field": 1
+  },
+  "C01/malformed-key.json": {
+    "secret-field": 1
+  },
+  "C01/page-2.json": {
+    "secret-field": 1
+  },
+  "C01/two-factor-required.json": {
+    "secret-field": 1
+  },
+  "C01/type-admin-all.json": {
+    "secret-field": 1
+  },
+  "C01/type-admin-as-user.json": {
+    "secret-field": 1
+  },
+  "C01/type-admin.json": {
+    "secret-field": 1
+  },
+  "C02/list.json": {
+    "secret-field": 1
+  },
+  "C03/account-admin.json": {
+    "secret-field": 1
+  },
+  "C03/account.json": {
+    "secret-field": 1
+  },
+  "C10/include.json": {
+    "api-key": 2,
+    "secret-field": 1
+  },
+  "C10/list.json": {
+    "api-key": 2,
+    "secret-field": 1
+  },
+  "C10/page-2.json": {
+    "api-key": 1,
+    "secret-field": 1
+  },
+  "C10/sort-timestamp-descending.json": {
+    "api-key": 2,
+    "secret-field": 1
+  },
+  "C11/list.json": {
+    "api-key": 3,
+    "secret-field": 1
+  },
+  "C12/create.json": {
+    "api-key": 1,
+    "secret-field": 2
+  },
+  "C13/delete.json": {
+    "api-key": 1,
+    "secret-field": 1
+  },
+  "C18/admin.json": {
+    "secret-field": 1
+  },
+  "C18/by-uuid.json": {
+    "secret-field": 1
+  },
+  "C18/include-not-permitted.json": {
+    "secret-field": 1
+  },
+  "C18/include.json": {
+    "secret-field": 1
+  },
+  "C18/install-failed.json": {
+    "secret-field": 1
+  },
+  "C18/installing.json": {
+    "secret-field": 1
+  },
+  "C18/node-maintenance.json": {
+    "secret-field": 1
+  },
+  "C18/not-found.json": {
+    "secret-field": 1
+  },
+  "C18/of-another-user.json": {
+    "secret-field": 1
+  },
+  "C18/owner.json": {
+    "secret-field": 1
+  },
+  "C18/restoring.json": {
+    "secret-field": 1
+  },
+  "C18/subuser.json": {
+    "secret-field": 1
+  },
+  "C18/suspended.json": {
+    "secret-field": 1
+  },
+  "C18/transferring.json": {
+    "secret-field": 1
+  },
+  "C19/credentials.json": {
+    "secret-field": 2
+  },
+  "C20/daemon-offline.json": {
+    "secret-field": 1
+  },
+  "C20/offline.json": {
+    "secret-field": 1
+  },
+  "C20/running.json": {
+    "secret-field": 1
+  },
+  "C20/suspended.json": {
+    "secret-field": 1
+  },
+  "C21/filter-event.json": {
+    "secret-field": 1
+  },
+  "C21/include.json": {
+    "secret-field": 1
+  },
+  "C21/list.json": {
+    "secret-field": 1
+  },
+  "C21/page-2.json": {
+    "secret-field": 1
+  },
+  "C21/sort-timestamp-descending.json": {
+    "secret-field": 1
+  },
+  "C22/malformed-json.json": {
+    "secret-field": 1
+  },
+  "C22/offline.json": {
+    "secret-field": 1
+  },
+  "C22/send.json": {
+    "secret-field": 1
+  },
+  "C23/daemon-offline.json": {
+    "secret-field": 1
+  },
+  "C23/kill.json": {
+    "secret-field": 1
+  },
+  "C23/restart.json": {
+    "secret-field": 1
+  },
+  "C23/start.json": {
+    "secret-field": 1
+  },
+  "C23/stop.json": {
+    "secret-field": 1
+  },
+  "C23/validation.json": {
+    "secret-field": 1
+  },
+  "C24/empty.json": {
+    "secret-field": 1
+  },
+  "C24/include-password.json": {
+    "secret-field": 2
+  },
+  "C24/list.json": {
+    "secret-field": 1
+  },
+  "C25/create.json": {
+    "secret-field": 2
+  },
+  "C25/limit.json": {
+    "secret-field": 1
+  },
+  "C25/subuser-without-permission.json": {
+    "secret-field": 1
+  },
+  "C26/rotate.json": {
+    "secret-field": 2
+  },
+  "C27/delete.json": {
+    "secret-field": 1
+  },
+  "C28/daemon-offline.json": {
+    "secret-field": 1
+  },
+  "C28/directory.json": {
+    "secret-field": 1
+  },
+  "C28/installing.json": {
+    "secret-field": 1
+  },
+  "C28/node-maintenance.json": {
+    "secret-field": 1
+  },
+  "C28/restoring.json": {
+    "secret-field": 1
+  },
+  "C28/root.json": {
+    "secret-field": 1
+  },
+  "C28/subuser.json": {
+    "secret-field": 1
+  },
+  "C28/suspended.json": {
+    "secret-field": 1
+  },
+  "C28/transferring.json": {
+    "secret-field": 1
+  },
+  "C29/not-found.json": {
+    "secret-field": 1
+  },
+  "C29/text.json": {
+    "secret-field": 1
+  },
+  "C30/link.json": {
+    "jwt": 1,
+    "secret-field": 1
+  },
+  "C31/rename.json": {
+    "secret-field": 1
+  },
+  "C32/copy.json": {
+    "secret-field": 1
+  },
+  "C33/new.json": {
+    "secret-field": 1
+  },
+  "C33/overwrite.json": {
+    "secret-field": 1
+  },
+  "C33/too-large.json": {
+    "secret-field": 1
+  },
+  "C34/compress.json": {
+    "secret-field": 1
+  },
+  "C35/decompress.json": {
+    "secret-field": 1
+  },
+  "C36/delete.json": {
+    "secret-field": 1
+  },
+  "C37/create.json": {
+    "secret-field": 1
+  },
+  "C38/chmod.json": {
+    "secret-field": 1
+  },
+  "C39/pull.json": {
+    "secret-field": 1
+  },
+  "C40/link.json": {
+    "jwt": 1,
+    "secret-field": 1
+  },
+  "C41/empty.json": {
+    "secret-field": 1
+  },
+  "C41/list.json": {
+    "secret-field": 1
+  },
+  "C42/create.json": {
+    "secret-field": 1
+  },
+  "C42/rate-limited.json": {
+    "secret-field": 1
+  },
+  "C42/validation.json": {
+    "secret-field": 1
+  },
+  "C43/one.json": {
+    "secret-field": 1
+  },
+  "C44/update.json": {
+    "secret-field": 1
+  },
+  "C45/execute.json": {
+    "secret-field": 1
+  },
+  "C46/delete.json": {
+    "secret-field": 1
+  },
+  "C47/backup.json": {
+    "secret-field": 1
+  },
+  "C47/command.json": {
+    "secret-field": 1
+  },
+  "C47/limit.json": {
+    "secret-field": 1
+  },
+  "C48/update.json": {
+    "secret-field": 1
+  },
+  "C49/delete.json": {
+    "secret-field": 1
+  },
+  "C50/list.json": {
+    "secret-field": 1
+  },
+  "C50/with-notes.json": {
+    "secret-field": 1
+  },
+  "C51/create.json": {
+    "secret-field": 1
+  },
+  "C51/limit.json": {
+    "secret-field": 1
+  },
+  "C52/notes.json": {
+    "secret-field": 1
+  },
+  "C53/primary.json": {
+    "secret-field": 1
+  },
+  "C54/delete.json": {
+    "secret-field": 1
+  },
+  "C54/primary.json": {
+    "secret-field": 1
+  },
+  "C55/empty.json": {
+    "secret-field": 1
+  },
+  "C55/list.json": {
+    "secret-field": 1
+  },
+  "C56/create.json": {
+    "secret-field": 1
+  },
+  "C56/exists.json": {
+    "secret-field": 1
+  },
+  "C56/is-owner.json": {
+    "secret-field": 1
+  },
+  "C57/one.json": {
+    "secret-field": 1
+  },
+  "C58/update.json": {
+    "secret-field": 1
+  },
+  "C59/delete.json": {
+    "secret-field": 1
+  },
+  "C60/empty.json": {
+    "secret-field": 1
+  },
+  "C60/list.json": {
+    "secret-field": 1
+  },
+  "C61/create.json": {
+    "secret-field": 1
+  },
+  "C61/limit.json": {
+    "secret-field": 1
+  },
+  "C62/completed.json": {
+    "secret-field": 1
+  },
+  "C63/link.json": {
+    "jwt": 1,
+    "secret-field": 1
+  },
+  "C64/rename.json": {
+    "secret-field": 1
+  },
+  "C65/lock.json": {
+    "secret-field": 1
+  },
+  "C65/unlock.json": {
+    "secret-field": 1
+  },
+  "C66/restore.json": {
+    "secret-field": 1
+  },
+  "C67/delete.json": {
+    "secret-field": 1
+  },
+  "C67/locked.json": {
+    "secret-field": 1
+  },
+  "C68/startup.json": {
+    "secret-field": 1
+  },
+  "C69/not-editable.json": {
+    "secret-field": 1
+  },
+  "C69/variable.json": {
+    "secret-field": 1
+  },
+  "C70/rename.json": {
+    "secret-field": 1
+  },
+  "C71/description.json": {
+    "secret-field": 1
+  },
+  "C72/reinstall.json": {
+    "secret-field": 1
+  },
+  "C73/image.json": {
+    "secret-field": 1
+  },
+  "E-method-not-allowed/application.json": {
+    "secret-field": 1
+  },
+  "E-method-not-allowed/client.json": {
+    "secret-field": 1
+  },
+  "E-not-found-route/application.json": {
+    "secret-field": 1
+  },
+  "E-not-found-route/client.json": {
+    "secret-field": 1
+  }
+}

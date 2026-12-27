@@ -1,0 +1,49 @@
+{
+  "case": "filter-ip",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A16",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes/1/allocations",
+    "query": "filter[ip]=192.0.2.10&per_page=1"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "alias": "play.example.com",
+            "assigned": true,
+            "id": 1,
+            "ip": "192.0.2.10",
+            "notes": null,
+            "port": 25565
+          },
+          "object": "allocation"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {
+            "next": "http://pterodactyl.example.com/api/application/nodes/1/allocations?page=2"
+          },
+          "per_page": 1,
+          "total": 11,
+          "total_pages": 11
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

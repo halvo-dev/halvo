@@ -253,7 +253,7 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 
 - [ ] **D-TRANS-01 Outgoing (source node):** stop the server, stream data and selected backups to the target node, progress, cancel. — `PW w1 F-SRV-48/50`, `PW w3 F-API-56/57`
 - [ ] **D-TRANS-02 Incoming (target node):** claim per server, never touch existing servers/data (replay protection), checksum (SHA-256), backups staged and taken over atomically, only the target reports success, full cleanup on error, cancel. **Halvo:** cancelling works (bug in Wings), panel notification with retry. — `PW w1 F-SRV-49/52, §6 No. 7`, `PW w3 F-API-58/59, §6 No. 15/27, §7`
-- [ ] **D-TRANS-03 Optional:** shared storage mode (no data copy). Check for v1 whether it is needed. — `PW w1 F-SRV-51`
+- [ ] **D-TRANS-03 Optional:** shared storage mode (no data copy). Not in v1, transfers always stream the files ([ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md), amendment 2026-12-27). — `PW w1 F-SRV-51`
 - [ ] **D-TRANS-04 Backups during transfer:** **Halvo:** with restic, access of the target node to the same repository is enough instead of a copy, if the backup target is not node-local. — new
 
 ## B12 HTTP API, websocket, tokens

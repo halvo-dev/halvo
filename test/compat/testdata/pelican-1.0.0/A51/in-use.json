@@ -1,0 +1,30 @@
+{
+  "case": "in-use",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-egg-in-use",
+  "id": "A51",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/eggs/1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "HasActiveServersException",
+          "detail": "An Egg with active servers attached to it cannot be deleted from the Panel.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

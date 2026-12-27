@@ -1,0 +1,31 @@
+{
+  "case": "primary",
+  "dialect": "pelican-1.0.0",
+  "id": "C53",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/network/allocations/2/primary"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "id": 2,
+        "ip": "192.0.2.20",
+        "ip_alias": "play.example.com",
+        "is_default": true,
+        "notes": "Voice chat",
+        "port": 25566
+      },
+      "object": "allocation"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

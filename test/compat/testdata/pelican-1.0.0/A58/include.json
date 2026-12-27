@@ -1,0 +1,252 @@
+{
+  "case": "include",
+  "dialect": "pelican-1.0.0",
+  "id": "A58",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/mounts",
+    "query": "include=eggs,nodes,servers"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "description": "Shared maps",
+            "id": 1,
+            "name": "Maps",
+            "read_only": true,
+            "relationships": {
+              "eggs": {
+                "data": [
+                  {
+                    "attributes": {
+                      "author": "author@example.com",
+                      "config": {
+                        "extends": null,
+                        "file_denylist": [
+                          "secret.txt"
+                        ],
+                        "files": {
+                          "server.properties": {
+                            "find": {
+                              "port": "{{server.build.default.port}}"
+                            },
+                            "parser": "properties"
+                          }
+                        },
+                        "logs": [],
+                        "startup": {
+                          "done": "ready"
+                        },
+                        "stop": "stop"
+                      },
+                      "created_at": "2026-12-27T17:35:33+00:00",
+                      "description": "An invented game for the recording.",
+                      "docker_image": "ghcr.io/pterodactyl/yolks:alpine",
+                      "docker_images": {
+                        "Alpine": "ghcr.io/pterodactyl/yolks:alpine",
+                        "Debian": "ghcr.io/pterodactyl/yolks:debian"
+                      },
+                      "features": [
+                        "eula"
+                      ],
+                      "icon": null,
+                      "id": 1,
+                      "name": "Echo Server",
+                      "script": {
+                        "container": "ghcr.io/pterodactyl/installers:alpine",
+                        "entry": "ash",
+                        "extends": null,
+                        "install": "#!/bin/sh\nmkdir -p /mnt/server/logs\ncat > /mnt/server/serve.sh <<'EOF'\necho \"listening on port $1\"\necho \"ready\"\nwhile read -r line; do\n  [ \"$line\" = stop ] && exit 0\n  echo \"$2: $line\"\ndone\nEOF\nprintf 'port=0\\ngreeting=none\\n' > /mnt/server/server.properties\necho \"first line\" > /mnt/server/logs/latest.log\ntruncate -s 256M /mnt/server/world.bin\n",
+                        "privileged": true
+                      },
+                      "startup": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}",
+                      "startup_commands": {
+                        "Default": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                      },
+                      "tags": [
+                        "games"
+                      ],
+                      "updated_at": "2026-12-27T17:35:33+00:00",
+                      "uuid": "11111111-1111-4111-8111-111111111111"
+                    },
+                    "object": "egg"
+                  }
+                ],
+                "object": "list"
+              },
+              "nodes": {
+                "data": [
+                  {
+                    "attributes": {
+                      "allocated_resources": {
+                        "cpu": 190,
+                        "disk": 4272,
+                        "memory": 544
+                      },
+                      "behind_proxy": false,
+                      "cpu": 400,
+                      "cpu_overallocate": 0,
+                      "created_at": "2026-12-27T17:35:35+00:00",
+                      "daemon_base": "/var/lib/pelican/volumes",
+                      "daemon_config": null,
+                      "daemon_connect": 8080,
+                      "daemon_listen": 8080,
+                      "daemon_sftp": 2022,
+                      "daemon_sftp_alias": null,
+                      "description": "The first node",
+                      "disk": 20480,
+                      "disk_overallocate": 0,
+                      "fqdn": "node1.pelican.example.com",
+                      "id": 1,
+                      "maintenance_mode": false,
+                      "memory": 4096,
+                      "memory_overallocate": 0,
+                      "name": "node1",
+                      "pivot": {
+                        "mount_id": 1,
+                        "mountable_id": 1,
+                        "mountable_type": "node"
+                      },
+                      "public": true,
+                      "scheme": "http",
+                      "tags": [
+                        "fra"
+                      ],
+                      "updated_at": "2026-12-27T17:38:37+00:00",
+                      "upload_size": 100,
+                      "uuid": "cd2afaa7-bf5b-4676-9501-f5644aae07f1"
+                    },
+                    "object": "node"
+                  }
+                ],
+                "object": "list"
+              },
+              "servers": {
+                "data": [
+                  {
+                    "attributes": {
+                      "allocation": 3,
+                      "container": {
+                        "environment": {
+                          "BUILD_NUMBER": "9",
+                          "GREETING": "hi",
+                          "P_SERVER_UUID": "731e6753-a355-4bfe-9945-9eedf342243e",
+                          "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                        },
+                        "image": "ghcr.io/pterodactyl/yolks:alpine",
+                        "installed": 1,
+                        "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                      },
+                      "created_at": "2026-12-27T17:35:41+00:00",
+                      "description": "Changed",
+                      "egg": 1,
+                      "external_id": "srv-1002",
+                      "feature_limits": {
+                        "allocations": 1,
+                        "backups": 1,
+                        "databases": 1
+                      },
+                      "id": 2,
+                      "identifier": "731e6753",
+                      "limits": {
+                        "cpu": 40,
+                        "disk": 1200,
+                        "io": 500,
+                        "memory": 160,
+                        "oom_disabled": true,
+                        "oom_killer": false,
+                        "swap": 0,
+                        "threads": null
+                      },
+                      "name": "Beta renamed",
+                      "node": 1,
+                      "status": null,
+                      "suspended": false,
+                      "updated_at": "2026-12-27T17:38:49+00:00",
+                      "user": 2,
+                      "uuid": "731e6753-a355-4bfe-9945-9eedf342243e"
+                    },
+                    "object": "server"
+                  },
+                  {
+                    "attributes": {
+                      "allocation": 12,
+                      "container": {
+                        "environment": {
+                          "BUILD_NUMBER": "7",
+                          "GREETING": "hello",
+                          "P_SERVER_UUID": "77bc757f-0275-4d86-94a1-4e751fcb40e2",
+                          "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                        },
+                        "image": "ghcr.io/pterodactyl/yolks:alpine",
+                        "installed": 1,
+                        "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+                      },
+                      "created_at": "2026-12-27T17:35:43+00:00",
+                      "description": "Recorded server Delta",
+                      "egg": 1,
+                      "external_id": null,
+                      "feature_limits": {
+                        "allocations": 3,
+                        "backups": 3,
+                        "databases": 2
+                      },
+                      "id": 4,
+                      "identifier": "77bc757f",
+                      "limits": {
+                        "cpu": 50,
+                        "disk": 1024,
+                        "io": 500,
+                        "memory": 128,
+                        "oom_disabled": false,
+                        "oom_killer": true,
+                        "swap": 0,
+                        "threads": null
+                      },
+                      "name": "Delta",
+                      "node": 2,
+                      "status": null,
+                      "suspended": false,
+                      "updated_at": "2026-12-27T17:36:25+00:00",
+                      "user": 2,
+                      "uuid": "77bc757f-0275-4d86-94a1-4e751fcb40e2"
+                    },
+                    "object": "server"
+                  }
+                ],
+                "object": "list"
+              }
+            },
+            "source": "/srv/compat/maps",
+            "target": "/maps",
+            "user_mountable": false,
+            "uuid": "c3235756-4d1c-49fb-81ae-605b06ff7132"
+          },
+          "object": "mount"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 1,
+          "current_page": 1,
+          "links": {},
+          "per_page": 50,
+          "total": 1,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

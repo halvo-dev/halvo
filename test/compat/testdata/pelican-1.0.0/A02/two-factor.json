@@ -1,0 +1,37 @@
+{
+  "case": "two-factor",
+  "dialect": "pelican-1.0.0",
+  "id": "A02",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users/4"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": true,
+        "2fa_enabled": true,
+        "created_at": "2026-12-27T17:35:32+00:00",
+        "email": "totp@example.com",
+        "external_id": null,
+        "id": 4,
+        "is_managed_externally": false,
+        "language": "en",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:35:32+00:00",
+        "username": "totp",
+        "uuid": "22df44f8-6cf0-48ef-a31e-8ee1463ea22f"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

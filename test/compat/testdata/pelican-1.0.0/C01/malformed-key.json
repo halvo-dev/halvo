@@ -1,0 +1,29 @@
+{
+  "case": "malformed-key",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-unauthenticated",
+  "id": "C01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "AuthenticationException",
+          "detail": "Unauthenticated.",
+          "status": "401"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 401
+  }
+}

@@ -26,6 +26,7 @@ Paths are relative to `web/app/src/`.
    - [Card rows](#card-rows)
 7. [Create flow](#create-flow)
 8. [Edit flow and unsaved changes](#edit-flow-and-unsaved-changes)
+   - [Text field with suggestions](#text-field-with-suggestions)
 9. [Settings with a save bar](#settings-with-a-save-bar)
 10. [Delete and other destructive actions](#delete-and-other-destructive-actions)
 11. [Bulk actions](#bulk-actions)
@@ -40,6 +41,7 @@ Paths are relative to `web/app/src/`.
 17. [Status marks](#status-marks)
 18. [Usage meter](#usage-meter)
 19. [Times and actors in lists](#times-and-actors-in-lists)
+    - [Pictures of accounts](#pictures-of-accounts)
 20. [Toolbar menus](#toolbar-menus)
 21. [Button style "Icon only"](#button-style-icon-only)
 22. [Keyboard and focus](#keyboard-and-focus)
@@ -431,6 +433,22 @@ field takes focus.
   the backup mails). Short dialogs (rule 7) close without asking.
 - A row's edit uses the same surface as its create (dialog or sheet).
 
+### Text field with suggestions
+
+`SuggestInput` (`features/nodes/suggest-input.tsx`, Base UI Autocomplete) is a
+text field that suggests values but takes any text: the address of a listener or
+of new ports, the time zone of a node. A suggestion may carry a note ("wg0") and
+a warning ("has ports"); the notes are searched too.
+
+- Use it when a value the panel does not know is valid too. When only the listed
+  values are valid, use a `<select>`, or `TimezoneCombobox` for the account's
+  time zone.
+- The label of the field has the ID `${id}-label`: while the list is open, the
+  rest of the page is hidden from assistive technology and the field takes its
+  name from there. `triggerLabel` names the button that opens the whole list.
+- The first Escape closes the list and keeps the text, the next one belongs to
+  the dialog.
+
 ## Settings with a save bar
 
 - Component: `SettingsSection`, `SettingsRow` and `SettingsSaveBar`
@@ -673,6 +691,14 @@ controls are in the server frame's header; its menu has the quiet entries (copy
 the server ID, "Connection (SFTP)" and, for admins, "Install and lifecycle
 (admin)").
 
+The tiles follow the live samples (up to one per second). Each value has the
+room of its longest form, so a new sample moves nothing, and no live region
+reads it out. Rates (network, disk access) come from two samples; after a
+restart or a gap a dash stands there until the next pair. "Disk access" (read,
+written) is a quiet line at the end of the history disclosure's row, not a
+fifth tile; a node that does not send it shows no line, and the note about
+missing or old values takes its place (TASK-0590).
+
 ## Status marks
 
 `StateMark` / `StateLabel` (`components/ui/state-mark.tsx`): the map symbols
@@ -748,6 +774,22 @@ TASK-0438. One time label for every list (activity, files):
 - Reference: `features/activity/activity-event-list.tsx`,
   `features/files/file-browser.tsx` (column "Geändert", the usage line).
 - Also the `/admin/nodes` rail, the activity under `/servers` and the dashboard.
+
+### Pictures of accounts
+
+TASK-0601. One component for an account's picture: `Avatar`
+(`components/avatar.tsx`).
+
+- `src` is the `avatar_url` of the read model, unchanged; the app never builds
+  an address. Without one, and when the picture does not load, the initials
+  (`avatarInitials`) stand in the same circle, so nothing moves.
+- One size per place: `xl` at the head of `/account`, `lg` before the title of
+  a user page (`PageHeader picture`), `md` in list rows and the account block
+  of the sidebar, `sm` in the header button, `xs` before the actor of an
+  activity entry. `own` is only for the signed-in account in the shell.
+- It is decoration (`aria-hidden`): the name always stands beside it.
+- The rows of a dense log show the picture only when there is one; repeated
+  initials would add nothing. The details of an entry always show it.
 
 ## Toolbar menus
 

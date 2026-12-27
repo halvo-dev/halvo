@@ -51,18 +51,8 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	if err := validateEnvironment(s); err != nil {
 		return err
 	}
-	argv := s.GetStartupArgv()
-	if len(argv) < 1 || len(argv) > MaxArgv || !ProgramAllowed(argv) {
-		return Failure("validation_failed")
-	}
-	runtimeName := ""
-	if resources.IsJVM(s) {
-		runtimeName = template.RuntimeJVM
-	}
-	// The splice placement of SPEC-0004 egg rules 11 and 12 and every other
-	// element's grammar (D20).
-	if err := template.ValidateStartup(argv, s.GetEnvironment(), runtimeName); err != nil {
-		return Failure(template.Code)
+	if err := validateStartup(s); err != nil {
+		return err
 	}
 	l := s.GetLimits()
 	if l == nil || l.GetMemoryBytes() < 128<<20 || l.GetMemoryBytes() > 65536<<20 || l.GetCpuPercent() < resources.MinCPUPercent || l.GetCpuPercent() > resources.MaxCPUPercent || l.GetDiskBytes() < 256<<20 || l.GetDiskBytes() > 1048576<<20 {
@@ -123,6 +113,68 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 		return err
 	}
 	return p.validateInstall(s)
+}
+
+// ShellMode reports a spec whose egg runs in shell mode (SPEC-0002 D63).
+func ShellMode(s *daemonv1.ServerSpec) bool {
+	return s.GetStartupMode() == daemonv1.StartupMode_STARTUP_MODE_SHELL
+}
+
+// WritableInstaller reports an installer in package mode (SPEC-0002 D68).
+func WritableInstaller(in *daemonv1.InstallSpec) bool {
+	return in.GetRootfs() == daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
+}
+
+// validateStartup checks the startup of either mode (SPEC-0002 D72). A panel
+// of an older contract sends no mode, which reads as argv; a mode that this
+// daemon does not know is refused. Neither mode is a fallback for the other.
+func validateStartup(s *daemonv1.ServerSpec) error {
+	argv := s.GetStartupArgv()
+	switch s.GetStartupMode() {
+	case daemonv1.StartupMode_STARTUP_MODE_UNSPECIFIED, daemonv1.StartupMode_STARTUP_MODE_ARGV:
+	case daemonv1.StartupMode_STARTUP_MODE_SHELL:
+		if !ShellLineAllowed(argv) || s.GetRuntime() != daemonv1.EggRuntime_EGG_RUNTIME_NONE || shellSensitive(s.GetEnvironment()) {
+			return Failure("validation_failed")
+		}
+		if err := template.ValidateShell(argv[0], s.GetEnvironment()); err != nil {
+			return Failure(template.Code)
+		}
+		return nil
+	default:
+		return Failure("validation_failed")
+	}
+	if len(argv) < 1 || len(argv) > MaxArgv || !ProgramAllowed(argv) {
+		return Failure("validation_failed")
+	}
+	runtimeName := ""
+	if resources.IsJVM(s) {
+		runtimeName = template.RuntimeJVM
+	}
+	// The splice placement of SPEC-0004 egg rules 11 and 12 and every other
+	// element's grammar (D20).
+	if err := template.ValidateStartup(argv, s.GetEnvironment(), runtimeName); err != nil {
+		return Failure(template.Code)
+	}
+	return nil
+}
+
+// ShellLineAllowed is the program rule of shell mode, on the template and on
+// the rendered line alike: exactly one non-empty line of UTF-8 text without
+// control characters other than tabs (D63, D67).
+func ShellLineAllowed(argv []string) bool {
+	return len(argv) == 1 && strings.Trim(argv[0], " \t") != "" && utf8.ValidString(argv[0]) && !hasControl(strings.ReplaceAll(argv[0], "\t", " "))
+}
+
+// shellSensitive reports a variable that changes how a shell starts or
+// expands (D66): the image's shell in shell mode and the install script's
+// tools in package mode would obey it.
+func shellSensitive(env map[string]string) bool {
+	for _, name := range egg.ShellReservedEnv() {
+		if _, ok := env[name]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // unsupportedNodeSettings names the NodeSettings overrides this build cannot
@@ -324,23 +376,13 @@ func validateStarted(s *daemonv1.ServerSpec) error {
 	return nil
 }
 
-// ValidConfigPath is egg validation rule 4 for config file paths: relative,
-// UTF-8, ≤ 255 bytes, ≤ 16 components, no empty, "." or ".." component, no
-// backslash, NUL or control character, no placeholder (D3, S-12).
-func ValidConfigPath(p string) bool {
-	if p == "" || len(p) > 255 || !utf8.ValidString(p) || strings.HasPrefix(p, "/") || strings.ContainsAny(p, "\\") || hasControl(p) || strings.Contains(p, "{{") || strings.Contains(p, "${") {
-		return false
+// validConfigPath checks the path of a config file, or with path_template the
+// text around its placeholders (S-12).
+func validConfigPath(f *daemonv1.ConfigFile) bool {
+	if f.GetPathTemplate() {
+		return configfile.ValidPathTemplate(f.GetPath())
 	}
-	parts := strings.Split(p, "/")
-	if len(parts) > 16 {
-		return false
-	}
-	for _, part := range parts {
-		if part == "" || part == "." || part == ".." {
-			return false
-		}
-	}
-	return true
+	return configfile.ValidPath(f.GetPath())
 }
 
 // UnknownConfigParser reports a parser value this daemon has no editor for
@@ -401,10 +443,15 @@ func validateConfigFiles(s *daemonv1.ServerSpec) error {
 		// D56: a parser this daemon does not know is skipped at the start;
 		// the rest of the entry is bounded as for every other parser.
 		unknown := UnknownConfigParser(f.GetParser())
-		if (!ok && !unknown) || !ValidConfigPath(f.GetPath()) || seen[f.GetPath()] || len(f.GetEdits()) < 1 || len(f.GetEdits()) > MaxEditsPerFile {
+		if (!ok && !unknown) || !validConfigPath(f) || seen[f.GetPath()] || len(f.GetEdits()) < 1 || len(f.GetEdits()) > MaxEditsPerFile {
 			return Failure("validation_failed")
 		}
 		seen[f.GetPath()] = true
+		if f.GetPathTemplate() {
+			if err := template.Validate(f.GetPath(), s.GetEnvironment()); err != nil {
+				return Failure(template.Code)
+			}
+		}
 		edits += len(f.GetEdits())
 		for _, e := range f.GetEdits() {
 			validKey := configfile.ValidKey(parser, e.GetKey())
@@ -443,6 +490,16 @@ func (p Policy) validateInstall(s *daemonv1.ServerSpec) error {
 		return Failure("validation_failed")
 	}
 	if in.GetTimeoutSeconds() < 60 || in.GetTimeoutSeconds() > 3600 {
+		return Failure("validation_failed")
+	}
+	// SPEC-0002 D66, D72: no value is a read-only installer.
+	switch in.GetRootfs() {
+	case daemonv1.InstallRootfs_INSTALL_ROOTFS_UNSPECIFIED, daemonv1.InstallRootfs_INSTALL_ROOTFS_READ_ONLY:
+	case daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE:
+		if shellSensitive(s.GetEnvironment()) {
+			return Failure("validation_failed")
+		}
+	default:
 		return Failure("validation_failed")
 	}
 	return nil

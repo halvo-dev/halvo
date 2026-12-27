@@ -513,6 +513,7 @@ tasks:
         - FuzzStartupTokenize
         - FuzzTemplateValidate
         - FuzzRender
+        - FuzzRenderShell
         - FuzzProperties
         - FuzzFileParser
         - FuzzJSONConfig
@@ -609,6 +610,8 @@ tasks:
         # TASK-0562: array paths and regex edits of the json and yaml editors.
         - FuzzConfigPath
         - FuzzConfigRegex
+        # TASK-0563: config file names with placeholders (S-05, S-12).
+        - FuzzConfigFileName
     cmds:
       - go run ./tools/attackcheck short -jobs {{.ATTACK_JOBS}}
 

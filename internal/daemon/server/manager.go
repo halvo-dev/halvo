@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -35,7 +36,7 @@ type Options struct {
 	GetSpec   func(context.Context, string) (*daemonv1.ServerSpec, error)
 	// ApplyNodeSettings shares the durable firewall path with Hello/GetServer.
 	ApplyNodeSettings func(context.Context, *daemonv1.NodeSettings) error
-	NodeSettings      func(context.Context, *daemonv1.NodeSettings) (uint64, error)
+	NodeSettings      func(context.Context, *daemonv1.NodeSettings) (*daemonv1.NodeSettingsOutcome, error)
 	// ValidNodeSettings checks the node settings an UpdateResources carries;
 	// nil is resources.ValidNodeSettings. Under --no-remote-settings the
 	// platform checks them after substituting the locked fields, so a
@@ -128,6 +129,8 @@ type Manager struct {
 	runtime        map[string]*daemonv1.ServerRuntimeReport
 	runtimeDirty   map[string]bool
 	runtimeChanged chan struct{}
+
+	monitor atomic.Pointer[Monitor] // for the live stats (liveSource)
 }
 
 // fenceUpdate keeps the monitor's reconcile away from the server's cgroup
@@ -247,7 +250,7 @@ func New(ctx context.Context, o Options) (result *Manager, err error) {
 			if c.Phase != "done" {
 				// Do not reapply a cached snapshot before the authenticated Hello.
 				// Settle the interrupted attempt so the panel can retry fresh state.
-				c.NodeSettingsRevision = nil
+				_ = c.SetNodeSettings(nil)
 				done(c, "network_unavailable")
 				if err = o.Store.Commit(ctx, nil, []*store.Command{c}, nil); err != nil {
 					return nil, err
@@ -344,6 +347,7 @@ func (m *Manager) Quarantine(context.Context) {
 func (m *Manager) newActor(s *store.Server) *actor {
 	a := &actor{id: s.ID, manager: m, record: s, mailbox: make(chan request, 32), stopDone: make(chan stopCompletion, 16), killDone: make(chan exitEvent, 1), retire: make(chan struct{}), inputBucket: console.NewBucket(5, 8, time.Now()), ready: make(chan readyEvent, 1), exit: make(chan exitEvent, 1), pipeline: console.NewLimitedPipeline(nil, m.options.ConsoleLimits),
 		work: map[string]context.CancelFunc{}, workDone: make(chan workResult, 16), ops: make(chan syncOp), quarantineCh: make(chan struct{}, 1), networkCh: make(chan struct{}, 1), startFresh: map[string]bool{}, streamLost: make(chan streamLoss, 1)}
+	a.pipeline.LiveStats(m.ctx, m.liveSource(s.ID))
 	m.actors[s.ID] = a
 	return a
 }

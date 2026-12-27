@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -103,7 +104,7 @@ type Client struct {
 	Operations *NodeOperations
 
 	sessionMu     sync.Mutex
-	cancelSession context.CancelFunc
+	cancelSession context.CancelCauseFunc
 	lastContact   time.Time // guarded by sessionMu
 }
 
@@ -121,13 +122,17 @@ func (c *Client) lastContactAt() time.Time {
 	return c.lastContact
 }
 
+// errReconnect ends a session that Reconnect cancelled.
+var errReconnect = errors.New("link: a new Hello is due")
+
 // Reconnect ends the current NodeLink session; Run reconnects with a new
-// Hello (a revocation gap older than 60 s, D42).
+// Hello (a revocation gap older than 60 s, D42; another certificate or
+// listener of the data path).
 func (c *Client) Reconnect() {
 	c.sessionMu.Lock()
 	defer c.sessionMu.Unlock()
 	if c.cancelSession != nil {
-		c.cancelSession()
+		c.cancelSession(errReconnect)
 	}
 }
 
@@ -232,6 +237,8 @@ func (c *Client) Run(ctx context.Context) error {
 			// stays up and retries, so it recovers once the panel accepts the
 			// Hello again (TASK-0110 E2E).
 			c.logger().Error("panel refused the Hello as invalid; the node stays offline until the panel accepts it", "panel", c.state.Panel, "error", errorText(err), "retry_in", delay.String())
+		} else if errors.Is(err, errReconnect) {
+			c.logger().Info("panel link reconnects with a new Hello", "panel", c.state.Panel, "retry_in", delay.String())
 		} else {
 			c.logger().Warn("panel link disconnected", "panel", c.state.Panel, "error", errorText(err), "retry_in", delay.String())
 		}
@@ -276,7 +283,7 @@ func (e helloRefusal) Unwrap() error { return e.err }
 // land here: a wrong retry costs one reconnect per backoff (at most 30 s),
 // a wrong exit leaves the node offline.
 func Transient(err error) bool {
-	if err == nil || errors.Is(err, io.EOF) {
+	if err == nil || errors.Is(err, io.EOF) || errors.Is(err, errReconnect) {
 		return true
 	}
 	switch connect.CodeOf(err) {
@@ -330,9 +337,16 @@ func interrupted(err error) bool {
 	return false
 }
 
-func (c *Client) session(ctx context.Context) error {
-	ctx, cancelSession := context.WithCancel(ctx)
-	defer cancelSession()
+func (c *Client) session(ctx context.Context) (err error) {
+	ctx, cancelSession := context.WithCancelCause(ctx)
+	defer cancelSession(nil)
+	defer func() {
+		// The session fails wherever the cancellation finds it, with an error
+		// that says nothing about the node or the panel.
+		if err != nil && errors.Is(context.Cause(ctx), errReconnect) {
+			err = fmt.Errorf("%w: %w", errReconnect, err)
+		}
+	}()
 	c.sessionMu.Lock()
 	c.cancelSession = cancelSession
 	c.sessionMu.Unlock()
@@ -699,7 +713,7 @@ func (c *Client) session(ctx context.Context) error {
 // Bounds of NodeRuntimeReport (node_link.proto, S-07).
 const (
 	maxOrphans            = 100
-	maxLockedFields       = 16
+	maxLockedFields       = 64 // of v1.13; 16 names exist before it
 	maxInterfaceAddresses = 64
 )
 
