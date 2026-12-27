@@ -48,3 +48,25 @@ it("gives up when no candidate is free", async () => {
     /no free port/,
   );
 });
+
+it("never hands out a port that fetch refuses to open", async () => {
+  // The range against the blocked ports of this runtime: a refused port fails
+  // before any connection, so nothing has to listen.
+  const refused = async (port: number): Promise<boolean> => {
+    const error: unknown = await fetch(`http://127.0.0.1:${port}`).then(
+      () => undefined,
+      (reason: unknown) => reason,
+    );
+    return (
+      error instanceof Error && error.cause instanceof Error && error.cause.message === "bad port"
+    );
+  };
+  assert.ok(await refused(10_080));
+
+  const candidates = [10_080];
+  let last = 15_000;
+  const port = await freePort(() => candidates.shift() ?? ++last);
+  assert.equal(candidates.length, 0);
+  assert.equal(port, last);
+  assert.ok(!(await refused(port)));
+});
