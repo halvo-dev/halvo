@@ -48,8 +48,8 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_API_RATE_LIMIT_APPLICATION` | `api.rate_limit.application` | int | `600` | range 1–100000 |
 | `HALVO_API_RATE_LIMIT_CLIENT` | `api.rate_limit.client` | int | `240` | range 1–100000 |
 | `HALVO_API_RATE_LIMIT_SESSION` | `api.rate_limit.session` | int | `600` | range 1–100000 |
-| `HALVO_APP_AVATARS_PROVIDER` | `app.avatars.provider` | enum | `initials` | one of `initials`, `gravatar`, `uiavatars`; root-only in the UI |
-| `HALVO_APP_AVATARS_UPLOAD` | `app.avatars.upload` | bool | `false` | root-only in the UI |
+| `HALVO_APP_AVATARS_PROVIDER` | `app.avatars.provider` | enum | `initials` | not available yet: the panel does not start while it is set; one of `initials`, `gravatar`, `uiavatars`; root-only in the UI |
+| `HALVO_APP_AVATARS_UPLOAD` | `app.avatars.upload` | bool | `false` | not available yet: the panel does not start while it is set; root-only in the UI |
 | `HALVO_APP_DEBUG` | `app.debug` | bool | `false` |  |
 | `HALVO_APP_DEFAULT_CONSOLE_FONT` | `app.default_console_font` | enum | `system` | one of `system`, `jetbrains_mono`, `fira_code`, `source_code_pro`, `ibm_plex_mono` |
 | `HALVO_APP_DEFAULT_LOCALE` | `app.default_locale` | enum | `en` | one of `en`, `de` |
@@ -57,12 +57,12 @@ Every instance setting (`contracts/settings.yaml`) can be set in `halvo.env` or 
 | `HALVO_APP_NAME` | `app.name` | string | `Halvo` | at most 64 characters |
 | `HALVO_PUBLIC_URL` | `app.public_url` | string | – | at most 255 characters; root-only in the UI |
 | `HALVO_APP_UNITS` | `app.units` | enum | `binary` | one of `binary`, `decimal` |
-| `HALVO_AUTH_CAPTCHA` | `auth.captcha` | enum | `off` | one of `off`, `pow`, `turnstile`, `recaptcha`; root-only in the UI |
+| `HALVO_AUTH_CAPTCHA` | `auth.captcha` | enum | `off` | one of `off`, `pow`, `turnstile`, `recaptcha`; `recaptcha` is not available yet: the panel does not start with it; root-only in the UI |
 | `HALVO_AUTH_CAPTCHA_POW_DIFFICULTY` | `auth.captcha.pow_difficulty` | int | `18` | range 16–24; root-only in the UI |
 | `HALVO_AUTH_MFA_REQUIRED` | `auth.mfa_required` | enum | `none` | one of `none`, `admins`, `all`; root-only in the UI |
 | `HALVO_AUTH_PASSWORD_LOGIN` | `auth.password_login` | enum | `enabled` | one of `enabled`, `disabled`; root-only in the UI |
-| `HALVO_AUTH_RECAPTCHA_SECRET_KEY` | `auth.recaptcha.secret_key` | string | – | at most 256 characters; secret: set `HALVO_AUTH_RECAPTCHA_SECRET_KEY_FILE` instead; root-only in the UI |
-| `HALVO_AUTH_RECAPTCHA_SITE_KEY` | `auth.recaptcha.site_key` | string | – | at most 256 characters; root-only in the UI |
+| `HALVO_AUTH_RECAPTCHA_SECRET_KEY` | `auth.recaptcha.secret_key` | string | – | not available yet: the panel does not start while it is set; at most 256 characters; secret: set `HALVO_AUTH_RECAPTCHA_SECRET_KEY_FILE` instead; root-only in the UI |
+| `HALVO_AUTH_RECAPTCHA_SITE_KEY` | `auth.recaptcha.site_key` | string | – | not available yet: the panel does not start while it is set; at most 256 characters; root-only in the UI |
 | `HALVO_AUTH_TURNSTILE_SECRET_KEY` | `auth.turnstile.secret_key` | string | – | at most 256 characters; secret: set `HALVO_AUTH_TURNSTILE_SECRET_KEY_FILE` instead; root-only in the UI |
 | `HALVO_AUTH_TURNSTILE_SITE_KEY` | `auth.turnstile.site_key` | string | – | at most 256 characters; root-only in the UI |
 | `HALVO_BACKUPS_THROTTLE_LIMIT` | `backups.throttle_limit` | int | `2` | range 1–1000 |
