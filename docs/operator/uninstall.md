@@ -69,7 +69,7 @@ Stops the daemon and removes the `halvod` package. It **keeps** the node state, 
 sudo halvod uninstall --purge
 ```
 
-Stops the daemon, then stops and removes every Halvo container and unmounts the mounts below the paths it deletes and below the mount staging directory (`/run/halvo/mounts`). Then it removes the Docker networks `halvo` (with its bridge `halvo0`) and `halvo-macvlan`, the nftables table `inet halvo` and the images `halvod` built itself for macvlan servers (`halvo/netns-holder:<version>`, label `halvo.netns_holder.sha256`; only images with that label), purges the package and deletes the daemon's own paths:
+Stops the daemon, then stops and removes every Halvo container (a container with a copy of Halvo's labels but another name than Halvo's stays) and unmounts the mounts below the paths it deletes and below the mount staging directory (`/run/halvo/mounts`). Then it removes the Docker networks `halvo` (with its bridge `halvo0`) and `halvo-macvlan`, the nftables table `inet halvo` and the images `halvod` built itself for macvlan servers (`halvo/netns-holder:<version>`, label `halvo.netns_holder.sha256`; only images with that label), purges the package and deletes the daemon's own paths:
 
 - the servers, backups, install-log, volume and update directories;
 - the daemon's entries in the state directory, including `panel.pem` (the pinned panel certificate) and the `.docker-installed-by-halvo` and `.docker-configured-by-halvo` markers;

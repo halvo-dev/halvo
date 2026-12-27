@@ -213,7 +213,8 @@ func (r *Runtime) WaitSandbox(ctx context.Context, id string) error {
 	return err
 }
 
-// ListSandboxes lists every sandbox container.
+// ListSandboxes lists every sandbox container. The label alone does not make
+// one: a server's container can have it from its image.
 func (r *Runtime) ListSandboxes(ctx context.Context) ([]macvlan.SandboxState, error) {
 	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.netns_for")})
 	if err != nil {
@@ -221,6 +222,9 @@ func (r *Runtime) ListSandboxes(ctx context.Context) ([]macvlan.SandboxState, er
 	}
 	var out []macvlan.SandboxState
 	for _, c := range res.Items {
+		if !hasName(c, macvlan.SandboxPrefix+c.Labels["halvo.netns_for"]) {
+			continue
+		}
 		st, err := r.InspectSandbox(ctx, c.ID)
 		if err != nil {
 			return nil, err
