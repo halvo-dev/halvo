@@ -20,7 +20,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(panel.getByRole("heading", { name: "Enroll node-1" })).toBeFocused();
     await expect(panel.getByTestId("enrollment-command")).toContainText("halvod enroll --force");
     await expectNoAxeViolations(page);
-    await pressButton(page, "Close");
+    // The node of the mock connects after a few polls, which can come before the
+    // end of the axe run: the same button then says Done.
+    await pressButton(page, /^(Close|Done)$/);
     await expect(button).toBeFocused();
     await expect(panel).toBeHidden();
   });
