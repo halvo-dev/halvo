@@ -187,6 +187,7 @@ func (a *actor) acceptDelete(req request, id string) error {
 		return nil
 	}
 	a.pending = append(a.pending, c)
+	a.record.StartAfterBoot = false // as Accept stored it
 	if err = a.hook("after:accepted", c); err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package console
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,5 +120,101 @@ func TestDetector(t *testing.T) {
 	var none *Detector
 	if none.Match("anything") {
 		t.Fatal("nil detector matched")
+	}
+}
+
+// A client gets the crash report of the server's latest exit after the
+// backlog, a connected one gets it live, once per crash. A report that breaks
+// the contract is none.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557CrashReportIsHeldAndSentOnce(t *testing.T) {
+	p := NewPipeline(nil)
+	received := func(live <-chan ws.ServerMessage) (out []string) {
+		for len(live) > 0 {
+			if r, ok := (<-live).(ws.ServerCrashReport); ok {
+				out = append(out, r.CrashedAt)
+			}
+		}
+		return out
+	}
+	connect := func() []string {
+		_, _, live, release := p.Subscribe()
+		defer release()
+		return received(live)
+	}
+	report := func(second int) *ws.ServerCrashReport {
+		return &ws.ServerCrashReport{CrashedAt: fmt.Sprintf("2026-12-27T12:00:%02dZ", second), Reason: ws.ServerCrashReportReasonExited, RestartDecision: ws.ServerCrashReportRestartDecisionRestarted}
+	}
+	_, _, live, release := p.Subscribe()
+	defer release()
+	first, second := report(1), report(2)
+	p.CrashReport(first)
+	p.CrashReport(report(1)) // the daemon looked at the same crash again
+	if got := received(live); !slices.Equal(got, []string{first.CrashedAt}) {
+		t.Fatalf("live %v", got)
+	}
+	if got := connect(); !slices.Equal(got, []string{first.CrashedAt}) {
+		t.Fatalf("on connect %v", got)
+	}
+	p.CrashReport(second)
+	if got, late := received(live), connect(); !slices.Equal(got, []string{second.CrashedAt}) || !slices.Equal(late, got) {
+		t.Fatalf("next crash: live %v, on connect %v", got, late)
+	}
+	invalid := report(3)
+	invalid.Lines = make([]string, ws.ServerCrashReportLinesMaxItems+1)
+	for _, none := range []*ws.ServerCrashReport{nil, invalid} {
+		p.CrashReport(second)
+		received(live)
+		p.CrashReport(none)
+		if got, late := received(live), connect(); len(got)+len(late) != 0 {
+			t.Fatalf("%v: live %v, on connect %v", none, got, late)
+		}
+	}
+	(*Pipeline)(nil).CrashReport(first)
+}
+
+// Task: TASK-0557 AC-01
+func TestTASK0557MaskCodes(t *testing.T) {
+	const url = "https://oauth.accounts.hytale.com/oauth2/device/verify?user_code="
+	for line, want := range map[string]string{
+		"":                                     "",
+		"Done (1.2s)!":                         "Done (1.2s)!",
+		"user_code=ABCD":                       "user_code=[redacted]",
+		"\x1b[33mEnter code: AB-CD\x1b[0m now": "Enter code: [redacted] now",
+		url:                                    url,
+		url + "&x=1":                           url + "&x=1",
+		url + "ABCD-EFGH":                      url + "[redacted]",
+		"a " + url + "AB1&b " + url + "CD2.":   "a " + url + "[redacted]&b " + url + "[redacted].",
+		url + strings.Repeat("A", 33) + "\"":   url + "[redacted]\"",
+	} {
+		if got := MaskCodes(line); got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
+
+// A client whose queue is full is disconnected instead of missing the report:
+// it gets it when it connects again.
+//
+// Task: TASK-0557 AC-01
+func TestTASK0557CrashReportIsNeverDropped(t *testing.T) {
+	p := NewPipeline(nil)
+	_, _, live, release := p.Subscribe()
+	defer release()
+	for i := range cap(live) {
+		p.Line(fmt.Sprint(i))
+	}
+	p.CrashReport(&ws.ServerCrashReport{CrashedAt: "2026-12-27T12:00:00Z", Reason: ws.ServerCrashReportReasonExited, RestartDecision: ws.ServerCrashReportRestartDecisionRestarted})
+	for range cap(live) {
+		<-live
+	}
+	select {
+	case m, open := <-live:
+		if open {
+			t.Fatalf("one message more than the queue holds: %#v", m)
+		}
+	default:
+		t.Fatal("still connected without the report")
 	}
 }

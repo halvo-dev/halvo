@@ -95,6 +95,7 @@ func TestHytaleCodeReachesOnlyTheConsole(t *testing.T) {
 		release()
 
 		// A crash with the code on the last line, then the next start.
+		h.rt.emit("[AuthManager] Enter code: \x1b[1mSECR-ETB2\x1b[0m")
 		h.rt.emit("fatal: " + hytaleURL + "SECR-ETB2")
 		h.rt.exitNow(3)
 		synctest.Sleep(time.Second)

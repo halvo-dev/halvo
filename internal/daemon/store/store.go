@@ -276,6 +276,13 @@ type Server struct {
 	// IOWeight is the io_weight the current container was created with
 	// (SPEC-0014 D23, D49); 0 when none was applied (unsupported node).
 	IOWeight uint32 `json:",omitempty"`
+	// BootID is the kernel boot ID of the host under which State was last
+	// written (TASK-0557): another current ID means that the host itself
+	// restarted since. "" in a record of an older daemon.
+	BootID string `json:",omitempty"`
+	// StartAfterBoot marks a server that was up when the host restarted and
+	// that is not up again yet (TASK-0557). Accept clears it (EndsBootStart).
+	StartAfterBoot bool `json:",omitempty"`
 }
 
 // Crash is a server's last crash (SPEC-0014 D37): its time, exit code, OOM
@@ -287,6 +294,15 @@ type Crash struct {
 	OOM      bool   `json:",omitempty"`
 	Decision string `json:",omitempty"`
 	Locked   bool   `json:",omitempty"`
+	// Backoff is the wait between this crash and its restart (SPEC-0017 D2,
+	// lock_seconds 0); the next crash doubles it.
+	Backoff time.Duration `json:",omitempty"`
+	// Latest says that no other exit followed this crash. Excerpt are the
+	// console lines before it; they exist only while Latest is set, and only
+	// here and on the console WebSocket: output of a tenant, never logged
+	// (SPEC-0017 D2, SPEC-0008 D39, S-13).
+	Latest  bool     `json:",omitempty"`
+	Excerpt []string `json:",omitempty"`
 }
 
 // RestoredDiskLimit is the disk limit to restore at start: the journaled
@@ -498,6 +514,11 @@ func (s *Store) Accept(ctx context.Context, c *Command, expires time.Time) (*Com
 	if err = writeCommand(ctx, tx, c); err != nil {
 		return nil, false, err
 	}
+	if EndsBootStart(c.Action) {
+		if err = clearBootStart(ctx, tx, c.ServerID); err != nil {
+			return nil, false, err
+		}
+	}
 	if c.Console != nil {
 		if _, err = tx.ExecContext(ctx, "INSERT INTO console_keys VALUES (?,?,?) ON CONFLICT(server_id,key) DO UPDATE SET command_id=excluded.command_id", c.ServerID, c.Console.Key, c.ID); err != nil {
 			return nil, false, err
@@ -519,6 +540,39 @@ func writeCommand(ctx context.Context, tx *sql.Tx, c *Command) error {
 		completed = c.CompletedAt.Unix()
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO commands VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,admission=excluded.admission,completed=excluded.completed", c.ID, b, c.Admission, completed)
+	return err
+}
+
+// EndsBootStart reports the commands that keep a server down which waits for
+// its start after a host restart (Server.StartAfterBoot).
+func EndsBootStart(action string) bool {
+	switch action {
+	case "stop", "kill", "install", "delete":
+		return true
+	}
+	return false
+}
+
+// clearBootStart clears StartAfterBoot in the stored record, in the transaction
+// that accepts the command: whatever fails afterwards, the command wins.
+func clearBootStart(ctx context.Context, tx *sql.Tx, id string) error {
+	var data []byte
+	err := tx.QueryRowContext(ctx, "SELECT data FROM servers WHERE id=?", id).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var server Server
+	if err = json.Unmarshal(data, &server); err != nil || !server.StartAfterBoot {
+		return err
+	}
+	server.StartAfterBoot = false
+	if data, err = json.Marshal(&server); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE servers SET data=? WHERE id=?", data, id)
 	return err
 }
 
