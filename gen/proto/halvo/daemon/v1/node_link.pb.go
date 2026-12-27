@@ -13370,6 +13370,10 @@ type PrepareBackupDownload struct {
 	// SPEC-0006 D124 (TASK-0511, v1.13): serve the download from an export file
 	// when one exists or fits the budget; otherwise the daemon answers in
 	// stream mode as before. Never set for a node below v1.13.
+	// After BackupExportReady the panel sends PrepareBackupDownload a second time
+	// with the same download_id and lease and with a new token_jti and
+	// expires_at. The grant becomes ready when the result of that second command
+	// succeeds.
 	ResumableExport bool `protobuf:"varint,10,opt,name=resumable_export,json=resumableExport,proto3" json:"resumable_export,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -14812,7 +14816,11 @@ func (*OperationEvent_ExportProgress) isOperationEvent_Event() {}
 
 func (*OperationEvent_ExportReady) isOperationEvent_Event() {}
 
-// SPEC-0006 D124 (TASK-0511, v1.13): at most one per 5 s and download.
+// SPEC-0006 D124 (TASK-0511, v1.13): at most one per 5 s and download. A daemon
+// that builds or reuses an export queues one before the lease event STARTED of
+// the download; its bytes may be 0. The panel therefore reports a grant that
+// asked for resumable_export as streamed only after it has the result of the
+// command and STARTED without a progress event.
 type BackupExportProgress struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DownloadId    string                 `protobuf:"bytes,1,opt,name=download_id,json=downloadId,proto3" json:"download_id,omitempty"` // bdl_…

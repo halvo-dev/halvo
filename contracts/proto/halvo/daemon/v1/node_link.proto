@@ -2307,6 +2307,10 @@ message PrepareBackupDownload {
   // SPEC-0006 D124 (TASK-0511, v1.13): serve the download from an export file
   // when one exists or fits the budget; otherwise the daemon answers in
   // stream mode as before. Never set for a node below v1.13.
+  // After BackupExportReady the panel sends PrepareBackupDownload a second time
+  // with the same download_id and lease and with a new token_jti and
+  // expires_at. The grant becomes ready when the result of that second command
+  // succeeds.
   bool resumable_export = 10;
 }
 message ForgetSnapshots {
@@ -2452,7 +2456,11 @@ message OperationEvent {
     BackupExportReady export_ready = 6;
   }
 }
-// SPEC-0006 D124 (TASK-0511, v1.13): at most one per 5 s and download.
+// SPEC-0006 D124 (TASK-0511, v1.13): at most one per 5 s and download. A daemon
+// that builds or reuses an export queues one before the lease event STARTED of
+// the download; its bytes may be 0. The panel therefore reports a grant that
+// asked for resumable_export as streamed only after it has the result of the
+// command and STARTED without a progress event.
 message BackupExportProgress {
   string download_id = 1; // bdl_…
   uint64 bytes = 2; // bytes of the export written so far
