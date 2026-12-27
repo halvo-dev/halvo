@@ -1,0 +1,235 @@
+package api
+
+import (
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+
+	"github.com/coder/websocket"
+	"github.com/halvo/halvo/gen/datapath"
+	apierrors "github.com/halvo/halvo/gen/errors"
+	"github.com/halvo/halvo/internal/shared/ids"
+)
+
+const extraOrigin = "https://games.example.com"
+
+// otherOrigins are not in the list, whatever they look like.
+var otherOrigins = []string{
+	"https://evil.example", "http://games.example.com", "https://games.example.com:8443", "https://games.example.com/", "https://games.example.com/console",
+	"https://GAMES.example.com", "https://a.games.example.com", "https://games.example.com.evil.example", "https://*.example.com", "*", "null", extraOrigin + ", " + panelOrigin,
+}
+
+// withExtra gives the data path the panel's origin and extra ones.
+func withExtra(t *testing.T, extra *[]string) *OriginSet {
+	t.Helper()
+	set, err := NewOriginSet(panelOrigin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set.Extra = func() []string { return *extra }
+	return set
+}
+
+// send sends r and checks what holds for every answer of the data path: a page
+// never gets to use the cookies of its visitor (T-D12).
+func (h *filesHarness) send(t *testing.T, r *http.Request) (response, string) {
+	t.Helper()
+	client := h.start().Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	r.URL.Scheme, r.URL.Host, r.RequestURI = "http", h.server.Listener.Addr().String(), ""
+	res, err := client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if v, ok := res.Header["Access-Control-Allow-Credentials"]; ok {
+		t.Errorf("%s %s: Access-Control-Allow-Credentials %q", r.Method, r.URL.Path, v)
+	}
+	if res.Header.Get("Access-Control-Allow-Origin") == "*" {
+		t.Errorf("%s %s: any origin is allowed", r.Method, r.URL.Path)
+	}
+	if res.StatusCode < 400 {
+		return response{StatusCode: res.StatusCode, Header: res.Header}, ""
+	}
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response{StatusCode: res.StatusCode, Header: res.Header}, problemCode(t, body)
+}
+
+// An extra origin may use every endpoint that takes a token, except those that
+// answer with the cookie of a download session. No other origin may use any.
+//
+// Task: TASK-0583 AC-02
+func TestExtraOriginsUseTheEndpointsWithAToken(t *testing.T) {
+	h := newFilesHarness(t)
+	h.files.Origins = withExtra(t, &[]string{"https://other.example.com", extraOrigin})
+	var refused []string
+	for _, ep := range datapath.Endpoints() {
+		request := func(origin string) (response, string) {
+			r := endpointRequest(t, h, ep, "no-token")
+			r.Header.Set("Origin", origin)
+			return h.send(t, r)
+		}
+		if res, code := request(panelOrigin); code == string(apierrors.CrossOriginRejected) || res.Header.Get("Access-Control-Allow-Origin") != panelOrigin {
+			t.Errorf("%s from the panel: %d %s %v", ep.OperationID, res.StatusCode, code, res.Header)
+		}
+		res, code := request(extraOrigin)
+		if code == string(apierrors.CrossOriginRejected) {
+			refused = append(refused, ep.OperationID)
+			if res.StatusCode != http.StatusForbidden || res.Header.Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("%s refuses with %d %v", ep.OperationID, res.StatusCode, res.Header)
+			}
+		} else if res.Header.Get("Access-Control-Allow-Origin") != extraOrigin || !slices.Contains(res.Header.Values("Vary"), "Origin") || res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("%s from an extra origin: %d %s %v", ep.OperationID, res.StatusCode, code, res.Header)
+		}
+		for _, origin := range otherOrigins {
+			if origin == "null" && nullOrigin(ep.OperationID) {
+				continue // a form of the panel, TestNullOriginSingleUseRoutes
+			}
+			if res, code := request(origin); res.StatusCode != http.StatusForbidden || code != string(apierrors.CrossOriginRejected) || res.Header.Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("%s from %q: %d %s %v", ep.OperationID, origin, res.StatusCode, code, res.Header)
+			}
+		}
+	}
+	slices.Sort(refused)
+	if want := []string{"createDownloadSession", "downloadBackup"}; !slices.Equal(refused, want) {
+		t.Errorf("an extra origin is refused by %v, want %v", refused, want)
+	}
+}
+
+// Every operation that sets the cookie of a download session refuses extra
+// origins, and so does every read with it.
+//
+// Task: TASK-0583 AC-02
+func TestExtraOriginsHaveNoDownloadSessions(t *testing.T) {
+	h := newFilesHarness(t)
+	h.files.Origins = withExtra(t, &[]string{extraOrigin})
+	h.write("a.txt", "content")
+	location, cookie := h.exchange(t, "a.txt", header("Origin", panelOrigin))
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		if res, body := h.session(t, method, location, cookie, header("Origin", extraOrigin)); res.StatusCode != http.StatusForbidden || strings.Contains(string(body), "content") || res.Header.Get("Access-Control-Allow-Origin") != "" {
+			t.Errorf("%s with the cookie from an extra origin: %d %s %v", method, res.StatusCode, body, res.Header)
+		}
+	}
+	if res, body := h.session(t, http.MethodGet, location, cookie, header("Origin", panelOrigin)); res.StatusCode != http.StatusOK || string(body) != "content" {
+		t.Errorf("from the panel: %d %s", res.StatusCode, body)
+	}
+	for _, ep := range datapath.SessionEndpoints() {
+		r := endpointRequest(t, h, ep, "")
+		r.URL.Path = strings.ReplaceAll(r.URL.Path, "{session_id}", ids.New(ids.DownloadSession))
+		r.Header.Set("Origin", extraOrigin)
+		client := h.start().Client()
+		r.URL.Scheme, r.URL.Host, r.RequestURI = "http", h.server.Listener.Addr().String(), ""
+		res, err := client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusForbidden || res.Header.Get("Access-Control-Allow-Origin") != "" {
+			t.Errorf("%s from an extra origin: %d %v", ep.OperationID, res.StatusCode, res.Header)
+		}
+	}
+}
+
+// The answer to a preflight has the origin that asked and, if asked for, the
+// header for a private network; both only for an allowed origin.
+//
+// Task: TASK-0583 AC-02
+func TestPreflight(t *testing.T) {
+	h := newFilesHarness(t)
+	h.files.Origins = withExtra(t, &[]string{extraOrigin})
+	preflight := func(path, origin, private string) (response, string) {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodOptions, "http://daemon/api/servers/"+h.serverID+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if private != "" {
+			r.Header.Set("Access-Control-Request-Private-Network", private)
+		}
+		return h.send(t, r)
+	}
+	const allow, allowPrivate = "Access-Control-Allow-Origin", "Access-Control-Allow-Private-Network"
+	session := "/fs/download-sessions/" + ids.New(ids.DownloadSession)
+	paths := map[string]bool{"/fs/download-sessions": false, session: false} // whether an extra origin may use the path
+	for _, ep := range datapath.Endpoints() {
+		if ep.CredentialFormField == "" {
+			paths[strings.TrimPrefix(strings.NewReplacer("{server_id}", h.serverID, "{operation_id}", ids.New(ids.FileOperation)).Replace(ep.Path), "/api/servers/"+h.serverID)] = true
+		}
+	}
+	for path, extra := range paths {
+		for origin, allowed := range map[string]bool{panelOrigin: true, extraOrigin: extra} {
+			for private, want := range map[string]string{"": "", "true": "true", "false": "", "TRUE": "", "true, true": ""} {
+				res, code := preflight(path, origin, private)
+				if !allowed {
+					if res.StatusCode != http.StatusForbidden || code != string(apierrors.CrossOriginRejected) || res.Header.Get(allow) != "" || res.Header.Get(allowPrivate) != "" {
+						t.Errorf("%s from %s: %d %s %v", path, origin, res.StatusCode, code, res.Header)
+					}
+					continue
+				}
+				if res.StatusCode != http.StatusNoContent || res.Header.Get(allow) != origin || res.Header.Get("Vary") != "Origin" || res.Header.Get(allowPrivate) != want {
+					t.Errorf("%s from %s, private network %q: %d %s %v", path, origin, private, res.StatusCode, code, res.Header)
+				}
+			}
+		}
+		for _, origin := range append([]string{""}, otherOrigins...) {
+			if res, code := preflight(path, origin, "true"); res.StatusCode != http.StatusForbidden || code != string(apierrors.CrossOriginRejected) || res.Header.Get(allow) != "" || res.Header.Get(allowPrivate) != "" {
+				t.Errorf("%s from %q: %d %s %v", path, origin, res.StatusCode, code, res.Header)
+			}
+		}
+	}
+}
+
+// Both WebSockets take the extra origins of the moment, and no other.
+//
+// Task: TASK-0583 AC-02
+func TestExtraOriginsOpenTheWebSockets(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newSocketHarness(t)
+		defer h.close()
+		extra := []string{extraOrigin}
+		h.handler.Origins = withExtra(t, &extra)
+		mux := http.NewServeMux()
+		mux.Handle("GET /api/servers/{server_id}/console", h.handler)
+		mux.Handle("GET /api/servers/{server_id}/install/stream", h.handler.InstallStream())
+		h.server.Handler = mux
+		dial := func(path, origin string) int {
+			conn, res, err := websocket.Dial(t.Context(), "ws://127.0.0.1:8080/api/servers/"+h.serverID+path, &websocket.DialOptions{HTTPClient: h.httpClient, HTTPHeader: http.Header{"Origin": {origin}}})
+			if err != nil && res == nil {
+				t.Fatal(err)
+			}
+			if res.Body != nil {
+				_ = res.Body.Close()
+			}
+			if conn != nil {
+				_ = conn.CloseNow()
+			}
+			return res.StatusCode
+		}
+		for _, path := range []string{"/console", "/install/stream"} {
+			extra = []string{extraOrigin}
+			for _, origin := range []string{panelOrigin, extraOrigin} {
+				if status := dial(path, origin); status != http.StatusSwitchingProtocols {
+					t.Errorf("%s from %s: %d", path, origin, status)
+				}
+			}
+			for _, origin := range otherOrigins {
+				if status := dial(path, origin); status != http.StatusForbidden {
+					t.Errorf("%s from %q: %d", path, origin, status)
+				}
+			}
+			extra = nil
+			if status := dial(path, extraOrigin); status != http.StatusForbidden {
+				t.Errorf("%s from an origin that was removed: %d", path, status)
+			}
+		}
+	})
+}

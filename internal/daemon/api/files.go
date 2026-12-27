@@ -251,8 +251,12 @@ func (f *Files) Register(mux *http.ServeMux) {
 		}
 		mux.Handle(ep.Method+" "+ep.Path, routed)
 	}
-	mux.Handle("OPTIONS /api/servers/{server_id}/fs/", http.HandlerFunc(f.preflight))
-	mux.Handle("OPTIONS /api/servers/{server_id}/console/log", http.HandlerFunc(f.preflight))
+	for _, path := range []string{"fs/", "console/log", "install/log"} {
+		mux.Handle("OPTIONS /api/servers/{server_id}/"+path, f.preflight(allowedOrigin))
+	}
+	for _, path := range []string{"fs/download-sessions", "fs/download-sessions/{session_id}"} {
+		mux.Handle("OPTIONS /api/servers/{server_id}/"+path, f.preflight(allowedPanelOrigin))
+	}
 	// SPEC-0011 D21 (TASK-0103): the node-to-node transfer stream.
 	f.registerPeer(mux)
 	// SPEC-0014 D29, D61 (TASK-0128): the download-session reads.
@@ -355,22 +359,6 @@ func baseHeaders(w http.ResponseWriter) {
 
 const exposedHeaders = "Content-Length, Last-Modified, ETag, X-Halvo-File-Mode"
 
-// preflight answers CORS preflights for the panel origin only (D17).
-func (f *Files) preflight(w http.ResponseWriter, r *http.Request) {
-	baseHeaders(w)
-	if !allowedOrigin(f.Origins, f.Origin, r.Header.Get("Origin")) {
-		f.problem(w, r, apierrors.CrossOriginRejected, nil, true)
-		return
-	}
-	h := w.Header()
-	h.Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
-	h.Set("Vary", "Origin")
-	h.Set("Access-Control-Allow-Methods", "GET, POST, PUT")
-	h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match")
-	h.Set("Access-Control-Max-Age", "600")
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // serve is the common order of § 3 before any work: Origin → (download:
 // bounded form pre-parse) → token → freshness → register → watermark →
 // perms → rate and concurrency limits; the handler then looks up the
@@ -387,7 +375,11 @@ func (f *Files) serve(w http.ResponseWriter, r *http.Request, ep datapath.Endpoi
 		// of its prepared backup grant. Every other route rejects null.
 		origin = ""
 	}
-	if origin != "" && !allowedOrigin(f.Origins, f.Origin, origin) {
+	allowed := allowedOrigin
+	if startsSession(ep.OperationID) {
+		allowed = allowedPanelOrigin
+	}
+	if origin != "" && !allowed(f.Origins, f.Origin, origin) {
 		f.problem(w, r, apierrors.CrossOriginRejected, nil, true)
 		return
 	}
