@@ -318,7 +318,25 @@ func (s *Service) evictExport() bool {
 	return s.evictExportLocked()
 }
 
-// takeBudget reserves n bytes of the export budget, evicting unused exports.
+// evictableExports is what evicting every unused export would free.
+func (s *Service) evictableExports() int64 {
+	s.exports.mu.Lock()
+	defer s.exports.mu.Unlock()
+	return s.evictableLocked()
+}
+
+func (s *Service) evictableLocked() int64 {
+	var free int64
+	for _, e := range s.exports.files {
+		if e.evictable() {
+			free += max(e.Size, 0)
+		}
+	}
+	return free
+}
+
+// takeBudget reserves n bytes of the export budget, evicting unused exports
+// when that makes enough room.
 func (s *Service) takeBudget(ctx context.Context, n uint64) error {
 	budget, err := s.exportBudget(ctx)
 	if err != nil {
@@ -336,7 +354,7 @@ func (s *Service) takeBudget(ctx context.Context, n uint64) error {
 			a.reserved += n
 			return nil
 		}
-		if !s.evictExportLocked() {
+		if kept := used - uint64(s.evictableLocked()); kept > budget || n > budget-kept || !s.evictExportLocked() {
 			return runtime.Failure("backup_storage_limit")
 		}
 	}
@@ -785,6 +803,9 @@ func (w *exportWriter) admit(ctx context.Context, size uint64) error {
 	}
 	w.limit = int64(size + size/100 + 16<<20)
 	if w.space, err = w.s.o.Ledger.Reserve(ctx, w.s.o.BackupsDir, w.s.o.Reserve, 0); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return runtime.Failure("disk_reserve_exceeded")
 	}
 	if err = w.reserve(ctx, int64(size)); err != nil {
@@ -793,7 +814,8 @@ func (w *exportWriter) admit(ctx context.Context, size uint64) error {
 	return w.space.Resize(ctx, 0)
 }
 
-// reserve grows the disk reservation to bytes, evicting unused exports.
+// reserve grows the disk reservation to bytes, evicting unused exports. It
+// evicts nothing for a build that the disk could not hold without them either.
 func (w *exportWriter) reserve(ctx context.Context, bytes int64) error {
 	for {
 		err := w.space.Resize(ctx, bytes)
@@ -803,10 +825,24 @@ func (w *exportWriter) reserve(ctx context.Context, bytes int64) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if !errors.Is(err, fs.ErrNoSpace) || !w.s.evictExport() {
+		if !errors.Is(err, fs.ErrNoSpace) || !w.fitsAfterEviction(ctx, bytes-w.space.Bytes()) || !w.s.evictExport() {
 			return runtime.Failure("disk_reserve_exceeded")
 		}
 	}
+}
+
+// fitsAfterEviction asks the ledger whether grow more bytes would fit once
+// every unused export is gone: what they free lowers first the reserve that
+// must stay free and then the bytes to admit.
+func (w *exportWriter) fitsAfterEviction(ctx context.Context, grow int64) bool {
+	free := w.s.evictableExports()
+	reserve := max(w.s.o.Reserve-free, 0)
+	probe, err := w.s.o.Ledger.Reserve(ctx, w.s.o.BackupsDir, reserve, max(grow-(free-(w.s.o.Reserve-reserve)), 1))
+	if err != nil {
+		return false
+	}
+	probe.Release()
+	return true
 }
 
 func (w *exportWriter) Write(p []byte) (int, error) {

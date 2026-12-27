@@ -22,6 +22,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/restic"
+	"golang.org/x/sys/unix"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -775,6 +776,74 @@ func TestExportEviction(t *testing.T) {
 			t.Fatal("evicted", left, "want without", b, code)
 		}
 		release()
+	})
+}
+
+// A build that does not fit without the unused exports either evicts none of
+// them (S-08).
+//
+// Task: TASK-0551 AC-02
+func TestExportEvictsNothingInVain(t *testing.T) {
+	for name, c := range map[string]struct {
+		setup func(*testing.T, *fixture, *exportRunner, *exportFile)
+		code  string // of the second build; "" evicts the first export
+	}{
+		"disk below its reserve": {func(_ *testing.T, f *fixture, _ *exportRunner, _ *exportFile) {
+			f.s.o.Reserve = 1 << 60
+		}, "disk_reserve_exceeded"},
+		"disk too small": {func(t *testing.T, f *fixture, r *exportRunner, e *exportFile) {
+			r.size = 2 << 30
+			leaveFree(t, f, e.ID, 1<<30)
+		}, "disk_reserve_exceeded"},
+		"disk large enough": {func(t *testing.T, f *fixture, r *exportRunner, e *exportFile) {
+			r.size, e.Size = 2<<30, 4<<30
+			leaveFree(t, f, e.ID, 1<<30)
+		}, ""},
+		"budget too small": {func(t *testing.T, f *fixture, _ *exportRunner, _ *exportFile) {
+			f.setExportBudget(t, exportWindow-1)
+		}, "backup_storage_limit"},
+		"budget large enough": {func(t *testing.T, f *fixture, _ *exportRunner, _ *exportFile) {
+			f.setExportBudget(t, exportWindow)
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f, r := newExportFixture(t)
+				f.setExportBudget(t, 8<<30)
+				build := func() (*daemonv1.BackupExportReady, string) {
+					b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+					f.joinDownloads(t)
+					_, ready, code := f.downloadEvents(t, b)
+					return ready, code
+				}
+				first, _ := build()
+				synctest.Sleep(exportHandover)
+				f.s.exports.mu.Lock()
+				e := f.s.exports.files[first.GetExportId()]
+				c.setup(t, f, r, e)
+				f.s.exports.mu.Unlock()
+				_, code := build()
+				if kept := slices.Contains(f.exportNames(t), e.ID+".tar.gz"); code != c.code || kept != (code != "") {
+					t.Fatalf("code %q, first export kept: %v", code, kept)
+				}
+			})
+		})
+	}
+}
+
+// leaveFree commits the disk except for free bytes while the export exists.
+func leaveFree(t *testing.T, f *fixture, export string, free int64) {
+	t.Helper()
+	dir := filepath.Join(f.dir, "backups")
+	f.s.o.Ledger.SetCommitments(dir, func(context.Context) (int64, error) {
+		if _, err := os.Stat(filepath.Join(dir, exportPath(export))); err != nil {
+			return 0, nil
+		}
+		var st unix.Statfs_t
+		if err := unix.Statfs(dir, &st); err != nil {
+			return 0, err
+		}
+		return int64(min(st.Bavail*uint64(st.Bsize), 1<<62)) - free, nil
 	})
 }
 
