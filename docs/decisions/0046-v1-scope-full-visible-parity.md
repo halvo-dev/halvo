@@ -28,6 +28,14 @@ Eight audits on `e17e7e03` checked the original upstream inventories line by lin
 - The binding perf gate (TASK-0497) runs once, after the last product commit, because any later product change invalidates it.
 - The public parity list, the website's switching pages and FAQ must describe the import module as post-v1 and stop promising anything v1 does not do.
 
+## Amendment 2026-12-27: transfers over shared storage are not in v1 (Jonas)
+
+Pelican can move a server between two nodes that share a storage without copying its files. Halvo v1 does not offer this. Every transfer streams the files, also between such nodes; the result for the user is the same, only slower. This is the second deliberate exception to the bar, next to plugins (item 6).
+
+Reason: Halvo limits the disk space of a server with XFS or ext4 project quotas ([ADR-0034](0034-disk-limits-bind-mount-with-project-quotas.md)), and these file systems must not be mounted read-write on two hosts. NFS, CephFS and OCFS2 do not support the exclusive rename that the handover needs, and GFS2 has no project quotas. The planned switch would have refused every shared storage that is in use today. The feature needs a design for one specific file system first and can follow in v1.x.
+
+The parts of the contract that exist for it stay unused.
+
 ## Sources
 
 Internal notes: `v1-audit/` reports A–E4 and `SUMMARY.md` (2026-12-15). [ADR-0005](0005-parity-baseline-pelican-1-0.md), [ADR-0006](0006-no-plugin-api-in-v1.md), [ADR-0007](0007-own-daemon-not-wings-compatible.md), [ADR-0020](0020-panel-api-openapi-first.md), [ADR-0002](0002-v1-fully-local.md).

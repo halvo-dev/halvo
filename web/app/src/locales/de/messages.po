@@ -7593,6 +7593,10 @@ msgstr "Speicherplatz"
 msgid "Disk ({mib})"
 msgstr "Speicherplatz ({mib})"
 
+#: src/features/console/server-charts.tsx
+msgid "Disk access"
+msgstr "Datenträgerzugriff"
+
 #: src/features/servers/server-summary-strip.tsx
 msgid "Disk in use"
 msgstr "Belegter Speicherplatz"
@@ -9882,9 +9886,17 @@ msgstr "Wird beim Speichern auf den Standardwert ({defaultText}) zurückgesetzt.
 msgid "Good to know"
 msgstr "Gut zu wissen"
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "Google may show you a task now. Solve it to continue. If you closed it or see none, try the security check again."
+msgstr "Google zeigt Ihnen jetzt möglicherweise eine Aufgabe. Lösen Sie sie, um fortzufahren. Wenn Sie sie geschlossen haben oder keine sehen, versuchen Sie die Sicherheitsprüfung erneut."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Google reCAPTCHA (sends visitor data to Google)"
 msgstr "Google reCAPTCHA (sendet Besucherdaten an Google)"
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "Google's privacy policy"
+msgstr "Datenschutzerklärung von Google"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Gravatar (receives a hash of the email address)"
@@ -14267,14 +14279,6 @@ msgstr "Nicht aktualisiert"
 msgid "Not used"
 msgstr "Nicht genutzt"
 
-#: src/features/account/preferences-page.tsx
-msgid "Not used yet: the console shows the font from the list until a later version applies yours."
-msgstr "Noch ohne Wirkung: Die Konsole zeigt die Schriftart aus der Liste, bis eine spätere Version Ihre eigene verwendet."
-
-#: src/features/account/preferences-page.tsx
-msgid "Not used yet: your choice is saved, and a later version of the panel applies it."
-msgstr "Noch ohne Wirkung: Ihre Auswahl wird gespeichert, eine spätere Version des Panels setzt sie um."
-
 #: src/features/egg-index/egg-index.tsx
 msgid "Not valid"
 msgstr "Ungültig"
@@ -16032,6 +16036,10 @@ msgstr "Reguläre RE2-Ausdrücke."
 #: src/features/nodes/node-reachability.tsx
 msgid "Reachability from this browser"
 msgstr "Erreichbarkeit aus diesem Browser"
+
+#: src/features/console/server-charts.tsx
+msgid "Read"
+msgstr "Gelesen"
 
 #: src/features/admin-settings/settings-form.tsx
 msgid "Read only"
@@ -18326,10 +18334,6 @@ msgstr "Einstellungen"
 #: src/features/activity/activity-event-list.tsx
 msgid "Settings and configuration"
 msgstr "Einstellungen und Konfiguration"
-
-#: src/features/account/preferences-page.tsx
-msgid "Settings marked “Not used yet” take effect with a later version of the panel."
-msgstr "Einstellungen mit dem Hinweis „Noch ohne Wirkung“ wirken erst mit einer späteren Version des Panels."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Settings of the other captcha kinds"
@@ -21370,6 +21374,10 @@ msgstr "Das Gateway muss innerhalb des Subnetzes liegen."
 msgid "The gateway must not be inside the address range for servers."
 msgstr "Das Gateway darf nicht im Adressbereich für Server liegen."
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel."
+msgstr "Die Sicherheitsprüfung von Google konnte nicht geladen werden. Möglicherweise blockieren Ihr Browser, eine Erweiterung oder das Netzwerk www.google.com oder www.gstatic.com. Versuchen Sie es erneut; wenn es weiterhin nicht funktioniert, wenden Sie sich an eine Administratorin oder einen Administrator dieses Panels."
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check them in the preview."
 msgstr "Der Halvo-Egg-Index ist signiert. Eggs aus anderen Quellen sind als unsigniert markiert; prüfen Sie sie in der Vorschau."
@@ -21784,8 +21792,8 @@ msgid "The message is too large."
 msgstr "Die Nachricht ist zu groß."
 
 #: src/features/console/server-charts.tsx
-msgid "The meters show the samples of this page (every 10 seconds). The chart shows one sample per minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core."
-msgstr "Die Balken zeigen die Messwerte dieser Seite (alle 10 Sekunden). Das Diagramm zeigt einen Messwert pro Minute für die letzten 24 Stunden; hinterlegte Abschnitte hatten keinen Messwert. CPU: 100 % entspricht einem Kern."
+msgid "The meters show the samples of this page: up to one per second, or one every 10 seconds from a node with an older version. The chart shows one sample per minute for the last 24 hours; shaded spans had no sample. CPU: 100 % is one core."
+msgstr "Die Balken zeigen die Messwerte dieser Seite: höchstens einen pro Sekunde, von einem Knoten mit älterer Version einen alle 10 Sekunden. Das Diagramm zeigt einen Messwert pro Minute für die letzten 24 Stunden; hinterlegte Abschnitte hatten keinen Messwert. CPU: 100 % entspricht einem Kern."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The Minecraft EULA needs to be accepted"
@@ -23125,6 +23133,18 @@ msgstr "Die Sicherheitsprüfung ist abgelaufen. Cloudflare wiederholt sie; schli
 #: src/features/auth/captcha/captcha.tsx
 msgid "The security check has expired. It runs again when you continue."
 msgstr "Die Sicherheitsprüfung ist abgelaufen. Sie läuft erneut, wenn Sie fortfahren."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check is loading."
+msgstr "Die Sicherheitsprüfung wird geladen."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check is running."
+msgstr "Die Sicherheitsprüfung läuft."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check runs when you continue."
+msgstr "Die Sicherheitsprüfung läuft, wenn Sie fortfahren."
 
 #: src/features/servers/create-server-page.tsx
 msgid "The selected node or egg no longer exists."
@@ -24903,6 +24923,10 @@ msgstr "Dieser Zeitplan ist noch nicht gelaufen."
 #: src/features/auth/captcha/captcha.tsx
 msgid "This security check is provided by Cloudflare Turnstile. Cloudflare receives data about your browser and connection to tell people from bots."
 msgstr "Diese Sicherheitsprüfung stellt Cloudflare Turnstile bereit. Cloudflare erhält Daten über Ihren Browser und Ihre Verbindung, um Menschen von Bots zu unterscheiden."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "This security check is provided by Google reCAPTCHA. Google receives data about your browser and connection to tell people from bots."
+msgstr "Diese Sicherheitsprüfung stellt Google reCAPTCHA bereit. Google erhält Daten über Ihren Browser und Ihre Verbindung, um Menschen von Bots zu unterscheiden."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "This server already has the maximum of 50 subusers."
@@ -26935,6 +26959,10 @@ msgstr "Schreibt mehr Details in das Panel-Protokoll. Antworten ändern sich nic
 #: src/features/files/operations-panel.tsx
 msgid "Writing the files"
 msgstr "Dateien werden geschrieben"
+
+#: src/features/console/server-charts.tsx
+msgid "Written"
+msgstr "Geschrieben"
 
 #: src/features/activity/activity-sentences.ts
 msgid "wrong credentials"

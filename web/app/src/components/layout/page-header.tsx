@@ -25,6 +25,7 @@ const titleClass = cn(
  */
 export function PageHeader({
   title,
+  picture,
   meta,
   description,
   info,
@@ -33,6 +34,8 @@ export function PageHeader({
   tabs,
 }: {
   title: string;
+  /** What the page is about, as a picture before the title (`Avatar`). */
+  picture?: ReactNode;
   /** Short facts next to the title: a count, a state, an identifier. */
   meta?: ReactNode;
   /** One short sentence (≤ ~70 characters). */
@@ -47,12 +50,22 @@ export function PageHeader({
 }) {
   const infoButton =
     info !== undefined ? <InfoPopover label={infoLabel}>{info}</InfoPopover> : undefined;
+  const titleElement = (
+    <h1 tabIndex={-1} className={cn(titleClass, picture !== undefined && "min-w-0")}>
+      {title}
+    </h1>
+  );
   const heading = (
     <div className="flex min-h-12 min-w-0 flex-wrap content-center items-center gap-x-3 gap-y-1">
       <title>{`${title} · ${BRAND_NAME}`}</title>
-      <h1 tabIndex={-1} className={titleClass}>
-        {title}
-      </h1>
+      {picture === undefined ? (
+        titleElement
+      ) : (
+        <div className="flex min-w-0 items-center gap-3">
+          {picture}
+          {titleElement}
+        </div>
+      )}
       {meta !== undefined && (
         <div data-slot="page-header-meta" className="text-sm text-muted-foreground">
           {meta}

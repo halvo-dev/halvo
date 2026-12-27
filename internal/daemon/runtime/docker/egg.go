@@ -377,7 +377,7 @@ func taskHostConfig(t runtime.TaskRequest) (*container.HostConfig, error) {
 	}
 	pids := t.Pids
 	host := &container.HostConfig{
-		NetworkMode: "none", ReadonlyRootfs: t.ReadonlyRootfs, CapDrop: []string{"ALL"}, CapAdd: append([]string{}, t.CapAdd...), SecurityOpt: security,
+		NetworkMode: "none", ReadonlyRootfs: t.ReadonlyRootfs, ReadonlyPaths: readonlyPaths(), CapDrop: []string{"ALL"}, CapAdd: append([]string{}, t.CapAdd...), SecurityOpt: security,
 		Tmpfs: t.Tmpfs, Mounts: mounts,
 		Resources: container.Resources{Memory: int64(t.MemoryBytes), MemorySwap: int64(t.MemoryBytes), NanoCPUs: int64(t.CPUPercent) * 10000000, CpusetCpus: t.Cpuset, PidsLimit: &pids},
 		LogConfig: container.LogConfig{Type: "local", Config: map[string]string{"max-size": "10m", "max-file": "3"}},

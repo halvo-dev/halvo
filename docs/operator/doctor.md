@@ -55,6 +55,7 @@ It uses the same flags and `halvod.env` as `halvod run`. Without `--probe` it wr
 | `remote_settings` | enabled, or disabled with the locked fields | disabled and the panel's values for these fields were not applied (fix: change them locally or remove `--no-remote-settings`) | – |
 | `io_weight` | supported (`bfq` or iocost on the data disk) | not supported: per-server IO weight is ignored (fix: the `bfq` scheduler or iocost for the data disk) | – |
 | `orphan_containers` | none | containers with Halvo labels that belong to no server of this node; Halvo never touches them (fix: inspect, then `docker rm` if not needed) | – |
+| `container_cgroups` | (only with a reachable Docker) the cgroup of every running container belongs to root | this is not so for some running containers, or it cannot be checked (fix: restart `halvod.service`, which corrects it without restarting a server; if the warning stays, restart the servers) | – |
 
 `halvod doctor --quick` runs only what a freshly updated daemon must pass before the updater keeps it ([Updates](updates.md#node-updates)): `enrollment` (the node identity loads; fix: re-enroll with a new token), `docker` (a supported Docker, 29.4.3 or newer, answers; threat T-C02, CVE-2026-31431) and `cgroup`, and `directories` if a directory or a symlink to one would stop the start. A failed quick check makes the updater roll back; warnings do not.
 

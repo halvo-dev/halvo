@@ -94,6 +94,8 @@ func Run(ctx context.Context, c config.Config) error {
 		return err
 	}
 	defer func() { _ = rt.Close() }()
+	cgroups := containerCgroups{own: rt.OwnRunning, seal: rt.SealRunning, again: rt.SealLeft()}
+	cgroups.start(ctx)
 	client, err := link.New(state, key, c.Dev, db)
 	if err != nil {
 		return err
@@ -646,6 +648,7 @@ func Run(ctx context.Context, c config.Config) error {
 	// TASK-0580: the interfaces and the mounts of the host.
 	monitorsDone.Go(func() { host.run(ctx) })
 	monitorsDone.Go(func() { job.Run(ctx) })
+	monitorsDone.Go(func() { cgroups.run(ctx) })
 	if cert != nil {
 		monitorsDone.Go(func() { cert.Run(ctx, 30*time.Second) })
 	}
