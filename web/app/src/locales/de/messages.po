@@ -22308,6 +22308,10 @@ msgid "The old secret no longer works: every delivery from now on, including ret
 msgstr "Das alte Geheimnis ist ungültig: Jede Zustellung ab jetzt, auch Wiederholungen, wird mit diesem signiert. Kopieren Sie es jetzt; es wird nur dieses eine Mal angezeigt."
 
 #: src/lib/problem-messages.ts
+msgid "The operation is still running. Check the result in a moment."
+msgstr "Der Vorgang läuft noch. Prüfen Sie das Ergebnis in Kürze."
+
+#: src/lib/problem-messages.ts
 msgid "The operation was canceled."
 msgstr "Der Vorgang wurde abgebrochen."
 
