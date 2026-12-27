@@ -18970,6 +18970,10 @@ msgstr "Nach diesem Egg anhalten"
 msgid "Stop and start detection"
 msgstr "Stoppen und Starterkennung"
 
+#: src/features/servers/power-controls.tsx
+msgid "Stop cancels an automatic restart that is still waiting."
+msgstr "„Stoppen“ bricht einen noch ausstehenden automatischen Neustart ab."
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Stop command"
 msgstr "Stoppbefehl"
