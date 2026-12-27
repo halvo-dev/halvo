@@ -130,7 +130,7 @@ export function LoginPage({ next }: { next: string | undefined }) {
                       }}
                       className={cn(
                         buttonVariants({ variant: "outline", size: "wrap" }),
-                        "w-full justify-start text-left",
+                        "w-full justify-start text-start",
                       )}
                     >
                       <LogInIcon aria-hidden="true" />

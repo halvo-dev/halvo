@@ -407,7 +407,7 @@ function OperationRow({
           aria-expanded={open}
           aria-controls={open ? detailsId : undefined}
           onClick={onToggle}
-          className="flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-4 py-2.5 text-left transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none xl:px-[23px]"
+          className="flex w-full min-w-0 cursor-pointer items-start gap-2.5 px-4 py-2.5 text-start transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring motion-reduce:transition-none xl:px-[23px]"
         >
           <ChevronRightIcon
             aria-hidden="true"

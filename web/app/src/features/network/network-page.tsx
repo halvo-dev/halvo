@@ -364,7 +364,7 @@ function PortRow({
             {canUpdate && (
               <Button
                 variant="outline"
-                className="mr-auto lg:mr-0"
+                className="me-auto lg:me-0"
                 aria-disabled={pending}
                 aria-busy={pending}
                 onClick={() => void makePrimary()}
@@ -701,7 +701,7 @@ function AddAllocation({
         )}
       </p>
       {reason !== undefined && (
-        <p id={reasonId} className="text-sm break-words sm:text-right" data-reason="add">
+        <p id={reasonId} className="text-sm break-words sm:text-end" data-reason="add">
           {reason}
         </p>
       )}
@@ -720,7 +720,7 @@ function AddAllocation({
           <Trans>Check again</Trans>
         </Button>
       )}
-      <p role="status" className="text-sm break-words empty:sr-only sm:text-right">
+      <p role="status" className="text-sm break-words empty:sr-only sm:text-end">
         {status}
       </p>
     </div>

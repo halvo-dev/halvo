@@ -99,7 +99,7 @@ function Inner({
     fieldsOf(document, inner.schema) !== undefined || shapesOf(document, inner.schema).length > 0;
   if (inner.kind === "entry" && nested) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-1 border-l pl-3" data-inner={inner.kind}>
+    <div className="flex min-w-0 flex-col gap-1 border-s ps-3" data-inner={inner.kind}>
       <p className="text-xs text-muted-foreground">
         {inner.kind === "entry" ? t`Each entry:` : t`Each value:`}{" "}
         <Mono>{typeText(document, inner.schema)}</Mono>
@@ -169,7 +169,7 @@ export function Nested({ label, children }: { label: string; children: () => Rea
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <DisclosureSummary>{label}</DisclosureSummary>
-      {open && <div className="min-w-0 border-l pl-3 sm:pl-4">{children()}</div>}
+      {open && <div className="min-w-0 border-s ps-3 sm:ps-4">{children()}</div>}
     </details>
   );
 }

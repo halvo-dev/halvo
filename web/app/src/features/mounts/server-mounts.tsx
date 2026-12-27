@@ -341,7 +341,7 @@ export function ServerMountsSection({ server }: { server: Server }) {
                         {!toggleable && (
                           <p
                             id={reasonId}
-                            className="text-xs break-words text-muted-foreground sm:text-right"
+                            className="text-xs break-words text-muted-foreground sm:text-end"
                           >
                             {!mount.user_mountable ? (
                               <Trans>Set by an admin</Trans>

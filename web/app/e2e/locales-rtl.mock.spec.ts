@@ -1,4 +1,4 @@
-// Task: TASK-0602 AC-02
+// Task: TASK-0602 AC-02, TASK-0676 AC-02, AC-03
 // The panel right-to-left, before an Arabic translation exists: the mock build
 // shows English in Arabic letters to a browser in ar-XB (src/mocks/pseudo-text.ts).
 // Shell, navigation, a table, a dialog, a side sheet and a form are mirrored,
@@ -8,13 +8,21 @@ import { arabicLetters as ar } from "../src/mocks/pseudo-text";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
 
 const LOBBY = "/servers/srv_01jd0000000000000000000001";
+const NODE = "/admin/nodes/node_01jd0000000000000000000001";
 const SHOTS = process.env.HALVO_SHOTS;
 
 const PAGES = {
   servers: "/servers?mock=servers",
   table: "/admin/servers?mock=servers",
   form: "/account/preferences?mock=empty",
+  // With the console.
   overview: `${LOBBY}?mock=servers`,
+  files: `${LOBBY}/files?mock=servers`,
+  backups: `${LOBBY}/backups?mock=servers`,
+  node: `${NODE}?mock=servers`,
+  ports: `${NODE}?tab=ports&mock=servers`,
+  dashboard: "/admin?mock=servers",
+  "admin-tabs": "/admin/eggs/egg_01jd0000000000000000000003?tab=files&mock=servers",
 };
 
 async function box(locator: Locator) {
@@ -78,6 +86,12 @@ test.describe("desktop", () => {
     expect(first.x).toBeGreaterThan(last.x);
     await expect(heads.first()).toHaveCSS("text-align", "start");
     await expect(heads.first()).toHaveCSS("direction", "rtl");
+    // Heads that say nothing about their side stand over their cells, not centred.
+    await open(page, PAGES.files);
+    const permissions = page.getByRole("columnheader", { name: ar("Permissions") });
+    await expect(permissions).toHaveCSS("text-align", "start");
+    const mode = page.getByRole("cell", { name: "0755", exact: true }).first();
+    expect((await box(permissions)).end).toBeCloseTo((await box(mode)).end, 0);
   });
 
   test("a dialog and a side sheet are mirrored and close with Escape", async ({ page }) => {
@@ -142,6 +156,71 @@ test.describe("desktop", () => {
     await expect(editor.locator(".cm-content")).toHaveCSS("direction", "ltr");
     await shot(page, "rtl-editor-desktop");
   });
+
+  test("the way back stands before the name of a server", async ({ page }) => {
+    await open(page, PAGES.overview);
+    const back = await box(page.getByRole("link", { name: ar("Back to servers"), exact: true }));
+    const name = await box(page.getByRole("heading", { level: 1 }));
+    expect(back.x).toBeGreaterThan(name.end);
+    expect(back.x - name.end).toBeLessThan(120);
+    expect(back.end).toBeLessThanOrEqual((await box(page.getByRole("main"))).end);
+  });
+
+  test("a size reads value, limit, unit after number", async ({ page }) => {
+    await open(page, PAGES.servers);
+    const memory = page.locator("table [data-usage=memory] > span:has-text('/')").first();
+    // The place of each word on the screen, from the left.
+    const words = await memory.evaluate((cell) => {
+      const found: { text: string; x: number }[] = [];
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        for (const match of (node.textContent ?? "").matchAll(/[\w.,]+|\//g)) {
+          const range = document.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          if (range.getBoundingClientRect().width > 1) {
+            found.push({ text: match[0], x: range.getBoundingClientRect().left });
+          }
+        }
+      }
+      return found.sort((a, b) => a.x - b.x).map((word) => word.text);
+    });
+    expect(words.join(" ")).toMatch(/^[\d.,]+ [KMGT]iB \/ [\d.,]+ [KMGT]iB$/);
+  });
+
+  test("the search icon of the console stands in the space before the text", async ({ page }) => {
+    await open(page, PAGES.overview);
+    const find = page.locator("[data-console-find]");
+    const field = await box(find);
+    const icon = await box(find.locator("xpath=..").locator("svg"));
+    expect(field.end - icon.end).toBeGreaterThan(0);
+    expect(field.end - icon.x).toBeLessThanOrEqual(
+      Number.parseFloat(await find.evaluate((input) => getComputedStyle(input).paddingRight)),
+    );
+  });
+
+  test("the arrow keys follow the direction in the console toolbar and the tabs", async ({
+    page,
+  }) => {
+    await open(page, PAGES.overview);
+    const toolbar = page.getByRole("toolbar", { name: ar("Console view") });
+    const all = toolbar.getByRole("button", { name: ar("All"), exact: true });
+    const warnings = toolbar.getByRole("button", { name: ar("Warnings") });
+    expect((await box(warnings)).end).toBeLessThanOrEqual((await box(all)).x);
+    await all.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(warnings).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(all).toBeFocused();
+
+    await open(page, PAGES.node);
+    const tabs = page.getByRole("tablist").first().getByRole("tab");
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(tabs.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.first()).toBeFocused();
+  });
 });
 
 test.describe("phone", () => {
@@ -160,6 +239,37 @@ test.describe("phone", () => {
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
   });
+
+  test("the current tab of a server stays clear of the fade", async ({ page }) => {
+    for (const path of [PAGES.overview, PAGES.files, PAGES.backups]) {
+      await open(page, path);
+      const list = page.getByRole("navigation", { name: ar("Server sections") }).locator("ul");
+      const current = list.locator("[data-status=active]");
+      await expect(current).toBeInViewport({ ratio: 1 });
+      const row = await box(list);
+      const tab = await box(current);
+      // 40 px fade at the start (right) and at the end (left), where tabs are hidden.
+      const start = (await list.getAttribute("data-more-start")) === null ? 0 : 40;
+      const end = (await list.getAttribute("data-more-end")) === null ? 0 : 40;
+      expect(tab.end).toBeLessThanOrEqual(row.end - start + 1);
+      expect(tab.x).toBeGreaterThanOrEqual(row.x + end - 1);
+      if (start === 0 && end > 0) {
+        // 270deg is "to left": the fade lies on the side that has more tabs.
+        await expect(list).toHaveCSS("mask-image", /^linear-gradient\((?:270deg|to left), .*calc/);
+      }
+    }
+  });
+
+  test("the current one of many admin tabs is scrolled into view", async ({ page }) => {
+    await open(page, "/admin/eggs/egg_01jd0000000000000000000003?tab=files&mock=servers");
+    const list = page.getByRole("tablist").first();
+    // The row is longer than the screen, and opened at its start (scrollLeft 0).
+    await expect.poll(() => list.evaluate((row) => row.scrollLeft)).toBeLessThan(0);
+    const row = await box(list);
+    const tab = await box(list.locator("[aria-selected=true]"));
+    expect(tab.x).toBeGreaterThanOrEqual(row.x - 1);
+    expect(tab.end).toBeLessThanOrEqual(row.end + 1);
+  });
 });
 
 for (const [name, path] of Object.entries(PAGES)) {
@@ -172,12 +282,16 @@ for (const [name, path] of Object.entries(PAGES)) {
       ] as const) {
         await page.setViewportSize({ width, height });
         await open(page, path);
+        if (name === "overview") await expect(page.locator(".xterm").first()).toBeVisible();
+        if (name === "admin-tabs") await expect(page.getByRole("tablist").first()).toBeVisible();
         await expectNoAxeViolations(page);
         await expectNoHorizontalScroll(page);
         await shot(page, `rtl-${name}-${size}-${colorScheme}`);
       }
       await page.setViewportSize({ width: 320, height: 800 });
+      await expectNoAxeViolations(page);
       await expectNoHorizontalScroll(page);
+      await shot(page, `rtl-${name}-320-${colorScheme}`);
     });
   }
 }

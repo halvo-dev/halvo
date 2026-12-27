@@ -461,7 +461,7 @@ export function TechnicalDetails({ children }: { children: ReactNode }) {
         />
         <Trans>Technical details</Trans>
       </summary>
-      <div className="pt-2 pl-5.5">
+      <div className="pt-2 ps-5.5">
         <Facts>{children}</Facts>
       </div>
     </details>

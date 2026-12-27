@@ -751,7 +751,7 @@ export function FileBrowser({
         <Table className="table-fixed">
           <caption className="sr-only">{t`Contents of the folder ${path === ROOT_PATH ? "/" : path}`}</caption>
           <TableHeader sticky>
-            <tr className="text-left text-[13px] text-muted-foreground">
+            <tr className="text-start text-[13px] text-muted-foreground">
               <th
                 scope="col"
                 className="table-inset w-13 py-1 pe-2 pointer-coarse:ps-2 pointer-coarse:pe-0 xl:w-15"
@@ -769,7 +769,7 @@ export function FileBrowser({
                 sortKey="size"
                 sort={sort}
                 onSort={toggleSort}
-                className="hidden w-28 pe-6 text-right sm:table-cell"
+                className="hidden w-28 pe-6 text-end sm:table-cell"
               />
               <SortHeader
                 label={t`Modified`}
@@ -1102,11 +1102,11 @@ export function FileBrowser({
         >
           <legend className="sr-only">{t`Actions for the selected entries`}</legend>
           <p className="text-sm font-medium tabular-nums">{t`${selectedNames.length} selected`}</p>
-          <Button variant="ghost" className="max-sm:-mr-2 max-sm:ml-auto" onClick={clearSelection}>
+          <Button variant="ghost" className="max-sm:-me-2 max-sm:ms-auto" onClick={clearSelection}>
             <XIcon aria-hidden="true" />
             <Trans>Clear selection</Trans>
           </Button>
-          <div className="flex flex-wrap gap-2 max-sm:basis-full max-sm:[&>button]:grow max-sm:[&>button]:px-2.5 sm:ml-auto">
+          <div className="flex flex-wrap gap-2 max-sm:basis-full max-sm:[&>button]:grow max-sm:[&>button]:px-2.5 sm:ms-auto">
             {caps.update && (
               <Button
                 variant="outline"
@@ -1547,7 +1547,7 @@ const EntryRow = memo(function EntryRow({
           </div>
         </div>
       </td>
-      <td className="hidden py-2 pe-6 text-right tabular-nums pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 sm:table-cell">
+      <td className="hidden py-2 pe-6 text-end tabular-nums pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 sm:table-cell">
         {sizeLabel ?? (
           <span className="text-muted-foreground">
             <span aria-hidden="true">–</span>
@@ -1558,10 +1558,10 @@ const EntryRow = memo(function EntryRow({
       <td className="hidden py-2 pe-2 whitespace-nowrap text-muted-foreground tabular-nums pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 md:table-cell">
         {modified}
       </td>
-      <td className="hidden py-2 pe-2 font-mono text-sm text-muted-foreground pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 lg:table-cell">
+      <td className="hidden py-2 pe-2 rtl:ps-2 rtl:pe-0 font-mono text-sm text-muted-foreground pointer-coarse:py-2.5 sm:pointer-coarse:py-4.5 lg:table-cell">
         {entry.mode}
       </td>
-      <td className="table-inset py-1 ps-0 text-right pointer-coarse:py-1.5">
+      <td className="table-inset py-1 ps-0 text-end pointer-coarse:py-1.5">
         {actions.length > 0 && (
           <span className="contents" data-removal-list={removalList} data-removal-row={entry.name}>
             <RowMenu dense label={t`Actions for ${entry.name}`} contentClassName="min-w-44">

@@ -279,7 +279,7 @@ function Summary({ report, runButton }: { report: HealthReport; runButton: React
             )}
           </div>
         </div>
-        <div className="sm:ml-auto">{runButton}</div>
+        <div className="sm:ms-auto">{runButton}</div>
       </div>
       <dl className="grid grid-cols-3 gap-4 border-t pt-4 sm:max-w-md">
         <SummaryCount
@@ -436,7 +436,7 @@ function CheckRow({ check }: { check: HealthCheck }) {
               {i18n._(link.label)}
               <ChevronRightIcon
                 aria-hidden="true"
-                className="size-3.5 transition-transform group-hover/link:translate-x-0.5 motion-reduce:transition-none"
+                className="size-3.5 transition-transform group-hover/link:translate-x-0.5 rtl:group-hover/link:-translate-x-0.5 motion-reduce:transition-none"
               />
             </Link>
           )}
@@ -502,7 +502,7 @@ function AboutChecks() {
   const { t } = useLingui();
   return (
     <SectionCard title={t`How the checks run`}>
-      <ul className="flex min-w-0 list-disc flex-col gap-2 pl-5 text-sm break-words text-muted-foreground marker:text-faint-foreground">
+      <ul className="flex min-w-0 list-disc flex-col gap-2 ps-5 text-sm break-words text-muted-foreground marker:text-faint-foreground">
         <li>
           <Trans>The panel runs every check every 5 minutes and keeps the last result.</Trans>
         </li>
@@ -650,7 +650,7 @@ function TokenPanel({ token, onDone }: { token: string; onDone: () => void }) {
       <Button
         size="wrap"
         type="button"
-        className="max-w-full self-start text-left"
+        className="max-w-full self-start text-start"
         onClick={onDone}
       >
         {t`I have stored the token`}
@@ -671,7 +671,7 @@ export function HealthNavBadge({ enabled }: { enabled: boolean }) {
   const count = new Intl.NumberFormat(i18n.locale).format(failed);
   return (
     <span
-      className="ml-auto inline-flex min-w-6 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold text-destructive-foreground"
+      className="ms-auto inline-flex min-w-6 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold text-destructive-foreground"
       data-badge="health"
     >
       <span aria-hidden="true">{count}</span>

@@ -51,7 +51,7 @@ export function RepointNode({ node }: { node: Node }) {
           size="wrap"
           ref={button}
           variant="outline"
-          className="max-w-full text-left"
+          className="max-w-full text-start"
           aria-busy={pending}
           aria-disabled={pending}
           onClick={() => void prepare()}
