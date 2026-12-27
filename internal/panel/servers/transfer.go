@@ -201,6 +201,14 @@ func lockTransfers(ctx context.Context, tx pgx.Tx, where string, args ...any) ([
 	return scanTransfers(rows)
 }
 
+// LockCommandTransfers locks the transfers of the given commands of the node
+// (lockTransfers), for a message that applies several of them in the daemon's
+// order. Commands of other nodes are ignored (S-04).
+func (s *Service) LockCommandTransfers(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
+	_, err := lockTransfers(ctx, tx, `id IN (SELECT transfer_id FROM servers.commands WHERE node_id=$1 AND id = ANY($2))`, nodeID, commandIDs)
+	return err
+}
+
 // currentTransfer is the server's non-terminal transfer, else its latest
 // (getServerTransfer, D1).
 func currentTransfer(ctx context.Context, q db.DBTX, serverID string) (Transfer, error) {

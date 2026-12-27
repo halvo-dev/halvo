@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -23,6 +24,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
@@ -710,6 +712,53 @@ func TestTransferVersusEggUpdateLockOrder(t *testing.T) {
 			w.wantState(name, id, state)
 			if n := w.nodeOf(w.srv); n != node {
 				t.Errorf("the server is on %s, want %s", n, node)
+			}
+		})
+	}
+}
+
+// The sweeps queue the open cleanups of a node, oldest first, and the
+// deletions of its servers. A command reaches its server through a foreign key.
+// Task: TASK-0641 AC-01
+func TestCleanupSweepVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		deleted bool // the higher server is deleted, only the lower one has a cleanup
+		sweep   func(s *servers.Service) error
+	}{
+		{"transfers", false, func(s *servers.Service) error { return s.SweepTransfers(context.Background()) }},
+		{"deletions", true, func(s *servers.Service) error { return s.SweepDeletions(context.Background()) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newTW(t)
+			higher := w.server(w.src.NodeID, w.allocID(w.src.NodeID, 25566))
+			if higher <= w.srv {
+				t.Fatalf("server IDs are not in the order of their creation: %s, %s", w.srv, higher)
+			}
+			now := w.p.Clock.Now()
+			for i, srv := range []string{higher, w.srv} {
+				if tc.deleted && srv == higher {
+					w.exec(`UPDATE servers.servers SET deletion_state = 'pending' WHERE id = $1`, srv)
+					continue
+				}
+				id := ids.New(ids.Transfer)
+				w.exec(`INSERT INTO servers.transfers(id,server_id,source_node_id,target_node_id,state,take_node_local_repository,start_on_completion,created_at,next_step_at)
+ VALUES($1,$2,$3,$4,'committed',false,false,$5,$6)`, id, srv, w.src.NodeID, w.dst.NodeID, now, now.Add(time.Hour))
+				w.exec(`INSERT INTO servers.transfer_cleanups(transfer_id,node_id,server_id,kind,created_at) VALUES($1,$2,$3,'pending_transfer_cleanup',$4)`,
+					id, w.src.NodeID, srv, now.Add(time.Duration(i)*time.Second))
+			}
+			before := w.n("SELECT count(*) FROM servers.commands")
+			s, ready, release := pausedServiceAt(t, w.p, insertCommand, 2)
+			errSweep, errEgg := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.sweep(s) },
+				func() error { return updateServersEgg(w.p, w.root) })
+			if errSweep != nil || errEgg != nil {
+				t.Fatalf("sweep: %v, egg update: %v", errSweep, errEgg)
+			}
+			if n := w.n("SELECT count(*) FROM servers.commands") - before; n != 2 {
+				t.Errorf("%d commands queued, want 2 (deadlock logged: %t)", n, strings.Contains(w.p.Logs.String(), "deadlock detected"))
 			}
 		})
 	}

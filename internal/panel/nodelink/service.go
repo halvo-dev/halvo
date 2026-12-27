@@ -351,6 +351,13 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	if n := len(req.GetDataTlsSpkiSha256()); n != 0 && n != infra.DataTLSSPKISize {
 		return nil, invalidArgument("invalid data_tls_spki_sha256")
 	}
+	commandIDs := make([]string, 0, len(commands))
+	for _, st := range commands {
+		// A malformed ID is dropped with its entry alone.
+		if ids.Valid(ids.Command, st.GetCommandId()) {
+			commandIDs = append(commandIDs, st.GetCommandId())
+		}
+	}
 	var acked, epoch int64
 	var settings infra.Settings
 	onUnrecognizedID := func(commandID string) {
@@ -384,8 +391,17 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		default:
 			acked = cur.Seq
 		}
-		// Commands before servers: the panel's lock order (doc.go). A
-		// revocation command is applied by the revocation log; every other
+		// Every server this Hello can reach and the transfers of its entries,
+		// each in ID order and before the first entry (doc.go): the entries
+		// and the observations name them in the daemon's order, and that order
+		// counts for the effects.
+		if err := h.Servers.LockNodeServers(ctx, tx, nodeID, commandIDs); err != nil {
+			return err
+		}
+		if err := h.Servers.LockCommandTransfers(ctx, tx, nodeID, commandIDs); err != nil {
+			return err
+		}
+		// A revocation command is applied by the revocation log; every other
 		// entry by the servers module. SPEC-0005 D60: a truncated section is
 		// never read as empty (the stored state stays for it).
 		cut := req.GetTruncation()

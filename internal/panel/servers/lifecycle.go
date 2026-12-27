@@ -546,6 +546,18 @@ func ValidateObservations(obs []*daemonv1.ServerObservation) error {
 	return nil
 }
 
+// LockNodeServers locks every server of the node in ID order, together with
+// each server that has moved to another node but has an open transfer cleanup
+// or one of commandIDs on this one. The caller holds the node row; commandIDs
+// are the commands its message names, of which only the node's own count
+// (S-04). A transaction that reaches several of these servers calls it before
+// the first of them: the daemon's lists have their own order, one server can be
+// in more than one list, and the node row does not hold back an egg update or a
+// mount change, which take their servers in ID order (doc.go).
+func (s *Service) LockNodeServers(ctx context.Context, tx pgx.Tx, nodeID string, commandIDs []string) error {
+	return dbErr2("lock servers of node", store.New(tx).LockNodeServers(ctx, store.LockNodeServersParams{NodeID: nodeID, CommandIds: commandIDs}))
+}
+
 // ApplySnapshot sets runtime_state of every server of the node from the
 // Hello observations; servers missing from the list become unknown and
 // observations of other nodes' servers are dropped (D19, S-04).

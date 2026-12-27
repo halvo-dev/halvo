@@ -1034,7 +1034,8 @@ func cleanupDone(ctx context.Context, q db.DBTX, transferID, nodeID string) (boo
 
 // reconcileTransferCleanups re-queues the open cleanup records of a node
 // whose command ended without success, after their backoff (D27, D37,
-// SPEC-0005 D49); it runs in Hello and in the sweep under the node row.
+// SPEC-0005 D49); it runs in Hello and in the sweep under the node row and
+// the server rows (LockNodeServers).
 func (s *Service) reconcileTransferCleanups(ctx context.Context, tx pgx.Tx, nodeID string) error {
 	now := s.Clock.Now()
 	rows, err := tx.Query(ctx, `SELECT c.transfer_id, c.server_id, c.kind FROM servers.transfer_cleanups c
@@ -1524,6 +1525,9 @@ func (s *Service) SweepTransfers(ctx context.Context) error {
 	for _, n := range nodes {
 		if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 			if err := s.Infra.LockNode(ctx, tx, n); err != nil {
+				return err
+			}
+			if err := s.LockNodeServers(ctx, tx, n, nil); err != nil {
 				return err
 			}
 			return s.reconcileTransferCleanups(ctx, tx, n)

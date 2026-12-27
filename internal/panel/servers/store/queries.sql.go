@@ -1835,6 +1835,28 @@ func (q *Queries) LockNodeCores(ctx context.Context, nodeID string) ([]LockNodeC
 	return items, nil
 }
 
+const lockNodeServers = `-- name: LockNodeServers :exec
+SELECT s.id FROM servers.servers s
+WHERE s.node_id = $1
+   OR s.id IN (SELECT c.server_id FROM servers.transfer_cleanups c WHERE c.node_id = $1 AND c.done_at IS NULL)
+   OR s.id IN (SELECT m.server_id FROM servers.commands m WHERE m.node_id = $1 AND m.id = ANY ($2::text[]))
+ORDER BY s.id FOR NO KEY UPDATE OF s
+`
+
+type LockNodeServersParams struct {
+	NodeID     string
+	CommandIds []string
+}
+
+// Every server of a node, and each server on another node that the node's
+// records still reach: one with an open transfer cleanup of this node (the
+// cleanup command refers to it) and one with a listed command of this node.
+// In ID order; the mode is that of the updates that follow.
+func (q *Queries) LockNodeServers(ctx context.Context, arg LockNodeServersParams) error {
+	_, err := q.db.Exec(ctx, lockNodeServers, arg.NodeID, arg.CommandIds)
+	return err
+}
+
 const lockServer = `-- name: LockServer :one
 SELECT id FROM servers.servers WHERE id = $1 FOR UPDATE
 `

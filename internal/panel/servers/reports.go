@@ -534,6 +534,9 @@ type SampleJSON struct {
 // logged, S-04; a server listed twice keeps its first entry), the
 // quota_repair_pending flags and the running migrations.
 func (s *Service) ApplyReportServers(ctx context.Context, tx pgx.Tx, nodeID string, r *daemonv1.ResourceReport) ([]infra.Migration, error) {
+	if err := s.LockNodeServers(ctx, tx, nodeID, nil); err != nil {
+		return nil, err
+	}
 	q := store.New(tx)
 	sampled := r.GetSampledAt().AsTime()
 	// The report transaction already holds the node row lock: reports of

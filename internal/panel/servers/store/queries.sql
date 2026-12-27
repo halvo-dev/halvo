@@ -567,6 +567,17 @@ SELECT DISTINCT node_id FROM servers.servers
 WHERE deletion_state IS NOT NULL AND node_id > sqlc.arg(after)
 ORDER BY node_id LIMIT sqlc.arg(max);
 
+-- name: LockNodeServers :exec
+-- Every server of a node, and each server on another node that the node's
+-- records still reach: one with an open transfer cleanup of this node (the
+-- cleanup command refers to it) and one with a listed command of this node.
+-- In ID order; the mode is that of the updates that follow.
+SELECT s.id FROM servers.servers s
+WHERE s.node_id = sqlc.arg(node_id)
+   OR s.id IN (SELECT c.server_id FROM servers.transfer_cleanups c WHERE c.node_id = sqlc.arg(node_id) AND c.done_at IS NULL)
+   OR s.id IN (SELECT m.server_id FROM servers.commands m WHERE m.node_id = sqlc.arg(node_id) AND m.id = ANY (sqlc.arg(command_ids)::text[]))
+ORDER BY s.id FOR NO KEY UPDATE OF s;
+
 -- name: LockServerOfNode :one
 -- The server row FOR UPDATE, only if it belongs to the node (S-04).
 SELECT id FROM servers.servers WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id) FOR UPDATE;
