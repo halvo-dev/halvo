@@ -45,9 +45,11 @@ type transferRepo struct {
 }
 
 // TransferAdmissionTx refuses a transfer while a lease of one of the
-// server's repositories runs (409 server_busy) or an exclusive repository
-// operation runs (409 backup_repository_busy), and returns the node-local
-// repository with its size bound (D26, D41(4)).
+// server's repositories runs or an admitted operation waits for one (409
+// server_busy) or an exclusive repository operation runs (409
+// backup_repository_busy), and returns the node-local repository with its
+// size bound (D26, D41(4)). An operation that is admitted later sees the
+// transfer (BackupConflict).
 func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID string) (string, int64, error) {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
@@ -64,6 +66,11 @@ func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID s
  AND $2 <= coalesce(confirmed_deadline,command_expires_at+make_interval(secs=>max_duration_seconds::double precision))+interval '2 minutes')`,
 			r.id, s.Clock.Now()).Scan(&active); err != nil {
 			return "", 0, err
+		}
+		if !active {
+			if active, err = s.admittedTx(ctx, tx, r.id); err != nil {
+				return "", 0, err
+			}
 		}
 		if active {
 			return "", 0, problem.New(apierrors.ServerBusy, "A backup, restore, prune or download of the server is running.")

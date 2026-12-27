@@ -67,8 +67,8 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 			}
 		}
 		if l.YieldToAdmitted {
-			var admitted bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, l.RepositoryID, s.Clock.Now()).Scan(&admitted); err != nil {
+			admitted, err := s.admittedTx(ctx, tx, l.RepositoryID)
+			if err != nil {
 				return "", err
 			}
 			if admitted {
@@ -98,6 +98,16 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 	_, err := tx.Exec(ctx, `INSERT INTO backups.repository_leases(id,repository_id,kind,node_id,epoch,attempt_id,max_duration_seconds,command_expires_at,state,created_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9)`, l.ID, l.RepositoryID, l.Kind, l.NodeID, l.Epoch, l.AttemptID, int64(l.Duration/time.Second), l.CommandExpiresAt, s.Clock.Now())
 	return l.ID, err
+}
+
+// admittedTx reports whether an admitted backup, restore, download or
+// comparison waits for its lease, which it gets when its command is built. It
+// ends with the expiry of the operation, also when no node ever runs it. The
+// caller holds the repository row, which every admission locks, too.
+func (s *Service) admittedTx(ctx context.Context, tx pgx.Tx, repo string) (bool, error) {
+	var admitted bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, repo, s.Clock.Now()).Scan(&admitted)
+	return admitted, err
 }
 
 // putOffError puts a management run off: River runs the job again later and
