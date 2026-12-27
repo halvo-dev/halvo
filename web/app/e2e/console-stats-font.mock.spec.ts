@@ -222,14 +222,17 @@ const families = (page: Page) =>
     [...document.fonts].map((face) => face.family).filter((name) => name.includes("Halvo Own")),
   );
 const rows = (page: Page) => page.locator(".halvo-terminal .xterm-rows");
-/** The width xterm gives a cell, and the width the font really has. */
-const cell = (page: Page) =>
+/**
+ * Width and height of a "W" in the terminal's font, in thousandths of the font
+ * size. Measured large: some platforms round the width of a small letter.
+ */
+const letter = (page: Page) =>
   rows(page).evaluate((element) => {
     const context = document.createElement("canvas").getContext("2d");
     if (context === null) throw new Error("no canvas");
-    const style = getComputedStyle(element);
-    context.font = `${style.fontSize} ${style.fontFamily}`;
-    return context.measureText("W".repeat(100)).width / 100;
+    context.font = `1000px ${getComputedStyle(element).fontFamily}`;
+    const size = context.measureText("W");
+    return { width: Math.round(size.width), height: Math.round(size.actualBoundingBoxAscent) };
   });
 
 // Task: TASK-0590 AC-02
@@ -246,8 +249,8 @@ test.describe("the own console font", () => {
     await expect(output(page)).toHaveAttribute("data-console-font", "own");
     await expect(rows(page)).toHaveCSS("font-family", /^"Halvo Own Console Font \d+", "Fira Code"/);
     expect(await families(page)).toHaveLength(1);
-    // Source Code Pro at 14 px: 0.6 em. xterm's rows have as many columns as fit.
-    expect(await cell(page)).toBeCloseTo(8.4, 1);
+    // Source Code Pro. Fira Code is as wide, but 689 high.
+    expect(await letter(page)).toEqual({ width: 600, height: 657 });
     for (const url of requests) {
       expect(url.startsWith("data:") ? url : new URL(url).origin).toBe(
         new URL(baseURL ?? "").origin,
@@ -267,6 +270,7 @@ test.describe("the own console font", () => {
     await followToLobby(page);
     await expect(output(page)).toHaveAttribute("data-console-font", "fira_code");
     await expect(rows(page)).toHaveCSS("font-family", /^"Fira Code"/);
+    expect(await letter(page)).toEqual({ width: 600, height: 689 });
     expect(await families(page)).toEqual([]);
   });
 
