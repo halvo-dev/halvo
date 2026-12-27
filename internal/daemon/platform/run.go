@@ -368,6 +368,10 @@ func Run(ctx context.Context, c config.Config) error {
 	client.HelloExtra = func(ctx context.Context, r *daemonv1.HelloRequest) error {
 		r.AppliedResources = manager.Applied(ctx)
 		r.Migrations = migrationStatus(ctx, db)
+		// Resumable backup downloads are v1.13 (SPEC-0006 D124). A v1.11
+		// panel ignores the field and warns about it, so the bump of
+		// enroll.ContractVersion turns it on.
+		r.SupportsBackupExports = backup.SupportsExports(enroll.ContractVersion)
 		return nil
 	}
 	client.Report = func(ctx context.Context) *daemonv1.ResourceReport {
@@ -502,7 +506,7 @@ func Run(ctx context.Context, c config.Config) error {
 	console.Activity = recorder
 	console.InstallLogDir, console.Installs = c.InstallLogDir, installStream
 	files := &api.Files{Verifier: verifier, Authority: authority, Roots: registry, Ops: operations, Origin: state.PanelOrigin, Origins: origins, SingleUse: db.SingleUse(), Logger: logger}
-	files.Backups = manager
+	files.Backups, files.Exports = manager, manager
 	files.Console = manager
 	files.Activity = recorder
 	files.WriteFenced = registry.FenceWrites

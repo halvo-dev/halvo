@@ -115,6 +115,8 @@ Admins start node updates on the **Updates** page under **Node updates** (**Knot
 
 A transient unit (`halvod-update-<run>`) runs a copy of the **currently installed** `halvod`, which keeps the old package, installs the new one and restarts the daemon. Game server containers keep running. The new daemon must reconnect to the panel within 5 minutes and pass `halvod doctor --quick` (enrollment, Docker, cgroups) right away; from then on it is ready and the run shows **Updated, being watched**. It must then stay connected and running for 30 seconds (no crash, no restart, no lost connection) and pass `halvod doctor --quick` once more; otherwise the old package is reinstalled and the daemon restarted. The state is in `/var/lib/halvod/update-state.json`.
 
+A daemon from before resumable backup downloads does not know the directory `exports/` in the backups directory (`/var/lib/halvod/backups/exports` by default): after a rollback to such a version its files stay and count against the space of the node's own backups. Delete the contents of `exports/` then; they are only temporary copies for downloads, and a newer daemon cleans the directory itself when it starts.
+
 ### How long an update takes
 
 With a pre-staged package, the part you wait for is only the apply step. The figures below come from one update of the test VPS from 0.91.17 to 0.91.20 on 2026-12-01 (fresh-VM harness timeline, a single run, not an average). That build still waited for a running pre-stage before it started the update and for the nodes' connections when the old panel stopped; both waits are gone since (see the panel notes below), and the panel column has not been measured on the VPS again yet.
