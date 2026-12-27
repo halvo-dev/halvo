@@ -1195,15 +1195,14 @@ func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c 
 		return errMacvlanPreviousMinor
 	case c.action == ActionStart && srv.RuntimeState == "stopping":
 		return problem.New(apierrors.ServerBusy, "The server is stopping.")
-	case c.action == ActionRestart && srv.RuntimeState == "starting":
-		// D50: a restart of a starting server is server_busy; of a
-		// stopping one it joins the open stop (daemon).
-		return problem.New(apierrors.ServerBusy, "The server is starting.")
 	}
 	if starts {
 		if err := s.requireEggOn(ctx, tx, node, srv.EggID); err != nil { // SPEC-0002 D72
 			return err
 		}
+		// D50: a restart joins the open stop of a stopping server (daemon),
+		// but not an open start. A server that is still starting without one
+		// can be restarted: its started line may never match.
 		if err := s.checkNoUnresolvedStart(ctx, tx, srv); err != nil {
 			return err
 		}
