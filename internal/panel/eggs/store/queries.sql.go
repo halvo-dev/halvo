@@ -197,6 +197,38 @@ func (q *Queries) EggIconTimes(ctx context.Context, eggIds []string) ([]EggIconT
 	return items, nil
 }
 
+const eggStartupModes = `-- name: EggStartupModes :many
+SELECT id, (definition ->> 'startup_mode')::text AS startup_mode FROM eggs.eggs
+WHERE id = ANY ($1::text[]) AND definition ? 'startup_mode'
+`
+
+type EggStartupModesRow struct {
+	ID          string
+	StartupMode string
+}
+
+// TASK-0564
+// One statement for a page of eggs; an egg in argv mode has no row.
+func (q *Queries) EggStartupModes(ctx context.Context, eggIds []string) ([]EggStartupModesRow, error) {
+	rows, err := q.db.Query(ctx, eggStartupModes, eggIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EggStartupModesRow{}
+	for rows.Next() {
+		var i EggStartupModesRow
+		if err := rows.Scan(&i.ID, &i.StartupMode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ensureQuotaRow = `-- name: EnsureQuotaRow :exec
 INSERT INTO eggs.import_quota (user_id) VALUES ($1) ON CONFLICT DO NOTHING
 `

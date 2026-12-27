@@ -104,6 +104,8 @@ type Summary struct {
 	UpdatedAt    time.Time
 	// IconUpdatedAt is when the icon was last set, nil without one.
 	IconUpdatedAt *time.Time
+	// StartupMode is the egg's startup mode, nil for argv (SPEC-0002 D67).
+	StartupMode *string
 }
 
 // Match is the existing egg an import updates.
@@ -354,6 +356,14 @@ func (s *Service) List(ctx context.Context, subj authz.Subject, after string, li
 	if err != nil {
 		return nil, false, err
 	}
+	modeRows, err := store.New(s.Pool).EggStartupModes(ctx, idList)
+	if err != nil {
+		return nil, false, err
+	}
+	modes := make(map[string]string, len(modeRows))
+	for _, r := range modeRows {
+		modes[r.ID] = r.StartupMode
+	}
 	out := make([]Summary, 0, len(rows))
 	for _, r := range rows {
 		var tags []string
@@ -364,6 +374,9 @@ func (s *Service) List(ctx context.Context, subj authz.Subject, after string, li
 			ServerCount: counts[r.ID], SourceFormat: r.SourceFormat, UpdatedAt: r.UpdatedAt}
 		if t, ok := icons[r.ID]; ok {
 			sum.IconUpdatedAt = &t
+		}
+		if mode, ok := modes[r.ID]; ok {
+			sum.StartupMode = &mode
 		}
 		out = append(out, sum)
 	}
@@ -641,6 +654,16 @@ func (s *Service) lockForUpdate(ctx context.Context, tx pgx.Tx, eggID string) (E
 
 var errVersion = problem.New(apierrors.Conflict, "The egg was changed in the meantime; reload it.")
 
+// changed is the changed list of an admin:egg.update event: fields, and
+// startup_mode if the update moves the egg into or out of shell mode, so the
+// log shows who let its startup lines reach a shell (SPEC-0002 D63).
+func changed(before, after format.Definition, fields ...string) []string {
+	if before.Shell() != after.Shell() {
+		fields = append(fields, "startup_mode")
+	}
+	return fields
+}
+
 // Update replaces the definition of an egg (admin.eggs.manage): the version
 // must match; the version increments; D17 applies to its servers in the
 // same transaction under the egg row lock.
@@ -674,7 +697,7 @@ func (s *Service) Update(ctx context.Context, subj authz.Subject, eggID string, 
 			return err
 		}
 		if !bytes.Equal(before, after) {
-			if err := s.record(ctx, tx, subj, genactivity.AdminEggUpdate, map[string]any{"changed": []string{"definition"}}, e.ID); err != nil {
+			if err := s.record(ctx, tx, subj, genactivity.AdminEggUpdate, map[string]any{"changed": changed(e.Definition, def, "definition")}, e.ID); err != nil {
 				return err
 			}
 		}
@@ -1084,7 +1107,7 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 				return err
 			}
 			out.Source = src
-			if err := s.record(ctx, tx, subj, genactivity.AdminEggUpdate, map[string]any{"changed": []string{"definition", "source"}}, out.ID); err != nil {
+			if err := s.record(ctx, tx, subj, genactivity.AdminEggUpdate, map[string]any{"changed": changed(e.Definition, *def, "definition", "source")}, out.ID); err != nil {
 				return err
 			}
 		}
