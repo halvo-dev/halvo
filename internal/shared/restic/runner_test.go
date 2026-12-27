@@ -66,7 +66,19 @@ func TestResticChild(t *testing.T) {
 	_, _ = os.Stdout.Write(out)
 	_, _ = io.WriteString(os.Stderr, fixturePassword+"\n")
 	code, _ := strconv.Atoi(os.Args[i+2])
+	if code == crash {
+		panic("runtime error: slice bounds out of range [16:15]")
+	}
 	os.Exit(code)
+}
+
+// crash makes the child of a fakeRunner end in a Go panic, as restic does on a
+// snapshot file that is too short.
+const crash = -2
+
+// probe reports the read that goes before prune, check and forget.
+func probe(args []string) bool {
+	return len(args) > 4 && slices.Equal(args[2:5], []string{"--no-lock", "snapshots", "--"})
 }
 
 func fakeRunner(t *testing.T, reply func([]string) (string, int)) *Runner {
@@ -134,8 +146,8 @@ func TestRunnerMethodsArgv(t *testing.T) {
 		{"init", []string{"init"}, func(r *Runner) error { return r.Init(ctx, fixtureRepo) }, "{}\n"},
 		{"keys", []string{"key", "list"}, func(r *Runner) error { _, e := r.KeyList(ctx, fixtureRepo); return e }, "[]"},
 		{"remove", []string{"key", "remove", "--", fixtureID}, func(r *Runner) error { return r.KeyRemove(ctx, fixtureRepo, fixtureID) }, ""},
-		{"snapshots", []string{"snapshots", "--tag=-malicious"}, func(r *Runner) error { _, e := r.Snapshots(ctx, fixtureRepo, "-malicious"); return e }, "[]"},
-		{"cat", []string{"cat", "snapshot", "--", fixtureID}, func(r *Runner) error { _, e := r.CatSnapshot(ctx, fixtureRepo, fixtureID); return e }, `{"tree":"` + fixtureTree + `"}`},
+		{"snapshots", []string{"--no-lock", "snapshots", "--tag=-malicious"}, func(r *Runner) error { _, e := r.Snapshots(ctx, fixtureRepo, "-malicious"); return e }, "[]"},
+		{"cat", []string{"--no-lock", "cat", "snapshot", "--", fixtureID}, func(r *Runner) error { _, e := r.CatSnapshot(ctx, fixtureRepo, fixtureID); return e }, `{"tree":"` + fixtureTree + `"}`},
 		{"dump", []string{"dump", "--archive=tar", "--", fixtureID, "-path"}, func(r *Runner) error { return r.Dump(ctx, fixtureRepo, fixtureID, "-path", io.Discard) }, "tar"},
 		{"forget", []string{"forget", "--", fixtureID}, func(r *Runner) error { return r.Forget(ctx, fixtureRepo, []string{fixtureID}) }, ""},
 		{"prune", []string{"prune", "--max-unused=5%"}, func(r *Runner) error { return r.Prune(ctx, fixtureRepo) }, ""},
@@ -145,12 +157,15 @@ func TestRunnerMethodsArgv(t *testing.T) {
 		{"check-all-data", []string{"check", "--read-data"}, func(r *Runner) error { return r.Check(ctx, fixtureRepo, CheckAllData) }, ""},
 		{"list-blobs", []string{"--no-lock", "list", "blobs"}, func(r *Runner) error { _, e := r.DuplicateBlobs(ctx, fixtureRepo); return e }, "data " + fixtureID + "\n"},
 		{"stats", []string{"stats", "--mode=restore-size", "--", fixtureID}, func(r *Runner) error { _, e := r.Stats(ctx, fixtureRepo, fixtureID, StatsRestoreSize); return e }, `{"total_size":1}`},
-		{"list", []string{"list", "snapshots"}, func(r *Runner) error { return r.ListSnapshotIDs(ctx, fixtureRepo, func(string) error { return nil }) }, fixtureID + "\n"},
+		{"list", []string{"--no-lock", "list", "snapshots"}, func(r *Runner) error { return r.ListSnapshotIDs(ctx, fixtureRepo, func(string) error { return nil }) }, fixtureID + "\n"},
 		{"blob", []string{"cat", "blob", "--", fixtureID}, func(r *Runner) error { return r.CatBlob(ctx, fixtureRepo, fixtureID, io.Discard) }, "blob"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := fakeRunner(t, func(args []string) (string, int) {
+				if probe(args) {
+					return "[]", 0
+				}
 				if !slices.Equal(args[2:], tc.want) {
 					t.Fatalf("argv %q want %q", args[2:], tc.want)
 				}
@@ -518,6 +533,8 @@ func TestCatSnapshotTellsADamagedSnapshotFromTheRepository(t *testing.T) {
 		{"locked", "", 11, false},
 		{"wrong-password", "", 12, false},
 		{"output-of-a-failed-restic", good, 12, false},
+		{"crash", "", crash, true},
+		{"out-of-memory", "", 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := fakeRunner(t, func([]string) (string, int) { return tc.out, tc.code })
@@ -534,4 +551,40 @@ func TestCatSnapshotTellsADamagedSnapshotFromTheRepository(t *testing.T) {
 			t.Fatal(e)
 		}
 	})
+}
+
+// restic would crash on such a snapshot and leave an exclusive lock behind, so
+// forget is not asked for it, and prune and check do not start.
+//
+// Task: TASK-0679 AC-01
+func TestNoExclusiveCommandCrashesOnASnapshot(t *testing.T) {
+	short, good := strings.Repeat("c", 64), strings.Repeat("d", 64)
+	var ran [][]string
+	r := fakeRunner(t, func(args []string) (string, int) {
+		if probe(args) {
+			if len(args) == 5 || slices.Contains(args, short) {
+				return "", crash
+			}
+			return "[]", 0
+		}
+		ran = append(ran, args[2:])
+		return "", 0
+	})
+	for _, tc := range []struct {
+		name  string
+		call  func() error
+		fails bool
+		want  [][]string
+	}{
+		{"forget it alone", func() error { return r.Forget(t.Context(), fixtureRepo, []string{short}) }, false, nil},
+		{"forget it with others", func() error { return r.Forget(t.Context(), fixtureRepo, []string{good, short, fixtureID}) }, false, [][]string{{"forget", "--", good, fixtureID}}},
+		{"forget others", func() error { return r.Forget(t.Context(), fixtureRepo, []string{good}) }, false, [][]string{{"forget", "--", good}}},
+		{"prune", func() error { return r.Prune(t.Context(), fixtureRepo) }, true, nil},
+		{"check", func() error { return r.Check(t.Context(), fixtureRepo, CheckStructure) }, true, nil},
+	} {
+		ran = nil
+		if err := tc.call(); (err != nil) != tc.fails || !slices.EqualFunc(ran, tc.want, slices.Equal[[]string]) {
+			t.Errorf("%s: ran %q, %v", tc.name, ran, err)
+		}
+	}
 }

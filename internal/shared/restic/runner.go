@@ -259,6 +259,9 @@ func (r *Runner) run(ctx context.Context, repo Repo, args []string, newPassword 
 	if diagnostics.err != nil {
 		return code, diagnostics.err
 	}
+	if code == exitPanic && diagnostics.panicked {
+		return code, &Error{Code: apierrors.BackupFailed, ExitCode: code, crashed: true}
+	}
 	if decodeErr != nil {
 		return code, decodeErr
 	}
@@ -279,6 +282,15 @@ func (r *Runner) run(ctx context.Context, repo Repo, args []string, newPassword 
 		return code, &Error{Code: catalog, ExitCode: code}
 	}
 	return code, nil
+}
+
+// exitPanic is the exit code of the Go runtime, which restic itself never uses.
+// Memory or threads that run out end with it too, but not with a panic.
+const exitPanic = 2
+
+func crashed(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.crashed
 }
 
 func (r *Runner) discard(ctx context.Context, repo Repo, args []string, password secret.Secret) error {
@@ -381,8 +393,14 @@ func (r *Runner) KeyRemove(ctx context.Context, repo Repo, id string) error {
 	}
 	return r.discard(ctx, repo, []string{"key", "remove", "--", id}, secret.Secret{})
 }
+
+// Snapshots, CatSnapshot and ListSnapshotIDs read with --no-lock: a restic that
+// crashed or was killed leaves its lock behind, and the damaged snapshot it
+// stopped at has to be found and named beside it. Callers hold a lease of the
+// repository, and a snapshot that is gone by the time restic reads it is one
+// that ErrSnapshot already allows for.
 func (r *Runner) Snapshots(ctx context.Context, repo Repo, tag string) (snapshots []Snapshot, err error) {
-	args := []string{"snapshots"}
+	args := []string{"--no-lock", "snapshots"}
 	if tag != "" {
 		if !cleanValue(tag) || strings.Contains(tag, ",") {
 			return nil, ErrInput
@@ -396,7 +414,7 @@ func (r *Runner) CatSnapshot(ctx context.Context, repo Repo, id string) (s Snaps
 	if !validID(id) {
 		return s, ErrInput
 	}
-	code, e := r.object(ctx, repo, []string{"cat", "snapshot", "--", id}, &s)
+	code, e := r.object(ctx, repo, []string{"--no-lock", "cat", "snapshot", "--", id}, &s)
 	if e == nil {
 		s.ID = id
 		if !validID(s.Tree) {
@@ -405,7 +423,7 @@ func (r *Runner) CatSnapshot(ctx context.Context, repo Repo, id string) (s Snaps
 	}
 	// A failed restic prints nothing, which decodes as ErrJSON too, so the exit
 	// code decides. Output beyond the bound ends restic without one.
-	if errors.Is(e, ErrBounds) || errors.Is(e, ErrJSON) && (code == 0 || code == 1) {
+	if crashed(e) || errors.Is(e, ErrBounds) || errors.Is(e, ErrJSON) && (code == 0 || code == 1) {
 		e = errors.Join(ErrSnapshot, e)
 	}
 	return s, e
@@ -516,6 +534,11 @@ func (r *Runner) dump(ctx context.Context, repo Repo, id, path string, w io.Writ
 	_, e := r.run(ctx, repo, args, secret.Secret{}, func(rd io.Reader) error { _, e := io.Copy(w, rd); return e })
 	return e
 }
+
+// Forget removes snapshots. One that restic cannot read stays in the repository
+// without an error: forget skips it, or, where restic would crash on it and
+// leave an exclusive lock behind, it is not asked to forget it at all. The
+// caller looks at what is left (RemoveDamaged).
 func (r *Runner) Forget(ctx context.Context, repo Repo, ids []string) error {
 	if len(ids) == 0 || len(ids) > 1000 {
 		return ErrInput
@@ -525,9 +548,34 @@ func (r *Runner) Forget(ctx context.Context, repo Repo, ids []string) error {
 			return ErrInput
 		}
 	}
+	if r.crash(ctx, repo, ids...) != nil {
+		ids = slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return r.crash(ctx, repo, id) != nil })
+		if len(ids) == 0 {
+			return ctx.Err()
+		}
+	}
 	return r.discard(ctx, repo, append([]string{"forget", "--"}, ids...), secret.Secret{})
 }
+
+// crash reads these snapshots, or all of them, and reports a crash of restic.
+// A command that takes the repository exclusively would leave its lock behind
+// in one: Unlock keeps it for half an hour when the process ID in it is in use,
+// as it always is in the daemon's PID namespaces. Any other failure is left to
+// the command that follows.
+func (r *Runner) crash(ctx context.Context, repo Repo, ids ...string) error {
+	_, err := r.run(ctx, repo, append([]string{"--no-lock", "snapshots", "--"}, ids...), secret.Secret{}, func(rd io.Reader) error {
+		_, err := io.Copy(io.Discard, rd)
+		return err
+	})
+	if crashed(err) {
+		return err
+	}
+	return nil
+}
 func (r *Runner) Prune(ctx context.Context, repo Repo) error {
+	if err := r.crash(ctx, repo); err != nil {
+		return err
+	}
 	return r.discard(ctx, repo, []string{"prune", "--max-unused=5%"}, secret.Secret{})
 }
 func (r *Runner) Unlock(ctx context.Context, repo Repo) error {
@@ -547,6 +595,9 @@ func (r *Runner) Check(ctx context.Context, repo Repo, subset string) error {
 		args = append(args, "--read-data")
 	default:
 		return ErrInput
+	}
+	if err := r.crash(ctx, repo); err != nil {
+		return err
 	}
 	return r.discard(ctx, repo, args, secret.Secret{})
 }
@@ -642,7 +693,7 @@ func (r *Runner) Stats(ctx context.Context, repo Repo, id string, mode StatsMode
 }
 
 func (r *Runner) ListSnapshotIDs(ctx context.Context, repo Repo, fn func(string) error) error {
-	_, e := r.run(ctx, repo, []string{"list", "snapshots"}, secret.Secret{}, func(rd io.Reader) error {
+	_, e := r.run(ctx, repo, []string{"--no-lock", "list", "snapshots"}, secret.Secret{}, func(rd io.Reader) error {
 		return parseSnapshotIDs(ctx, rd, r.cfg.Timeout, fn)
 	})
 	return e

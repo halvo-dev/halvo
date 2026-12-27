@@ -52,7 +52,7 @@ Unknown files that appear in a repository are never deleted automatically; **Bac
 
 ### A damaged snapshot
 
-A snapshot file in the repository can get damaged, for example by a disk fault. The other backups stay restorable, but the repository frees no space until the damaged snapshot is gone: every cleanup (prune) fails. The panel log then has a line with `"code":"snapshot_damaged"`, the IDs of the snapshots and, where the panel knows them, of their backups:
+A snapshot file in the repository can get damaged, for example by a disk fault. The other backups stay restorable, but until the damaged snapshot is gone the repository frees no space, because every cleanup (prune) fails, and new backups to it can fail too. The panel log then has a line with `"code":"snapshot_damaged"`, the IDs of the snapshots and, where the panel knows them, of their backups:
 
 ```sh
 sudo journalctl -u halvo | grep snapshot_damaged
@@ -64,7 +64,9 @@ sudo journalctl -u halvo | grep snapshot_damaged
 
 For backups on a node's own disk, update the daemon of that node as well as the panel. An older daemon reports the deletion as done but leaves the damaged file, and it cannot list the repository. After the update, a snapshot whose backup was already deleted that way appears under **Suspicious data**.
 
-Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too). Two reads have to show that its content does not match its name, or that it does match while restic still cannot use it although it opens the repository with its key. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again. The backup then stays in the list and is marked as **Deletion failed, retrying**. If a rotation chose it, it no longer counts towards the backup limit, and the next scheduled backup rotates the next one.
+A snapshot file of less than 16 bytes makes restic crash. Halvo lists, names and deletes such a file like any other damaged one, and the backup gateway refuses to store one.
+
+Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too). Two reads have to show that its content does not match its name, or that it does match while restic still cannot use it, or crashes on it, although it opens the repository with its key. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again. The backup then stays in the list and is marked as **Deletion failed, retrying**. If a rotation chose it, it no longer counts towards the backup limit, and the next scheduled backup rotates the next one.
 
 ## SHA-256 of a backup archive
 

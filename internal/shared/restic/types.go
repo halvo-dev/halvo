@@ -112,6 +112,8 @@ type SampleReport struct {
 type Error struct {
 	Code     apierrors.Code
 	ExitCode int
+	// crashed: restic ended in a Go panic, not with an error of its own.
+	crashed bool
 }
 
 func (e *Error) Error() string        { return "restic: " + string(e.Code) }
@@ -120,8 +122,8 @@ func (e *Error) Is(target error) bool { t, ok := target.(*Error); return ok && e
 var ErrInput = errors.New("invalid restic options")
 
 // ErrSnapshot is CatSnapshot's error for a snapshot that restic cannot
-// describe: its file is damaged or gone (restic exits with 1), or its content
-// is no snapshot. A failure of the backend itself can end with 1 as well, so
+// describe: its file is damaged or gone (restic exits with 1), restic crashes on
+// it, or its content is no snapshot. A failure of the backend itself can end with 1 as well, so
 // the caller has to see the repository answer before it blames the snapshot.
 // A wrong password, a missing repository, a lock and a timeout are never this
 // error.
