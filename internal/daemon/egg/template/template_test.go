@@ -228,6 +228,52 @@ var hostileTemplates = []string{
 var placeholder = regexp.MustCompile(`(?s)\{\{(.*?)\}\}`)
 
 func reference(template string, c Context) (string, egg.ErrorKind) {
+	return referenceAt(template, c, false)
+}
+
+// literalValue is the value of an allowlisted key that is no variable.
+func literalValue(key string, c Context) string {
+	switch key {
+	case "server.id":
+		return c.ServerID
+	case "server.memory_mib":
+		return strconv.FormatInt(c.MemoryMiB, 10)
+	case "server.heap_mib":
+		return strconv.FormatInt(c.HeapMiB, 10)
+	case "server.bridge_host":
+		return c.BridgeHost
+	case "server.cpu_percent":
+		return strconv.FormatInt(c.CPUPercent, 10)
+	case "server.disk_mib":
+		return strconv.FormatInt(c.DiskMiB, 10)
+	case "server.container_port":
+		return strconv.FormatInt(c.ContainerPort, 10)
+	case "server.ip":
+		return c.IP
+	case "server.primary_ip":
+		return c.PrimaryIP
+	case "server.primary_port":
+		return strconv.FormatInt(c.PrimaryPort, 10)
+	case "node.gateway_ipv4":
+		return c.GatewayIPv4
+	}
+	return ""
+}
+
+// shellValue is D65's rule for a literal value, written out independently of
+// the generated pattern.
+func shellValue(v string) bool {
+	for _, r := range v {
+		if !strings.ContainsRune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:-", r) {
+			return false
+		}
+	}
+	return len(v) <= 255
+}
+
+// referenceAt reads the template at the default location or, with shell, as
+// the startup line of a shell-mode egg (SPEC-0002 D65).
+func referenceAt(template string, c Context, shell bool) (string, egg.ErrorKind) {
 	if len(template) > egg.MaxTemplateBytes {
 		return "", egg.ErrorTooLong
 	}
@@ -256,29 +302,16 @@ func reference(template string, c Context) (string, egg.ErrorKind) {
 			if !ok {
 				return "", egg.ErrorUndeclaredVariable
 			}
+			if shell {
+				v = "{{" + key[4:] + "}}"
+			}
 			out.WriteString(v)
-		case key == "server.id":
-			out.WriteString(c.ServerID)
-		case key == "server.memory_mib":
-			out.WriteString(strconv.FormatInt(c.MemoryMiB, 10))
-		case key == "server.heap_mib":
-			out.WriteString(strconv.FormatInt(c.HeapMiB, 10))
-		case key == "server.bridge_host":
-			out.WriteString(c.BridgeHost)
-		case key == "server.cpu_percent":
-			out.WriteString(strconv.FormatInt(c.CPUPercent, 10))
-		case key == "server.disk_mib":
-			out.WriteString(strconv.FormatInt(c.DiskMiB, 10))
-		case key == "server.container_port":
-			out.WriteString(strconv.FormatInt(c.ContainerPort, 10))
-		case key == "server.ip":
-			out.WriteString(c.IP)
-		case key == "server.primary_ip":
-			out.WriteString(c.PrimaryIP)
-		case key == "server.primary_port":
-			out.WriteString(strconv.FormatInt(c.PrimaryPort, 10))
-		case key == "node.gateway_ipv4":
-			out.WriteString(c.GatewayIPv4)
+		default:
+			v := literalValue(key, c)
+			if shell && !shellValue(v) {
+				return "", egg.ErrorValueInvalid
+			}
+			out.WriteString(v)
 		}
 		last = m[1]
 	}
@@ -339,6 +372,111 @@ func FuzzRender(f *testing.F) {
 		}
 		if strings.Contains(got, canary) && !strings.Contains(template, canary) && !strings.Contains(value, canary) {
 			t.Fatalf("canary escaped into %q", got)
+		}
+	})
+}
+
+// shellVectors are the generated vectors of the location startup_shell.
+func shellVectors(t testing.TB) []egg.Vector {
+	var out []egg.Vector
+	for _, v := range egg.LocationVectors() {
+		if v.Location == LocationStartupShell {
+			out = append(out, v)
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("no startup_shell vectors")
+	}
+	return out
+}
+
+// AC-55, D65: every startup_shell vector passes, in the renderer, in the
+// policy check and in the reference that the fuzzer uses.
+//
+// Task: TASK-0555 AC-02
+// AC: SPEC-0002 AC-55
+func TestShellVectors(t *testing.T) {
+	for _, v := range shellVectors(t) {
+		t.Run(v.Name, func(t *testing.T) {
+			c := vectorContext(v)
+			got, err := RenderShell(v.Template, c)
+			verr := ValidateShell(v.Template, v.Context.Vars)
+			if out, kind := referenceAt(v.Template, c, true); kind != v.Error || out != v.Output {
+				t.Fatalf("reference %q %q", out, kind)
+			}
+			if v.Error == "" {
+				if err != nil || got != v.Output || verr != nil {
+					t.Fatalf("RenderShell = %q, %v; ValidateShell %v; want %q", got, err, verr, v.Output)
+				}
+				return
+			}
+			var e *Error
+			if !errors.As(err, &e) || e.Kind != v.Error || got != "" {
+				t.Fatalf("RenderShell = %q, %v; want %s", got, err, v.Error)
+			}
+			// A value is known only at the start of the server.
+			if wantErr := v.Error != egg.ErrorValueInvalid; (verr != nil) != wantErr {
+				t.Fatalf("ValidateShell = %v, want an error: %v", verr, wantErr)
+			}
+		})
+	}
+}
+
+// D65: the splice of the JVM planner is no key of a shell line, whatever the
+// context holds, and the default location still substitutes values.
+//
+// Task: TASK-0555 AC-02
+// AC: SPEC-0002 AC-55
+func TestShellLineHasNoSplice(t *testing.T) {
+	c := Context{Runtime: RuntimeJVM, Vars: map[string]string{"A": "a b"}}.WithSplice("JVM_OPTS", []string{"-Xmx1G"})
+	for _, line := range []string{"{{JVM_OPTS}}", "java {{JVM_OPTS}}"} {
+		if got, err := RenderShell(line, c); !errors.Is(err, ErrInvalid) {
+			t.Errorf("RenderShell(%q) = %q, %v", line, got, err)
+		}
+		if err := ValidateShell(line, nil); !errors.Is(err, ErrInvalid) {
+			t.Errorf("ValidateShell(%q) = %v", line, err)
+		}
+	}
+	if got, err := Render("{{var.A}}", c); err != nil || got != "a b" {
+		t.Errorf("Render = %q, %v", got, err)
+	}
+}
+
+// AC-55, S-05: FuzzRenderShell renders one line with two unrelated sets of
+// variable values. The output is byte-identical, equals the single-pass
+// reference and holds no value that the line does not spell out itself.
+//
+// Task: TASK-0555 AC-02
+// AC: SPEC-0002 AC-55
+func FuzzRenderShell(f *testing.F) {
+	for _, v := range shellVectors(f) {
+		f.Add(v.Template, "$(touch /home/container/pwned)", "`id`", "203.0.113.5")
+	}
+	for _, seed := range hostileTemplates {
+		f.Add(seed, "{{server.id}}", "{{var.A}}", "$(id)")
+	}
+	f.Fuzz(func(t *testing.T, template, one, two, host string) {
+		c := Context{ServerID: "srv_x", MemoryMiB: 1024, HeapMiB: 256, BridgeHost: host, CPUPercent: 100, DiskMiB: 4096, ContainerPort: 25565, IP: "0.0.0.0", PrimaryIP: "2001:db8::5", PrimaryPort: 25566, GatewayIPv4: "172.29.0.1", Vars: map[string]string{"A": one, "B": two}}
+		got, err := RenderShell(template, c)
+		want, kind := referenceAt(template, c, true)
+		if kind != "" {
+			var e *Error
+			if !errors.As(err, &e) || e.Kind != kind || got != "" {
+				t.Fatalf("RenderShell(%q) = %q, %v, reference %s", template, got, err, kind)
+			}
+		} else if err != nil || got != want {
+			t.Fatalf("RenderShell(%q) = %q, %v; reference %q", template, got, err, want)
+		}
+		c.Vars = map[string]string{"A": two + canary, "B": one + canary}
+		again, againErr := RenderShell(template, c)
+		if again != got || (againErr == nil) != (err == nil) {
+			t.Fatalf("RenderShell(%q) depends on the variable values: %q, %v and %q, %v", template, got, err, again, againErr)
+		}
+		if strings.Contains(again, canary) && !strings.Contains(template, canary) && !strings.Contains(host, canary) {
+			t.Fatalf("a value reached the line %q", again)
+		}
+		if verr := ValidateShell(template, c.Vars); err == nil && verr != nil {
+			t.Fatalf("ValidateShell(%q) = %v for a line that renders", template, verr)
 		}
 	})
 }
