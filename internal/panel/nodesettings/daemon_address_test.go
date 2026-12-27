@@ -1,6 +1,8 @@
 package nodesettings_test
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -8,8 +10,11 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/databases"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // setPublicURL is what an admin does on the page of the node.
@@ -232,6 +237,49 @@ func TestTheURLOfAnotherNodeStays(t *testing.T) {
 	n.hello(8443, 2022)
 	n.hello(9443, 2022)
 	n.wantAddress("without a listener of the panel", ":8443|9443|2022")
+}
+
+// No container gets access to a port the node may use for itself: that of a
+// change on its way and that of a previous listener which is still open (S-15).
+//
+// Task: TASK-0539 AC-01
+func TestDatabaseHostsKeepOffTheListeners(t *testing.T) {
+	n := newDaemonNode(t)
+	admin := paneltest.Subject(n.p.CreateUser("listener-host-admin", true))
+	hosts := n.p.App.Databases
+	hosts.TestConnection = func(context.Context, databases.HostInput, databases.Credential) (databases.Fingerprint, error) {
+		return databases.Fingerprint{Engine: "mysql", Version: "8.0.46", GrantEscape: "escaped"}, nil
+	}
+	id := ""
+	grant := func(when string, port uint16, allowed bool) {
+		t.Helper()
+		host, err := hosts.SaveHost(t.Context(), admin, id, databases.HostInput{Name: "listener", Host: "10.0.0.20", Port: port, AdminUser: "root", Password: secret.New("a-database-password"),
+			TLSMode: "required", AllowPrivate: true, NodeIDs: []string{n.d.NodeID},
+			ContainerAccess: []openapi.DatabaseContainerAccess{{NodeId: n.d.NodeID, Address: "10.0.0.20", Port: int64(port)}}})
+		var p *problem.Error
+		switch refused := errors.As(err, &p) && p.Code == apierrors.ContainerAccessProtected; {
+		case allowed && err == nil:
+			id = host.ID
+		case allowed || !refused:
+			t.Fatalf("%s: port %d: %v", when, port, err)
+		}
+	}
+	grant("a free port", 3306, true)
+	n.command() // the grant goes to the node, too
+	rev := n.set(map[string]any{"listen": ":9443", "sftp_listen": ":2222"}).GetApplyNodeSettings().GetNodeSettings().GetSettingsRevision()
+	// The Hello of the old listeners makes them the reported ones again.
+	n.hello(8443, 2022)
+	for _, port := range []uint16{8443, 2022, 9443, 2222} {
+		grant("on its way", port, false)
+	}
+	n.report(&daemonv1.NodeRuntimeReport{NodeSettingsOutcome: outcome(rev, statusApplied)})
+	n.hello(9443, 2222)
+	for _, port := range []uint16{8443, 2022, 9443, 2222} {
+		grant("still open", port, false)
+	}
+	n.p.Clock.Advance(10*time.Minute + time.Second)
+	grant("closed", 8443, true)
+	grant("in use", 9443, false)
 }
 
 // A loopback listener keeps the link to the panel, so the node would not go back
