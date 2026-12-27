@@ -37,12 +37,16 @@ Rules 2, 3, 4 and 6 follow the Alpenglow redesign since 2026-12-26 (TASK-0640).
    row (with the tab's action) and the tab's description below the tabs, so the
    row never moves (TASK-0320, patterns.md "Pages that share tabs"). Cards side
    by side share the row height (`card-row`, patterns.md "Card rows").
-3. **Use the width.** The page is 94 % of the main area wide, at most 1600 px.
+3. **Use the width.** The page is 94 % of the main area wide, by default at
+   most 1600 px. The account may choose another limit (TASK-0600): narrow
+   1024 px, wide 1920 px, or none. A page works with each of them and sets no
+   limit of its own.
    At ≥1280 px, forms and settings use two columns (label column + control, or
    two sections side by side); facts use a 3–4 column grid. A data table gets
    the full width: what accompanies it (summary, activity, a tip) follows below
    it. Elsewhere secondary content goes into a right rail instead of below. No
-   `max-w` reading column for app pages (text paragraphs keep ~70ch).
+   page gets a `max-w` reading column; only the account's choice above narrows
+   the page (text paragraphs keep ~70ch).
 4. **Tables over card stacks.** More than three items of the same kind are a
    table or a list with 40 px rows (44 px touch targets on coarse pointers;
    server rows with two lines up to 56 px). Toolbars and table headers are
