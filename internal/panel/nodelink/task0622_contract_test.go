@@ -61,7 +61,6 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.drop_backup_export",
 	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
 	"halvo.daemon.v1.ServerRuntimeReport.pending_start",
-	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
