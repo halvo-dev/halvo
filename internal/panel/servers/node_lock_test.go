@@ -888,6 +888,10 @@ func TestTokenIssuanceVersusMaintenanceMode(t *testing.T) {
 			_, err := s.IssueInstallLogToken(ctx, subj, srv)
 			return err
 		}},
+		{"console log", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueConsoleLogToken(ctx, subj, srv)
+			return err
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
