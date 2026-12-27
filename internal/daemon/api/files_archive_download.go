@@ -103,9 +103,9 @@ func (f *Files) downloadArchive(req *request) {
 		return
 	}
 	if cause := req.ctx.Err(); cause != nil {
-		f.logger().Info("archive download stopped", "server_id", req.serverID, "reason", cause.Error())
+		f.requestLogger(req.r).Info("archive download stopped", "server_id", req.serverID, "reason", cause.Error())
 	} else {
-		f.logger().Warn("archive download failed", "server_id", req.serverID, "error", err.Error())
+		f.requestLogger(req.r).Warn("archive download failed", "server_id", req.serverID, "error", err.Error())
 	}
 	panic(http.ErrAbortHandler) // reset: never a short "complete" archive
 }

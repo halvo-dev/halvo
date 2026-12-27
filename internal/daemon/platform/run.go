@@ -526,6 +526,7 @@ func Run(ctx context.Context, c config.Config) error {
 	console.Authority = authority
 	console.Activity = recorder
 	console.InstallLogDir, console.Installs = c.InstallLogDir, installStream
+	origins.Extra = remote.extraOrigins
 	files := &api.Files{Verifier: verifier, Authority: authority, Roots: registry, Ops: operations, Origin: state.PanelOrigin, Origins: origins, SingleUse: db.SingleUse(), Logger: logger}
 	files.Backups, files.Exports = manager, manager
 	files.Console = manager
@@ -543,7 +544,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s, e := db.NodeSettings(ctx)
 		return e != nil || s.GetPullDisabled()
 	}
-	httpServer, err := httpserver.New(httpserver.Config{Handler: api.Handler(console, files), TLSConfig: tlsConfig, Dev: c.Dev})
+	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
 	if err != nil {
 		return err
 	}
@@ -574,7 +575,7 @@ func Run(ctx context.Context, c config.Config) error {
 	slog.Info("halvod running", "node_id", state.NodeID, "panel", state.Panel, "listen", remote.config().Listen, "sftp_listen", remote.config().SftpListen, "dev", c.Dev, "disk_probe_path", probePath)
 	// SPEC-0014 D3: the data path takes 40 % of the descriptor limit; over
 	// it a connection waits up to 1 s, then gets 503.
-	apiListener := connlimit.HTTP(remote.data.listener, rp.limits.HTTP, tlsConfig)
+	apiListener := remote.limitedData(rp.limits.HTTP, tlsConfig)
 	go func() { defer close(done); errs <- httpServer.Serve(apiListener) }()
 	// TASK-0581: disk usage, image prune and diagnostics for the panel. Closed
 	// before the store, and after the link that submits to it.

@@ -9,9 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	apierrors "github.com/halvo/halvo/gen/errors"
-	"github.com/halvo/halvo/internal/panel/auth/clientip"
-	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/clientip"
 )
 
 type config struct {
@@ -107,7 +105,7 @@ func TestAttackClientIPResolve(t *testing.T) {
 			r := request(c.peer, c.headers)
 			got, err := clientip.Resolve(r, c.cfg)
 			if c.client == refused {
-				if !errors.Is(err, clientip.ErrForwarding) || problem.CodeOf(err) != apierrors.BadRequest || got.Client.IsValid() {
+				if !errors.Is(err, clientip.ErrForwarding) || got.Client.IsValid() {
 					t.Fatalf("not refused: %+v %v", got, err)
 				}
 				return
@@ -131,7 +129,8 @@ func TestMiddleware(t *testing.T) {
 	var seen clientip.ClientIP
 	var ok bool
 	calls := 0
-	h := clientip.Middleware(cfg, nil, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	refuse := func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "refused", http.StatusBadRequest) }
+	h := clientip.Middleware(cfg, refuse, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		calls++
 		seen, ok = clientip.FromContext(r.Context())
 	}))
@@ -139,11 +138,10 @@ func TestMiddleware(t *testing.T) {
 	if !ok || seen.Client != netip.MustParseAddr("198.51.100.7") || seen.Peer != netip.MustParseAddr("10.0.0.5") {
 		t.Fatalf("%+v %v", seen, ok)
 	}
-	// D91: a refused request is 400 bad_request and never reaches the
-	// handler.
+	// D91: a refused request never reaches the handler.
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, request("10.0.0.5:443", map[string][]string{clientip.HeaderForwardedFor: {"198.51.100.7", "198.51.100.8"}}))
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"bad_request"`) || calls != 1 {
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "refused") || calls != 1 {
 		t.Fatalf("duplicate XFF through the middleware: %d %s (handler calls %d)", w.Code, w.Body, calls)
 	}
 	if _, ok := clientip.FromContext(context.Background()); ok {

@@ -104,7 +104,7 @@ func (f *Files) createPull(req *request) {
 		case errors.Is(err, fileops.ErrDeleting):
 			f.problem(req.w, req.r, apierrors.ServerDeleting, nil, false)
 		default:
-			f.logger().Error("pull not started", "server_id", req.serverID, "error", err.Error())
+			f.requestLogger(req.r).Error("pull not started", "server_id", req.serverID, "error", err.Error())
 			f.problem(req.w, req.r, apierrors.Internal, nil, false)
 		}
 		return

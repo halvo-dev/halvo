@@ -7,7 +7,7 @@ import {
   type ActivityName,
   activityCatalog,
   activityTemplatePlaceholders,
-} from "@halvo/api-client";
+} from "@halvo/api-client/activity";
 import type { Schemas } from "@/lib/api";
 
 export type Webhook = Schemas["Webhook"];
