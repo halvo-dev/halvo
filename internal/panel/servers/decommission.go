@@ -351,6 +351,29 @@ func (s *Service) purgeLostServer(ctx context.Context, tx pgx.Tx, nodeID, server
 	return !exists, nil
 }
 
+// forgetCommandsOfMovedServers clears the last and the install command of every
+// server that has left the node but still names a command of it. The servers are
+// locked in ID order first, like those of an egg, and each is written once, so
+// its foreign keys are not checked again (doc.go).
+func (s *Service) forgetCommandsOfMovedServers(ctx context.Context, tx pgx.Tx, nodeID string) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM servers.servers
+ WHERE last_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)
+    OR install_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)
+ ORDER BY id FOR NO KEY UPDATE`, nodeID)
+	if err != nil {
+		return dbErr("lock moved servers", err)
+	}
+	moved, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return dbErr("lock moved servers", err)
+	}
+	_, err = tx.Exec(ctx, `UPDATE servers.servers s
+ SET last_command_id=(SELECT id FROM servers.commands WHERE id=s.last_command_id AND node_id<>$1),
+     install_command_id=(SELECT id FROM servers.commands WHERE id=s.install_command_id AND node_id<>$1)
+ WHERE id=ANY($2)`, nodeID, moved)
+	return dbErr2("forget commands", err)
+}
+
 // DeleteNode deletes nodeID (deleteNode; human root admin in sudo mode on
 // the route, admin.nodes.manage on every node in the service, S-01). In one
 // transaction under the node row: refused while the node is online and not
@@ -393,9 +416,13 @@ func (s *Service) DeleteNode(ctx context.Context, subj authz.Subject, nodeID str
 				return problem.New(apierrors.Conflict, fmt.Sprintf("%d backup repositories are still bound to the node; create servers from their backups or delete them first.", n))
 			}
 		}
+		if err := s.forgetCommandsOfMovedServers(ctx, tx, nodeID); err != nil {
+			return err
+		}
+		if _, err := lockTransfers(ctx, tx, `source_node_id=$1 OR target_node_id=$1`, nodeID); err != nil {
+			return err
+		}
 		for _, stmt := range []string{
-			`UPDATE servers.servers SET last_command_id=NULL WHERE last_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
-			`UPDATE servers.servers SET install_command_id=NULL WHERE install_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
 			`DELETE FROM servers.resource_updates WHERE node_id=$1 OR command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,
 			`DELETE FROM servers.dedicated_cores WHERE node_id=$1`,
 			`UPDATE servers.dedicated_cores SET pending_command_id=NULL WHERE pending_command_id IN (SELECT id FROM servers.commands WHERE node_id=$1)`,

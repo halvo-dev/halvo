@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -19,8 +21,9 @@ import (
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
-// Task: TASK-0641. The deletion of a mount reaches servers and their transfers.
-// The servers come first, in ID order (internal/panel/doc.go).
+// Task: TASK-0641. The deletion of a mount and the deletion of a node reach
+// servers and transfers of other nodes. The servers come first, in ID order,
+// and the transfers after them (internal/panel/doc.go).
 
 const (
 	lockMounted  = "ORDER BY s.id FOR UPDATE OF s"
@@ -66,6 +69,28 @@ func (w *tw) mounted() string {
 func (w *tw) mounts(id string) int {
 	w.t.Helper()
 	return w.n("SELECT count(*) FROM infra.mounts WHERE id = $1", id)
+}
+
+// untilBlocked starts fn and waits until it is done or n sessions of the
+// panel's database wait for a lock.
+func untilBlocked(t *testing.T, p *paneltest.Panel, n int, fn func() error) <-chan error {
+	t.Helper()
+	out, done := make(chan error, 1), make(chan struct{})
+	go func() { out <- fn(); close(done) }()
+	paneltest.Eventually(t, 10*time.Second, "the end or a lock wait", func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+		}
+		var waiting int
+		if err := p.Pool.QueryRow(context.Background(),
+			"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		return waiting >= n
+	})
+	return out
 }
 
 // wantNoError fails the test for every error; a deadlock is named as such.
@@ -160,4 +185,95 @@ func TestMountDeletionVersusTransferStart(t *testing.T) {
 			t.Error("the mount is still there")
 		}
 	})
+}
+
+// moved makes the world's servers, one more included, servers of the target
+// that still name commands of the source, and lets the source go offline. It
+// returns them in ID order. The row of the first one is behind the other one's,
+// so a statement without an order reaches it last.
+func (w *tw) moved() []string {
+	w.t.Helper()
+	srvs := []string{w.srv, w.server(w.src.NodeID, w.allocID(w.src.NodeID, 25566))}
+	slices.Sort(srvs)
+	for _, id := range []string{srvs[1], srvs[0]} {
+		w.exec("UPDATE servers.servers SET node_id = $2, primary_allocation_id = NULL WHERE id = $1", id, w.dst.NodeID)
+	}
+	w.exec("UPDATE infra.allocations SET server_id = NULL WHERE node_id = $1", w.src.NodeID)
+	if n := w.n("SELECT count(*) FROM servers.servers s JOIN servers.commands c ON c.id = s.last_command_id WHERE c.node_id = $1", w.src.NodeID); n != 2 {
+		w.t.Fatalf("%d servers name a command of the source, want 2", n)
+	}
+	lose(w.p)
+	return srvs
+}
+
+// The deletion of a node clears the commands that servers on other nodes still
+// name. An egg update locks the same servers in ID order. Both wait for the
+// first server here; the egg update gets it first.
+// Task: TASK-0641 AC-01
+func TestNodeDeletionVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newTW(t)
+	srvs := w.moved()
+	tx, err := w.p.Pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), "SELECT id FROM servers.servers WHERE id = $1 FOR UPDATE", srvs[0]); err != nil {
+		t.Fatal(err)
+	}
+	update := untilBlocked(t, w.p, 1, func() error { return updateServersEgg(w.p, w.root) })
+	deletion := untilBlocked(t, w.p, 2, func() error {
+		return w.p.App.Servers.DeleteNode(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.src.NodeID)
+	})
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantNoError(t, map[string]error{"egg update": paneltest.Outcome(t, update), "node deletion": paneltest.Outcome(t, deletion)})
+	if n := w.n("SELECT count(*) FROM servers.servers WHERE last_command_id IS NULL AND install_command_id IS NULL"); n != 2 {
+		t.Errorf("%d servers without a command of the deleted node, want 2", n)
+	}
+}
+
+// A command of the node a server is on now stays when its former node is
+// deleted.
+// Task: TASK-0641 AC-01
+func TestNodeDeletionKeepsCommandsOfOtherNodes(t *testing.T) {
+	t.Parallel()
+	w := newTW(t)
+	srvs := w.moved()
+	current := ids.New(ids.Command)
+	w.exec(`INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, expires_at, created_at)
+ VALUES ($1, $2, $3, 'install', 1, 'succeeded', now(), now())`, current, srvs[0], w.dst.NodeID)
+	w.exec("UPDATE servers.servers SET install_command_id = $2 WHERE id = $1", srvs[0], current)
+	if err := w.p.App.Servers.DeleteNode(t.Context(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.src.NodeID); err != nil {
+		t.Fatal(err)
+	}
+	if last, install := w.str("SELECT last_command_id FROM servers.servers WHERE id = $1", srvs[0]),
+		w.str("SELECT install_command_id FROM servers.servers WHERE id = $1", srvs[0]); last != "" || install != current {
+		t.Errorf("last command %q, install command %q, want none and %q", last, install, current)
+	}
+}
+
+// The deletion of an account takes itself out of its transfer batches and then
+// out of its transfers; the deletion of a node deletes them the other way round.
+// Task: TASK-0641 AC-01
+func TestNodeDeletionVersusAccountDeletionLockOrder(t *testing.T) {
+	t.Parallel()
+	w := newTW(t)
+	user := w.p.CreateUser("second", true)
+	srvs, batch := w.moved(), ids.New(ids.TransferBatch)
+	w.exec("INSERT INTO servers.transfer_batches (id, target_node_id, requested_by, created_at) VALUES ($1, $2, $3, now())", batch, w.src.NodeID, user.ID)
+	w.exec(`INSERT INTO servers.transfers (id, server_id, source_node_id, target_node_id, batch_id, requested_by, state, take_node_local_repository, start_on_completion, created_at, finished_at)
+ VALUES ($1, $2, $3, $4, $5, $6, 'failed', false, false, now(), now())`, ids.New(ids.Transfer), srvs[0], w.dst.NodeID, w.src.NodeID, batch, user.ID)
+	s, ready, release := pausedService(t, w.p, "DELETE FROM servers.transfer_batches ")
+	errNode, errAccount := raceNodeLock(t, w.p, ready, release,
+		func() error {
+			return s.DeleteNode(context.Background(), authz.Subject{UserID: w.root.ID, RootAdmin: true}, w.src.NodeID)
+		},
+		func() error { return deleteAccount(w.p, user) })
+	wantNoError(t, map[string]error{"node deletion": errNode, "account deletion": errAccount})
+	if n := w.n("SELECT (SELECT count(*) FROM servers.transfers) + (SELECT count(*) FROM servers.transfer_batches)"); n != 0 {
+		t.Errorf("%d transfers and batches of the deleted node left", n)
+	}
 }
