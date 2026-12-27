@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -530,6 +531,7 @@ func TestAttackAdminCredentialRemovalRevokes(t *testing.T) {
 				t.Fatalf("a refused removal changed a user: %+v → %+v", before, after)
 			}
 
+			identity := (&idpWorld{mfaWorld: w.mfaWorld}).identityOf(tg.ID, w.idp)
 			logged := len(w.p.Logs.String())
 			if err := c.remove(w, admin, tg.ID, tg); err != nil {
 				t.Fatal(err)
@@ -575,10 +577,16 @@ func TestAttackAdminCredentialRemovalRevokes(t *testing.T) {
 				}
 			}
 
-			ev := c.events(t, w)
-			if len(ev) != 1 || ev[0].Subject("user") != tg.ID || ev[0].Subject(c.subject) != c.id(w, tg) || len(ev[0].Subjects) != 2 ||
-				len(ev[0].Properties) != 0 || actorID(ev[0]) != w.admin.ID {
+			ev, subjects, props := c.events(t, w), 2, map[string]any{}
+			if c.subject == "identity_provider" {
+				subjects, props = 3, map[string]any{"kind": auth.KindGitHub} // the facts of the user's own unlink
+			}
+			if len(ev) != 1 || ev[0].Subject("user") != tg.ID || ev[0].Subject(c.subject) != c.id(w, tg) || len(ev[0].Subjects) != subjects ||
+				!maps.Equal(ev[0].Properties, props) || actorID(ev[0]) != w.admin.ID {
 				t.Fatalf("event %+v", ev)
+			}
+			if subjects == 3 && ev[0].Subject("identity") != identity {
+				t.Fatalf("the event names the identity %q, want %q", ev[0].Subject("identity"), identity)
 			}
 			w.noSecrets(tg, ev[0].Raw+w.p.Logs.String()[logged:])
 			// Again: gone, and nothing more is revoked.

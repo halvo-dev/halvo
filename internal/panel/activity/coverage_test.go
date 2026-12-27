@@ -81,7 +81,7 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 		{"deleteAdminUserApiKey", genactivity.AdminUserApiKeyDelete, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "api_key", ID: "key_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
 		{"listAdminUserSshKeys", genactivity.AdminUserSshKeysRead, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
 		{"deleteAdminUserSshKey", genactivity.AdminUserSshKeyDelete, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "ssh_key", ID: "sshk_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
-		{"unlinkAdminUserIdentity", genactivity.AdminUserIdentityUnlink, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity_provider", ID: "idp_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
+		{"unlinkAdminUserIdentity", genactivity.AdminUserIdentityUnlink, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity", ID: "ido_01jd6x1q3hf8r9e3t5x4mbz701"}, {Type: "identity_provider", ID: "idp_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"kind": "github"}},
 		{"sendAdminUserPasswordReset", genactivity.AdminUserPasswordResetSend, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{}},
 		{"setAdminUserServersSuspension", genactivity.AdminUserServersSuspension, []genactivity.Subject{{Type: "user", ID: "usr_01jd6x1q3hf8r9e3t5x4mbz701"}}, map[string]any{"suspended": true, "count": 7}},
 	} {

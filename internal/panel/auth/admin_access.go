@@ -129,21 +129,22 @@ func (a Admin) ListKeys(ctx context.Context, actor AdminActor, targetID, after s
 
 // removeCredential runs one removal of a credential of the target: remove
 // deletes it (and answers not found), then auth_version + 1, the event name
-// with the subject of the credential, and the revocation last.
+// with the subject of the credential and what remove adds to it, and the
+// revocation last.
 func (a Admin) removeCredential(ctx context.Context, actor AdminActor, targetID string, op permissions.Permission, guard bool,
-	name activity.Name, sub activity.Subject, remove func(c *adminTx) error,
+	name activity.Name, sub activity.Subject, remove func(c *adminTx, ev *activity.Event) error,
 ) error {
 	r := adminRule{op: op, class: ClassCredentials, humanOnly: true, sudo: true}
 	err := a.run(ctx, actor, targetID, r, guard, func(c *adminTx) error {
-		if err := remove(c); err != nil {
+		ev := c.event(name, nil, actor.Client)
+		ev.Subjects = append(ev.Subjects, sub)
+		if err := remove(c, &ev); err != nil {
 			return err
 		}
 		av, err := c.q.BumpAuthVersion(ctx, c.target.ID)
 		if err != nil {
 			return err
 		}
-		ev := c.event(name, nil, actor.Client)
-		ev.Subjects = append(ev.Subjects, sub)
 		if err := a.s.record(ctx, c.tx, ev); err != nil {
 			return err
 		}
@@ -162,7 +163,7 @@ func (a Admin) removeCredential(ctx context.Context, actor AdminActor, targetID 
 // key of anybody else is ErrKeyNotFound.
 func (a Admin) DeleteKey(ctx context.Context, actor AdminActor, targetID, keyID string) error {
 	return a.removeCredential(ctx, actor, targetID, permissions.AdminUsersApiKeysDelete, false,
-		activity.AdminUserApiKeyDelete, activity.Subject{Type: "api_key", ID: keyID}, func(c *adminTx) error {
+		activity.AdminUserApiKeyDelete, activity.Subject{Type: "api_key", ID: keyID}, func(c *adminTx, _ *activity.Event) error {
 			if !ids.Valid(ids.Key, keyID) {
 				return ErrKeyNotFound
 			}
@@ -198,7 +199,7 @@ func (a Admin) ListSSHKeys(ctx context.Context, actor AdminActor, targetID strin
 // ErrSSHKeyNotFound.
 func (a Admin) DeleteSSHKey(ctx context.Context, actor AdminActor, targetID, keyID string) error {
 	return a.removeCredential(ctx, actor, targetID, permissions.AdminUsersSshKeysDelete, false,
-		activity.AdminUserSshKeyDelete, activity.Subject{Type: "ssh_key", ID: keyID}, func(c *adminTx) error {
+		activity.AdminUserSshKeyDelete, activity.Subject{Type: "ssh_key", ID: keyID}, func(c *adminTx, _ *activity.Event) error {
 			if !ids.Valid(ids.SSHKey, keyID) {
 				return ErrSSHKeyNotFound
 			}
@@ -216,18 +217,24 @@ func (a Admin) DeleteSSHKey(ctx context.Context, actor AdminActor, targetID, key
 // (removeIdentity, D14, D70), under the same lock.
 func (a Admin) UnlinkIdentity(ctx context.Context, actor AdminActor, targetID, idpID string) error {
 	return a.removeCredential(ctx, actor, targetID, permissions.AdminUsersIdentityUnlink, true,
-		activity.AdminUserIdentityUnlink, activity.Subject{Type: "identity_provider", ID: idpID}, func(c *adminTx) error {
+		activity.AdminUserIdentityUnlink, activity.Subject{Type: "identity_provider", ID: idpID}, func(c *adminTx, ev *activity.Event) error {
 			if !ids.Valid(ids.IdentityProvider, idpID) {
 				return ErrIdentityNotFound
 			}
-			own, err := c.q.UserProviderIdentity(ctx, store.UserProviderIdentityParams{UserID: c.target.ID, IdpID: idpID})
-			if db.IsNoRows(err) {
-				return ErrIdentityNotFound
-			}
+			rows, err := c.q.ListUserIdentities(ctx, c.target.ID)
 			if err != nil {
 				return err
 			}
-			_, err = a.s.removeIdentity(ctx, c.tx, c.target.ID, c.target.RootAdmin, own.ID, ErrLastLoginMethodOfUser)
+			i := slices.IndexFunc(rows, func(r store.ListUserIdentitiesRow) bool { return r.IdpID == idpID })
+			if i < 0 {
+				return ErrIdentityNotFound
+			}
+			// The same facts as in account:identity.unlink.
+			ev.Subjects = append(ev.Subjects, activity.Subject{Type: "identity", ID: rows[i].ID})
+			if ev.Properties, err = (activity.AdminUserIdentityUnlinkProperties{Kind: rows[i].Kind}).Build(); err != nil {
+				return err
+			}
+			_, err = a.s.removeIdentity(ctx, c.tx, c.target.ID, c.target.RootAdmin, rows[i].ID, ErrLastLoginMethodOfUser)
 			return err
 		})
 }
