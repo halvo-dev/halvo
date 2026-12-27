@@ -76,7 +76,10 @@ func (f *Files) searchFiles(req *request) {
 		return
 	}
 	defer release()
-	skip := f.SearchSkip
+	var skip []string
+	if f.SearchSkip != nil {
+		skip = f.SearchSkip()
+	}
 	if skip == nil {
 		skip = fs.DefaultSearchSkip()
 	}

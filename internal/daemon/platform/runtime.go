@@ -13,6 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/accounts"
 	"github.com/halvo/halvo/internal/daemon/connlimit"
 	"github.com/halvo/halvo/internal/daemon/doctor"
+	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 )
@@ -62,14 +63,22 @@ func nodeRuntimeReport(remoteSettingsDisabled bool) *daemonv1.NodeRuntimeReport 
 // ConnectRequest.node_runtime (v1.10, SPEC-0014 D55). A v1.9 panel refuses
 // the unknown frame and closes the stream, so a v1.9 daemon never sends it;
 // TASK-0132's bump of enroll.ContractVersion turns the report on.
-func speaksRuntimeReports(contract string) bool {
+func speaksRuntimeReports(contract string) bool { return speaks(contract, 10) }
+
+// speaksDaemonSettings reports whether the contract has NodeSettings.daemon
+// (v1.13, SPEC-0017 D9). Below it the daemon ignores the block and reports
+// nothing of it.
+func speaksDaemonSettings(contract string) bool { return speaks(contract, 13) }
+
+// speaks reports whether a contract is at least v1.<want>.
+func speaks(contract string, want int) bool {
 	major, minor, ok := strings.Cut(strings.TrimPrefix(contract, "v"), ".")
 	if !ok {
 		return false
 	}
 	a, err1 := strconv.Atoi(major)
 	b, err2 := strconv.Atoi(minor)
-	return err1 == nil && err2 == nil && (a > 1 || a == 1 && b >= 10)
+	return err1 == nil && err2 == nil && (a > 1 || a == 1 && b >= want)
 }
 
 // runtimeChecks are the doctor's checks of D3, D8 and D9.
@@ -89,8 +98,9 @@ func runtimeChecks(c config.Config) []doctor.Check {
 			remote.Status, remote.Fix = doctor.Warning, "the panel's values for these fields are ignored on this node; change them locally or remove --no-remote-settings"
 			remote.Detail += "; panel values not applied at " + string(b)
 		}
+		return append(checks, remote)
 	}
-	return append(checks, remote)
+	return append(checks, remoteSettingsCheck(enroll.ContractVersion, c, remote))
 }
 
 // limitsState is the state file halvod run writes with its PID, so the

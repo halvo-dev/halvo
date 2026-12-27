@@ -196,7 +196,7 @@ func newEggNode(t *testing.T) *eggNode {
 			defer n.mu.Unlock()
 			return proto.Clone(n.specs[id]).(*daemonv1.ServerSpec), nil
 		},
-		Egg: server.EggOptions{Volumes: n.volumes, Storage: n.volumes, Network: n.guard, Tasks: r, StateDir: base, InstallLogDir: filepath.Join(base, "install-logs"), ContainerIDs: containerIDs, InstallerMemory: 1 << 30,
+		Egg: server.EggOptions{Volumes: n.volumes, Storage: n.volumes, Network: n.guard, Tasks: r, StateDir: base, InstallLogDir: filepath.Join(base, "install-logs"), ContainerIDs: containerIDs, Installer: func() (uint64, string) { return 1 << 30, "" },
 			Roots: func(ctx context.Context, id string, limit int64) (*fs.Root, error) {
 				identity := n.volumes.Identity(id, limit)
 				return fs.New(ctx, n.volumes.Mountpoint(id), fs.Config{Policy: identity.Policy, Gate: identity.Gate, Options: fs.Options{Owner: owner}})
