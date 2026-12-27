@@ -35,6 +35,7 @@ var refusals = map[string]bool{
 	"internal/panel/httpapi.refuseSetupKeys":      false, // the access class
 	"internal/panel/admin.precheckUpdate":         false, // the field email_verified
 	"internal/panel/activity/http.checkRootOnly":  false, // the settings of the request
+	"internal/panel/infra/http.checkRootOnly":     false, // the settings of the request
 }
 
 // panelFunc is a function of the panel and what it calls whatever its input
