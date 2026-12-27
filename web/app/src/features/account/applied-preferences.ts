@@ -207,13 +207,15 @@ export function useShellPreferences(): ShellPreferences {
   const known =
     account.data === undefined ? undefined : shellPreferencesOf(account.data.preferences);
   const userId = user?.id;
+  const accountId = account.data?.id;
   const { navigation, contentWidth, buttonStyle } = known ?? {};
   useEffect(() => {
-    if (userId === undefined) return;
+    // Another tab may have signed in as someone else between the two reads.
+    if (userId === undefined || accountId !== userId) return;
     if (navigation !== undefined) remember("navigation", userId, navigation);
     if (contentWidth !== undefined) remember("contentWidth", userId, contentWidth);
     if (buttonStyle !== undefined) remember("buttonStyle", userId, buttonStyle);
-  }, [userId, navigation, contentWidth, buttonStyle]);
+  }, [userId, accountId, navigation, contentWidth, buttonStyle]);
   return (
     known ?? {
       navigation: remembered("navigation", userId) ?? DEFAULT_SHELL.navigation,
@@ -223,8 +225,15 @@ export function useShellPreferences(): ShellPreferences {
   );
 }
 
-/** How long a page waits for the account (its shell, the page after a sign-in). */
+/** How long pages wait for the account in total (the page after a sign-in, its shell). */
 const ACCOUNT_WAIT_MS = 1500;
+
+/**
+ * When the waiting for an account is over, per account query of the cache. A
+ * sign-in clears the cache, so it starts anew; every later navigation goes on
+ * at once, and the shell follows when a late answer comes.
+ */
+const waitEnds = new WeakMap<object, number>();
 
 /** Resolves when `promise` settles or after `ms`, whichever comes first. */
 async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
@@ -236,6 +245,16 @@ async function settleWithin(promise: Promise<unknown>, ms: number): Promise<void
     }),
   ]);
   clearTimeout(timer);
+}
+
+/** Waits for `load`, which reads the account first, within the limit of that account. */
+function waitForAccount(queryClient: QueryClient, load: Promise<unknown>): Promise<void> {
+  const query = queryClient.getQueryCache().find({ queryKey: accountQueryKey, exact: true });
+  const now = performance.now();
+  if (query === undefined) return settleWithin(load, ACCOUNT_WAIT_MS);
+  const end = waitEnds.get(query) ?? now + ACCOUNT_WAIT_MS;
+  waitEnds.set(query, end);
+  return settleWithin(load, Math.max(0, end - now));
 }
 
 function loadAccount(queryClient: QueryClient) {
@@ -259,7 +278,7 @@ export function loadShell(queryClient: QueryClient): Promise<void> {
     const user = queryClient.getQueryData(sessionQueryOptions.queryKey)?.user;
     if (user !== undefined && !user.root_admin) await loadGrants(queryClient, user.id);
   };
-  return settleWithin(load(), ACCOUNT_WAIT_MS);
+  return waitForAccount(queryClient, load());
 }
 
 export type StartPage = "/servers" | "/admin";
@@ -279,7 +298,7 @@ export async function startPageAfterSignIn(queryClient: QueryClient): Promise<St
       start.page = "/admin";
     }
   };
-  await settleWithin(decide(), ACCOUNT_WAIT_MS);
+  await waitForAccount(queryClient, decide());
   return start.page;
 }
 
