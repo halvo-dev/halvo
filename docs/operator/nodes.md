@@ -158,16 +158,45 @@ The panel pushes node settings (overallocation, reserved cores, memory reserve, 
 
 Browsers connect to a node directly for the console and the files. If a reverse proxy or a CDN stands in front of the node's data path (port `8443` by default), the node sees the address of the proxy as the client, and the limits per address then count all visitors as one. A root admin sets three values for the node under **Proxies and browser access** (**Proxys und Browserzugriff**). They have no flag, apply to the next request and need no restart:
 
-- **Trusted proxies** (**Vertrauenswürdige Proxys**): up to 64 networks of your proxies. Only a connection from one of them may name the client in `X-Forwarded-For`. The node reads that header from right to left and takes the first address that is not a trusted proxy. From any other address it ignores the header.
-- **Provider in front of the node** (**Anbieter vor dem Knoten**): with **Cloudflare**, the node takes the client from `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. The Cloudflare networks come with the release and do not belong in the list of trusted proxies.
+- **Trusted proxies** (**Vertrauenswürdige Proxys**): the proxies that connect to the node, up to 64 addresses or networks such as `198.51.100.10/32`. Only a connection from one of them may name the client in `X-Forwarded-For`. The node reads that header from right to left and takes the first address that is not a trusted proxy. From any other address it ignores the header.
+- **Provider in front of the node** (**Anbieter vor dem Knoten**): for a proxy of your own that has Cloudflare in front of it. With **Cloudflare**, the node takes the client from `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. It does not make the node trust Cloudflare's own connections ([Cloudflare](#cloudflare)).
 - **Additional browser addresses** (**Weitere Browser-Adressen**): up to 16 addresses such as `https://games.example.com` whose pages may use the console and the files next to the panel, with a token of the panel. They get no cookies, so download sessions and backup downloads work only from the panel. A path, a wildcard or `http://` is refused.
 
 The client address is what the limits per address of the console and the files count, and what the activity shows. The log has both, `client_ip` and `peer_ip`. The limits per token stay as they are, whatever the proxy sends.
 
-- List only proxies you control. A network that visitors can connect from lets them choose their own address.
+- List the single addresses of proxies you control, not a whole private network such as `10.0.0.0/8`. Whoever connects from an address in the list can name any client address. In a private network that includes the game servers on your other nodes: they could get past the limits per address and put false addresses into the activity.
 - The proxy must send exactly one `X-Forwarded-For` header with addresses only, at most 20 entries and 2048 bytes. Otherwise the node answers 400 `bad_request`, and its log names the proxy at most once a minute.
-- The number of open connections per address is counted before the node can read a header, so all visitors behind one proxy share it.
 - SFTP does not go through an HTTP proxy and always uses the address of the connection.
+
+### Connections of a proxy
+
+The node counts open connections by the address that connects, before it can read a header. All visitors behind one proxy therefore share the connections of that proxy, and each open console uses one.
+
+| Who connects | Open connections at most |
+|---|---|
+| any address (IPv6: a /64 network) | 1 % of the node's HTTP connections, but at least 64 |
+| each address in **Trusted proxies** | half of the node's HTTP connections, but at least 64 |
+
+- The node's HTTP connections are 40 % of the open files that `halvod` may have. `sudo halvod doctor` shows both numbers in `connection_limits`. With 524288 open files, these are 209715 connections: 2097 for an address and 104857 for a trusted proxy. With 1024 open files, they are 409, 64 and 204.
+- When a proxy has used up its share, the node closes each further connection from it at once and without an answer. The proxy then usually reports 502 to the visitor. Open connections stay, and other addresses are not affected.
+- When all HTTP connections of the node are in use, the node closes those without traffic for 10 seconds. A new one waits up to one second for a free place and then gets 503.
+- If one proxy needs more, raise the limit: run `sudo systemctl edit halvod.service`, add `LimitNOFILE=` with a larger number below `[Service]` (up to 1048576 counts), and restart the service. Let the proxy reuse its connections to the node as well.
+- A change of the trusted proxies applies to new connections. Open ones stay open.
+
+### Cloudflare
+
+Which addresses belong in **Trusted proxies** depends on who connects to the node:
+
+| Setup | Trusted proxies | Provider in front of the node |
+|---|---|---|
+| visitor → Cloudflare → node | Cloudflare's networks | makes no difference |
+| visitor → Cloudflare → your proxy → node | only the address of your proxy | **Cloudflare** |
+
+Without Cloudflare's networks in the first setup, the node sees every visitor as Cloudflare, whatever the provider says.
+
+Cloudflare publishes the current list on its page `www.cloudflare.com/ips`, as plain text at `www.cloudflare.com/ips-v4` and `www.cloudflare.com/ips-v6`. Halvo does not update your entries, so compare them with that list from time to time.
+
+All customers of Cloudflare share these networks. Somebody who knows the address of the node can connect to it from a Cloudflare Worker and choose the client address. This gets nobody in without a token of the panel, and the limits per token still hold, but the limits per address and the addresses in the activity are then only as good as that. The second setup avoids it if your proxy accepts connections only from your own Cloudflare zone, for example with Authenticated Origin Pulls and a certificate of your own.
 
 ## Pulling files from a URL
 
