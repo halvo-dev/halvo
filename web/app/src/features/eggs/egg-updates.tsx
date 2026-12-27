@@ -376,7 +376,7 @@ function UpdateResults({
                 )}
               </div>
               {result.item?.outcome === "needs_review" && (
-                <RefreshEggButton eggId={result.id} label={t`Review the update of ${name}`}>
+                <RefreshEggButton eggId={result.id} label={t`Review update: ${name}`}>
                   <Trans>Review update</Trans>
                 </RefreshEggButton>
               )}

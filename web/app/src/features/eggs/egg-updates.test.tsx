@@ -149,7 +149,7 @@ describe("bulk update (TASK-0595)", () => {
     ).toBeInTheDocument();
     expect(document.querySelector("[data-bulk-bar]")).toBeNull();
 
-    await user.click(within(results).getByRole("button", { name: "Review the update of Fabric" }));
+    await user.click(within(results).getByRole("button", { name: "Review update: Fabric" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ preview: preview.id }));
   });
 
