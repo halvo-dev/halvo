@@ -50,6 +50,10 @@ func TestHytaleCodeReachesOnlyTheConsole(t *testing.T) {
 		}
 		var logs syncBuffer
 		logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		// The console package has no logger of its own: catch the default one too.
+		previous := slog.Default()
+		slog.SetDefault(logger)
+		defer slog.SetDefault(previous)
 		h.o.Store, h.o.Logger = h.s, logger
 		getSpec, failSpec := h.o.GetSpec, false
 		h.o.GetSpec = func(ctx context.Context, id string) (*daemonv1.ServerSpec, error) {
