@@ -18,7 +18,18 @@ const CANDIDATE = /\bhttps?:\/\/[^\s"'`<>]+/giu;
 // Sentence punctuation right after an address is not part of it.
 const TRAILING = /[.,;:!?]+$/u;
 
-/** The normalised address when `text` is an http(s) URL, else undefined. */
+/**
+ * Never a link, for no viewer (SPEC-0013 D35, T-E02): a tenant's output must
+ * not lead someone else to the Hytale page that authorises the tenant's code.
+ * The owner gets there through the sign-in dialog of the egg feature.
+ */
+const UNLINKED_HOST = "oauth.accounts.hytale.com";
+
+/**
+ * The normalised address when `text` is an http(s) URL that may be a link,
+ * else undefined. The host is compared after parsing, so case, a port, user
+ * info, percent-encoding or a trailing dot do not hide it.
+ */
 export function webHref(text: string): string | undefined {
   let url: URL;
   try {
@@ -26,6 +37,7 @@ export function webHref(text: string): string | undefined {
   } catch {
     return undefined;
   }
+  if (url.hostname.replace(/\.+$/u, "") === UNLINKED_HOST) return undefined;
   return url.protocol === "http:" || url.protocol === "https:" ? url.href : undefined;
 }
 
@@ -44,7 +56,7 @@ function trimUnbalanced(text: string): string {
   }
 }
 
-/** Every http(s) address in `text`, in order. */
+/** Every http(s) address in `text` that may be a link, in order. */
 export function findWebLinks(text: string): FoundLink[] {
   const found: FoundLink[] = [];
   for (const match of text.matchAll(CANDIDATE)) {
@@ -59,7 +71,7 @@ export function findWebLinks(text: string): FoundLink[] {
 /**
  * Opens `href` in a new tab with `rel="noopener noreferrer"`: the console
  * page is neither reachable from the new page nor named as its referrer.
- * Anything but http(s) is refused here as well.
+ * What {@link webHref} refuses is refused here as well.
  */
 export function openWebLink(href: string): void {
   const checked = webHref(href);
