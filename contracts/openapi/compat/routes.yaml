@@ -9,7 +9,8 @@
 # condition holds. The native service checks every changed field again (S-01).
 # permission_note: the native operation asks for something else than the route.
 # closed_note: the native operation is closed to every key, and why a read of
-# the caller's own data is open here; nothing else that is closed can be mapped.
+# the caller's own data is open here. Only getAccount and listAccountActivity can
+# have one; nothing else that is closed can be mapped.
 # answer: the native error code of a route that is not applicable.
 routes:
   - id: C01
@@ -907,9 +908,9 @@ routes:
     permissions: [admin.servers.resources]
     conditional_permissions:
       - {permission: admin.servers.allocations, when: 'allocation, add_allocations or remove_allocations is present'}
-      - {permission: admin.servers.unlimited, when: 'limits.cpu, limits.disk, or the flat cpu or disk is 0'}
+      - {permission: admin.servers.unlimited, when: 'a value of limits, or its flat field, changes, and the CPU or the disk of the server has no limit before or after the change'}
     permission_note: updateServerAllocations asks for admin.servers.allocations; it is only called when the body changes allocations
-    note: D32; no resource of an application key gives admin.servers.unlimited, so a key gets 403 with the reason for a CPU or disk limit of 0
+    note: D32; no resource of an application key gives admin.servers.unlimited, so a key gets 403 with the reason when it sets a CPU or disk limit of 0 and when it changes any limit of a server that already has none, also to a value above 0; values that are equal to those of the server are no change
     task: TASK-0528
   - id: A29
     dialects: [pterodactyl, pelican]
@@ -930,7 +931,7 @@ routes:
     conditional_permissions:
       - {permission: admin.servers.startup, when: startup is present}
       - {permission: admin.servers.unlimited, when: limits.cpu or limits.disk is 0}
-    note: 'D32; no node takes the server: 400 NoViableNodeException; a CPU or disk limit of 0 as for A28'
+    note: 'D32; no node takes the server: 400 NoViableNodeException; a CPU or disk limit of 0 is refused as for A28'
     task: TASK-0528
   - id: A31
     dialects: [pterodactyl, pelican]

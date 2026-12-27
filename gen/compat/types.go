@@ -1534,7 +1534,7 @@ type RoleRequest struct {
 }
 
 // WebhookRequest is part of a request.
-// endpoint and the values of headers are only written. A value that is the masked one of an answer, an endpoint that ends with /… (or /%E2%80%A6) or a header value [hidden], is 422 at its field: a new webhook has nothing it could stand for. test/compat/vectors/webhook-masked.json has the cases.
+// endpoint and the values of headers are only written. A masked value is 422 at its field, because a new webhook has nothing it could stand for: an endpoint with the character … anywhere, also percent-encoded in upper or lower case (%E2%80%A6), or a header value [hidden]. Header names are compared without case: names that differ only in case are 422, each at its field. test/compat/vectors/webhook-masked.json has the cases.
 type WebhookRequest struct {
 	Name        Optional[string] `json:"name"`
 	Description Optional[string] `json:"description"`
@@ -1553,7 +1553,7 @@ type WebhookRequest struct {
 }
 
 // WebhookUpdateRequest is part of a request.
-// Clients read a webhook, change one field and send everything back. An endpoint that is equal to the masked one of this webhook means unchanged. headers is the whole set, null is the empty one: a header with the value [hidden] keeps its value, a header that is missing is removed, every other value replaces the old one. [hidden] for a header that the webhook does not have is 422 at the field, and so is another endpoint that ends with /… or with /%E2%80%A6, which is the same text; a masked value is never stored. Header names are compared without case. A field that is absent changes nothing. test/compat/vectors/webhook-masked.json has the cases.
+// Clients read a webhook, change one field and send everything back. An endpoint that is equal to the masked one of this webhook means unchanged; the character … may be percent-encoded in upper or lower case (%E2%80%A6). Every other endpoint with this character, anywhere and in any spelling, is 422 at the field. headers is the whole set, null is the empty one: a header with the value [hidden] keeps its value, a header that is missing is removed, every other value replaces the old one. [hidden] for a header that the webhook does not have is 422 at the field. Header names are compared without case: names in one request that differ only in case are 422, each at its field, whatever their values are. A masked value is never stored. A field that is absent changes nothing. test/compat/vectors/webhook-masked.json has the cases.
 type WebhookUpdateRequest struct {
 	Name        Optional[string] `json:"name"`
 	Description Optional[string] `json:"description"`

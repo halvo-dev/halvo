@@ -100,6 +100,11 @@ subuser_groups:
 # every other name of the native keys it leads to, the implied ones included
 # (With in gen/compat); a request that lacks one of them is refused with 422.
 #
+# An answer lists a name when the role holds all of its native keys. A role holds
+# what its stored keys imply, too: Halvo stores no implied key, so a role with
+# only admin.users.manage also lists "viewList user" and "view user"
+# (RoleNames in gen/compat). The list of an answer is always a valid request.
+#
 # needs: native keys that the resource implies and does not give. The key must
 # have them from another resource, else it is refused with 422.
 # note: what the native keys allow besides the upstream name.

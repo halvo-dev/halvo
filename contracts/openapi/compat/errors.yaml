@@ -47,7 +47,7 @@ errors:
     both:
       status: 403
       code: AccessDeniedHttpException
-      detail: A CPU or disk limit of 0 means no limit, which this API key is not allowed to set. Set a limit above 0.
+      detail: A CPU or disk limit of 0 means no limit. This API key is not allowed to set it, or to change the limits of a server that has it.
     note: >-
       admin.servers.unlimited is missing; no resource of an application key gives it; the text is from Halvo, because
       the upstream panels accept the value

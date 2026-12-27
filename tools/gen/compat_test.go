@@ -104,6 +104,7 @@ func TestCompatContractRefusesGaps(t *testing.T) {
 		"operation of the other key":    {compatRoutes, "native: [listRoles]", "native: [listServers]", "listServers (client) is closed to this kind of key"},
 		"closed read without a reason":  {compatRoutes, "    closed_note: every client reads its own account first; the answer has only the account of the key's user and no factor, session or key\n", "", "getAccount (account_read) is closed"},
 		"reason without a closed read":  {compatRoutes, "    native: [listServers]\n", "    native: [listServers]\n    closed_note: why not\n", "no native operation is closed"},
+		"other closed read":             {compatRoutes, "native: [listAccountActivity]", "native: [listAccountSessions]", "listAccountSessions (account_read) is closed"},
 		"relationship without a rule":   {compatOpenAPI, "          x-halvo-permission: server.databases.view_password\n", "", "names its permission or its condition"},
 		"relationship of the other API": {compatOpenAPI, "x-halvo-permission: server.subusers.read", "x-halvo-permission: admin.users.read", "include subusers of ClientServer asks for admin.users.read"},
 		"relationship not in the list":  {compatRoutes, "      - {permission: server.subusers.read, when: include=subusers}\n", "", "conditional_permissions has"},
@@ -357,7 +358,7 @@ func TestCompatErrorLookup(t *testing.T) {
 	}
 	// A 403 for a limit of 0 names the cause; the one for the route does not.
 	unlimited := lookup(compat.Pelican, apierrors.Forbidden, compat.ConditionUnlimitedNotHeld, "A28", compat.ErrorValues{})
-	if !strings.Contains(unlimited.Detail, "limit of 0") || lookup(compat.Pelican, apierrors.Forbidden, "", "A28", compat.ErrorValues{}).Detail == unlimited.Detail {
+	if !strings.Contains(unlimited.Detail, "limit of 0") || !strings.Contains(unlimited.Detail, "a server that has it") || lookup(compat.Pelican, apierrors.Forbidden, "", "A28", compat.ErrorValues{}).Detail == unlimited.Detail {
 		t.Errorf("%+v", unlimited)
 	}
 	// The rate limit of the key is not the backup throttle, also on its route.

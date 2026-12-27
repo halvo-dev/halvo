@@ -366,10 +366,15 @@ func checkCompatRoute(route compatRoute, native compatNative) error {
 	return checkCompatRoutePermissions(route, native)
 }
 
+// compatOwnReads are the native operations that are closed to every key and that
+// a route with a closed_note may read all the same. The other reads of an
+// account show sessions, factors, keys or credentials.
+var compatOwnReads = []string{"getAccount", "listAccountActivity"}
+
 // checkCompatRouteOpen compares the route with the access class of the native
 // operations behind it (S-01): the compatible API opens nothing that is closed
-// to the kind of key it takes. closed_note is for a read of the caller's own
-// account and nothing else.
+// to the kind of key it takes. closed_note is for the reads of the caller's own
+// account in compatOwnReads and nothing else.
 func checkCompatRouteOpen(route compatRoute, native compatNative) error {
 	class := "client"
 	if route.ID[0] == 'A' {
@@ -385,7 +390,7 @@ func checkCompatRouteOpen(route compatRoute, native compatNative) error {
 		if op.Bearer && op.Access == class {
 			continue
 		}
-		if class != "client" || op.Access != "account_read" || op.Method != http.MethodGet || route.Method != http.MethodGet || route.ClosedNote == "" {
+		if class != "client" || !slices.Contains(compatOwnReads, id) || op.Access != "account_read" || op.Method != http.MethodGet || route.Method != http.MethodGet || route.ClosedNote == "" {
 			return fmt.Errorf("native operation %s (%s) is closed to this kind of key", id, op.Access)
 		}
 		closed = true

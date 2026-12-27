@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +34,7 @@ func compatTable() string {
 		}
 		return strings.Join(names, " + ")
 	}
-	line("# routes: permissions, conditions, secret and masked fields of the body")
+	line("# routes: permissions, the operations behind it, conditions, secret and masked fields of the body")
 	resources := map[string]bool{}
 	var visit func(string)
 	visit = func(resource string) {
@@ -51,6 +52,17 @@ func compatTable() string {
 			continue
 		}
 		line("%s %s %s: %s", route.ID, route.Method, route.Path, list(route.Permissions))
+		for _, behind := range []struct {
+			name string
+			ids  []string
+		}{{"native", route.Native}, {"daemon", route.Daemon}} {
+			if len(behind.ids) > 0 {
+				line("  %s: %s", behind.name, strings.Join(behind.ids, ", "))
+			}
+		}
+		if route.Service != "" {
+			line("  service: %s", route.Service)
+		}
 		for _, conditional := range route.Conditional {
 			line("  %s when %s", conditional.Permission, conditional.When)
 		}
@@ -115,8 +127,9 @@ func compatTable() string {
 }
 
 // Task: TASK-0526 AC-01 (S-01). Who may do what is written down twice: a change
-// of a permission, a relationship, a name or a secret field is a change of
-// this table, which somebody has to read. Nothing updates the file.
+// of a permission, a native or daemon operation behind a route, a relationship,
+// a name or a secret field is a change of this table, which somebody has to
+// read. Nothing updates the file.
 func TestCompatPermissionTableIsPinned(t *testing.T) {
 	data, err := os.ReadFile(compatTableFile)
 	if err != nil {
@@ -188,20 +201,72 @@ func TestCompatRoleNamesGiveNothingElse(t *testing.T) {
 	}
 }
 
+// Task: TASK-0526 (S-01). A client reads a role and sends its names back, and the
+// role stays what it was: the answer has the names of the implied permissions,
+// which Halvo does not store, so no name misses one that it is only valid with.
+func TestCompatRoleRoundTrip(t *testing.T) {
+	if got, want := compat.RoleNames(permissions.AdminUsersManage), []string{"viewList user", "view user", "create user", "update user", "delete user"}; !slices.Equal(got, want) {
+		t.Errorf("a role with only %s lists %q, want %q", permissions.AdminUsersManage, got, want)
+	}
+	if got := compat.RoleNames(); len(got) != 0 {
+		t.Errorf("a role without permissions lists %q", got)
+	}
+	roles := map[string]compat.RolePermission{}
+	for _, role := range compat.RolePermissions() {
+		roles[role.Name] = role
+	}
+	var grantable []permissions.Permission
+	for _, key := range permissions.All() {
+		if definition, _ := permissions.Describe(key); slices.Contains(definition.GrantableTo, permissions.AdminRole) {
+			grantable = append(grantable, key)
+		}
+	}
+	check := func(stored ...permissions.Permission) {
+		names := compat.RoleNames(stored...)
+		var given []permissions.Permission
+		for _, name := range names {
+			for _, other := range roles[name].With {
+				if !slices.Contains(names, other) {
+					t.Errorf("%q: the answer has %q, but not %q, so the client cannot send it back", stored, name, other)
+				}
+			}
+			given = append(given, roles[name].Native...)
+		}
+		// A75: the request replaces what the answer listed, the rest stays.
+		for _, key := range stored {
+			if !slices.Contains(given, key) {
+				given = append(given, key)
+			}
+		}
+		if got, want := permissions.Expand(given...), permissions.Expand(stored...); !slices.Equal(got, want) {
+			t.Errorf("%q: after the names %q the role holds %q, want %q", stored, names, got, want)
+		}
+	}
+	for i, first := range grantable {
+		for _, second := range grantable[i:] {
+			check(first, second)
+		}
+	}
+	check(grantable...)
+}
+
 type compatWebhookState struct {
 	Endpoint string            `json:"endpoint"`
 	Headers  map[string]string `json:"headers"`
 }
 
+// compatEncodedMask is the character of a masked endpoint, percent-encoded.
+var compatEncodedMask = regexp.MustCompile(`(?i)%e2%80%a6`)
+
 // compatWebhookNative reads a request by the rule in the contract. It is the
 // reference for the vectors, not the code of the panel.
 func compatWebhookNative(endpoint compat.Optional[compat.Secret], headers compat.Optional[map[string]compat.Secret], shown *compat.ApplicationWebhook) (map[string]any, []string) {
 	native, problems := map[string]any{}, []string{}
-	plain := func(url string) string { return strings.ReplaceAll(url, "%E2%80%A6", "…") }
+	plain := func(url string) string { return compatEncodedMask.ReplaceAllString(url, "…") }
 	if value, ok := endpoint.Get(); ok {
 		switch url := value.Reveal(); {
 		case shown != nil && plain(url) == shown.Endpoint:
-		case strings.HasSuffix(plain(url), "/…"):
+		case strings.Contains(plain(url), "…"):
 			problems = append(problems, "endpoint")
 		default:
 			native["endpoint"] = url
@@ -209,6 +274,10 @@ func compatWebhookNative(endpoint compat.Optional[compat.Secret], headers compat
 	}
 	if !headers.Set {
 		return native, problems
+	}
+	spellings := map[string]int{}
+	for name := range headers.Value {
+		spellings[strings.ToLower(name)]++
 	}
 	actions := map[string]any{}
 	if shown != nil {
@@ -224,7 +293,7 @@ func compatWebhookNative(endpoint compat.Optional[compat.Secret], headers compat
 			}
 		}
 		value := headers.Value[name].Reveal()
-		if value == compat.Hidden && known == "" {
+		if spellings[strings.ToLower(name)] > 1 || value == compat.Hidden && known == "" {
 			problems = append(problems, "headers."+name)
 			continue
 		}

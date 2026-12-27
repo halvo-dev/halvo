@@ -189,8 +189,8 @@ var errorRows = []ErrorRow{
 		Native:      []apierrors.Code{apierrors.Forbidden},
 		Condition:   ConditionUnlimitedNotHeld,
 		Routes:      []string{"A28", "A30"},
-		Pterodactyl: Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "A CPU or disk limit of 0 means no limit, which this API key is not allowed to set. Set a limit above 0."},
-		Pelican:     Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "A CPU or disk limit of 0 means no limit, which this API key is not allowed to set. Set a limit above 0."},
+		Pterodactyl: Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "A CPU or disk limit of 0 means no limit. This API key is not allowed to set it, or to change the limits of a server that has it."},
+		Pelican:     Answer{Status: 403, Code: "AccessDeniedHttpException", Detail: "A CPU or disk limit of 0 means no limit. This API key is not allowed to set it, or to change the limits of a server that has it."},
 	},
 	{
 		ID:          "ip-denied",

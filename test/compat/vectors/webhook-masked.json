@@ -113,6 +113,73 @@
       "operation": "create",
       "request": {"endpoint": "https://hooks.example.com/…", "headers": {"Authorization": "[hidden]"}},
       "problems": ["endpoint", "headers.Authorization"]
+    },
+    {
+      "name": "masked endpoint of another host in lower case",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://other.example.com/%e2%80%a6"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "same endpoint in lower case",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/%e2%80%a6"},
+      "native": {}
+    },
+    {
+      "name": "same endpoint with an empty query",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/…?"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "same endpoint with a query",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/%E2%80%A6?key=1"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "mask inside a path",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"endpoint": "https://hooks.example.com/…/more"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "header names that differ only in case, one masked",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {"X-New": "v", "x-new": "[hidden]"}},
+      "problems": ["headers.X-New", "headers.x-new"]
+    },
+    {
+      "name": "header names that differ only in case, a known header",
+      "operation": "update",
+      "answer": "path and headers",
+      "request": {"headers": {"X-Team": "[hidden]", "x-team": "red", "Authorization": "[hidden]"}},
+      "problems": ["headers.X-Team", "headers.x-team"]
+    },
+    {
+      "name": "new webhook with header names that differ only in case",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/new", "headers": {"X-New": "v", "x-new": "w"}},
+      "problems": ["headers.X-New", "headers.x-new"]
+    },
+    {
+      "name": "new webhook with a masked endpoint in lower case",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/%e2%80%a6"},
+      "problems": ["endpoint"]
+    },
+    {
+      "name": "new webhook with a masked endpoint and an empty query",
+      "operation": "create",
+      "request": {"endpoint": "https://hooks.example.com/…?"},
+      "problems": ["endpoint"]
     }
   ]
 }

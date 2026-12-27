@@ -2,7 +2,11 @@
 
 package compat
 
-import "github.com/halvo/halvo/gen/permissions"
+import (
+	"slices"
+
+	"github.com/halvo/halvo/gen/permissions"
+)
 
 // SubuserPermission is an upstream name (group.name) of a native permission.
 // Without a native permission the name is implicit in the membership.
@@ -32,8 +36,7 @@ type Resource struct {
 }
 
 // RolePermission is the name of a permission in a Pelican role. A name without
-// a native permission is refused. An answer lists a name when the role holds
-// all of Native.
+// a native permission is refused. RoleNames has the names of an answer.
 type RolePermission struct {
 	Name   string
 	Native []permissions.Permission
@@ -212,4 +215,19 @@ func RolePermissions() []RolePermission {
 		{Name: "update plugin"},
 		{Name: "delete plugin"},
 	}
+}
+
+// RoleNames returns the names that an answer lists for a role with the stored
+// permissions: those of which the role holds all of Native. The stored ones do
+// not have the implied ones, which the role holds, too. The names are a valid
+// request: every name has its With.
+func RoleNames(stored ...permissions.Permission) []string {
+	held := permissions.Expand(stored...)
+	names := []string{}
+	for _, role := range RolePermissions() {
+		if len(role.Native) > 0 && !slices.ContainsFunc(role.Native, func(p permissions.Permission) bool { return !slices.Contains(held, p) }) {
+			names = append(names, role.Name)
+		}
+	}
+	return names
 }

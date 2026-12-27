@@ -1393,7 +1393,7 @@ func Routes() []Route {
 			Permissions: []permissions.Permission{permissions.AdminServersResources},
 			Conditional: []ConditionalPermission{
 				{Permission: permissions.AdminServersAllocations, When: "allocation, add_allocations or remove_allocations is present"},
-				{Permission: permissions.AdminServersUnlimited, When: "limits.cpu, limits.disk, or the flat cpu or disk is 0"},
+				{Permission: permissions.AdminServersUnlimited, When: "a value of limits, or its flat field, changes, and the CPU or the disk of the server has no limit before or after the change"},
 			},
 			Status: 200,
 			Parameters: []Parameter{

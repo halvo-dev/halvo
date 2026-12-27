@@ -651,7 +651,7 @@ func (v ErrorValues) fill(text string) (string, bool) {
 func renderCompatPermissions(c compatContract) ([]byte, error) {
 	var w sourceWriter
 	w.line(compatHeader, compatPermissions)
-	w.line("import \"github.com/halvo/halvo/gen/permissions\"\n")
+	w.line("import (\n\"slices\"\n\n\"github.com/halvo/halvo/gen/permissions\"\n)\n")
 	w.line(`// SubuserPermission is an upstream name (group.name) of a native permission.
 // Without a native permission the name is implicit in the membership.
 type SubuserPermission struct {
@@ -680,8 +680,7 @@ type Resource struct {
 }
 
 // RolePermission is the name of a permission in a Pelican role. A name without
-// a native permission is refused. An answer lists a name when the role holds
-// all of Native.
+// a native permission is refused. RoleNames has the names of an answer.
 type RolePermission struct {
 	Name string
 	Native []permissions.Permission
@@ -719,7 +718,21 @@ type RolePermission struct {
 		w.line("%s,", compatLiteral(compatMember("Name", strconv.Quote(permission.name)), compatMember("Native", compatPermissionList(permission.native)),
 			compatMember("With", compatStrings(permission.with)), compatMember("Note", strconv.Quote(permission.note))))
 	}
-	w.line("}\n}")
+	w.line("}\n}\n")
+	w.line(`// RoleNames returns the names that an answer lists for a role with the stored
+// permissions: those of which the role holds all of Native. The stored ones do
+// not have the implied ones, which the role holds, too. The names are a valid
+// request: every name has its With.
+func RoleNames(stored ...permissions.Permission) []string {
+	held := permissions.Expand(stored...)
+	names := []string{}
+	for _, role := range RolePermissions() {
+		if len(role.Native) > 0 && !slices.ContainsFunc(role.Native, func(p permissions.Permission) bool { return !slices.Contains(held, p) }) {
+			names = append(names, role.Name)
+		}
+	}
+	return names
+}`)
 	return format.Source(w.Bytes())
 }
 
