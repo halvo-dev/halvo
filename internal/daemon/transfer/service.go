@@ -60,6 +60,10 @@ type Repositories interface {
 	// OpenRoot opens the repository directory as a root with a private
 	// recovery area and its repair gate.
 	OpenRoot(ctx context.Context, id string, limit int64) (*fs.Root, *fs.RepairGate, error)
+	// Hold keeps the daemon's backup commands out of the repository until
+	// release; it waits (bounded, until ctx ends) for the commands that
+	// already run on it and refuses with backup_repository_busy after that.
+	Hold(ctx context.Context, id string) (release func(), err error)
 	// Reserve admits bytes against the repository budget and the backups
 	// filesystem (D47(3), S-06); the reservation funds the repository
 	// section's staging writes. release returns both and is idempotent.
