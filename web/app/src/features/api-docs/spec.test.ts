@@ -122,7 +122,10 @@ describe("the search", () => {
     expect(matches(power, "restart kill", [])).toBe(true);
     expect(matches(power, "server.power.stop", [])).toBe(true);
     expect(matches(power, "node_maintenance", [])).toBe(true);
-    expect(matches(power, "stoppen", ["Server stoppen"])).toBe(true);
+    // The status of an error or of an answer.
+    expect(matches(power, "409", [])).toBe(true);
+    expect(matches(power, "202", [])).toBe(true);
+    expect(matches(power, "418", [])).toBe(false);
     expect(matches(power, "power backup", [])).toBe(false);
   });
 
@@ -132,6 +135,18 @@ describe("the search", () => {
     ).toEqual({ api: "application", area: "nodes", q: "a", op: "getNode" });
     expect(parseApiDocsSearch({ api: "client", area: "<b>", q: "  ", op: "../x" })).toEqual({});
     expect(parseApiDocsSearch({ q: 404 })).toEqual({ q: "404" });
+    expect(parseApiDocsSearch({ q: true })).toEqual({ q: "true" });
+    // The router keeps a raw value unless its key is in the result.
+    for (const value of [null, [1], { a: 1 }]) {
+      expect(
+        Object.entries(parseApiDocsSearch({ api: value, area: value, op: value, q: value })),
+      ).toEqual([
+        ["api", undefined],
+        ["area", undefined],
+        ["q", undefined],
+        ["op", undefined],
+      ]);
+    }
   });
 });
 

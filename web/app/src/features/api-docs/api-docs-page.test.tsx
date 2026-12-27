@@ -92,6 +92,76 @@ describe("the API documentation page", () => {
     expect(row("createBackup")).toBeInTheDocument();
   });
 
+  it("finds the words it shows, also for a permission that depends on a field", async () => {
+    signIn(somebody());
+    const { user } = renderApp("/api-docs", { locale: "de" });
+    const field = await screen.findByRole("searchbox", {
+      name: "Adresse, Name, Berechtigung oder Fehler",
+    });
+    await user.type(field, "Server stoppen{Enter}");
+    await waitFor(() => expect(row("listServers")).toBeNull());
+    await user.click(within(row("powerServer") as HTMLElement).getByRole("button"));
+    expect(
+      part(row("powerServer") as HTMLElement, "Berechtigung des Schlüssels"),
+    ).toHaveTextContent(/Server stoppen/);
+  });
+
+  it("finds a status code", async () => {
+    signIn(somebody());
+    renderApp("/api-docs?q=404");
+    await waitFor(() => expect(screen.getByText(/^\d+ requests? shown\.$/)).toBeVisible());
+    expect(screen.getByRole("searchbox")).toHaveValue("404");
+    const shown = document.querySelectorAll("[data-operation]").length;
+    expect(shown).toBeGreaterThan(0);
+    expect(row("powerServer")).toBeInTheDocument();
+    expect(row("listServers")).toBeNull();
+  });
+
+  it.each([
+    "q=true",
+    "q=[1]",
+    'q={"a":1}',
+    "q=null",
+    "area=[1]",
+    "api={}",
+    "api=1",
+    "op=[1]",
+    'op={"a":1}',
+  ])("opens with the address ?%s", async (query) => {
+    signIn();
+    const { user } = renderApp(`/api-docs?${encodeURI(query)}`);
+    const area = await screen.findByRole("combobox", { name: "Area" });
+    expect(area).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Client API" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    if (query !== "q=true") expect(row("listServers")).toBeInTheDocument();
+    await user.selectOptions(area, "Backups");
+    await waitFor(() => expect(area).toHaveValue("backups"));
+  });
+
+  it("opens the request of a link that does not say which API it is in", async () => {
+    signIn();
+    const { user, router } = renderApp("/api-docs?op=createServer");
+    await waitFor(() => expect(row("createServer")).not.toBeNull());
+    const button = within(row("createServer") as HTMLElement).getAllByRole("button")[0];
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    // Closing it leaves the reader in the list that is on the screen.
+    await user.click(button as HTMLElement);
+    await waitFor(() => expect(router.state.location.search).toEqual({ api: "application" }));
+    expect(row("createServer")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Client API" }));
+    await waitFor(() => expect(row("listServers")).toBeInTheDocument());
+  });
+
+  it("does not show the admin API for such a link to somebody without it", async () => {
+    signIn(somebody());
+    renderApp("/api-docs?op=createServer");
+    await waitFor(() => expect(row("listServers")).not.toBeNull());
+    expect(row("createServer")).toBeNull();
+  });
+
   it("opens the request of a link and scrolls to it", async () => {
     signIn();
     renderApp("/api-docs?api=application&op=createServer");

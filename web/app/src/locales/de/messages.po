@@ -8262,6 +8262,10 @@ msgstr "Jeder Befehl ist eine Zeile, die das Startskript des Images im Container
 msgid "Each entry needs a node, a local IP address of that node and a port. At most 16 entries; with bound nodes only those nodes."
 msgstr "Jeder Eintrag braucht einen Knoten, eine lokale IP-Adresse dieses Knotens und einen Port. Höchstens 16 Einträge; bei gebundenen Knoten nur diese Knoten."
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "Each entry:"
+msgstr "Jeder Eintrag:"
+
 #: src/features/resources/resource-fields.tsx
 msgid "Each flag starts with -X or -D, has no spaces and may not set the heap, GC, processor count or huge pages (except in mode off)."
 msgstr "Jedes Flag beginnt mit -X oder -D, enthält keine Leerzeichen und darf Heap, GC, Prozessoranzahl und Huge Pages nicht setzen (außer im Modus Aus)."
@@ -8285,6 +8289,10 @@ msgstr "Jede Stufe mehr verdoppelt die Arbeit für den Browser der Besucherin od
 #: src/features/admin-settings/settings-text.ts
 msgid "Each user also chooses per server whether they get it for manual and scheduled backups."
 msgstr "Jeder Benutzer wählt außerdem pro Server, ob er sie für manuelle und geplante Backups bekommt."
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "Each value:"
+msgstr "Jeder Wert:"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "ECDSA P-256 security key"
@@ -9639,6 +9647,10 @@ msgstr "Wird abgerufen …"
 msgid "Fields of {name}"
 msgstr "Felder von {name}"
 
+#: src/features/api-docs/schema-fields.tsx
+msgid "Fields of each value"
+msgstr "Felder jedes Werts"
+
 #: src/features/api-docs/operation-details.tsx
 msgid "Fields of the response"
 msgstr "Felder der Antwort"
@@ -10126,6 +10138,11 @@ msgstr "Form {number}"
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Format"
 msgstr "Format"
+
+#. placeholder {0}: schema.format
+#: src/features/api-docs/schema-fields.tsx
+msgid "Format: {0}"
+msgstr "Format: {0}"
 
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "Former server"
@@ -16209,6 +16226,10 @@ msgstr "Muster {n}"
 #: src/features/eggs/egg-editor.tsx
 msgid "Pattern of the current value"
 msgstr "Muster des aktuellen Werts"
+
+#: src/features/api-docs/schema-fields.tsx
+msgid "Pattern:"
+msgstr "Muster:"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Patterns"
@@ -23374,6 +23395,10 @@ msgstr "Die OAuth-2.0-Client-ID aus dem Entwicklerportal von X, nicht der API-Ke
 #: src/features/webhooks/secret-panel.tsx
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "Das alte Geheimnis ist ungültig: Jede Zustellung ab jetzt, auch Wiederholungen, wird mit diesem signiert. Kopieren Sie es jetzt; es wird nur dieses eine Mal angezeigt."
+
+#: src/features/api-docs/api-docs-page.tsx
+msgid "The OpenAPI file holds the requests of the client API and of the admin API."
+msgstr "Die OpenAPI-Datei enthält die Anfragen der Client-API und der Admin-API."
 
 #: src/lib/problem-messages.ts
 msgid "The operation was canceled."

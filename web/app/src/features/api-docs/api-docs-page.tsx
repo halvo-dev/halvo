@@ -36,6 +36,7 @@ import {
   loadApiDocument,
   matches,
   type Operation,
+  permissionsOf,
 } from "@/features/api-docs/spec";
 import { saveTextFile } from "@/lib/download";
 import { canPerform } from "@/lib/permissions";
@@ -112,8 +113,11 @@ export function ApiDocsPage() {
   const docs = useApiDocument();
   // Only their holders can create a key for the admin API.
   const mayUseAdminApi = canPerform(user, "admin.api_keys.read");
-  const surface: ApiSurface =
-    search.api === "application" && mayUseAdminApi ? "application" : "client";
+  // A link to one request may leave out which API it belongs to.
+  const linked = docs.data?.operations.find((operation) => operation.id === search.op);
+  const surface: ApiSurface = mayUseAdminApi
+    ? (search.api ?? linked?.surface ?? "client")
+    : "client";
   const text = docs.data?.text;
   return (
     <>
@@ -133,6 +137,11 @@ export function ApiDocsPage() {
                 An error is a JSON object; its field <Mono>code</Mono> says what went wrong. A long
                 list comes in pages: send <Mono>next_cursor</Mono> as <Mono>cursor</Mono> to get the
                 next one.
+              </Trans>
+            </p>
+            <p>
+              <Trans>
+                The OpenAPI file holds the requests of the client API and of the admin API.
               </Trans>
             </p>
           </div>
@@ -208,7 +217,12 @@ function Operations({
   function set(next: Partial<ApiDocsSearch>) {
     void navigate({
       to: "/api-docs",
-      search: (before) => ({ ...before, ...next }),
+      // The list stays the one that is shown, also after a link without its API.
+      search: (before) => ({
+        ...before,
+        api: surface === "application" ? surface : undefined,
+        ...next,
+      }),
       replace: true,
       resetScroll: false,
     });
@@ -236,9 +250,7 @@ function Operations({
       (query === "" ||
         matches(operation, query, [
           areaLabel(operation.area),
-          operation.permission === undefined
-            ? ""
-            : permissionWords(operation.permission, i18n.locale),
+          ...permissionsOf(operation).map((key) => permissionWords(key, i18n.locale)),
         ])),
   );
   const filtered = area !== undefined || query !== "";

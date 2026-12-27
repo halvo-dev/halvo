@@ -12,13 +12,19 @@ export interface ApiDocsSearch {
   op?: string | undefined;
 }
 
+/**
+ * Every key is in the result: the router lays it over the raw address, so a
+ * value that is only left out would reach the page as it was typed.
+ */
 export function parseApiDocsSearch(search: Record<string, unknown>): ApiDocsSearch {
-  const out: ApiDocsSearch = {};
-  if (search.api === "application") out.api = "application";
-  if (typeof search.area === "string" && /^[a-z]{1,32}$/.test(search.area)) out.area = search.area;
-  // A search for a status code or a number arrives as a number.
-  const q = typeof search.q === "number" ? String(search.q) : search.q;
-  if (typeof q === "string" && q.trim() !== "") out.q = q.trim().slice(0, 100);
-  if (typeof search.op === "string" && /^[A-Za-z0-9]{1,64}$/.test(search.op)) out.op = search.op;
-  return out;
+  const { api, area, op } = search;
+  // The router reads `?q=404` as a number and `?q=true` as a boolean.
+  const q = ["number", "boolean"].includes(typeof search.q) ? String(search.q) : search.q;
+  const text = typeof q === "string" ? q.trim().slice(0, 100) : "";
+  return {
+    api: api === "application" ? api : undefined,
+    area: typeof area === "string" && /^[a-z]{1,32}$/.test(area) ? area : undefined,
+    q: text === "" ? undefined : text,
+    op: typeof op === "string" && /^[A-Za-z0-9]{1,64}$/.test(op) ? op : undefined,
+  };
 }

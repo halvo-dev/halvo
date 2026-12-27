@@ -8,6 +8,7 @@ import { DisclosureSummary, Mono, useNumber } from "@/features/admin/admin-ui";
 import {
   type ApiDocument,
   fieldsOf,
+  innerOf,
   type Parameter,
   resolve,
   type Schema,
@@ -47,40 +48,18 @@ function useLimits(): (schema: Schema) => string | undefined {
   };
 }
 
-function Entry({
-  name,
-  type,
-  note,
-  description,
-  schema,
-  children,
-}: {
-  name: string;
-  type: string;
-  note: string;
-  description: string | undefined;
-  schema: Schema;
-  children?: ReactNode;
-}) {
+/** What the contract says about a value beyond its type; nothing when it is silent. */
+function Constraints({ schema }: { schema: Schema }) {
   const { t } = useLingui();
   const limits = useLimits()(schema);
   const values = schema.const !== undefined ? [schema.const] : schema.enum;
   const facts = [
     limits,
+    schema.format === undefined ? undefined : t`Format: ${schema.format}`,
     schema.default === undefined ? undefined : t`Default: ${JSON.stringify(schema.default)}`,
   ].filter((fact) => fact !== undefined);
   return (
-    <li className="flex min-w-0 flex-col gap-1 py-2.5" data-field={name}>
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
-        <Mono className="text-[13px] font-semibold text-foreground">{name}</Mono>
-        <Mono>{type}</Mono>
-        <span>{note}</span>
-      </p>
-      {description !== undefined && (
-        <p lang="en" className="max-w-prose text-sm break-words whitespace-pre-line">
-          {description}
-        </p>
-      )}
+    <>
       {values !== undefined && (
         <p className="text-xs text-muted-foreground">
           {values.length === 1 ? t`Always` : t`One of`}{" "}
@@ -90,6 +69,92 @@ function Entry({
       {facts.length > 0 && (
         <p className="text-xs break-words text-muted-foreground">{facts.join(" · ")}</p>
       )}
+      {schema.pattern !== undefined && (
+        <p className="text-xs text-muted-foreground">
+          {t`Pattern:`} <Mono className="break-all">{schema.pattern}</Mono>
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The entries of a list or the values of a map: their type and constraints.
+ * The fields of an entry have a disclosure of their own (SchemaFields).
+ */
+function Inner({
+  document,
+  schema,
+  direction,
+}: {
+  document: ApiDocument;
+  schema: Schema;
+  direction: Direction;
+}) {
+  const { t } = useLingui();
+  const inner = innerOf(document, schema);
+  if (inner === undefined) return null;
+  const { schema: value } = resolve(document, inner.schema);
+  const nested =
+    fieldsOf(document, inner.schema) !== undefined || shapesOf(document, inner.schema).length > 0;
+  if (inner.kind === "entry" && nested) return null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1 border-l pl-3" data-inner={inner.kind}>
+      <p className="text-xs text-muted-foreground">
+        {inner.kind === "entry" ? t`Each entry:` : t`Each value:`}{" "}
+        <Mono>{typeText(document, inner.schema)}</Mono>
+      </p>
+      {value.description !== undefined && (
+        <p lang="en" className="max-w-prose text-sm break-words whitespace-pre-line">
+          {value.description}
+        </p>
+      )}
+      <Constraints schema={value} />
+      {nested ? (
+        <Nested label={t`Fields of each value`}>
+          {() => <SchemaFields document={document} schema={inner.schema} direction={direction} />}
+        </Nested>
+      ) : (
+        <Inner document={document} schema={inner.schema} direction={direction} />
+      )}
+    </div>
+  );
+}
+
+function Entry({
+  document,
+  name,
+  note,
+  description,
+  source,
+  direction,
+  children,
+}: {
+  document: ApiDocument;
+  name: string;
+  note: string;
+  description?: string | undefined;
+  /** The schema as the contract has it, with its references. */
+  source: Schema;
+  direction: Direction;
+  children?: ReactNode;
+}) {
+  const { schema } = resolve(document, source);
+  const text = description ?? schema.description;
+  return (
+    <li className="flex min-w-0 flex-col gap-1 py-2.5" data-field={name}>
+      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground">
+        <Mono className="text-[13px] font-semibold text-foreground">{name}</Mono>
+        <Mono>{typeText(document, source)}</Mono>
+        <span>{note}</span>
+      </p>
+      {text !== undefined && (
+        <p lang="en" className="max-w-prose text-sm break-words whitespace-pre-line">
+          {text}
+        </p>
+      )}
+      <Constraints schema={schema} />
+      <Inner document={document} schema={source} direction={direction} />
       {children}
     </li>
   );
@@ -137,16 +202,9 @@ export function SchemaFields({
   }
   const fields = fieldsOf(document, schema);
   if (fields === undefined) {
-    const { schema: value } = resolve(document, schema);
     return (
       <ul className={listClass}>
-        <Entry
-          name={t`Value`}
-          type={typeText(document, schema)}
-          note=""
-          description={value.description}
-          schema={value}
-        />
+        <Entry document={document} name={t`Value`} note="" source={schema} direction={direction} />
       </ul>
     );
   }
@@ -156,19 +214,18 @@ export function SchemaFields({
   return (
     <ul className={listClass}>
       {shown.map(([name, field]) => {
-        const { schema: value } = resolve(document, field);
-        const inner =
+        const nested =
           fieldsOf(document, field) !== undefined || shapesOf(document, field).length > 0;
         return (
           <Entry
             key={name}
+            document={document}
             name={name}
-            type={typeText(document, field)}
             note={fields.required?.includes(name) ? t`required` : t`optional`}
-            description={value.description}
-            schema={value}
+            source={field}
+            direction={direction}
           >
-            {inner && (
+            {nested && (
               <Nested label={t`Fields of ${name}`}>
                 {() => <SchemaFields document={document} schema={field} direction={direction} />}
               </Nested>
@@ -197,16 +254,16 @@ export function ParameterList({
   return (
     <ul className={listClass}>
       {parameters.map((parameter) => {
-        const { schema } = resolve(document, parameter.schema ?? {});
         const required = parameter.required === true ? t`required` : t`optional`;
         return (
           <Entry
             key={`${parameter.in}-${parameter.name}`}
+            document={document}
             name={parameter.name}
-            type={typeText(document, parameter.schema ?? {})}
             note={`${required}, ${place(parameter)}`}
-            description={parameter.description ?? schema.description}
-            schema={schema}
+            description={parameter.description}
+            source={parameter.schema ?? {}}
+            direction="request"
           />
         );
       })}

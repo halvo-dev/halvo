@@ -2,6 +2,7 @@
 // what a key can call (internal/panel/webui/apidocs, written by `task gen`).
 // This module reads it: the list of operations, the search, the fields of a
 // body and the curl example. It is loaded only when the page is opened.
+import { problems } from "@halvo/api-client";
 import type { ApiSurface } from "@/features/api-docs/api-docs-search";
 
 export interface Schema {
@@ -265,17 +266,25 @@ export function listOperations(document: ApiDocument): Operation[] {
   );
 }
 
+/** The permissions of a key an operation can ask for. */
+export function permissionsOf({ permission, byField }: Operation): string[] {
+  return [permission, ...Object.values(byField?.values ?? {}), byField?.present].filter(
+    (key) => key !== undefined,
+  );
+}
+
+const statusOf = (code: string) =>
+  Object.hasOwn(problems, code) ? String(problems[code as keyof typeof problems].status) : "";
+
 /** Whether every word of `query` is in the operation or in one of `more`. */
 export function matches(operation: Operation, query: string, more: readonly string[]): boolean {
-  const { byField } = operation;
   const text = [
     `${operation.method} ${operation.path}`,
     operation.id,
     operation.summary,
-    operation.permission ?? "",
-    ...Object.values(byField?.values ?? {}),
-    byField?.present ?? "",
-    ...operation.errors,
+    ...permissionsOf(operation),
+    ...operation.answers.map(({ status }) => status),
+    ...operation.errors.flatMap((code) => [code, statusOf(code)]),
     ...more,
   ]
     .join("\n")
@@ -358,6 +367,19 @@ export function fieldsOf(document: ApiDocument, input: Schema): Schema | undefin
   return Object.keys(schema.properties ?? {}).length > 0 ? schema : undefined;
 }
 
+/** What every entry of an array, or every value of a map, is. */
+export function innerOf(
+  document: ApiDocument,
+  input: Schema,
+): { kind: "entry" | "value"; schema: Schema } | undefined {
+  const { schema } = resolve(document, input);
+  if (schema.type === "array" && schema.items !== undefined) {
+    return { kind: "entry", schema: schema.items };
+  }
+  const values = schema.additionalProperties;
+  return typeof values === "object" ? { kind: "value", schema: values } : undefined;
+}
+
 /** The shapes of a value, or of an array's entries, when it can have several. */
 export function shapesOf(document: ApiDocument, input: Schema): Schema[] {
   const { schema, shapes } = resolve(document, input);
@@ -371,6 +393,7 @@ const ID_PATTERN = /^\^([a-z]{2,5}_)\[/;
 function sampleString(schema: Schema): string {
   const id = ID_PATTERN.exec(schema.pattern ?? "")?.[1];
   if (id !== undefined) return `${id}…`;
+  if (schema.pattern?.startsWith("^https://")) return "https://example.com/";
   switch (schema.format) {
     case "date-time":
       return "2027-01-31T12:00:00Z";
@@ -415,7 +438,14 @@ export function sample(document: ApiDocument, input: Schema, depth = 0): unknown
       const shown = needed.length > 0 ? needed : properties.slice(0, 1);
       if (depth > 6) return {};
       return Object.fromEntries(
-        shown.map(([name, property]) => [name, sample(document, property, depth + 1)]),
+        shown.map(([name, property]) => [
+          name,
+          // A field that must be sent but may be null is off by default: a value
+          // often excludes another field.
+          needed.length > 0 && resolve(document, property).nullable
+            ? null
+            : sample(document, property, depth + 1),
+        ]),
       );
     }
   }
@@ -426,10 +456,56 @@ const placeholder = (name: string) => name.toUpperCase().replaceAll("-", "_");
 
 const JSON_TYPE = /[/+]json$/;
 
-/** Values a request needs although its schema only says so in a description. */
-const EXAMPLE_VALUES: Record<string, Record<string, unknown>> = {
-  createServer: { egg: "egg_id", egg_id: "EGG_ID", node_id: "NODE_ID" },
+/** The smallest egg the panel accepts, with the usual console command to stop. */
+const EXAMPLE_EGG = {
+  format: "halvo.egg/v1",
+  name: "…",
+  author: "…",
+  description: "…",
+  tags: [],
+  features: [],
+  images: [{ label: "…", ref: "…" }],
+  startup: [{ label: "…", argv: ["…"] }],
+  default_port: 25565,
+  stop: { kind: "command", signal: null, command: "stop" },
+  stop_timeout_seconds: 30,
+  startup_timeout_seconds: 120,
+  started: { substrings: ["…"], regexes: [], strip_ansi: true },
+  config_files: [],
+  install: null,
+  variables: [],
+  file_denylist: [],
 };
+
+/**
+ * Values a request needs although its schema only says so in a description,
+ * or not at all; undefined takes a field out. spec-examples.test.ts holds the
+ * rules behind them.
+ */
+const EXAMPLE_VALUES: Record<string, Record<string, unknown>> = {
+  bulkDeleteNodeAllocations: { ids: ["alloc_…"] },
+  createBackupTarget: { root: "/srv/halvo-backups/DIRECTORY" },
+  createEgg: { definition: EXAMPLE_EGG },
+  createEggImport: { source_kind: "url", url: "https://example.com/egg.json" },
+  createServer: { egg: "egg_id", egg_id: "EGG_ID", node_id: "NODE_ID" },
+  updateAdminServerStartup: { image_label: "…" },
+  updateBackupTarget: { allow_private_network: undefined, name: "…" },
+  updateEgg: { definition: EXAMPLE_EGG },
+  // Private networks need a root session, which a key is not.
+  updateIdentityProvider: { allow_private_network: undefined, name: "…" },
+  updateNodeSettings: { memory_reserve_mib: 2048 },
+  updateServerResources: {
+    limits: { memory_mib: 4096, cpu_percent: 200, disk_mib: 10240 },
+    confirm_unlimited_cpu_contention: false,
+  },
+};
+
+/** The JSON body of the example of an operation. */
+export function exampleBody(document: ApiDocument, { id, body }: Operation): unknown {
+  const values = sample(document, body?.schema ?? {});
+  const extra = EXAMPLE_VALUES[id];
+  return extra === undefined ? values : Object.assign({}, values, extra);
+}
 
 /** One call with curl, with a placeholder for the key and for every ID. */
 export function curlExample(document: ApiDocument, operation: Operation, origin: string): string {
@@ -449,13 +525,7 @@ export function curlExample(document: ApiDocument, operation: Operation, origin:
   if (operation.body !== undefined) {
     lines.push(`-H "Content-Type: ${operation.body.type}"`);
     if (JSON_TYPE.test(operation.body.type)) {
-      const values = sample(document, operation.body.schema);
-      const extra = EXAMPLE_VALUES[operation.id];
-      const body = JSON.stringify(
-        extra === undefined ? values : Object.assign({}, values, extra),
-        null,
-        2,
-      );
+      const body = JSON.stringify(exampleBody(document, operation), null, 2);
       lines.push(`-d '${body.replaceAll("'", "'\\''")}'`);
     } else {
       lines.push('--data-binary "@FILE"');
