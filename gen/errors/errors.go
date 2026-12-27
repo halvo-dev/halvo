@@ -121,6 +121,7 @@ const (
 	MountSharesFilesystem       Code = "mount_shares_filesystem"
 	NameExhausted               Code = "name_exhausted"
 	NetworkGuardFailed          Code = "network_guard_failed"
+	NetworkModeUnavailable      Code = "network_mode_unavailable"
 	NetworkUnavailable          Code = "network_unavailable"
 	NoDeployableNode            Code = "no_deployable_node"
 	NodeAuthFailed              Code = "node_auth_failed"
@@ -472,6 +473,8 @@ func Describe(code Code) (Definition, bool) {
 		return Definition{Type: "urn:halvo:problem:name_exhausted", Title: "No free copy name", Status: 409}, true
 	case NetworkGuardFailed:
 		return Definition{Type: "urn:halvo:problem:network_guard_failed", Title: "Server network guard could not be verified", Status: 503}, true
+	case NetworkModeUnavailable:
+		return Definition{Type: "urn:halvo:problem:network_mode_unavailable", Title: "Network mode not allowed on this node", Status: 422}, true
 	case NetworkUnavailable:
 		return Definition{Type: "urn:halvo:problem:network_unavailable", Title: "Server network unavailable", Status: 503}, true
 	case NoDeployableNode:
@@ -816,6 +819,7 @@ func All() []Code {
 		MountSharesFilesystem,
 		NameExhausted,
 		NetworkGuardFailed,
+		NetworkModeUnavailable,
 		NetworkUnavailable,
 		NoDeployableNode,
 		NodeAuthFailed,

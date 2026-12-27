@@ -25,10 +25,12 @@ func SupportedContract(v string) bool { return slices.Contains(SupportedContract
 // A v1.10 node supports all of the earlier fields and enum values.
 var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerLimits":          {7},
-	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34},
+	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34, 35, 36},
+	"halvo.daemon.v1.CrashPolicy":           {3, 4},
+	"halvo.daemon.v1.ServerNetwork":         {4},
 	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
-	"halvo.daemon.v1.NodeRuntimeReport":     {9, 10, 11, 12, 13},
+	"halvo.daemon.v1.NodeRuntimeReport":     {9, 10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
 	"halvo.daemon.v1.ServerResources":       {19, 20},
 	"halvo.daemon.v1.ConnectRequest":        {27},
@@ -46,7 +48,7 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.SnapshotInfo":          {5},
 }
 
-// v113Fields are the fields TASK-0510 to TASK-0512 reserve for v1.13 (SPEC-0002 D72),
+// v113Fields are the fields TASK-0510 to TASK-0513 reserve for v1.13 (SPEC-0002 D72),
 // with the enum value that keeps the legacy meaning (0: none). ForContract
 // strips a field set to that value and refuses any other value, as it does
 // v113Values in existing enum fields: for every older version, and for v1.13
@@ -66,13 +68,15 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.CommandResult":  {20: 0, 21: 0, 22: 0, 23: 0, 24: 0, 25: 0, 26: 0},
 	"halvo.daemon.v1.ConnectRequest": {27: 0},
 	"halvo.daemon.v1.HelloRequest":   {16: 0, 17: 0},
-	"halvo.daemon.v1.OperationEvent": {5: 0, 6: 0},
 	// TASK-0512: an outcome that says rejected or rolled back must never be
 	// read as the plain acknowledgement of an older daemon. Below v1.13 applied
 	// is that acknowledgement. From a v1.13 node an outcome without a status
 	// means that it did not process the daemon settings; stripping applied to
 	// it is right there too, as long as such a node never receives them.
 	"halvo.daemon.v1.NodeSettingsOutcome": {2: protoreflect.EnumNumber(daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED), 3: 0},
+	// TASK-0513: without its network name a custom server would start on
+	// another network than the admin chose (S-15), so the message is refused.
+	"halvo.daemon.v1.ServerNetwork": {4: 0},
 }
 
 // v113Built are the fields of v113Fields and v113Dropped whose feature exists:
@@ -86,28 +90,70 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.SnapshotInfo":  {5},
 }
 
-// v113Dropped are the v1.13 fields of TASK-0511 and TASK-0512 that ForContract
+// v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract
 // strips with any value unless v113Built passes them: node setting overrides,
 // which never refuse a snapshot (the panel reports them as node_outdated),
 // resumable_export, without which the node streams the download (SPEC-0006
 // D124), and the informative tree_id: a daemon rolled back from v1.13 still
 // sends it from its journal, and the result of a finished backup must not be
-// lost over it. The informative rows of the runtime and resource reports must
-// not cost the rest of a report either.
+// lost over it. Such a daemon also repeats an unacknowledged export event
+// (OperationEvent 5 and 6) until the panel acknowledges it: without the
+// payload the event has no effect but keeps its sequence number, so it is
+// rejected and acknowledged like any other invalid event, and the lease and
+// download events behind it arrive. The informative rows of the runtime and
+// resource reports must not cost the rest of a report either: a node whose
+// host_network_allowed, custom_networks and data_mount_targets_allowed are
+// stripped counts as one that allows none of them. The crash lock window and
+// excerpt, the time zone and the autostart of a server (TASK-0513) never cost
+// a start: an older daemon locks after 60 s, uses the node's zone and starts
+// by its crash policy, and the panel refuses to store another value for a
+// server on such a node.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
-	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13},
+	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
+	"halvo.daemon.v1.ServerSpec":            {35, 36},
+	"halvo.daemon.v1.CrashPolicy":           {3, 4},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
 	"halvo.daemon.v1.ServerResources":       {19, 20},
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
 	"halvo.daemon.v1.BackupOutcome":         {11},
 	"halvo.daemon.v1.SnapshotInfo":          {5},
+	"halvo.daemon.v1.OperationEvent":        {5, 6},
 }
 
-// v113Values are the enum values TASK-0510 adds to existing enums.
+// v113Values are the enum values TASK-0510 and TASK-0513 add to existing
+// enums. A message with one of them is refused as a whole: a server in host or
+// custom network mode is never sent to a node that would not isolate it
+// (S-15). Never list a value here that a sequenced event can carry
+// (ServerStateChanged, OperationEvent, ActivityBatch): the daemon repeats such
+// an event until it is acknowledged, so refusing one blocks the link for good.
 var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 	"halvo.daemon.v1.StopSignal": {3, 4},
 	"halvo.daemon.v1.EggFeature": {6},
+	"halvo.daemon.v1.NetworkMode": {
+		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_HOST),
+		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_CUSTOM),
+	},
+}
+
+// v113ClearedValues are the v1.13 enum values whose field ForContract clears,
+// keeping the rest of the message. TASK-0513: a daemon rolled back from v1.13
+// may still have to deliver a port conflict; the server is offline either way,
+// and the panel records no exit reason that the contract does not have.
+var v113ClearedValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
+	"halvo.daemon.v1.ExitReason": {protoreflect.EnumNumber(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT)},
+}
+
+// v113BuiltValues are the v113Values and v113ClearedValues whose feature
+// exists, as v113Built is for fields: a v1.13 node sends and receives them, no
+// other node does. The task that builds one adds it here.
+var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{}
+
+// gatedValue reports whether the values in gate hold n of enum for a node on
+// contract.
+func gatedValue(gate map[protoreflect.FullName][]protoreflect.EnumNumber, enum protoreflect.EnumDescriptor, n protoreflect.EnumNumber, contract string) bool {
+	built := contract == infra.DeleteFilesContractVersion && slices.Contains(v113BuiltValues[enum.FullName()], n)
+	return !built && slices.Contains(gate[enum.FullName()], n)
 }
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
@@ -115,9 +161,10 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 // The v1.12 upload and SFTP fields are stripped for v1.11 and v1.10.
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
-// fields (TASK-0510 to TASK-0512) are stripped where they keep the legacy
-// meaning or are in v113Dropped, and refuse the message otherwise. Only a
-// v1.13 node, once that version is negotiated, gets those of v113Built.
+// fields (TASK-0510 to TASK-0513) are stripped where they keep the legacy
+// meaning or are in v113Dropped, and refuse the message otherwise; an enum
+// value of v113ClearedValues clears its field. Only a v1.13 node, once that
+// version is negotiated, gets those of v113Built and v113BuiltValues.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 	var zero M
 	if found, _ := withoutV113(msg.ProtoReflect(), contract, false); found {
@@ -164,9 +211,9 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 
 // withoutV113 reports whether m carries a v1.13 field or enum value. A dry
 // run (apply false) never changes m and stops at the first find; with apply
-// it clears the v1.13 fields set to their legacy value and those of
-// v113Dropped, and ok is false when
-// one carries a meaning a node on contract does not know.
+// it clears the v1.13 fields set to their legacy value, those of v113Dropped
+// and those with a value of v113ClearedValues, and ok is false when one
+// carries a meaning a node on contract does not know.
 func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok bool) {
 	if !m.IsValid() {
 		return false, true
@@ -177,7 +224,8 @@ func withoutV113(m protoreflect.Message, contract string, apply bool) (found, ok
 		var f, k bool
 		if contract == infra.DeleteFilesContractVersion && slices.Contains(v113Built[fd.ContainingMessage().FullName()], fd.Number()) {
 			f, k = v113Within(fd, v, contract, apply)
-		} else if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) {
+		} else if slices.Contains(v113Dropped[fd.ContainingMessage().FullName()], fd.Number()) ||
+			fd.Kind() == protoreflect.EnumKind && !fd.IsList() && gatedValue(v113ClearedValues, fd.Enum(), v.Enum(), contract) {
 			f, k = true, true
 			clear = append(clear, fd)
 		} else if legacy, reserved := v113Fields[fd.ContainingMessage().FullName()][fd.Number()]; reserved {
@@ -206,12 +254,12 @@ func v113Within(fd protoreflect.FieldDescriptor, v protoreflect.Value, contract 
 	switch {
 	case fd.Kind() == protoreflect.EnumKind && fd.IsList():
 		for i := 0; i < v.List().Len(); i++ {
-			if slices.Contains(v113Values[fd.Enum().FullName()], v.List().Get(i).Enum()) {
+			if gatedValue(v113Values, fd.Enum(), v.List().Get(i).Enum(), contract) {
 				return true, false
 			}
 		}
 	case fd.Kind() == protoreflect.EnumKind:
-		if slices.Contains(v113Values[fd.Enum().FullName()], v.Enum()) {
+		if gatedValue(v113Values, fd.Enum(), v.Enum(), contract) {
 			return true, false
 		}
 	case fd.IsList() && fd.Message() != nil:

@@ -138,6 +138,8 @@ export function useExitReasonLabel() {
         return t`Stopped: the node's disk reserve was reached`;
       case "network_guard_failed":
         return t`Stopped: the network guard could not be verified`;
+      case "port_conflict":
+        return t`Stopped: the server held a port the node itself needs`;
     }
   };
 }

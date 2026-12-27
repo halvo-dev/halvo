@@ -181,6 +181,37 @@
       }
     },
     {
+      "title": "ServerCrashReport",
+      "description": "SPEC-0017 D2 (TASK-0513, implemented by TASK-0557): the server's last crash with the console lines before it. Sent only on this console stream (scope console, which the panel issues after checking server.console.read) and never on the install stream: once after the first successful auth while the crash is the server's latest exit, and live at a crash. The lines are the last CrashPolicy.excerpt_lines lines of the console backlog, so the same text the same audience already saw. They stay on the node, never reach the panel, activity, webhooks or mail (SPEC-0008 D39), and a client must show them as text. The next crash replaces them; reinstall and deletion remove them. An older daemon never sends this message.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "crashed_at", "exit_code", "reason", "restart_decision", "lines"],
+      "properties": {
+        "type": { "const": "crash_report" },
+        "crashed_at": {
+          "description": "Time of the crash, RFC 3339 in UTC.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 30,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+        },
+        "exit_code": { "description": "0 for a clean exit that counts as a crash.", "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+        "reason": {
+          "description": "out_of_memory: the kernel killed the server at its memory limit (the WebSocket subset has no boolean; ServerCrash.oom is the same information).",
+          "type": "string",
+          "enum": ["exited", "out_of_memory"]
+        },
+        "restart_decision": { "description": "As ServerCrash.decision.", "type": "string", "enum": ["restarted", "crash_locked", "policy_disabled"] },
+        "lines": {
+          "description": "Oldest first, each cut at 1 KiB, at most 8 KiB in total; empty with excerpt_lines 0.",
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 50,
+          "items": { "type": "string", "minLength": 0, "maxLength": 1024 }
+        }
+      }
+    },
+    {
       "title": "ServerPullProgress",
       "description": "SPEC-0014 D13 (TASK-0133): progress of a pull from a URL (createPull), at most 1 per second per pull and once at its end, to every console client. It carries no URL.",
       "type": "object",
