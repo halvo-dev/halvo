@@ -131,6 +131,7 @@ func (r *Runtime) ComponentVersions(ctx context.Context) (engine, containerd, ru
 // maxInspections bounds the concurrent container inspections of one List.
 const maxInspections = 8
 
+// List observes the servers' containers.
 func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.server_id")})
 	if err != nil {
@@ -141,8 +142,8 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 	var inspections sync.WaitGroup
 	slots := make(chan struct{}, maxInspections)
 	for _, c := range res.Items {
-		if isTask(c) {
-			continue // installer and fixup containers are not servers
+		if !isServer(c) {
+			continue // an installer, a fixup or a container of somebody else
 		}
 		// Admission needs every known container, including one Docker cannot
 		// currently inspect. Bound those observations independently at startup,
@@ -160,10 +161,8 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			if e != nil {
-				if ids.Valid(ids.Server, c.Labels["halvo.server_id"]) {
-					generation, _ := strconv.ParseUint(c.Labels["halvo.generation"], 10, 64)
-					out = append(out, runtime.Container{ID: c.ID, ServerID: c.Labels["halvo.server_id"], Generation: generation, ObservationFailed: true})
-				}
+				generation, _ := strconv.ParseUint(c.Labels["halvo.generation"], 10, 64)
+				out = append(out, runtime.Container{ID: c.ID, ServerID: c.Labels["halvo.server_id"], Generation: generation, ObservationFailed: true})
 				return
 			}
 			if observed != nil {
@@ -178,7 +177,8 @@ func (r *Runtime) List(ctx context.Context) ([]runtime.Container, error) {
 // Labeled lists every container with the halvo.server_id label except
 // installer and fixup containers (SPEC-0014 D2 orphan report); it reads the
 // list only, no inspection, so a container Docker cannot inspect is listed
-// too.
+// too. So is one with a name that Halvo does not give: nothing acts on the
+// report.
 func (r *Runtime) Labeled(ctx context.Context) ([]runtime.Labeled, error) {
 	res, err := r.client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", "halvo.server_id")})
 	if err != nil {
@@ -186,7 +186,7 @@ func (r *Runtime) Labeled(ctx context.Context) ([]runtime.Labeled, error) {
 	}
 	out := make([]runtime.Labeled, 0, len(res.Items))
 	for _, c := range res.Items {
-		if isTask(c) {
+		if c.Labels["halvo.task"] == "true" && !isServer(c) {
 			continue
 		}
 		name := ""
@@ -294,7 +294,7 @@ func (r *Runtime) Create(ctx context.Context, spec *daemonv1.ServerSpec, l runti
 	if err != nil {
 		return nil, err
 	}
-	if err = restrictImage(ctx, l.Image, image, options.HostConfig); err != nil {
+	if err = restrictImage(ctx, image, options.Config, options.HostConfig); err != nil {
 		return nil, err
 	}
 	if !r.SwapAccountingSupported() {
@@ -324,8 +324,8 @@ func ambiguousCreate(err error) bool {
 // an ambiguous create (SPEC-0014 D68): one whose generation and command
 // labels match this create is adopted; any other one that is not running is
 // removed, so no container stays behind for a failed create. Without a
-// match the create fails with its original error. Only containers of this
-// server are listed; nothing else is touched.
+// match the create fails with its original error. Only a container with this
+// server's name and label is touched.
 func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec, l runtime.Launch, cause error) (*runtime.Container, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reobserveTimeout)
 	defer cancel()
@@ -335,7 +335,7 @@ func (r *Runtime) reobserveCreate(ctx context.Context, spec *daemonv1.ServerSpec
 	}
 	generation := strconv.FormatUint(spec.GetGeneration(), 10)
 	for _, c := range res.Items {
-		if c.Labels["halvo.server_id"] != spec.GetServerId() || isTask(c) {
+		if c.Labels["halvo.server_id"] != spec.GetServerId() || !isServer(c) {
 			continue
 		}
 		if c.Labels["halvo.generation"] == generation && c.Labels["halvo.command_id"] == l.Command {

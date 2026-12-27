@@ -4,6 +4,8 @@ package docker
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,8 +31,9 @@ const (
 	labeledImage    = "halvo/test-labeled:task-0651"
 )
 
+// The directories on the volume paths belong to root, as in most images.
 const configuredDockerfile = `FROM halvo/test-installer:m2
-RUN mkdir -p /data /srv/cache && chmod 1777 /data
+RUN mkdir -p /data /srv/cache
 COPY report /usr/local/bin/report
 VOLUME ["/data", "/srv/cache/", "/new/path", "/home", "/home/container", "/mnt", "/mnt/server"]
 USER 1234:1234
@@ -107,18 +110,25 @@ func checkReport(t *testing.T, kind, report, process, covered string) {
 			}
 		}
 	}
-	if strings.Contains(report, "it runs") || !strings.Contains(report, "Permission denied") {
+	// Without a file there, the program would not be found instead of refused.
+	if strings.Contains(report, "it runs") || !strings.Contains(report, "\nprogram\n") || !strings.Contains(report, "/data/program: Permission denied") {
 		t.Errorf("%s: a program on /data:\n%s", kind, report)
+	}
+	if strings.Contains(report, "\nhealth\n") {
+		t.Errorf("%s: the health check of the image ran:\n%s", kind, report)
 	}
 }
 
-// checkContainer checks what Docker made of the image: no volume and no
-// health check.
-func checkContainer(t *testing.T, kind string, c container.InspectResponse) {
+// checkContainer checks what Docker made of the image: the one that was
+// checked, no volume and no health check.
+func checkContainer(t *testing.T, kind string, c container.InspectResponse, image string) {
 	t.Helper()
 	if c.State == nil || c.Config == nil {
 		t.Errorf("%s: no container", kind)
 		return
+	}
+	if c.Image != image || c.Config.Image != image {
+		t.Errorf("%s: image %q by the reference %q, want %q", kind, c.Image, c.Config.Image, image)
 	}
 	if slices.ContainsFunc(c.Mounts, func(m container.MountPoint) bool { return m.Type == mount.TypeVolume }) {
 		t.Errorf("%s: mounts %+v", kind, c.Mounts)
@@ -151,6 +161,10 @@ func TestRootImageConfiguration(t *testing.T) {
 		return err
 	}
 	n.allow(configuredImage)
+	image, err := n.r.client.ImageInspect(t.Context(), configuredImage)
+	if err != nil {
+		t.Fatal(err)
+	}
 	before := n.dockerVolumes()
 
 	argv := plainSpec(256)
@@ -176,7 +190,7 @@ func TestRootImageConfiguration(t *testing.T) {
 			t.Fatalf("%s: start %+v", kind, got)
 		}
 		checkReport(t, kind, strings.Join(n.collect(id, "report", "end of report", time.Minute), "\n")+"\n", "988:988 in /home/container", "/home/container")
-		checkContainer(t, kind, n.inspect(id))
+		checkContainer(t, kind, n.inspect(id), image.ID)
 		// A tmpfs on a parent directory is below the server's volume.
 		if _, err := os.Stat(filepath.Join(n.volumes.Mountpoint(id), "report-988")); err != nil {
 			t.Errorf("%s: written outside the server's volume: %v", kind, err)
@@ -191,7 +205,7 @@ func TestRootImageConfiguration(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, point := range []string{"after:start_installer", "after:create_fixup"} {
-		checkContainer(t, point, tasks[point])
+		checkContainer(t, point, tasks[point], image.ID)
 	}
 	removeLabeled(t, n.r.client, "halvo.server_id")
 	if now := n.dockerVolumes(); !slices.Equal(now, before) {
@@ -237,6 +251,75 @@ func TestRootImageLabels(t *testing.T) {
 	}
 	if tasks, err := n.r.ListTasks(t.Context()); err != nil || len(tasks) != 0 {
 		t.Errorf("tasks %+v, %v", tasks, err)
+	}
+}
+
+const volumesImage = "halvo/test-volumes:task-0651"
+
+// fillScript writes 4 MiB to one volume path after the other.
+const fillScript = `#!/bin/ash
+for dir in /volumes/*; do
+  head -c 4194304 /dev/zero > "$dir/fill" && echo "filled $dir"
+done
+`
+
+// The memory of the tmpfs mounts is the container's: an image with as many
+// volume paths as allowed, 64 MiB each, gets no more than the server's limit.
+//
+// Task: TASK-0651 AC-01
+// AC: SPEC-0002 AC-62
+func TestRootImageVolumesStayWithinTheMemoryLimit(t *testing.T) {
+	const limitMiB, writtenMiB = 128, 4
+	n := newEggNode(t)
+	paths := make([]string, maxImageVolumes)
+	for i := range paths {
+		paths[i] = fmt.Sprintf(`"/volumes/%02d"`, i)
+	}
+	dir := t.TempDir()
+	for name, content := range map[string]string{"Dockerfile": "FROM halvo/test-installer:m2\nCOPY fill /usr/local/bin/fill\nVOLUME [" + strings.Join(paths, ",") + "]\n", "fill": fillScript} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o755); err != nil { //nolint:gosec // a program on purpose
+			t.Fatal(err)
+		}
+	}
+	if err := buildTagged(t.Context(), n.r.client, dir, volumesImage, []string{"Dockerfile", "fill"}); err != nil {
+		t.Fatal(err)
+	}
+	n.allow(volumesImage)
+	before := n.dockerVolumes()
+
+	s := plainSpec(limitMiB)
+	s.Image = volumesImage
+	c, err := n.r.Create(t.Context(), s, runtime.Launch{Command: ids.New(ids.Command), Argv: []string{"/usr/local/bin/fill"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.r.Start(t.Context(), c.ID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	code, err := n.r.Wait(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs, err := n.r.TaskOutput(ctx, c.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = logs.Close() }()
+	output, err := io.ReadAll(logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The kernel ends the writers, or the whole server, at the limit.
+	if filled := strings.Count(string(output), "filled /volumes/"); filled == 0 || filled*writtenMiB >= limitMiB {
+		t.Errorf("%d paths with %d MiB each, limit %d MiB (exit code %d):\n%s", filled, writtenMiB, limitMiB, code, output)
+	}
+	if mounted := len(n.inspect(s.GetServerId()).HostConfig.Tmpfs); mounted != maxImageVolumes+1 {
+		t.Errorf("%d tmpfs mounts", mounted)
+	}
+	if now := n.dockerVolumes(); !slices.Equal(now, before) {
+		t.Errorf("volumes %q, before %q", now, before)
 	}
 }
 

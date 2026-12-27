@@ -334,16 +334,17 @@ func (r *Runtime) CreateTask(ctx context.Context, t runtime.TaskRequest) (string
 		}
 		return "", err
 	}
-	if err = restrictImage(ctx, t.Image, image, host); err != nil {
-		return "", err
-	}
 	labels := map[string]string{"halvo.task": "true"}
 	for k, v := range t.Labels {
 		labels[k] = v
 	}
-	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: &container.Config{
+	config := &container.Config{
 		Image: t.Image, Entrypoint: append([]string{}, t.Cmd...), Cmd: []string{}, Env: append([]string{}, t.Env...), User: t.User, WorkingDir: "/mnt/server", Healthcheck: noHealthcheck(), Labels: labels, AttachStdout: true, AttachStderr: true,
-	}, HostConfig: host})
+	}
+	if err = restrictImage(ctx, image, config, host); err != nil {
+		return "", err
+	}
+	res, err := r.client.ContainerCreate(ctx, client.ContainerCreateOptions{Name: t.Name, Config: config, HostConfig: host})
 	if err != nil {
 		return "", err
 	}
