@@ -120,7 +120,9 @@ type lockedServer struct {
 	// console without commands).
 	Transferring bool
 	// Maintenance: the server's node is in maintenance mode (SPEC-0014
-	// D70): no client credential is issued or renewed.
+	// D70): no client credential is issued or renewed. Only the node row
+	// holds it back, so it is stale after a later lock wait unless the
+	// transaction holds that row (an SFTP grant does, Fence).
 	Maintenance bool
 }
 
@@ -177,6 +179,12 @@ func (s *Service) signLocked(ctx context.Context, subj authz.Subject, serverID s
 		}
 		av, err := LockIssuer(ctx, tx, s.Auth, subj.UserID)
 		if err != nil {
+			return err
+		}
+		// The server row does not hold back the maintenance mode, a column
+		// of the node: it may have been switched on during the wait for the
+		// user row (SPEC-0014 D70).
+		if srv.Maintenance, err = nodemaint.ServerOn(ctx, tx, srv.ID); err != nil {
 			return err
 		}
 		req, err := build(srv, s.lockedCheck(ctx, tx))

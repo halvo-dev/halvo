@@ -773,3 +773,56 @@ func TestTokenIssuanceVersusAccountDeletionLockOrder(t *testing.T) {
 		t.Fatalf("token: %v, account deletion: %v", errToken, errDelete)
 	}
 }
+
+// The maintenance mode is a column of the node, which the issue of a token does
+// not lock. It can be switched on while the transaction holds the server and
+// waits for the user row, so it is decided after that wait.
+// Task: TASK-0635 AC-01
+func TestTokenIssuanceVersusMaintenanceMode(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		issue func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error
+	}{
+		{"files", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueFilesToken(ctx, subj, srv, servers.AccessRead)
+			return err
+		}},
+		{"console", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueConsoleToken(ctx, subj, srv)
+			return err
+		}},
+		{"install log", func(ctx context.Context, s *servers.Service, subj authz.Subject, srv string) error {
+			_, err := s.IssueInstallLogToken(ctx, subj, srv)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newLW(t)
+			srv := w.ownedServer(nil)
+			sess, _, err := w.p.App.Auth.Authenticate(t.Context(), secret.New(w.admin))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, subj := auth.WithSession(context.Background(), sess), authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			// The server row is locked, the user row is next.
+			s, ready, release := pausedService(t, w.p, "-- name: LockUserForShare ")
+			errToken, errMode := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.issue(ctx, s, subj, srv) },
+				func() error {
+					changed, err := w.p.App.Infra.SetNodeMaintenance(context.Background(), w.d.NodeID, true)
+					if err == nil && !changed {
+						err = errors.New("the maintenance mode did not change")
+					}
+					return err
+				})
+			if errMode != nil {
+				t.Fatalf("maintenance mode: %v", errMode)
+			}
+			if problem.CodeOf(errToken) != apierrors.NodeMaintenance {
+				t.Errorf("token: %v, want %s", errToken, apierrors.NodeMaintenance)
+			}
+		})
+	}
+}
