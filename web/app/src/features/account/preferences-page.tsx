@@ -13,6 +13,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { FEW_LANGUAGES, LanguageName, languages } from "@/components/language-picker";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   type SaveBarStatus,
@@ -45,7 +46,7 @@ import {
 import { type Account, api, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText, pointerErrors } from "@/lib/form-errors";
-import { activateLocale, LOCALES, type Locale } from "@/lib/i18n";
+import { activateLocale, isCommunityReviewed, isLocale, type Locale } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
@@ -74,10 +75,6 @@ const FONT_NAMES: Record<Exclude<FontFamily, "system">, string> = {
   source_code_pro: "Source Code Pro",
   ibm_plex_mono: "IBM Plex Mono",
 };
-
-function isLocale(value: string): value is Locale {
-  return Object.hasOwn(LOCALES, value);
-}
 
 /** The DOM IDs of the sections (deep-link targets). */
 const SECTION = {
@@ -565,7 +562,7 @@ function PreferencesForm({ account }: { account: Account }) {
   const radioRow = <K extends "language" | "navigation" | "dashboard_layout">(
     key: K,
     label: string,
-    options: { value: Draft[K]; label: string; lang?: string }[],
+    options: { value: Draft[K]; label: ReactNode }[],
     description?: ReactNode,
   ) => {
     const labelId = `${controlId(key)}-label`;
@@ -590,7 +587,6 @@ function PreferencesForm({ account }: { account: Account }) {
             <label
               key={option.value}
               className="flex min-h-6 items-center gap-2 text-sm pointer-coarse:min-h-11"
-              lang={option.lang}
             >
               <input
                 type="radio"
@@ -610,10 +606,12 @@ function PreferencesForm({ account }: { account: Account }) {
     );
   };
 
-  const selectRow = <K extends "console_font_family" | "units" | "content_width" | "button_style">(
+  const selectRow = <
+    K extends "language" | "console_font_family" | "units" | "content_width" | "button_style",
+  >(
     key: K,
     label: string,
-    options: { value: Draft[K]; label: string }[],
+    options: { value: Draft[K]; label: string; lang?: string }[],
     description?: ReactNode,
   ) => (
     <SettingsRow
@@ -631,21 +629,21 @@ function PreferencesForm({ account }: { account: Account }) {
       <div className="relative w-full max-w-sm min-w-0">
         <select
           id={controlId(key)}
-          className={cn(selectClass, "appearance-none pr-10")}
+          className={cn(selectClass, "appearance-none pe-10")}
           value={draft[key]}
           onChange={(event) => change(key, event.currentTarget.value as Draft[K])}
           aria-invalid={errors.has(pointerOf(key))}
           aria-describedby={describedBy(key, description !== undefined && hintId(key))}
         >
           {options.map((option) => (
-            <option key={option.value} value={option.value}>
+            <option key={option.value} value={option.value} lang={option.lang}>
               {option.label}
             </option>
           ))}
         </select>
         <ChevronDownIcon
           aria-hidden="true"
-          className="pointer-events-none absolute top-3 right-3 size-4 text-muted-foreground"
+          className="pointer-events-none absolute end-3 top-3 size-4 text-muted-foreground"
         />
       </div>
       {fieldError(key)}
@@ -818,15 +816,24 @@ function PreferencesForm({ account }: { account: Account }) {
                   </Trans>
                 }
               >
-                {radioRow(
-                  "language",
-                  t`Language`,
-                  (Object.entries(LOCALES) as [Locale, string][]).map(([code, name]) => ({
-                    value: code,
-                    label: name,
-                    lang: code,
-                  })),
-                )}
+                {languages.length <= FEW_LANGUAGES
+                  ? radioRow(
+                      "language",
+                      t`Language`,
+                      languages.map((language) => ({
+                        value: language.code as Locale,
+                        label: <LanguageName language={language} />,
+                      })),
+                    )
+                  : selectRow(
+                      "language",
+                      t`Language`,
+                      languages.map(({ code, name }) => ({
+                        value: code as Locale,
+                        label: isCommunityReviewed(code) ? t`${name} (community-reviewed)` : name,
+                        lang: code,
+                      })),
+                    )}
                 <SettingsRow
                   data-dirty={dirty("timezone")}
                   label={

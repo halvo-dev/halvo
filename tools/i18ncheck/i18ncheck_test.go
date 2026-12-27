@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/mail"
 )
 
@@ -72,9 +73,9 @@ const (
 	errTS  = "web/app/src/lib/problem-messages.ts"
 	ntfTS  = "web/app/src/lib/notification-messages.ts"
 	perms  = "contracts/permissions.yaml"
-	deTxt  = "internal/panel/mail/templates/de.txt.tmpl"
-	deHTML = "internal/panel/mail/templates/de.html.tmpl"
-	enTxt  = "internal/panel/mail/templates/en.txt.tmpl"
+	deTxt  = "internal/panel/i18n/de/mail.txt.tmpl"
+	deHTML = "internal/panel/i18n/de/mail.html.tmpl"
+	enTxt  = "internal/panel/i18n/en/mail.txt.tmpl"
 	allow  = "tools/i18ncheck/allowlist.txt"
 )
 
@@ -131,8 +132,8 @@ func TestNegativeCases(t *testing.T) {
 		{"mail template part missing", []change{{deTxt, `{{define "test.subject"}}Test-E-Mail{{end}}`, ""}},
 			[]string{deTxt + ": mail-templates: template test.subject is missing in de", `define "test.subject" (txt) is missing in de`}},
 		{"required template missing everywhere", []change{{deHTML, "{{define \"test.html\"}}{{template \"head\" .}}<p>{{.PanelHost}}</p>{{end}}\n", ""},
-			{"internal/panel/mail/templates/en.html.tmpl", "{{define \"test.html\"}}{{template \"head\" .}}<p>{{.PanelHost}}</p>{{end}}\n", ""}},
-			[]string{deHTML + ": mail-templates: template test.html is missing in de", "en.html.tmpl: mail-templates: template test.html is missing in en"}},
+			{"internal/panel/i18n/en/mail.html.tmpl", "{{define \"test.html\"}}{{template \"head\" .}}<p>{{.PanelHost}}</p>{{end}}\n", ""}},
+			[]string{deHTML + ": mail-templates: template test.html is missing in de", "en/mail.html.tmpl: mail-templates: template test.html is missing in en"}},
 		{"mail placeholder differs", []change{{deTxt, "{{if .Succeeded}}{{.BackupName}}", "{{if .Succeeded}}{{.ServerName}}"}},
 			[]string{`mail-templates: define "backup_finished.text" uses [.Link .Purpose .ServerName .Succeeded eq()] in de but [.BackupName .Link .Purpose .Succeeded eq()] in en`}},
 		{"mail button dropped", []change{{deHTML, `{{template "button" (button .Link "Open")}}`, `<a href="{{.Link}}">Öffnen</a>`}},
@@ -168,7 +169,7 @@ func TestNegativeCases(t *testing.T) {
 		{"notification catalog file missing", []change{{ntfTS, "export const notificationMessages = {", "export const notifications = {"}, {ntfTS, "export const systemBannerMessages = {", "export const banners = {"}},
 			[]string{"notifications: cannot read the notifications catalog notificationMessages", "banners: cannot read the banners catalog systemBannerMessages"}},
 		{"define only in English", []change{{enTxt, "", "{{define \"extra\"}}x{{end}}\n"}},
-			[]string{enTxt[:len(enTxt)-len("en.txt.tmpl")] + "de.txt.tmpl: mail-templates: define \"extra\" (txt) is missing in de"}},
+			[]string{deTxt + ": mail-templates: define \"extra\" (txt) is missing in de"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -332,8 +333,51 @@ func TestMailTemplateListMatchesTheMailModule(t *testing.T) {
 			t.Errorf("%s is not covered", name)
 		}
 	}
-	if !slices.Equal(DefaultConfig(".").Locales, mail.Locales) {
-		t.Fatalf("locales differ from the mail module's")
+	cfg := DefaultConfig(".")
+	if !slices.Equal(slices.Concat(cfg.Locales, cfg.Community), i18n.Locales) {
+		t.Fatalf("locales differ from the panel's: %v and %v", cfg.Locales, cfg.Community)
+	}
+}
+
+// A community-reviewed locale may lack texts; what it has must fit English.
+//
+// Task: TASK-0602 AC-01, AC-03
+func TestCommunityLocales(t *testing.T) {
+	const (
+		ptTxt = "internal/panel/i18n/pt_BR/mail.txt.tmpl"
+		ptPO  = "web/app/src/locales/pt_BR/messages.po"
+	)
+	for name, c := range map[string]struct {
+		file, text string
+		want       []string
+	}{
+		"empty catalog":        {ptPO, "msgid \"\"\nmsgstr \"\"\n\"Language: pt_BR\\n\"\n", nil},
+		"one template":         {ptTxt, "{{define \"test.text\"}}Teste de {{.PanelHost}}{{end}}\n", nil},
+		"other placeholder":    {ptTxt, "{{define \"test.text\"}}Teste de {{.Link}}{{end}}\n", []string{ptTxt + ":1: mail-templates: define \"test.text\" uses [.Link] in pt-BR but [.PanelHost] in en"}},
+		"template of the past": {ptTxt, "{{define \"gone.subject\"}}x{{end}}\n", []string{ptTxt + ":1: mail-templates: define \"gone.subject\" (txt) no longer exists in en"}},
+		"broken template":      {ptTxt, "{{define \"test.text\"}}", []string{ptTxt + ": mail-templates: cannot read the txt templates of pt-BR"}},
+		"unit in a catalog":    {ptPO, "msgid \"At most {n}\"\nmsgstr \"No máximo {n} MiB\"\n", []string{ptPO + ":1: units: unit \"MiB\""}},
+		"unit in a mail":       {ptTxt, "{{define \"test.text\"}}{{.PanelHost}}: 5 MiB{{end}}\n", []string{ptTxt + ":1: units: unit \"MiB\""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := fixtureConfig(t)
+			p := filepath.Join(cfg.Root, filepath.FromSlash(c.file))
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(c.text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := run1(t, cfg)
+			if len(got) != len(c.want) {
+				t.Fatalf("findings %q, want %q", got, c.want)
+			}
+			for i, want := range c.want {
+				if !strings.Contains(got[i], want) {
+					t.Errorf("finding %q, want %q", got[i], want)
+				}
+			}
+		})
 	}
 }
 

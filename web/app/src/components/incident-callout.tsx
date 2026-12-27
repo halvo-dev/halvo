@@ -274,9 +274,9 @@ function OutageLine({ start, end }: { start: string; end: string | null }) {
     >
       <span className="relative h-1.5 rounded-full bg-danger-solid">
         {end === null ? (
-          <span className="absolute -top-[3px] right-0 size-3 rounded-full border-2 border-danger-solid bg-card" />
+          <span className="absolute -top-[3px] end-0 size-3 rounded-full border-2 border-danger-solid bg-card" />
         ) : (
-          <span className="absolute -top-[3px] right-0 size-3 rounded-full bg-success-solid ring-2 ring-card" />
+          <span className="absolute -top-[3px] end-0 size-3 rounded-full bg-success-solid ring-2 ring-card" />
         )}
       </span>
       <span className="flex justify-between gap-3">
