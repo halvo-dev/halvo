@@ -3,8 +3,9 @@
 //   2. No translation may be missing.
 // Both apply to en and de. The other catalogs are reviewed by the community and hold
 // translated messages only, so messages may be missing there.
-//   3. In every catalog no message may be unknown, malformed, or have other placeholders,
-//      tags or plural forms than it needs (i18n-catalogs.ts).
+//   3. In every catalog no message may be unknown, repeated, fuzzy, malformed, or have other
+//      placeholders, tags or plural forms than it needs, and a catalog may not be empty
+//      (i18n-catalogs.ts).
 //
 //   node scripts/i18n-check.mjs --missing pt_BR   lists what a locale lacks, as PO entries
 //   node scripts/i18n-check.mjs --prune           drops the messages that no longer exist
@@ -17,7 +18,13 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { catalogProblems, missingMessages, parseCatalog, pruned } from "./i18n-catalogs.ts";
+import {
+  catalogProblems,
+  missingMessages,
+  parseCatalog,
+  pruned,
+  repeatedMessages,
+} from "./i18n-catalogs.ts";
 
 const appDir = new URL("../", import.meta.url).pathname;
 const repoDir = join(appDir, "../..");
@@ -90,8 +97,9 @@ async function checkCatalogs() {
   const state = [];
   for (const directory of [...MAINTAINED, ...communityCatalogs()]) {
     const tag = tags.get(directory);
-    const catalog = await parseCatalog(tag, readFileSync(catalogFile(directory), "utf8"));
-    for (const problem of catalogProblems(tag, catalog, source)) {
+    const po = readFileSync(catalogFile(directory), "utf8");
+    const catalog = await parseCatalog(tag, po);
+    for (const problem of [...repeatedMessages(po), ...catalogProblems(tag, catalog, source)]) {
       problems.push(`${directory}: ${problem}`);
     }
     if (!MAINTAINED.includes(directory)) {

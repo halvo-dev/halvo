@@ -147,6 +147,21 @@ describe("activateLocale (lazy catalogs)", () => {
     expect(mod.i18n.locale).toBe("en");
     expect(window.localStorage.getItem("halvo.locale")).toBeNull();
   });
+
+  it("loads a catalog again after it failed", async () => {
+    const gates: { de?: Gate } = { de: gate() };
+    const mod = await freshModule(gates);
+    await mod.activateLocale("en");
+    gates.de?.fail(new Error("chunk failed"));
+    await expect(mod.activateLocale("de")).rejects.toThrow();
+    delete gates.de;
+    // The browser fetches a failed chunk again; Vitest keeps a failed mock until it is replaced.
+    vi.doMock("@/locales/de/messages.po", () => ({
+      messages: { "t0187.hello": "hello-de" },
+    }));
+    await mod.activateLocale("de");
+    expect(mod.i18n._("t0187.hello")).toBe("hello-de");
+  });
 });
 
 // Task: TASK-0602 AC-01
