@@ -16,6 +16,7 @@ import {
 import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
+import { createNodeOpsHandlers } from "@/mocks/admin-node-ops";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
 import {
   type AuthMockState,
@@ -1649,6 +1650,11 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
           : unauthorized(),
     ),
 
+    ...createNodeOpsHandlers(
+      core,
+      () => handlers,
+      () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
+    ),
     ...createBuildKnobHandlers(core, () => handlers),
     ...createEggParityHandlers(core),
     ...createAdminNodeHandlers(core, () => state.scheduleDb),
