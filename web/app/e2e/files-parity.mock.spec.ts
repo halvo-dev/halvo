@@ -103,6 +103,8 @@ test("a new file's text comes back after a reload and can be discarded", async (
   await expect(page.getByText("Your new file new-plugin.yml was not saved")).toBeVisible();
   await check(page, "files-draft");
   await page.getByRole("link", { name: "Continue editing" }).press("Enter");
+  // The files page has a "Discard" too and stays until the editor is loaded.
+  await expect(page.getByText("There is an unsaved version of this file")).toBeVisible();
   await page.getByRole("button", { name: "Discard" }).press("Enter");
   await expect(page.getByText("There is an unsaved version of this file")).toHaveCount(0);
   await expect(content).toBeFocused();
