@@ -11,10 +11,10 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/infra/nodemaint"
 	"github.com/halvo/halvo/internal/panel/platform/nodescope"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
-	"github.com/halvo/halvo/internal/panel/servers/store"
 )
 
 // Auto-deployment (SPEC-0014 D21, D65; P-SRV-02; TASK-0136).
@@ -123,7 +123,7 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 			outdated = err
 			continue
 		}
-		free, reason, err := s.probeNode(ctx, tx, subj, id, in, srv, auto)
+		free, reason, err := s.probeNode(ctx, tx, node, in, srv, auto)
 		if err != nil {
 			return err
 		}
@@ -167,13 +167,14 @@ func (s *Service) lockedCandidates(ctx context.Context, tx pgx.Tx, scope authz.N
 }
 
 // placementNodes drops the nodes that automatic placement skips: a node in
-// maintenance mode gets no new server (SPEC-0014 D70). It is no candidate
-// and no rejection either, like a node without the tags.
+// maintenance mode gets no new server (SPEC-0014 D70), and neither does a
+// node that is not public (TASK-0536). It is no candidate and no rejection
+// either, like a node without the tags.
 func (s *Service) placementNodes(ctx context.Context, tx pgx.Tx, nodes []string) ([]string, error) {
 	if len(nodes) == 0 {
 		return nodes, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT n.id FROM infra.nodes n WHERE n.id = ANY($1::text[]) AND `+nodemaint.PlacementFilterSQL("n")+` ORDER BY n.id`, nodes)
+	rows, err := tx.Query(ctx, `SELECT n.id FROM infra.nodes n WHERE n.id = ANY($1::text[]) AND `+nodemaint.PlacementFilterSQL("n")+` AND n.public ORDER BY n.id`, nodes)
 	if err != nil {
 		return nil, fmt.Errorf("servers: placement nodes: %w", err)
 	}
@@ -183,42 +184,23 @@ func (s *Service) placementNodes(ctx context.Context, tx pgx.Tx, nodes []string)
 // probeNode checks one locked candidate. reason is the catalog code that
 // rules it out ("" for a candidate); free is its free memory before the new
 // server (MiB).
-func (s *Service) probeNode(ctx context.Context, tx pgx.Tx, subj authz.Subject, nodeID string, in *CreateInput, srv Server, auto AutoSelection) (int64, apierrors.Code, error) {
-	node, err := s.Infra.GetNode(ctx, tx, nodeID)
-	if err != nil {
-		return 0, "", err
-	}
-	if !node.Online(s.Clock.Now()) {
-		return 0, apierrors.NodeOffline, nil
-	}
-	if n, err := store.New(tx).CountServersOnNode(ctx, nodeID); err != nil {
-		return 0, "", err
-	} else if n >= MaxServersPerNode {
-		return 0, apierrors.NodeCapacityExceeded, nil
-	}
+func (s *Service) probeNode(ctx context.Context, tx pgx.Tx, node infra.Node, in *CreateInput, srv Server, auto AutoSelection) (int64, apierrors.Code, error) {
+	nodeID := node.ID
 	r, err := s.Infra.NodeResources(ctx, tx, nodeID)
 	if err != nil {
 		return 0, "", err
 	}
-	claims, err := nodeClaims(ctx, tx, nodeID, "")
-	if err != nil {
-		return 0, "", err
+	free, reason, err := s.nodeRoom(ctx, tx, node, r, srv, in.Confirm)
+	if err != nil || reason != "" {
+		return 0, reason, err
 	}
-	allowed, _ := allowedMemoryMiB(r)
-	free := allowed - sumMemory(claims)
-	// The real admission and allocation choice in a savepoint: the core
-	// rows admit writes and the allocation rows pickAuto reads are those of
-	// the create; the savepoint is rolled back either way.
+	// The allocation choice of the create in a savepoint, whose rollback
+	// frees the allocation rows it locks.
 	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return 0, "", err
 	}
 	defer func() { _ = sp.Rollback(ctx) }()
-	probe := srv
-	probe.NodeID = nodeID
-	if err := s.admit(ctx, sp, subj, r, Server{ID: srv.ID, NodeID: nodeID}, probe, in.Confirm, nil); err != nil {
-		return rejection(err, apierrors.NodeCapacityExceeded)
-	}
 	if _, err := s.pickAuto(ctx, sp, nodeID, r, auto); err != nil {
 		return rejection(err, apierrors.AllocationUnavailable)
 	}

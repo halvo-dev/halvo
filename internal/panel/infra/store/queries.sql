@@ -5,18 +5,18 @@ ON CONFLICT (name) DO NOTHING
 RETURNING id;
 
 -- name: GetNode :one
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes WHERE id = $1;
 
 -- name: ListNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes
 WHERE id > sqlc.arg(after)
 ORDER BY id
 LIMIT sqlc.arg(max);
 
 -- name: GetNodes :many
-SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at
+SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_session, daemon_version, userns_remap, sftp_port, sftp_host_key_fingerprint, contract_version, decommissioned_at, last_outage_started_at, last_outage_ended_at, description, public, sftp_alias, cpu_capacity_percent, cpu_overallocation_percent
 FROM infra.nodes WHERE id = ANY (sqlc.arg(ids)::text[]);
 
 -- name: LockNode :one
@@ -209,7 +209,7 @@ WHERE id = sqlc.arg(id);
 -- name: ListAllocations :many
 -- Ordered by (ip as an address, port); keyset after (after_ip, after_port).
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations
 WHERE node_id = sqlc.arg(node_id)
   AND (sqlc.narg(ip)::text IS NULL OR ip = sqlc.narg(ip)::text)
@@ -222,53 +222,53 @@ LIMIT sqlc.arg(max);
 
 -- name: GetAllocation :one
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE id = $1;
 
 -- name: LockAllocations :many
 -- Row locks in ID order (D37).
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE id = ANY (sqlc.arg(ids)::text[])
 ORDER BY id FOR UPDATE;
 
 -- name: LockAllocationsOnIP :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE node_id = sqlc.arg(node_id) AND ip = sqlc.arg(ip)
 ORDER BY id FOR UPDATE;
 
 -- name: ServerAllocations :many
 -- The desired allocations of a server, ordered by (ip, port).
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE server_id = $1
 ORDER BY ip::inet, port;
 
 -- name: ServersAllocations :many
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE server_id = ANY (sqlc.arg(server_ids)::text[])
 ORDER BY server_id, ip::inet, port;
 
 -- name: HeldBy :many
 -- The allocations a server holds (any hold state), in ID order.
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE hold_server_id = $1
 ORDER BY id;
 
 -- name: NodeHolds :many
 -- Every allocation of a node with a hold, in ID order (Hello).
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE node_id = $1 AND hold_state IS NOT NULL
 ORDER BY id;
 
 -- name: AllocationsAt :many
 -- The node's allocations at the given (ip, port) pairs (Hello bindings).
 SELECT a.id, a.node_id, a.ip, a.port, a.alias, a.server_id, a.notes, a.hold_server_id, a.hold_state,
-       a.hold_command_id, a.hold_container_id, a.hold_generation, a.kind
+       a.hold_command_id, a.hold_container_id, a.hold_generation, a.kind, a.show_port, a.is_locked
 FROM infra.allocations a
 WHERE a.node_id = sqlc.arg(node_id)
   AND (a.ip, a.port) IN (SELECT unnest(sqlc.arg(ips)::text[]), unnest(sqlc.arg(ports)::integer[]))
@@ -297,8 +297,10 @@ SELECT unnest(sqlc.arg(ids)::text[]), sqlc.arg(node_id)::text, unnest(sqlc.arg(i
        unnest(sqlc.arg(ports)::integer[]), sqlc.narg(alias)::text, sqlc.arg(created_at)::timestamptz
 ON CONFLICT (node_id, ip, port) DO NOTHING;
 
--- name: SetAllocationAlias :execrows
-UPDATE infra.allocations SET alias = sqlc.narg(alias) WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
+-- name: SetAllocationDisplay :execrows
+UPDATE infra.allocations
+SET alias = sqlc.narg(alias), show_port = sqlc.arg(show_port), is_locked = sqlc.arg(is_locked)
+WHERE id = sqlc.arg(id) AND node_id = sqlc.arg(node_id);
 
 -- name: DeleteAllocations :execrows
 -- Only free allocations: a desired or held one is never deleted (D44).
@@ -312,10 +314,12 @@ WHERE id = sqlc.arg(id) AND server_id IS NULL
   AND (hold_server_id IS NULL OR hold_server_id = sqlc.arg(server_id));
 
 -- name: ReleaseAllocation :execrows
--- D44, D45, D59: clears the desired holder and the notes; a pending or
--- running hold of the server becomes releasing (it may still be bound).
+-- D44, D45, D59: clears the desired holder, the notes and the lock (it is
+-- for this assignment, TASK-0537); a pending or running hold of the server
+-- becomes releasing (it may still be bound). A transfer source keeps its lock
+-- until ClearHold, because a revert assigns it again.
 UPDATE infra.allocations
-SET server_id = NULL, notes = NULL,
+SET server_id = NULL, notes = NULL, is_locked = is_locked AND hold_state IS NOT DISTINCT FROM 'transfer_source',
     hold_state = CASE WHEN hold_state IN ('pending', 'running') THEN 'releasing' ELSE hold_state END
 WHERE id = sqlc.arg(id) AND server_id = sqlc.arg(server_id);
 
@@ -330,8 +334,11 @@ SET hold_server_id = sqlc.arg(hold_server_id), hold_state = sqlc.arg(hold_state)
 WHERE id = sqlc.arg(id);
 
 -- name: ClearHold :exec
+-- A transfer source that nobody holds afterwards loses its lock like any
+-- released allocation.
 UPDATE infra.allocations
-SET hold_server_id = NULL, hold_state = NULL, hold_command_id = NULL, hold_container_id = NULL, hold_generation = NULL,
+SET is_locked = is_locked AND (server_id IS NOT NULL OR hold_state IS DISTINCT FROM 'transfer_source'),
+    hold_server_id = NULL, hold_state = NULL, hold_command_id = NULL, hold_container_id = NULL, hold_generation = NULL,
     hold_transfer_id = NULL
 WHERE id = $1;
 
@@ -339,7 +346,7 @@ WHERE id = $1;
 -- Free rows (no desired holder, no hold) for auto-allocation (D5, D8),
 -- lowest first; IPv6 rows only when allowed (D40).
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
-       hold_container_id, hold_generation, kind
+       hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations
 WHERE node_id = sqlc.arg(node_id) AND server_id IS NULL AND hold_state IS NULL AND kind = 'port'
   AND (sqlc.narg(ip)::text IS NULL OR ip = sqlc.narg(ip)::text)
@@ -394,3 +401,25 @@ SELECT DISTINCT public_url FROM infra.nodes WHERE decommissioned_at IS NULL ORDE
 
 -- name: AllAllocationAddresses :many
 SELECT DISTINCT ip FROM infra.allocations ORDER BY ip;
+
+-- TASK-0537
+-- name: AllocationIPConflict :one
+-- Whether moving the node's port allocations from old_ip to new_ip meets
+-- another allocation: the same address and port, the other kind (wildcard or
+-- concrete) of the same family at a port (D4), or a macvlan address.
+SELECT EXISTS (
+    SELECT 1 FROM infra.allocations m
+    JOIN infra.allocations o ON o.node_id = m.node_id AND o.ip <> m.ip AND o.kind = 'port' AND o.port = m.port
+    WHERE m.node_id = sqlc.arg(node_id) AND m.ip = sqlc.arg(old_ip) AND m.kind = 'port'
+      AND (o.ip = sqlc.arg(new_ip)
+           OR (o.ipv6 = sqlc.arg(ipv6)::boolean AND (o.ip IN ('0.0.0.0', '::')) <> sqlc.arg(wildcard)::boolean))
+) OR EXISTS (
+    SELECT 1 FROM infra.allocations v
+    WHERE v.node_id = sqlc.arg(node_id) AND v.ip = sqlc.arg(new_ip) AND v.kind = 'macvlan'
+);
+
+-- name: MoveAllocationsIP :execrows
+-- The caller holds the node row FOR UPDATE and the rows on old_ip.
+UPDATE infra.allocations SET ip = sqlc.arg(new_ip)
+WHERE node_id = sqlc.arg(node_id) AND ip = sqlc.arg(old_ip)
+  AND server_id IS NULL AND hold_state IS NULL AND kind = 'port';

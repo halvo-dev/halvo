@@ -2088,8 +2088,8 @@ msgstr "0 (databases turned off)"
 
 #. placeholder {0}: n(max)
 #: src/features/nodes/node-settings-form.tsx
-msgid "0 to {0}. 100 equals one logical core; 0 uses the capacity the node reports."
-msgstr "0 to {0}. 100 equals one logical core; 0 uses the capacity the node reports."
+msgid "0 to {0}. 100 equals one logical core. Automatic placement stops at this capacity; 0 sets no limit."
+msgstr "0 to {0}. 100 equals one logical core. Automatic placement stops at this capacity; 0 sets no limit."
 
 #. placeholder {0}: n(max)
 #: src/features/nodes/node-settings-form.tsx

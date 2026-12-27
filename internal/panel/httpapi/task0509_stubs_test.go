@@ -12,16 +12,13 @@ import (
 )
 
 var task0509StubbedOperations = map[string]bool{
-	"bulkUpdateNodeAllocationIP":    true,
 	"deleteAdminUserApiKey":         true,
 	"deleteAdminUserSshKey":         true,
 	"getAdminServerByExternalID":    false,
 	"getAdminUserByExternalID":      false,
 	"listAdminUserApiKeys":          true,
 	"listAdminUserSshKeys":          true,
-	"listDeployableNodes":           true,
 	"sendAdminUserPasswordReset":    true,
-	"sendNodePowerAction":           true,
 	"setAdminUserServersSuspension": true,
 	"unlinkAdminUserIdentity":       true,
 	"updateAdminUserPreferences":    true,

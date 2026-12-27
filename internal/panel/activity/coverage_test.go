@@ -23,8 +23,6 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminAllocationIpChange:       "TASK-0509 contract stub",
-	genactivity.AdminNodePower:                "TASK-0509 contract stub",
 	genactivity.AdminUserApiKeyDelete:         "TASK-0509 contract stub",
 	genactivity.AdminUserApiKeysRead:          "TASK-0509 contract stub",
 	genactivity.AdminUserIdentityUnlink:       "TASK-0509 contract stub",
@@ -89,6 +87,11 @@ func TestTASK0509PanelActivityFixtures(t *testing.T) {
 			events := activitytest.OperationEvents[fixture.operation]
 			if len(events) == 0 {
 				events = activitytest.ReadOperationEvents[fixture.operation]
+			}
+			if fixture.operation == "sendNodePowerAction" {
+				// The node event comes on top of one power event per server.
+				power := activitytest.OperationEvents["powerServer"]
+				events = slices.DeleteFunc(slices.Clone(events), func(n genactivity.Name) bool { return slices.Contains(power, n) })
 			}
 			if !slices.Equal(events, []genactivity.Name{fixture.event}) {
 				t.Fatalf("operation maps to %v, want %s", events, fixture.event)

@@ -163,3 +163,20 @@ func TestAttackApiKeyScopeImplications(t *testing.T) {
 		t.Error("a read scope")
 	}
 }
+
+// TASK-0537: only an application key has a creator to ask, who is the plain
+// account and never a key.
+func TestKeyCreator(t *testing.T) {
+	user, key := ids.New(ids.User), ids.New(ids.Key)
+	for _, root := range []bool{true, false} {
+		got, ok := NewKeySubject(user, key, ApplicationKey, []string{string(permissions.AdminNodesPower)}, root).Creator()
+		if want := (Subject{UserID: user, RootAdmin: root}); !ok || got != want {
+			t.Errorf("root %v: %+v %v, want %+v", root, got, ok, want)
+		}
+	}
+	for name, s := range map[string]Subject{"account key": NewKeySubject(user, key, AccountKey, nil, true), "session": {UserID: user, RootAdmin: true}, "nobody": {}} {
+		if got, ok := s.Creator(); ok {
+			t.Errorf("%s has the creator %+v", name, got)
+		}
+	}
+}

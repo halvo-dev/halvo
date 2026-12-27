@@ -167,6 +167,8 @@ type SettingsUpdate struct {
 	// MaintenanceMode is SPEC-0014 D70 (TASK-0183); nil keeps it. It is
 	// panel-only: no settings_revision, nothing is pushed to the node.
 	MaintenanceMode *bool
+	// Profile are the operator's panel-only fields (TASK-0536).
+	Profile infra.NodeProfileUpdate
 }
 
 // lockedChange reports the first operator-tunable field (SPEC-0014 D59)
@@ -194,12 +196,12 @@ func lockedChange(upd SettingsUpdate, r infra.Resources, macvlan *infra.MacvlanP
 }
 
 // onlyMaintenance reports whether upd changes nothing but panel-only
-// fields: the maintenance mode (SPEC-0014 D70) and the tags (D20), so
-// nothing is revalidated or pushed to the node.
+// fields: the maintenance mode (SPEC-0014 D70), the tags (D20) and the
+// operator's fields (TASK-0536), so nothing is revalidated or pushed to the node.
 func (upd SettingsUpdate) onlyMaintenance() bool {
 	rest := upd
-	rest.MaintenanceMode, rest.Tags = nil, nil
-	return (upd.MaintenanceMode != nil || upd.Tags != nil) && rest == (SettingsUpdate{})
+	rest.MaintenanceMode, rest.Tags, rest.Profile = nil, nil, infra.NodeProfileUpdate{}
+	return upd != (SettingsUpdate{}) && rest == (SettingsUpdate{})
 }
 
 // UpdateNodeSettings changes a node's settings under its row lock
@@ -215,14 +217,14 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
 			return err
 		}
-		var pushedChanged []string
+		var moreChanged []string
 		if upd.UploadSFTP != (nodesettings.UploadSFTPUpdate{}) || upd.Container != (nodesettings.ContainerUpdate{}) {
 			node, err := s.Infra.GetNode(ctx, tx, nodeID)
 			if err != nil {
 				return err
 			}
 			unsupported, _ := s.Infra.UnsupportedNodeSettings(node)
-			pushedChanged, err = nodesettings.SetUploadSFTPTx(ctx, tx, nodeID, upd.UploadSFTP, node.SupportsUploadSFTP(), unsupported)
+			moreChanged, err = nodesettings.SetUploadSFTPTx(ctx, tx, nodeID, upd.UploadSFTP, node.SupportsUploadSFTP(), unsupported)
 			if err != nil {
 				return err
 			}
@@ -230,7 +232,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			if err != nil {
 				return err
 			}
-			pushedChanged = append(pushedChanged, container...)
+			moreChanged = append(moreChanged, container...)
 			if slices.Contains(container, nodesettings.PidsField) {
 				if err := store.New(tx).BumpGenerationOfInheritedPids(ctx, nodeID); err != nil {
 					return dbErr("bump generation of inherited pids", err)
@@ -341,6 +343,13 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 		}
+		if upd.Profile != (infra.NodeProfileUpdate{}) {
+			profile, err := s.Infra.SetNodeProfileTx(ctx, tx, nodeID, upd.Profile)
+			if err != nil {
+				return err
+			}
+			moreChanged = append(moreChanged, profile...)
+		}
 		// SPEC-0008 D5 (emitted_by panel/infra: the node's settings are
 		// served here under the node lock): the changed setting names.
 		old := r.Settings
@@ -358,7 +367,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			activity.Field("tags", tagsChanged),
 			activity.Field("maintenance_mode", maintenanceChanged))
 		// The contract lists at most 20 names (contracts/activity.yaml).
-		changed = append(changed, pushedChanged...)
+		changed = append(changed, moreChanged...)
 		changed = changed[:min(len(changed), 20)]
 		if len(changed) > 0 {
 			p, err := activity.Properties(genactivity.AdminNodeUpdateProperties{Changed: changed})

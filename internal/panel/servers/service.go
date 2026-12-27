@@ -532,6 +532,9 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		// SPEC-0014 D21 (S-11): the deploy choice, under the candidates'
 		// node locks in node-ID order, held until commit.
 		if in.Deploy != nil {
+			if err := validateCPU(resourceInput{Limits: srv.Limits, CPU: srv.CPU, JVM: srv.JVM}); err != nil {
+				return err
+			}
 			if err := s.placeDeploy(ctx, tx, subj, deployScope, &in, srv); err != nil {
 				return err
 			}
@@ -1109,125 +1112,148 @@ func (s *Service) power(ctx context.Context, subj authz.Subject, serverID, actio
 			return "", err
 		}
 	}
-	starts := action == ActionStart || action == ActionRestart
-	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		// SPEC-0005 D37, D59: a start creates its port holds; the node row
-		// (FOR SHARE: no desired set can change meanwhile) and the
-		// allocation rows come before the server row.
-		var allocs []infra.Allocation
-		if starts {
-			if err := s.Infra.LockNodeShare(ctx, tx, srv.NodeID); err != nil {
-				return err
-			}
-			var err error
-			if allocs, err = s.lockServerAllocations(ctx, tx, srv.ID); err != nil {
-				return err
-			}
-		}
-		srv, err := s.lockAndLoad(ctx, tx, srv.ID)
-		if err != nil {
+	c := powerCall{serverID: srv.ID, nodeID: srv.NodeID, action: action, cmdID: cmdID, perm: perm, link: link, system: system, suspendedStop: suspendedStop}
+	if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error { return s.powerTx(ctx, tx, subj, c) }); err != nil {
+		return "", err
+	}
+	return cmdID, nil
+}
+
+// powerCall is one power command of powerTx.
+type powerCall struct {
+	serverID, nodeID, action, cmdID string
+	perm                            permissions.Permission
+	link                            func(pgx.Tx) error
+	system                          bool // no grant checks, the system actor
+	application                     bool // an application route: exempt from the client maintenance gate
+	suspendedStop                   bool // D76: may stop a suspended server
+	// grants holds the server grants instead of the caller: the creator of
+	// an application key (NodePower). nil is the caller.
+	grants *authz.Subject
+}
+
+// powerTx queues one power command in tx after every check on the locked
+// rows.
+func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c powerCall) error {
+	starts := c.action == ActionStart || c.action == ActionRestart
+	// SPEC-0005 D37, D59: a start creates its port holds; the node row
+	// (FOR SHARE: no desired set can change meanwhile) and the
+	// allocation rows come before the server row.
+	var allocs []infra.Allocation
+	if starts {
+		if err := s.Infra.LockNodeShare(ctx, tx, c.nodeID); err != nil {
 			return err
 		}
-		if link != nil {
-			if err := link(tx); err != nil {
-				return err
-			}
+		var err error
+		if allocs, err = s.lockServerAllocations(ctx, tx, c.serverID); err != nil {
+			return err
 		}
-		// S-01, D15, D30: decide again on the locked row with fresh grants.
-		if !system {
-			if err := s.recheckPower(ctx, tx, subj, srv, perm, suspendedStop); err != nil {
-				return err
-			}
+	}
+	srv, err := s.lockAndLoad(ctx, tx, c.serverID)
+	if err != nil {
+		return err
+	}
+	if c.link != nil {
+		if err := c.link(tx); err != nil {
+			return err
+		}
+	}
+	// S-01, D15, D30: decide again on the locked row with fresh grants.
+	if !c.system {
+		holder := subj
+		if c.grants != nil {
+			holder = *c.grants
+		}
+		if err := s.recheckPower(ctx, tx, holder, srv, c.perm, c.suspendedStop); err != nil {
+			return err
+		}
+		if !c.application {
 			if err := nodemaint.Check(ctx, tx, srv.ID); err != nil {
 				return err
 			}
 		}
-		if err := restoreConflict(ctx, tx, srv.ID, starts); err != nil {
-			return err
-		}
-		node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
-		if err != nil {
-			return err
-		}
-		now := s.Clock.Now()
-		switch {
-		case srv.DeletionState != nil:
-			return errNotFound // D15: entered a deletion state meanwhile
-		case srv.SuspendedAt != nil && !suspendedStop:
-			return errSuspended
-		case !node.Online(now):
-			return problem.New(apierrors.NodeOffline, "The node is offline.")
-		case srv.Provisioning != ProvisioningReady:
-			return problem.New(apierrors.ServerNotReady, "The server is not provisioned.")
-		case starts && (srv.InstallState == InstallPending || srv.InstallState == InstallRunning):
-			return problem.New(apierrors.ServerInstalling, "The server is being installed.")
-		case starts && srv.InstallState == InstallFailed:
-			return problem.New(apierrors.ServerNotReady, "The install of the server failed; reinstall it.")
-		case starts && srv.NetworkMode == NetworkMacvlan && !node.Supported():
-			// SPEC-0013 D1, D28 (TASK-0123 review F2): a previous-minor
-			// daemon would get the spec without ServerSpec.network and start
-			// a port-less bridge container; powerServer's x-halvo-errors
-			// carry no macvlan code, so this is server_not_ready.
-			return errMacvlanPreviousMinor
-		case action == ActionStart && srv.RuntimeState == "stopping":
-			return problem.New(apierrors.ServerBusy, "The server is stopping.")
-		case action == ActionRestart && srv.RuntimeState == "starting":
-			// D50: a restart of a starting server is server_busy; of a
-			// stopping one it joins the open stop (daemon).
-			return problem.New(apierrors.ServerBusy, "The server is starting.")
-		}
-		if starts {
-			if err := s.checkNoUnresolvedStart(ctx, tx, srv); err != nil {
-				return err
-			}
-			// SPEC-0014 D67 (TASK-0136 review F2): decided on the locked
-			// row, so a crash report committed before the lock is seen; a
-			// schedule (link) never defeats the lock.
-			var locked bool
-			if err := tx.QueryRow(ctx, `SELECT crash_locked FROM servers.servers WHERE id = $1`, srv.ID).Scan(&locked); err != nil {
-				return dbErr("crash lock", err)
-			}
-			if locked && link != nil {
-				return ErrCrashLocked
-			}
-		}
-		if err := s.insertCommand(ctx, tx, cmdID, srv, action, now.Add(PowerExpiry), now); err != nil {
-			return err
-		}
-		if starts {
-			if err := s.holdsForStart(ctx, tx, srv, allocs, cmdID); err != nil {
-				return err
-			}
-			// SPEC-0014 D37, D67 (TASK-0136): a manual start or restart
-			// (never a schedule: refused above) clears the crash lock (the
-			// daemon clears its own on the same command); the next runtime
-			// report confirms it.
-			if _, err := tx.Exec(ctx, `UPDATE servers.servers SET crash_locked = false WHERE id = $1 AND crash_locked`, srv.ID); err != nil {
-				return dbErr("clear crash lock", err)
-			}
-		}
-		if err := store.New(tx).SetLastCommand(ctx, store.SetLastCommandParams{ID: srv.ID, LastCommandID: &cmdID}); err != nil {
-			return err
-		}
-		// D9: a scheduled power action is recorded by the panel with
-		// source schedule (the step's link marks it), an API one with api.
-		source := "api"
-		if link != nil && !system {
-			source = "schedule"
-		}
-		// T-P07: the event links the actor to the queued command.
-		if err := s.recordServer(ctx, tx, subj, srv, powerEvents[action], map[string]any{"command_id": cmdID, "source": source}); err != nil {
-			return err
-		}
-		if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {
-			return (*fn)(ctx, tx)
-		}
-		return nil
-	})
-	if err != nil {
-		return "", err
 	}
-	return cmdID, nil
+	if err := restoreConflict(ctx, tx, srv.ID, starts); err != nil {
+		return err
+	}
+	node, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
+	if err != nil {
+		return err
+	}
+	now := s.Clock.Now()
+	switch {
+	case srv.DeletionState != nil:
+		return errNotFound // D15: entered a deletion state meanwhile
+	case srv.SuspendedAt != nil && !c.suspendedStop:
+		return errSuspended
+	case !node.Online(now):
+		return problem.New(apierrors.NodeOffline, "The node is offline.")
+	case srv.Provisioning != ProvisioningReady:
+		return problem.New(apierrors.ServerNotReady, "The server is not provisioned.")
+	case starts && (srv.InstallState == InstallPending || srv.InstallState == InstallRunning):
+		return problem.New(apierrors.ServerInstalling, "The server is being installed.")
+	case starts && srv.InstallState == InstallFailed:
+		return problem.New(apierrors.ServerNotReady, "The install of the server failed; reinstall it.")
+	case starts && srv.NetworkMode == NetworkMacvlan && !node.Supported():
+		// SPEC-0013 D1, D28 (TASK-0123 review F2): a previous-minor
+		// daemon would get the spec without ServerSpec.network and start
+		// a port-less bridge container; powerServer's x-halvo-errors
+		// carry no macvlan code, so this is server_not_ready.
+		return errMacvlanPreviousMinor
+	case c.action == ActionStart && srv.RuntimeState == "stopping":
+		return problem.New(apierrors.ServerBusy, "The server is stopping.")
+	case c.action == ActionRestart && srv.RuntimeState == "starting":
+		// D50: a restart of a starting server is server_busy; of a
+		// stopping one it joins the open stop (daemon).
+		return problem.New(apierrors.ServerBusy, "The server is starting.")
+	}
+	if starts {
+		if err := s.checkNoUnresolvedStart(ctx, tx, srv); err != nil {
+			return err
+		}
+		// SPEC-0014 D67 (TASK-0136 review F2): decided on the locked
+		// row, so a crash report committed before the lock is seen; a
+		// schedule (link) never defeats the lock.
+		var locked bool
+		if err := tx.QueryRow(ctx, `SELECT crash_locked FROM servers.servers WHERE id = $1`, srv.ID).Scan(&locked); err != nil {
+			return dbErr("crash lock", err)
+		}
+		if locked && c.link != nil {
+			return ErrCrashLocked
+		}
+	}
+	if err := s.insertCommand(ctx, tx, c.cmdID, srv, c.action, now.Add(PowerExpiry), now); err != nil {
+		return err
+	}
+	if starts {
+		if err := s.holdsForStart(ctx, tx, srv, allocs, c.cmdID); err != nil {
+			return err
+		}
+		// SPEC-0014 D37, D67 (TASK-0136): a manual start or restart
+		// (never a schedule: refused above) clears the crash lock (the
+		// daemon clears its own on the same command); the next runtime
+		// report confirms it.
+		if _, err := tx.Exec(ctx, `UPDATE servers.servers SET crash_locked = false WHERE id = $1 AND crash_locked`, srv.ID); err != nil {
+			return dbErr("clear crash lock", err)
+		}
+	}
+	if err := store.New(tx).SetLastCommand(ctx, store.SetLastCommandParams{ID: srv.ID, LastCommandID: &c.cmdID}); err != nil {
+		return err
+	}
+	// D9: a scheduled power action is recorded by the panel with
+	// source schedule (the step's link marks it), an API one with api.
+	source := "api"
+	if c.link != nil && !c.system {
+		source = "schedule"
+	}
+	// T-P07: the event links the actor to the queued command.
+	if err := s.recordServer(ctx, tx, subj, srv, powerEvents[c.action], map[string]any{"command_id": c.cmdID, "source": source}); err != nil {
+		return err
+	}
+	if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {
+		return (*fn)(ctx, tx)
+	}
+	return nil
 }
 
 // powerEvents maps a power action to its catalog event (D5).

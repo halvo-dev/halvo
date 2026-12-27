@@ -22,10 +22,6 @@ func (s *wowStubs) CreateConsoleLogToken(w http.ResponseWriter, r *http.Request,
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) BulkUpdateNodeAllocationIP(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) DeleteAdminUserApiKey(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID, _ openapi.ApiKeyID) {
 	s.notImplemented(w, r)
 }
@@ -42,15 +38,7 @@ func (s *wowStubs) ListAdminUserSshKeys(w http.ResponseWriter, r *http.Request, 
 	s.notImplemented(w, r)
 }
 
-func (s *wowStubs) ListDeployableNodes(w http.ResponseWriter, r *http.Request, _ openapi.ListDeployableNodesParams) {
-	s.notImplemented(w, r)
-}
-
 func (s *wowStubs) SendAdminUserPasswordReset(w http.ResponseWriter, r *http.Request, _ openapi.AdminUserID) {
-	s.notImplemented(w, r)
-}
-
-func (s *wowStubs) SendNodePowerAction(w http.ResponseWriter, r *http.Request, _ openapi.NodeID) {
 	s.notImplemented(w, r)
 }
 
