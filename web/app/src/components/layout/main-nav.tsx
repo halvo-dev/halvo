@@ -4,6 +4,7 @@
 // Settings and the account block stay at the foot. The same panel renders in
 // the desktop sidebar and in the drawer.
 import { Collapsible } from "@base-ui/react/collapsible";
+import { useDirection } from "@base-ui/react/direction-provider";
 import { Drawer } from "@base-ui/react/drawer";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
@@ -307,7 +308,7 @@ function NavLink({ entry, onNavigate }: { entry: NavEntry; onNavigate?: () => vo
     <Link
       to={entry.to}
       activeOptions={{ exact: entry.exact === true, includeSearch: false }}
-      className={cn(navItemClass, "gap-2.5 py-1.5 pr-1 pl-3 leading-snug")}
+      className={cn(navItemClass, "gap-2.5 py-1.5 pe-1 ps-3 leading-snug")}
       onClick={onNavigate}
       {...elsewhere}
     >
@@ -367,7 +368,7 @@ function NavGroup({
       <Collapsible.Trigger
         id={headingId}
         data-nav-group={id}
-        className="group flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md py-1 pr-2 pl-3 text-left text-xs font-medium tracking-[0.07em] text-sidebar-foreground uppercase transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 motion-reduce:transition-none pointer-coarse:min-h-11"
+        className="group flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-md py-1 pe-2 ps-3 text-start text-xs font-medium tracking-[0.07em] text-sidebar-foreground uppercase transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:-outline-offset-2 motion-reduce:transition-none pointer-coarse:min-h-11"
       >
         <span className="min-w-0 hyphens-auto break-words">{label(id)}</span>
         {/* Closed: a failed health check stays visible, then how many pages the
@@ -375,13 +376,13 @@ function NavGroup({
             sits in a fixed right-aligned column next to the chevron, so the
             counts of all groups line up; a badge renders straight into the row
             (no wrapper), so one that shows nothing takes no space. */}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        <span className="ms-auto flex shrink-0 items-center gap-1.5">
           {!open && badges.map((entry) => <Fragment key={entry.to}>{entry.badge}</Fragment>)}
           {!open && (
             <span
               aria-hidden="true"
               data-nav-group-count=""
-              className="min-w-[2ch] text-right text-faint-foreground tabular-nums"
+              className="min-w-[2ch] text-end text-faint-foreground tabular-nums"
             >
               {entries.length}
             </span>
@@ -568,7 +569,7 @@ function FailedChecksLink({ onNavigate }: { onNavigate?: (() => void) | undefine
     <Link
       to="/admin/health"
       data-nav-failed-checks=""
-      className={cn(navItemClass, "gap-2.5 py-1.5 pr-1 pl-3 leading-snug text-destructive")}
+      className={cn(navItemClass, "gap-2.5 py-1.5 pe-1 ps-3 leading-snug text-destructive")}
       onClick={onNavigate}
     >
       <TriangleAlertIcon
@@ -620,7 +621,7 @@ function NavPanel({
       data-nav-panel=""
       className="flex h-full min-h-0 flex-col [@media(max-height:24rem)]:overflow-y-auto"
     >
-      <div className="flex h-17 shrink-0 items-center justify-between gap-2 pr-2 pl-[1.4375rem]">
+      <div className="flex h-17 shrink-0 items-center justify-between gap-2 pe-2 ps-[1.4375rem]">
         {brand}
       </div>
       <nav
@@ -632,7 +633,7 @@ function NavPanel({
           <div
             ref={list}
             data-nav-scroll=""
-            className="min-h-0 flex-1 scroll-py-7 overflow-y-auto overscroll-contain pt-4 pb-2 pl-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]"
+            className="min-h-0 flex-1 scroll-py-7 overflow-y-auto overscroll-contain pt-4 pb-2 ps-3.5 [scrollbar-gutter:stable] [scrollbar-width:thin]"
           >
             <GroupedNav sections={sections} topInBar={topInBar} onNavigate={onNavigate} />
           </div>
@@ -675,7 +676,7 @@ export function Sidebar({
     <aside
       aria-label={t`Sidebar`}
       data-sidebar-control=""
-      className="sticky top-0 z-35 hidden h-dvh w-[12.875rem] shrink-0 self-start border-r border-sidebar-border bg-sidebar min-[67.5625rem]:block min-[78.1875rem]:w-[14.625rem] min-[103.125rem]:w-[16.125rem]"
+      className="sticky top-0 z-35 hidden h-dvh w-[12.875rem] shrink-0 self-start border-e border-sidebar-border bg-sidebar min-[67.5625rem]:block min-[78.1875rem]:w-[14.625rem] min-[103.125rem]:w-[16.125rem]"
     >
       <PortalContainerContext value={portal}>
         <NavPanel brand={<BrandMark />} sections={sections} label={label} account={account} />
@@ -779,6 +780,7 @@ export function NavDrawer({
     query.addEventListener("change", close);
     return () => query.removeEventListener("change", close);
   }, [open, wide]);
+  const direction = useDirection();
   const button = useRef<HTMLButtonElement>(null);
   // Chromium drops the focus of a hidden control before the media query's event,
   // WebKit and Firefox after it, so both are watched. A control that lost the
@@ -801,7 +803,11 @@ export function NavDrawer({
     return () => document.removeEventListener("focusout", lost);
   }, [takeOver]);
   return (
-    <Drawer.Root open={open} onOpenChange={setOpen} swipeDirection="left">
+    <Drawer.Root
+      open={open}
+      onOpenChange={setOpen}
+      swipeDirection={direction === "rtl" ? "right" : "left"}
+    >
       <Drawer.Trigger
         ref={button}
         className={cn(
@@ -816,7 +822,7 @@ export function NavDrawer({
       <Drawer.Portal>
         <Drawer.Backdrop className="fixed inset-0 z-50 min-h-dvh bg-black/75 opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-300 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0 motion-reduce:transition-none" />
         <Drawer.Viewport className="fixed inset-0 z-50 flex items-stretch justify-start">
-          <Drawer.Popup className="h-full w-59 max-w-[calc(100vw-3rem)] translate-x-(--drawer-swipe-movement-x) border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-lg outline-none transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:-translate-x-full data-starting-style:-translate-x-full data-swiping:select-none data-swiping:duration-0 motion-reduce:transition-none">
+          <Drawer.Popup className="h-full w-59 max-w-[calc(100vw-3rem)] translate-x-(--drawer-swipe-movement-x) border-e border-sidebar-border bg-sidebar text-sidebar-foreground shadow-lg outline-none transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:-translate-x-full data-starting-style:-translate-x-full rtl:data-ending-style:translate-x-full rtl:data-starting-style:translate-x-full data-swiping:select-none data-swiping:duration-0 motion-reduce:transition-none">
             {/* The account menu goes to the body, not to the shell's header: that one is
                 inert behind the modal drawer. */}
             <PortalContainerContext value={undefined}>

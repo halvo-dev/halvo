@@ -4195,7 +4195,7 @@ export interface paths {
         head?: never;
         /**
          * Update a user
-         * @description TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove.
+         * @description TASK-0092 implements this SPEC-0010 operation through the auth.Admin services (D33; no direct auth.* writes) and authz for role_ids. Absent fields stay unchanged. Dominance (D25, D52, x-halvo-dominance): every change compares the target's full effective grants with the actor's (for an application key: its scopes ∩ the creator's current grants, never the creator's root flag). The target's grants are its admin grants per permission and node scope (implications and root included) plus its server-scope access: owning a server or holding subuser grants on it counts as requiring admin.servers.read and the admin server key of the mutated class on that server's node (D52). A target holding any (permission, node) the actor lacks, or a root target without a human root actor, is 403 target_not_dominated. Role assignment (role_ids replaces the set, at most 20, 409 role_limit_reached) also needs every permission of each added or removed role (403 role_permission_not_held, D5); nobody assigns roles to themselves (for an application key, self is its creator). password needs sudo mode in a session (403 sudo_required); an application key sets it without one and never for a root target (D49). It ends every session of the user and queues the password_changed mail; the second factors stay. email_verified true needs a human root session in sudo mode (403 root_session_required or sudo_required). Without sudo mode no field of the request changes. suspended true is refused for the last active root admin (409 last_root_admin, auth.RootGuard, D26) and deletes the user's sessions; every change of email, password, suspension or roles bumps auth_version (D6, D9, S-03). Self-edit (for an application key: an edit of its creator) through this route follows the personal rules of SPEC-0009: own email only through the email-change confirmation, own password and factors only through the account routes, own roles and suspension never (403 forbidden). The root flag changes only through setAdminUserRoot. Records admin:user.update (changed field names, never values), admin:user.password-set (never the password), admin:user.suspend, admin:user.unsuspend, admin:user.role-assign and admin:user.role-remove.
          */
         patch: operations["updateAdminUser"];
         trace?: never;
@@ -5556,6 +5556,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/application/users/{user_id}/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a user’s external identities
+         * @description TASK-0666: the sign-in providers linked to the user, oldest link first, for unlinkAdminUserIdentity, whose permission it shares. Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Excludes the name, user ID and address at the provider. Records nothing.
+         */
+        get: operations["listAdminUserIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/application/users/{user_id}/identities/{idp_id}": {
         parameters: {
             query?: never;
@@ -5692,6 +5712,22 @@ export interface components {
         AdminUserApiKeyList: {
             data: components["schemas"]["AdminUserApiKey"][];
             next_cursor: components["schemas"]["NullableString"];
+        };
+        /** @description TASK-0666: a link of the user to a sign-in provider, without what the provider says about the user. */
+        AdminUserIdentity: {
+            id: components["schemas"]["IdentityID"];
+            /** @description The provider, by which unlinkAdminUserIdentity takes the link. A user has at most one per provider. */
+            idp_id: components["schemas"]["IdentityProviderID"];
+            idp_name: string;
+            kind: components["schemas"]["IdentityProviderKind"];
+            /**
+             * Format: date-time
+             * @description When the identity was linked.
+             */
+            created_at: string;
+        };
+        AdminUserIdentityList: {
+            data: components["schemas"]["AdminUserIdentity"][];
         };
         /** @description Metadata only. Access to an API key value, its hash and IP policy is excluded. */
         AdminUserApiKey: {
@@ -7955,6 +7991,7 @@ export interface components {
             permissions: string[];
         };
         UserDirectoryEntry: {
+            avatar_url?: components["schemas"]["AvatarUrl"];
             id: components["schemas"]["UserID"];
             username: string;
             email: string;
@@ -9746,6 +9783,10 @@ export interface components {
         };
         Account: {
             avatar_url?: components["schemas"]["AvatarUrl"];
+            /** @description TASK-0666: app.avatars.upload is on, so uploadAccountAvatar accepts a picture. Absent before TASK-0548. */
+            avatar_upload_enabled?: boolean;
+            /** @description TASK-0666: the user has an uploaded picture, which deleteAccountAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548. */
+            has_uploaded_avatar?: boolean;
             first_name?: string;
             last_name?: string;
             readonly is_managed_externally?: boolean;
@@ -9845,7 +9886,7 @@ export interface components {
             email_verified: boolean;
         };
         /**
-         * @description SPEC-0009 D13, D99 (facebook, x and bitbucket: TASK-0514, implemented by TASK-0547; until then a provider of these kinds is refused with 422 validation_failed at /kind). Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
+         * @description SPEC-0009 D13, D99. Any other value is refused with 422 validation_failed at /kind. Every kind but oidc has fixed endpoints: facebook talks to www.facebook.com and graph.facebook.com, x to x.com and api.x.com, bitbucket to bitbucket.org and api.bitbucket.org (Bitbucket Cloud). Nothing contacts a provider before a user clicks its button, and only enabled providers have one.
          * @enum {string}
          */
         IdentityProviderKind: "oidc" | "discord" | "github" | "steam" | "facebook" | "x" | "bitbucket";
@@ -10164,6 +10205,8 @@ export interface components {
         /** @description A user as admins see it (SPEC-0010 D8); never a credential, factor secret or token. */
         AdminUser: {
             avatar_url?: components["schemas"]["AvatarUrl"];
+            /** @description TASK-0666: the user has an uploaded picture, which deleteAdminUserAvatar removes, also while app.avatars.upload is off and another picture shows. Absent before TASK-0548. */
+            has_uploaded_avatar?: boolean;
             timezone?: components["schemas"]["ScheduleTimezone"];
             /** @enum {string} */
             language?: "en" | "de";
@@ -10217,7 +10260,7 @@ export interface components {
             email?: string;
             /** @description true marks the email verified (a human root session in sudo mode only); false is refused. */
             email_verified?: boolean;
-            /** @description Sets the password and ends every session of the user (SPEC-0001 rules). */
+            /** @description Sets the password and ends every session of the user (SPEC-0001 rules). A session needs sudo mode. */
             password?: string;
             /** @description Replaces the user's roles. */
             role_ids?: components["schemas"]["RoleID"][];
@@ -19675,6 +19718,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAdminUserIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: components["parameters"]["AdminUserID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requested result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserIdentityList"];
+                };
             };
             default: components["responses"]["Problem"];
         };

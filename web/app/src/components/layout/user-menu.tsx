@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ChevronsUpDownIcon, CircleAlertIcon } from "lucide-react";
 import { type ComponentProps, startTransition, useState, useSyncExternalStore } from "react";
 import { Avatar } from "@/components/avatar";
+import { LanguageMenuGroup } from "@/components/language-picker";
 import { SIDEBAR_QUERY, useMediaChange } from "@/components/layout/main-nav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -13,15 +14,13 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
 import { announceAccountChange } from "@/features/account/applied-preferences";
 import { api, unwrap } from "@/lib/api";
-import { activateLocale, i18n, isLocale, LOCALES, type Locale } from "@/lib/i18n";
+import { activateLocale, i18n, isLocale, type Locale } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
 
 // A failed save is shown in the shell (the menu has closed by then).
@@ -119,24 +118,15 @@ function UserMenuContent({
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>{t`Language`}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={i18n.locale}
-          onValueChange={(value: unknown) => {
-            if (typeof value === "string" && isLocale(value) && value !== i18n.locale) {
-              switchLanguage(value);
-              onLanguageSwitch?.();
-            }
-          }}
-        >
-          {Object.entries(LOCALES).map(([code, name]) => (
-            <DropdownMenuRadioItem key={code} value={code} lang={code}>
-              {name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
+      <LanguageMenuGroup
+        value={i18n.locale}
+        onChange={(code) => {
+          if (isLocale(code) && code !== i18n.locale) {
+            switchLanguage(code);
+            onLanguageSwitch?.();
+          }
+        }}
+      />
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => void navigate({ to: "/account" })}>
         {t`Account and password`}
@@ -204,7 +194,7 @@ export function AccountBlock({
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         data-account-block=""
-        className="flex min-h-12.5 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-left transition-colors hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent motion-reduce:transition-none"
+        className="flex min-h-12.5 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-start transition-colors hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent motion-reduce:transition-none"
       >
         {/* The name is "User menu" plus what is shown (WCAG 2.5.3). */}
         <span className="sr-only">{t`User menu`}</span> <OwnAvatar size="md" />

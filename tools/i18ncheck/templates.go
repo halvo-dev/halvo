@@ -1,12 +1,16 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"text/template/parse"
+
+	"github.com/halvo/halvo/internal/panel/i18n"
 )
 
 // templateFile is one parsed locale file of the mail templates
@@ -112,17 +116,53 @@ func placeholders(t *parse.Tree) []string {
 	return out
 }
 
+// templatePath is <directory of the locale>/mail.<kind>.tmpl.
+func templatePath(dir, locale, kind string) string {
+	return filepath.Join(dir, i18n.Directory(locale), "mail."+kind+".tmpl")
+}
+
+// checkCommunityTemplates verifies one file of a community-reviewed locale;
+// one that does not exist yet is fine.
+func (r *run) checkCommunityTemplates(path, kind, locale string, source templateFile) {
+	f, err := readTemplates(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		r.add("mail-templates", r.rel(path), 0, "cannot read the %s templates of %s: %v", kind, locale, err)
+		return
+	}
+	names := make([]string, 0, len(f.Defines))
+	for name := range f.Defines {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		line := lineOf(f.Text, int(f.Defines[name].Root.Position()))
+		want, ok := source.Defines[name]
+		if !ok {
+			r.add("mail-templates", r.rel(path), line, "define %q (%s) no longer exists in %s", name, kind, r.cfg.Locales[0])
+			continue
+		}
+		if got, ref := placeholders(f.Defines[name]), placeholders(want); !slices.Equal(got, ref) {
+			r.add("mail-templates", r.rel(path), line, "define %q uses %v in %s but %v in %s", name, got, locale, ref, r.cfg.Locales[0])
+		}
+	}
+}
+
 // checkTemplates verifies the mail templates (SPEC-0013 D18): every
 // required template has its subject, text and HTML part in every locale,
 // every define exists in every locale, and each define uses the same
-// placeholders in every locale.
+// placeholders in every locale. The community-reviewed locales have what is
+// translated so far (the mail module fills up with English); that part has to
+// fit the source locale.
 func (r *run) checkTemplates() {
 	dir := r.path(r.cfg.MailTemplates)
 	files := map[string]map[string]templateFile{} // kind → locale → file
 	for _, kind := range []string{"txt", "html"} {
 		files[kind] = map[string]templateFile{}
 		for _, loc := range r.cfg.Locales {
-			path := filepath.Join(dir, loc+"."+kind+".tmpl")
+			path := templatePath(dir, loc, kind)
 			f, err := readTemplates(path)
 			if err != nil {
 				r.add("mail-templates", r.rel(path), 0, "cannot read the %s templates of %s: %v", kind, loc, err)
@@ -180,6 +220,15 @@ func (r *run) checkTemplates() {
 					r.add("mail-templates", r.rel(f.Path), lineOf(f.Text, int(t.Root.Position())), "define %q uses %v in %s but %v in %s", n, got, loc, ref, refLoc)
 				}
 			}
+		}
+	}
+	for _, kind := range []string{"txt", "html"} {
+		source, ok := files[kind][r.cfg.Locales[0]]
+		if !ok {
+			continue
+		}
+		for _, loc := range r.cfg.Community {
+			r.checkCommunityTemplates(templatePath(dir, loc, kind), kind, loc, source)
 		}
 	}
 	for _, kind := range []string{"txt", "html"} {

@@ -156,7 +156,7 @@ var OperationEvents = map[string][]genactivity.Name{
 	"updateAccountSftp":                {genactivity.AccountSftpUpdate},
 	"updateAdminBackup":                {genactivity.AdminBackupUnlock, genactivity.AdminBackupUpdate},
 	"updateAdminServerStartup":         {genactivity.AdminServerStartup},
-	"updateAdminUser":                  {genactivity.AdminUserUpdate, genactivity.AdminUserSuspend, genactivity.AdminUserUnsuspend, genactivity.AdminUserRoleAssign, genactivity.AdminUserRoleRemove},
+	"updateAdminUser":                  {genactivity.AdminUserUpdate, genactivity.AdminUserPasswordSet, genactivity.AdminUserSuspend, genactivity.AdminUserUnsuspend, genactivity.AdminUserRoleAssign, genactivity.AdminUserRoleRemove},
 	"updateAdminWebhook":               {genactivity.AdminWebhookUpdate},
 	"updateBackup":                     {genactivity.ServerBackupLock, genactivity.ServerBackupRename, genactivity.ServerBackupUnlock},
 	"updateBackupTarget":               {genactivity.AdminBackupTargetUpdate},

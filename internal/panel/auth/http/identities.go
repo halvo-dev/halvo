@@ -214,6 +214,36 @@ func (h *Handlers) ListIdentities(w http.ResponseWriter, r *http.Request) {
 	jsonbody.Write(w, http.StatusOK, out)
 }
 
+// ListAdminUserIdentities implements GET
+// /api/application/users/{user_id}/identities (admin.users.identity_unlink,
+// TASK-0666). What the provider says about the user stays out of the answer.
+func (h *Handlers) ListAdminUserIdentities(w http.ResponseWriter, r *http.Request, userID openapi.AdminUserID) {
+	// The early answer, as for the other actions on a user; auth.Admin decides
+	// under its locks.
+	if err := h.adminCheck(r, permissions.AdminUsersIdentityUnlink); err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	actor, ok := auth.AdminActorFrom(r.Context(), client(r))
+	if !ok {
+		problem.Write(w, r, h.logger, auth.ErrUnauthorized)
+		return
+	}
+	list, err := h.svc.Admin().ListIdentities(r.Context(), actor, userID)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	out := openapi.AdminUserIdentityList{Data: make([]openapi.AdminUserIdentity, 0, len(list))}
+	for _, i := range list {
+		out.Data = append(out.Data, openapi.AdminUserIdentity{
+			Id: i.ID, IdpId: i.IdpID, IdpName: i.IdpName, Kind: openapi.IdentityProviderKind(i.Kind), CreatedAt: i.CreatedAt.UTC(),
+		})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	jsonbody.Write(w, http.StatusOK, out)
+}
+
 // UnlinkIdentity implements DELETE
 // /api/client/account/identities/{identity_id} (sudo, D9, D14).
 func (h *Handlers) UnlinkIdentity(w http.ResponseWriter, r *http.Request, identityID openapi.IdentityID) {

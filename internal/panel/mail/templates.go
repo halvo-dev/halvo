@@ -3,13 +3,13 @@ package mail
 import (
 	"bytes"
 	"crypto/rand"
-	"embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	htmltemplate "html/template"
+	"io/fs"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -17,51 +17,55 @@ import (
 	"net/textproto"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
 // Built-in templates (D13): a subject and a text and HTML body per template
-// and locale, fixed in the binary. No user value is ever parsed as a
-// template; values reach the templates only through TemplateData.
-//
-//go:embed templates/*.tmpl
-var templateFiles embed.FS
-
+// and locale, fixed in the binary (i18n.Files). No user value is ever parsed
+// as a template; values reach the templates only through TemplateData.
 type localeTemplates struct {
 	text *template.Template
 	html *htmltemplate.Template
 }
 
-var builtin = mustParse()
+var builtin = mustParse(i18n.Files(), Locales)
 
 type buttonData struct{ Link, Label string }
 
-func mustParse() map[string]localeTemplates {
+// mustParse reads the templates of the Locales, those that have some. English
+// has to be complete: it stands in for whatever another locale lacks (Render).
+func mustParse(files fs.FS, locales []string) map[string]localeTemplates {
 	out := map[string]localeTemplates{}
 	funcs := map[string]any{"button": func(link, label string) buttonData { return buttonData{link, label} }}
-	for _, loc := range Locales {
-		text := template.Must(template.New(loc).Option("missingkey=error").ParseFS(templateFiles, "templates/"+loc+".txt.tmpl"))
-		html := htmltemplate.Must(htmltemplate.New(loc).Funcs(funcs).Option("missingkey=error").ParseFS(templateFiles, "templates/"+loc+".html.tmpl"))
-		for _, name := range Templates {
-			for _, part := range []string{".subject", ".text"} {
-				if text.Lookup(name+part) == nil {
-					panic("mail: missing template " + loc + "/" + name + part)
-				}
-			}
-			if html.Lookup(name+".html") == nil {
-				panic("mail: missing template " + loc + "/" + name + ".html")
-			}
+	for _, loc := range locales {
+		dir := i18n.Directory(loc)
+		out[loc] = localeTemplates{
+			text: template.Must(template.New(loc).Option("missingkey=error").ParseFS(files, dir+"/mail.txt.tmpl")),
+			html: htmltemplate.Must(htmltemplate.New(loc).Funcs(funcs).Option("missingkey=error").ParseFS(files, dir+"/mail.html.tmpl")),
 		}
-		out[loc] = localeTemplates{text: text, html: html}
+	}
+	for _, name := range Templates {
+		if !out[i18n.Default].has(name) {
+			panic("mail: missing template " + i18n.Default + "/" + name)
+		}
 	}
 	return out
+}
+
+// has reports whether the locale has all parts of a template, so a mail never
+// mixes two languages.
+func (t localeTemplates) has(name string) bool {
+	return t.text != nil && t.html != nil &&
+		t.text.Lookup(name+".subject") != nil && t.text.Lookup(name+".text") != nil && t.html.Lookup(name+".html") != nil
 }
 
 // TemplateData is the only data the templates see (D13). It is built from
@@ -257,14 +261,18 @@ func (r Renderer) Data(templateName, locale string, raw []byte, token secret.Sec
 	return d, nil
 }
 
-// Render renders one template in one locale.
+// Render renders one template in one of i18n.Locales, in English when the
+// locale has no translation of it.
 func (r Renderer) Render(templateName, locale string, d TemplateData) (Rendered, error) {
-	t, ok := builtin[locale]
-	if !ok {
+	if !slices.Contains(i18n.Locales, locale) {
 		return Rendered{}, fmt.Errorf("%w: unknown locale", ErrInvalidMessage)
 	}
 	if _, ok := templateKeys[templateName]; !ok {
 		return Rendered{}, fmt.Errorf("%w: unknown template", ErrInvalidMessage)
+	}
+	t := builtin[locale]
+	if !t.has(templateName) {
+		t, d.Lang = builtin[i18n.Default], i18n.Default
 	}
 	var subject, text, html bytes.Buffer
 	if err := t.text.ExecuteTemplate(&subject, templateName+".subject", d); err != nil {
