@@ -5,7 +5,6 @@ import (
 	"container/list"
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"net/netip"
 	"sync"
@@ -177,7 +176,7 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 		http.Error(w, "not_found", http.StatusNotFound)
 		return
 	}
-	ip, err := clientIP(r.RemoteAddr)
+	ip, err := limitKey(requestOrigin(r).Client)
 	if err != nil {
 		http.Error(w, "bad_request", http.StatusBadRequest)
 		return
@@ -425,7 +424,7 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 					if inputErr != nil {
 						code = runtime.Code(inputErr)
 					} else {
-						c.Activity.ConsoleCommand(ctx, id, claims.UserID, activity.ClientIP(r.RemoteAddr), len(m.Line))
+						c.Activity.ConsoleCommand(ctx, id, claims.UserID, eventIP(r), len(m.Line))
 					}
 				}
 				if code != "" {
@@ -463,19 +462,4 @@ func write(ctx context.Context, conn *websocket.Conn, message ws.ServerMessage) 
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return conn.Write(ctx, websocket.MessageText, b)
-}
-func clientIP(addr string) (string, error) {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return "", err
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil {
-		return "", err
-	}
-	ip = ip.Unmap()
-	if ip.Is6() {
-		return netip.PrefixFrom(ip, 64).Masked().String(), nil
-	}
-	return ip.String(), nil
 }

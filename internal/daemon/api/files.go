@@ -396,7 +396,7 @@ func (f *Files) serve(w http.ResponseWriter, r *http.Request, ep datapath.Endpoi
 		w.Header().Set("Vary", "Origin")
 		w.Header().Set("Access-Control-Expose-Headers", exposedHeaders)
 	}
-	ip, err := clientIP(r.RemoteAddr)
+	ip, err := limitKey(requestOrigin(r).Client)
 	if err != nil {
 		f.problem(w, r, apierrors.BadRequest, nil, true)
 		return
@@ -754,6 +754,10 @@ var errFormTooLarge = errors.New("api: form too large")
 // problem writes an RFC 9457 problem with a catalog code; closing marks a
 // request rejected before any work (Connection: close).
 func (f *Files) problem(w http.ResponseWriter, _ *http.Request, code apierrors.Code, fields []daemonapi.FieldError, closing bool) {
+	writeProblem(w, code, fields, closing)
+}
+
+func writeProblem(w http.ResponseWriter, code apierrors.Code, fields []daemonapi.FieldError, closing bool) {
 	def, ok := apierrors.Describe(code)
 	if !ok {
 		code = apierrors.Internal

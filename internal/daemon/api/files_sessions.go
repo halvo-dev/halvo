@@ -378,7 +378,7 @@ func (f *Files) serveSession(w http.ResponseWriter, r *http.Request) {
 			invalid()
 			return
 		}
-		f.logger().Error("download session read failed", "server_id", s.serverID, "error", err.Error())
+		f.requestLogger(r).Error("download session read failed", "server_id", s.serverID, "error", err.Error())
 		f.problem(w, r, apierrors.Internal, nil, true)
 		return
 	}
