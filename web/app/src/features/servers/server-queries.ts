@@ -86,17 +86,27 @@ export function filteredServerListQueryOptions(filters: ServerListFilters) {
 
 const UNRESOLVED_COMMAND = new Set(["pending", "sent", "accepted"]);
 
-/** Whether the server is still changing, so the page keeps refetching it. */
+function isCommandOpen(server: Server): boolean {
+  return server.last_command !== null && UNRESOLVED_COMMAND.has(server.last_command.status);
+}
+
+/**
+ * Whether the server changes in a moment, so the page keeps refetching it.
+ * `starting` alone does not say so: the start command ends at the start time
+ * limit, and the server stays in `starting` until its started line appears.
+ */
 export function isServerSettling(server: Server): boolean {
-  const command = server.last_command;
-  if (command !== null && UNRESOLVED_COMMAND.has(command.status)) return true;
+  if (isCommandOpen(server)) return true;
   if (server.provisioning === "pending") return true;
   if (server.install_state === "pending" || server.install_state === "running") return true;
   if (isRestoring(server)) return true;
-  return server.runtime_state === "starting" || server.runtime_state === "stopping";
+  return server.runtime_state === "stopping";
 }
 
-/** Upper bound of the polling interval while a `command_lost` may still be replaced. */
+/**
+ * Upper bound of the polling interval while a `command_lost` may still be
+ * replaced, and while a server stays in `starting` without a command.
+ */
 export const LOST_COMMAND_MAX_POLL_MS = 30_000;
 /** The daemon's resource report interval (SPEC-0004 D15). */
 export const RESOURCE_REFRESH_MS = 30_000;
@@ -115,16 +125,31 @@ export function isCommandLost(server: Server): boolean {
   );
 }
 
+/** Half the time since `since`, from `min` up to LOST_COMMAND_MAX_POLL_MS. */
+function pollBackoff(since: number, now: number, min: number): number {
+  const half = Math.max(0, now - since) / 2;
+  return Math.min(LOST_COMMAND_MAX_POLL_MS, Math.max(min, Math.round(half)));
+}
+
 /**
  * How often the server page refetches: every 1.5 s while something is in
- * flight; for a provisional `command_lost`, a backoff that grows with the time
- * since the command was marked lost (half of it, from 3 s up to 30 s), so a
- * late result still shows up without hammering the panel; otherwise never.
+ * flight; for a server that stays in `starting`, a backoff that grows with the
+ * time since its last command ended or its last run ended (a restart after a
+ * crash has no command); for a provisional `command_lost`, the same with the
+ * time since the command was marked lost, so a late result still shows up
+ * without hammering the panel; otherwise never.
  */
 export function serverPollInterval(server: Server, now: number): number | false {
   if (isServerSettling(server)) return SERVER_POLL_MS;
   // SPEC-0004 D55: a pending resource update settles within its 60 s deadline.
   if (server.pending_resource_update?.state === "pending") return SERVER_POLL_MS;
+  const command = server.last_command;
+  if (server.runtime_state === "starting") {
+    const since = [command?.completed_at, server.last_exit?.occurred_at]
+      .map((at) => Date.parse(at ?? ""))
+      .filter((at) => !Number.isNaN(at));
+    return since.length > 0 ? pollBackoff(Math.max(...since), now, SERVER_POLL_MS) : SERVER_POLL_MS;
+  }
   if (!isCommandLost(server)) {
     // An uncertain update waits for the node's Hello; a running server gets a
     // new resource report every 30 s (D15). Both refresh at the report pace.
@@ -134,11 +159,9 @@ export function serverPollInterval(server: Server, now: number): number | false 
       ? RESOURCE_REFRESH_MS
       : false;
   }
-  const command = server.last_command;
   const since = Date.parse(command?.completed_at ?? command?.created_at ?? "");
   if (Number.isNaN(since)) return LOST_COMMAND_MAX_POLL_MS;
-  const half = Math.max(0, now - since) / 2;
-  return Math.min(LOST_COMMAND_MAX_POLL_MS, Math.max(2 * SERVER_POLL_MS, Math.round(half)));
+  return pollBackoff(since, now, 2 * SERVER_POLL_MS);
 }
 
 export function serverQueryOptions(serverId: string) {
@@ -242,8 +265,10 @@ export function isRestoring(server: Pick<Server, "restore_state">): boolean {
  * same rules (409 `server_installing` / `server_not_ready`).
  *
  * SPEC-0005 D31/D50: `restart` ends in a start, so it has the start gates
- * except "stopping" (a restart joins an open stop) and is busy while the
- * server starts; `kill` has the stop gates and is pointless when offline.
+ * except "stopping" (a restart joins an open stop) and is busy while a start
+ * is open. A server that is still `starting` after that can be restarted: its
+ * started line may never match. `kill` has the stop gates and is pointless
+ * when offline.
  */
 export function powerBlocks(server: Server): {
   start?: PowerBlock;
@@ -288,7 +313,11 @@ export function powerBlocks(server: Server): {
     return { start: "install_failed", restart: "install_failed", ...withKill };
   }
   if (server.runtime_state === "stopping") return { start: "stopping", ...withKill };
-  if (server.runtime_state === "starting") return { restart: "starting", ...withKill };
+  const starts =
+    server.last_command?.action === "start" || server.last_command?.action === "restart";
+  if (server.runtime_state === "starting" && starts && isCommandOpen(server)) {
+    return { restart: "starting", ...withKill };
+  }
   return withKill;
 }
 

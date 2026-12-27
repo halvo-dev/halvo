@@ -15,7 +15,7 @@ import {
   tokensOf,
   wordsOf,
 } from "@/components/command-palette/palette-model";
-import { makeServer, makeUser } from "@/mocks/fixtures";
+import { makeLastCommand, makeServer, makeUser } from "@/mocks/fixtures";
 
 const labels: PaletteLabels = {
   section: {
@@ -46,7 +46,12 @@ const survival = makeServer({
   name: "Survival-Weltenbummler",
   runtime_state: "offline",
 });
-const proxy = makeServer({ id: "srv_proxy", name: "Proxy", runtime_state: "starting" });
+const proxy = makeServer({
+  id: "srv_proxy",
+  name: "Proxy",
+  runtime_state: "starting",
+  last_command: makeLastCommand({ status: "accepted" }),
+});
 const servers = [lobby, creative, survival, proxy];
 const pages = [
   { to: "/admin" as const, label: "Übersicht" },
@@ -108,8 +113,14 @@ describe("targets", () => {
     expect(powerActionsFor(owner, lobby)).toEqual(["restart", "stop"]);
     // Offline: start, and restart (it joins an open stop, as on the server page).
     expect(powerActionsFor(owner, survival)).toEqual(["start", "restart"]);
-    // Starting: only stop (restart waits); a node that is offline: nothing.
+    // Starting: only stop while the start is open, restart too when it stays so
+    // (TASK-0667 AC-01, AC-02); a node that is offline: nothing.
     expect(powerActionsFor(owner, proxy)).toEqual(["stop"]);
+    const stillStarting = {
+      ...proxy,
+      last_command: makeLastCommand({ status: "succeeded" }),
+    };
+    expect(powerActionsFor(owner, stillStarting)).toEqual(["restart", "stop"]);
     expect(powerActionsFor(owner, makeServer({ node_online: false }))).toEqual([]);
   });
 });

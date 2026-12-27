@@ -27,6 +27,7 @@ const STOPPED_SINCE: Partial<Server> = {
 const STATES: Partial<Server>[] = [
   { runtime_state: "running" },
   { runtime_state: "starting" },
+  { runtime_state: "starting", last_command: makeLastCommand({ status: "accepted" }) },
   { runtime_state: "stopping" },
   { runtime_state: "offline" },
   { runtime_state: "unknown" },

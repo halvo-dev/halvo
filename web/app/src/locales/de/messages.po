@@ -24907,12 +24907,16 @@ msgid "The server is running."
 msgstr "Der Server läuft."
 
 #: src/features/servers/power-controls.tsx
-msgid "The server is starting. You can restart it when it is running."
-msgstr "Der Server startet. Sie können ihn neu starten, wenn er läuft."
+msgid "The server is starting. You can restart it when it is running or its startup timeout is over."
+msgstr "Der Server startet. Sie können ihn neu starten, wenn er läuft oder sein Start-Zeitlimit abgelaufen ist."
 
 #: src/features/servers/power-controls.tsx
 msgid "The server is still being set up on the node."
 msgstr "Der Server wird auf dem Knoten noch eingerichtet."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server is still starting."
+msgstr "Der Server startet noch."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "The server is stopped first. While the restore runs it cannot be started and its files cannot be changed."
