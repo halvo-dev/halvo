@@ -13,11 +13,12 @@
 // transaction takes its row locks in this order, so two transactions on the
 // same node cannot wait for each other in a cycle.
 //
-//  1. infra.nodes (the node row: FOR UPDATE, the UPDATE of Hello and
-//     Enroll, or FOR SHARE for message processing, GetServer and the
-//     command sweep; a message that updates the node row itself, i.e. a
-//     resource report, the node runtime and the backup directory usage,
-//     takes it FOR NO KEY UPDATE);
+//  1. infra.nodes (the node row: infra.Service.LockNode, i.e. FOR NO KEY
+//     UPDATE, which is also the mode of the UPDATE of Hello and Enroll, or
+//     FOR SHARE for message processing, GetServer and the command sweep; a
+//     message that updates the node row itself, i.e. a resource report, the
+//     node runtime and the backup directory usage, takes LockNode; node rows
+//     of several nodes in ID order);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
 //  4. eggs.eggs (FOR SHARE in server create after the node row and in
@@ -28,15 +29,18 @@
 //     5a. infra.allocations (SPEC-0005 D37), in ID order. Every change of a
 //     server's desired allocation set, its primary or the node's committed
 //     count (server create, admin build, client add, set primary and
-//     remove, node allocation create and delete) holds the node row FOR
-//     UPDATE; notes, start holds (power start), GetServer and message
+//     remove, node allocation create and delete) holds the node row
+//     (LockNode); notes, start holds (power start), GetServer and message
 //     processing hold it FOR SHARE, so they see a stable desired set. A
 //     command result or an offline event settles holds before it writes
 //     the server row; Hello applies applied_ports after its command
 //     entries (D66);
 //  6. servers.servers (an egg update or import confirm locks every server
-//     of the egg after the egg row; power and reinstall lock their server
-//     row first and then only insert a new command row);
+//     of the egg after the egg row; a stop, kill, reinstall or suspension
+//     locks its server row first and reaches the node row only through a
+//     foreign key, FOR KEY SHARE; a transaction that revokes several
+//     servers, i.e. a decommission, locks all of them in ID order before
+//     the first revocation, which takes authz.revocation_log_head);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
 //     create, resource update, node settings update, results and Hello
@@ -59,21 +63,42 @@
 // The node lock is what serializes the transactions of one node; a step
 // inside it may touch a later table and then a further row of an earlier
 // one (Hello applies one command entry, which can update its server,
-// before it locks the next command) because no other transaction of that
-// node can run concurrently with an exclusive node lock.
+// before it locks the next command) because no other transaction that
+// takes the node row first can run concurrently with LockNode.
 //
 // The node row is taken once, first, in the strongest mode the transaction
 // needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,
 // so a transaction that locks a server row under it and then updates the
 // node row deadlocks with one that holds the node row FOR SHARE and waits
-// for that server row (a backup create, a power start). FOR NO KEY UPDATE is
-// the mode of the UPDATE itself: unlike FOR UPDATE it lets a transaction
-// that holds a server row insert a row referencing the node (a stop's
-// command).
+// for that server row (a backup create, a power start). The node row has two
+// exclusive modes:
+//
+//   - LockNode (FOR NO KEY UPDATE, the mode of the UPDATE itself) for every
+//     transaction that changes the node row, or counts rows of the node and
+//     decides on the count (S-11). It excludes LockNode and FOR SHARE, but
+//     not the FOR KEY SHARE of a foreign key: a transaction that holds a
+//     server row can still insert a row referencing the node (a stop's
+//     command). FOR UPDATE there closes a node, server, node cycle. The rows
+//     such a count reads are therefore inserted only by transactions that
+//     hold the node row FOR SHARE or with LockNode themselves (a transfer
+//     start holds its source node FOR SHARE for this reason);
+//   - LockNodeExclusive (FOR UPDATE) only to delete the node or change its
+//     name, a unique key, where PostgreSQL takes that mode for the statement
+//     itself. Its holder never waits for a server row of the node.
+//
+// PostgreSQL takes the FOR KEY SHARE of a foreign key for an inserted row,
+// and also when a transaction updates a row a second time, although the key
+// did not change (a suspension writes its server row twice).
 //
 // Tests: TestBackupCreateVersusResourceReportLockOrder,
 // TestNodeRowWritersOfOneNodeSerialize,
-// TestResourceReportLetsAStopQueueItsCommand.
+// TestResourceReportLetsAStopQueueItsCommand,
+// TestServerCommandVersusForcedDeleteLockOrder,
+// TestSuspensionVersusDecommissionLockOrder,
+// TestTransferStartVersusSourceNodeLockOrder,
+// TestStopVersusNodeSettingsLockOrder,
+// TestNodeSettingsVersusMountRestrictionLockOrder,
+// TestStopVersusBackupDownloadLockOrder, TestNodeLockModes.
 //
 // Revocation commands (authz.revocation_commands) are locked like
 // servers.commands: after the node row, filtered by the node inside the
@@ -90,7 +115,7 @@
 //  0. infra.nodes, FOR SHARE, only in the NodeLink credential RPCs
 //     (AuthenticateSftp, RenewSftpSessions, GetRevocationSnapshot): the
 //     epoch fence binds the transaction to the epoch of the asserting key,
-//     so a re-enrollment (node row FOR UPDATE) waits for it or the
+//     so a re-enrollment (node row, LockNode) waits for it or the
 //     transaction sees the new epoch and fails with node_auth_failed;
 //  1. auth.users (FOR SHARE for issuing: login, files and console tokens,
 //     SFTP grants; FOR UPDATE for the password change);
@@ -109,10 +134,11 @@
 // foreign key to infra.nodes), so no cycle exists. An SFTP grant holds the
 // node row FOR SHARE and then waits for user and server rows; no
 // transaction holding a user or server row waits for a node row in a
-// conflicting mode (server create's node FOR UPDATE comes before its key
-// share on the user row, which FOR SHARE does not block). Hello writes the
-// runtime state of its node's servers and may wait for a RevokeServer that
-// holds a server row; RevokeServer waits for no node row.
+// conflicting mode (server create's LockNode comes before its key share on
+// the user row, which FOR SHARE does not block). Hello writes the runtime
+// state of its node's servers and may wait for a RevokeServer that holds a
+// server row; RevokeServer takes the node row at most FOR KEY SHARE, which
+// only LockNodeExclusive blocks.
 //
 // Tests: TestTokenIssuanceRaces, TestRevokeServerWaitsForIssuance,
 // TestRevocationLogCommitOrder, TestRevocationRollbackConsumesNoSeq,

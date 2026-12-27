@@ -286,7 +286,7 @@ const MaxHelloAppliedPorts = 100
 
 // ApplyAppliedPorts applies HelloRequest.applied_ports, the only port list,
 // authoritative per server (D44, D60, D66), after the Hello's command
-// entries in the same transaction (which holds the node row FOR UPDATE).
+// entries in the same transaction (which holds the node row, its UPDATE).
 // For every server of the node (a server without an entry has no
 // container): a binding of the current container makes its allocation's
 // hold running (or keeps a pending or releasing one with that container);

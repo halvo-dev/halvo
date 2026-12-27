@@ -76,7 +76,7 @@ type deployCandidate struct {
 }
 
 // placeDeploy picks the node of a deploy create in tx (D21, S-11): every
-// node in scope that carries every tag is locked FOR UPDATE in node-ID
+// node in scope that carries every tag is locked (LockNode) in node-ID
 // order, then each is checked under its lock (online, server count, memory,
 // disk and CPU admission with the new server, a matching free allocation)
 // in a savepoint that is rolled back; the candidate with the most free
@@ -90,10 +90,9 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 		return err
 	}
 	s.Hooks.Run(ctx, HookDeployCandidates)
-	// Node-ID order: the multi-node lockers (deploy here, the transfer
-	// engine) take node rows sorted by ID, every other create, update and
-	// transfer start locks one node (internal/panel/doc.go: node before
-	// server).
+	// Node-ID order: the multi-node lockers (deploy here, a transfer start,
+	// the transfer engine) take node rows sorted by ID, every other create
+	// and update locks one node (internal/panel/doc.go: node before server).
 	for _, id := range tagged {
 		if err := s.Infra.LockNode(ctx, tx, id); err != nil {
 			return err

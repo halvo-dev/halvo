@@ -50,7 +50,7 @@ const (
 
 // seedDefaultAllocations provisions the first game's host ports at the
 // first Hello, when the daemon's reserved ports are known. RecordHello holds
-// the node row FOR UPDATE; its durable session counter prevents reseeding
+// the node row (its UPDATE); its durable session counter prevents reseeding
 // on reconnect or re-enrollment, including after an admin deletes the range.
 func (s *Service) seedDefaultAllocations(ctx context.Context, tx pgx.Tx, nodeID string) error {
 	existing, err := s.ListAllocations(ctx, tx, nodeID, AllocationFilter{Limit: 1})
@@ -574,7 +574,7 @@ func (s *Service) AllocationsAt(ctx context.Context, tx pgx.Tx, nodeID string, a
 }
 
 // CountCommitted counts the node's allocations with a desired holder or any
-// hold, each once (D68); the caller holds the node row FOR UPDATE.
+// hold, each once (D68); the caller holds the node row (LockNode).
 func (s *Service) CountCommitted(ctx context.Context, tx pgx.Tx, nodeID string) (int64, error) {
 	n, err := store.New(tx).CountCommitted(ctx, nodeID)
 	if err != nil {
@@ -589,7 +589,7 @@ var ErrNodeCapacity = problem.New(apierrors.NodeCapacityExceeded, "The node has 
 
 // CheckCapacity fails with ErrNodeCapacity when adding n newly committed
 // allocations would exceed MaxPortBindingsPerNode (D67, D68). The caller
-// holds the node row FOR UPDATE.
+// holds the node row (LockNode).
 func (s *Service) CheckCapacity(ctx context.Context, tx pgx.Tx, nodeID string, n int) error {
 	if n <= 0 {
 		return nil

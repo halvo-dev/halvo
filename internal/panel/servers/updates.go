@@ -57,8 +57,8 @@ type UpdateInput struct {
 }
 
 // ResultNeedsExclusiveNode reports, from a lock-free read, whether the
-// result of cmdID (a command of nodeID) is processed under the node row FOR
-// UPDATE: a resource update (its late success runs admission, D49) and a
+// result of cmdID (a command of nodeID) is processed under the node row lock
+// (LockNode): a resource update (its late success runs admission, D49) and a
 // deletion (its success releases allocations, SPEC-0005 D37). A stale read
 // only makes the lock stronger than needed; the processing revalidates
 // everything under its locks.

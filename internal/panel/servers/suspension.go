@@ -110,13 +110,8 @@ func (s *Service) sweepSuspensions(ctx context.Context) error {
 		}
 		for _, nodeID := range nodes {
 			if err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-				// Like Hello's non-key UPDATE, this serializes reconcilers
-				// while allowing the node FK KEY SHARE of a manual stop/kill
-				// already holding the server row to finish. FOR UPDATE here
-				// would form a node -> server -> node lock cycle.
-				var lockedNode string
-				if err := tx.QueryRow(ctx, `SELECT id FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE`, nodeID).Scan(&lockedNode); err != nil {
-					return dbErr("lock suspension node", err)
+				if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
+					return err
 				}
 				_, err := s.reconcileSuspensions(ctx, tx, nodeID)
 				return err

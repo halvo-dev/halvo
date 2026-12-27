@@ -20,7 +20,15 @@ SELECT id, name, public_url, enrollment_epoch, enrolled_at, last_seen_at, hello_
 FROM infra.nodes WHERE id = ANY (sqlc.arg(ids)::text[]);
 
 -- name: LockNode :one
--- S-11: server create holds this row lock while it counts and inserts.
+-- S-11: server create holds this row lock while it counts and inserts. It
+-- excludes every other LockNode and every FOR SHARE, but not the FOR KEY
+-- SHARE of a foreign key: a stop that holds its server row can still insert
+-- its command (Service.LockNode, internal/panel/doc.go).
+SELECT id, enrollment_epoch FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: LockNodeExclusive :one
+-- Only to delete the node or change its name, a unique key
+-- (Service.LockNodeExclusive).
 SELECT id, enrollment_epoch FROM infra.nodes WHERE id = $1 FOR UPDATE;
 
 -- name: GetNodeKey :one
@@ -203,7 +211,7 @@ SET auto_allocation_enabled = sqlc.arg(enabled),
 WHERE id = sqlc.arg(id);
 
 -- Allocations (SPEC-0005 § Behavior 1, 2; D1–D8, D44, D59). Every writer
--- holds the node row (FOR UPDATE when the desired set or the node's count
+-- holds the node row (LockNode when the desired set or the node's count
 -- can change, FOR SHARE otherwise) and locks allocation rows in ID order.
 
 -- name: ListAllocations :many

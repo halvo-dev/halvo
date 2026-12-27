@@ -231,6 +231,15 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 	if err != nil {
 		return err
 	}
+	purge := make([]string, 0, len(list))
+	for _, c := range list {
+		if !c.reverting {
+			purge = append(purge, c.id)
+		}
+	}
+	if err := s.lockForPurge(ctx, tx, purge); err != nil {
+		return err
+	}
 	for _, c := range list {
 		if c.reverting {
 			res.Kept++
@@ -249,29 +258,46 @@ func (s *Service) purgeNodeServers(ctx context.Context, tx pgx.Tx, nodeID string
 	return nil
 }
 
+// lockForPurge locks the allocations (desired and held) of the given
+// servers in ID order, then the server rows in ID order (D37). It locks all
+// of them before the first purge, because that one takes the global
+// revocation head: a suspension of a later server holds its server row and
+// waits for the head.
+func (s *Service) lockForPurge(ctx context.Context, tx pgx.Tx, serverIDs []string) error {
+	var allocs []string
+	for _, id := range serverIDs {
+		desired, err := s.Infra.ServerAllocations(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		held, err := s.Infra.HeldBy(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		for _, a := range slices.Concat(desired, held) {
+			allocs = append(allocs, a.ID)
+		}
+	}
+	if _, err := s.Infra.LockAllocations(ctx, tx, allocs); err != nil {
+		return err
+	}
+	q := store.New(tx)
+	for _, id := range serverIDs {
+		if _, err := q.LockServer(ctx, id); err != nil {
+			return dbErr("lock server", err)
+		}
+	}
+	return nil
+}
+
 // purgeLostServer marks one server of a decommissioned node forced (its
 // first deletion state revokes every session, S-03, and stores
 // keepBackups; a server already deleting keeps its choice), queues its
-// database drops and purges it at once. The caller holds the node row; the
-// server's allocations are locked before its row (D37). gone is false when
-// the purge waits for another node's transfer cleanup.
+// database drops and purges it at once. The caller holds the node row, the
+// server's allocations and its row (lockForPurge). gone is false when the
+// purge waits for another node's transfer cleanup.
 func (s *Service) purgeLostServer(ctx context.Context, tx pgx.Tx, nodeID, serverID string, keepBackups bool) (bool, error) {
-	desired, err := s.Infra.ServerAllocations(ctx, tx, serverID)
-	if err != nil {
-		return false, err
-	}
-	held, err := s.Infra.HeldBy(ctx, tx, serverID)
-	if err != nil {
-		return false, err
-	}
-	lockIDs := make([]string, 0, len(desired)+len(held))
-	for _, a := range slices.Concat(desired, held) {
-		lockIDs = append(lockIDs, a.ID)
-	}
-	if _, err := s.Infra.LockAllocations(ctx, tx, lockIDs); err != nil {
-		return false, err
-	}
-	cur, err := s.lockAndLoad(ctx, tx, serverID)
+	cur, err := s.load(ctx, tx, serverID)
 	if err != nil {
 		return false, err
 	}

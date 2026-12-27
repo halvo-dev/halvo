@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -393,8 +394,31 @@ func (s *Service) ListTransfers(ctx context.Context, subj authz.Subject, f Trans
 	return list, false, nil
 }
 
+// lockTransferNodes takes the node rows of a start in ID order (doc.go):
+// the target with LockNode (the admission counts and inserts under it,
+// S-11), every source FOR SHARE. The transfer row references its source, so
+// without the share lock a forced delete or a decommission that holds the
+// source would not see a start that is about to commit. A source that is
+// gone is skipped: its server moved or is gone, too (admitTransfer).
+func (s *Service) lockTransferNodes(ctx context.Context, tx pgx.Tx, target string, sources ...string) error {
+	nodes := append(slices.Clone(sources), target)
+	slices.Sort(nodes)
+	for _, id := range slices.Compact(nodes) {
+		if id == target {
+			if err := s.Infra.LockNode(ctx, tx, id); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := s.Infra.LockNodeShare(ctx, tx, id); err != nil && !errors.Is(err, infra.ErrNodeNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
 // StartTransfer starts a transfer of a server (startServerTransfer, D2):
-// in one transaction under the target node row FOR UPDATE the target
+// in one transaction under the node rows (lockTransferNodes) the target
 // admission, the pending target holds, the transfer row and, when a stream
 // slot is free, the first PrepareTransferIn.
 func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverID string, in TransferInput, idemKey *string, encode TransferEncoder) (TransferResult, error) {
@@ -422,7 +446,7 @@ func (s *Service) StartTransfer(ctx context.Context, subj authz.Subject, serverI
 			}
 			return err
 		}
-		if err := s.Infra.LockNode(ctx, tx, in.TargetNodeID); err != nil {
+		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, srv.NodeID); err != nil {
 			return err
 		}
 		t, err := s.admitTransfer(ctx, tx, subj, serverID, srv.NodeID, in, nil, apierrors.ServerTransferring)
@@ -468,8 +492,8 @@ func transferUniqueViolation(err error) bool {
 	return errors.As(err, &pg) && pg.Code == "23505" && pg.ConstraintName == "transfers_active"
 }
 
-// admitTransfer is the part of a start that runs under the target node row
-// FOR UPDATE (D2, D26, S-11): the target checks, the target allocations
+// admitTransfer is the part of a start that runs under the node rows
+// (lockTransferNodes; D2, D26, S-11): the target checks, the target allocations
 // (locked before the server row), the server's state, the admission of
 // memory, disk, cores and the node-local repository, the transfer row, the
 // pending target holds and the start event. activeCode is the refusal for
@@ -830,7 +854,7 @@ type BatchInput struct {
 type BatchEncoder func(Batch) ([]byte, error)
 
 // CreateBatch creates one pending transfer per server in one transaction
-// under the target node row FOR UPDATE (D12): any refusal refuses the whole
+// under the node rows (lockTransferNodes, D12): any refusal refuses the whole
 // batch; a server with a non-terminal transfer is 409 transfer_exists.
 func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchInput, idemKey *string, encode BatchEncoder) (TransferResult, error) {
 	if err := s.Authz.Check(ctx, subj, permissions.AdminServersTransfer, authz.AdminNode(in.TargetNodeID)); err != nil {
@@ -874,7 +898,7 @@ func (s *Service) CreateBatch(ctx context.Context, subj authz.Subject, in BatchI
 			}
 			return err
 		}
-		if err := s.Infra.LockNode(ctx, tx, in.TargetNodeID); err != nil {
+		if err := s.lockTransferNodes(ctx, tx, in.TargetNodeID, slices.Collect(maps.Values(sources))...); err != nil {
 			return err
 		}
 		b := Batch{TargetNodeID: in.TargetNodeID, CreatedAt: s.Clock.Now()}
@@ -1050,7 +1074,7 @@ func (s *Service) CancelBatch(ctx context.Context, subj authz.Subject, batchID s
 // must be a free usable address of the target pool's ip_range (else 409
 // allocation_unavailable), the port fields are ignored, and a batch takes
 // the lowest free address. The target needs a pool (409
-// macvlan_unavailable). The caller holds the target node row FOR UPDATE;
+// macvlan_unavailable). The caller holds the target node row (LockNode);
 // the new row is held for the transfer by the caller (HoldTransfer).
 func (s *Service) admitMacvlanTarget(ctx context.Context, tx pgx.Tx, srv Server, target string, sel AllocationSelection, batch bool, now time.Time) ([]infra.Allocation, error) {
 	if sel.Auto == nil {

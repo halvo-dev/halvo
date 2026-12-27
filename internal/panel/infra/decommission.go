@@ -88,13 +88,14 @@ func (s *Service) Decommissioned(ctx context.Context, q db.DBTX, nodeID string) 
 	return d, err
 }
 
-// LockNodeForDeleteTx locks the node row for its deletion and refuses a
-// node that is online and not decommissioned.
+// LockNodeForDeleteTx locks the node row for its deletion (exclusively, so
+// that no row referencing the node appears after the caller's checks) and
+// refuses a node that is online and not decommissioned.
 func (s *Service) LockNodeForDeleteTx(ctx context.Context, tx pgx.Tx, nodeID string) (Node, error) {
 	if !ids.Valid(ids.Node, nodeID) {
 		return Node{}, ErrNodeNotFound
 	}
-	if err := s.LockNode(ctx, tx, nodeID); err != nil {
+	if err := s.LockNodeExclusive(ctx, tx, nodeID); err != nil {
 		return Node{}, err
 	}
 	node, err := s.GetNode(ctx, tx, nodeID)

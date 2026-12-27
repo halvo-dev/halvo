@@ -81,7 +81,7 @@ func (s *Service) NodeTags(ctx context.Context, dbtx db.DBTX, nodeID string) ([]
 }
 
 // SetNodeTags replaces the node's tags (normalized by the caller) in the
-// caller's transaction, which holds the node row FOR UPDATE. It reports
+// caller's transaction, which holds the node row (LockNode). It reports
 // whether the set changed.
 func (s *Service) SetNodeTags(ctx context.Context, tx pgx.Tx, nodeID string, tags []string) (bool, error) {
 	old, err := s.NodeTags(ctx, tx, nodeID)
