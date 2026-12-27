@@ -7,6 +7,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MailWarningIcon, PlusIcon } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { Avatar } from "@/components/avatar";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
@@ -338,28 +339,33 @@ export function UsersPage({
                         {list.map((user) => (
                           <TableRow key={user.id} data-user={user.id}>
                             <TableCell className="min-w-0 py-3">
-                              <span className="flex min-w-0 flex-wrap items-center gap-2">
-                                <Link
-                                  to="/admin/users/$userId"
-                                  params={{ userId: user.id }}
-                                  className={rowLinkClass}
-                                >
-                                  {user.username}
-                                </Link>
-                                {user.root_admin && <Badge>{t`Root admin`}</Badge>}
-                                {/* Phones: the state beside the name leaves the row to the address. */}
-                                {!wide && (
-                                  <span className="ml-auto whitespace-nowrap">
-                                    <UserState user={user} />
+                              <div className="flex min-w-0 items-start gap-3">
+                                <Avatar name={user.username} src={user.avatar_url} />
+                                <div className="min-w-0 flex-1">
+                                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <Link
+                                      to="/admin/users/$userId"
+                                      params={{ userId: user.id }}
+                                      className={rowLinkClass}
+                                    >
+                                      {user.username}
+                                    </Link>
+                                    {user.root_admin && <Badge>{t`Root admin`}</Badge>}
+                                    {/* Phones: the state beside the name leaves the row to the address. */}
+                                    {!wide && (
+                                      <span className="ml-auto whitespace-nowrap">
+                                        <UserState user={user} />
+                                      </span>
+                                    )}
                                   </span>
-                                )}
-                              </span>
-                              <RowMeta className="break-all">{user.email}</RowMeta>
-                              {user.roles !== undefined && user.roles.length > 0 && (
-                                <RowMeta className="md:hidden">
-                                  {t`Roles: ${user.roles.map((role) => role.name).join(", ")}`}
-                                </RowMeta>
-                              )}
+                                  <RowMeta className="break-all">{user.email}</RowMeta>
+                                  {user.roles !== undefined && user.roles.length > 0 && (
+                                    <RowMeta className="md:hidden">
+                                      {t`Roles: ${user.roles.map((role) => role.name).join(", ")}`}
+                                    </RowMeta>
+                                  )}
+                                </div>
+                              </div>
                             </TableCell>
                             {wide && (
                               <TableCell className="py-3 whitespace-nowrap">

@@ -25,6 +25,7 @@ import { ExportUserSection } from "@/features/admin-users/export-user-section";
 import { OwnedServersSection, useOwnedServers } from "@/features/admin-users/owned-servers";
 import { RoleChecklist } from "@/features/admin-users/role-checklist";
 import { UserBadges } from "@/features/admin-users/user-list-pages";
+import { UserPictureSection } from "@/features/admin-users/user-picture-section";
 import {
   type AdminUser,
   type AdminUserUpdate,
@@ -278,6 +279,7 @@ function UserDetail({ target }: { target: AdminUser }) {
             onDirty={setProfileDirty}
             patch={patch}
           />
+          <UserPictureSection target={target} />
           <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
           {target.setup_pending && canSetup && <SetupMailSection target={target} canSetPassword />}
           <SectionCard
