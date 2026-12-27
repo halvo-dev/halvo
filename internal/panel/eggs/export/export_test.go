@@ -44,6 +44,11 @@ func base() format.Definition {
 	return def
 }
 
+func writableInstall() *format.Install {
+	return &format.Install{Image: "ghcr.io/a/b:1", Shell: "bash", Script: "apt-get update", TimeoutSeconds: importer.DefaultInstallTimeout,
+		Rootfs: ptr(format.RootfsWritable)}
+}
+
 func codes(list []export.Lossy) string {
 	var out []string
 	for _, l := range list {
@@ -93,6 +98,43 @@ func TestStartupLine(t *testing.T) {
 	}
 }
 
+// The line of a shell-mode egg is shell code: only its placeholders change,
+// and nothing is quoted. The importer reads the mode from the line.
+//
+// Task: TASK-0564 AC-01
+func TestShellStartupLine(t *testing.T) {
+	def := base()
+	def.StartupMode = ptr(format.StartupModeShell)
+	def.Install = writableInstall()
+	for _, c := range []struct{ line, want, lost string }{
+		{`if [[ -d .git ]]; then git pull; fi;  exec ./srv -m {{server.heap_mib}} "$(cat a)" '{{var.HALVO_TEST_GREETING}}' `,
+			`if [[ -d .git ]]; then git pull; fi;  exec ./srv -m {{SERVER_MEMORY}} "$(cat a)" '{{HALVO_TEST_GREETING}}' `, ""},
+		{"\t./srv `id` \\ $X", "\t./srv `id` \\ $X", ""},
+		// Without shell syntax the line is imported in argv mode.
+		{`./srv --name {{var.HALVO_TEST_GREETING}}`, `./srv --name {{HALVO_TEST_GREETING}}`,
+			"/startup_mode field_unsupported; /install/rootfs field_unsupported"},
+		// Only the placeholder without an upstream form is left out.
+		{`./srv "{{server.primary_ip}}" {{server.container_port}}; ./b`, `./srv "" {{SERVER_PORT}}; ./b`, "/startup/0/argv/0 field_unsupported"},
+	} {
+		def.Startup = []format.StartupCommand{{Label: "Default", Argv: []string{c.line}}}
+		if errs := format.Validate(def); len(errs) > 0 {
+			t.Fatalf("%q: %v", c.line, errs)
+		}
+		for _, f := range []string{export.FormatPTDLv2, export.FormatPLCNv3} {
+			path := []string{"startup"}
+			if f == export.FormatPLCNv3 {
+				path = []string{"startup_commands", "Default"}
+			}
+			if got := member(t, def, f, path...); got != c.want {
+				t.Errorf("%s:\n got %q\nwant %q", f, got, c.want)
+			}
+			if got := codes(lost(def, f)); got != c.lost {
+				t.Errorf("%s %q loses %s, want %s", f, c.line, got, c.lost)
+			}
+		}
+	}
+}
+
 // Every code of the report, with the pointer into the stored definition.
 //
 // Task: TASK-0569 AC-01
@@ -130,6 +172,8 @@ func TestReportCodes(t *testing.T) {
 		{"two labels for one command", func(d *format.Definition) {
 			d.Startup = append(d.Startup, format.StartupCommand{Label: "Same", Argv: d.Startup[0].Argv})
 		}, "/startup/1 startup_extra_dropped", "/startup/1 field_unsupported"},
+		{"writable installer of an argv egg", func(d *format.Definition) { d.Install = writableInstall() },
+			"/install/rootfs field_unsupported", "/install/rootfs field_unsupported"},
 		{"hidden default", func(d *format.Definition) {
 			d.Variables = append(d.Variables, format.Variable{EnvName: "SECRET", Name: "S", Default: "hunter2", UserAccess: "hidden", Rules: str})
 		}, "/variables/1/default hidden_default_blanked", "/variables/1/default hidden_default_blanked"},

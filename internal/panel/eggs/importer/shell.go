@@ -59,13 +59,21 @@ func needsShell(line string) (construct *TokenError, program format.ProgramViola
 	return nil, format.CheckProgram(argv)
 }
 
+// NeedsShell reports whether an egg with this source startup line is imported
+// in shell mode (D67). The export uses it to report a line that would come
+// back in the other mode.
+func NeedsShell(line string) bool {
+	construct, program := needsShell(line)
+	return construct != nil || program != format.ProgramOK
+}
+
 // classify decides the startup mode of the egg (D67): one command that needs
 // a shell puts all of them in shell mode, because the mode belongs to the egg
 // (D63). It runs before the variables, whose names depend on the mode (D66).
 func (t *translator) classify() {
 	entries, _ := t.startupEntries()
 	for _, e := range entries[:min(len(entries), format.MaxStartupCommands)] {
-		if construct, program := needsShell(e.text); construct != nil || program != format.ProgramOK {
+		if NeedsShell(e.text) {
 			t.shell = true
 			return
 		}
