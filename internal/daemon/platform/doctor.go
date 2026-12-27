@@ -58,9 +58,9 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
 		// SPEC-0002 D33: read now, like the daemon does at every pull.
-		images := &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), proc: procRoot, containerdConfig: docker.ContainerdConfig}
+		images := &imageStorage{docker: rt, dataRoot: cmp.Or(c.DockerRootDir, dockerRoot), host: localHost()}
 		store, dirs, err := images.find(ctx)
-		imageChecks = append(imageChecks, imageStorageCheck(store, dirs, err, images.containerdConfig))
+		imageChecks = append(imageChecks, imageStorageCheck(store, dirs, err, images.host.ContainerdConfig))
 		if err != nil {
 			dirs.Doubt = err
 		}

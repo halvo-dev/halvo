@@ -66,10 +66,10 @@ type Facts struct {
 }
 
 // ImageDir is a directory with images or container layers. Separate: its
-// filesystem is not the one of /; false if that cannot be read.
+// filesystem is not the one of /. Unreadable: nobody can say.
 type ImageDir struct {
-	Path     string
-	Separate bool
+	Path                 string
+	Separate, Unreadable bool
 }
 
 // Migration is one migration's phase for the legacy_volumes check.
@@ -118,9 +118,12 @@ func dockerRoot(f Facts) Check {
 		c.Status, c.Detail, c.Fix = Failed, "Docker unreachable", "start Docker and check the socket"
 		return c
 	}
-	var shared []string
+	var shared, unreadable []string
 	for _, d := range f.ImageDirs {
-		if !d.Separate {
+		switch {
+		case d.Unreadable:
+			unreadable = append(unreadable, d.Path)
+		case !d.Separate:
 			shared = append(shared, d.Path)
 		}
 	}
@@ -132,6 +135,10 @@ func dockerRoot(f Facts) Check {
 	if len(shared) != 0 {
 		details = append(details, "not on a filesystem of its own: "+strings.Join(shared, ", "))
 		fixes = append(fixes, "put "+strings.Join(shared, " and ")+" on another filesystem than / (ADR-0040 item 3)")
+	}
+	if len(unreadable) != 0 {
+		details = append(details, "cannot read which filesystem this is on: "+strings.Join(unreadable, ", "))
+		fixes = append(fixes, "run halvod doctor as root on the host of Docker")
 	}
 	if doubt != "" {
 		details = append(details, "it is not certain that the images are there: "+doubt)

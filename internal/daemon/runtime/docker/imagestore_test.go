@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -41,25 +42,29 @@ func TestImageStore(t *testing.T) {
 	}
 }
 
-// hostProc is the /proc of a host with several containerd processes.
+// hostProc is the /proc of a host with several processes, and the unix sockets on
+// which they listen.
 type hostProc struct {
 	fs.FS
-	dir string
-	// moved: containerd sees another mount under the path of an open file.
+	dir       string
+	listeners map[string]int
+	// moved: a process sees another mount under the path of an open file.
 	moved map[string]string
 	// denied is a directory that only root may read.
 	denied string
-	// sockets is the content of net/unix.
-	sockets string
+	// opened are the directories that were read.
+	opened []string
 }
 
 func (p *hostProc) Open(name string) (fs.File, error) {
+	p.opened = append(p.opened, name)
 	if name == p.denied {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrPermission}
 	}
 	return p.FS.Open(name)
 }
 
+func (p *hostProc) Stat(name string) (fs.FileInfo, error)  { return fs.Stat(p.FS, name) }
 func (p *hostProc) Lstat(name string) (fs.FileInfo, error) { return fs.Lstat(p.FS, name) }
 
 func (p *hostProc) ReadLink(name string) (string, error) {
@@ -70,39 +75,34 @@ func (p *hostProc) ReadLink(name string) (string, error) {
 	return target, err
 }
 
-func (p *hostProc) write(t *testing.T, name, content string) {
-	t.Helper()
-	path := filepath.Join(p.dir, name)
-	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(content), 0o600)); err != nil {
-		t.Fatal(err)
+func (p *hostProc) listener(_ context.Context, socket string) (int, error) {
+	if pid := p.listeners[socket]; pid != 0 {
+		return pid, nil
 	}
+	return 0, errors.New("nobody listens")
 }
 
-// run starts a process that listens on socket and has files open.
+// run starts a process that listens on socket, if it is not empty, and has files
+// open.
 func (p *hostProc) run(t *testing.T, pid int, comm, socket string, files ...string) {
 	t.Helper()
-	proc, inode := strconv.Itoa(pid), strconv.Itoa(pid*1000)
-	// A client's connection has the same path; only one of them listens.
-	p.sockets += "ffff0000: 00000003 00000000 00000000 0001 03 7 " + socket + "\nffff0001: 00000002 00000000 00010000 0001 01 " + inode + " " + socket + "\n"
-	p.write(t, "net/unix", p.sockets)
-	p.write(t, proc+"/comm", comm+"\n")
-	fd := filepath.Join(p.dir, proc, "fd")
-	if err := os.Mkdir(fd, 0o700); err != nil {
+	proc := filepath.Join(p.dir, strconv.Itoa(pid))
+	if err := errors.Join(os.MkdirAll(filepath.Join(proc, "fd"), 0o700), os.WriteFile(filepath.Join(proc, "comm"), []byte(comm+"\n"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	for i, target := range append([]string{"socket:[7]", "/dev/null", "/gone (deleted)", "socket:[" + inode + "]"}, files...) {
-		if err := os.Symlink(target, filepath.Join(fd, strconv.Itoa(i))); err != nil {
+	for i, target := range append([]string{"socket:[7]", "/dev/null", "/gone/metadata.db (deleted)", "/gone/metadata.db"}, files...) {
+		if err := os.Symlink(target, filepath.Join(proc, "fd", strconv.Itoa(i))); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if socket != "" {
+		p.listeners[socket] = pid
 	}
 }
 
 func newHostProc(t *testing.T) *hostProc {
 	dir := t.TempDir()
-	p := &hostProc{FS: os.DirFS(dir), dir: dir, sockets: "Num       RefCount Protocol Flags    Type St Inode Path\nffff: 00000002 00000000 00010000 0001 01 5\n"}
-	p.write(t, "net/unix", p.sockets)
-	p.write(t, "1/comm", "systemd\n")
-	return p
+	return &hostProc{FS: os.DirFS(dir), dir: dir, listeners: map[string]int{}}
 }
 
 // D33: the directories of the images are the ones that the containerd of Docker
@@ -112,12 +112,12 @@ func newHostProc(t *testing.T) *hostProc {
 // Task: TASK-0642 AC-01
 func TestImageStoreDirs(t *testing.T) {
 	const (
-		dataRoot = "/data-root"
-		socket   = "/run/containerd/containerd.sock"
-		name     = "io.containerd.snapshotter.v1.overlayfs"
-		native   = "io.containerd.snapshotter.v1.native"
-		content  = "io.containerd.content.v1.content"
+		socket  = "/run/containerd/containerd.sock"
+		name    = "io.containerd.snapshotter.v1.overlayfs"
+		native  = "io.containerd.snapshotter.v1.native"
+		content = "io.containerd.content.v1.content"
 	)
+	dataRoot := t.TempDir()
 	store := ImageStore{Driver: "overlayfs", Containerd: true, Socket: socket}
 	// tree is a root of containerd with these directories of plugins. The ones
 	// with a ! have been used.
@@ -160,18 +160,30 @@ func TestImageStoreDirs(t *testing.T) {
 			p.run(t, 20, "containerd", socket, root+containerdMetadata)
 			return tree(t, name+"!"), usual(root)
 		},
-		"started by dockerd, next to the one of the system": func(t *testing.T, p *hostProc, s *ImageStore) (string, want) {
-			system, own := tree(t, name+"!"), tree(t, name+"!")
+		// Dockerd from 29 on runs it in its own process, if the system has none.
+		"in dockerd, next to the one of the system": func(t *testing.T, p *hostProc, s *ImageStore) (string, want) {
+			system, own, volumes := tree(t, name+"!"), tree(t, name+"!"), dataRoot+"/volumes/metadata.db"
+			write(t, volumes)
 			p.run(t, 20, "containerd", socket, system+containerdMetadata, system+"/"+name+"/metadata.db")
-			s.Socket = "/srv/exec-root/containerd/containerd.sock"
-			p.run(t, 21, "containerd", s.Socket, own+containerdMetadata, own+"/"+name+"/metadata.db")
+			s.Socket = "/var/run/docker/containerd/containerd.sock"
+			p.run(t, 21, "dockerd", s.Socket, volumes, own+containerdMetadata, own+"/"+name+"/metadata.db")
 			return system, usual(own)
 		},
-		"another way to write the socket": func(t *testing.T, p *hostProc, s *ImageStore) (string, want) {
-			root := tree(t, name)
-			s.Socket = "unix:///var/run/containerd/containerd.sock"
-			p.run(t, 20, "containerd", socket, root+containerdMetadata)
-			return "/none", usual(root)
+		"in dockerd, not used since the start": func(t *testing.T, p *hostProc, s *ImageStore) (string, want) {
+			system, own, volumes := tree(t, name+"!"), tree(t, name+"!"), dataRoot+"/volumes/metadata.db"
+			write(t, volumes)
+			s.Socket = "/var/run/docker/containerd/containerd.sock"
+			p.run(t, 21, "dockerd", s.Socket, volumes, own+containerdMetadata)
+			return system, usual(own)
+		},
+		// Anybody can take the name, also in a container.
+		"next to others that call themselves containerd": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
+			root, other := tree(t, name+"!"), tree(t, name+"!")
+			for pid := range 10 {
+				p.run(t, 10+pid, "containerd", "", other+containerdMetadata, other+"/"+name+"/metadata.db")
+			}
+			p.run(t, 20, "containerd", socket, root+containerdMetadata, root+"/"+name+"/metadata.db")
+			return other, usual(root)
 		},
 		"root_path": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root, snapshots := tree(t, native+"!"), filepath.Join(t.TempDir(), "snapshots")
@@ -188,7 +200,7 @@ func TestImageStoreDirs(t *testing.T) {
 		"not used since the start": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root := tree(t, name+"!")
 			p.run(t, 20, "containerd", socket, root+containerdMetadata)
-			return root, doubt(usual(root), "containerd has not used "+root+"/"+name)
+			return root, usual(root)
 		},
 		"a snapshotter without a directory": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root := tree(t, native)
@@ -205,7 +217,7 @@ func TestImageStoreDirs(t *testing.T) {
 		"nobody listens": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root := tree(t, name+"!")
 			p.run(t, 20, "containerd", "/run/other.sock", root+containerdMetadata, root+"/"+name+"/metadata.db")
-			return root, doubt(usual(root), "nothing listens on "+socket)
+			return root, doubt(usual(root), "containerd on "+socket+": nobody listens")
 		},
 		"without root": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root := tree(t, name+"!")
@@ -213,10 +225,16 @@ func TestImageStoreDirs(t *testing.T) {
 			p.denied = "20/fd"
 			return root, doubt(usual(root), "permission denied")
 		},
+		"a process that has ended": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
+			root := tree(t, name+"!")
+			p.listeners[socket] = 20
+			return root, doubt(usual(root), "process 20: open 20/fd: no such file")
+		},
 		"another process on the socket": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root := tree(t, name+"!")
-			p.run(t, 20, "proxy", socket, root+containerdMetadata, root+"/"+name+"/metadata.db")
-			return root, doubt(usual(root), "its process cannot be seen")
+			p.run(t, 19, "containerd", "", root+containerdMetadata, root+"/"+name+"/metadata.db")
+			p.run(t, 20, "proxy", socket)
+			return root, doubt(usual(root), "no directory that can be seen here")
 		},
 		"other mounts": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
 			root, here := tree(t, name+"!"), tree(t, name+"!")
@@ -224,18 +242,16 @@ func TestImageStoreDirs(t *testing.T) {
 			p.moved = map[string]string{root + containerdMetadata: here + containerdMetadata, root + "/" + name + "/metadata.db": here + "/" + name + "/metadata.db"}
 			return here, doubt(usual(here), "no directory that can be seen here")
 		},
-		"no /proc and a configuration that is wrong": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
-			p.denied = "net/unix"
-			return tree(t, native), guess("permission denied")
+		"no containerd and a configuration that is wrong": func(t *testing.T, _ *hostProc, _ *ImageStore) (string, want) {
+			return tree(t, native), guess("nobody listens")
 		},
-		"no /proc and a directory only for root": func(t *testing.T, p *hostProc, _ *ImageStore) (string, want) {
-			p.denied = "net/unix"
+		"no containerd and a directory only for root": func(t *testing.T, _ *hostProc, _ *ImageStore) (string, want) {
 			root := tree(t, name)
 			if err := os.Chmod(root, 0); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.Chmod(root, 0o700) }) //nolint:gosec // a directory the test removes
-			w := doubt(usual(root), "permission denied")
+			w := doubt(usual(root), "nobody listens")
 			if !exists(root + "/" + content) {
 				w.pull = []string{root, root + "/" + name}
 			}
@@ -249,14 +265,89 @@ func TestImageStoreDirs(t *testing.T) {
 			if err := os.WriteFile(config, []byte("root = \""+configured+"\"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			got := s.Dirs(dataRoot, p, config)
+			got := s.Dirs(t.Context(), dataRoot, Host{Proc: p, ContainerdConfig: config, Listener: p.listener})
 			if !slices.Equal(got.Pull, w.pull) || !slices.Equal(got.Layers, w.layers) {
 				t.Errorf("pull %q, want %q\nlayers %q, want %q", got.Pull, w.pull, got.Layers, w.layers)
 			}
 			if (got.Doubt != nil) != (w.doubt != "") || got.Doubt != nil && !strings.Contains(got.Doubt.Error(), w.doubt) {
 				t.Errorf("doubt %v, want %q", got.Doubt, w.doubt)
 			}
+			// S-07: no process counts but the one on the socket.
+			if other := slices.DeleteFunc(p.opened, func(name string) bool { return name == strconv.Itoa(p.listeners[s.Socket])+"/fd" }); len(other) != 0 {
+				t.Errorf("read %q as well", other)
+			}
 		})
+	}
+}
+
+// endlessProc is a /proc whose processes have more open files than anybody can
+// read.
+type endlessProc struct {
+	// reads are the files that were looked at; the last one calls end.
+	reads, last int
+	end         func()
+}
+
+type endlessDir struct {
+	fs.File
+	next int
+}
+
+func (d *endlessDir) Close() error { return nil }
+
+func (d *endlessDir) ReadDir(n int) ([]fs.DirEntry, error) {
+	if n <= 0 {
+		return nil, errors.New("reads the whole directory at once")
+	}
+	out := make([]fs.DirEntry, n)
+	for i := range out {
+		out[i] = endlessEntry(d.next)
+		d.next++
+	}
+	return out, nil
+}
+
+type endlessEntry int
+
+func (e endlessEntry) Name() string               { return strconv.Itoa(int(e)) }
+func (e endlessEntry) IsDir() bool                { return false }
+func (e endlessEntry) Type() fs.FileMode          { return fs.ModeSymlink }
+func (e endlessEntry) Info() (fs.FileInfo, error) { return nil, fs.ErrInvalid }
+
+func (p *endlessProc) Open(string) (fs.File, error)      { return &endlessDir{}, nil }
+func (p *endlessProc) Lstat(string) (fs.FileInfo, error) { return nil, fs.ErrInvalid }
+func (p *endlessProc) Stat(string) (fs.FileInfo, error)  { return nil, fs.ErrInvalid }
+func (p *endlessProc) ReadLink(string) (string, error) {
+	if p.reads++; p.reads == p.last {
+		p.end()
+	}
+	return "/dev/null", nil
+}
+
+// S-07: however many files a process has open, the daemon looks at a bounded
+// number of them, and at none any more when nobody waits for the answer.
+//
+// Task: TASK-0642 AC-01
+func TestAttackImageStoreWithEndlessFiles(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	canceled, cancelNow := context.WithCancel(t.Context())
+	cancelNow()
+	for name, c := range map[string]struct {
+		ctx         context.Context
+		last, reads int
+		doubt       string
+	}{
+		"all":       {t.Context(), 0, maxOpenFiles, "more than 65536 open files"},
+		"ends":      {ctx, 1000, 1000, "context canceled"},
+		"has ended": {canceled, 0, 0, "context canceled"},
+	} {
+		proc := &endlessProc{last: c.last, end: cancel}
+		host := Host{Proc: proc, ContainerdConfig: "/none", Listener: func(context.Context, string) (int, error) { return 20, nil }}
+		got := ImageStore{Driver: "halvo-test-none", Containerd: true, Socket: "/s"}.Dirs(c.ctx, "/data-root", host)
+		if proc.reads != c.reads || got.Doubt == nil || !strings.Contains(got.Doubt.Error(), c.doubt) || !slices.Equal(got.Pull, []string{"/data-root"}) {
+			t.Errorf("%s: %d files read, %+v", name, proc.reads, got)
+		}
 	}
 }
 

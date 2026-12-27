@@ -132,7 +132,10 @@ func TestDockerDataRootNamesTheDirectories(t *testing.T) {
 		"both":            {[]ImageDir{docker, containerd}, "", "not on a filesystem of its own: /var/lib/docker, /var/lib/containerd", "put /var/lib/docker and /var/lib/containerd on another filesystem than / (ADR-0040 item 3)"},
 		"a guess":         {[]ImageDir{own}, "no socket", "it is not certain that the images are there: no socket", "see the check image_storage"},
 		"a guess, shared": {[]ImageDir{containerd}, "no socket", "not on a filesystem of its own: /var/lib/containerd; it is not certain that the images are there: no socket", "put /var/lib/containerd on another filesystem than / (ADR-0040 item 3); see the check image_storage"},
-		"unknown":         {nil, "", "it is not certain that the images are there: no directory is known", "see the check image_storage"},
+		"unreadable":      {[]ImageDir{own, {Path: "/x", Unreadable: true}, {Path: "/y", Unreadable: true}}, "", "cannot read which filesystem this is on: /x, /y", "run halvod doctor as root on the host of Docker"},
+		"one of each": {[]ImageDir{own, docker, {Path: "/x", Unreadable: true}}, "no socket", "not on a filesystem of its own: /var/lib/docker; cannot read which filesystem this is on: /x; it is not certain that the images are there: no socket",
+			"put /var/lib/docker on another filesystem than / (ADR-0040 item 3); run halvod doctor as root on the host of Docker; see the check image_storage"},
+		"unknown": {nil, "", "it is not certain that the images are there: no directory is known", "see the check image_storage"},
 	} {
 		f := healthy()
 		f.ImageDirs, f.ImageDoubt = c.dirs, c.doubt

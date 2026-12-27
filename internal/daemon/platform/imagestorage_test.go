@@ -51,10 +51,6 @@ func newContainerdHost(t *testing.T) containerdHost {
 		os.WriteFile(db, nil, 0o600),
 		os.WriteFile(h.config, []byte("root = \""+h.root+"\"\n"), 0o600),
 		os.MkdirAll(filepath.Join(h.proc, "20", "fd"), 0o700),
-		os.Mkdir(filepath.Join(h.proc, "net"), 0o700),
-		os.WriteFile(filepath.Join(h.proc, "net", "unix"), []byte("ffff: 00000002 00000000 00010000 0001 01 29452 "+testSocket+"\n"), 0o600),
-		os.WriteFile(filepath.Join(h.proc, "20", "comm"), []byte("containerd\n"), 0o600),
-		os.Symlink("socket:[29452]", filepath.Join(h.proc, "20", "fd", "11")),
 		os.Symlink(db, filepath.Join(h.proc, "20", "fd", "7")),
 	); err != nil {
 		t.Fatal(err)
@@ -78,10 +74,18 @@ func (h containerdHost) mountOn(t *testing.T, dir string) {
 	}
 }
 
-// stop: nobody sees this containerd any more.
+// listener is a docker.SocketListener: containerd listens on testSocket, until
+// stop.
+func (h containerdHost) listener(_ context.Context, socket string) (int, error) {
+	if _, err := os.Stat(filepath.Join(h.proc, "20")); err != nil || socket != testSocket {
+		return 0, errors.New("nobody listens")
+	}
+	return 20, nil
+}
+
 func (h containerdHost) stop(t *testing.T) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(h.proc, "net", "unix"), nil, 0o600); err != nil {
+	if err := os.RemoveAll(filepath.Join(h.proc, "20")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -89,13 +93,13 @@ func (h containerdHost) stop(t *testing.T) {
 func (h containerdHost) storage(d interface {
 	ImageStore(ctx context.Context) (docker.ImageStore, error)
 }, dataRoot string, logger *slog.Logger) *imageStorage {
-	return &imageStorage{docker: d, dataRoot: dataRoot, proc: h.proc, containerdConfig: h.config, logger: logger}
+	return &imageStorage{docker: d, dataRoot: dataRoot, host: docker.Host{Proc: os.DirFS(h.proc), ContainerdConfig: h.config, Listener: h.listener}, logger: logger}
 }
 
 func storageCheck(t *testing.T, s *imageStorage) doctor.Check {
 	t.Helper()
 	store, dirs, err := s.find(t.Context())
-	return imageStorageCheck(store, dirs, err, s.containerdConfig)
+	return imageStorageCheck(store, dirs, err, s.host.ContainerdConfig)
 }
 
 // pullNode is a node with an image puller as platform.Run builds it. Its Docker
@@ -284,7 +288,7 @@ func TestPullWithoutAViewOfContainerd(t *testing.T) {
 	doubts := func(want int, path string) {
 		t.Helper()
 		log := n.log.String()
-		if got := strings.Count(log, "level=WARN msg=\"Docker's image storage may be in another place"); got != want || !strings.Contains(log, path) || !strings.Contains(log, "nothing listens on "+testSocket) {
+		if got := strings.Count(log, "level=WARN msg=\"Docker's image storage may be in another place"); got != want || !strings.Contains(log, path) || !strings.Contains(log, "containerd on "+testSocket+": nobody listens") {
 			t.Fatalf("%d doubts in the log, want %d: %s", got, want, log)
 		}
 	}
@@ -601,6 +605,35 @@ func TestHelloDoesNotWaitForDocker(t *testing.T) {
 	})
 }
 
+// D33, S-07: the same for a containerd that hangs. The guess that is left without
+// its answer is no news about the directories.
+//
+// Task: TASK-0642 AC-01
+func TestHelloDoesNotWaitForContainerd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := newPullNode(t, otherFilesystem, containerd)
+		limit, err := newInstallerScratch(t.Context(), config.Config{InstallerScratch: gib, StateDir: t.TempDir()}, &fakeScratchDocker{support: docker.ScratchSupport{Store: containerd}}, true, n.storage, slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, dirs := limit.current(t.Context())
+		n.storage.host.Listener = func(ctx context.Context, _ string) (int, error) {
+			<-ctx.Done()
+			return 0, ctx.Err()
+		}
+		start := time.Now()
+		after, sameDirs := limit.current(t.Context())
+		if time.Since(start) != scratchRecheck || after.Record() != before.Record() || !slices.Equal(dirs.Layers, sameDirs.Layers) || sameDirs.Doubt != nil {
+			t.Errorf("after %s: %+v, %+v", time.Since(start), after, sameDirs)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, _, err := n.storage.find(ctx); !errors.Is(err, context.Canceled) || n.log.Len() != 0 {
+			t.Errorf("%v, log %s", err, &n.log)
+		}
+	})
+}
+
 // D33: `halvod doctor` names the filesystem that decides about image pulls,
 // and says so if that is not the one with the images.
 //
@@ -616,7 +649,7 @@ func TestDoctorNamesTheImageStorage(t *testing.T) {
 	}{
 		"overlay2":     {overlay2, nil, doctor.OK, "image pulls are checked against the free space of /var/lib/docker (storage driver overlay2)", ""},
 		"containerd":   {containerd, nil, doctor.OK, "image pulls are checked against the free space of " + n.containerd + " (containerd image store)", ""},
-		"a guess":      {docker.ImageStore{Driver: testSnapshotter, Containerd: true, Socket: "/other"}, nil, doctor.Warning, "free space of " + n.containerd + " (containerd image store), but it is not certain that the images are there: nothing listens on /other here", "docker images and then halvod doctor again, as root; if the warning stays, set root in " + n.host.config},
+		"a guess":      {docker.ImageStore{Driver: testSnapshotter, Containerd: true, Socket: "/other"}, nil, doctor.Warning, "free space of " + n.containerd + " (containerd image store), but it is not certain that the images are there: containerd on /other: nobody listens", "run halvod doctor as root on the host of Docker while Docker runs; if the warning stays, see whether Docker's images are on these filesystems. If not, set root in " + n.host.config + " to the directory of containerd"},
 		"not found":    {docker.ImageStore{Driver: "elsewhere", Containerd: true}, nil, doctor.Warning, "free space of /var/lib/docker (containerd image store), but it is not certain that the images are there: no answer from Docker", "set root in " + n.host.config},
 		"no answer":    {overlay2, errors.New("no socket"), doctor.Warning, "no socket", "docker info"},
 		"other driver": {docker.ImageStore{Driver: "btrfs"}, nil, doctor.OK, "free space of /var/lib/docker (storage driver btrfs)", ""},
@@ -676,7 +709,7 @@ func TestImageFacts(t *testing.T) {
 		"both on /":        {"/", docker.ImageDirs{Pull: []string{shared}, Layers: []string{shared}}, []doctor.ImageDir{{Path: "/"}, {Path: shared}}},
 		"a snapshotter":    {own, docker.ImageDirs{Pull: []string{root, mounted}, Layers: []string{mounted}}, []doctor.ImageDir{{Path: own, Separate: true}, {Path: root, Separate: *rootIsOwn}, {Path: mounted, Separate: true}}},
 		"only for root":    {own, docker.ImageDirs{Pull: []string{root, root + "/missing"}}, []doctor.ImageDir{{Path: own, Separate: true}, {Path: root, Separate: *rootIsOwn}}},
-		"nothing readable": {"/missing", docker.ImageDirs{Pull: []string{"/missing", "/missing/layers"}}, []doctor.ImageDir{{Path: "/missing"}, {Path: "/missing/layers"}}},
+		"nothing readable": {"/missing", docker.ImageDirs{Pull: []string{"/missing", "/missing/layers"}}, []doctor.ImageDir{{Path: "/missing", Unreadable: true}, {Path: "/missing/layers", Unreadable: true}}},
 	} {
 		got, doubt := imageFacts(c.dataRoot, c.dirs)
 		if !slices.Equal(got, c.want) || doubt != "" {
@@ -693,11 +726,11 @@ func TestImageFacts(t *testing.T) {
 //
 // Task: TASK-0642 AC-02
 func TestDoctorChecksTheFilesystemOfContainerd(t *testing.T) {
-	savedProc, savedRuntime := procRoot, openDoctorRuntime
-	t.Cleanup(func() { procRoot, openDoctorRuntime = savedProc, savedRuntime })
+	savedProc, savedListener, savedRuntime := procRoot, socketListener, openDoctorRuntime
+	t.Cleanup(func() { procRoot, socketListener, openDoctorRuntime = savedProc, savedListener, savedRuntime })
 	host := newContainerdHost(t)
 	host.mountOn(t, "/usr")
-	procRoot = host.proc
+	procRoot, socketListener = host.proc, host.listener
 	fake := &fakeDoctorRuntime{store: containerd}
 	openDoctorRuntime = func(context.Context, config.Config) (doctorRuntime, error) { return fake, nil }
 	check := func() doctor.Check {
@@ -715,7 +748,7 @@ func TestDoctorChecksTheFilesystemOfContainerd(t *testing.T) {
 	// Nobody sees which directories containerd uses, so ok would be a guess.
 	fake.store = docker.ImageStore{Driver: "halvo-test-none", Containerd: true, Socket: testSocket}
 	host.stop(t)
-	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Detail, "nothing listens on "+testSocket) || c.Fix != "see the check image_storage" {
+	if c := check(); c.Status != doctor.Warning || !strings.Contains(c.Detail, "containerd on "+testSocket+": nobody listens") || c.Fix != "see the check image_storage" {
 		t.Errorf("a guess: %+v", c)
 	}
 	fake.storeErr = errors.New("no answer")

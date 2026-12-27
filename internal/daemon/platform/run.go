@@ -174,7 +174,7 @@ func Run(ctx context.Context, c config.Config) error {
 	}
 	// SPEC-0002 D69: the installers that outlived the last daemon keep the
 	// reservation of their layers, too.
-	images := &imageStorage{docker: rt, dataRoot: probePath, proc: procRoot, containerdConfig: docker.ContainerdConfig, logger: logger}
+	images := &imageStorage{docker: rt, dataRoot: probePath, host: localHost(), logger: logger}
 	scratch, err := newInstallerScratch(ctx, c, rt, mapping.Remapped, images, logger)
 	if err != nil {
 		return err

@@ -35,7 +35,7 @@ func TestRootPulledImageIsInTheImageStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dirs := store.Dirs(r.RootDir, os.DirFS("/proc"), ContainerdConfig)
+	dirs := store.Dirs(t.Context(), r.RootDir, Host{Proc: os.DirFS("/proc"), ContainerdConfig: ContainerdConfig, Listener: SocketListener})
 	t.Logf("the host's Docker: %+v, images in %q, layers in %q, data-root %s", store, dirs.Pull, dirs.Layers, r.RootDir)
 	if dirs.Doubt != nil || len(dirs.Layers) != 1 || store.Containerd == slices.Contains(dirs.Pull, r.RootDir) {
 		t.Fatalf("the image store was not found: %+v", dirs)
@@ -112,7 +112,8 @@ func TestRootPulledImageIsInTheImageStore(t *testing.T) {
 }
 
 // D33: a real containerd is found by its socket, with a root that is given as a
-// flag while its configuration names another directory, which still exists.
+// flag while its configuration names another directory, which still exists. There
+// is no doubt after its start either, before the snapshotter is used.
 //
 // Task: TASK-0642 AC-01
 func TestRootContainerdIsFoundByItsSocket(t *testing.T) {
@@ -142,7 +143,8 @@ func TestRootContainerdIsFoundByItsSocket(t *testing.T) {
 	defer stop()
 	store := ImageStore{Driver: "overlayfs", Containerd: true, Socket: socket}
 	var dirs ImageDirs
-	find := func() ImageDirs { return store.Dirs("/data-root", os.DirFS("/proc"), config) }
+	host := Host{Proc: os.DirFS("/proc"), ContainerdConfig: config, Listener: SocketListener}
+	find := func() ImageDirs { return store.Dirs(t.Context(), "/data-root", host) }
 	waitFor(t, "containerd", func() bool { dirs = find(); return dirs.Doubt == nil })
 	if layers := filepath.Join(root, plugin); !slices.Equal(dirs.Layers, []string{layers}) || !slices.Equal(dirs.Pull, []string{root, filepath.Join(root, contentDir), layers}) {
 		t.Errorf("%+v", dirs)

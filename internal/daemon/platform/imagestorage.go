@@ -26,9 +26,8 @@ type imageStorage struct {
 	}
 	// dataRoot is Docker's data-root, or the path that stands for it.
 	dataRoot string
-	// proc is /proc and containerdConfig is docker.ContainerdConfig, or those of
-	// a test.
-	proc, containerdConfig string
+	// host is localHost, or that of a test.
+	host docker.Host
 	// logger gets a doubt about the directories; nil in the doctor, which shows
 	// it.
 	logger *slog.Logger
@@ -38,13 +37,25 @@ type imageStorage struct {
 	doubt string
 }
 
+// socketListener is replaced in tests.
+var socketListener = docker.SocketListener
+
+// localHost is this host.
+func localHost() docker.Host {
+	return docker.Host{Proc: os.DirFS(procRoot), ContainerdConfig: docker.ContainerdConfig, Listener: socketListener}
+}
+
 // find returns the store and its directories.
 func (s *imageStorage) find(ctx context.Context) (docker.ImageStore, docker.ImageDirs, error) {
 	store, err := s.docker.ImageStore(ctx)
 	if err != nil {
 		return store, docker.ImageDirs{}, fmt.Errorf("cannot read where Docker stores images: %w", err)
 	}
-	dirs := store.Dirs(s.dataRoot, os.DirFS(s.proc), s.containerdConfig)
+	dirs := store.Dirs(ctx, s.dataRoot, s.host)
+	if err := ctx.Err(); err != nil {
+		// Nobody waits any more, and a guess for lack of time is no news.
+		return store, docker.ImageDirs{}, fmt.Errorf("cannot find where Docker stores images: %w", err)
+	}
 	doubt := ""
 	if dirs.Doubt != nil {
 		doubt = fmt.Sprint(dirs.Doubt, dirs.Pull)
@@ -92,7 +103,7 @@ func imageFacts(dataRoot string, dirs docker.ImageDirs) (out []doctor.ImageDir, 
 			continue
 		}
 		own := separate(dir)
-		out = append(out, doctor.ImageDir{Path: dir, Separate: own != nil && *own})
+		out = append(out, doctor.ImageDir{Path: dir, Separate: own != nil && *own, Unreadable: own == nil})
 	}
 	if dirs.Doubt != nil {
 		doubt = dirs.Doubt.Error()
@@ -182,6 +193,7 @@ func imageStorageCheck(store docker.ImageStore, dirs docker.ImageDirs, err error
 		return c
 	}
 	c.Detail += ", but it is not certain that the images are there: " + dirs.Doubt.Error()
-	c.Fix = "run docker images and then halvod doctor again, as root; if the warning stays, set root in " + containerdConfig + " to the directory in which containerd keeps its data"
+	c.Fix = "run halvod doctor as root on the host of Docker while Docker runs; if the warning stays, see whether Docker's images are on these filesystems. " +
+		"If not, set root in " + containerdConfig + " to the directory of containerd: the warning stays, but the right filesystem is checked"
 	return c
 }

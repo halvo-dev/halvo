@@ -1,15 +1,15 @@
 package docker
 
 import (
-	"bufio"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/moby/moby/client"
@@ -60,21 +60,34 @@ type ImageDirs struct {
 	Doubt error
 }
 
+// Host is where Dirs looks for the directories of containerd.
+type Host struct {
+	// Proc is /proc.
+	Proc fs.FS
+	// ContainerdConfig is the path of containerd's configuration.
+	ContainerdConfig string
+	// Listener finds the process that listens on a unix socket: SocketListener.
+	Listener func(ctx context.Context, socket string) (pid int, err error)
+}
+
 // Dirs finds the directories of the store. Docker does not report the ones of
 // containerd, and its configuration does not tell for sure: flags and imported
 // files change them, and an old directory stays behind. So the files count that
-// the containerd on Docker's socket has open. proc is /proc.
+// the process behind Docker's containerd socket has open. That is containerd, or
+// dockerd with a containerd of its own. No other process is looked at: any one
+// on the host, also in a container, can call itself containerd (S-07).
 //
-// If that cannot be seen, the directories are a guess from containerdConfig, or
-// else the data-root, and Doubt is set.
-func (s ImageStore) Dirs(dataRoot string, proc fs.FS, containerdConfig string) ImageDirs {
+// If that cannot be seen, the directories are a guess from containerd's
+// configuration, or else the data-root, and Doubt is set. That is also the
+// answer when ctx ends.
+func (s ImageStore) Dirs(ctx context.Context, dataRoot string, host Host) ImageDirs {
 	if !s.Containerd {
 		return ImageDirs{Pull: []string{dataRoot}, Layers: []string{dataRoot}}
 	}
 	own := snapshotterPlugin + "." + s.Driver
-	root, open, err := openContainerd(proc, s.Socket)
+	root, open, err := openContainerd(ctx, host, s.Socket)
 	if err != nil {
-		root = ContainerdRoot(containerdConfig)
+		root = ContainerdRoot(host.ContainerdConfig)
 		layers := filepath.Join(root, own)
 		// Only root may look into containerd's directory.
 		if _, statErr := os.Stat(layers); statErr != nil && !errors.Is(statErr, fs.ErrPermission) {
@@ -89,23 +102,21 @@ func (s ImageStore) Dirs(dataRoot string, proc fs.FS, containerdConfig string) I
 		d.Layers = []string{usual}
 	} else {
 		// A snapshotter with a root_path in containerd's configuration. Its
-		// directory does not say which one it is, so all of them count.
+		// directory does not say which one it is, so all of them count. Dockerd
+		// has a database of its volumes with the same name.
 		for _, file := range open {
-			if dir, ok := strings.CutSuffix(file, snapshotterDB); ok && filepath.Dir(dir) != root {
+			if dir, ok := strings.CutSuffix(file, snapshotterDB); ok && filepath.Dir(dir) != root && dir != filepath.Join(dataRoot, "volumes") {
 				d.Layers = append(d.Layers, dir)
 			}
 		}
-		moved := len(d.Layers) != 0
+		// Containerd opens the database with the first use after its start. Until
+		// then the usual directory is the right one, unless it is left from before
+		// a root_path; the first use shows that.
 		if exists(usual) {
 			d.Layers = append(d.Layers, usual)
 		}
-		switch {
-		case len(d.Layers) == 0:
+		if len(d.Layers) == 0 {
 			d.Layers, d.Doubt = []string{root}, fmt.Errorf("containerd has no directory for the snapshotter %s", s.Driver)
-		case !moved && exists(usual+snapshotterDB):
-			// Containerd opens it with the first use after its start. Until then
-			// it can be one that is left from before a root_path.
-			d.Doubt = fmt.Errorf("containerd has not used %s since it started", usual)
 		}
 	}
 	d.Pull = pullDirs(root, d.Layers...)
@@ -128,95 +139,72 @@ func exists(path string) bool {
 }
 
 // openContainerd returns the root of the containerd that listens on socket, and
-// the files that it has open.
-func openContainerd(proc fs.FS, socket string) (root string, files []string, err error) {
+// the databases that its process has open.
+func openContainerd(ctx context.Context, host Host, socket string) (root string, open []string, err error) {
 	if socket == "" {
 		return "", nil, errors.New("no answer from Docker about which containerd it uses")
 	}
-	inode, err := listeningInode(proc, socket)
+	pid, err := host.Listener(ctx, socket)
 	if err != nil {
-		return "", nil, err
-	}
-	if files, err = openFiles(proc, "socket:["+inode+"]"); err != nil {
 		return "", nil, fmt.Errorf("containerd on %s: %w", socket, err)
 	}
-	for _, file := range files {
+	if open, err = openDatabases(ctx, host.Proc, pid); err != nil {
+		return "", nil, fmt.Errorf("containerd on %s, process %d: %w", socket, pid, err)
+	}
+	for _, file := range open {
 		if root, ok := strings.CutSuffix(file, containerdMetadata); ok {
-			return root, files, nil
+			return root, open, nil
 		}
 	}
 	return "", nil, fmt.Errorf("containerd on %s has no directory that can be seen here", socket)
 }
 
-// listeningInode is the inode of the unix socket on which a process listens.
-func listeningInode(proc fs.FS, socket string) (string, error) {
-	f, err := proc.Open("net/unix")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	s := bufio.NewScanner(f)
-	for s.Scan() {
-		// "ffff00002340b600: 00000002 00000000 00010000 0001 01 29452 /run/containerd/containerd.sock"
-		// The flags of a socket that listens are __SO_ACCEPTCON.
-		if v := strings.Fields(s.Text()); len(v) == 8 && v[3] == "00010000" && socketPath(v[7]) == socketPath(socket) {
-			return v[6], nil
-		}
-	}
-	return "", cmp.Or(s.Err(), fmt.Errorf("nothing listens on %s here", socket))
-}
+// maxOpenFiles bounds the files of a containerd that are looked at (S-07). It has
+// a few for each container.
+const maxOpenFiles = 1 << 16
 
-// socketPath is the same for the ways in which Docker and containerd write the
-// address of one socket.
-func socketPath(address string) string {
-	path := filepath.Clean(strings.TrimPrefix(address, "unix://"))
-	if rest, ok := strings.CutPrefix(path, "/var/run/"); ok {
-		return "/run/" + rest
-	}
-	return path
-}
-
-// openFiles lists the files of the containerd that has socket open. A file that
-// is another one, or none, under its path here is left out: containerd sees
-// other mounts then.
-func openFiles(proc fs.FS, socket string) ([]string, error) {
-	processes, err := fs.Glob(proc, "[0-9]*/comm")
+// openDatabases lists the databases that a process has open, for containerd and
+// its snapshotters. One that is another file, or none, under its path here is
+// left out: the process sees other mounts then.
+func openDatabases(ctx context.Context, proc fs.FS, pid int) ([]string, error) {
+	dir := strconv.Itoa(pid) + "/fd"
+	f, err := proc.Open(dir)
 	if err != nil {
 		return nil, err
 	}
-	var denied error
-	for _, comm := range processes {
-		if name, err := fs.ReadFile(proc, comm); err != nil || !strings.Contains(string(name), "containerd") {
-			continue
-		}
-		dir := strings.TrimSuffix(comm, "comm") + "fd"
-		entries, err := fs.ReadDir(proc, dir)
-		if errors.Is(err, fs.ErrPermission) {
-			denied = err
-		}
-		var files []string
-		found := false
+	defer func() { _ = f.Close() }()
+	list, ok := f.(fs.ReadDirFile)
+	if !ok {
+		return nil, fmt.Errorf("%s is no directory", dir)
+	}
+	var out []string
+	for seen := 0; ; {
+		entries, err := list.ReadDir(256)
 		for _, e := range entries {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if seen++; seen > maxOpenFiles {
+				return nil, fmt.Errorf("more than %d open files", maxOpenFiles)
+			}
 			link := dir + "/" + e.Name()
 			target, err := fs.ReadLink(proc, link)
-			if err != nil {
-				continue // closed meanwhile
-			}
-			found = found || target == socket
-			if !filepath.IsAbs(target) {
-				continue
+			if err != nil || !filepath.IsAbs(target) || !strings.HasSuffix(target, containerdMetadata) && !strings.HasSuffix(target, snapshotterDB) {
+				continue // closed meanwhile, or of no interest
 			}
 			open, err := fs.Stat(proc, link)
 			if err != nil {
 				continue
 			}
 			if here, err := os.Stat(target); err == nil && os.SameFile(open, here) {
-				files = append(files, target)
+				out = append(out, target)
 			}
 		}
-		if found {
-			return files, nil
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
-	return nil, cmp.Or(denied, errors.New("its process cannot be seen here"))
 }
