@@ -3,7 +3,9 @@
 // the files page) publishes its items here and registers its controls; the
 // shell's static `UploadGuard` reads them for the leave question, the
 // `beforeunload` warning and the sign-out reset. Safety never waits for the
-// lazily loaded tray. This module imports nothing, so it stays in the shell.
+// lazily loaded tray. This module imports only `draft-session.ts` (which imports
+// nothing), so it stays in the shell.
+import { clearFileDrafts } from "@/features/files/draft-session";
 
 export type UploadSessionStatus =
   | "preparing"
@@ -102,9 +104,10 @@ export function cancelSessionBatch(batch: number): void {
   controls?.cancelBatch(batch);
 }
 
-/** The signed-in area closed: nothing keeps running unseen. */
+/** The signed-in area closed: nothing keeps running unseen, no file text stays behind. */
 export function endUploadSession(): void {
   controls?.reset();
+  clearFileDrafts();
 }
 
 /** Tests only: forget everything between cases. */

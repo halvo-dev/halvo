@@ -258,9 +258,15 @@ func TestTranslationRows(t *testing.T) {
 				return slices.Equal(argv(d), []string{"java", "-Dname=a b", "-jar", "x y.jar"})
 			})},
 		{"startup shell construct", setStartup("java -jar x.jar; rm -rf /"),
-			issue("error", "startup_shell_construct", "/startup", "/startup/0/argv")},
+			all(issue("warning", "startup_shell_construct", "/startup", "/startup/0/argv"), noIssue("runtime_suggested"),
+				that("shell mode with the source line", func(d format.Definition) bool {
+					return d.Shell() && slices.Equal(argv(d), []string{"java -jar x.jar; rm -rf /"})
+				}))},
 		{"startup shell interpreter", setStartup("bash -c 'java -jar x'"),
-			issue("error", "startup_shell_interpreter", "/startup", "/startup/0/argv/0")},
+			all(issue("warning", "startup_shell_interpreter", "/startup", "/startup/0/argv/0"),
+				that("shell mode with the source line", func(d format.Definition) bool {
+					return d.Shell() && slices.Equal(argv(d), []string{"bash -c 'java -jar x'"})
+				}))},
 		{"startup empty", setStartup("   "), issue("error", "field_missing", "/startup", "/startup/0/argv")},
 		{"SERVER_MEMORY forms", setStartup("java {{SERVER_MEMORY}} {{server.build.memory}} {{server.build.memory_limit}} {{env.SERVER_MEMORY}}"),
 			all(issue("info", "placeholder_rewritten", "/startup", "/startup/0/argv/1"),

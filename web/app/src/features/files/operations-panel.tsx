@@ -1,13 +1,14 @@
 import type { I18n, MessageDescriptor } from "@lingui/core";
-import { msg } from "@lingui/core/macro";
+import { msg, plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { FileOperation } from "@/features/files/daemon";
+import { type FileOperation, itemErrorCode } from "@/features/files/daemon";
 import { fileErrorMessage, fileProblemMessage } from "@/features/files/file-messages";
 import type { FilesApi } from "@/features/files/files-api";
 import { filesKeys } from "@/features/files/files-queries";
+import { newerArchiveSuffix, visibleName } from "@/features/files/paths";
 import { progressClass } from "@/features/files/uploads-panel";
 import { isOperationFinal, type useOperations } from "@/features/files/use-operations";
 import { formatBytes } from "@/lib/format";
@@ -22,7 +23,29 @@ const STATE_TEXT: Record<FileOperation["state"], MessageDescriptor> = {
 };
 
 function stateText(operation: FileOperation, i18n: I18n): string {
+  // SPEC-0003 D58: the archive is unpacked and checked; now its files are put in place.
+  if (operation.state === "running" && operation.phase === "publishing") {
+    return i18n._(msg`Writing the files`);
+  }
   return i18n._(STATE_TEXT[operation.state]);
+}
+
+/** What was left out, by reason where the node reports it (SPEC-0003 D58). */
+function skippedTexts(operation: FileOperation, i18n: I18n): string[] {
+  const reasons = operation.skipped_by_reason;
+  if (reasons === undefined) {
+    const skipped = operation.skipped_entries;
+    return skipped > 0 ? [i18n._(msg`${skipped} links or special files skipped`)] : [];
+  }
+  const { links, specials, conflicts, denied } = reasons;
+  return [
+    ...(links > 0 ? [i18n._(msg`links skipped: ${links}`)] : []),
+    ...(specials > 0 ? [i18n._(msg`special files skipped: ${specials}`)] : []),
+    ...(conflicts > 0
+      ? [i18n._(msg`skipped because a folder or link is in the way: ${conflicts}`)]
+      : []),
+    ...(denied > 0 ? [i18n._(msg`skipped because the egg protects them: ${denied}`)] : []),
+  ];
 }
 
 /** Compress, extract and pull operations with progress and cancel (§ 7.7, SPEC-0014 D13). */
@@ -67,11 +90,17 @@ export function OperationsPanel({
               : operation.kind === "pull"
                 ? t`Download from URL`
                 : t`Extract`;
-          const target = operation.target ?? undefined;
+          const file = operation.target ?? operations.sources[operation.id];
+          const newer =
+            operation.kind === "extract" &&
+            operation.error_type !== null &&
+            itemErrorCode(operation.error_type) === "archive_invalid" &&
+            file !== undefined
+              ? newerArchiveSuffix(file)
+              : undefined;
           const total = operation.progress.total_bytes;
           const processed = formatBytes(operation.progress.processed_bytes, i18n.locale);
           const count = operation.progress.entries;
-          const skipped = operation.skipped_entries;
           const final = isOperationFinal(operation);
           return (
             <li key={operation.id} data-state={operation.state} className="flex flex-col gap-1">
@@ -109,16 +138,28 @@ export function OperationsPanel({
                     : {})}
                 />
               )}
-              {target !== undefined && (
-                <span className="font-mono text-xs break-all">{target}</span>
+              {file !== undefined && (
+                <span className="font-mono text-xs break-all">{visibleName(file)}</span>
               )}
               <span className="text-xs text-muted-foreground">
-                {operation.kind === "pull" ? processed : t`${count} entries, ${processed}`}
-                {skipped > 0 && ` · ${t`${skipped} links or special files skipped`}`}
+                {operation.kind === "pull"
+                  ? processed
+                  : t`${plural(count, { one: "# entry", other: "# entries" })}, ${processed}`}
+                {skippedTexts(operation, i18n).map((text) => ` · ${text}`)}
               </span>
               {operation.error_type !== null && (
                 <span className="text-xs text-destructive">
                   {fileProblemMessage(i18n, operation.error_type)}
+                </span>
+              )}
+              {newer !== undefined && (
+                <span className="text-xs text-destructive">
+                  {t`This node may not support ${newer} files yet.`}
+                </span>
+              )}
+              {operation.partial === true && (
+                <span className="text-xs text-destructive">
+                  <Trans>Some files were already written and stay in the folder.</Trans>
                 </span>
               )}
             </li>

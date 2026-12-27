@@ -1357,6 +1357,16 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// SPEC-0002 D72 (TASK-0564): an egg in shell mode or with a writable
+		// installer on a node below NodeLink v1.13 answers 503
+		// feature_unavailable, and the start on completion gives up on that
+		// answer; no stubs. The counts stay closed as above.
+		if p := filepath.ToSlash(path); p == "../servers/spec_build_shell.go" || p == "../servers/completion_start.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d uses of feature_unavailable, want exactly one", path, count)
+			}
+			return nil
+		}
 		if strings.Contains(string(data), "apierrors.FeatureUnavailable") {
 			t.Errorf("%s still uses feature_unavailable", path)
 		}

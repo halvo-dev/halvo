@@ -14,6 +14,8 @@ const fileMessages: Record<string, MessageDescriptor> = {
   token_invalid: msg`The node rejected the file session. Reload the page to continue.`,
   session_revoked: msg`Your file session was ended, for example by a password change. Reload the page to continue.`,
   validation_failed: msg`The name or path is not valid.`,
+  // For uploads and the editor alike; the general text speaks about the editor only.
+  file_too_large: msg`The file is larger than the node accepts.`,
   internal: msg`An unexpected error occurred on the node.`,
   bad_request: msg`The node rejected the request.`,
 };
@@ -47,6 +49,15 @@ export function fileErrorMessage(i18n: I18n, error: unknown): string {
     );
   }
   return i18n._(msg`The node could not be reached. Check your connection and try again.`);
+}
+
+/** Whether the node refused exactly this field of the request (422 with a pointer). */
+export function refusedField(error: unknown, pointer: string): boolean {
+  return (
+    error instanceof DaemonError &&
+    error.status === 422 &&
+    error.fieldErrors.some((field) => field.pointer === pointer)
+  );
 }
 
 /** The catalog code of a failure, if it has one. */

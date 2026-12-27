@@ -586,7 +586,11 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if err != nil {
 		return Transfer{}, err
 	}
-	if !containerSupported(node, srv) || !containerSupported(node, next) {
+	def, err := s.eggOf(ctx, tx, srv.EggID)
+	if err != nil {
+		return Transfer{}, err
+	}
+	if !containerSupported(node, srv) || !containerSupported(node, next) || !eggSupported(node, def) {
 		return Transfer{}, errTargetUnavailable
 	}
 	// Review L6: the caller was authorized on the node it read without a

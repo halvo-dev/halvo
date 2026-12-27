@@ -73,21 +73,61 @@ export function isWithin(path: string, ancestor: string): boolean {
   return path === ancestor || path.startsWith(`${ancestor}/`);
 }
 
-const ARCHIVE_SUFFIXES = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar", ".zip"] as const;
+const ARCHIVE_SUFFIXES = [".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar", ".zip"];
+/**
+ * SPEC-0003 D59, D60 (TASK-0588): what newer nodes extract as well. A node
+ * without them accepts the request and the operation then fails with
+ * `archive_invalid`, so the UI says before and after that it depends on the node.
+ */
+const NEWER_ARCHIVE_SUFFIXES = [
+  ".tar.xz",
+  ".txz",
+  ".tar.zst",
+  ".tzst",
+  ".7z",
+  ".rar",
+  ".gz",
+  ".bz2",
+  ".xz",
+  ".zst",
+];
+
+function suffixIn(name: string, suffixes: readonly string[]): string | undefined {
+  const lower = name.toLowerCase();
+  return suffixes.find((suffix) => lower.endsWith(suffix) && lower.length > suffix.length);
+}
 
 /** Whether the name looks like an archive the daemon can extract (D9; detected by magic bytes there). */
 export function isArchiveName(name: string): boolean {
-  const lower = name.toLowerCase();
-  return ARCHIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix) && lower.length > suffix.length);
+  return suffixIn(name, ARCHIVE_SUFFIXES) !== undefined;
+}
+
+/** The suffix of an archive only newer nodes extract, such as ".7z"; undefined for any other name. */
+export function newerArchiveSuffix(name: string): string | undefined {
+  return isArchiveName(name) ? undefined : suffixIn(name, NEWER_ARCHIVE_SUFFIXES);
 }
 
 /** The name without its archive suffix, as the default extraction folder. */
 export function archiveStem(name: string): string {
-  const lower = name.toLowerCase();
-  const suffix = ARCHIVE_SUFFIXES.find((candidate) => lower.endsWith(candidate));
-  return suffix !== undefined && name.length > suffix.length
-    ? name.slice(0, name.length - suffix.length)
-    : name;
+  const suffix = suffixIn(name, ARCHIVE_SUFFIXES) ?? suffixIn(name, NEWER_ARCHIVE_SUFFIXES);
+  return suffix === undefined ? name : name.slice(0, name.length - suffix.length);
+}
+
+/**
+ * Control characters, line separators and bidirectional controls: raw, they
+ * would hide or reorder parts of a name (S-12). Names from the node are
+ * untrusted text, archive entries included.
+ */
+const INVISIBLE =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what is made visible.
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+
+/** A file name or path as a message shows it: such characters as `⟨U+202E⟩`, like the log viewer. */
+export function visibleName(name: string): string {
+  return name.replace(
+    INVISIBLE,
+    (char) => `⟨U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`,
+  );
 }
 
 /**

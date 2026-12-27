@@ -202,7 +202,7 @@ type Server struct {
 	storedStartup json.RawMessage
 	// SPEC-0014 D1, D23, D37, D56 (TASK-0136), filled by decorate: the
 	// crash policy, the IO weight, the latest runtime report and whether
-	// the node runs the previous contract minor.
+	// the node's contract minor is too old for the server or its egg.
 	CrashPolicy  CrashPolicy
 	IOWeight     int32
 	Runtime      Runtime
@@ -658,7 +658,7 @@ func (s *Service) Create(ctx context.Context, subj authz.Subject, in CreateInput
 		if err != nil {
 			return err
 		}
-		if err := requireContainerSupport(node, srv); err != nil {
+		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def)); err != nil {
 			return err
 		}
 		srv.NodeOnline, srv.NodeLastSeenAt = node.Online(now), node.LastSeenAt
@@ -1208,6 +1208,9 @@ func (s *Service) powerTx(ctx context.Context, tx pgx.Tx, subj authz.Subject, c 
 		return problem.New(apierrors.ServerBusy, "The server is starting.")
 	}
 	if starts {
+		if err := s.requireEggOn(ctx, tx, node, srv.EggID); err != nil { // SPEC-0002 D72
+			return err
+		}
 		if err := s.checkNoUnresolvedStart(ctx, tx, srv); err != nil {
 			return err
 		}
@@ -1373,7 +1376,7 @@ func (s *Service) reinstall(ctx context.Context, subj authz.Subject, serverID st
 
 // reinstallGate is the gate of SPEC-0002 § Behavior 6.6 on a locked row:
 // the node online, the server provisioned and suspended neither, no install
-// pending or running.
+// pending or running, and a node that can run the server's egg (D72).
 func (s *Service) reinstallGate(ctx context.Context, tx pgx.Tx, srv Server) error {
 	return s.reinstallGateFor(ctx, tx, srv, false)
 }
@@ -1398,7 +1401,7 @@ func (s *Service) reinstallGateFor(ctx context.Context, tx pgx.Tx, srv Server, r
 	case !retry && (srv.InstallState == InstallPending || srv.InstallState == InstallRunning):
 		return problem.New(apierrors.ServerInstalling, "An install of the server is pending or running.")
 	}
-	return nil
+	return s.requireEggOn(ctx, tx, node, srv.EggID)
 }
 
 // queueInstall inserts an install command and its job and makes it the

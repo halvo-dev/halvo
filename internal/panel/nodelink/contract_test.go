@@ -223,6 +223,45 @@ func TestTASK0508V110ContainerSettings(t *testing.T) {
 	}
 }
 
+// The refusal of a spec names the setting and the version that brought it, not
+// the container settings of v1.11 for everything.
+//
+// Task: TASK-0564 AC-03
+func TestSettingsUnavailableNamesTheReason(t *testing.T) {
+	spec := func(mut func(*daemonv1.ServerSpec)) *daemonv1.GetServerResponse {
+		s := &daemonv1.ServerSpec{Install: &daemonv1.InstallSpec{}, Limits: &daemonv1.ServerLimits{}, Stop: &daemonv1.StopMethod{}}
+		mut(s)
+		return &daemonv1.GetServerResponse{Server: s}
+	}
+	shell := func(s *daemonv1.ServerSpec) { s.StartupMode = daemonv1.StartupMode_STARTUP_MODE_SHELL }
+	size := func(s *daemonv1.ServerSpec) { s.TmpfsSizeMib = new(uint32(200)) }
+	for _, c := range []struct {
+		name, contract, setting, version string
+		mut                              func(*daemonv1.ServerSpec)
+	}{
+		{"shell mode", "v1.12", "shell mode", "v1.13", shell},
+		{"writable installer", "v1.12", "writable installer", "v1.13", func(s *daemonv1.ServerSpec) { s.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE }},
+		{"another v1.13 setting", "v1.12", "Some of its settings", "v1.13", func(s *daemonv1.ServerSpec) {
+			s.Network = &daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_HOST}
+		}},
+		{"container settings", "v1.10", "container settings", "v1.11", size},
+		{"both", "v1.10", "shell mode", "v1.13", func(s *daemonv1.ServerSpec) { shell(s); size(s) }},
+	} {
+		msg := spec(c.mut)
+		before := proto.CloneOf(msg)
+		if _, ok := ForContract(msg, c.contract); ok {
+			t.Errorf("%s: a %s node gets the spec", c.name, c.contract)
+		}
+		err := settingsUnavailable(msg, c.contract)
+		if err == nil || !strings.Contains(err.Error(), c.setting) || !strings.Contains(err.Error(), c.version+" or later") {
+			t.Errorf("%s on %s: %v, want %q and %s", c.name, c.contract, err, c.setting, c.version)
+		}
+		if !proto.Equal(msg, before) {
+			t.Errorf("%s: the message was changed", c.name)
+		}
+	}
+}
+
 // A v1.10 node retains its commands, settings and supported config parsers.
 func TestForContract(t *testing.T) {
 	update := &daemonv1.Command{CommandId: "c1", Action: &daemonv1.Command_UpdateDaemon{UpdateDaemon: &daemonv1.UpdateDaemon{RunId: "upd_x", Version: "1.2.0"}}}

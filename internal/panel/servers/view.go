@@ -129,7 +129,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 	}
 	nodes := map[string]infra.Resources{}
 	defs := map[string]format.Definition{}
-	outdatedNodes := map[string]bool{}
+	viewNodes := map[string]infra.Node{}
 	for i := range list {
 		srv := &list[i]
 		srv.RestoreResult = restores[srv.ID]
@@ -143,16 +143,13 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 		// SPEC-0014 D1, D23, D37, D56 (TASK-0136): crash policy, IO
 		// weight, the runtime report and whether the node is outdated.
 		srv.CrashPolicy, srv.IOWeight, srv.Runtime = f.runtime.values()
-		outdated, ok := outdatedNodes[srv.NodeID]
+		node, ok := viewNodes[srv.NodeID]
 		if !ok {
-			node, err := s.Infra.GetNode(ctx, dbtx, srv.NodeID)
-			if err != nil {
+			if node, err = s.Infra.GetNode(ctx, dbtx, srv.NodeID); err != nil {
 				return err
 			}
-			outdated = NodeOutdated(node)
-			outdatedNodes[srv.NodeID] = outdated
+			viewNodes[srv.NodeID] = node
 		}
-		srv.NodeOutdated = outdated
 		srv.NodeMaintenance = maintenance[srv.ID]
 		srv.ScheduleCount = schedules[srv.ID]
 		r, ok := nodes[srv.NodeID]
@@ -170,6 +167,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 			}
 			defs[srv.EggID] = def
 		}
+		srv.NodeOutdated = NodeOutdated(node) || !eggSupported(node, def)
 		x := &Extra{HeapMiB: HeapMiB(def, *srv, r), CoreIndexes: []int{}, PendingUpdate: upd[srv.ID], Sample: sample[srv.ID],
 			Allocations: views(*srv, allocs[srv.ID])}
 		if r.DiskQuotaMode != nil {

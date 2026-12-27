@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
@@ -470,10 +471,11 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 			return nil, h.internal(ctx, "hello node settings", err)
 		}
 	}
-	wireSettings, ok = ForContract(wireSettings, req.GetContractVersion())
+	adapted, ok := ForContract(wireSettings, req.GetContractVersion())
 	if !ok {
-		return nil, containerSettingsUnavailable()
+		return nil, settingsUnavailable(wireSettings, req.GetContractVersion())
 	}
+	wireSettings = adapted
 	origin, err := h.Infra.EnrolledPanelOrigin(ctx, nodeID, epoch)
 	if err != nil {
 		return nil, errNodeAuth()
@@ -686,7 +688,7 @@ func (h *Handler) GetServer(ctx context.Context, req *daemonv1.GetServerRequest)
 	}
 	out, ok := ForContract(resp, *node.ContractVersion)
 	if !ok {
-		return nil, containerSettingsUnavailable()
+		return nil, settingsUnavailable(resp, *node.ContractVersion)
 	}
 	// An older contract must never turn a macvlan server into a bridge server.
 	if spec.GetNetwork().GetMode() == daemonv1.NetworkMode_NETWORK_MODE_MACVLAN && out.GetServer().GetNetwork() == nil {
@@ -695,8 +697,22 @@ func (h *Handler) GetServer(ctx context.Context, req *daemonv1.GetServerRequest)
 	return out, nil
 }
 
-func containerSettingsUnavailable() error {
-	return linkError(connect.CodeFailedPrecondition, apierrors.FeatureUnavailable, "Non-default container settings need NodeLink "+ContractVersion+" or later.")
+// settingsUnavailable is the answer for a message that ForContract refuses for
+// a node on contract. It names the setting and the version that brought it.
+func settingsUnavailable(msg proto.Message, contract string) error {
+	what, version := "Non-default container settings need", ContractVersion
+	if _, ok := withoutV113(proto.Clone(msg).ProtoReflect(), contract, true); !ok {
+		what, version = "Some of its settings need", infra.DeleteFilesContractVersion
+		if r, isServer := msg.(*daemonv1.GetServerResponse); isServer {
+			switch spec := r.GetServer(); {
+			case spec.GetStartupMode() == daemonv1.StartupMode_STARTUP_MODE_SHELL:
+				what = "The shell mode of the server's egg needs"
+			case spec.GetInstall().GetRootfs() == daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE:
+				what = "The writable installer of the server's egg needs"
+			}
+		}
+	}
+	return linkError(connect.CodeFailedPrecondition, apierrors.FeatureUnavailable, what+" NodeLink "+version+" or later.")
 }
 
 // Connect implements NodeLink.Connect (§ Behavior 3.6, § Events).

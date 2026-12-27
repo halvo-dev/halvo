@@ -99,10 +99,10 @@
   "reject": "more than 64 values"
  },
  "limit-integer-2p53.json": {
-  "reject": "outside \u00b1(2^53 \u2212 1)"
+  "reject": "outside ±(2^53 − 1)"
  },
  "limit-integer-minus-2p53.json": {
-  "reject": "outside \u00b1(2^53 \u2212 1)"
+  "reject": "outside ±(2^53 − 1)"
  },
  "limit-nodes-20001.json": {
   "reject": "more than 20000 nodes"
@@ -198,128 +198,145 @@
  "startup-and.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java && id"
  },
  "startup-backtick.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java `id`"
  },
  "startup-brace.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java {a,b}"
  },
  "startup-busybox-sh.json": {
   "issue": {
    "code": "startup_shell_interpreter",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv/0"
-  }
+  },
+  "shell_line": "busybox sh -c java"
  },
  "startup-command-substitution.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java $(id)"
  },
  "startup-comment.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java #x"
  },
  "startup-glob.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java *.jar"
  },
  "startup-interpreter.json": {
   "issue": {
    "code": "startup_shell_interpreter",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv/0"
-  }
+  },
+  "shell_line": "/bin/bash -c \"java\""
  },
  "startup-newline.json": {
   "issue": {
-   "code": "startup_shell_construct",
+   "code": "field_invalid",
    "severity": "error",
-   "target": "/startup/0/argv"
+   "target": "/startup/0/argv/0"
   }
  },
  "startup-parameter-braces.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java ${HOME}"
  },
  "startup-parameter.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java $HOME"
  },
  "startup-pipe.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java | tee x"
  },
  "startup-quoted-substitution.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java \"$(id)\""
  },
  "startup-redirect.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java > /etc/passwd"
  },
  "startup-semicolon.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java; id"
  },
  "startup-single-quoted-placeholder.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java '{{var.SERVER_JARFILE}}'"
  },
  "startup-subshell.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "(java)"
  },
  "startup-tilde.json": {
   "issue": {
    "code": "startup_shell_construct",
-   "severity": "error",
+   "severity": "warning",
    "target": "/startup/0/argv"
-  }
+  },
+  "shell_line": "java ~/x"
  },
  "stop-empty.json": {
   "issue": {
@@ -344,9 +361,9 @@
  },
  "template-recursion-startup.json": {
   "issue": {
-   "code": "startup_shell_construct",
+   "code": "placeholder_unknown",
    "severity": "error",
-   "target": "/startup/0/argv"
+   "target": "/startup/0/argv/0"
   }
  },
  "yaml-alias.yaml": {

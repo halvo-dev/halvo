@@ -150,6 +150,10 @@ func (h *Handlers) ListEggs(w http.ResponseWriter, r *http.Request, params opena
 			f := openapi.EggSourceFormat(*s.SourceFormat)
 			e.SourceFormat = &f
 		}
+		if s.StartupMode != nil {
+			m := openapi.EggStartupMode(*s.StartupMode)
+			e.StartupMode = &m
+		}
 		out.Data = append(out.Data, e)
 	}
 	if more && len(list) > 0 {
