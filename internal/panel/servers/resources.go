@@ -469,8 +469,12 @@ const MaxRenderedArgv = 128
 // reference of the daemon's single-pass render, never sent anywhere) and
 // applies D59 and SPEC-0002 D57 to it: outside the splice no element is
 // planner-owned; the splice output holds each planner-owned flag at most
-// once; the program rule holds on the whole argv.
+// once; the program rule holds on the whole argv. A shell-mode egg has no
+// argv: its line never contains a value (SPEC-0002 D63, D65).
 func checkRendered(def format.Definition, startupLabel string, srv Server, vals map[string]string, plan jvm.Plan) error {
+	if def.Shell() {
+		return nil
+	}
 	argv := startupOf(def, startupLabel).Argv
 	ctx := renderContext(srv, vals, plan)
 	var out []string

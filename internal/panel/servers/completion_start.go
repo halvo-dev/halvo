@@ -73,7 +73,8 @@ func (s *Service) StartOnCompletion(ctx context.Context, args CompletionStartArg
 	}
 	switch problem.CodeOf(err) {
 	case apierrors.NotFound, apierrors.ServerSuspended, apierrors.ServerTransferring,
-		apierrors.ServerRestoring, apierrors.ServerBusy, apierrors.ServerNotReady, apierrors.CrashLocked:
+		apierrors.ServerRestoring, apierrors.ServerBusy, apierrors.ServerNotReady, apierrors.CrashLocked,
+		apierrors.FeatureUnavailable:
 		return nil
 	}
 	return err

@@ -166,7 +166,7 @@ var installShells = map[string]daemonv1.InstallShell{
 // delta → NodeLink): the argv templates and image of its labels, the
 // variable values, the hidden variables' keys, config files, the install
 // spec, started detection and the container port. Templates are passed
-// through unrendered (D2).
+// through unrendered (D2), the one line of a shell-mode egg too (D65).
 func BuildSpec(srv Server, def format.Definition, values map[string]string) (*daemonv1.ServerSpec, error) {
 	startup := startupOf(def, srv.StartupLabel)
 	spec := &daemonv1.ServerSpec{
@@ -208,6 +208,7 @@ func BuildSpec(srv Server, def format.Definition, values map[string]string) (*da
 		spec.Install = &daemonv1.InstallSpec{Image: in.Image, Shell: installShells[in.Shell], Script: in.Script,
 			TimeoutSeconds: uint32(in.TimeoutSeconds)} //nolint:gosec // 60..3600 (validated)
 	}
+	addEggMode(spec, def)
 	// SPEC-0013 D10, D11 (TASK-0123): the egg's feature ids, unique, in
 	// enum order (≤ 5 by the egg format).
 	spec.Features = specFeatures(def.Features)

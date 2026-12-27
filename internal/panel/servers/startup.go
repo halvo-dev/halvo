@@ -530,7 +530,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 			return problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
 		}
 		if in.Reinstall {
-			if err := s.reinstallGate(ctx, tx, cur); err != nil {
+			if err := s.reinstallGate(ctx, tx, next); err != nil {
 				return err
 			}
 		}
