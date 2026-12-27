@@ -213,3 +213,60 @@ func TestCheckLeavesTheScanOfATakenRepositoryToAJob(t *testing.T) {
 		t.Errorf("calls %v", w.runner.calls)
 	}
 }
+
+// The maintenance sweep adds jobs and notes its visit of each repository; the
+// result of a backup holds its repository and adds the same jobs. The sweep
+// must not wait for the repository while it holds a job.
+// Task: TASK-0669 AC-01 AC-02
+func TestSweepVersusBackupResultLockOrder(t *testing.T) {
+	w, repo, _ := jobWorld(t)
+	result := func(tx pgx.Tx) error {
+		if _, err := tx.Exec(context.Background(), holdRepository, repo); err != nil {
+			return err
+		}
+		return w.s.AfterBackupTx(context.Background(), tx, repo)
+	}
+	visits := func() string {
+		return w.str(t, `SELECT count(*)::text FROM backups.maintenance_results WHERE repository_id=$1 AND operation LIKE 'sweep%'`, repo)
+	}
+
+	w.exec(t, `DELETE FROM river_job`)
+	pool, ready, release := pausedPool(w.p, 1, containing("INSERT INTO backups.maintenance_results"))
+	deps := w.s.Deps
+	deps.Pool = pool
+	s, err := backups.NewService(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweep, stored := raceLocks(t, w.p, ready, release, func() error { return s.Sweep(context.Background()) },
+		func() error { return db.InTx(context.Background(), w.p.Pool, result) })
+	if sweep != nil || stored != nil {
+		t.Errorf("sweep: %v, result: %v", sweep, stored)
+	}
+	if got := visits(); got != "2" {
+		t.Errorf("%s visits, want one of the target and one of the repository", got)
+	}
+
+	// The other way round the sweep passes the repository by.
+	w.exec(t, `DELETE FROM river_job`)
+	w.exec(t, `DELETE FROM backups.maintenance_results`)
+	if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
+		if err := result(tx); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		return w.s.Sweep(ctx)
+	}); err != nil {
+		t.Fatalf("sweep beside a result: %v", err)
+	}
+	if got := visits(); got != "0" {
+		t.Errorf("%s visits of a taken repository", got)
+	}
+	if err := w.s.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := visits(); got != "2" {
+		t.Errorf("%s visits in the next run", got)
+	}
+}

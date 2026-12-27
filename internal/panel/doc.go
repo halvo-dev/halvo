@@ -354,6 +354,11 @@
 // PostgreSQL checks its foreign keys again (recordMaintenanceTx ends an
 // exclusive operation with the UPDATE that stores its result).
 //
+// Jobs come after the repository: a unique job that another transaction has
+// just added is waited for like a row. The maintenance sweep adds jobs for many
+// repositories, so it waits for none of them: it takes the free ones FOR KEY
+// SHARE SKIP LOCKED and leaves the others to its next run.
+//
 // A finished safety backup settles its waiting restore: the restore row, then
 // its server. Every transaction that finishes a backup does so itself, while it
 // holds the node and the server (settleSafetyBackupTx). AfterBackupTx holds
@@ -365,7 +370,8 @@
 // TestRecoverySettingsVersusRepositoryWritesLockOrder,
 // TestHelloVersusRecoverySettingsLockOrder,
 // TestRepositoryDeletionVersusEggUpdateLockOrder,
-// TestRepositoryJobVersusTransferStepLockOrder.
+// TestRepositoryJobVersusTransferStepLockOrder,
+// TestSweepVersusBackupResultLockOrder.
 //
 // # Known limit: command sweep size
 //
