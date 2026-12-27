@@ -3,6 +3,9 @@ import { ApiError } from "@/lib/api";
 import { formatBytes, formatWait } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
 
+/** The panel's limit for the source text (EggImportRequest.content). */
+export const IMPORT_MAX_BYTES = 2 * 1024 * 1024;
+
 /**
  * Text for a failed import or refresh (AC-36): `egg_source_invalid` with the
  * panel's fixed detail (it names the violated limit, never source text),
@@ -10,7 +13,7 @@ import { problemMessage } from "@/lib/problem-messages";
  */
 export function useImportErrorText() {
   const { t, i18n } = useLingui();
-  const max = formatBytes(1024 * 1024, i18n.locale);
+  const max = formatBytes(IMPORT_MAX_BYTES, i18n.locale);
   return (error: unknown): string => {
     if (!(error instanceof ApiError) || error.code === undefined) {
       return t`The egg could not be imported. Check your connection and try again.`;
@@ -18,7 +21,7 @@ export function useImportErrorText() {
     switch (error.code) {
       case "egg_source_invalid": {
         const base = problemMessage(i18n, "egg_source_invalid");
-        const accepted = t`Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs (JSON or YAML) and halvo.egg/v1 (JSON), up to ${max}, without YAML anchors, aliases or tags.`;
+        const accepted = t`Halvo imports PTDL_v1, PTDL_v2, PLCN_v1, PLCN_v2 and PLCN_v3 eggs and Halvo export files (JSON or YAML) and halvo.egg/v1 (JSON), up to ${max}, without YAML anchors, aliases or tags.`;
         return error.detail !== undefined
           ? `${base} ${error.detail} ${accepted}`
           : `${base} ${accepted}`;

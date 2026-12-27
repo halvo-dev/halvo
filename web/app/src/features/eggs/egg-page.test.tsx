@@ -163,6 +163,9 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
     await user.type(within(general).getByLabelText("Description"), " Edited.");
 
     const startup = await region("Startup");
+    expect(screen.getByText("This egg runs in shell mode")).toBeInTheDocument();
+    // A saved egg changes its mode only through a confirmed import preview.
+    expect(within(startup).queryByRole("radio", { name: "Shell mode" })).toBeNull();
     expect(within(startup).getByLabelText("Startup line")).toHaveValue(line);
     expect(within(startup).queryByLabelText("Program")).toBeNull();
     const stop = await region("Stop and start detection");

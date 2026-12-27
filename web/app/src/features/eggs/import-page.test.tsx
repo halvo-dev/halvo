@@ -150,17 +150,17 @@ describe("/admin/eggs/import source step (AC-36)", () => {
   });
 
   // AC: SPEC-0002 AC-36
-  it("refuses a file over 1 MiB and a missing file on the client", async () => {
+  it("refuses a file over 2 MiB and a missing file on the client", async () => {
     signIn();
     const { user } = renderApp("/admin/eggs/import");
     const input = await screen.findByLabelText("Egg file");
     await user.click(screen.getByRole("button", { name: "Show preview" }));
     expect(input).toHaveAccessibleDescription(/Choose an egg file\./);
     expect(input).toHaveFocus();
-    const big = new File(["x".repeat(1_048_577)], "big.yaml", { type: "application/yaml" });
+    const big = new File(["x".repeat(2_097_153)], "big.yaml", { type: "application/yaml" });
     await user.upload(input, big);
     await user.click(screen.getByRole("button", { name: "Show preview" }));
-    expect(input).toHaveAccessibleDescription(/The file must be between 1 byte and 1 MiB\./);
+    expect(input).toHaveAccessibleDescription(/The file must be between 1 byte and 2 MiB\./);
   });
 
   // AC: SPEC-0002 AC-36
@@ -424,6 +424,106 @@ describe("/admin/eggs/import?preview= review step (AC-36, T-L04)", () => {
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription(/produced no complete definition/);
     expect(screen.queryByRole("button", { name: "Edit before saving" })).toBeNull();
+  });
+});
+
+describe("shell mode in the import preview (TASK-0595)", () => {
+  const LINE = "bash start.sh && echo {{var.SERVER_JARFILE}}";
+  const paper = makePaperDefinition();
+  if (paper.install === null) throw new Error("fixture has an install script");
+  const shell = makePaperDefinition({
+    startup_mode: "shell",
+    startup: [{ label: "Default", argv: [LINE] }],
+    install: { ...paper.install, rootfs: "writable" },
+  });
+  const issue = {
+    severity: "warning",
+    code: "startup_shell_construct",
+    source_pointer: "/startup",
+    target_pointer: "/startup/0/argv",
+    detail: "The startup command uses a shell construct: &&; the egg is imported in shell mode.",
+  } as const;
+  const shellPreview = makeImportPreview({ definition: shell, issues: [issue], warning_count: 1 });
+
+  // Task: TASK-0595
+  it("explains shell mode and turns it on only with the confirmation", async () => {
+    signIn();
+    servePreview(shellPreview);
+    const confirms = captureConfirm();
+    const { user } = renderApp(`/admin/eggs/import?preview=${PREVIEW_ID}`);
+    expect(await screen.findByText("This egg runs in shell mode")).toBeInTheDocument();
+    await user.click(screen.getByText("What shell mode changes"));
+    expect(screen.getByText(/never become part of the line/)).toBeVisible();
+    expect(
+      screen.getByText("The startup command uses shell syntax, so the egg runs in shell mode"),
+    ).toBeInTheDocument();
+    const startup = screen.getByRole("region", { name: "Startup" });
+    expect(within(startup).getByText(LINE)).toBeInTheDocument();
+    expect(within(startup).queryByRole("list", { name: "Arguments" })).toBeNull();
+    expect(
+      within(screen.getByRole("region", { name: "Install" })).getByText("Writable"),
+    ).toBeInTheDocument();
+
+    const save = screen.getByRole("button", { name: "Save egg" });
+    expect(save).toHaveAccessibleDescription(/Confirming saves the egg in shell mode/);
+    expect(confirms).toHaveLength(0);
+    await user.click(save);
+    await waitFor(() => expect(confirms).toHaveLength(1));
+    expect(confirms[0]?.definition).toBeNull();
+  });
+
+  // Task: TASK-0595
+  it("lets the admin use an argument list instead, before anything is saved", async () => {
+    signIn();
+    servePreview(shellPreview);
+    const confirms = captureConfirm();
+    const { user } = renderApp(`/admin/eggs/import?preview=${PREVIEW_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Edit before saving" }));
+    await user.click(screen.getByRole("tab", { name: /^Startup and images/ }));
+    expect(screen.getByLabelText("Shell mode")).toBeChecked();
+    await user.click(screen.getByLabelText("Argument list, without a shell"));
+    // Nothing splits the line for the admin; it starts as the program.
+    const program = screen.getByLabelText("Program");
+    expect(program).toHaveValue(LINE);
+    await user.clear(program);
+    await user.type(program, "./start");
+    // Going back finds the line again.
+    await user.click(screen.getByLabelText("Shell mode"));
+    expect(screen.getByLabelText("Startup line")).toHaveValue(LINE);
+    await user.click(screen.getByLabelText("Argument list, without a shell"));
+    await user.click(screen.getByRole("button", { name: "Confirm and save egg" }));
+    await waitFor(() => expect(confirms).toHaveLength(1));
+    const { startup_mode: _, ...argv } = shell;
+    expect(confirms[0]?.definition).toEqual({
+      ...argv,
+      startup: [{ label: "Default", argv: ["./start"] }],
+    });
+  });
+
+  // Task: TASK-0595
+  it("shows a change of the startup mode and of the installer file system in an update", async () => {
+    signIn();
+    serveEggs([makeEggRecord()]);
+    servePreview(
+      makeImportPreview({ definition: shell, match: { egg_id: PAPER_EGG_ID, version: 3 } }),
+    );
+    renderApp(`/admin/eggs/import?preview=${PREVIEW_ID}`);
+    // The card is replaced once the existing egg has loaded.
+    expect(
+      await screen.findByText("Shell mode (before: Argument list, without a shell)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Writable (before: Read-only)")).toBeInTheDocument();
+  });
+
+  // Task: TASK-0595
+  it("says nothing about shell mode for an argument list", async () => {
+    signIn();
+    servePreview(makeImportPreview());
+    const { user } = renderApp(`/admin/eggs/import?preview=${PREVIEW_ID}`);
+    await user.click(await screen.findByRole("button", { name: "Edit before saving" }));
+    expect(screen.queryByText("This egg runs in shell mode")).toBeNull();
+    await user.click(screen.getByRole("tab", { name: /^Startup and images/ }));
+    expect(screen.queryByLabelText("Shell mode")).toBeNull();
   });
 });
 

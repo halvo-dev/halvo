@@ -39,6 +39,7 @@ import {
   TextField,
 } from "@/features/eggs/form-fields";
 import { ListField } from "@/features/eggs/list-field";
+import { ShellModeCallout, StartupModeChoice } from "@/features/eggs/shell-mode";
 import { useSaveRowInView } from "@/lib/action-focus";
 import { ApiError, type EggDefinition } from "@/lib/api";
 import { problemMessage } from "@/lib/problem-messages";
@@ -169,6 +170,7 @@ export function EggEditor({
   status,
   tab: linkedTab,
   onTab,
+  startupModeChoice: startupModeChoiceProp,
 }: {
   initial: EggDefinition;
   submitLabel: string;
@@ -187,8 +189,11 @@ export function EggEditor({
    */
   tab?: EggEditorTab | undefined;
   onTab?: ((tab: EggEditorTab) => void) | undefined;
+  /** The import editor: nothing is saved yet, so the admin may still leave shell mode. */
+  startupModeChoice?: boolean;
 }) {
   const { t } = useLingui();
+  const startupModeChoice = startupModeChoiceProp ?? false;
   const formId = useId();
   const [draft, setDraft] = useState<EggDraft>(() => toDraft(initial));
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(
@@ -361,7 +366,14 @@ export function EggEditor({
         </div>
 
         <AdminTabs label={t`Egg sections`} tabs={tabs} active={tab} onSelect={selectTab}>
-          {(id) => <EditorTab id={id} draft={draft} change={change} />}
+          {(id) => (
+            <EditorTab
+              id={id}
+              draft={draft}
+              change={change}
+              startupModeChoice={startupModeChoice}
+            />
+          )}
         </AdminTabs>
 
         {/* One save bar for every tab. With unsaved changes it sticks to the
@@ -383,7 +395,17 @@ export function EggEditor({
   );
 }
 
-function EditorTab({ id, draft, change }: { id: EggEditorTab; draft: EggDraft; change: Change }) {
+function EditorTab({
+  id,
+  draft,
+  change,
+  startupModeChoice,
+}: {
+  id: EggEditorTab;
+  draft: EggDraft;
+  change: Change;
+  startupModeChoice: boolean;
+}) {
   const { t } = useLingui();
   switch (id) {
     case "general":
@@ -393,10 +415,15 @@ function EditorTab({ id, draft, change }: { id: EggEditorTab; draft: EggDraft; c
       // startup commands take the whole row, their arguments are long.
       return (
         <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
+          {draft.startup_mode === "shell" && !startupModeChoice && (
+            <div className="min-w-0 xl:col-span-full">
+              <ShellModeCallout context="egg" />
+            </div>
+          )}
           <ImagesSection draft={draft} change={change} />
           <StopSection draft={draft} change={change} />
           <div className="min-w-0 xl:col-span-full">
-            <StartupSection draft={draft} change={change} />
+            <StartupSection draft={draft} change={change} startupModeChoice={startupModeChoice} />
           </div>
         </div>
       );
@@ -657,7 +684,15 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
   );
 }
 
-function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) {
+function StartupSection({
+  draft,
+  change,
+  startupModeChoice,
+}: {
+  draft: EggDraft;
+  change: Change;
+  startupModeChoice: boolean;
+}) {
   const { t } = useLingui();
   const shell = draft.startup_mode === "shell";
   return (
@@ -670,14 +705,20 @@ function StartupSection({ draft, change }: { draft: EggDraft; change: Change }) 
         hint={<Trans>The port the game binds inside the container, 1024 to 65535.</Trans>}
         className="sm:max-w-xs"
       />
+      {startupModeChoice && (
+        <StartupModeChoice
+          mode={draft.startup_mode}
+          onChange={(mode) => change("startup_mode", mode)}
+        />
+      )}
       <ListField<DraftStartup>
         legend={t`Startup commands`}
         description={
           shell ? (
             <Trans>
-              Shell mode: each command is one line that the start script of the image runs in the
-              container. Placeholders such as <code>{variablePlaceholder}</code> stay in the line;
-              the script takes the values from the environment.
+              Each command is one line that the start script of the image runs in the container.
+              Placeholders such as <code>{variablePlaceholder}</code> stay in the line; the script
+              takes the values from the environment.
             </Trans>
           ) : (
             <Trans>

@@ -1,7 +1,7 @@
 // Labelled form controls for the egg editor and server creation. Each control is
 // addressed by the JSON Pointer of its value, so a 422 `errors[].pointer` from the
 // panel lands on the right field (AC-35, AC-37).
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useId } from "react";
 import { selectClass, textareaClass } from "@/components/ui/control";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -236,5 +236,62 @@ export function CheckboxField({
         <FieldText hint={hint} hintId={hintId} error={error} errorId={errorId} />
       </div>
     </div>
+  );
+}
+
+/** One choice of a few, each with an optional line of help; for values without a 422 pointer. */
+export function RadioField<V extends string>({
+  legend,
+  value,
+  onChange,
+  options,
+  inline,
+}: {
+  legend: string;
+  value: V;
+  onChange: (value: V) => void;
+  options: readonly { value: V; label: string; hint?: string }[];
+  /** Short labels without help: side by side. */
+  inline?: boolean;
+}) {
+  const id = useId();
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-3 text-sm leading-none font-medium">{legend}</legend>
+      <div
+        className={cn(
+          "flex min-w-0",
+          inline === true ? "flex-wrap gap-x-6 gap-y-2" : "flex-col gap-3",
+        )}
+      >
+        {options.map((option) => {
+          const optionId = `${id}-${option.value}`;
+          return (
+            <div key={option.value} className="flex min-w-0 items-start gap-2">
+              <input
+                id={optionId}
+                type="radio"
+                name={id}
+                value={option.value}
+                checked={value === option.value}
+                onChange={() => onChange(option.value)}
+                className={cn(checkboxClass, "mt-0.5")}
+                aria-describedby={option.hint !== undefined ? `${optionId}-hint` : undefined}
+              />
+              <div className="flex min-w-0 flex-col gap-1">
+                <label htmlFor={optionId} className="text-sm leading-snug">
+                  {option.label}
+                </label>
+                {option.hint !== undefined && (
+                  <p id={`${optionId}-hint`} className="text-sm break-words text-muted-foreground">
+                    {option.hint}
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }

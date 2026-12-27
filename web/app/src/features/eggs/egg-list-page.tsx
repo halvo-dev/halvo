@@ -24,6 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { framedListClass, ListSkeleton, LoadingFrame, useNumber } from "@/features/admin/admin-ui";
 import { EggIndexSuggestions } from "@/features/egg-index/egg-index-suggestions";
 import { eggListQueryOptions, eggQueryOptions } from "@/features/eggs/egg-queries";
+import { EggUpdateCheckbox, EggUpdates, UpdateBadge } from "@/features/eggs/egg-updates";
 import { EggPicture, MissingPictures } from "@/features/icons/egg-picture";
 import { type EggSummary, isApiError } from "@/lib/api";
 import { formatDateTime, formatListTime } from "@/lib/format";
@@ -161,14 +162,25 @@ function EggOverview({ canManage }: { canManage: boolean }) {
   const shared = groups.filter((group) => group.items.length > 1);
   const single = groups.filter((group) => group.items.length === 1).flatMap((group) => group.items);
   const many = query.hasNextPage || eggs.length >= MANY_EGGS;
-  return (
-    <div className="flex min-w-0 flex-col gap-5">
-      {canManage && <MissingPictures eggs={eggs} />}
-      {many && <SummaryStrip eggs={eggs} more={query.hasNextPage} />}
+  const lists = (
+    <>
       {shared.map((group) => (
         <CategoryGroup key={group.category.key} category={group.category} eggs={group.items} />
       ))}
       {single.length > 0 && <SingleEggs eggs={single} heading={shared.length > 0} />}
+    </>
+  );
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      {canManage && <MissingPictures eggs={eggs} />}
+      {many && <SummaryStrip eggs={eggs} more={query.hasNextPage} />}
+      {canManage ? (
+        <EggUpdates eggs={eggs} more={query.hasNextPage}>
+          {lists}
+        </EggUpdates>
+      ) : (
+        lists
+      )}
       {query.hasNextPage && (
         <div>
           <LoadMoreButton pending={query.isFetchingNextPage} onLoad={query.fetchNextPage}>
@@ -187,8 +199,8 @@ function EggOverview({ canManage }: { canManage: boolean }) {
 }
 
 /**
- * AC-03: the quiet strip under the title. "Updates available" is left out:
- * no egg API tells whether a newer version of an imported egg exists.
+ * AC-03: the quiet strip under the title. "Updates available" shows once the
+ * panel's update check has reported on an egg (TASK-0595).
  */
 function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
   const { t, i18n } = useLingui();
@@ -198,6 +210,7 @@ function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
   const servers = eggs.reduce((sum, egg) => sum + egg.server_count, 0);
   const unused = eggs.filter((egg) => egg.server_count === 0).length;
   const imported = eggs.filter((egg) => egg.source_format !== null).length;
+  const updates = eggs.filter((egg) => egg.update_available === true).length;
   // With more pages the numbers cover the loaded eggs only; "+" says so.
   const plus = more ? "+" : "";
   const facts = [
@@ -209,6 +222,16 @@ function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
       label: t`Imported / own`,
       value: `${n(imported)} / ${n(eggs.length - imported)}`,
     },
+    ...(eggs.some((egg) => egg.update_available !== undefined)
+      ? [
+          {
+            key: "updates",
+            label: t`Updates available`,
+            value: `${n(updates)}${plus}`,
+            quiet: updates === 0,
+          },
+        ]
+      : []),
   ];
   return (
     <div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card px-4 py-4 sm:px-[23px]">
@@ -361,6 +384,7 @@ function EggRow({ egg }: { egg: EggSummary }) {
         "has-[a[data-card-link]:focus-visible]:outline-2 has-[a[data-card-link]:focus-visible]:-outline-offset-2 has-[a[data-card-link]:focus-visible]:outline-ring has-[a[data-card-link]:focus-visible]:outline-solid",
       )}
     >
+      <EggUpdateCheckbox egg={egg} />
       <EggPicture egg={egg} />
       <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 @2xl:grid-cols-[minmax(0,1fr)_10rem_8rem]">
         <div className="min-w-0">
@@ -373,6 +397,7 @@ function EggRow({ egg }: { egg: EggSummary }) {
             >
               {egg.name}
             </Link>
+            <UpdateBadge available={egg.update_available} />
             {egg.tags.length > 0 && (
               <ul className="flex min-w-0 flex-wrap gap-1" aria-label={t`Tags`}>
                 {egg.tags.map((tag) => (
@@ -387,6 +412,12 @@ function EggRow({ egg }: { egg: EggSummary }) {
             <span>{t`Version ${egg.version}`}</span>
             <span aria-hidden="true">·</span>
             <span data-source={egg.source_format ?? "halvo"}>{source}</span>
+            {egg.startup_mode === "shell" && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span data-fact="startup-mode">{t`Shell mode`}</span>
+              </>
+            )}
           </p>
         </div>
         <div className="flex min-w-0 flex-wrap gap-x-4 @2xl:contents">
