@@ -673,6 +673,14 @@ controls are in the server frame's header; its menu has the quiet entries (copy
 the server ID, "Connection (SFTP)" and, for admins, "Install and lifecycle
 (admin)").
 
+The tiles follow the live samples (up to one per second). Each value has the
+room of its longest form, so a new sample moves nothing, and no live region
+reads it out. Rates (network, disk access) come from two samples; after a
+restart or a gap a dash stands there until the next pair. "Disk access" (read,
+written) is a quiet line at the end of the history disclosure's row, not a
+fifth tile; a node that does not send it shows no line, and the note about
+missing or old values takes its place (TASK-0590).
+
 ## Status marks
 
 `StateMark` / `StateLabel` (`components/ui/state-mark.tsx`): the map symbols
