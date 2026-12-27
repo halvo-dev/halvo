@@ -601,17 +601,21 @@ func (r *remoteSettings) checkListener(ctx context.Context, service, other *serv
 	}
 	if service == r.data {
 		// The rules of the command line: cleartext only on loopback, and a
-		// certificate that is ordered on port 443 needs that port.
+		// certificate that is ordered on this listener needs port 443.
 		if a, _ := netip.ParseAddr(host); r.local.Dev && !a.IsLoopback() {
 			return apierrors.DaemonAddressUnavailable, nil
 		}
-		if r.local.TLSACMEDomain != "" && port != 443 {
+		if r.local.TLSACMEDomain != "" && r.local.TLSACMEChallenge == config.ChallengeTLSALPN01 && port != 443 {
 			return apierrors.DaemonSettingOutOfRange, nil
 		}
 	}
 	taken := []uint16{listenPort(otherAddress)}
 	for _, o := range other.sockets() {
 		taken = append(taken, o.port)
+	}
+	if r.local.TLSACMEDomain != "" && r.local.TLSACMEChallenge == config.ChallengeHTTP01 {
+		// Open only during an order, which would fail then.
+		taken = append(taken, listenPort(r.local.TLSACMEHTTPListen))
 	}
 	for _, a := range s.GetContainerAccess() {
 		taken = append(taken, uint16(min(a.GetPort(), 65535)))

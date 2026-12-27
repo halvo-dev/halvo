@@ -518,6 +518,11 @@ func TestLocalOnlySettingsInAMessage(t *testing.T) {
 // Task: TASK-0582 AC-01
 func TestRemoteSettingsAreCheckedAgainstTheHost(t *testing.T) {
 	const elsewhere = "203.0.113.9"
+	acme := func(challenge string) func(h *remoteTest) {
+		return func(h *remoteTest) {
+			h.local.TLSACMEDomain, h.local.TLSACMEChallenge, h.local.TLSACMEHTTPListen = "node.example.com", challenge, config.DefaultACMEHTTPListen
+		}
+	}
 	for _, tc := range []struct {
 		name, settings string
 		args           []string
@@ -544,7 +549,11 @@ func TestRemoteSettingsAreCheckedAgainstTheHost(t *testing.T) {
 		{name: "port of another program", settings: `{"listen":":9443"}`, prepare: func(h *remoteTest) { h.net.fail[":9443"] = syscall.EADDRINUSE }, refused: []string{"listen=daemon_port_in_use"}},
 		{name: "address that is gone", settings: `{"sftp_listen":"203.0.113.5:2222"}`, prepare: func(h *remoteTest) { h.net.fail["203.0.113.5:2222"] = syscall.EADDRNOTAVAIL }, refused: []string{"sftp_listen=daemon_address_unavailable"}},
 		{name: "another error", settings: `{"listen":":80"}`, prepare: func(h *remoteTest) { h.net.fail[":80"] = syscall.EACCES }, refused: []string{"listen=internal"}},
-		{name: "certificate on port 443", settings: `{"listen":":9443"}`, prepare: func(h *remoteTest) { h.local.TLSACMEDomain = "node.example.com" }, refused: []string{"listen=daemon_setting_out_of_range"}},
+		{name: "certificate on port 443", settings: `{"listen":":9443"}`, prepare: acme(config.ChallengeTLSALPN01), refused: []string{"listen=daemon_setting_out_of_range"}},
+		{name: "certificate over HTTP", settings: `{"listen":":443"}`, prepare: acme(config.ChallengeHTTP01)},
+		{name: "port of the certificate order", settings: `{"listen":":80","sftp_listen":":2222"}`, prepare: acme(config.ChallengeHTTP01), refused: []string{"listen=daemon_port_in_use"}},
+		{name: "port of the certificate order for SFTP", settings: `{"sftp_listen":":80"}`, prepare: acme(config.ChallengeHTTP01), refused: []string{"sftp_listen=daemon_port_in_use"}},
+		{name: "port 80 without an order over HTTP", settings: `{"sftp_listen":":80"}`, prepare: acme(config.ChallengeTLSALPN01)},
 		{name: "cleartext outside of loopback", settings: `{"listen":":9443"}`, prepare: func(h *remoteTest) { h.local.Dev = true }, refused: []string{"listen=daemon_address_unavailable"}},
 		{name: "one bad value refuses all", settings: `{"listen":":9443","log_max_file":5,"timezone":"Europe/Atlantis"}`, refused: []string{"timezone=daemon_timezone_unknown"}},
 	} {
@@ -576,7 +585,7 @@ func TestRemoteSettingsAreCheckedAgainstTheHost(t *testing.T) {
 			// The same revision is not tried again, the next one is.
 			clear(h.net.fail)
 			h.want("again", h.send(&daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, tc.settings)), ContainerAccess: tc.access}), statusRejected, tc.refused...)
-			h.want("corrected", h.deliver(`{"listen":":9443"}`), map[bool]daemonv1.NodeSettingsStatus{true: statusApplied, false: statusRejected}[!h.local.Dev && h.local.TLSACMEDomain == ""], map[bool][]string{false: tc.refused}[!h.local.Dev && h.local.TLSACMEDomain == ""]...)
+			h.want("corrected", h.deliver(`{"log_max_file":4}`), statusApplied)
 		})
 	}
 }
