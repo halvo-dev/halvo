@@ -423,7 +423,8 @@ func (a *actor) createInstaller(c *store.Command) (*runtime.TaskState, error) {
 	if image == "" {
 		image = a.spec.GetInstall().GetImage()
 	}
-	req := InstallerRequest(a.spec, c.ID, image, volume, script, a.manager.options.Egg.InstallerMemory, a.manager.options.Egg.Timezone)
+	memory, timezone := a.manager.options.Egg.installer()
+	req := InstallerRequest(a.spec, c.ID, image, volume, script, memory, timezone)
 	if !req.ReadonlyRootfs {
 		s, err := a.scratch()
 		if err != nil {

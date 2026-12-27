@@ -22,6 +22,7 @@ import {
   isDaemonField,
   listenPort,
   parseDraft,
+  reportedValue,
 } from "@/features/nodes/node-daemon-model";
 import type { Node, Schemas } from "@/lib/api";
 import type { CoreOpsContext } from "@/mocks/core-ops";
@@ -50,18 +51,19 @@ const NONE: DaemonValues = {
   edge: null,
   extra_origins: null,
 };
+/** As the daemon writes them: a size and a time with the letter of their unit. */
 const DEFAULTS: Record<DaemonField, string> = {
   listen: ":8443",
   sftp_listen: ":2022",
   log_level: "info",
-  log_max_size_mib: "10",
+  log_max_size_mib: "10m",
   log_max_file: "3",
-  installer_memory_mib: "1024",
+  installer_memory_mib: "1024m",
   timezone: "Etc/UTC",
   cpu_burst: "true",
-  disk_check_interval_seconds: "60",
+  disk_check_interval_seconds: "60s",
   search_skip: "node_modules,.git,cache,logs",
-  pull_timeout_seconds: "3600",
+  pull_timeout_seconds: "3600s",
   pull_max_bytes: "10737418240",
   trusted_proxies: "",
   edge: "none",
@@ -175,10 +177,6 @@ function bundleText(run: Pick<BundleRun, "include_endpoints" | "include_logs" | 
   return `${lines.join("\n")}\n`;
 }
 
-function flagText(value: DaemonValues[DaemonField]): string {
-  return Array.isArray(value) ? value.join(",") : String(value);
-}
-
 function effectiveRows(values: DaemonValues): DaemonRow[] {
   const rows = (Object.keys(DEFAULTS) as DaemonField[]).map((name): DaemonRow => {
     const local = LOCAL[name];
@@ -190,7 +188,7 @@ function effectiveRows(values: DaemonValues): DaemonRow[] {
     }
     return {
       name,
-      value: value === null ? DEFAULTS[name] : flagText(value),
+      value: value === null ? DEFAULTS[name] : reportedValue(name, value),
       source: value === null ? "default" : "remote",
       scope,
       locked: false,

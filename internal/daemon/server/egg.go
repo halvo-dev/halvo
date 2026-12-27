@@ -97,14 +97,13 @@ type EggOptions struct {
 	InstallStream *install.Stream
 	// ContainerIDs are the container user's IDs (fixup chown target).
 	ContainerIDs idmap.IDs
-	// InstallerMemory is --installer-memory.
-	InstallerMemory uint64
+	// Installer returns --installer-memory and the installer's TZ, the
+	// validated --timezone or host zone (SPEC-0014 D8, "" is UTC), or the
+	// values of the panel (SPEC-0017 D9). It is read for every install.
+	Installer func() (memory uint64, timezone string)
 	// Scratch bounds the writable layer of package-mode installers (SPEC-0002
 	// D69); nil runs none.
 	Scratch *Scratch
-	// Timezone is the installer's TZ, the validated --timezone or host
-	// zone (SPEC-0014 D8); "" is UTC.
-	Timezone string
 	// StateDisk admits config staging and install logs on the state
 	// directory's filesystem (D23, D53); nil admits nothing.
 	StateDisk interface {

@@ -1,0 +1,42 @@
+{
+  "case": "compress",
+  "dialect": "pelican-1.0.0",
+  "id": "C34",
+  "request": {
+    "body": {
+      "files": [
+        "notes.txt",
+        "renamed.txt"
+      ],
+      "root": "/"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/compress"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:37:16+00:00",
+        "is_file": true,
+        "is_symlink": false,
+        "mimetype": "application/gzip",
+        "mode": "-rw-r--r--",
+        "mode_bits": "644",
+        "modified_at": "2026-12-27T17:37:16+00:00",
+        "name": "archive-2026-12-27T173716Z.tar.gz",
+        "size": 151
+      },
+      "object": "file_object"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

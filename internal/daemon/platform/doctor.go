@@ -48,6 +48,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		}
 		return quickDoctor(ctx, c, w, extra...)
 	}
+	c = withStoredRemote(contractVersion, c) // SPEC-0017 D9
 	f := doctor.Facts{Probed: c.Probe}
 	dockerRoot, remapped := "", false
 	var mappingErr error

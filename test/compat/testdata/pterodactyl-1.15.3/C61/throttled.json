@@ -1,0 +1,35 @@
+{
+  "case": "throttled",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-rate-limited",
+  "id": "C61",
+  "request": {
+    "body": {
+      "name": "Too soon"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/backups"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "TooManyRequestsHttpException",
+          "detail": "Only 2 backups may be generated within a 600 second span of time.",
+          "status": "429"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "retry-after": "596",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 429
+  }
+}

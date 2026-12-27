@@ -1,0 +1,22 @@
+{
+  "case": "new",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C33",
+  "request": {
+    "body_text": "one\ntwo\n",
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "text/plain"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/files/write",
+    "query": "file=/notes.txt"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

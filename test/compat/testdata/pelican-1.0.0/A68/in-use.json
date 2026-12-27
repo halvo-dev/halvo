@@ -1,0 +1,29 @@
+{
+  "case": "in-use",
+  "dialect": "pelican-1.0.0",
+  "id": "A68",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/mounts/1"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "HasActiveServersException",
+          "detail": "A mount must have no servers attached to it in order to be deleted.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 400
+  }
+}

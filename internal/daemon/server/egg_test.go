@@ -300,7 +300,7 @@ func newEggHarness(t *testing.T, ready bool) *eggHarness {
 	e := &eggHarness{volumes: &fakeVolumes{dir: t.TempDir(), failed: map[string]bool{}}, images: &fakeImages{}, net: &fakeNetwork{}, tasks: newFakeTasks(), logs: filepath.Join(t.TempDir(), "logs")}
 	o := Options{Store: s, Runtime: rt, Policy: testPolicy(spec.GetImage(), "halvo/test-installer:m2"), Admission: runtime.NewAdmission(func(context.Context) (uint64, error) { return 1 << 50, nil }, 1<<30, 30<<20), GetSpec: func(context.Context, string) (*daemonv1.ServerSpec, error) {
 		return proto.Clone(spec).(*daemonv1.ServerSpec), nil
-	}, Egg: EggOptions{Volumes: e.volumes, Images: e.images, Network: e.net, Tasks: e.tasks, StateDir: t.TempDir(), InstallLogDir: e.logs, ContainerIDs: idmap.IDs{UID: 988, GID: 988}, InstallerMemory: 1 << 30,
+	}, Egg: EggOptions{Volumes: e.volumes, Images: e.images, Network: e.net, Tasks: e.tasks, StateDir: t.TempDir(), InstallLogDir: e.logs, ContainerIDs: idmap.IDs{UID: 988, GID: 988}, Installer: func() (uint64, string) { return 1 << 30, "" },
 		Roots: func(ctx context.Context, id string, quota int64) (*fs.Root, error) {
 			return fs.New(ctx, e.volumes.Mountpoint(id), fs.Config{QuotaBytes: quota, Options: fs.Options{Owner: fsOwner(), MinFreeBytes: 1}})
 		}}}

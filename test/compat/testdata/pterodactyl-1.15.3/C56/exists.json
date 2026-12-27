@@ -1,0 +1,37 @@
+{
+  "case": "exists",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-subuser-exists",
+  "id": "C56",
+  "request": {
+    "body": {
+      "email": "member@example.com",
+      "permissions": [
+        "file.read"
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/users"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ServerSubuserExistsException",
+          "detail": "A user with that email address is already assigned as a subuser for this server.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "10"
+    },
+    "status": 400
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "case": "force",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A37",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "DELETE",
+    "path": "/api/application/servers/4/force"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

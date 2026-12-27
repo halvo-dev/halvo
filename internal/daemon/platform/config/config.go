@@ -156,6 +156,11 @@ type Config struct {
 	UserlandProxy string // "" (not requested), "true" or "false"
 	UsernsRemap   string // "" (not requested) or the value, e.g. "default"
 	FreshInstall  bool
+
+	// Settings are the flags of the command with their source, in the order
+	// of their names (SPEC-0017 D9: a remote setting that is set here is
+	// locked, and the panel shows all of them).
+	Settings []Setting
 }
 
 type values []string
@@ -217,9 +222,11 @@ func ParseEnv(args []string, env Env) (Config, error) {
 		return Config{}, err
 	}
 	// SPEC-0014 D52: flag > environment > env file > default.
+	cli := given(f)
 	if err := applyEnv(f, r, env); err != nil {
 		return Config{}, err
 	}
+	c.Settings = settingsOf(f, cli)
 	if f.NArg() != 0 || c.StateDir == "" {
 		return Config{}, errors.New("unexpected arguments or empty state directory")
 	}

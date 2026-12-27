@@ -446,7 +446,7 @@ func TestPullDeny(t *testing.T) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	p := &publicPulls{own: []uint16{8443}}
+	p := &publicPulls{own: func() []uint16 { return []uint16{8443} }}
 	if _, err := p.client(context.Background()); err != nil {
 		t.Fatal(err)
 	}

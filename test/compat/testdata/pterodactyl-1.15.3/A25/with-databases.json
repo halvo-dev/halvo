@@ -1,0 +1,90 @@
+{
+  "case": "with-databases",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A25",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/2",
+    "query": "include=databases"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 3,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "9",
+            "GREETING": "hi",
+            "P_SERVER_ALLOCATION_LIMIT": 1,
+            "P_SERVER_LOCATION": "fra",
+            "P_SERVER_UUID": "539f89a6-987e-4faf-a2d7-3d4fff65b2b2",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 1,
+          "skip_scripts": false,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:33+00:00",
+        "description": "Changed",
+        "egg": 1,
+        "external_id": "srv-1002",
+        "feature_limits": {
+          "allocations": 1,
+          "backups": 1,
+          "databases": 1
+        },
+        "id": 2,
+        "identifier": "539f89a6",
+        "limits": {
+          "cpu": 40,
+          "disk": 1200,
+          "io": 500,
+          "memory": 160,
+          "oom_disabled": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Beta renamed",
+        "nest": 1,
+        "node": 1,
+        "relationships": {
+          "databases": {
+            "data": [
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T17:38:12+00:00",
+                  "database": "s2_shop",
+                  "host": 1,
+                  "id": 2,
+                  "max_connections": 0,
+                  "remote": "%",
+                  "server": 2,
+                  "updated_at": "2026-12-27T17:38:13+00:00",
+                  "username": "u2_pGvt37Yn1y"
+                },
+                "object": "databases"
+              }
+            ],
+            "object": "list"
+          }
+        },
+        "status": null,
+        "suspended": false,
+        "updated_at": "2026-12-27T17:38:11+00:00",
+        "user": 2,
+        "uuid": "539f89a6-987e-4faf-a2d7-3d4fff65b2b2"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

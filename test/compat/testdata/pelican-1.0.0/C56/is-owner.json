@@ -1,0 +1,37 @@
+{
+  "case": "is-owner",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-subuser-exists",
+  "id": "C56",
+  "request": {
+    "body": {
+      "email": "owner@example.com",
+      "permissions": [
+        "file.read"
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/users"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "UserIsServerOwnerException",
+          "detail": "You cannot add the server owner as a subuser for this server.",
+          "status": "400"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "10"
+    },
+    "status": 400
+  }
+}
