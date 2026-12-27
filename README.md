@@ -22,7 +22,7 @@ One command to install, a setup wizard in the browser, signed updates with one c
 </div>
 
 > [!WARNING]
-> Halvo is working towards v1 (feature parity with Pelican 1.0, without plugins). It is in public beta; there is no stable release yet. Please do not run it in production.
+> Halvo is in public beta and working towards v1; there is no stable release yet. Please do not run it in production. [What v1 covers](#what-v1-covers) says what is planned and what is still missing.
 
 ## Why Halvo
 
@@ -53,7 +53,7 @@ Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo k
 
 **For admins and hosters**
 
-- Paper, Vanilla and Velocity eggs included; import Pterodactyl and Pelican eggs (PTDL and PLCN)
+- Paper, Vanilla and Velocity eggs included; import Pterodactyl and Pelican eggs (PTDL and PLCN), [with limits in the beta](#importing-eggs-in-the-beta)
 - Velocity networks with private bridge addresses between servers on a node
 - Nodes with quota modes, resource limits and transfers between nodes
 - Two-factor authentication with TOTP, email codes or passkeys
@@ -63,6 +63,23 @@ Panels like Pterodactyl and Pelican made game server hosting accessible. Halvo k
 </td>
 </tr>
 </table>
+
+## What v1 covers
+
+The goal for v1 is every feature that a user or an admin can see in Pelican 1.0 and Pterodactyl 1.x ([ADR-0046](docs/decisions/0046-v1-scope-full-visible-parity.md)). The [parity list](docs/parity/v1-parity-list.md) names each feature and [the parts that are still being built](docs/parity/v1-parity-list.md#still-being-built). The largest of those is an API that existing Pterodactyl and Pelican clients can use; today Halvo has only its [own REST API](docs/operator/api.md).
+
+These are not part of v1:
+
+- **Plugins and themes.** Halvo has no plugin system.
+- **Moving an existing installation.** Halvo cannot take over the panel data, nodes or backups of a Pterodactyl or Pelican installation. You set up your servers in Halvo anew. Of the old installation, you can import only the eggs.
+- **Wings nodes.** Halvo has its own daemon and does not work with Wings.
+- **Transfers over shared storage.** A transfer always copies the files, also between nodes that share a storage.
+
+The [roadmap](docs/roadmap-after-v1.md) says which of these are planned for later.
+
+### Importing eggs in the beta
+
+`v1.0.0-beta.1` starts every server without a shell. An egg whose startup command needs one, for example for `&&`, pipes or `$(...)`, cannot run in it, and neither can an install script that installs packages. A sandboxed shell mode for these eggs is still being worked on and cannot be used on `main` yet. The same goes for eggs that inherit from another egg. The import preview lists what it could not translate, so read it before you confirm.
 
 ## Install
 

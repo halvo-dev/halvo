@@ -1,16 +1,36 @@
 # Halvo v1 – Consolidated parity list (panel + daemon)
 
-As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyses of the reference projects (maintainer notes)
+As of 2026-12-28 · Source: the four code analyses of the reference projects (maintainer notes)
 
-**Baseline:** Pelican 1.0 without the plugin system, panel and daemon ([ADR-0005](../decisions/0005-parity-baseline-pelican-1-0.md)). Pterodactyl serves as a secondary source for details and pitfalls.
+**Baseline:** every feature of Pelican 1.0 and Pterodactyl 1.x that a user or an admin can see, panel and daemon ([ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md)). It replaces the earlier baseline, Pelican 1.0 only ([ADR-0005](../decisions/0005-parity-baseline-pelican-1-0.md)). Two things are left out on purpose: the plugin system and transfers over shared storage. Moving an existing installation to Halvo comes after v1. Section C has the full list.
+
+This is a list of requirements. An entry says what v1 has to do, not that it is done, and the boxes are not ticked yet. [Still being built](#still-being-built) names the parts that are missing on `main`.
 
 ## Ground rules for this list
 
-1. **Parity means equivalent function for the user, not the same contract.** Halvo is not Wings-compatible ([ADR-0007](../decisions/0007-own-daemon-not-wings-compatible.md)). Recommendations in the Wings analyses to adopt routes, JSON fields, error texts, websocket event names, config paths (`/var/lib/pelican/...`, `/etc/pelican/...`) or ignore file names (`.pelicanignore`, `.pteroignore`) "1:1 for panel compatibility" **do not apply**. What is adopted is behavior, limits and security logic.
+1. **Parity means equivalent function for the user, not the same contract.** Halvo is not Wings-compatible ([ADR-0007](../decisions/0007-own-daemon-not-wings-compatible.md)). Recommendations in the Wings analyses to adopt routes, JSON fields, error texts, websocket event names, config paths (`/var/lib/pelican/...`, `/etc/pelican/...`) or ignore file names (`.pelicanignore`, `.pteroignore`) "1:1 for panel compatibility" **do not apply**. What is adopted is behavior, limits and security logic. [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md) makes two exceptions: a compatible client and application API next to Halvo's own (section A8), and `.pteroignore` as a fallback for the ignore file of a backup.
 2. Where a Halvo decision changes the reference project, this is noted as **Halvo:** on the entry.
 3. Numbers (limits, timeouts) come from the reference project. They are starting values for the spec, not a must.
 4. IDs (`P-…` panel, `D-…` daemon) are meant for specs and task files and should remain stable.
 5. The sections "Do not adopt" and "Known bugs" are just as binding as the feature list: specs must show that Halvo does not make these mistakes.
+
+## Still being built
+
+As of 2026-12-28. These parts belong to v1 and are not finished on `main`, so do not rely on them. A released version can lack more than this: its [release notes](../release/notes/) list the gaps of that version.
+
+| Area | Not finished yet | Entries |
+|---|---|---|
+| Compatible API | The client and application API that existing Pterodactyl and Pelican clients can use, with its own keys and single-use file and backup links | P-API-01, P-API-02 |
+| Eggs | Shell mode and installers that install packages (see the last row), importing eggs that inherit from another egg, some rules, stop signals and config-file operations of the import, the Pterodactyl default eggs, a default egg source that can be reached, and proof that eggs for games other than Minecraft run | P-EGG-02, P-EGG-04, P-EGG-06, D-PARS-02 |
+| Server options | A startup command as free text, skipping the install script after the server was created, crash policy and autostart per server, time zone per server, and the OOM-killer setting (shown as not applicable) | P-SRV-01, P-SRV-05, D-LIFE-09, D-SYS-06 |
+| Networks and mounts | Host and custom Docker networks, mount targets outside `/mnt` | P-INFRA-07, D-DOCK-06, D-DOCK-08 |
+| Files | More archive formats (creating tar.bz2 and tar.xz; extracting tar.xz, tar.zst, 7z, rar and single compressed files), extracting into an existing folder, deleting a folder while keeping files the user may not delete, the upload limit per node, and pulling files over plain HTTP or from private networks an admin allows | P-UI-05, P-INFRA-01, D-FS-05, D-FS-06, D-FS-09, D-NET-01, D-NET-02 |
+| SFTP | Symbolic links, file times, session limits per node, and key-only login for a whole node | D-FS-07, D-SFTP-02, D-SFTP-04, D-SFTP-05 |
+| Nodes | Rootless Docker, and the daemon as a container image | D-SYS-13 |
+| Accounts | reCAPTCHA and avatars | P-AUTH-08, P-AUTH-09, P-BASE-04 |
+| Opt-in uploads | Upload of panel logs and diagnostics, and telemetry, each with a preview and to an address the operator sets | P-BASE-06, D-SYS-09 |
+| Languages | The translations beyond English and German. The panel offers a language once its translation exists. | P-BASE-12 |
+| New node features | Code for these is on `main`, but panel and nodes do not agree on the protocol version it needs yet, so the panel refuses them or shows no values: egg shell mode and package-installing installers, stopping a server with the image's own signal, SIGABRT or SIGKILL, daemon settings from the panel, load, swap, disks and interface addresses of a node, Docker disk usage, image prune and the diagnostics report from the panel, the schedule task that deletes files, backup export settings with resumable downloads, and the display of a start that waits on the node | P-EGG-02, P-INFRA-01, P-UI-07, P-UI-08, D-SYS-02, D-SYS-04, D-SYS-09, D-SYS-11, D-LIFE-12, D-BACKUP-05 |
 
 ## Reference abbreviations
 
@@ -34,13 +54,13 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 - [ ] **P-BASE-03 Installer wizard** (requirements, environment, DB, eggs, queue/scheduler) plus CLI variant. **Halvo:** PostgreSQL only ([ADR-0010](../decisions/0010-panel-database-postgresql-only.md)); setup of the restic recovery key ([ADR-0014](../decisions/0014-restic-key-management.md)); fetch eggs from an index, none preinstalled; one-command install followed by a setup wizard in the browser, without preinstalled packages or edited files ([ADR-0021](../decisions/0021-one-command-install-panel-native.md), architecture 09). — `PO §0.2 Phase 1`, `PI T4 §4.2`, `T01 §5`
 - [ ] **P-BASE-04 Settings in the admin area** (name, logo, favicon, debug, avatar source, binary/decimal prefix, navigation layout, 2FA enforcement, trusted proxies incl. "set Cloudflare", captcha, mail incl. test mail, backup throttle, OAuth providers, auto-allocation range, mail notifications individually switchable, timeouts to the daemon, activity retention, rate limits, editable server description, console font, webhook retention). Values from the process environment lock the field. Saving is logged as `audit`. **Halvo:** storage location is free (Pelican writes `.env`). — `PI T1 §4.3`, `T03 §2`
 - [ ] **P-BASE-05 Health page** with checks for DB, cache, queue, scheduler heartbeat, disk space, panel version, daemon versions of the nodes, debug mode; badge with the number of failed checks; endpoint `GET /health` with secret (503 on error or stale results) and liveness route. — `PI T1 §4.1`, `PI T4 §3.6`
-- [ ] **P-BASE-06 Panel logs:** list by date and level, view, download, delete. Pelican uploads to `logs.pelican.dev` on click. **Halvo:** upload target open (own service or drop it, v1 is local). — `PI T1 §4.1`
+- [ ] **P-BASE-06 Panel logs:** list by date and level, view, download, delete. Pelican uploads to `logs.pelican.dev` on click. **Halvo:** upload only to an address the operator sets, off by default, with a preview ([ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md)). — `PI T1 §4.1`
 - [ ] **P-BASE-07 Self-update of the panel:** update notice with changelog, preflight (platform, version, permissions, disk space, tools), maintenance mode with bypass for the admin, DB backup, swap, migration, **rollback on error**, status display, can be disabled via environment. **Halvo:** verify releases as **signed** (Pelican only checks a checksum from the same source); signature with an own Ed25519 release key plus Sigstore ([ADR-0024](../decisions/0024-release-signing-own-key-plus-sigstore.md)); plugin compatibility check is dropped ([ADR-0006](../decisions/0006-no-plugin-api-in-v1.md)); Docker deployments update via image. — `PI T1 §4.2`, `PI T4 §4.3`, `PO §0.2 Phase 4`
 - [ ] **P-BASE-08 Dashboard widgets:** version/update, "no nodes yet" onboarding, help links. — `PI T1 §4.2`
 - [ ] **P-BASE-09 Scheduler and background jobs:** run schedules, prune activity/webhooks, mark stuck backups as failed (Pelican: 360 min), health checks, transfer batches. — `PO §0.2 Phase 8`, `PI T3 §8–9`, `T01 §5`
 - [ ] **P-BASE-10 CLI commands:** create/delete user, disable a user's 2FA, create/configure/list node, bulk power for servers, info, maintenance (image prune, cleanup). — `PI T3 §9.2`, `T01 §5.4`
 - [ ] **P-BASE-11 Docker Compose deployment** for the panel (with PostgreSQL). **Halvo:** second, documented path; the default is a native `.deb` with PostgreSQL from PGDG ([ADR-0021](../decisions/0021-one-command-install-panel-native.md)). — `PI T4 §4.3`
-- [ ] **P-BASE-12 i18n** (at least DE and EN) and consistent binary/decimal prefixes (MiB/MB) everywhere. — `PO §0.2 Phase 8`, `PI T4 §4.4`, `TO §5 step 7`
+- [ ] **P-BASE-12 i18n** (the languages Pelican ships, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md); German and English are reviewed, others can start as machine translations and are marked as such) and consistent binary/decimal prefixes (MiB/MB) everywhere. — `PO §0.2 Phase 8`, `PI T4 §4.4`, `TO §5 step 7`
 
 ## A2 Authentication and account
 
@@ -50,8 +70,8 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 - [ ] **P-AUTH-04 Email MFA** as a second MFA method. — `PO §0.2 Phase 2`, `PI T2 §2.5`
 - [ ] **P-AUTH-05 2FA enforcement:** none / admins only / all; users without MFA are redirected to 2FA setup, the API returns an error. — `PI T2 §2.5`, `PI T1 §4.3`
 - [ ] **P-AUTH-06 Passkeys** (HTTPS only): register, list, delete, log in with them. — `PI T2 §2.2, §2.5`
-- [ ] **P-AUTH-07 OAuth login** with link/unlink in the profile, optionally create missing users or link by email (verified email only), CSRF nonce with 5-minute window. Pelican providers: Facebook, X, LinkedIn, Google, GitHub, GitLab, Bitbucket, Slack, Authentik, Discord, Steam. **Halvo:** providers built in, no plugin registry ([ADR-0006](../decisions/0006-no-plugin-api-in-v1.md)); which providers are in v1 is open for the spec (Discord, GitHub, Google, Steam and a generic OIDC provider would be obvious). — `PI T2 §2.3`, `PI T4 §1.3`
-- [ ] **P-AUTH-08 Captcha** on login (Pelican: Cloudflare Turnstile only, with hostname check). **Halvo:** built in; also on password reset. — `PI T2 §2.4`, `TO §2.1`
+- [ ] **P-AUTH-07 OAuth login** with link/unlink in the profile, optionally create missing users or link by email (verified email only), CSRF nonce with 5-minute window. Pelican providers: Facebook, X, LinkedIn, Google, GitHub, GitLab, Bitbucket, Slack, Authentik, Discord, Steam. **Halvo:** providers built in, no plugin registry ([ADR-0006](../decisions/0006-no-plugin-api-in-v1.md)); the providers are generic OIDC, Discord, GitHub, Steam, Facebook, X and Bitbucket ([ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md)); the others sign in through OIDC where they support it. — `PI T2 §2.3`, `PI T4 §1.3`
+- [ ] **P-AUTH-08 Captcha** on login (Pelican: Cloudflare Turnstile only, with hostname check). **Halvo:** built in; also on password reset; reCAPTCHA as a further provider for Pterodactyl parity, off by default ([ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md)). — `PI T2 §2.4`, `TO §2.1`
 - [ ] **P-AUTH-09 Profile:** username, email (changes limited, Pterodactyl 3/24 h), password, timezone, language, avatar (upload optional), navigation layout, console font/size/lines, graph period, delete account (not with own servers, not the last root admin). — `PI T2 §2.5`, `T02 §2.1`
 - [ ] **P-AUTH-10 Account API keys:** description, IP/CIDR allowlist, one-time display, last used, maximum count (Pterodactyl 25). **Halvo:** store secrets hashed (see section D). — `PI T2 §2.5`, `PI T3 §1.1`, `T02 §7.5`
 - [ ] **P-AUTH-11 SSH keys for SFTP** (RSA, Ed25519, ECDSA, SK keys; SHA-256 fingerprint). — `PI T2 §2.5`, `TO §2.1`, `T01 §1.18`
@@ -80,8 +100,8 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 ## A5 Eggs
 
 - [ ] **P-EGG-01 Egg management:** Docker images (display name → image), startup command(s), stop command/signal, "started" detection, config file parser, install script (container, entrypoint), egg features, variables with rules, visible/editable per variable, file denylist, tags/groups. **Halvo:** own structured format, rules e.g. as JSON Schema ([ADR-0012](../decisions/0012-own-egg-format-with-import.md)). — `PI T4 §2.1, §2.5`, `T03 §1.10, §3`
-- [ ] **P-EGG-02 Egg import** from `PTDL_v1/v2` (JSON) and `PLCN_v3` (JSON/YAML), upsert by stable ID, update via URL. **Halvo:** translation into the Halvo format with full validation and a report on rules that cannot be translated; SSRF protection when loading via URL. — `PI T4 §2.2–2.3`, `T03 §3`, `T01 §4.12`
-- [ ] **P-EGG-03 Egg export.** **Halvo:** later ([ADR-0012](../decisions/0012-own-egg-format-with-import.md)), not in v1. — `PI T4 §2.2`
+- [ ] **P-EGG-02 Egg import** from `PTDL_v1/v2` (JSON) and `PLCN_v3` (JSON/YAML), upsert by stable ID, update via URL. **Halvo:** translation into the Halvo format with full validation and a report on rules that cannot be translated; SSRF protection when loading via URL. Eggs that need a shell run in a sandboxed shell mode inside the same container isolation ([ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md)). — `PI T4 §2.2–2.3`, `T03 §3`, `T01 §4.12`
+- [ ] **P-EGG-03 Egg export.** **Halvo:** as `halvo.egg/v1`, `PTDL_v2` or `PLCN_v3`, with a report on what the chosen format cannot carry ([ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md)). — `PI T4 §2.2`
 - [ ] **P-EGG-04 Inheritance** `config_from` / `copy_script_from` (Pterodactyl: only within one group, no chains) – map it during import. — `TO §2.12`
 - [ ] **P-EGG-05 Config placeholders** `{{server.build.*}}`, `{{env.X}}` (replaced by the panel) and daemon placeholders. — `TO §3 No. 5`, `PI T4 §2.4`
 - [ ] **P-EGG-06 Egg index** in the installer and in the admin area, from which eggs are fetched. — `PO §0.3 No. 9`, `PI T4 §2.6`
@@ -120,6 +140,8 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 
 ## A8 APIs
 
+**Halvo:** v1 has two APIs. The native one follows Halvo's own OpenAPI contract. Next to it, a compatible client and application API takes the paths, IDs and JSON shapes of Pterodactyl and Pelican, so that existing billing modules, bots and scripts keep working ([ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md)). The compatible API is [still being built](#still-being-built).
+
 - [ ] **P-API-01 Client API** (end users): account, API/SSH keys, server list, all server actions incl. websocket token, files, backups, schedules, subusers, databases, allocations. — `PI T3 §4`, `T02 §2`
 - [ ] **P-API-02 Application API** (admin/automation): users, nodes (+ allocations, configuration), servers (+ build, startup, details, suspend, reinstall, transfer, databases), eggs, DB hosts, mounts, roles, webhooks. Keys with permissions per resource. **Halvo:** plugin endpoints are dropped; write includes read; an admin's account key has no automatic full access. — `PI T3 §3`, `T02 §3`, `T02 §9`
 - [ ] **P-API-03 Panel ↔ daemon contract:** fetch server configuration (pull, panel is the source of truth), install status, backup/restore/transfer callbacks, SFTP auth, activity ingest, state reset on daemon start. **Halvo:** own contract ([ADR-0007](../decisions/0007-own-daemon-not-wings-compatible.md)); the daemon opens the control channel outbound ([ADR-0019](../decisions/0019-daemon-opens-control-channel-outbound.md)). The panel sends commands (with command ID) over this daemon-initiated channel instead of calling an HTTP API on the daemon; results arrive as acknowledgements and operation reports instead of callbacks, and after every reconnect `Hello` reports running and finished operations (02 §2, §5). — `PI T3 §5–6`, `T02 §4–5`, `PO §0.3 No. 3`
@@ -153,7 +175,7 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 - [ ] **D-SYS-10 Self-update of the daemon.** **Halvo:** signed releases ([ADR-0024](../decisions/0024-release-signing-own-key-plus-sigstore.md)), timeouts, matching platform matrix (Wings: only a checksum from the same source). — `PW w4 F-SYS-15, §6 No. 9, §7`
 - [ ] **D-SYS-11 System endpoints:** system info (version, Docker, kernel, CPU, RAM, OS), host IPs, usage per mount point, Docker disk usage, image prune. — `PW w3 F-API-17–21`, `PW w4 F-SYS-36–39`
 - [ ] **D-SYS-12 Connection limits** from `RLIMIT_NOFILE` for HTTP and SFTP. — `PW w4 F-SYS-44b`
-- [ ] **D-SYS-13 Runtime interface** for container runtime, installer and scheduler; in v1 Docker only ([ADR-0008](../decisions/0008-daemon-root-with-hardened-docker.md)). — `PW w1 F-SRV-06`, `PW w4 F-SYS-45, §7`
+- [ ] **D-SYS-13 Runtime interface** for container runtime, installer and scheduler; in v1 Docker only ([ADR-0008](../decisions/0008-daemon-root-with-hardened-docker.md)). Docker may run rootless, and the daemon may run from a container image; both are opt-in ([ADR-0047](../decisions/0047-runtime-parity-narrowings.md)). — `PW w1 F-SRV-06`, `PW w4 F-SYS-45, §7`
 - [ ] **D-SYS-14 Reject Docker snap**, report cleanly when Docker is not reachable. — `PW w4 F-SYS-07`
 - [ ] **D-SYS-15 cgroup v2 only:** the install script and the daemon check for cgroup v2 at startup and abort on v1 hosts with a clear message and a fix ([ADR-0025](../decisions/0025-cgroup-v2-only.md)). — new, no reference project
 - [ ] **D-SYS-16 User namespaces (userns-remap) by default** on nodes that Halvo installs fresh, can be disabled; on existing Docker installations only a recommendation in `halvo doctor` ([ADR-0028](../decisions/0028-user-namespaces-default-on-new-nodes.md)). — new, no reference project
@@ -197,7 +219,7 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 - [ ] **D-DOCK-03 Resource limits:** memory with overhead multiplier (JVM), reservation, swap, PIDs, IO weight only if supported, CPU quota/shares/cpuset; omit CPU fields when unlimited (Java detection). — `PW w1 F-SRV-59, §6 No. 11–14`, `TW 01 gotcha 27/28`
 - [ ] **D-DOCK-04 CPU burst** optionally via feature flag. — `PW w1 F-SRV-60, §7`
 - [ ] **D-DOCK-05 Docker network:** check/create (IPv4 + IPv6), automatically on subnet conflict. **Halvo:** detect and report deviations instead of silently accepting them; own network/bridge name. — `PW w1 F-SRV-55`, `PW w4 F-SYS-42, §6 No. 5, §7`
-- [ ] **D-DOCK-06 Network modes:** default, force outgoing IP, macvlan; redirect loopback allocations to the Docker interface IP. — `PW w1 F-SRV-61/62`, `PW w4 F-SYS-43`
+- [ ] **D-DOCK-06 Network modes:** default, force outgoing IP, macvlan, host and custom networks (the last two only where the operator allows them on the node, [ADR-0047](../decisions/0047-runtime-parity-narrowings.md)); redirect loopback allocations to the Docker interface IP. — `PW w1 F-SRV-61/62`, `PW w4 F-SYS-43`
 - [ ] **D-DOCK-07 Attach before start, reattach on stream loss** (3 per 5 min), never mark unmanaged containers as offline. — `PW w1 F-SRV-63, §6 No. 10`
 - [ ] **D-DOCK-08 Custom mounts** only under allowed paths after symlink resolution, parent directories not writable by the container user, report skipped mounts. — `PW w1 F-SRV-66`, `TW 01 Security`
 
@@ -274,21 +296,25 @@ As of 2026-11-22 · Draft for approval by Jonas · Source: the four code analyse
 
 # C. Deliberately not in v1
 
-| Pelican function | Reason | Source |
+| Function | Reason | Source |
 |---|---|---|
-| Plugin system (manifest, hub, load order, safe mode, Composer packages) and UI hooks | [ADR-0006](../decisions/0006-no-plugin-api-in-v1.md) | `PO §0.2 Phase 9`, `PI T4 §1` |
+| **Import module:** moving the data of a Pterodactyl or Pelican panel to Halvo (users, nodes, servers, schedules and the rest) | after v1, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md) | – |
+| **Import module:** taking over an existing Wings node with its server files | after v1, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md) | – |
+| **Import module:** importing backups that Pterodactyl or Pelican made | after v1, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md) | – |
+| Plugin system (manifest, hub, load order, safe mode, Composer packages) and UI hooks | after v1, [ADR-0006](../decisions/0006-no-plugin-api-in-v1.md) and [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md) | `PO §0.2 Phase 9`, `PI T4 §1` |
 | Themes and language packs as plugins (theme selection, forced theme) | follows from ADR-0006; i18n itself is v1 | `PI T2 §2.6`, `PI T1 §4.3` |
 | Application API endpoints for plugins | follows from ADR-0006 | `PI T3 §3.8` |
 | Plugin compatibility check during self-update | follows from ADR-0006 | `PI T1 §4.2` |
 | Panel on SQLite, MySQL, MariaDB | [ADR-0010](../decisions/0010-panel-database-postgresql-only.md) | `PO §0.1 Stack` |
-| Wings compatibility (running nodes with the original Wings, mixed operation during transfers) | [ADR-0007](../decisions/0007-own-daemon-not-wings-compatible.md) | `TO §1`, `PW w1 §7` |
-| Egg export | [ADR-0012](../decisions/0012-own-egg-format-with-import.md) | `PI T4 §2.2` |
-| Daemon on macOS, special paths for distroless images | Linux only (01) | `PW w4 F-SYS-52, §6 No. 10` |
-| Rootless operation of the daemon | [ADR-0008](../decisions/0008-daemon-root-with-hardened-docker.md) | `PW w4 F-SYS-24` |
-| Hytale OAuth as an egg feature | not relevant to the target audience; check for the spec | `TO §2.3` |
-| Telemetry | if at all, opt-in only | `TO §2.12, §5 step 7` |
+| Wings compatibility (running nodes with the original Wings, mixed operation during transfers) | not planned, [ADR-0007](../decisions/0007-own-daemon-not-wings-compatible.md) | `TO §1`, `PW w1 §7` |
+| Transfers over shared storage without copying the files | can follow in v1.x, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md), amendment 2026-12-27 | `PW w1 F-SRV-51` |
+| Features that Pterodactyl 2.0 or later upstream releases introduced | v1.x scope, [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md) | – |
+| Daemon on macOS | Linux only (01) | `PW w4 F-SYS-52, §6 No. 10` |
+| Rootless operation of the daemon itself | [ADR-0008](../decisions/0008-daemon-root-with-hardened-docker.md); only Docker may run rootless ([ADR-0047](../decisions/0047-runtime-parity-narrowings.md)) | `PW w4 F-SYS-24` |
 | Profile export/import, Halvo account | [ADR-0002](../decisions/0002-v1-fully-local.md), [ADR-0003](../decisions/0003-no-profile-export-in-v1.md) | – |
 | MC live values, two-stage reboot, Pro features | [ADR-0004](../decisions/0004-v1-pure-parity.md) (v2) | – |
+
+The [roadmap after v1](../roadmap-after-v1.md) says what follows. Earlier versions of this table also had egg export, the Hytale sign-in, opt-in telemetry and a container image of the daemon. [ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md), [ADR-0047](../decisions/0047-runtime-parity-narrowings.md) and [ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md) made them part of v1.
 
 ---
 
@@ -393,10 +419,10 @@ The Pelican Panel bugs are marked as *unverified* in the analysis. According to 
 
 # F. Open questions for the specs
 
-1. **Approval of this list** by Jonas (tracked in 04 as "free scope v1").
-2. Which OAuth providers, captcha providers, webhook types and egg features are built in (P-AUTH-07, P-AUTH-08, P-CROSS-03, P-UI-04).
+1. ~~**Approval of this list** by Jonas (tracked in 04 as "free scope v1").~~ **Superseded ([ADR-0046](../decisions/0046-v1-scope-full-visible-parity.md)):** the scope of v1 is decided there.
+2. Which ~~OAuth providers, captcha providers,~~ webhook types and egg features are built in (P-AUTH-07, P-AUTH-08, P-CROSS-03, P-UI-04). **Superseded for the providers ([ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md)).**
 3. restic: ~~deletion protection against compromised nodes~~, export for download, ~~transfer of backups~~ (ADR-0013, D-BACKUP-04/05, D-TRANS-04). **Superseded ([ADR-0022](../decisions/0022-backup-deletion-protection-append-only-gateway.md)):** deletion protection via the append-only gateway; on a transfer the target node gets gateway access to the repository. Still open: the export step for the download (proposal: `restic dump`, architecture 04 §1).
 4. Engines for game server database hosts (ADR-0010, P-INFRA-05).
-5. Upload target for panel logs and diagnostics reports, or drop it (P-BASE-06, D-SYS-09).
+5. ~~Upload target for panel logs and diagnostics reports, or drop it (P-BASE-06, D-SYS-09).~~ **Superseded ([ADR-0048](../decisions/0048-egg-export-and-opt-in-integrations.md)):** an address the operator sets.
 6. Acceptance criteria per area; starting point: test list in `T03 §7`.
 7. Build order. Proposal from `TO §5`: foundation → infrastructure/daemon contract → eggs → server lifecycle → real-time (console, files, SFTP) → core product (subusers, backups, DBs, schedules, activity, mails) → expansion (transfers, mounts, egg features, admin roles, i18n). Because of ADR-0018, it is advisable to build the file sandbox (D-FS) and egg import (P-EGG-02) early.
