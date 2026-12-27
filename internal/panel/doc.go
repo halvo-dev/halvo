@@ -42,39 +42,55 @@
 //     locks its server row first and reaches the node row only through a
 //     foreign key, FOR KEY SHARE; a decommission locks the servers of the
 //     node and those of its open transfers, which can be on another node:
-//     their allocations, all of the servers and then their owners'
-//     auth.users rows, each in ID order, before it ends a transfer, because
-//     a cleanup command reaches its server through a foreign key, and
-//     before the first revocation, which takes authz.revocation_log_head);
+//     their allocations, all of the servers and then the auth.users rows of
+//     their owners and of the requesters of these transfers, each in ID
+//     order, before it ends a transfer, because a cleanup command reaches its
+//     server through a foreign key, and before the first revocation, which
+//     takes authz.revocation_log_head; Hello, a resource report and the
+//     sweeps of deletions and transfer cleanups lock every server they can
+//     reach at once, in ID order, see below);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
 //     create, resource update, node settings update, results and Hello
 //     follow it; infra.node_usage is locked right after the node row by a
 //     resource report);
-//  7. eggs.import_quota (the per-user preview quota row, D26);
-//  8. eggs.import_previews (confirm locks its preview; deleting an egg
+//     6b. servers.transfers, after its server and after the auth.users rows of
+//     its requester and of the owner (see below); several of them in ID order;
+//  7. eggs.import_previews (confirm locks its preview; deleting an egg
 //     updates the previews that match it through the ON DELETE SET NULL
-//     action of match_egg_id, after the egg row).
+//     action of match_egg_id, after the egg row);
+//  8. eggs.import_quota (the per-user preview quota row, D26).
 //
 // The egg transactions follow this order: import confirm reads its preview
-// without a lock to find the target egg, locks the egg, then locks and
-// revalidates the preview; preview creation locks the matched egg FOR SHARE
-// before the quota row and inserts the preview last; egg delete locks the
-// egg and only then lets the foreign key action touch previews.
+// without a lock to find the target egg, locks the egg and its servers, then
+// locks and revalidates the preview; preview creation locks the matched egg
+// FOR SHARE, inserts the preview, whose foreign key locks the user, and then
+// locks the quota row and counts; egg delete locks the egg and only then lets
+// the foreign key action touch previews.
 // GetServer reads the server, locks its egg FOR SHARE and reads the server
 // and its variable values again on the same connection, so the spec is one
 // coherent state (an egg update cannot commit in between).
 //
 // The node lock is what serializes the transactions of one node; a step
 // inside it may touch a later table and then a further row of an earlier
-// one (Hello applies one command entry, which can update its server,
-// before it locks the next command) because no other transaction that
-// takes the node row first can run concurrently with LockNode. It does not
-// hold back a transaction that takes no node row first (an egg update, a
-// mount change, a suspension): against those only the order of the eggs and
-// the server rows counts. A decommission therefore locks all of its servers
-// in ID order; Hello does not, it takes them in the order of the daemon's
-// entries.
+// one (Hello locks its servers before the commands of its entries, a transfer
+// step locks its server before the allocations) because no other transaction
+// that takes the node row first can run concurrently with LockNode. It does
+// not hold back a transaction that takes no node row first (an egg update, a
+// mount change, a suspension, an account deletion, the cancel of a transfer
+// batch): against those only the order of the eggs, the servers and the
+// transfers counts.
+//
+// A transaction that reaches several servers of a node therefore locks all of
+// them in ID order before the first one: a decommission, and with
+// LockNodeServers Hello, a resource report and the sweeps of deletions and
+// transfer cleanups. The daemon lists servers in its own order and names one
+// server in several lists (command entries, observations, applied resources,
+// migrations), so an order of the lists would not be enough. Hello keeps the
+// order of the entries for their effects and applies each in a savepoint; the
+// locks are taken before the first savepoint, so a refused entry does not
+// give one back. It locks the transfers of its entries in the same way
+// (LockCommandTransfers).
 //
 // The node row is taken once, first, in the strongest mode the transaction
 // needs; it is never upgraded. FOR SHARE does not exclude another FOR SHARE,
@@ -127,21 +143,34 @@
 // definition takes the egg FOR SHARE before the server row and refuses a
 // server that has another egg by then.
 //
-// Cycles that are still open; one of the two transactions fails with 40P01:
+// The deletion of an account locks the servers of its memberships, then the
+// user, and reaches the rows that name the user when it deletes it: its import
+// previews and its quota row (ON DELETE CASCADE), its transfers (ON DELETE SET
+// NULL), in no order. A transaction that holds such a row must not wait for a
+// server or for the user. An import confirm therefore locks the servers of the
+// egg before its preview, a new preview locks the user before the quota row,
+// and a transfer step, which writes the server and the transfer more than once,
+// locks the server, then its owner and the requester FOR KEY SHARE and the
+// transfer last. A transaction that locks several transfers takes their
+// requesters first (lockTransfers).
 //
-//   - An import confirm holds its preview and waits for the servers of the egg.
-//     The deletion of the account that created the preview locks the servers of
-//     its memberships first and reaches the preview through the ON DELETE
-//     CASCADE of created_by.
-//   - Hello takes several server rows in the order of the daemon's entries, an
-//     egg update and a mount change take them in ID order.
-//   - A transfer step that writes its transfer row twice reaches the requesting
-//     user through the foreign key, while the deletion of that account holds the
-//     user row and waits for the transfer row (ON DELETE SET NULL).
+// A cycle that is still open; one of the two transactions fails with 40P01: a
+// request with an idempotency key inserts the key first, which takes the caller
+// FOR KEY SHARE, and then waits for its server. The deletion of the caller's
+// account holds that server as one of its memberships and waits for the user.
 //
 // Tests: TestServerChangeVersusEggUpdateLockOrder,
 // TestServerChangeVersusEggImportLockOrder,
 // TestTransferVersusEggUpdateLockOrder,
+// TestHelloVersusEggUpdateLockOrder,
+// TestHelloVersusTransferBatchCancelLockOrder,
+// TestResourceReportVersusEggUpdateLockOrder,
+// TestCleanupSweepVersusEggUpdateLockOrder,
+// TestImportConfirmVersusAccountDeletionLockOrder,
+// TestImportPreviewVersusAccountDeletionLockOrder,
+// TestTransferVersusAccountDeletionLockOrder,
+// TestTransferBatchVersusAccountDeletionLockOrder,
+// TestDecommissionVersusTransferRequesterLockOrder,
 // TestRestoreResultVersusEggUpdateLockOrder,
 // TestServerChangeRefusesAnotherEgg,
 // TestBackupCreateVersusResourceReportLockOrder,
@@ -218,11 +247,14 @@
 // TestSlowPasswordCommitVersusLogin, TestChangePasswordConcurrent,
 // TestSftpGrantFencedByReenrollment, TestSftpRenewalAndSnapshotFenced.
 //
-// Rows of another node are never locked. Every locking read of a command
-// filters by the authenticated node inside the SELECT ... FOR UPDATE
-// (servers LockCommand), so a message or Hello entry naming another node's
-// command finds nothing; transactions of different nodes therefore share
-// no row locks and cannot deadlock (S-04).
+// A message never locks a row of another node because the daemon names it.
+// Every locking read of a command filters by the authenticated node inside
+// the SELECT ... FOR UPDATE (servers LockCommand), so a message or Hello
+// entry naming another node's command finds nothing (S-04). The one exception
+// comes from the panel's own records: a server that has moved to another node
+// while this node has an open transfer cleanup of it or still lists a command
+// of it. LockNodeServers takes it in ID order with the servers of the node, so
+// transactions of different nodes cannot deadlock.
 //
 // A transaction that needs a lower-numbered row it has not locked yet
 // first reads the key it needs without a lock (for example the node_id of a
