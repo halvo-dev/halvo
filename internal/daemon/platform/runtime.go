@@ -59,6 +59,9 @@ func nodeRuntimeReport(remoteSettingsDisabled bool) *daemonv1.NodeRuntimeReport 
 	return r
 }
 
+// contractVersion is the contract the daemon works with; tests replace it.
+var contractVersion = enroll.ContractVersion
+
 // speaksRuntimeReports reports whether the daemon's NodeLink contract has
 // ConnectRequest.node_runtime (v1.10, SPEC-0014 D55). A v1.9 panel refuses
 // the unknown frame and closes the stream, so a v1.9 daemon never sends it;
@@ -100,7 +103,7 @@ func runtimeChecks(c config.Config) []doctor.Check {
 		}
 		return append(checks, remote)
 	}
-	return append(checks, remoteSettingsCheck(enroll.ContractVersion, c, remote))
+	return append(checks, remoteSettingsCheck(contractVersion, c, remote))
 }
 
 // limitsState is the state file halvod run writes with its PID, so the

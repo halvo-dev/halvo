@@ -48,6 +48,10 @@ import (
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
+// newBackups opens the backup service; tests replace it, because it needs the
+// pinned restic.
+var newBackups = backup.New
+
 func Run(ctx context.Context, c config.Config) error {
 	// SPEC-0017 D13: from here on c has the real paths of the daemon's
 	// directories; no symlink of the settings is followed again.
@@ -89,7 +93,7 @@ func Run(ctx context.Context, c config.Config) error {
 	defer func() { _ = db.Close() }()
 	// SPEC-0017 D9: the values the panel may change come from remote, not
 	// from c.
-	remote := newRemoteSettings(c, enroll.ContractVersion, state.NodeID, state.Epoch, slog.Default())
+	remote := newRemoteSettings(c, contractVersion, state.NodeID, state.Epoch, slog.Default())
 	rt, err := docker.New(ctx, docker.Config{UID: c.UID, GID: c.GID, Policy: policy, LogMaxSize: c.LogMaxSize, LogMaxFile: c.LogMaxFile, Values: remote.containerValues, Identity: rp.accounts, NodeSettings: db.NodeSettings})
 	if err != nil {
 		return err
@@ -248,7 +252,7 @@ func Run(ctx context.Context, c config.Config) error {
 		// SPEC-0014 D59: the locked backup limits replace the commands'.
 		backupOptions.LockedLimits = lockedBackupLimits(db)
 	}
-	backups, err := backup.New(ctx, backupOptions)
+	backups, err := newBackups(ctx, backupOptions)
 	if err != nil {
 		return err
 	}
@@ -347,7 +351,7 @@ func Run(ctx context.Context, c config.Config) error {
 	nodeState.advisories = advisories
 	host := newHostCollector(c, probePath, rt.SwapAccountingSupported(), nodeState.signal, logger)
 	remote.report, remote.hello = nodeState.signal, client.Reconnect
-	if speaksRuntimeReports(enroll.ContractVersion) {
+	if speaksRuntimeReports(contractVersion) {
 		client.NodeRuntime, client.NodeRuntimeChanged = remote.nodeRuntime(db.NodeSettings, host.nodeRuntime(nodeState.report)), nodeState.changed
 		client.ServerRuntime, client.ServerRuntimeChanged = manager.ServerRuntime, manager.ServerRuntimeChanged()
 	}
@@ -356,11 +360,11 @@ func Run(ctx context.Context, c config.Config) error {
 	// (D74) and the resource report (D15).
 	client.System = func() *daemonv1.SystemInfo {
 		checks := runChecks(ctx, facts, storage, db)
-		if speaksRuntimeReports(enroll.ContractVersion) {
+		if speaksRuntimeReports(contractVersion) {
 			checks = append(checks, advisories.Result(ctx).Check())
 		}
 		// TASK-0240 (audit J-10): the doctor's read-only firewall check.
-		checks = append(checks, linkFirewallChecks(ctx, enroll.ContractVersion, remote.config().Config, hostFirewall)...)
+		checks = append(checks, linkFirewallChecks(ctx, contractVersion, remote.config().Config, hostFirewall)...)
 		s := systemInfo(facts, modeName(storage.quota.Mode()), checks, rt.ServerVersion, legacyCount(ctx, db))
 		// SPEC-0005 D3, D40.
 		s.BridgeIpv6 = c.BridgeIPv6.IsValid()
@@ -376,7 +380,7 @@ func Run(ctx context.Context, c config.Config) error {
 		// Resumable backup downloads are v1.13 (SPEC-0006 D124). A v1.11
 		// panel ignores the field and warns about it, so the bump of
 		// enroll.ContractVersion turns it on.
-		r.SupportsBackupExports = backup.SupportsExports(enroll.ContractVersion)
+		r.SupportsBackupExports = backup.SupportsExports(contractVersion)
 		return nil
 	}
 	client.Report = func(ctx context.Context) *daemonv1.ResourceReport {
