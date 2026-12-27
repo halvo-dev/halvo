@@ -108,7 +108,7 @@ const messages: Record<string, MessageDescriptor> = {
   last_root_admin: msg`This is the last active root admin. Make another user root admin first.`,
   logs_not_found: msg`There are no log files for this day (any more).`,
   macvlan_unavailable: msg`Macvlan networking is not available on this node: it needs a macvlan pool with a free address, and the daemon must be started with a macvlan parent interface.`,
-  mail_not_configured: msg`Mail is not set up yet. An admin can enter an SMTP server in the mail settings.`,
+  mail_not_configured: msg`Mail is not set up yet. An admin can set it up in the mail settings.`,
   mail_send_failed: msg`The mail server did not accept the mail.`,
   maintenance: msg`Halvo is being updated. Try again in a few minutes.`,
   message_too_large: msg`The message is too large.`,

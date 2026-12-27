@@ -4020,10 +4020,6 @@ msgstr "An RE2 regular expression. The value above replaces every match; $1 stan
 msgid "An S3-compatible bucket behind the gateway."
 msgstr "An S3-compatible bucket behind the gateway."
 
-#: src/features/admin-health/health-model.ts
-msgid "An SMTP server is set up."
-msgstr "An SMTP server is set up."
-
 #: src/features/files/file-messages.ts
 msgid "An unexpected error occurred on the node."
 msgstr "An unexpected error occurred on the node."
@@ -11908,12 +11904,20 @@ msgid "Mail is not set up"
 msgstr "Mail is not set up"
 
 #: src/lib/problem-messages.ts
-msgid "Mail is not set up yet. An admin can enter an SMTP server in the mail settings."
-msgstr "Mail is not set up yet. An admin can enter an SMTP server in the mail settings."
+msgid "Mail is not set up yet. An admin can set it up in the mail settings."
+msgstr "Mail is not set up yet. An admin can set it up in the mail settings."
 
 #: src/features/admin-settings/test-mail.tsx
 msgid "Mail is not set up yet. Fill in the mail server settings and save them first."
 msgstr "Mail is not set up yet. Fill in the mail server settings and save them first."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is not set up: no password reset, account setup or notification mails are sent."
+msgstr "Mail is not set up: no password reset, account setup or notification mails are sent."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is set up."
+msgstr "Mail is set up."
 
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/setup/setup-model.ts
@@ -13519,10 +13523,6 @@ msgstr "No sign-in provider yet"
 #: src/features/files/file-browser.tsx
 msgid "No size"
 msgstr "No size"
-
-#: src/features/admin-health/health-model.ts
-msgid "No SMTP server is set up: no password reset, account setup or notification mails are sent."
-msgstr "No SMTP server is set up: no password reset, account setup or notification mails are sent."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "No SSH keys yet"

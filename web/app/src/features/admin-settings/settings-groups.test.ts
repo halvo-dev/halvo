@@ -24,6 +24,8 @@ const NOT_SHOWN_YET: readonly SettingKey[] = [
   "app.avatars.upload",
   "auth.recaptcha.secret_key",
   "auth.recaptcha.site_key",
+  "daemon.connect_timeout",
+  "daemon.request_timeout",
   "files.editor_max_bytes",
   "integrations.paste.allow_private_network",
   "integrations.paste.enabled",
@@ -62,6 +64,10 @@ describe("settings sections", () => {
     ]);
     expect(areaOfHash("integrations")).toBe("general");
     expect(areaOfHash("settings-telemetry")).toBe("general");
+    expect(shownAreas().find((area) => area.id === "network")?.sections).toEqual([
+      "proxies",
+      "api",
+    ]);
   });
 
   describe("once the panel implements them", () => {
@@ -121,7 +127,7 @@ describe("settings sections", () => {
     expect(areaOfHash("settings-captcha")).toBe("sign-in");
     expect(areaOfHash("settings-webhooks")).toBe("data");
     expect(areaOfHash("settings-branding")).toBe("appearance");
-    expect(areaOfHash("settings-daemon")).toBe("network");
+    expect(areaOfHash("settings-api")).toBe("network");
     expect(areaOfHash("settings-proxies")).toBe("network");
     expect(areaOfHash("settings-databases")).toBe("servers");
     expect(areaOfHash("nonsense")).toBe("general");

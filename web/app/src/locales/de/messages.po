@@ -4020,10 +4020,6 @@ msgstr "Ein regulärer Ausdruck nach RE2. Der Wert oben ersetzt jede Fundstelle;
 msgid "An S3-compatible bucket behind the gateway."
 msgstr "Ein S3-kompatibler Bucket hinter dem Gateway."
 
-#: src/features/admin-health/health-model.ts
-msgid "An SMTP server is set up."
-msgstr "Ein SMTP-Server ist eingerichtet."
-
 #: src/features/files/file-messages.ts
 msgid "An unexpected error occurred on the node."
 msgstr "Auf dem Knoten ist ein unerwarteter Fehler aufgetreten."
@@ -11908,12 +11904,20 @@ msgid "Mail is not set up"
 msgstr "Mail ist nicht eingerichtet"
 
 #: src/lib/problem-messages.ts
-msgid "Mail is not set up yet. An admin can enter an SMTP server in the mail settings."
-msgstr "Mail ist noch nicht eingerichtet. Ein Admin kann in den Mail-Einstellungen einen SMTP-Server eintragen."
+msgid "Mail is not set up yet. An admin can set it up in the mail settings."
+msgstr "Mail ist noch nicht eingerichtet. Ein Admin kann es in den Mail-Einstellungen einrichten."
 
 #: src/features/admin-settings/test-mail.tsx
 msgid "Mail is not set up yet. Fill in the mail server settings and save them first."
 msgstr "Mail ist noch nicht eingerichtet. Füllen Sie zuerst die Einstellungen des Mailservers aus und speichern Sie sie."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is not set up: no password reset, account setup or notification mails are sent."
+msgstr "Mail ist nicht eingerichtet: Es werden keine Mails zum Zurücksetzen des Passworts, zur Kontoeinrichtung oder Benachrichtigungen versendet."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is set up."
+msgstr "Mail ist eingerichtet."
 
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/setup/setup-model.ts
@@ -13519,10 +13523,6 @@ msgstr "Noch kein Anmeldeanbieter"
 #: src/features/files/file-browser.tsx
 msgid "No size"
 msgstr "Keine Größe"
-
-#: src/features/admin-health/health-model.ts
-msgid "No SMTP server is set up: no password reset, account setup or notification mails are sent."
-msgstr "Es ist kein SMTP-Server eingerichtet: Es werden keine Mails zum Zurücksetzen des Passworts, zur Kontoeinrichtung oder Benachrichtigungen versendet."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "No SSH keys yet"

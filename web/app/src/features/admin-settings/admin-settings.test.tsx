@@ -335,7 +335,8 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
     // "OK" discards it and opens the other area.
     confirm.mockReturnValueOnce(true);
     await user.click(within(nav).getByRole("link", { name: "Network and API" }));
-    expect(await screen.findByRole("region", { name: "Daemon connection" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "API rate limits" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Daemon connection" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Webhooks" })).not.toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Network and API" })).toHaveAttribute(
       "aria-current",
