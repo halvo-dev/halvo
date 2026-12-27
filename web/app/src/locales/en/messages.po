@@ -10239,9 +10239,17 @@ msgstr "Goes back to the default ({defaultText}) when you save."
 msgid "Good to know"
 msgstr "Good to know"
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "Google may show you a task now. Solve it to continue. If you closed it or see none, try the security check again."
+msgstr "Google may show you a task now. Solve it to continue. If you closed it or see none, try the security check again."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Google reCAPTCHA (sends visitor data to Google)"
 msgstr "Google reCAPTCHA (sends visitor data to Google)"
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "Google's privacy policy"
+msgstr "Google's privacy policy"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Gravatar (receives a hash of the email address)"
@@ -22085,6 +22093,10 @@ msgstr "The gateway must be inside the subnet."
 msgid "The gateway must not be inside the address range for servers."
 msgstr "The gateway must not be inside the address range for servers."
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel."
+msgstr "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel."
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check them in the preview."
 msgstr "The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check them in the preview."
@@ -24000,6 +24012,18 @@ msgstr "The security check has expired. Cloudflare repeats it; complete it again
 msgid "The security check has expired. It runs again when you continue."
 msgstr "The security check has expired. It runs again when you continue."
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check is loading."
+msgstr "The security check is loading."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check is running."
+msgstr "The security check is running."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check runs when you continue."
+msgstr "The security check runs when you continue."
+
 #: src/features/servers/create-server-page.tsx
 msgid "The selected node or egg no longer exists."
 msgstr "The selected node or egg no longer exists."
@@ -25795,6 +25819,10 @@ msgstr "This schedule has not run yet."
 #: src/features/auth/captcha/captcha.tsx
 msgid "This security check is provided by Cloudflare Turnstile. Cloudflare receives data about your browser and connection to tell people from bots."
 msgstr "This security check is provided by Cloudflare Turnstile. Cloudflare receives data about your browser and connection to tell people from bots."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "This security check is provided by Google reCAPTCHA. Google receives data about your browser and connection to tell people from bots."
+msgstr "This security check is provided by Google reCAPTCHA. Google receives data about your browser and connection to tell people from bots."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "This server already has the maximum of 50 subusers."

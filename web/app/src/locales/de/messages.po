@@ -10239,9 +10239,17 @@ msgstr "Wird beim Speichern auf den Standardwert ({defaultText}) zurückgesetzt.
 msgid "Good to know"
 msgstr "Gut zu wissen"
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "Google may show you a task now. Solve it to continue. If you closed it or see none, try the security check again."
+msgstr "Google zeigt Ihnen jetzt möglicherweise eine Aufgabe. Lösen Sie sie, um fortzufahren. Wenn Sie sie geschlossen haben oder keine sehen, versuchen Sie die Sicherheitsprüfung erneut."
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Google reCAPTCHA (sends visitor data to Google)"
 msgstr "Google reCAPTCHA (sendet Besucherdaten an Google)"
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "Google's privacy policy"
+msgstr "Datenschutzerklärung von Google"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Gravatar (receives a hash of the email address)"
@@ -22085,6 +22093,10 @@ msgstr "Das Gateway muss innerhalb des Subnetzes liegen."
 msgid "The gateway must not be inside the address range for servers."
 msgstr "Das Gateway darf nicht im Adressbereich für Server liegen."
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel."
+msgstr "Die Sicherheitsprüfung von Google konnte nicht geladen werden. Möglicherweise blockieren Ihr Browser, eine Erweiterung oder das Netzwerk www.google.com oder www.gstatic.com. Versuchen Sie es erneut; wenn es weiterhin nicht funktioniert, wenden Sie sich an eine Administratorin oder einen Administrator dieses Panels."
+
 #: src/features/eggs/egg-list-page.tsx
 msgid "The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check them in the preview."
 msgstr "Der Halvo-Egg-Index ist signiert. Eggs aus anderen Quellen sind als unsigniert markiert; prüfen Sie sie in der Vorschau."
@@ -24000,6 +24012,18 @@ msgstr "Die Sicherheitsprüfung ist abgelaufen. Cloudflare wiederholt sie; schli
 msgid "The security check has expired. It runs again when you continue."
 msgstr "Die Sicherheitsprüfung ist abgelaufen. Sie läuft erneut, wenn Sie fortfahren."
 
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check is loading."
+msgstr "Die Sicherheitsprüfung wird geladen."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check is running."
+msgstr "Die Sicherheitsprüfung läuft."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "The security check runs when you continue."
+msgstr "Die Sicherheitsprüfung läuft, wenn Sie fortfahren."
+
 #: src/features/servers/create-server-page.tsx
 msgid "The selected node or egg no longer exists."
 msgstr "Der gewählte Knoten oder das gewählte Egg existiert nicht mehr."
@@ -25795,6 +25819,10 @@ msgstr "Dieser Zeitplan ist noch nicht gelaufen."
 #: src/features/auth/captcha/captcha.tsx
 msgid "This security check is provided by Cloudflare Turnstile. Cloudflare receives data about your browser and connection to tell people from bots."
 msgstr "Diese Sicherheitsprüfung stellt Cloudflare Turnstile bereit. Cloudflare erhält Daten über Ihren Browser und Ihre Verbindung, um Menschen von Bots zu unterscheiden."
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "This security check is provided by Google reCAPTCHA. Google receives data about your browser and connection to tell people from bots."
+msgstr "Diese Sicherheitsprüfung stellt Google reCAPTCHA bereit. Google erhält Daten über Ihren Browser und Ihre Verbindung, um Menschen von Bots zu unterscheiden."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "This server already has the maximum of 50 subusers."

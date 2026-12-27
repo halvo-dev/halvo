@@ -29,6 +29,12 @@ describe("safeNext (no open redirect)", () => {
     "/login/setup?next=/servers",
     "/login/anything",
     "/recover",
+    // Task: TASK-0601. Dot segments resolve to a path that starts with two
+    // slashes, which a browser reads as another host.
+    "/.//evil.example/x",
+    "/..//evil.example/x",
+    "/servers/..//evil.example/x",
+    "/%2e//evil.example/x",
   ])("rejects %s", (input) => {
     expect(safeNext(input)).toBeUndefined();
   });

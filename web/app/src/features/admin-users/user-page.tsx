@@ -11,6 +11,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Avatar } from "@/components/avatar";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,11 @@ export function AdminUserPage({ userId }: { userId: string }) {
       </BackLink>
       <PageHeader
         title={user.data?.username ?? t`User`}
+        picture={
+          user.data !== undefined ? (
+            <Avatar size="lg" name={user.data.username} src={user.data.avatar_url} />
+          ) : undefined
+        }
         meta={user.data !== undefined && <UserMeta user={user.data} />}
       />
       {/* TASK-0304 (density rule 3): from 1280 px the cards flow into two
