@@ -118,14 +118,6 @@ export default defineConfig(({ mode }) => ({
           ],
         },
       },
-      treeshake: {
-        // Audit WEB-11: the generated activity catalog (about 70 kB of event
-        // descriptions) has no side effects. Saying so lets the bundler drop
-        // it from the shared chunk every page preloads, where it lands only
-        // through the api-client index's `export *`; the activity and webhook
-        // chunks that use it still get it.
-        moduleSideEffects: [{ test: /\/web\/api-client\/src\/activity\.ts$/, sideEffects: false }],
-      },
     },
   },
   preview: {

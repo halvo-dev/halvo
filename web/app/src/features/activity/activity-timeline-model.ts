@@ -2,7 +2,7 @@
 // an event (its glyph), day groups in the account's time zone, runs of
 // identical events, the event's main subject and the time labels.
 
-import { type ActivityName, activityCatalog } from "@halvo/api-client";
+import { type ActivityName, activityCatalog } from "@halvo/api-client/activity";
 import type { I18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import type { AnyActivityEvent } from "@/features/activity/activity-model";
