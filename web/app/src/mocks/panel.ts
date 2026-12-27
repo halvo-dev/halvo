@@ -7,6 +7,7 @@ import type { ServerMessage } from "@halvo/ws-types";
 import { type HttpHandler, type WebSocketHandler, ws } from "msw";
 import type { EggImportPreview, EggRecord, Node, Schemas, Server, User } from "@/lib/api";
 import { FEATURE_IDS } from "@/lib/ws";
+import { createAccountPreferenceHandlers } from "@/mocks/account-preferences-parity";
 import {
   createActivityWebhookHandlers,
   initialWebhooks,
@@ -1576,6 +1577,10 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       save();
       return new Response(null, { status: 204 });
     }),
+    ...createAccountPreferenceHandlers(
+      () => state.signedIn,
+      () => handlers,
+    ),
     onGet("/api/client/account/admin-grants", () =>
       state.auth.pending !== null
         ? problem("mfa_required")

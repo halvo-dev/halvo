@@ -2,8 +2,8 @@
 // and the email address. Both changes need sudo (D9); `sudo.run` asks once
 // after a `sudo_required` answer. An email change only sends a confirmation
 // link to the new address (`/account/email/confirm#token=…`, D80); the address
-// changes when that link is opened. The contract has no display name (the
-// avatar is the initials of the username, D35).
+// changes when that link is opened. First and last name (TASK-0599) are shown
+// only: `AccountUpdate` has no names, an administrator changes them.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
@@ -33,7 +33,7 @@ export function ProfileSection() {
   return (
     <SectionCard
       title={t`Profile`}
-      description={<Trans>Your username and the email address of your account.</Trans>}
+      description={<Trans>Your username, your name and the email address of your account.</Trans>}
     >
       <QueryFrame
         query={account}
@@ -42,12 +42,79 @@ export function ProfileSection() {
       >
         {(data) => (
           <div className="flex min-w-0 flex-col gap-6 [&>*+*]:border-t [&>*+*]:pt-6">
-            <UsernameForm account={data} />
-            <EmailForm account={data} />
+            {data.is_managed_externally === true ? (
+              <ManagedProfile account={data} />
+            ) : (
+              <>
+                <UsernameForm account={data} />
+                {data.first_name !== undefined && data.last_name !== undefined && (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <Facts
+                      facts={[
+                        { label: t`First name`, value: data.first_name },
+                        { label: t`Last name`, value: data.last_name },
+                      ]}
+                    />
+                    <p className="text-sm break-words text-muted-foreground">
+                      <Trans>An administrator of this panel changes your name.</Trans>
+                    </p>
+                  </div>
+                )}
+                <EmailForm account={data} />
+              </>
+            )}
           </div>
         )}
       </QueryFrame>
     </SectionCard>
+  );
+}
+
+/** Read-only values of the profile; an empty one says so. */
+function Facts({ facts }: { facts: { label: string; value: string }[] }) {
+  return (
+    <dl className="grid min-w-0 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+      {facts.map(({ label, value }) => (
+        <div key={label} className="flex min-w-0 flex-col gap-1">
+          <dt className="text-muted-foreground">{label}</dt>
+          {value === "" ? (
+            <dd className="text-muted-foreground">
+              <Trans>Not set</Trans>
+            </dd>
+          ) : (
+            <dd translate="no" className="font-medium wrap-anywhere">
+              {value}
+            </dd>
+          )}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * An externally managed account (`is_managed_externally`): the panel refuses
+ * every change of its username, email address and names, so there is no form.
+ */
+function ManagedProfile({ account }: { account: Account }) {
+  const { t } = useLingui();
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <p className="text-sm break-words text-muted-foreground">
+        <Trans>
+          Another system manages this account, for example the customer area of your host. Change
+          your username, name and email address there.
+        </Trans>
+      </p>
+      <Facts
+        facts={[
+          { label: t`Username`, value: account.username },
+          { label: t`Email address`, value: account.email },
+          { label: t`First name`, value: account.first_name ?? "" },
+          { label: t`Last name`, value: account.last_name ?? "" },
+        ]}
+      />
+    </div>
   );
 }
 
