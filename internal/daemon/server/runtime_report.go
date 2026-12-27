@@ -1,7 +1,9 @@
 package server
 
 import (
+	"slices"
 	"sort"
+	"time"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/activity"
@@ -57,7 +59,7 @@ func (a *actor) runtimeReport() *daemonv1.ServerRuntimeReport {
 	if a.spec == nil || len(a.record.Spec) == 0 {
 		return nil
 	}
-	r := &daemonv1.ServerRuntimeReport{ServerId: a.record.ID, ConsoleDetached: a.detached, IoWeightState: a.ioWeightState()}
+	r := &daemonv1.ServerRuntimeReport{ServerId: a.record.ID, ConsoleDetached: a.detached, IoWeightState: a.ioWeightState(), PendingStart: a.pendingStart()}
 	if c := a.record.Crash; c != nil {
 		r.CrashLocked = c.Locked
 		if !c.At.IsZero() {
@@ -66,6 +68,31 @@ func (a *actor) runtimeReport() *daemonv1.ServerRuntimeReport {
 		r.LastExitCode, r.LastOom, r.RestartDecision = c.ExitCode, c.OOM, restartDecisions[c.Decision]
 	}
 	return r
+}
+
+// pendingStart is the start the daemon is going to make by itself, nil without
+// one (TASK-0653). It is offered until the process runs: a stop cancels it
+// until then. The time is only set when it is fixed, never the next look at
+// the firewall or the panel, which comes every second.
+func (a *actor) pendingStart() *daemonv1.PendingStart {
+	if a.record.State != daemonv1.ServerState_SERVER_STATE_OFFLINE {
+		return nil
+	}
+	var reason daemonv1.PendingStartReason
+	var at time.Time
+	switch {
+	case a.record.StartAfterBoot:
+		reason, at = daemonv1.PendingStartReason_PENDING_START_REASON_HOST_RESTART, a.boot.slot
+	case slices.ContainsFunc(a.open("start"), isCrashStart):
+		reason, at = daemonv1.PendingStartReason_PENDING_START_REASON_CRASH_BACKOFF, a.crashStartAt
+	default:
+		return nil
+	}
+	p := &daemonv1.PendingStart{Reason: reason}
+	if !at.IsZero() {
+		p.NextAttemptAt = timestamppb.New(at)
+	}
+	return p
 }
 
 // publishRuntime stores the actor's current report and signals a change.

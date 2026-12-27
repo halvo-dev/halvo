@@ -23714,6 +23714,22 @@ msgstr "The node uses a self-signed certificate that this browser has not accept
 msgid "The node was decommissioned."
 msgstr "The node was decommissioned."
 
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again at {time}."
+msgstr "The node was restarted. The server starts again at {time}."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again at {time}. Stop cancels this start."
+msgstr "The node was restarted. The server starts again at {time}. Stop cancels this start."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again by itself."
+msgstr "The node was restarted. The server starts again by itself."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again by itself. Stop cancels this start."
+msgstr "The node was restarted. The server starts again by itself. Stop cancels this start."
+
 #: src/features/nodes/node-ops-ui.tsx
 msgid "The node was still busy with another run, or its daemon was stopping."
 msgstr "The node was still busy with another run, or its daemon was stopping."
@@ -24826,6 +24842,22 @@ msgstr "The server could not be loaded. Try again."
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "The server could not create more processes or threads."
 msgstr "The server could not create more processes or threads."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again at {time}."
+msgstr "The server crashed and starts again at {time}."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again at {time}. Stop cancels this start."
+msgstr "The server crashed and starts again at {time}. Stop cancels this start."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again by itself."
+msgstr "The server crashed and starts again by itself."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again by itself. Stop cancels this start."
+msgstr "The server crashed and starts again by itself. Stop cancels this start."
 
 #: src/lib/problem-messages.ts
 msgid "The server crashed twice within a minute and stays offline until someone starts it by hand."

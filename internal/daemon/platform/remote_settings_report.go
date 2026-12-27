@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -84,6 +85,10 @@ func (r *remoteSettings) daemonRows() []*daemonv1.EffectiveDaemonSetting {
 // it was set, so that the panel can compare it.
 func (l liveSettings) texts() map[string]string {
 	logSize, _ := config.Bytes(l.LogMaxSize) // checked at the start
+	var proxies []string
+	for _, p := range l.TrustedProxies {
+		proxies = append(proxies, p.String())
+	}
 	return map[string]string{
 		daemonsettings.Listen:                   l.Listen,
 		daemonsettings.SFTPListen:               l.SftpListen,
@@ -97,7 +102,9 @@ func (l liveSettings) texts() map[string]string {
 		daemonsettings.SearchSkip:               strings.Join(l.SearchSkip, ","),
 		daemonsettings.PullTimeoutSeconds:       secondsText(l.PullTimeout),
 		daemonsettings.PullMaxBytes:             strconv.FormatInt(l.PullMaxBytes, 10),
-		daemonsettings.Edge:                     daemonsettings.EdgeNone,
+		daemonsettings.TrustedProxies:           strings.Join(proxies, ","),
+		daemonsettings.Edge:                     cmp.Or(l.Edge, daemonsettings.EdgeNone),
+		daemonsettings.ExtraOrigins:             strings.Join(l.ExtraOrigins, ","),
 	}
 }
 

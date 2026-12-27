@@ -128,12 +128,17 @@ Login lockouts count per account and per address and expire by themselves (S-09)
 
 Behind a reverse proxy or a CDN, the panel sees the proxy's address as the client. Every per-address limit (login lockout, rate limits, setup code attempts) would then treat all users as one. Tell the panel which proxies to trust:
 
-- `security.trusted_proxies`: up to 64 CIDRs of your proxies (root-only setting; `HALVO_SECURITY_TRUSTED_PROXIES=198.51.100.0/24,2001:db8::/48`). Only when the direct peer is in this list does the panel read `X-Forwarded-For`, from right to left, skipping trusted hops; the first untrusted hop is the client. Without a trusted peer the socket address is used and the headers are ignored.
-- `security.edge`: `cloudflare` makes the panel also accept `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. The Cloudflare ranges come from a file shipped with the release (nothing is fetched at runtime); you do not add them to `security.trusted_proxies`.
+- `security.trusted_proxies`: the proxies that connect to the panel, up to 64 CIDRs (root-only setting; `HALVO_SECURITY_TRUSTED_PROXIES=198.51.100.10/32,2001:db8::10/128`). Only when the direct peer is in this list does the panel read `X-Forwarded-For`, from right to left, skipping trusted hops; the first untrusted hop is the client. Without a trusted peer the socket address is used and the headers are ignored.
+- `security.edge`: for a proxy of your own that has Cloudflare in front of it. `cloudflare` makes the panel also accept `CF-Connecting-IP` when the hop in front of your trusted proxies is a Cloudflare address. The Cloudflare ranges for this check come from a file shipped with the release (nothing is fetched at runtime).
 
 Both are in **System → Settings**, section **Proxies and client addresses** (**Proxys und Client-Adressen**): **Trusted proxies** (**Vertrauenswürdige Proxys**) and **Edge proxy** (**Edge-Proxy**, values **None or another proxy** and **Cloudflare**).
 
-List only addresses of proxies you control. A range that untrusted clients can connect from lets them choose their own client address. The proxy connects to the panel over HTTPS (the panel does not serve cleartext in production) and must keep the `Host` header.
+With Cloudflare, `security.trusted_proxies` depends on who connects to the panel:
+
+- **Cloudflare connects directly:** list Cloudflare's ranges. `security.edge` alone does nothing here, and the panel sees every visitor as Cloudflare. Cloudflare publishes the current ranges on its page `www.cloudflare.com/ips`; Halvo does not update your entries. All customers of Cloudflare share these ranges ([what that means](nodes.md#cloudflare)).
+- **A proxy of your own stands between Cloudflare and the panel:** list only that proxy and set `security.edge` to `cloudflare`.
+
+List the single addresses of proxies you control, not a whole private network such as `10.0.0.0/8`. Whoever connects from an address in the list can name any client address. In a private network that includes the game servers on your nodes: they could get past the login lockout and the limits per address, and put false addresses into the activity. The proxy connects to the panel over HTTPS (the panel does not serve cleartext in production) and must keep the `Host` header.
 
 ## Client IP addresses and account privacy
 

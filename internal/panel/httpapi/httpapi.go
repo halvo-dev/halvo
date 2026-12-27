@@ -40,7 +40,6 @@ import (
 	activityhttp "github.com/halvo/halvo/internal/panel/activity/http"
 	adminhttp "github.com/halvo/halvo/internal/panel/admin/http"
 	"github.com/halvo/halvo/internal/panel/auth"
-	"github.com/halvo/halvo/internal/panel/auth/clientip"
 	authhttp "github.com/halvo/halvo/internal/panel/auth/http"
 	"github.com/halvo/halvo/internal/panel/authz"
 	backupshttp "github.com/halvo/halvo/internal/panel/backups/http"
@@ -58,6 +57,7 @@ import (
 	servershttp "github.com/halvo/halvo/internal/panel/servers/http"
 	webhookshttp "github.com/halvo/halvo/internal/panel/webhooks/http"
 	"github.com/halvo/halvo/internal/panel/webui"
+	"github.com/halvo/halvo/internal/shared/clientip"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 )
 
@@ -288,7 +288,10 @@ func New(cfg Config) (http.Handler, error) {
 	if csp == nil {
 		csp = NewCSPSource(cfg.Origins, cfg.Captcha, nil, cfg.Logger)
 	}
-	return securityHeaders(clientip.Middleware(cfg.ClientIP, cfg.Logger, root), csp, cfg.PublicURL.Scheme == "https"), nil
+	refuse := func(w http.ResponseWriter, r *http.Request) {
+		problem.Write(w, r, cfg.Logger, problem.New(apierrors.BadRequest, "The forwarding headers of the request are invalid."))
+	}
+	return securityHeaders(clientip.Middleware(cfg.ClientIP, refuse, root), csp, cfg.PublicURL.Scheme == "https"), nil
 }
 
 // oauthCallbackPattern is the ServeMux pattern of the OAuth callback.
