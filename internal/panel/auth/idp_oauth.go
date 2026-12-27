@@ -525,6 +525,9 @@ func (s *Service) oauthLogin(ctx context.Context, st stateRow, p providerRow, ex
 		linked, err := q.FindIdentity(ctx, store.FindIdentityParams{IdpID: p.id, Issuer: ext.issuer, Subject: ext.subject})
 		switch {
 		case err == nil:
+			if err := lockIdentity(ctx, q, p.id, ext, linked); err != nil {
+				return err
+			}
 			userID = linked.UserID
 		case !db.IsNoRows(err):
 			return err
@@ -599,6 +602,24 @@ func (s *Service) oauthLogin(ctx context.Context, st stateRow, p providerRow, ex
 		return nil, err
 	}
 	return res, nil
+}
+
+// lockIdentity locks the user row of the identity that a sign-in found and
+// reads the identity again. The first read holds no lock: an unlink holds the
+// user row, deletes every session and commits, and a sign-in that only waited
+// for that row would create a session of the new auth_version with a login
+// method that is gone (S-03).
+func lockIdentity(ctx context.Context, q *store.Queries, idpID string, ext externalIdentity, found store.FindIdentityRow) error {
+	if _, err := q.LockUserForShare(ctx, found.UserID); db.IsNoRows(err) {
+		return flowErr("account deleted during the flow")
+	} else if err != nil {
+		return err
+	}
+	cur, err := q.FindIdentity(ctx, store.FindIdentityParams{IdpID: idpID, Issuer: ext.issuer, Subject: ext.subject})
+	if db.IsNoRows(err) || (err == nil && cur != found) {
+		return flowErr("identity unlinked during the flow")
+	}
+	return err
 }
 
 // errAlreadyLinked: linkIdentity found the identity already linked to the
@@ -738,7 +759,15 @@ func (s *Service) oauthSudo(ctx context.Context, st stateRow, p providerRow, ext
 	}
 	var g *SudoGrant
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		own, err := store.New(tx).UserProviderIdentity(ctx, store.UserProviderIdentityParams{UserID: st.userID, IdpID: in.IdpID})
+		q := store.New(tx)
+		// The user row first: the user's own unlink holds it and changes no
+		// auth_version, so GrantSudo would not notice that the identity is gone.
+		if _, err := q.LockUserForShare(ctx, st.userID); db.IsNoRows(err) {
+			return flowErr("account deleted during the flow")
+		} else if err != nil {
+			return err
+		}
+		own, err := q.UserProviderIdentity(ctx, store.UserProviderIdentityParams{UserID: st.userID, IdpID: in.IdpID})
 		if db.IsNoRows(err) {
 			return flowErr("no linked identity of this provider")
 		}
@@ -819,28 +848,7 @@ func (s *Service) UnlinkIdentity(ctx context.Context, sess Session, identityID s
 		if kind == "" {
 			return ErrIdentityNotFound
 		}
-		m, err := q.UserLoginMethods(ctx, store.UserLoginMethodsParams{UserID: u.ID, ExceptIdentity: identityID})
-		if err != nil {
-			return err
-		}
-		if !m.HasPassword && m.Passkeys == 0 && m.Identities == 0 {
-			return ErrLastLoginMethod
-		}
-		s.Hooks.Run(ctx, HookLoginMethodsChecked)
-		var idpID string
-		remove := func() error {
-			var err error
-			idpID, err = q.DeleteIdentity(ctx, store.DeleteIdentityParams{ID: identityID, UserID: u.ID})
-			if db.IsNoRows(err) {
-				return ErrIdentityNotFound
-			}
-			return err
-		}
-		if u.RootAdmin {
-			err = s.RootGuard().keepUsableRoot(ctx, tx, ErrLastLoginMethod, remove)
-		} else {
-			err = remove()
-		}
+		idpID, err := s.removeIdentity(ctx, tx, u.ID, u.RootAdmin, identityID, ErrLastLoginMethod)
 		if err != nil {
 			return err
 		}
@@ -854,6 +862,38 @@ func (s *Service) UnlinkIdentity(ctx context.Context, sess Session, identityID s
 		return s.record(ctx, tx, ev)
 	})
 	return mfaErr(err)
+}
+
+// removeIdentity deletes the identity identityID of the user and returns its
+// provider. It is the one last-method rule of D14 and D70, for the own account
+// and for an admin: refusal answers a removal that would leave the user with no
+// password, no passkey and no identity of another enabled provider, or the
+// instance without a root admin who can sign in. The caller holds
+// lockLoginMethods and the user row FOR UPDATE.
+func (s *Service) removeIdentity(ctx context.Context, tx pgx.Tx, userID string, rootAdmin bool, identityID string, refusal error) (idpID string, err error) {
+	q := store.New(tx)
+	m, err := q.UserLoginMethods(ctx, store.UserLoginMethodsParams{UserID: userID, ExceptIdentity: identityID})
+	if err != nil {
+		return "", err
+	}
+	if !m.HasPassword && m.Passkeys == 0 && m.Identities == 0 {
+		return "", refusal
+	}
+	s.Hooks.Run(ctx, HookLoginMethodsChecked)
+	remove := func() error {
+		var err error
+		idpID, err = q.DeleteIdentity(ctx, store.DeleteIdentityParams{ID: identityID, UserID: userID})
+		if db.IsNoRows(err) {
+			return ErrIdentityNotFound
+		}
+		return err
+	}
+	if rootAdmin {
+		err = s.RootGuard().keepUsableRoot(ctx, tx, refusal, remove)
+	} else {
+		err = remove()
+	}
+	return idpID, err
 }
 
 // hasEnabledIdentity reports whether a user has an identity of an enabled

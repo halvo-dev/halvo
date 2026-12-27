@@ -97,11 +97,10 @@ type EggOptions struct {
 	InstallStream *install.Stream
 	// ContainerIDs are the container user's IDs (fixup chown target).
 	ContainerIDs idmap.IDs
-	// InstallerMemory is --installer-memory.
-	InstallerMemory uint64
-	// Timezone is the installer's TZ, the validated --timezone or host
-	// zone (SPEC-0014 D8); "" is UTC.
-	Timezone string
+	// Installer returns --installer-memory and the installer's TZ, the
+	// validated --timezone or host zone (SPEC-0014 D8, "" is UTC), or the
+	// values of the panel (SPEC-0017 D9). It is read for every install.
+	Installer func() (memory uint64, timezone string)
 	// StateDisk admits config staging and install logs on the state
 	// directory's filesystem (D23, D53); nil admits nothing.
 	StateDisk interface {
@@ -785,6 +784,12 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 			return nil, runtime.Failure("validation_failed")
 		}
 		t := configfile.Target{Path: f.GetPath(), Parser: parser, Create: f.GetCreate()}
+		if f.GetPathTemplate() {
+			// A refused name is a warning of PlanWarn for this file only.
+			if err := t.RenderPath(render); err != nil {
+				return nil, runtime.Failure(template.Code)
+			}
+		}
 		for _, e := range f.GetEdits() {
 			value, err := render(e.GetValue())
 			if err != nil {

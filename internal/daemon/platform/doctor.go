@@ -48,14 +48,17 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		}
 		return quickDoctor(ctx, c, w, extra...)
 	}
+	c = withStoredRemote(contractVersion, c) // SPEC-0017 D9
 	f := doctor.Facts{Probed: c.Probe}
 	dockerRoot, remapped := "", false
 	var mappingErr error
 	var components componentVersions
+	var cgroupChecks []doctor.Check
 	if rt, err := openDoctorRuntime(ctx, c); err == nil {
 		f.DockerReachable, dockerRoot, components = true, rt.Root(), rt
 		mapping, err := idmap.Detect(ctx, rt, "/etc/subuid", "/etc/subgid", c.UsernsRemapUser)
 		remapped, mappingErr = mapping.Remapped, err
+		cgroupChecks = append(cgroupChecks, containerCgroupsCheck(ctx, rt.Unsealed))
 		defer func() { _ = rt.Close() }()
 	}
 	h := gatherHost(dockerRoot, c.ServersDir)
@@ -82,6 +85,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 			checks = append(checks, check)
 		}
 	}
+	checks = append(checks, cgroupChecks...)
 	checks = append(checks, quotaDirectoryCheck(c))
 	if status, err := os.ReadFile(filepath.Join(c.StateDir, "container-access.status")); err == nil && (string(status) == "container_access_protected" || string(status) == "network_unavailable") {
 		checks = append(checks, doctor.Check{ID: "container_access", Status: doctor.Warning, Detail: string(status), Fix: "correct the DNS servers and the database host access in the node settings and save them again"})
@@ -110,6 +114,8 @@ type doctorRuntime interface {
 	componentVersions
 	Root() string
 	Version() string
+	// Unsealed counts the running containers whose cgroup is not root's.
+	Unsealed(ctx context.Context) (int, error)
 	Close() error
 }
 

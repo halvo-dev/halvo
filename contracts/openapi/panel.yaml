@@ -9830,12 +9830,12 @@ paths:
       security:
         - session: []
       summary: "Send a user a password reset email"
-      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send."
+      description: "Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. 409 conflict while the account setup is not finished; resend the account setup mail instead. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send."
       x-halvo-permission: admin.users.password_reset
       x-halvo-access: account_mutation
       x-halvo-transfer: allowed
       x-halvo-dominance: true
-      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, cross_origin_rejected, forbidden, internal, mail_not_configured, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
+      x-halvo-errors: [account_suspended, api_key_not_allowed, bad_request, conflict, cross_origin_rejected, forbidden, internal, mail_not_configured, mfa_required, not_found, not_implemented, rate_limited, sudo_required, target_not_dominated, unauthorized, validation_failed]
       parameters:
         - $ref: '#/components/parameters/AdminUserID'
       responses:

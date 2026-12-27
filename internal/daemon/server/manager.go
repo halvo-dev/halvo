@@ -36,7 +36,7 @@ type Options struct {
 	GetSpec   func(context.Context, string) (*daemonv1.ServerSpec, error)
 	// ApplyNodeSettings shares the durable firewall path with Hello/GetServer.
 	ApplyNodeSettings func(context.Context, *daemonv1.NodeSettings) error
-	NodeSettings      func(context.Context, *daemonv1.NodeSettings) (uint64, error)
+	NodeSettings      func(context.Context, *daemonv1.NodeSettings) (*daemonv1.NodeSettingsOutcome, error)
 	// ValidNodeSettings checks the node settings an UpdateResources carries;
 	// nil is resources.ValidNodeSettings. Under --no-remote-settings the
 	// platform checks them after substituting the locked fields, so a
@@ -250,7 +250,7 @@ func New(ctx context.Context, o Options) (result *Manager, err error) {
 			if c.Phase != "done" {
 				// Do not reapply a cached snapshot before the authenticated Hello.
 				// Settle the interrupted attempt so the panel can retry fresh state.
-				c.NodeSettingsRevision = nil
+				_ = c.SetNodeSettings(nil)
 				done(c, "network_unavailable")
 				if err = o.Store.Commit(ctx, nil, []*store.Command{c}, nil); err != nil {
 					return nil, err

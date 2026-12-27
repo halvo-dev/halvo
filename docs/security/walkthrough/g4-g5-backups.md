@@ -64,3 +64,11 @@ Re-checked at `99e62d91d38dde47f9912cb68a28d2f9d3e3dc2a` against CI run 47231170
 Jonas delegated the open residual decisions to the coordinator on 2026-12-04; [ADR-0045](../../decisions/0045-residual-risks-and-threat-narrowing-v1.md) records them. Only the status and the re-check evidence cell of the rows below changed. Jonas still signs each residual row of the release checklist at release; ADR-0045 does not replace that signature.
 
 - **accepted residual:** T-K06 (measured-mode `node_local` overshoot by up to one 60 s monitor interval; project quotas give a hard limit).
+
+## TASK-0507 rows (2026-12-27)
+
+These rows belong to threats that the parity specs added to `docs/architecture/threat-model.md`. Every file:line below is at `2e7e83d16`. The Results above do not count them.
+
+| ID | P | Countermeasure (as specified) | Implementing file:line | Proving test / AC (CI job) | Status | Note | Proposed fix task | fix task | re-checked at | re-check evidence |
+|---|---|---|---|---|---|---|---|---|---|---|
+| T-K08 | m | Exports outside every server directory, with a budget and a reservation before writing; a short life; single-use token, then a session for one user, server, backup and export; the same 404 for every refusal (SPEC-0006 D124) | Budget: `internal/daemon/backup/exports.go:416`, `internal/daemon/backup/exports.go:524`; lifetime: `internal/daemon/backup/exports.go:63`, `internal/daemon/backup/exports.go:262`; deletion with the backup or the server: `internal/daemon/backup/exports.go:347`; session: `internal/daemon/api/download_backup.go:74`, `internal/daemon/api/download_backup.go:138` | `TestExportReservesBeforeItWrites`, `TestExportRetention`, `TestExportIsDeletedWithItsBackup` (`internal/daemon/backup/exports_test.go:372`, `:1048`, `:1289`), `TestBackupSessionOpensOnlyItsOwnBackup`, `TestBackupSessionExpiryAndReadBudget`, `TestBackupSessionRevocation` (`internal/daemon/api/download_backup_session_test.go:250`, `:318`, `:376`) (go-tests) | mitigated | Residual already in the threat model: a copy in plain text on the backup's own node for 24 h, longer only while a download reads it, and a session cookie stolen within its 10 min | – | |  | |

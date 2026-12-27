@@ -27,7 +27,6 @@ func TestTASK0511NewRequestFieldsAreRefused(t *testing.T) {
 		{http.MethodPatch, "/api/application/nodes/" + node, "backup_export_max_bytes", 0},
 		{http.MethodPatch, "/api/application/nodes/" + node, "backup_archive_digest", "after_backup"},
 		{http.MethodPost, "/api/application/servers/" + ids.New(ids.Server) + "/transfer", "mode", "shared"},
-		{http.MethodPost, "/api/application/servers/" + ids.New(ids.Server) + "/transfer", "take_backup_ids", []string{ids.New(ids.Backup)}},
 	} {
 		got := p.Do(paneltest.Request{Method: c.method, Path: c.path, Cookie: cookie, Body: map[string]any{c.field: c.value}})
 		if got.Status != http.StatusUnprocessableEntity || !strings.Contains(string(got.Body), `"/`+c.field+`"`) {

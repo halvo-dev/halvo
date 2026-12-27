@@ -20,7 +20,10 @@ func TestNodeSettingsReplayReturnsImmutableStoredResult(t *testing.T) {
 	h := newHarness(t, true)
 	defer h.close()
 	calls := uint64(0)
-	h.m.options.NodeSettings = func(context.Context, *daemonv1.NodeSettings) (uint64, error) { calls++; return calls, nil }
+	h.m.options.NodeSettings = func(context.Context, *daemonv1.NodeSettings) (*daemonv1.NodeSettingsOutcome, error) {
+		calls++
+		return &daemonv1.NodeSettingsOutcome{SettingsRevision: calls}, nil
+	}
 	command := nodeCommand()
 	first, err := h.m.Submit(t.Context(), command)
 	if err != nil {
@@ -41,9 +44,9 @@ func TestInterruptedNodeSettingsSettlesWithoutReplayAndIsPrunable(t *testing.T) 
 	if _, _, err := h.s.Accept(t.Context(), &store.Command{ID: command.GetCommandId(), Action: "node-settings", ReceivedAt: now, ExecutionDeadline: now.Add(time.Minute)}, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	h.o.NodeSettings = func(context.Context, *daemonv1.NodeSettings) (uint64, error) {
+	h.o.NodeSettings = func(context.Context, *daemonv1.NodeSettings) (*daemonv1.NodeSettingsOutcome, error) {
 		t.Error("reapplied interrupted snapshot")
-		return 2, nil
+		return &daemonv1.NodeSettingsOutcome{SettingsRevision: 2}, nil
 	}
 	manager, err := New(t.Context(), h.o)
 	if err != nil {
