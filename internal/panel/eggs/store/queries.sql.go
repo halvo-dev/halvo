@@ -197,6 +197,17 @@ func (q *Queries) EggIconTimes(ctx context.Context, eggIds []string) ([]EggIconT
 	return items, nil
 }
 
+const eggSourceDefinitionSHA256 = `-- name: EggSourceDefinitionSHA256 :one
+SELECT source_definition_sha256 FROM eggs.eggs WHERE id = $1
+`
+
+func (q *Queries) EggSourceDefinitionSHA256(ctx context.Context, id string) (*string, error) {
+	row := q.db.QueryRow(ctx, eggSourceDefinitionSHA256, id)
+	var source_definition_sha256 *string
+	err := row.Scan(&source_definition_sha256)
+	return source_definition_sha256, err
+}
+
 const eggStartupModes = `-- name: EggStartupModes :many
 SELECT id, (definition ->> 'startup_mode')::text AS startup_mode FROM eggs.eggs
 WHERE id = ANY ($1::text[]) AND definition ? 'startup_mode'
@@ -222,6 +233,76 @@ func (q *Queries) EggStartupModes(ctx context.Context, eggIds []string) ([]EggSt
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const eggUpdateChecks = `-- name: EggUpdateChecks :many
+SELECT id, update_checked_at::timestamptz AS checked_at, update_available FROM eggs.eggs
+WHERE id = ANY ($1::text[]) AND source_update_url IS NOT NULL AND update_checked_at IS NOT NULL
+`
+
+type EggUpdateChecksRow struct {
+	ID              string
+	CheckedAt       time.Time
+	UpdateAvailable *bool
+}
+
+// TASK-0570
+// The update marker of a page of eggs; an egg without a source URL or before
+// its first check has no row.
+func (q *Queries) EggUpdateChecks(ctx context.Context, eggIds []string) ([]EggUpdateChecksRow, error) {
+	rows, err := q.db.Query(ctx, eggUpdateChecks, eggIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EggUpdateChecksRow{}
+	for rows.Next() {
+		var i EggUpdateChecksRow
+		if err := rows.Scan(&i.ID, &i.CheckedAt, &i.UpdateAvailable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const eggsDueForUpdateCheck = `-- name: EggsDueForUpdateCheck :many
+SELECT id FROM eggs.eggs
+WHERE source_update_url IS NOT NULL
+  AND (update_checked_at IS NULL OR update_checked_at <= $1::timestamptz
+       OR update_checked_at > $2::timestamptz)
+ORDER BY update_checked_at NULLS FIRST, id
+LIMIT $3
+`
+
+type EggsDueForUpdateCheckParams struct {
+	CheckedBefore time.Time
+	Now           time.Time
+	Max           int32
+}
+
+// A check in the future is one of a clock that ran ahead: the egg is due.
+func (q *Queries) EggsDueForUpdateCheck(ctx context.Context, arg EggsDueForUpdateCheckParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, eggsDueForUpdateCheck, arg.CheckedBefore, arg.Now, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -341,21 +422,22 @@ func (q *Queries) GetPreview(ctx context.Context, arg GetPreviewParams) (EggsImp
 
 const insertEgg = `-- name: InsertEgg :exec
 INSERT INTO eggs.eggs (id, version, definition, source_format, source_uuid, source_update_url, source_sha256,
-                       source_imported_at, created_at, updated_at)
+                       source_definition_sha256, source_imported_at, created_at, updated_at)
 VALUES ($1, 1, $2, $3, $4,
         $5, $6, $7,
-        $8, $8)
+        $8, $9, $9)
 `
 
 type InsertEggParams struct {
-	ID               string
-	Definition       []byte
-	SourceFormat     *string
-	SourceUuid       *string
-	SourceUpdateUrl  *string
-	SourceSha256     *string
-	SourceImportedAt *time.Time
-	Now              time.Time
+	ID                     string
+	Definition             []byte
+	SourceFormat           *string
+	SourceUuid             *string
+	SourceUpdateUrl        *string
+	SourceSha256           *string
+	SourceDefinitionSha256 *string
+	SourceImportedAt       *time.Time
+	Now                    time.Time
 }
 
 func (q *Queries) InsertEgg(ctx context.Context, arg InsertEggParams) error {
@@ -366,6 +448,7 @@ func (q *Queries) InsertEgg(ctx context.Context, arg InsertEggParams) error {
 		arg.SourceUuid,
 		arg.SourceUpdateUrl,
 		arg.SourceSha256,
+		arg.SourceDefinitionSha256,
 		arg.SourceImportedAt,
 		arg.Now,
 	)
@@ -724,6 +807,26 @@ func (q *Queries) PrunePreviews(ctx context.Context, expiresAt time.Time) (int64
 	return result.RowsAffected(), nil
 }
 
+const resetEggUpdateCheck = `-- name: ResetEggUpdateCheck :exec
+UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id = $1
+`
+
+// A new source has not been checked yet.
+func (q *Queries) ResetEggUpdateCheck(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, resetEggUpdateCheck, id)
+	return err
+}
+
+const resetNewerEggUpdateCheck = `-- name: ResetNewerEggUpdateCheck :exec
+UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id = $1 AND update_available
+`
+
+// An edit by hand may be the newer version itself: the next run decides.
+func (q *Queries) ResetNewerEggUpdateCheck(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, resetNewerEggUpdateCheck, id)
+	return err
+}
+
 const setEggExportUUID = `-- name: SetEggExportUUID :exec
 UPDATE eggs.eggs SET export_uuid = $1::text WHERE id = $2
 `
@@ -737,6 +840,55 @@ type SetEggExportUUIDParams struct {
 // egg's version and updated_at do not change.
 func (q *Queries) SetEggExportUUID(ctx context.Context, arg SetEggExportUUIDParams) error {
 	_, err := q.db.Exec(ctx, setEggExportUUID, arg.ExportUuid, arg.ID)
+	return err
+}
+
+const setEggUpdateCheck = `-- name: SetEggUpdateCheck :execrows
+UPDATE eggs.eggs SET update_checked_at = $1::timestamptz, update_available = $2::boolean,
+    source_definition_sha256 = coalesce($3, source_definition_sha256)
+WHERE id = $4 AND version = $5 AND source_update_url IS NOT NULL
+`
+
+type SetEggUpdateCheckParams struct {
+	Now                    time.Time
+	Available              bool
+	SourceDefinitionSha256 *string
+	ID                     string
+	Version                int64
+}
+
+// What a check found, for the version it compared: an egg that was changed
+// meanwhile keeps its marker and stays due. A check that found nothing newer
+// also stores the hash of the definition the source serves.
+func (q *Queries) SetEggUpdateCheck(ctx context.Context, arg SetEggUpdateCheckParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEggUpdateCheck,
+		arg.Now,
+		arg.Available,
+		arg.SourceDefinitionSha256,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setEggUpdateCheckFailed = `-- name: SetEggUpdateCheckFailed :exec
+UPDATE eggs.eggs SET update_checked_at = $1::timestamptz
+WHERE id = $2 AND version = coalesce($3, version) AND source_update_url IS NOT NULL
+`
+
+type SetEggUpdateCheckFailedParams struct {
+	Now     time.Time
+	ID      string
+	Version *int64
+}
+
+// A check without a result keeps what the last one found. The version is NULL
+// for an egg that could not be read.
+func (q *Queries) SetEggUpdateCheckFailed(ctx context.Context, arg SetEggUpdateCheckFailedParams) error {
+	_, err := q.db.Exec(ctx, setEggUpdateCheckFailed, arg.Now, arg.ID, arg.Version)
 	return err
 }
 
@@ -761,17 +913,18 @@ const updateEggSource = `-- name: UpdateEggSource :exec
 UPDATE eggs.eggs
 SET source_format = $1, source_uuid = $2,
     source_update_url = $3, source_sha256 = $4,
-    source_imported_at = $5
-WHERE id = $6
+    source_definition_sha256 = $5, source_imported_at = $6
+WHERE id = $7
 `
 
 type UpdateEggSourceParams struct {
-	SourceFormat     *string
-	SourceUuid       *string
-	SourceUpdateUrl  *string
-	SourceSha256     *string
-	SourceImportedAt *time.Time
-	ID               string
+	SourceFormat           *string
+	SourceUuid             *string
+	SourceUpdateUrl        *string
+	SourceSha256           *string
+	SourceDefinitionSha256 *string
+	SourceImportedAt       *time.Time
+	ID                     string
 }
 
 func (q *Queries) UpdateEggSource(ctx context.Context, arg UpdateEggSourceParams) error {
@@ -780,6 +933,7 @@ func (q *Queries) UpdateEggSource(ctx context.Context, arg UpdateEggSourceParams
 		arg.SourceUuid,
 		arg.SourceUpdateUrl,
 		arg.SourceSha256,
+		arg.SourceDefinitionSha256,
 		arg.SourceImportedAt,
 		arg.ID,
 	)

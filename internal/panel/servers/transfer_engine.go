@@ -757,6 +757,9 @@ func (s *Service) committed(ctx context.Context, tx pgx.Tx, t *Transfer, now tim
 		if err := s.TransferBackups.TransferCommittedTx(ctx, tx, t.ServerID); err != nil {
 			return err
 		}
+		if err := s.dropUnselected(ctx, tx, *t); err != nil {
+			return err
+		}
 	}
 	if err := setState(ctx, tx, t, TransferCommitted); err != nil {
 		return err
@@ -764,6 +767,20 @@ func (s *Service) committed(ctx context.Context, tx pgx.Tx, t *Transfer, now tim
 	// D49: the server is live on the target; the conflict state ends here,
 	// the complete event (and its mail) and start_on_completion fire now.
 	return s.completed(ctx, tx, t, now)
+}
+
+// dropUnselected hands the backups the start wrote down as not selected to
+// their deletion (D51). A committed transfer cannot be reverted anymore, so
+// this is the first moment at which a deletion is safe.
+func (s *Service) dropUnselected(ctx context.Context, tx pgx.Tx, t Transfer) error {
+	if t.TakeBackupIDs == nil {
+		return nil
+	}
+	var drop []string
+	if err := tx.QueryRow(ctx, `SELECT drop_backup_ids FROM servers.transfers WHERE id=$1`, t.ID).Scan(&drop); err != nil {
+		return dbErr("read the backup selection", err)
+	}
+	return s.TransferBackups.TransferDropTx(ctx, tx, t.ID, t.ServerID, drop)
 }
 
 // releaseSource drops the transfer_source holds and core reservations.

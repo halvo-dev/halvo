@@ -5587,7 +5587,7 @@ export interface paths {
         put?: never;
         /**
          * Send a user a password reset email
-         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send.
+         * @description Requires a human session in sudo mode (403 sudo_required). Applies the target dominance rule of updateAdminUser (403 target_not_dominated). Queues the regular single-use password reset mail under the same per-user limits. 409 conflict while the account setup is not finished; resend the account setup mail instead. The reset token is never returned or recorded in activity. Records admin:user.password-reset-send.
          */
         post: operations["sendAdminUserPasswordReset"];
         delete?: never;

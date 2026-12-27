@@ -13,7 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/shared/daemonsettings"
 )
 
 // Node runtime state (SPEC-0014 D2, D7, D23, D37, D59): the latest
@@ -26,17 +28,26 @@ const (
 	maxContainerIDBytes = 64
 	maxContainerName    = 128
 	maxOrphanServerID   = 30
-	maxLockedFields     = 16
 )
 
 // LockedFields are the NodeSettings fields a node may keep at its local
-// values under --no-remote-settings (D59): the operator-tunable ones,
-// never container_access, protected_tuples, sftp_read_only or
-// pull_disabled.
+// values: the operator-tunable ones, never container_access, protected_tuples,
+// sftp_read_only or pull_disabled. A node locks all of them, and every daemon
+// setting (daemonsettings.Fields), under --no-remote-settings (SPEC-0014 D59);
+// since v1.13 it also locks single ones that its operator set locally
+// (SPEC-0017 D9.2). The first legacyLockedFields are those of v1.10.
 var LockedFields = []string{
 	"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib",
 	"backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "macvlan",
+	"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu", "chown_on_start",
+	"console_lines_per_second", "console_backlog_lines", "upload_limit_mib",
+	"pull_private_allowlist", "pull_plain_http", "pull_max_redirects",
 }
+
+const legacyLockedFields = 8
+
+// lockable are all names of NodeRuntimeReport.locked_fields.
+var lockable = slices.Concat(LockedFields, daemonsettings.Fields())
 
 // ErrInvalidRuntimeReport is a NodeRuntimeReport outside its bounds.
 var ErrInvalidRuntimeReport = errors.New("infra: invalid node runtime report")
@@ -55,8 +66,11 @@ type NodeRuntime struct {
 	Reported               bool
 	Orphans                []OrphanContainer
 	RemoteSettingsDisabled bool
-	LockedFields           []string
-	IOWeightSupported      bool
+	// LockedFields are the locked fields of NodeSettings, LockedDaemonFields
+	// those of its daemon settings.
+	LockedFields       []string
+	LockedDaemonFields []string
+	IOWeightSupported  bool
 	// Advisories is the SPEC-0012 D54 part; nil until a node that checks
 	// advisories reported it.
 	Advisories *RuntimeAdvisories
@@ -238,6 +252,14 @@ var containerSettings = []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_se
 var waveTwoNodeSettings = []string{"upload_limit_mib", "sftp_max_sessions_per_user_server",
 	"sftp_max_authenticating_connections_per_ip", "sftp_key_only"}
 
+// Settings of NodeLink v1.13: those of TASK-0511 and the daemon settings.
+var waveThreeNodeSettings = []string{"pull_private_allowlist", "pull_plain_http", "pull_max_redirects",
+	"backup_export_max_bytes", "backup_archive_digest", nodesettings.DaemonField}
+
+// reportableNodeSettings are all names of
+// NodeRuntimeReport.unsupported_node_settings.
+var reportableNodeSettings = slices.Concat(containerSettings, waveTwoNodeSettings, waveThreeNodeSettings)
+
 // UnsupportedNodeSettings returns the fields the node cannot apply. Only
 // older contracts have a known answer without an active runtime report.
 func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
@@ -257,11 +279,12 @@ func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
 }
 
 // ValidateNodeRuntime checks a NodeRuntimeReport's bounds (S-07): at most
-// 100 orphans with bounded, printable fields and at most 16 locked fields,
-// each one of LockedFields, and at most twelve distinct unsupported settings.
-// The host facts only inform and never refuse the report (CheckHostFacts).
+// 100 orphans with bounded, printable fields, and only distinct known names of
+// locked fields and of unsupported settings. The host facts and the values in
+// force only inform and never refuse the report (CheckHostFacts,
+// nodesettings.CheckDaemonRows).
 func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
-	if len(r.GetOrphans()) > MaxOrphanContainers || len(r.GetLockedFields()) > maxLockedFields {
+	if len(r.GetOrphans()) > MaxOrphanContainers {
 		return ErrInvalidRuntimeReport
 	}
 	for _, o := range r.GetOrphans() {
@@ -270,21 +293,23 @@ func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 			return ErrInvalidRuntimeReport
 		}
 	}
-	for _, f := range r.GetLockedFields() {
-		if !slices.Contains(LockedFields, f) {
-			return ErrInvalidRuntimeReport
-		}
-	}
-	fields := r.GetUnsupportedNodeSettings()
-	if len(fields) > len(containerSettings)+len(waveTwoNodeSettings) {
+	if !distinctNames(r.GetLockedFields(), lockable) || !distinctNames(r.GetUnsupportedNodeSettings(), reportableNodeSettings) {
 		return ErrInvalidRuntimeReport
 	}
-	for i, f := range fields {
-		if (!slices.Contains(containerSettings, f) && !slices.Contains(waveTwoNodeSettings, f)) || slices.Contains(fields[:i], f) {
-			return ErrInvalidRuntimeReport
+	return validateAdvisories(r)
+}
+
+// distinctNames reports whether every name is one of known and none repeats.
+func distinctNames(names, known []string) bool {
+	if len(names) > len(known) {
+		return false
+	}
+	for i, n := range names {
+		if !slices.Contains(known, n) || slices.Contains(names[:i], n) {
+			return false
 		}
 	}
-	return validateAdvisories(r)
+	return true
 }
 
 // SetNodeRuntimeTx stores the node's latest NodeRuntimeReport (validated by
@@ -298,13 +323,19 @@ func (s *Service) SetNodeRuntimeTx(ctx context.Context, tx pgx.Tx, nodeID string
 	if err != nil {
 		return err
 	}
-	locked := []string{}
-	if r.GetRemoteSettingsDisabled() {
-		for _, f := range LockedFields {
-			if slices.Contains(r.GetLockedFields(), f) {
-				locked = append(locked, f)
-			}
+	locked, legacy := []string{}, []string{}
+	for i, f := range lockable {
+		if !slices.Contains(r.GetLockedFields(), f) {
+			continue
 		}
+		locked = append(locked, f)
+		// The previous release reads only its own fields, from the node row.
+		if i < legacyLockedFields && r.GetRemoteSettingsDisabled() {
+			legacy = append(legacy, f)
+		}
+	}
+	if err := nodesettings.SetReportTx(ctx, tx, nodeID, r, locked); err != nil {
+		return err
 	}
 	addresses, swap, err := hostFactsOf(r)
 	if err != nil {
@@ -312,7 +343,7 @@ func (s *Service) SetNodeRuntimeTx(ctx context.Context, tx pgx.Tx, nodeID string
 	}
 	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET runtime_reported_at = $2, orphan_containers = $3, remote_settings_disabled = $4,
 remote_settings_locked_fields = $5, io_weight_supported = $6, interface_addresses = $7, swap_accounting = $8 WHERE id = $1`,
-		nodeID, s.clock.Now(), raw, r.GetRemoteSettingsDisabled(), locked, r.GetIoWeightSupported(), addresses, swap); err != nil {
+		nodeID, s.clock.Now(), raw, r.GetRemoteSettingsDisabled(), legacy, r.GetIoWeightSupported(), addresses, swap); err != nil {
 		return fmt.Errorf("infra: node runtime: %w", err)
 	}
 	return s.setAdvisoriesTx(ctx, tx, nodeID, advisoriesOf(r))
@@ -376,9 +407,9 @@ func (s *Service) NodeRuntimeOf(ctx context.Context, dbtx db.DBTX, nodeID string
 	var disabled, io *bool
 	var locked []string
 	var list, swap *string
-	err := dbtx.QueryRow(ctx, `SELECT runtime_reported_at, orphan_containers, remote_settings_disabled, remote_settings_locked_fields, io_weight_supported,
+	err := dbtx.QueryRow(ctx, `SELECT runtime_reported_at, orphan_containers, remote_settings_disabled, coalesce(d.locked_fields, remote_settings_locked_fields), io_weight_supported,
 runtime_versions, runtime_advisories, advisory_list, advisories_issued_at, interface_addresses, swap_accounting
-FROM infra.nodes WHERE id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io, &versions, &matches, &list, &issued, &addresses, &swap)
+FROM infra.nodes n LEFT JOIN infra.node_daemon_settings d ON d.node_id = n.id WHERE n.id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io, &versions, &matches, &list, &issued, &addresses, &swap)
 	if db.IsNoRows(err) {
 		return NodeRuntime{}, ErrNodeNotFound
 	}
@@ -388,7 +419,7 @@ FROM infra.nodes WHERE id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io
 	if at == nil {
 		return NodeRuntime{}, nil
 	}
-	out := NodeRuntime{Reported: true, Orphans: []OrphanContainer{}, LockedFields: []string{}}
+	out := NodeRuntime{Reported: true, Orphans: []OrphanContainer{}, LockedFields: []string{}, LockedDaemonFields: []string{}}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &out.Orphans); err != nil {
 			return NodeRuntime{}, fmt.Errorf("infra: node orphans: %w", err)
@@ -400,8 +431,12 @@ FROM infra.nodes WHERE id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io
 	if io != nil {
 		out.IOWeightSupported = *io
 	}
-	if locked != nil {
-		out.LockedFields = locked
+	for _, f := range locked {
+		if daemonsettings.IsField(f) {
+			out.LockedDaemonFields = append(out.LockedDaemonFields, f)
+		} else {
+			out.LockedFields = append(out.LockedFields, f)
+		}
 	}
 	if len(addresses) > 0 {
 		if err := json.Unmarshal(addresses, &out.InterfaceAddresses); err != nil {
