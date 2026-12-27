@@ -139,7 +139,7 @@ export function ManagedCheckbox({
           <Trans>Managed by another system</Trans>
         </span>
       </label>
-      <p id={`${id}-managed-hint`} className="pl-6 text-sm break-words text-muted-foreground">
+      <p id={`${id}-managed-hint`} className="ps-6 text-sm break-words text-muted-foreground">
         <Trans>
           The user can then no longer change username, email address and names in their own account.
         </Trans>
