@@ -94,7 +94,7 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 		return "", validation("/lease")
 	}
 	if l.Kind == "exclusive" || l.Kind == "management" {
-		if err := s.lockIdle(ctx, tx, l.RepositoryID); err != nil {
+		if err := s.lockFreeTx(ctx, tx, l.RepositoryID); err != nil {
 			return "", err
 		}
 		if l.Kind == "management" {

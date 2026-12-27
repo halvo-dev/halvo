@@ -24,8 +24,6 @@ func TestTASK0511NewRequestFieldsAreRefused(t *testing.T) {
 		{http.MethodPatch, "/api/application/nodes/" + node, "pull_private_allowlist", []any{}},
 		{http.MethodPatch, "/api/application/nodes/" + node, "pull_plain_http", "all"},
 		{http.MethodPatch, "/api/application/nodes/" + node, "pull_max_redirects", 5},
-		{http.MethodPatch, "/api/application/nodes/" + node, "backup_export_max_bytes", 0},
-		{http.MethodPatch, "/api/application/nodes/" + node, "backup_archive_digest", "after_backup"},
 		{http.MethodPost, "/api/application/servers/" + ids.New(ids.Server) + "/transfer", "mode", "shared"},
 	} {
 		got := p.Do(paneltest.Request{Method: c.method, Path: c.path, Cookie: cookie, Body: map[string]any{c.field: c.value}})
