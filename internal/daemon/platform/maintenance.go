@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
+	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/fs"
@@ -17,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"google.golang.org/protobuf/proto"
 )
 
 // Maintenance retention (SPEC-0014 D24).
@@ -26,6 +29,9 @@ const (
 	MaintenanceRetention = 24 * time.Hour
 	// TempSweepInterval is the running daemon's temp-file sweep.
 	TempSweepInterval = time.Hour
+	// cliPruneBudget is no limit in practice: the operator waits at the
+	// shell and can end the prune.
+	cliPruneBudget = 24 * time.Hour
 )
 
 // Maintenance runs halvod maintenance image-prune [--dry-run] | cleanup
@@ -61,9 +67,12 @@ func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
 	recorder := &activity.Recorder{Sink: db, Logger: slog.Default()}
 	switch c.Maintenance {
 	case "image-prune":
-		removed, reclaimed, names, err := imagePrune(ctx, rt, policy.Images, db, c.DryRun)
-		for _, name := range names {
+		res, err := imagePruner{rt: rt, set: policy.Images, db: db}.run(ctx, c.DryRun, cliPruneBudget)
+		for _, name := range res.images {
 			_, _ = fmt.Fprintln(w, name)
+		}
+		for _, name := range res.kept {
+			_, _ = fmt.Fprintln(w, "kept", name)
 		}
 		if err != nil {
 			_, _ = fmt.Fprintln(w, "halvod maintenance image-prune:", err)
@@ -73,8 +82,8 @@ func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
 		if c.DryRun {
 			verb = "would remove"
 		}
-		_, _ = fmt.Fprintf(w, "%s %d images (%d bytes)\n", verb, removed, reclaimed)
-		ev, e := activity.ImagePrune(time.Now(), removed, reclaimed, c.DryRun)
+		_, _ = fmt.Fprintf(w, "%s %d images (%d bytes)\n", verb, res.removed, res.reclaimed)
+		ev, e := activity.ImagePrune(time.Now(), res.removed, res.reclaimed, c.DryRun)
 		recorder.Maintenance(ctx, ev, e)
 	case "cleanup":
 		containers, journals, err := cleanup(ctx, rt, db, time.Now())
@@ -91,67 +100,116 @@ func Maintenance(ctx context.Context, c config.Config, w io.Writer) int {
 	return 0
 }
 
-// pruneRuntime is the Docker side of image-prune.
+// pruneRuntime is the Docker side of the image prune (docker.Runtime).
 type pruneRuntime interface {
 	Images(ctx context.Context) ([]docker.Image, error)
-	UsedImages(ctx context.Context) (map[string]bool, error)
-	RemoveImage(ctx context.Context, id string) error
+	// RemoveImage removes the image if unused still says so, and lets no
+	// server look for an image between the question and the removal.
+	RemoveImage(ctx context.Context, id string, unused func(context.Context, docker.Image) (bool, error)) (bool, error)
 }
 
-// imagePrune removes the images Halvo pulled that nothing uses: every tag
-// matches an --allowed-image-prefix (a pullable image), none is an exact
-// --allowed-image (local-only images are the operator's), no container on
-// the host uses it and no server spec or installer names it by a tag or a
-// digest. Untagged images and images of other software are never touched.
-// A stored spec that cannot be read ends the prune: which images its server
-// uses is unknown then.
-func imagePrune(ctx context.Context, rt pruneRuntime, set *image.Set, db *store.Store, dryRun bool) (int64, int64, []string, error) {
-	images, err := rt.Images(ctx)
+// imagePruner removes the images Halvo pulled that nothing uses, for halvod
+// maintenance image-prune and for the PruneImages command of the panel
+// (SPEC-0014 D24, TASK-0581).
+type imagePruner struct {
+	rt  pruneRuntime
+	set *image.Set
+	db  *store.Store
+}
+
+type pruneResult struct {
+	removed, reclaimed int64
+	// images are the removed images, sorted: the tag, or the ID without one.
+	images []string
+	// kept are unused images that Docker does not remove, with the reason.
+	kept []string
+}
+
+// run removes the images. Docker has no record of who pulled an image, so
+// its names decide: Halvo pulls only from the --allowed-image-prefix
+// repositories, by digest. An image counts as pulled by Halvo when it has a
+// name and every one is from such a repository; one that an admin pulled by
+// hand from there is no different. Everything else stays: images of other
+// software, exact --allowed-image images (the operator's own) and images
+// without any name.
+//
+// Of these an image is in use, and stays, when a container uses it, a pull
+// may be about to, or a spec names it by a tag or a digest (specImages). A
+// spec that cannot be read ends the prune, because which images its server
+// uses is unknown then. A dry run asks the same questions.
+//
+// budget ends the prune between two images; what it removed until then is
+// the result.
+func (p imagePruner) run(ctx context.Context, dryRun bool, budget time.Duration) (pruneResult, error) {
+	var out pruneResult
+	deadline := time.Now().Add(budget)
+	images, err := p.rt.Images(ctx)
 	if err != nil {
-		return 0, 0, nil, err
+		return out, err
 	}
-	used, err := rt.UsedImages(ctx)
-	if err != nil {
-		return 0, 0, nil, err
-	}
-	named, err := specImages(ctx, db)
-	if err != nil {
-		return 0, 0, nil, err
-	}
-	var removed, reclaimed int64
-	var names []string
 	for _, img := range images {
-		if used[img.ID] || !prunable(img, set, named) {
+		if !time.Now().Before(deadline) {
+			break
+		}
+		ok, err := p.unused(ctx, img)
+		if err != nil {
+			return out, err
+		}
+		if !ok {
 			continue
 		}
+		if !img.RemovableByID() {
+			out.kept = append(out.kept, strings.Join(slices.Concat(img.Tags, img.Digests), ", ")+": the image has several names")
+			continue
+		}
+		name := img.ID
+		if len(img.Tags) > 0 {
+			name = img.Tags[0]
+		}
 		if !dryRun {
-			if err = rt.RemoveImage(ctx, img.ID); err != nil {
-				names = append(names, "kept "+strings.Join(img.Tags, ", ")+": "+err.Error())
+			var unknown error
+			ok, err = p.rt.RemoveImage(ctx, img.ID, func(ctx context.Context, img docker.Image) (bool, error) {
+				ok, err := p.unused(ctx, img)
+				unknown = err
+				return ok, err
+			})
+			if unknown != nil {
+				return out, unknown
+			}
+			if ctx.Err() != nil {
+				return out, ctx.Err()
+			}
+			if err != nil {
+				out.kept = append(out.kept, name+": "+err.Error())
+				continue
+			}
+			if !ok {
 				continue
 			}
 		}
-		removed++
-		reclaimed += max(img.Size, 0)
-		names = append(names, strings.Join(img.Tags, ", "))
+		out.removed++
+		out.reclaimed += max(img.Size, 0)
+		out.images = append(out.images, name)
 	}
-	return removed, reclaimed, names, nil
+	slices.Sort(out.images)
+	return out, nil
 }
 
-func prunable(img docker.Image, set *image.Set, named imageNames) bool {
-	if len(img.Tags) == 0 {
-		return false
+// unused reports whether Halvo pulled the image and nothing uses it.
+func (p imagePruner) unused(ctx context.Context, img docker.Image) (bool, error) {
+	if img.InUse || len(img.Tags)+len(img.Digests) == 0 {
+		return false, nil
 	}
-	for _, tag := range img.Tags {
-		if ref, decision := set.Decide(tag); decision != image.Pullable || named.has(ref) {
-			return false
+	var refs []image.Reference
+	for _, name := range slices.Concat(img.Tags, img.Digests) {
+		ref, decision := p.set.Decide(name)
+		if decision != image.Pullable {
+			return false, nil
 		}
+		refs = append(refs, ref)
 	}
-	for _, digest := range img.Digests {
-		if ref, err := image.Parse(digest); err != nil || named.has(ref) {
-			return false
-		}
-	}
-	return true
+	named, err := specImages(ctx, p.db)
+	return err == nil && !slices.ContainsFunc(refs, named.has), err
 }
 
 // imageNames are references in use: repository:tag and the bare digest,
@@ -178,31 +236,52 @@ func (n imageNames) has(r image.Reference) bool {
 	return r.Digest != "" && n[r.Digest] || r.Tag != "" && n[r.Name()+":"+r.Tag]
 }
 
-// specImages are the server and installer images of every journaled spec.
+// specImages are the server and installer images of every spec on this node:
+// of its servers in any state, which store a spec before they look for its
+// image, and of the servers a transfer brings here.
 func specImages(ctx context.Context, db *store.Store) (imageNames, error) {
 	servers, err := db.Servers(ctx)
 	if err != nil {
 		return nil, err
 	}
+	transfers, err := db.Transfers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := imageNames{}
 	for _, s := range servers {
-		if len(s.Spec) == 0 {
-			continue
+		if err = out.addSpec(s.Spec); err != nil {
+			return nil, unknownImages(s.ID, err)
 		}
-		spec, err := s.ServerSpec()
-		if err != nil {
-			return nil, fmt.Errorf("the stored spec of server %s cannot be read, so the images it uses are unknown: %w", s.ID, err)
-		}
-		for _, ref := range []string{spec.GetImage(), spec.GetInstall().GetImage()} {
-			if ref == "" {
-				continue
-			}
-			if err = out.add(ref); err != nil {
-				return nil, fmt.Errorf("the stored spec of server %s names an image that cannot be read: %w", s.ID, err)
-			}
+	}
+	for id, t := range transfers {
+		if err = out.addSpec(t.Spec); err != nil {
+			return nil, unknownImages(id, err)
 		}
 	}
 	return out, nil
+}
+
+func unknownImages(server string, err error) error {
+	return fmt.Errorf("the stored spec of server %s cannot be read, so the images it uses are unknown: %w", server, err)
+}
+
+// addSpec adds the images of a marshaled spec; a record without one names
+// none.
+func (n imageNames) addSpec(b []byte) error {
+	var spec daemonv1.ServerSpec
+	if err := proto.Unmarshal(b, &spec); err != nil {
+		return err
+	}
+	for _, ref := range []string{spec.GetImage(), spec.GetInstall().GetImage()} {
+		if ref == "" {
+			continue
+		}
+		if err := n.add(ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // cleanupRuntime is the Docker side of cleanup.
