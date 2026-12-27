@@ -19,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/mounts"
 	"github.com/halvo/halvo/internal/daemon/network/macvlan"
+	"github.com/halvo/halvo/internal/shared/acmecert"
 	"github.com/halvo/halvo/internal/shared/safehttp"
 	"github.com/halvo/halvo/internal/shared/secret"
 	"github.com/halvo/halvo/internal/shared/units"
@@ -61,11 +62,16 @@ type Config struct {
 	DockerRootDir string
 
 	// TLSACMEDomain is --tls-acme-domain (SPEC-0012 D52): the data-path
-	// certificate comes from an ACME CA for exactly this name, validated by
-	// TLS-ALPN-01 on the --listen port, which must be 443. It excludes
+	// certificate comes from an ACME CA for exactly this name. It excludes
 	// --tls-cert/--tls-key; TLSACMEDir is its cache (DefaultACMEDir).
 	TLSACMEDomain string
 	TLSACMEDir    string
+	// TLSACMEChallenge is --tls-acme-challenge (SPEC-0017 D12). With a
+	// domain, Parse resolves "auto": ChallengeTLSALPN01 (answered on the
+	// --listen port, which must be 443) or ChallengeHTTP01 (answered on
+	// TLSACMEHTTPListen, --tls-acme-http-listen, only during an order).
+	TLSACMEChallenge  string
+	TLSACMEHTTPListen string
 
 	// SPEC-0002 § CLI.
 	VolumeDir          string
@@ -270,7 +276,11 @@ func ParseEnv(args []string, env Env) (Config, error) {
 	}
 	if c.Command == "doctor" || c.Command == "uninstall" {
 		// The doctor and uninstall use the path flags of run; they open no
-		// listener.
+		// listener. The doctor reports on the ACME orders of valid settings;
+		// invalid ones fail the start of halvod run.
+		if c.Command == "doctor" && c.TLSACMEDomain != "" && checkACME(&c) != nil {
+			c.TLSACMEDomain = ""
+		}
 		c, err := finishPaths(c, r.maxCompressed, r.installerMemory, r.installerScratch, r.reserve)
 		if err == nil && c.Command == "doctor" {
 			err = loadRegistryAuth(&c, r, env)
@@ -388,7 +398,9 @@ func newFlagSet(c *Config, command string) (*flag.FlagSet, *rawFlags) {
 		f.StringVar(&c.SftpListen, "sftp-listen", SftpListen, "SFTP listener; empty disables SFTP; --dev defaults to "+DevSftpListen)
 		f.StringVar(&c.TLSCert, "tls-cert", "", "TLS certificate")
 		f.StringVar(&c.TLSKey, "tls-key", "", "TLS private key")
-		f.StringVar(&c.TLSACMEDomain, "tls-acme-domain", "", "obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key)")
+		f.StringVar(&c.TLSACMEDomain, "tls-acme-domain", "", "obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key)")
+		f.StringVar(&c.TLSACMEChallenge, "tls-acme-challenge", ChallengeAuto, "how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01)")
+		f.StringVar(&c.TLSACMEHTTPListen, "tls-acme-http-listen", DefaultACMEHTTPListen, "address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/")
 		f.UintVar(&c.UID, "container-uid", 988, "container user ID")
 		f.UintVar(&c.GID, "container-gid", 988, "container group ID")
 		f.Var(&r.images, "allowed-image", "locally allowed image; repeatable")
@@ -555,37 +567,88 @@ func finishRuntime(c *Config, r *rawFlags) error {
 // DefaultACMEDir is the daemon's ACME cache (SPEC-0012 D52: root, 0700).
 const DefaultACMEDir = DefaultStateDir + "/acme"
 
+// The values of --tls-acme-challenge and the default of
+// --tls-acme-http-listen (SPEC-0017 D12).
+const (
+	ChallengeAuto         = "auto"
+	ChallengeTLSALPN01    = acmecert.TLSALPN01
+	ChallengeHTTP01       = acmecert.HTTP01
+	DefaultACMEHTTPListen = ":80"
+)
+
 // checkTLS validates the data-path TLS settings (SPEC-0012 D52): certificate
-// files or an ACME domain, never both; ACME only on port 443, where
-// TLS-ALPN-01 is validated; cleartext only with --dev on loopback. halvod
-// never falls back to cleartext or to a self-signed certificate.
+// files or an ACME domain, never both; cleartext only with --dev on
+// loopback. halvod never falls back to cleartext or to a self-signed
+// certificate.
 func checkTLS(c *Config) error {
+	if !slices.Contains([]string{ChallengeAuto, ChallengeTLSALPN01, ChallengeHTTP01}, c.TLSACMEChallenge) {
+		return errors.New("--tls-acme-challenge must be auto, tls-alpn-01 or http-01")
+	}
 	files := c.TLSCert != "" || c.TLSKey != ""
 	if c.TLSACMEDomain != "" {
-		if files {
-			return errors.New("--tls-acme-domain and --tls-cert/--tls-key exclude each other; set either an ACME domain or certificate files")
-		}
-		domain, ok := acmeDomain(c.TLSACMEDomain)
-		if !ok {
-			return errors.New("--tls-acme-domain must be a DNS name such as node1.example.com (no IP address, wildcard or port)")
-		}
-		_, port, err := net.SplitHostPort(c.Listen)
-		if err != nil {
-			return errors.New("invalid --listen address")
-		}
-		if port != "443" {
-			return errors.New("--tls-acme-domain needs --listen on port 443: the CA validates the domain with TLS-ALPN-01 on port 443 only; for port " + port + " use --tls-cert and --tls-key")
-		}
-		c.TLSACMEDomain = domain
-		if c.TLSACMEDir == "" {
-			c.TLSACMEDir = DefaultACMEDir
-		}
-		return nil
+		return checkACME(c)
 	}
 	if c.TLSCert == "" || c.TLSKey == "" {
 		if files || !c.Dev || !loopback(c.Listen) {
 			return errors.New("certificate and key required (--tls-cert and --tls-key, or --tls-acme-domain); cleartext needs --dev and a loopback listener")
 		}
+	}
+	return nil
+}
+
+// checkACME validates the settings of a data path with --tls-acme-domain and
+// resolves the challenge (SPEC-0017 D12). TLS-ALPN-01 is validated on port
+// 443 only, so auto uses it when --listen has that port; any other port
+// gets HTTP-01, whose listener must not take one of the daemon's own ports.
+func checkACME(c *Config) error {
+	if c.TLSCert != "" || c.TLSKey != "" {
+		return errors.New("--tls-acme-domain and --tls-cert/--tls-key exclude each other; set either an ACME domain or certificate files")
+	}
+	domain, ok := acmeDomain(c.TLSACMEDomain)
+	if !ok {
+		return errors.New("--tls-acme-domain must be a DNS name such as node1.example.com (no IP address, wildcard or port)")
+	}
+	_, port, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return errors.New("invalid --listen address")
+	}
+	challenge := c.TLSACMEChallenge
+	if challenge == ChallengeAuto {
+		challenge = ChallengeHTTP01
+		if port == "443" {
+			challenge = ChallengeTLSALPN01
+		}
+	}
+	switch challenge {
+	case ChallengeTLSALPN01:
+		if port != "443" {
+			return errors.New("--tls-acme-challenge tls-alpn-01 needs --listen on port 443: the CA validates it on port 443 only; for port " + port + " use --tls-acme-challenge http-01, or --tls-cert and --tls-key")
+		}
+	case ChallengeHTTP01:
+		if err := checkACMEHTTPListen(c, port); err != nil {
+			return err
+		}
+	default:
+		return errors.New("--tls-acme-challenge must be auto, tls-alpn-01 or http-01")
+	}
+	c.TLSACMEDomain, c.TLSACMEChallenge = domain, challenge
+	if c.TLSACMEDir == "" {
+		c.TLSACMEDir = DefaultACMEDir
+	}
+	return nil
+}
+
+func checkACMEHTTPListen(c *Config, listenPort string) error {
+	host, port, err := net.SplitHostPort(c.TLSACMEHTTPListen)
+	if err == nil && host != "" {
+		_, err = netip.ParseAddr(host)
+	}
+	if n, e := strconv.ParseUint(port, 10, 16); err != nil || e != nil || n == 0 {
+		return errors.New("--tls-acme-http-listen must be a port or an IP address and port such as :80 or 127.0.0.1:8081")
+	}
+	_, sftpPort, _ := net.SplitHostPort(c.SftpListen)
+	if port == listenPort || port == sftpPort {
+		return errors.New("--tls-acme-http-listen needs its own port: " + port + " is the port of --listen or --sftp-listen")
 	}
 	return nil
 }

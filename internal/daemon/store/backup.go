@@ -26,7 +26,15 @@ type BackupAttempt struct {
 	// ExitCode is also sent in a failed backup's receipt (D107).
 	ExitCode   *int    `json:",omitempty"`
 	ExitStatus *uint32 `json:",omitempty"`
+	// Export marks a download that waits for an export file (SPEC-0006
+	// D124): after a restart it ends as operation_interrupted.
+	Export bool `json:",omitempty"`
 }
+
+// progressLimit is the number of unacknowledged operation events from which on
+// further export progress is dropped. The first progress of a download comes
+// with its command and is never dropped.
+const progressLimit = 256
 
 const backupSchema = `CREATE TABLE IF NOT EXISTS backup_repositories (id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS operation_meta (id INTEGER PRIMARY KEY CHECK(id=1),epoch INTEGER NOT NULL,seq INTEGER NOT NULL,ack INTEGER NOT NULL);
@@ -68,7 +76,7 @@ func (s *Store) BackupRepositories(ctx context.Context) ([]string, error) {
 }
 
 func (s *Store) initializeBackups(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx, backupSchema); err != nil {
+	if _, err := s.db.ExecContext(ctx, backupSchema+backupExportsSchema); err != nil {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO operation_meta VALUES (1,?,0,0)", s.epoch); err != nil {
@@ -120,8 +128,12 @@ func (s *Store) CommitOperations(ctx context.Context, c *Command, events ...*dae
 				return err
 			}
 			lease := event.GetLease()
-			terminal := event.GetDownload() != nil || lease != nil && lease.GetProcessEnded() && (lease.GetKind() == daemonv1.LeaseEventKind_LEASE_EVENT_KIND_ENDED || lease.GetKind() == daemonv1.LeaseEventKind_LEASE_EVENT_KIND_KILLED_AT_DEADLINE)
-			if count >= EventLimit && lease.GetKind() == daemonv1.LeaseEventKind_LEASE_EVENT_KIND_RENEWED {
+			terminal := event.GetDownload() != nil || event.GetExportReady() != nil || lease != nil && lease.GetProcessEnded() && (lease.GetKind() == daemonv1.LeaseEventKind_LEASE_EVENT_KIND_ENDED || lease.GetKind() == daemonv1.LeaseEventKind_LEASE_EVENT_KIND_KILLED_AT_DEADLINE)
+			if c == nil && event.GetExportProgress() != nil && count >= progressLimit {
+				// Only informative: a node without its panel must not fill
+				// the buffer every command needs with it.
+				event = nil
+			} else if count >= EventLimit && lease.GetKind() == daemonv1.LeaseEventKind_LEASE_EVENT_KIND_RENEWED {
 				// A full partition buffer must not prevent fencing or startup.
 				// STARTED already carries the immutable hard deadline; skip a
 				// redundant renewal without changing sequence/ack semantics.

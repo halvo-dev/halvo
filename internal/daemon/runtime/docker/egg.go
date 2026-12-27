@@ -42,8 +42,13 @@ func (r *Runtime) Version(ctx context.Context) (string, error) {
 	return info.Info.ServerVersion, nil
 }
 
-// Present reports whether an image is available locally (image.Engine).
+// Present reports whether an image is available locally (image.Engine). It
+// waits for the removal of an image: the answer must hold until the server's
+// container uses the image, and the prune knows only the specs stored before.
 func (r *Runtime) Present(ctx context.Context, ref string) (bool, error) {
+	if err := r.images.wait(ctx); err != nil {
+		return false, err
+	}
 	_, err := r.client.ImageInspect(ctx, ref)
 	if err == nil {
 		return true, nil
@@ -70,6 +75,15 @@ func (r *Runtime) Pull(ctx context.Context, ref string, login *image.Credential)
 		}
 		opts.RegistryAuth = header
 	}
+	if err := r.images.pull(ctx, ref); err != nil {
+		return err
+	}
+	err := r.pull(ctx, ref, opts)
+	r.images.pulled(ref, err)
+	return err
+}
+
+func (r *Runtime) pull(ctx context.Context, ref string, opts client.ImagePullOptions) error {
 	res, err := r.client.ImagePull(ctx, ref, opts)
 	if err != nil {
 		return err
@@ -172,6 +186,9 @@ func registryAuth(login image.Credential) (string, error) {
 // Tag tags a pulled digest with the configured tag reference.
 func (r *Runtime) Tag(ctx context.Context, source, target string) error {
 	_, err := r.client.ImageTag(ctx, client.ImageTagOptions{Source: source, Target: target})
+	if err == nil {
+		r.images.tagged(source)
+	}
 	return err
 }
 

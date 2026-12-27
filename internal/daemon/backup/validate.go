@@ -206,6 +206,12 @@ func Validate(c *daemonv1.Command) (string, string, uint64, error) {
 		}
 		return b.GetServerId(), "compare-backup", 0, nil
 	}
+	if d, ok := c.GetAction().(*daemonv1.Command_DropBackupExport); ok {
+		if !ids.Valid(ids.Server, d.DropBackupExport.GetServerId()) || !ids.Valid(ids.Backup, d.DropBackupExport.GetBackupId()) {
+			return "", "", 0, invalid()
+		}
+		return d.DropBackupExport.GetServerId(), "backup-management", 0, nil
+	}
 	if isProfileCommand(c) {
 		// SPEC-0006 D122: node-scoped, no repository; one dispatch slot.
 		if err := validateProfile(c); err != nil {

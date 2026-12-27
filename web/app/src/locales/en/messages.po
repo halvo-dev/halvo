@@ -25,6 +25,22 @@ msgstr "\".\" and \"..\" cannot be used as names."
 msgid "\"{bad}\" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
 msgstr "\"{bad}\" is not a valid tag. Use 1 to 32 lowercase letters, digits or dashes."
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "“{field}” has a value that is not allowed."
+msgstr "“{field}” has a value that is not allowed."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "“{field}” has the wrong type."
+msgstr "“{field}” has the wrong type."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "“{field}” is missing."
+msgstr "“{field}” is missing."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "“{field}” is not a setting of a schedule."
+msgstr "“{field}” is not a setting of a schedule."
+
 #: src/features/schedules/schedules-page.tsx
 msgid "“{name}” is active again."
 msgstr "“{name}” is active again."
@@ -36,6 +52,10 @@ msgstr "“{name}” is paused."
 #: src/features/eggs/egg-duplicate.tsx
 msgid "“{name}” was created. This page still shows the original egg."
 msgstr "“{name}” was created. This page still shows the original egg."
+
+#: src/features/schedules/schedules-page.tsx
+msgid "“{name}” was exported."
+msgstr "“{name}” was exported."
 
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "“{name}” was removed from the panel."
@@ -85,6 +105,10 @@ msgstr "(default)"
 msgid "(done)"
 msgstr "(done)"
 
+#: src/features/schedules/schedule-ui.tsx
+msgid "(empty line)"
+msgstr "(empty line)"
+
 #: src/features/activity/activity-model.ts
 #: src/features/eggs/egg-preview.tsx
 #: src/features/servers/create-server-page.tsx
@@ -110,6 +134,10 @@ msgstr "(last reading <0/>)"
 #: src/features/mounts/mount-editor.tsx
 msgid "(letters outside ASCII count as 2 to 4 bytes)"
 msgstr "(letters outside ASCII count as 2 to 4 bytes)"
+
+#: src/features/backups/delete-all-backups.tsx
+msgid "(locked: unlock it first)"
+msgstr "(locked: unlock it first)"
 
 #: src/features/notifications/notification-center.tsx
 msgid "(marks it as read)"
@@ -183,6 +211,10 @@ msgstr "(right away)"
 #: src/features/backups/backup-targets-page.tsx
 msgid "(secret stored)"
 msgstr "(secret stored)"
+
+#: src/features/backups/delete-all-backups.tsx
+msgid "(still in progress: wait until it has finished)"
+msgstr "(still in progress: wait until it has finished)"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "(unsaved)"
@@ -264,6 +296,7 @@ msgstr "{0, plural, one {# line of output was held back because the server print
 
 #. placeholder {0}: view.newLines
 #: src/features/console/console-panel.tsx
+#: src/features/transfers/transfer-log-view.tsx
 msgid "{0, plural, one {# new line} other {# new lines}}"
 msgstr "{0, plural, one {# new line} other {# new lines}}"
 
@@ -296,6 +329,11 @@ msgstr "{0, plural, one {# port} other {# ports}}"
 #: src/features/backups/recovery-page.tsx
 msgid "{0, plural, one {# repository has no recovery key yet} other {# repositories have no recovery key yet}}"
 msgstr "{0, plural, one {# repository has no recovery key yet} other {# repositories have no recovery key yet}}"
+
+#. placeholder {0}: transfer.take_backup_ids.length
+#: src/features/transfers/transfer-ui.tsx
+msgid "{0, plural, one {# selected node-local backup moves along, the others are deleted} other {# selected node-local backups move along, the others are deleted}}"
+msgstr "{0, plural, one {# selected node-local backup moves along, the others are deleted} other {# selected node-local backups move along, the others are deleted}}"
 
 #. placeholder {0}: servers.length
 #: src/features/admin-servers/admin-server-list-page.tsx
@@ -346,6 +384,11 @@ msgstr "{0, plural, one {# unknown Halvo container on this node} other {# unknow
 #: src/features/admin-roles/role-pages.tsx
 msgid "{0, plural, one {# user still has the role. Remove it from this user first; a role in use cannot be deleted.} other {# users still have the role. Remove it from every user first; a role in use cannot be deleted.}}"
 msgstr "{0, plural, one {# user still has the role. Remove it from this user first; a role in use cannot be deleted.} other {# users still have the role. Remove it from every user first; a role in use cannot be deleted.}}"
+
+#. placeholder {0}: results.length
+#: src/features/files/file-browser.tsx
+msgid "{0, plural, one {Deleted # entry.} other {Deleted # entries.}}"
+msgstr "{0, plural, one {Deleted # entry.} other {Deleted # entries.}}"
 
 #. placeholder {0}: ready.length
 #: src/features/setup/setup-bundled-eggs.tsx
@@ -1704,6 +1747,10 @@ msgstr "{done} of {total}"
 msgid "{done} of {total} copied"
 msgstr "{done} of {total} copied"
 
+#: src/features/transfers/transfer-log.ts
+msgid "{done} of {total} copied ({percent} %)"
+msgstr "{done} of {total} copied ({percent} %)"
+
 #: src/components/upload-tray/upload-tray.tsx
 msgid "{done} of {total} files"
 msgstr "{done} of {total} files"
@@ -1820,6 +1867,10 @@ msgstr "{loaded} of {size}"
 #: src/features/nodes/node-decommission.tsx
 msgid "{lost, plural, one {# backup repository on the node itself is lost.} other {# backup repositories on the node itself are lost.}}"
 msgstr "{lost, plural, one {# backup repository on the node itself is lost.} other {# backup repositories on the node itself are lost.}}"
+
+#: src/features/transfers/backup-choice.tsx
+msgid "{lost, plural, one {# backup will be deleted} other {# backups will be deleted}}"
+msgstr "{lost, plural, one {# backup will be deleted} other {# backups will be deleted}}"
 
 #: src/features/nodes/node-overview.tsx
 msgid "{manager} does not allow {ports}, or its rules could not be read: the console, the file manager and SFTP do not work from outside. Run these commands on the node:"
@@ -2006,6 +2057,22 @@ msgstr "{server_name} was moved to its new node."
 msgid "{servers, plural, one {# server still uses this egg. Move or delete it first; an egg in use cannot be deleted.} other {# servers still use this egg. Move or delete them first; an egg in use cannot be deleted.}}"
 msgstr "{servers, plural, one {# server still uses this egg. Move or delete it first; an egg in use cannot be deleted.} other {# servers still use this egg. Move or delete them first; an egg in use cannot be deleted.}}"
 
+#: src/features/admin-settings/test-mail.tsx
+msgid "{service} accepted the test mail for {address}. Check the inbox and the spam folder."
+msgstr "{service} accepted the test mail for {address}. Check the inbox and the spam folder."
+
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} did not accept the mail."
+msgstr "{service} did not accept the mail."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "{service} receives every mail in full: the recipient's address, the text and the links in it, for example to reset a password."
+msgstr "{service} receives every mail in full: the recipient's address, the text and the links in it, for example to reset a password."
+
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} refused the stored key. Enter a valid one in the mail settings."
+msgstr "{service} refused the stored key. Enter a valid one in the mail settings."
+
 #: src/features/files/operations-panel.tsx
 msgid "{skipped} links or special files skipped"
 msgstr "{skipped} links or special files skipped"
@@ -2128,6 +2195,10 @@ msgstr "{waiting, plural, one {# server is deleted once another node has confirm
 msgid "{what} to {to}"
 msgstr "{what} to {to}"
 
+#: src/features/backups/server-backups-page.tsx
+msgid "{written} written so far."
+msgstr "{written} written so far."
+
 #: src/features/databases/database-list.tsx
 msgid "% allows any address. An IP address or network limits who can connect."
 msgstr "% allows any address. An IP address or network limits who can connect."
@@ -2145,6 +2216,10 @@ msgstr "<0>{0}</0> is reachable again ({duration} outage)"
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Cloudflare Turnstile</0> (opt-in): the sign-in pages load a script from Cloudflare, and Cloudflare receives data about every visitor. Needs a site key and a secret key from Cloudflare."
 msgstr "<0>Cloudflare Turnstile</0> (opt-in): the sign-in pages load a script from Cloudflare, and Cloudflare receives data about every visitor. Needs a site key and a secret key from Cloudflare."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "<0>Google reCAPTCHA</0> (opt-in): the sign-in pages load a script from Google, and Google receives data about every visitor. Needs a site key and a secret key for reCAPTCHA v2 invisible."
+msgstr "<0>Google reCAPTCHA</0> (opt-in): the sign-in pages load a script from Google, and Google receives data about every visitor. Needs a site key and a secret key for reCAPTCHA v2 invisible."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Off</0> (default): no check."
@@ -2385,6 +2460,10 @@ msgstr "60 to 3600."
 msgid "8-digit code from the email"
 msgstr "8-digit code from the email"
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "A .json file from “Export” in the menu of a schedule, up to {max}. It can come from another server or panel."
+msgstr "A .json file from “Export” in the menu of a schedule, up to {max}. It can come from another server or panel."
+
 #: src/features/eggs/import-page.tsx
 msgid "A .json, .yaml or .yml file of at most {max}."
 msgstr "A .json, .yaml or .yml file of at most {max}."
@@ -2590,6 +2669,10 @@ msgstr "A locked backup cannot be deleted until it is unlocked."
 msgid "A locked backup cannot be deleted, also not by the server's users."
 msgstr "A locked backup cannot be deleted, also not by the server's users."
 
+#: src/features/transfers/transfer-dialog.tsx
+msgid "A locked backup is not in the selection. Select it, or unlock it first. Nothing was started."
+msgstr "A locked backup is not in the selection. Select it, or unlock it first. Nothing was started."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "A mount with this name exists already, or the instance has reached its 256 mounts."
 msgstr "A mount with this name exists already, or the instance has reached its 256 mounts."
@@ -2610,6 +2693,10 @@ msgstr "A name has 1 to 128 letters, digits, dots, underscores or hyphens and st
 #: src/features/admin-users/user-page.tsx
 msgid "A new account setup mail was sent to {0}."
 msgstr "A new account setup mail was sent to {0}."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "A new database goes to a host assigned to the server's node, if one has room. When off, the host with the fewest databases is used."
+msgstr "A new database goes to a host assigned to the server's node, if one has room. When off, the host with the fewest databases is used."
 
 #: src/features/webhooks/delivery-log.tsx
 msgid "A new delivery was queued."
@@ -2778,12 +2865,13 @@ msgid "A runtime is suggested"
 msgstr "A runtime is suggested"
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "A schedule can have at most 10 tasks."
 msgstr "A schedule can have at most 10 tasks."
 
 #: src/features/schedules/schedules-page.tsx
-msgid "A schedule runs its tasks at the times of its cron expression: console commands, power actions and backups."
-msgstr "A schedule runs its tasks at the times of its cron expression: console commands, power actions and backups."
+msgid "A schedule runs its tasks at the times of its cron expression: console commands, power actions, backups and deleting files."
+msgstr "A schedule runs its tasks at the times of its cron expression: console commands, power actions, backups and deleting files."
 
 #: src/lib/problem-messages.ts
 msgid "A second factor is required for this. Please complete the sign-in or set up a second factor."
@@ -2801,9 +2889,9 @@ msgstr "A secret is stored and never shown. Leave empty to keep it."
 msgid "A secret is stored. Leave the field empty to keep it."
 msgstr "A secret is stored. Leave the field empty to keep it."
 
-#: src/features/admin-settings/settings-form.tsx
-msgid "A secret key is stored. It is never shown; leave the field empty to keep it."
-msgstr "A secret key is stored. It is never shown; leave the field empty to keep it."
+#: src/features/admin-settings/settings-text.ts
+msgid "A sending key of the domain is enough."
+msgstr "A sending key of the domain is enough."
 
 #. placeholder {0}: n(DOCKER_LABELS_MAX)
 #: src/features/admin-servers/container-fields.tsx
@@ -2870,6 +2958,10 @@ msgstr "A value is required"
 #: src/features/webhooks/header-editor.tsx
 msgid "A value is stored (not shown)."
 msgstr "A value is stored (not shown)."
+
+#: src/features/admin-settings/settings-form.tsx
+msgid "A value is stored. It is never shown; leave the field empty to keep it."
+msgstr "A value is stored. It is never shown; leave the field empty to keep it."
 
 #: src/features/admin-servers/container-fields.tsx
 msgid "A value may be at most 256 bytes."
@@ -3158,6 +3250,7 @@ msgstr "Activate"
 
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedule-ui.tsx
 #: src/features/webhooks/webhook-list.tsx
 #: src/features/webhooks/webhook-ui.tsx
@@ -3810,6 +3903,10 @@ msgstr "Allow sign-in with my password"
 msgid "Allow uploads to a paste service"
 msgstr "Allow uploads to a paste service"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Allow users to create databases"
+msgstr "Allow users to create databases"
+
 #: src/features/admin-servers/container-fields.tsx
 #: src/features/admin-servers/container-settings.tsx
 msgid "Allowed"
@@ -3980,6 +4077,10 @@ msgstr "An install is pending or running. Wait until it has finished."
 msgid "An install is running. New lines appear as they are written."
 msgstr "An install is running. New lines appear as they are written."
 
+#: src/features/backups/server-backups-page.tsx
+msgid "An interrupted download can be continued."
+msgstr "An interrupted download can be continued."
+
 #: src/features/files/file-browser.tsx
 msgid "An interrupted download can be resumed in your browser for 10 minutes. After that, start it again here."
 msgstr "An interrupted download can be resumed in your browser for 10 minutes. After that, start it again here."
@@ -3995,10 +4096,6 @@ msgstr "An RE2 regular expression. The value above replaces every match; $1 stan
 #: src/features/backups/backup-targets-page.tsx
 msgid "An S3-compatible bucket behind the gateway."
 msgstr "An S3-compatible bucket behind the gateway."
-
-#: src/features/admin-health/health-model.ts
-msgid "An SMTP server is set up."
-msgstr "An SMTP server is set up."
 
 #: src/features/files/file-messages.ts
 msgid "An unexpected error occurred on the node."
@@ -4052,6 +4149,7 @@ msgstr "and {0} more"
 
 #: src/components/incident-callout.tsx
 #: src/features/account/since-last-visit.tsx
+#: src/features/backups/delete-all-backups.tsx
 msgid "and {more} more"
 msgstr "and {more} more"
 
@@ -4081,6 +4179,10 @@ msgid "Another server already uses this external ID."
 msgstr "Another server already uses this external ID."
 
 #: src/features/account/profile-section.tsx
+msgid "Another system has taken over this account. Changes you had not saved were discarded."
+msgstr "Another system has taken over this account. Changes you had not saved were discarded."
+
+#: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 
@@ -4089,8 +4191,8 @@ msgid "Another update is still running. Try again in a moment."
 msgstr "Another update is still running. Try again in a moment."
 
 #: src/features/admin-settings/test-mail.tsx
-msgid "Answer of the mail server:"
-msgstr "Answer of the mail server:"
+msgid "Answer it got:"
+msgstr "Answer it got:"
 
 #: src/features/admin-health/health-model.ts
 msgid "Answered in {duration}."
@@ -4216,6 +4318,10 @@ msgstr "Arguments"
 msgid "As designed for each page"
 msgstr "As designed for each page"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "As it is listed at Mailgun, for example mg.example.com. The sender address should belong to it."
+msgstr "As it is listed at Mailgun, for example mg.example.com. The sender address should belong to it."
+
 #: src/features/files/file-browser.tsx
 msgid "As of <0>{when}</0>"
 msgstr "As of <0>{when}</0>"
@@ -4332,6 +4438,11 @@ msgstr "at the limit"
 #: src/features/transfers/transfer-ui.tsx
 msgid "Attempt"
 msgstr "Attempt"
+
+#. placeholder {0}: now.attempt
+#: src/features/transfers/transfer-log.ts
+msgid "Attempt {0} started."
+msgstr "Attempt {0} started."
 
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/server-backups-page.tsx
@@ -4622,7 +4733,7 @@ msgstr "Backups of this server"
 msgid "Backups on a backup gateway are not lost: to bring a server back, move their repository to another node (offered here after the decommission), then choose “Create a server from it” on one of its backups."
 msgstr "Backups on a backup gateway are not lost: to bring a server back, move their repository to another node (offered here after the decommission), then choose “Create a server from it” on one of its backups."
 
-#: src/features/transfers/transfer-dialog.tsx
+#: src/features/transfers/repository-choice.tsx
 msgid "Backups on a gateway backup target always move with the server."
 msgstr "Backups on a gateway backup target always move with the server."
 
@@ -4634,13 +4745,21 @@ msgstr "Backups on this node"
 msgid "Backups per server in the throttle window"
 msgstr "Backups per server in the throttle window"
 
-#: src/features/transfers/transfer-dialog.tsx
+#: src/features/transfers/repository-choice.tsx
 msgid "Backups stored on the source node itself are deleted with the server's data there once the transfer has finished. Select the option above to keep them."
 msgstr "Backups stored on the source node itself are deleted with the server's data there once the transfer has finished. Select the option above to keep them."
+
+#: src/features/transfers/backup-choice.tsx
+msgid "Backups that move along"
+msgstr "Backups that move along"
 
 #: src/features/backups/recovery-page.tsx
 msgid "Backups work, but if the panel database is lost they cannot be opened. Run this on the panel host and write the 24 words down on paper:"
 msgstr "Backups work, but if the panel database is lost they cannot be opened. Run this on the panel host and write the 24 words down on paper:"
+
+#: src/features/transfers/backup-choice.tsx
+msgid "Backups you do not select are deleted after the transfer. A selection does not make the transfer smaller. If this panel can only move all of them or none, it says so and starts nothing."
+msgstr "Backups you do not select are deleted after the transfer. A selection does not make the transfer smaller. If this panel can only move all of them or none, it says so and starts nothing."
 
 #: src/features/servers/create-server-page.tsx
 msgid "Backups, databases and container limits"
@@ -4706,6 +4825,10 @@ msgstr "Being created"
 msgid "Being deleted"
 msgstr "Being deleted"
 
+#: src/features/schedules/schedule-ui.tsx
+msgid "Being deleted…"
+msgstr "Being deleted…"
+
 #: src/features/mounts/mount-editor.tsx
 msgid "Below /mnt/, for example /mnt/maps."
 msgstr "Below /mnt/, for example /mnt/maps."
@@ -4747,6 +4870,10 @@ msgstr "Blocked"
 #: src/features/eggs/egg-editor.tsx
 msgid "Boolean"
 msgstr "Boolean"
+
+#: src/features/account/profile-section.tsx
+msgid "Both names are optional. Administrators of this panel can see them."
+msgstr "Both names are optional. Administrators of this panel can see them."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Bots and apps"
@@ -4846,6 +4973,7 @@ msgstr "Can see"
 #: src/features/nodes/node-enroll-dialog.tsx
 #: src/features/resources/resource-edit-dialog.tsx
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/subusers/subusers-page.tsx
 #: src/features/transfers/transfer-dialog.tsx
@@ -4873,6 +5001,10 @@ msgstr "Cancel the batch"
 #: src/features/transfers/transfer-pages.tsx
 msgid "Cancel the batch?"
 msgstr "Cancel the batch?"
+
+#: src/features/backups/server-backups-page.tsx
+msgid "Cancel the preparation of {name}"
+msgstr "Cancel the preparation of {name}"
 
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Cancel the running uploads?"
@@ -4926,10 +5058,6 @@ msgstr "Canceling…"
 #: src/features/auth/mfa-page.tsx
 msgid "Cancelling failed. Check your connection and try again."
 msgstr "Cancelling failed. Check your connection and try again."
-
-#: src/features/admin-settings/settings-text.ts
-msgid "Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent."
-msgstr "Cannot be changed here. Telemetry is off until a root admin turns it on after seeing exactly what would be sent."
 
 #: src/features/nodes/node-settings.tsx
 msgid "Capacity"
@@ -5270,6 +5398,18 @@ msgstr "Checks before the update: all passed"
 msgid "Checks, download and verification"
 msgstr "Checks, download and verification"
 
+#: src/features/backups/backup-checksums.tsx
+msgid "Checksum of the download file (SHA-256)"
+msgstr "Checksum of the download file (SHA-256)"
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Checksum of the saved content"
+msgstr "Checksum of the saved content"
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Checksums"
+msgstr "Checksums"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Choice from a list"
 msgstr "Choice from a list"
@@ -5327,7 +5467,7 @@ msgstr "Choose a PNG, JPEG, WebP or GIF file."
 msgid "Choose a time zone from the list."
 msgstr "Choose a time zone from the list."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Choose a time zone the panel knows."
 msgstr "Choose a time zone the panel knows."
 
@@ -5351,6 +5491,10 @@ msgstr "Choose an existing egg."
 #: src/features/servers/create-server-page.tsx
 msgid "Choose an existing user as the owner."
 msgstr "Choose an existing user as the owner."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "Choose an exported schedule."
+msgstr "Choose an exported schedule."
 
 #: src/features/egg-features/feature-dialogs.tsx
 msgid "Choose an image other than the current one."
@@ -5503,6 +5647,10 @@ msgstr "Choosing eggs needs the permission to see eggs."
 #: src/features/servers/create-server-page.tsx
 msgid "Choosing nodes needs the permission to see nodes."
 msgstr "Choosing nodes needs the permission to see nodes."
+
+#: src/features/transfers/backup-choice.tsx
+msgid "Choosing single backups needs the permission to see backups. Without it you can only move all node-local backups or none."
+msgstr "Choosing single backups needs the permission to see backups. Without it you can only move all node-local backups or none."
 
 #: src/features/files/operations-panel.tsx
 msgid "Cleaning up"
@@ -5663,6 +5811,10 @@ msgstr "Community"
 msgid "Compare again"
 msgstr "Compare again"
 
+#: src/features/backups/backup-checksums.tsx
+msgid "Compare it with the file you downloaded: <0>sha256sum</0> (Linux), <1>shasum -a 256</1> (macOS) or <2>Get-FileHash</2> (Windows) must print the same value."
+msgstr "Compare it with the file you downloaded: <0>sha256sum</0> (Linux), <1>shasum -a 256</1> (macOS) or <2>Get-FileHash</2> (Windows) must print the same value."
+
 #: src/features/backups/recovery-page.tsx
 msgid "Compare the fingerprint with the one printed when the words were created. To replace the words, run <0>halvo recovery rotate</0> on the panel host."
 msgstr "Compare the fingerprint with the one printed when the words were created. To replace the words, run <0>halvo recovery rotate</0> on the panel host."
@@ -5707,6 +5859,10 @@ msgstr "Compress {0} entries"
 #: src/features/files/file-browser.tsx
 msgid "Compressing started. The archive appears when it is done."
 msgstr "Compressing started. The archive appears when it is done."
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Computed {computed}."
+msgstr "Computed {computed}."
 
 #: src/features/activity/activity-event-list.tsx
 msgid "Concerns"
@@ -6080,6 +6236,15 @@ msgstr "Copy the address of {serverName}"
 msgid "Copy the bridge address"
 msgstr "Copy the bridge address"
 
+#: src/features/backups/backup-checksums.tsx
+#: src/features/backups/server-backups-page.tsx
+msgid "Copy the checksum of the download file"
+msgstr "Copy the checksum of the download file"
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Copy the checksum of the saved content"
+msgstr "Copy the checksum of the saved content"
+
 #: src/features/resources/server-resources.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Copy the command line"
@@ -6175,6 +6340,10 @@ msgstr "Core {0}"
 #: src/features/nodes/node-overview.tsx
 msgid "Core map"
 msgstr "Core map"
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "Correct the marked places in the file and choose it again."
+msgstr "Correct the marked places in the file and choose it again."
 
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "Count an exit with code 0 as a crash too. Stops requested through Halvo are never crashes."
@@ -6563,6 +6732,7 @@ msgid "Cron"
 msgstr "Cron"
 
 #: src/features/schedules/cron-editor.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "Cron expression"
 msgstr "Cron expression"
 
@@ -6773,6 +6943,7 @@ msgstr "Database sections"
 #: src/components/command-palette/command-palette.tsx
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-servers/admin-server-create-summary.tsx
+#: src/features/admin-settings/settings-pages.tsx
 #: src/features/databases/admin-server-databases.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/databases/server-databases-page.tsx
@@ -6815,6 +6986,10 @@ msgstr "Databases of deleted servers that could not be removed from their host y
 #: src/features/databases/host-databases.tsx
 msgid "Databases on {0}"
 msgstr "Databases on {0}"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Databases that belong to a server, on the database hosts you added."
+msgstr "Databases that belong to a server, on the database hosts you added."
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Day"
@@ -6999,6 +7174,15 @@ msgstr "Delete account permanently"
 msgid "Delete account…"
 msgstr "Delete account…"
 
+#: src/features/backups/delete-all-backups.tsx
+msgid "Delete all backups"
+msgstr "Delete all backups"
+
+#. placeholder {0}: server.name
+#: src/features/backups/delete-all-backups.tsx
+msgid "Delete all backups of {0}?"
+msgstr "Delete all backups of {0}?"
+
 #: src/features/account/api-keys-page.tsx
 msgid "Delete API key {description}"
 msgstr "Delete API key {description}"
@@ -7027,6 +7211,10 @@ msgstr "Delete entries"
 #: src/features/files/file-dialogs.tsx
 msgid "Delete entry"
 msgstr "Delete entry"
+
+#: src/features/schedules/schedule-ui.tsx
+msgid "Delete files"
+msgstr "Delete files"
 
 #: src/features/databases/database-hosts-page.tsx
 msgid "Delete host"
@@ -7139,14 +7327,13 @@ msgstr "Delete your account permanently?"
 msgid "Deleted"
 msgstr "Deleted"
 
-#. placeholder {0}: results.length
-#: src/features/files/file-browser.tsx
-msgid "Deleted {0} entries."
-msgstr "Deleted {0} entries."
-
 #: src/features/mounts/mount-editor.tsx
 msgid "Deleted egg: the mount fits no server until you remove it."
 msgstr "Deleted egg: the mount fits no server until you remove it."
+
+#: src/features/schedules/schedule-ui.tsx
+msgid "Deleted or no longer there"
+msgstr "Deleted or no longer there"
 
 #. placeholder {0}: entry.server
 #. placeholder {1}: entry.backups
@@ -7191,6 +7378,7 @@ msgstr "Deleting your account is permanent and cannot be undone."
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-targets-page.tsx
+#: src/features/backups/delete-all-backups.tsx
 #: src/features/backups/server-backups-page.tsx
 #: src/features/backups/suspicious-page.tsx
 #: src/features/databases/database-hosts-page.tsx
@@ -7591,6 +7779,10 @@ msgstr "Download the release"
 #: src/features/files/file-remainder.tsx
 msgid "Download to the server"
 msgstr "Download to the server"
+
+#: src/features/transfers/transfer-model.ts
+msgid "Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted."
+msgstr "Download what you want to keep and delete the backups in all but one target. Or do not move the node-local backups along: then all of them are deleted."
 
 #: src/lib/problem-messages.ts
 msgid "Downloading files from a URL is turned off on this node."
@@ -8006,7 +8198,7 @@ msgstr "Enter 1 to 8 valid node tags."
 msgid "Enter a command."
 msgstr "Enter a command."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Enter a cron expression."
 msgstr "Enter a cron expression."
 
@@ -8086,6 +8278,7 @@ msgstr "Enter a name of uppercase letters, digits and underscores that does not 
 #: src/features/backups/server-backups-page.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Enter a name with 1 to 191 characters."
 msgstr "Enter a name with 1 to 191 characters."
 
@@ -8228,7 +8421,7 @@ msgstr "Enter a whole number of minutes from {min} to {max}."
 msgid "Enter a whole number of pixels from {min} to {max}."
 msgstr "Enter a whole number of pixels from {min} to {max}."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Enter a whole number of seconds from 0 to 900."
 msgstr "Enter a whole number of seconds from 0 to 900."
 
@@ -8322,6 +8515,10 @@ msgstr "Enter at least {USER_QUERY_MIN} characters to search."
 msgid "Enter at least 3 characters."
 msgstr "Enter at least 3 characters."
 
+#: src/features/schedules/task-texts.ts
+msgid "Enter at least one path."
+msgstr "Enter at least one path."
+
 #: src/features/servers/deploy-fields.tsx
 msgid "Enter at least one tag."
 msgstr "Enter at least one tag."
@@ -8347,6 +8544,10 @@ msgstr "Enter at most {0} patterns."
 msgid "Enter at most {API_KEY_IPS_MAX} addresses."
 msgstr "Enter at most {API_KEY_IPS_MAX} addresses."
 
+#: src/features/schedules/task-texts.ts
+msgid "Enter at most {DELETE_PATHS_MAX} paths."
+msgstr "Enter at most {DELETE_PATHS_MAX} paths."
+
 #: src/features/resources/resource-fields.tsx
 msgid "Enter at most {JVM_EXTRA_FLAGS_MAX} flags."
 msgstr "Enter at most {JVM_EXTRA_FLAGS_MAX} flags."
@@ -8355,7 +8556,7 @@ msgstr "Enter at most {JVM_EXTRA_FLAGS_MAX} flags."
 msgid "Enter at most {MAX_BANNER_TEXT} characters."
 msgstr "Enter at most {MAX_BANNER_TEXT} characters."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Enter at most {max} patterns."
 msgstr "Enter at most {max} patterns."
 
@@ -8430,6 +8631,10 @@ msgstr "Enter the access key ID."
 msgid "Enter the address of the file."
 msgstr "Enter the address of the file."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Enter the address of the telemetry target below and save it first."
+msgstr "Enter the address of the telemetry target below and save it first."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "Enter the admin password."
 msgstr "Enter the admin password."
@@ -8454,7 +8659,7 @@ msgstr "Enter the client ID from the provider."
 msgid "Enter the client secret from the provider."
 msgstr "Enter the client secret from the provider."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Enter the console command."
 msgstr "Enter the console command."
 
@@ -8627,6 +8832,10 @@ msgstr "eula.txt already exists, and you cannot change existing files on this se
 msgid "eula.txt does not exist yet, and you cannot create files on this server. Ask the server's owner or an admin to accept the EULA."
 msgstr "eula.txt does not exist yet, and you cannot create files on this server. Ask the server's owner or an admin to accept the EULA."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "European Union (eu)"
+msgstr "European Union (eu)"
+
 #: src/features/activity/activity-event-list.tsx
 #: src/features/activity/admin-activity-page.tsx
 #: src/features/activity/server-activity-page.tsx
@@ -8669,6 +8878,10 @@ msgstr "Every authenticator app, email code, passkey and recovery code of the us
 #: src/features/backups/admin-backups-page.tsx
 msgid "Every backup of the instance, including backups of deleted servers."
 msgstr "Every backup of the instance, including backups of deleted servers."
+
+#: src/features/backups/delete-all-backups.tsx
+msgid "Every backup of this server is removed from the backup storage: {listed} at the moment, and any that is added before the deletion starts. This cannot be undone."
+msgstr "Every backup of this server is removed from the backup storage: {listed} at the moment, and any that is added before the deletion starts. This cannot be undone."
 
 #: src/features/schedules/cron-editor.tsx
 msgid "Every day at 04:00"
@@ -8804,6 +9017,7 @@ msgid "Expires"
 msgstr "Expires"
 
 #: src/features/eggs/egg-export.tsx
+#: src/features/schedules/schedules-page.tsx
 msgid "Export"
 msgstr "Export"
 
@@ -8933,6 +9147,10 @@ msgstr "Failed."
 msgid "Failure"
 msgstr "Failure"
 
+#: src/features/transfers/transfer-log.ts
+msgid "Failure: {reason}"
+msgstr "Failure: {reason}"
+
 #: src/features/admin-settings/branding-section.tsx
 msgid "Favicon"
 msgstr "Favicon"
@@ -8965,6 +9183,7 @@ msgid "Fields the format does not have"
 msgstr "Fields the format does not have"
 
 #: src/features/files/file-browser.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "File"
 msgstr "File"
 
@@ -9018,6 +9237,10 @@ msgstr "files"
 #: src/features/subusers/permission-matrix.tsx
 msgid "Files"
 msgstr "Files"
+
+#: src/features/schedules/schedule-dialog.tsx
+msgid "Files and folders to delete"
+msgstr "Files and folders to delete"
 
 #: src/lib/problem-messages.ts
 msgid "Files cannot be downloaded from this address. Use a public address."
@@ -9486,6 +9709,14 @@ msgid "From port"
 msgstr "From port"
 
 #: src/features/admin-settings/settings-text.ts
+msgid "From the API tokens of your server at Postmark, not the account token."
+msgstr "From the API tokens of your server at Postmark, not the account token."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "From the application you registered at the provider."
+msgstr "From the application you registered at the provider."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "From the Cloudflare dashboard. Only used with Cloudflare Turnstile."
 msgstr "From the Cloudflare dashboard. Only used with Cloudflare Turnstile."
 
@@ -9504,6 +9735,10 @@ msgstr "From the kernel quota at {measured}"
 #: src/features/startup/startup-page.tsx
 msgid "From the last start; hidden values are replaced by [redacted]. Saved changes show here after the next start."
 msgstr "From the last start; hidden values are replaced by [redacted]. Saved changes show here after the next start."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "From the Mandrill settings of your Mailchimp account."
+msgstr "From the Mandrill settings of your Mailchimp account."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "From the next installation on, the install script of all servers of this egg may write to its whole container."
@@ -9536,6 +9771,10 @@ msgstr "Full window width"
 #: src/features/servers/create-server-page.tsx
 msgid "Game"
 msgstr "Game"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Game servers"
+msgstr "Game servers"
 
 #: src/features/setup/setup-steps.tsx
 msgid "Game servers run on nodes. Here Halvo creates a node for this server and shows the command that installs it. The command runs only in a terminal on this server; the browser cannot install anything on the server."
@@ -9740,6 +9979,10 @@ msgstr "Halvo no longer sets the Java options of this egg"
 msgid "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
 msgstr "Halvo picks the profile and heap from the RAM, the CPU and the Java version."
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Halvo sends no mails yet: no password reset, no account setup and no notifications. Still missing: {list}."
+msgstr "Halvo sends no mails yet: no password reset, no account setup and no notifications. Still missing: {list}."
+
 #: src/features/setup/setup-steps.tsx
 msgid "Halvo sends password resets, account invitations and notifications by mail. Enter your mail server in the mail settings and send a test mail there."
 msgstr "Halvo sends password resets, account invitations and notifications by mail. Enter your mail server in the mail settings and send a test mail there."
@@ -9930,6 +10173,10 @@ msgstr "Host ports could not be loaded. Try refreshing the ports."
 #: src/features/databases/database-admin-nav.tsx
 msgid "Hosts"
 msgstr "Hosts"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "How account, password and notification mails go out."
+msgstr "How account, password and notification mails go out."
 
 #: src/features/auth/mfa-page.tsx
 msgid "How do you want to confirm?"
@@ -10128,6 +10375,10 @@ msgstr "If an account with this address still waits to be set up, it gets an ema
 msgid "If halvod is already installed"
 msgstr "If halvod is already installed"
 
+#: src/features/backups/server-backups-page.tsx
+msgid "If the download breaks off, it starts again from the beginning."
+msgstr "If the download breaks off, it starts again from the beginning."
+
 #: src/features/subusers/subusers-page.tsx
 msgid "If the email has no account yet, one is created and the person gets a mail to choose a password. If this panel cannot send mail, the person can only sign in after an admin sets a password for them."
 msgstr "If the email has no account yet, one is created and the person gets a mail to choose a password. If this panel cannot send mail, the person can only sign in after an admin sets a password for them."
@@ -10139,6 +10390,10 @@ msgstr "If the reports stop, the node shows as offline and its servers cannot be
 #: src/features/resources/server-resources.tsx
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "If the server is slow without being throttled, the node is busy."
+
+#: src/features/schedules/schedule-ui.tsx
+msgid "Ignore list of this task"
+msgstr "Ignore list of this task"
 
 #: src/features/backups/backup-ui.tsx
 msgid "Ignored"
@@ -10180,6 +10435,7 @@ msgstr "Images and containers do not share space with the server data."
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 #: src/features/egg-index/egg-index.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "Import"
 msgstr "Import"
 
@@ -10188,6 +10444,10 @@ msgstr "Import"
 #: src/features/egg-index/egg-index.tsx
 msgid "Import {0}"
 msgstr "Import {0}"
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "Import a schedule"
+msgstr "Import a schedule"
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Import an egg"
@@ -10218,6 +10478,10 @@ msgstr "Import opens a preview of the egg; it is only added when you confirm it.
 msgid "Import preview"
 msgstr "Import preview"
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "Import schedule"
+msgstr "Import schedule"
+
 #: src/features/eggs/egg-page.tsx
 msgid "Import the egg again"
 msgstr "Import the egg again"
@@ -10242,6 +10506,7 @@ msgstr "Imported from {0}"
 msgid "Imported."
 msgstr "Imported."
 
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "Importing…"
 msgstr "Importing…"
@@ -10464,6 +10729,10 @@ msgstr "Instance default ({0})"
 msgid "Instance default (none set)"
 msgstr "Instance default (none set)"
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour."
+msgstr "instance_id and sent_at are empty until the panel sends: then they hold a random ID, drawn anew each time telemetry is turned on, and the hour."
+
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Instance-wide settings. Values set by the environment are locked."
@@ -10472,6 +10741,10 @@ msgstr "Instance-wide settings. Values set by the environment are locked."
 #: src/components/node-trust-hint.tsx
 msgid "Instead of steps 3 and 4 you can run this command in Terminal:"
 msgstr "Instead of steps 3 and 4 you can run this command in Terminal:"
+
+#: src/features/admin-settings/settings-frame.tsx
+msgid "Integrations"
+msgstr "Integrations"
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "introducing (EHLO)"
@@ -10554,6 +10827,10 @@ msgstr "Issuing…"
 #: src/features/schedules/schedule-dialog.tsx
 msgid "It contains tasks you do not have permission for (marked below). Only someone who may run every task can change the schedule."
 msgstr "It contains tasks you do not have permission for (marked below). Only someone who may run every task can change the schedule."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
+msgstr "It contains tasks you do not have permission for (marked below). Only someone who may run every task can import it."
 
 #: src/features/admin-health/health-model.ts
 msgid "It did not finish within 5 seconds."
@@ -10825,6 +11102,10 @@ msgstr "Language and time zone"
 msgid "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 msgstr "Large uploads are faster over SFTP. The address and your user name are in each server's Settings under About this server, for example of {0}."
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Larger files cannot be opened or saved in the editor. Download them instead."
+msgstr "Larger files cannot be opened or saved in the editor. Download them instead."
+
 #: src/features/files/file-browser.tsx
 msgid "Larger than the limit of {limitText} per file:"
 msgstr "Larger than the limit of {limitText} per file:"
@@ -10978,6 +11259,10 @@ msgstr "Last run {ago}."
 msgid "Last run <0>{ago}</0> ({0}). The checks run every 5 minutes."
 msgstr "Last run <0>{ago}</0> ({0}). The checks run every 5 minutes."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Last sent: {at}"
+msgstr "Last sent: {at}"
+
 #: src/features/databases/database-ui.tsx
 msgid "Last step: {phase}"
 msgstr "Last step: {phase}"
@@ -11032,10 +11317,6 @@ msgstr "Leave it empty if the paste service needs none."
 msgid "Leave it empty to use the last part of the address."
 msgstr "Leave it empty to use the last part of the address."
 
-#: src/features/identity-providers/idp-form.tsx
-msgid "Leave it off until the redirect address, shown after saving, is registered at the provider."
-msgstr "Leave it off until the redirect address, shown after saving, is registered at the provider."
-
 #: src/features/subusers/subusers-page.tsx
 msgid "Leave server"
 msgstr "Leave server"
@@ -11070,8 +11351,8 @@ msgid "Let owners add ports from this range"
 msgstr "Let owners add ports from this range"
 
 #: src/features/identity-providers/idp-pages.tsx
-msgid "Let users sign in with OpenID Connect, Discord, GitHub or Steam."
-msgstr "Let users sign in with OpenID Connect, Discord, GitHub or Steam."
+msgid "Let users sign in with an account they have somewhere else."
+msgstr "Let users sign in with an account they have somewhere else."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets admin webhooks reach private and loopback addresses. Server webhooks never can."
@@ -11164,7 +11445,7 @@ msgstr "Line {0} is not a valid pattern."
 msgid "Line {line} is longer than {0} bytes."
 msgstr "Line {line} is longer than {0} bytes."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "Line {line} is longer than 512 bytes."
 msgstr "Line {line} is longer than 512 bytes."
 
@@ -11439,6 +11720,7 @@ msgid "Loading the backup's server description…"
 msgstr "Loading the backup's server description…"
 
 #: src/features/backups/server-backups-page.tsx
+#: src/features/transfers/backup-choice.tsx
 msgid "Loading the backups…"
 msgstr "Loading the backups…"
 
@@ -11615,6 +11897,10 @@ msgstr "Loading the startup settings…"
 msgid "Loading the subusers…"
 msgstr "Loading the subusers…"
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Loading the telemetry payload…"
+msgstr "Loading the telemetry payload…"
+
 #: src/features/transfers/transfer-section.tsx
 msgid "Loading the transfer…"
 msgstr "Loading the transfer…"
@@ -11732,9 +12018,17 @@ msgstr "Locked"
 msgid "Locked by the node's configuration."
 msgstr "Locked by the node's configuration."
 
+#: src/features/transfers/backup-choice.tsx
+msgid "Locked: always moves along"
+msgstr "Locked: always moves along"
+
 #: src/features/nodes/node-decommission.tsx
 msgid "locks the node out: its daemon is refused and can only return with a new enrollment,"
 msgstr "locks the node out: its daemon is refused and can only return with a new enrollment,"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Log and diagnostics upload"
+msgstr "Log and diagnostics upload"
 
 #: src/features/admin-health/health-model.ts
 msgid "Log directory: {free} free ({part})."
@@ -11827,12 +12121,20 @@ msgid "Mail is not set up"
 msgstr "Mail is not set up"
 
 #: src/lib/problem-messages.ts
-msgid "Mail is not set up yet. An admin can enter an SMTP server in the mail settings."
-msgstr "Mail is not set up yet. An admin can enter an SMTP server in the mail settings."
+msgid "Mail is not set up yet. An admin can set it up in the mail settings."
+msgstr "Mail is not set up yet. An admin can set it up in the mail settings."
 
 #: src/features/admin-settings/test-mail.tsx
-msgid "Mail is not set up yet. Enter an SMTP server above and save it first."
-msgstr "Mail is not set up yet. Enter an SMTP server above and save it first."
+msgid "Mail is not set up yet. Fill in the mail server settings and save them first."
+msgstr "Mail is not set up yet. Fill in the mail server settings and save them first."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is not set up: no password reset, account setup or notification mails are sent."
+msgstr "Mail is not set up: no password reset, account setup or notification mails are sent."
+
+#: src/features/admin-health/health-model.ts
+msgid "Mail is set up."
+msgstr "Mail is set up."
 
 #: src/features/admin-settings/settings-pages.tsx
 #: src/features/setup/setup-model.ts
@@ -11843,11 +12145,27 @@ msgstr "Mail server"
 msgid "Mail settings"
 msgstr "Mail settings"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Mail transport"
+msgstr "Mail transport"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mailgun API key"
+msgstr "Mailgun API key"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mailgun region"
+msgstr "Mailgun region"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mailgun sending domain"
+msgstr "Mailgun sending domain"
+
 #: src/features/admin-settings/mail-status.tsx
 msgid "Mails are being delivered. No failure since the last change."
 msgstr "Mails are being delivered. No failure since the last change."
 
-#: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-settings/setting-notices.tsx
 msgid "Mails, reset links and the SMTP password are sent unencrypted. Use this only for a relay on the same machine."
 msgstr "Mails, reset links and the SMTP password are sent unencrypted. Use this only for a relay on the same machine."
 
@@ -11934,6 +12252,10 @@ msgstr "Management"
 #: src/features/admin-roles/role-editor.tsx
 msgid "Managing something includes seeing it. A role never makes anyone a root admin."
 msgstr "Managing something includes seeing it. A role never makes anyone a root admin."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Mandrill API key"
+msgstr "Mandrill API key"
 
 #: src/features/backups/backup-notifications.tsx
 msgid "Manual backups"
@@ -12033,9 +12355,17 @@ msgstr "Maximum connections"
 msgid "Maximum databases (optional)"
 msgstr "Maximum databases (optional)"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Maximum file editor size (bytes)"
+msgstr "Maximum file editor size (bytes)"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Maximum length"
 msgstr "Maximum length"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Maximum tasks per schedule"
+msgstr "Maximum tasks per schedule"
 
 #: src/features/eggs/egg-editor.tsx
 msgid "May contain placeholders."
@@ -12193,6 +12523,10 @@ msgstr "More actions for {address}"
 msgid "More actions for {name}"
 msgstr "More actions for {name}"
 
+#: src/features/backups/delete-all-backups.tsx
+msgid "More actions for all backups"
+msgstr "More actions for all backups"
+
 #: src/features/activity/activity-feed.tsx
 msgid "More activity could not be loaded. Try again."
 msgstr "More activity could not be loaded. Try again."
@@ -12233,6 +12567,10 @@ msgstr "More information"
 #: src/features/admin-logs/logs-page.tsx
 msgid "More lines could not be loaded."
 msgstr "More lines could not be loaded."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "More problems: {more}"
+msgstr "More problems: {more}"
 
 #: src/features/servers/power-controls.tsx
 msgid "More server actions"
@@ -12316,7 +12654,7 @@ msgstr "Move task {number} up"
 msgid "Move the backup repository"
 msgstr "Move the backup repository"
 
-#: src/features/transfers/transfer-dialog.tsx
+#: src/features/transfers/repository-choice.tsx
 msgid "Move the node-local backups along"
 msgstr "Move the node-local backups along"
 
@@ -12387,6 +12725,7 @@ msgstr "MySQL or MariaDB databases for plugins and mods of this server. Each dat
 #: src/features/nodes/create-node-form.tsx
 #: src/features/nodes/node-overview.tsx
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
 #: src/features/servers/create-server-page.tsx
 #: src/features/settings/settings-page.tsx
@@ -12499,6 +12838,10 @@ msgstr "Needs attention:"
 #: src/features/admin-health/health-model.ts
 msgid "Needs attention."
 msgstr "Needs attention."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "Needs the program /usr/sbin/sendmail on the system the panel runs in. The container image of Halvo does not include it."
+msgstr "Needs the program /usr/sbin/sendmail on the system the panel runs in. The container image of Halvo does not include it."
 
 #: src/components/command-palette/command-palette.tsx
 #: src/features/console/server-charts.tsx
@@ -12740,6 +13083,7 @@ msgstr "Next run"
 #: src/features/activity/activity-model.ts
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/nodes/node-overview.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "No"
 msgstr "No"
 
@@ -12768,6 +13112,14 @@ msgstr "No activity yet. Starts, stops, file changes and backups appear here."
 #: src/features/servers/server-address.tsx
 msgid "No address assigned"
 msgstr "No address assigned"
+
+#: src/features/backups/delete-all-backups.tsx
+msgid "No answer came from the panel, so it is unknown whether the deletion has started. Check the list before you try again."
+msgstr "No answer came from the panel, so it is unknown whether the deletion has started. Check the list before you try again."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "No answer came from the panel, so it is unknown whether the schedule was saved. Close this and look for “{name}” in the list before you import it again."
+msgstr "No answer came from the panel, so it is unknown whether the schedule was saved. Close this and look for “{name}” in the list before you import it again."
 
 #: src/features/activity/activity-sentences.ts
 msgid "no automatic restart"
@@ -13070,6 +13422,18 @@ msgstr "No mail server is set up, so users marked “Setup pending” get no set
 msgid "No mail server is set up. Users marked “Setup pending” have no password yet and Halvo cannot send them the setup mail. Open such a user and set a password for them, or set up mail and resend the mail."
 msgstr "No mail server is set up. Users marked “Setup pending” have no password yet and Halvo cannot send them the setup mail. Open such a user and set a password for them, or set up mail and resend the mail."
 
+#: src/features/admin-settings/test-mail.tsx
+msgid "No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach {address}."
+msgstr "No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach {address}."
+
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent while mail is not set up."
+msgstr "No mails are sent while mail is not set up."
+
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent: the panel only notes them in its log."
+msgstr "No mails are sent: the panel only notes them in its log."
+
 #: src/features/console/console-panel.tsx
 msgid "No matches"
 msgstr "No matches"
@@ -13350,10 +13714,6 @@ msgstr "No second factor"
 msgid "No secret is stored yet."
 msgstr "No secret is stored yet."
 
-#: src/features/admin-settings/settings-form.tsx
-msgid "No secret key is stored."
-msgstr "No secret key is stored."
-
 #: src/features/transfers/transfer-pages.tsx
 msgid "No server is moving right now."
 msgstr "No server is moving right now."
@@ -13407,14 +13767,6 @@ msgstr "No sign-in provider yet"
 msgid "No size"
 msgstr "No size"
 
-#: src/features/admin-settings/test-mail.tsx
-msgid "No SMTP server is saved yet, so the test cannot send anything."
-msgstr "No SMTP server is saved yet, so the test cannot send anything."
-
-#: src/features/admin-health/health-model.ts
-msgid "No SMTP server is set up: no password reset, account setup or notification mails are sent."
-msgstr "No SMTP server is set up: no password reset, account setup or notification mails are sent."
-
 #: src/features/account/ssh-keys-page.tsx
 msgid "No SSH keys yet"
 msgstr "No SSH keys yet"
@@ -13435,6 +13787,7 @@ msgstr "No tags"
 msgid "No tasks yet. A run without tasks does nothing."
 msgstr "No tasks yet. A run without tasks does nothing."
 
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedule-ui.tsx
 msgid "No tasks: a run does nothing."
 msgstr "No tasks: a run does nothing."
@@ -13476,6 +13829,10 @@ msgstr "No user matches these filters."
 msgid "No user matches."
 msgstr "No user matches."
 
+#: src/features/admin-settings/settings-form.tsx
+msgid "No value is stored."
+msgstr "No value is stored."
+
 #: src/features/eggs/import-page.tsx
 msgid "No variables are added, removed or changed."
 msgstr "No variables are added, removed or changed."
@@ -13488,6 +13845,10 @@ msgstr "No warnings or errors in the loaded output."
 msgid "No webhooks yet"
 msgstr "No webhooks yet"
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "No, it is saved paused"
+msgstr "No, it is saved paused"
+
 #: src/features/nodes/node-overview.tsx
 msgid "No: IO weight not supported on this node"
 msgstr "No: IO weight not supported on this node"
@@ -13495,6 +13856,10 @@ msgstr "No: IO weight not supported on this node"
 #: src/features/admin-settings/settings-text.ts
 msgid "Nobody"
 msgstr "Nobody"
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "Nobody receives a mail: the panel only notes in its log that there was one. Users get no password reset and no account setup mail."
+msgstr "Nobody receives a mail: the panel only notes in its log that there was one. Users get no password reset and no account setup mail."
 
 #: src/features/nodes/node-maintenance.tsx
 msgid "Nobody, admins included, can start or stop the servers on this node, use their console, files or SFTP, or create, restore, download or delete their backups in the panel. Open console, file and SFTP sessions end within ten minutes, commands that are already queued still run, and scheduled tasks fail until you turn maintenance mode off. Running servers keep running."
@@ -13591,7 +13956,7 @@ msgstr "Node-local backups are deleted with the source"
 msgid "Node-local backups move along"
 msgstr "Node-local backups move along"
 
-#: src/features/transfers/transfer-dialog.tsx
+#: src/features/transfers/repository-choice.tsx
 msgid "Node-local backups will be deleted"
 msgstr "Node-local backups will be deleted"
 
@@ -13719,6 +14084,10 @@ msgstr "Not available right now"
 msgid "Not available yet."
 msgstr "Not available yet."
 
+#: src/features/backups/backup-checksums.tsx
+msgid "Not available: this version does not compute a checksum of the file."
+msgstr "Not available: this version does not compute a checksum of the file."
+
 #: src/features/allocations/ports-table.tsx
 #: src/features/network/network-page.tsx
 msgid "Not bound"
@@ -13799,6 +14168,10 @@ msgstr "Not measured yet"
 msgid "Not planned"
 msgstr "Not planned"
 
+#: src/features/backups/delete-all-backups.tsx
+msgid "Not possible yet: all backups are deleted together or none. These are in the way:"
+msgstr "Not possible yet: all backups are deleted together or none. These are in the way:"
+
 #: src/features/nodes/node-page.tsx
 msgid "Not public"
 msgstr "Not public"
@@ -13807,6 +14180,10 @@ msgstr "Not public"
 #: src/features/updates/update-model.ts
 msgid "Not reachable"
 msgstr "Not reachable"
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Not recorded for this backup."
+msgstr "Not recorded for this backup."
 
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-overview.tsx
@@ -13868,6 +14245,10 @@ msgstr "Not supported by the kernel"
 #: src/features/resources/server-resources.tsx
 msgid "Not supported by the node's kernel"
 msgstr "Not supported by the node's kernel"
+
+#: src/features/schedules/schedule-ui.tsx
+msgid "Not touched"
+msgstr "Not touched"
 
 #. placeholder {0}: result.error
 #: src/features/admin-users/owned-servers.tsx
@@ -13962,6 +14343,22 @@ msgstr "Nothing to save: no field was changed."
 msgid "Nothing to save: nothing was changed."
 msgstr "Nothing to save: nothing was changed."
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {user} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {user} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {exchange} confirm the answer."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {exchange} confirm the answer."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel sends {exchange} the client ID, the client secret and the one-time code of this sign-in, and asks {user} who signed in."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel sends {exchange} the client ID, the client secret and the one-time code of this sign-in, and asks {user} who signed in."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens the provider's page, and the panel asks the provider who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens the provider's page, and the panel asks the provider who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+
 #: src/features/admin-servers/container-settings.tsx
 #: src/features/backups/node-backups.tsx
 #: src/features/nodes/macvlan-pool-form.tsx
@@ -13974,6 +14371,14 @@ msgstr "Nothing was changed."
 msgid "Nothing was changed. Update the node's packages on the node itself."
 msgstr "Nothing was changed. Update the node's packages on the node itself."
 
+#: src/features/backups/delete-all-backups.tsx
+msgid "Nothing was deleted: at least one backup is locked or still in progress."
+msgstr "Nothing was deleted: at least one backup is locked or still in progress."
+
+#: src/features/backups/delete-all-backups.tsx
+msgid "Nothing was deleted: the storage of these backups is in use, for example by a download or maintenance. Try again in a few minutes."
+msgstr "Nothing was deleted: the storage of these backups is in use, for example by a download or maintenance. Try again in a few minutes."
+
 #: src/features/backups/safety-rope.tsx
 msgid "Nothing was restored"
 msgstr "Nothing was restored"
@@ -13982,9 +14387,21 @@ msgstr "Nothing was restored"
 msgid "Nothing was saved. The node of the server {server} runs an older daemon without shell mode and the writable installer. Update that daemon, then save again."
 msgstr "Nothing was saved. The node of the server {server} runs an older daemon without shell mode and the writable installer. Update that daemon, then save again."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Nothing was sent so far."
+msgstr "Nothing was sent so far."
+
 #: src/features/auth/email-link-request.tsx
 msgid "Nothing was sent: the security check did not work. Try it again below."
 msgstr "Nothing was sent: the security check did not work. Try it again below."
+
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: {name} has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Nothing was started: {name} has backups in more than one node-local backup target, and a transfer can take only one of these along."
+
+#: src/features/transfers/transfer-model.ts
+msgid "Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along."
+msgstr "Nothing was started: one of the servers has backups in more than one node-local backup target, and a transfer can take only one of these along."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Notification mails"
@@ -14031,6 +14448,10 @@ msgstr "off"
 msgid "Off"
 msgstr "Off"
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Off (default)"
+msgstr "Off (default)"
+
 #: src/features/admin-servers/admin-resources-section.tsx
 #: src/features/resources/resource-fields.tsx
 msgid "Off (extra flags only)"
@@ -14047,6 +14468,14 @@ msgstr "Off (only the extra flags)"
 #: src/features/admin-settings/settings-text.ts
 msgid "Off (root admins with a second factor only)"
 msgstr "Off (root admins with a second factor only)"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
+msgstr "Off by default. Leave it off until the redirect address, shown after saving, is registered at the provider."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Off by default. While it is on, users can sign in with the provider."
+msgstr "Off by default. While it is on, users can sign in with the provider."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Off: SFTP accepts only your SSH keys (key-only mode)."
@@ -14133,6 +14562,7 @@ msgstr "on"
 #: src/features/account/factors-section.tsx
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-settings/settings-text.ts
+#: src/features/admin-settings/telemetry-section.tsx
 #: src/features/identity-providers/idp-pages.tsx
 msgid "On"
 msgstr "On"
@@ -14148,6 +14578,10 @@ msgstr "On {node}"
 #: src/features/transfers/transfer-pages.tsx
 msgid "On {node} · no transfer permission there"
 msgstr "On {node} · no transfer permission there"
+
+#: src/features/transfers/backup-choice.tsx
+msgid "On a backup gateway: always moves along"
+msgstr "On a backup gateway: always moves along"
 
 #: src/features/servers/create-server-page.tsx
 msgid "On a node I choose"
@@ -14193,6 +14627,14 @@ msgstr "On top of the RAM. 0 turns swap off (default), -1 allows unlimited swap.
 msgid "On: SFTP accepts your account password and your SSH keys."
 msgstr "On: SFTP accepts your account password and your SSH keys."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Once a day the panel sends exactly this to {target}. You can turn it off at any time."
+msgstr "Once a day the panel sends exactly this to {target}. You can turn it off at any time."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Once a day, at a random minute. Off until a root admin turns it on after seeing exactly what would be sent."
+msgstr "Once a day, at a random minute. Off until a root admin turns it on after seeing exactly what would be sent."
+
 #: src/features/eggs/egg-editor.tsx
 msgid "One console line, for example stop or end."
 msgstr "One console line, for example stop or end."
@@ -14237,6 +14679,10 @@ msgstr "One of the chosen nodes does not exist."
 msgid "One of the mounts is not allowed for this server's node or egg (any more). Reload the list."
 msgstr "One of the mounts is not allowed for this server's node or egg (any more). Reload the list."
 
+#: src/features/transfers/transfer-dialog.tsx
+msgid "One of the selected backups is no longer on the node. Close the dialog and open it again."
+msgstr "One of the selected backups is no longer on the node. Close the dialog and open it again."
+
 #: src/lib/problem-messages.ts
 msgid "One of the servers already has a transfer that has not finished."
 msgstr "One of the servers already has a transfer that has not finished."
@@ -14245,6 +14691,10 @@ msgstr "One of the servers already has a transfer that has not finished."
 #: src/features/eggs/egg-preview.tsx
 msgid "One of: {0}"
 msgstr "One of: {0}"
+
+#: src/features/schedules/schedule-dialog.tsx
+msgid "One path per line from the server's folder, up to {DELETE_PATHS_MAX}, for example “logs/old.log”. A folder is deleted with everything in it. Patterns such as “*” are not supported."
+msgstr "One path per line from the server's folder, up to {DELETE_PATHS_MAX}, for example “logs/old.log”. A folder is deleted with everything in it. Patterns such as “*” are not supported."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "One pattern per line, like in .gitignore; a line starting with ! keeps files. Patterns of the server's .halvoignore file apply too."
@@ -14282,6 +14732,7 @@ msgid "Only a root admin can change this setting, after confirming their identit
 msgstr "Only a root admin can change this setting, after confirming their identity."
 
 #: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-settings/telemetry-section.tsx
 msgid "Only a root admin can change this setting."
 msgstr "Only a root admin can change this setting."
 
@@ -14312,10 +14763,6 @@ msgstr "Only an admin can change the limits of this server. Ask an admin for hel
 #: src/features/allocations/ports-table.tsx
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Only an admin can remove a locked port from its server."
-
-#: src/features/account/profile-section.tsx
-msgid "Only an administrator can change your name."
-msgstr "Only an administrator can change your name."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
@@ -14420,6 +14867,7 @@ msgid "Only when the current value matches"
 msgstr "Only when the current value matches"
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "Only when the server is online"
 msgstr "Only when the server is online"
 
@@ -14605,8 +15053,8 @@ msgid "OpenID Connect (Google, GitLab, Keycloak, Microsoft, …)"
 msgstr "OpenID Connect (Google, GitLab, Keycloak, Microsoft, …)"
 
 #: src/features/identity-providers/idp-form.tsx
-msgid "OpenID Connect covers most providers; Discord, GitHub and Steam have their own."
-msgstr "OpenID Connect covers most providers; Discord, GitHub and Steam have their own."
+msgid "OpenID Connect covers most providers. The services listed by name have a kind of their own."
+msgstr "OpenID Connect covers most providers. The services listed by name have a kind of their own."
 
 #: src/features/files/editor-page.tsx
 msgid "Opening the file…"
@@ -14818,6 +15266,14 @@ msgstr "Panel connects to"
 msgid "Panel disk space"
 msgstr "Panel disk space"
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Panel log"
+msgstr "Panel log"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Panel log only (sends nothing)"
+msgstr "Panel log only (sends nothing)"
+
 #: src/components/layout/main-nav.tsx
 #: src/features/account/api-keys-page.tsx
 #: src/features/admin-logs/logs-page.tsx
@@ -14961,6 +15417,46 @@ msgstr "Paste the public key."
 msgid "Path"
 msgstr "Path"
 
+#: src/features/schedules/task-texts.ts
+msgid "Path {line} belongs to Halvo and cannot be deleted."
+msgstr "Path {line} belongs to Halvo and cannot be deleted."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line} contains control characters."
+msgstr "Path {line} contains control characters."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line} is in the list twice."
+msgstr "Path {line} is in the list twice."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line} is nested too deeply: at most 64 folders."
+msgstr "Path {line} is nested too deeply: at most 64 folders."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line} is too long: at most 512 characters, and 255 bytes per name."
+msgstr "Path {line} is too long: at most 512 characters, and 255 bytes per name."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line} starts or ends with a space. Remove it."
+msgstr "Path {line} starts or ends with a space. Remove it."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line}: “.”, “..”, double slashes and a slash at the end are not allowed."
+msgstr "Path {line}: “.”, “..”, double slashes and a slash at the end are not allowed."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line}: name a file or folder. The whole server folder cannot be deleted."
+msgstr "Path {line}: name a file or folder. The whole server folder cannot be deleted."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line}: remove the slash at the start. Paths begin in the server's folder."
+msgstr "Path {line}: remove the slash at the start. Paths begin in the server's folder."
+
+#: src/features/schedules/task-texts.ts
+msgid "Path {line}: separate folders with “/”, not with a backslash."
+msgstr "Path {line}: separate folders with “/”, not with a backslash."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "Path in the container"
 msgstr "Path in the container"
@@ -14973,6 +15469,10 @@ msgstr "Path pattern {0}"
 #: src/features/backups/backup-targets-page.tsx
 msgid "Path-style addresses (needed by MinIO and some providers)"
 msgstr "Path-style addresses (needed by MinIO and some providers)"
+
+#: src/features/schedules/schedule-ui.tsx
+msgid "Paths of this task"
+msgstr "Paths of this task"
 
 #. placeholder {0}: rules.patterns.join(" · ")
 #: src/features/eggs/egg-preview.tsx
@@ -15223,6 +15723,10 @@ msgstr "Position"
 msgid "possible once it has finished or failed"
 msgstr "possible once it has finished or failed"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Postmark server token"
+msgstr "Postmark server token"
+
 #: src/features/subusers/permission-matrix.tsx
 msgid "Power"
 msgstr "Power"
@@ -15243,6 +15747,10 @@ msgstr "Power actions, file changes, backups and other actions on this server ap
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Power for all servers"
 msgstr "Power for all servers"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Prefer database hosts assigned to the node"
+msgstr "Prefer database hosts assigned to the node"
 
 #: src/features/account/account-nav.tsx
 msgid "Preferences"
@@ -15300,6 +15808,7 @@ msgid "Press Esc, then Tab, to leave the editor with the keyboard."
 msgstr "Press Esc, then Tab, to leave the editor with the keyboard."
 
 #: src/features/allocations/change-address-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "Preview"
 msgstr "Preview"
 
@@ -15386,7 +15895,7 @@ msgstr "Processors seen by Java"
 msgid "Profile"
 msgstr "Profile"
 
-#: src/features/admin-settings/settings-text.ts
+#: src/features/admin-settings/settings-pages.tsx
 msgid "Profile pictures"
 msgstr "Profile pictures"
 
@@ -15950,8 +16459,12 @@ msgid "Remove the stored password"
 msgstr "Remove the stored password"
 
 #: src/features/admin-settings/settings-form.tsx
-msgid "Remove the stored secret key"
-msgstr "Remove the stored secret key"
+msgid "Remove the stored value"
+msgstr "Remove the stored value"
+
+#: src/features/admin-settings/settings-form.tsx
+msgid "Remove the stored value: {label}"
+msgstr "Remove the stored value: {label}"
 
 #: src/features/account/console-font-row.tsx
 msgid "Remove your font?"
@@ -16764,6 +17277,10 @@ msgstr "Save mount"
 msgid "Save mounts"
 msgstr "Save mounts"
 
+#: src/features/account/profile-section.tsx
+msgid "Save name"
+msgstr "Save name"
+
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Save new password"
 msgstr "Save new password"
@@ -16771,6 +17288,10 @@ msgstr "Save new password"
 #: src/features/network/network-page.tsx
 msgid "Save notes"
 msgstr "Save notes"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Save or discard your changes first."
+msgstr "Save or discard your changes first."
 
 #: src/features/auth/recover-page.tsx
 msgid "Save password and sign in"
@@ -16932,6 +17453,10 @@ msgstr "Scan the QR code or enter the key by hand."
 msgid "Schedule"
 msgstr "Schedule"
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "Schedule file"
+msgstr "Schedule file"
+
 #: src/features/backups/backup-ui.tsx
 msgid "Scheduled"
 msgstr "Scheduled"
@@ -16959,6 +17484,10 @@ msgstr "Schedules"
 #: src/features/schedules/schedules-page.tsx
 msgid "Schedules of {0}"
 msgstr "Schedules of {0}"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Schedules that already have more keep their tasks."
+msgstr "Schedules that already have more keep their tasks."
 
 #: src/features/admin-roles/role-pages.tsx
 msgid "Scope"
@@ -17371,8 +17900,8 @@ msgid "Sending…"
 msgstr "Sending…"
 
 #: src/features/admin-settings/test-mail.tsx
-msgid "Sends a short mail through the saved settings and shows the mail server's answer. It can take up to 15 seconds."
-msgstr "Sends a short mail through the saved settings and shows the mail server's answer. It can take up to 15 seconds."
+msgid "Sends a short mail through the saved settings and shows the answer it gets. It can take up to 15 seconds."
+msgstr "Sends a short mail through the saved settings and shows the answer it gets. It can take up to 15 seconds."
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "Sends a signed test event now, without retries. Test events are not logged; at most 5 per minute."
@@ -17534,6 +18063,7 @@ msgstr "Server, page or action"
 #: src/features/admin-dashboard/dashboard-loading.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/admin-settings/settings-frame.tsx
 #: src/features/nodes/node-card.tsx
 #: src/features/nodes/node-page.tsx
 #: src/features/servers/create-server-page.tsx
@@ -17651,6 +18181,10 @@ msgstr "Servers you own or were invited to will appear here."
 msgid "Services"
 msgstr "Services"
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Services outside this panel. All are off until a root admin turns them on, and each one says what it receives. The <0>captcha</0>, the <1>mail service</1> and the <2>sign-in providers</2> have their own pages."
+msgstr "Services outside this panel. All are off until a root admin turns them on, and each one says what it receives. The <0>captcha</0>, the <1>mail service</1> and the <2>sign-in providers</2> have their own pages."
+
 #: src/features/activity/activity-model.ts
 msgid "Session"
 msgstr "Session"
@@ -17684,10 +18218,9 @@ msgstr "Set by the dedicated cores."
 msgid "Set by the environment"
 msgstr "Set by the environment"
 
-#. placeholder {0}: entry.env
 #: src/features/admin-settings/settings-form.tsx
-msgid "Set by the environment variable <0>{0}</0>. Change or remove it there and restart the panel."
-msgstr "Set by the environment variable <0>{0}</0>. Change or remove it there and restart the panel."
+msgid "Set by the environment variable <0>{variable}</0>. Change or remove it there and restart the panel."
+msgstr "Set by the environment variable <0>{variable}</0>. Change or remove it there and restart the panel."
 
 #: src/features/account/account-identity.tsx
 msgid "Set one up"
@@ -17797,6 +18330,10 @@ msgstr "Settings and configuration"
 #: src/features/account/preferences-page.tsx
 msgid "Settings marked “Not used yet” take effect with a later version of the panel."
 msgstr "Settings marked “Not used yet” take effect with a later version of the panel."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Settings of the other captcha kinds"
+msgstr "Settings of the other captcha kinds"
 
 #: src/features/nodes/node-settings.tsx
 msgid "Settings of this node"
@@ -17979,6 +18516,10 @@ msgstr "Show all time zones"
 #: src/features/webhooks/delivery-log.tsx
 msgid "Show exactly as sent (unformatted)"
 msgstr "Show exactly as sent (unformatted)"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Show exactly what is sent"
+msgstr "Show exactly what is sent"
 
 #: src/features/console/console-panel.tsx
 msgid "Show in log"
@@ -18534,6 +19075,10 @@ msgstr "Source"
 msgid "Source cleaned up"
 msgstr "Source cleaned up"
 
+#: src/features/admin-settings/settings-text.ts
+msgid "Source of the pictures"
+msgstr "Source of the pictures"
+
 #: src/features/eggs/import-page.tsx
 msgid "Source UUID"
 msgstr "Source UUID"
@@ -18970,6 +19515,11 @@ msgstr "Stop after this egg"
 msgid "Stop and start detection"
 msgstr "Stop and start detection"
 
+#: src/components/command-palette/command-palette.tsx
+#: src/features/servers/power-controls.tsx
+msgid "Stop cancels an automatic restart that is still waiting."
+msgstr "Stop cancels an automatic restart that is still waiting."
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Stop command"
 msgstr "Stop command"
@@ -19368,11 +19918,13 @@ msgid "Task"
 msgstr "Task"
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Task {number}"
 msgstr "Task {number}"
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Tasks"
 msgstr "Tasks"
@@ -19400,6 +19952,22 @@ msgstr "Technical keys of the role ({0})"
 msgid "Technical names of the selected events ({0})"
 msgstr "Technical names of the selected events ({0})"
 
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Telemetry"
+msgstr "Telemetry"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Telemetry is off. The panel sends nothing any more."
+msgstr "Telemetry is off. The panel sends nothing any more."
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Telemetry is on. The panel sends once a day."
+msgstr "Telemetry is on. The panel sends once a day."
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Telemetry payload"
+msgstr "Telemetry payload"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Telemetry target"
 msgstr "Telemetry target"
@@ -19407,6 +19975,10 @@ msgstr "Telemetry target"
 #: src/features/activity/activity-sentences.ts
 msgid "Telemetry was sent"
 msgstr "Telemetry was sent"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Tells whoever runs the target you enter how this instance is set up. Halvo names no target of its own."
+msgstr "Tells whoever runs the target you enter how this instance is set up. Halvo names no target of its own."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Templates that servers are created from."
@@ -19527,6 +20099,10 @@ msgstr "The address mails are sent from, for example noreply@example.com."
 msgid "The address nodes use to reach the gateway."
 msgstr "The address nodes use to reach the gateway."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The address of the telemetry target was removed. Enter one first."
+msgstr "The address of the telemetry target was removed. Enter one first."
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The address range contains the address of a port allocation, a host address of the node or the panel's address. Choose another range."
 msgstr "The address range contains the address of a port allocation, a host address of the node or the panel's address. Choose another range."
@@ -19563,6 +20139,10 @@ msgstr "The API key “{0}” was deleted."
 #: src/features/account/api-keys-page.tsx
 msgid "The API keys could not be loaded"
 msgstr "The API keys could not be loaded"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "The app ID from your app at Meta for Developers."
+msgstr "The app ID from your app at Meta for Developers."
 
 #: src/features/account/factors-section.tsx
 msgid "The app is active as soon as you enter one correct code."
@@ -19733,14 +20313,30 @@ msgstr "The backup took too long and was stopped."
 msgid "The backup was interrupted by a node restart and could not be retried in time."
 msgstr "The backup was interrupted by a node restart and could not be retried in time."
 
+#: src/features/transfers/transfer-dialog.tsx
+msgid "The backups could not be checked once more before the start. Nothing was started. Try again."
+msgstr "The backups could not be checked once more before the start. Nothing was started. Try again."
+
+#: src/features/backups/delete-all-backups.tsx
+msgid "The backups could not be deleted. Try again."
+msgstr "The backups could not be deleted. Try again."
+
 #: src/features/backups/move-repository.tsx
 #: src/features/backups/server-backups-page.tsx
 msgid "The backups could not be loaded"
 msgstr "The backups could not be loaded"
 
+#: src/features/transfers/backup-choice.tsx
+msgid "The backups could not be loaded, so you can only move all node-local backups or none."
+msgstr "The backups could not be loaded, so you can only move all node-local backups or none."
+
 #: src/features/backups/move-repository.tsx
 msgid "The backups of this repository are stored on the backup gateway, not on the lost node. Moving the repository gives the chosen node access to them: it gets a new gateway password, and the lost node's password stops working."
 msgstr "The backups of this repository are stored on the backup gateway, not on the lost node. Moving the repository gives the chosen node access to them: it gets a new gateway password, and the lost node's password stops working."
+
+#: src/features/transfers/transfer-dialog.tsx
+msgid "The backups of this server have changed. Check the selection and start again. Nothing was started."
+msgstr "The backups of this server have changed. Check the selection and start again. Nothing was started."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The backups stay in the backup list as backups of a deleted server; admins can restore them or create a new server from them."
@@ -19876,11 +20472,11 @@ msgstr "The command is too long (at most 2,048 bytes)."
 msgid "The command line was cut off at {argvLimit}."
 msgstr "The command line was cut off at {argvLimit}."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "The command may be at most 1,024 bytes long."
 msgstr "The command may be at most 1,024 bytes long."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "The command may not contain control characters or line breaks."
 msgstr "The command may not contain control characters or line breaks."
 
@@ -20232,6 +20828,10 @@ msgstr "The decision could not be saved. Try again."
 msgid "The deletion of “{name}” has started."
 msgstr "The deletion of “{name}” has started."
 
+#: src/features/backups/server-backups-page.tsx
+msgid "The deletion of all backups has started."
+msgstr "The deletion of all backups has started."
+
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The deletion was queued."
 msgstr "The deletion was queued."
@@ -20335,6 +20935,10 @@ msgstr "The download from the URL started."
 #: src/features/backups/server-backups-page.tsx
 msgid "The download has started."
 msgstr "The download has started."
+
+#: src/features/backups/server-backups-page.tsx
+msgid "The download has started. If it breaks off, continue it in your browser's download list."
+msgstr "The download has started. If it breaks off, continue it in your browser's download list."
 
 #: src/lib/problem-messages.ts
 msgid "The download link is no longer valid. Start the download again."
@@ -20529,7 +21133,7 @@ msgstr "The export hides the IP addresses of sessions, activity and API keys (in
 msgid "The expression is too long for a preview."
 msgstr "The expression is too long for a preview."
 
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "The expression may be at most 640 bytes long."
 msgstr "The expression may be at most 640 bytes long."
 
@@ -20549,6 +21153,10 @@ msgstr "The favicon was removed."
 msgid "The favicon was saved ({dimensions} pixels)."
 msgstr "The favicon was saved ({dimensions} pixels)."
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file cannot be imported like this"
+msgstr "The file cannot be imported like this"
+
 #: src/features/files/editor-page.tsx
 msgid "The file contains binary data."
 msgstr "The file contains binary data."
@@ -20556,6 +21164,18 @@ msgstr "The file contains binary data."
 #: src/features/files/editor-page.tsx
 msgid "The file could not be opened"
 msgstr "The file could not be opened"
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file could not be read. Choose it again."
+msgstr "The file could not be read. Choose it again."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file has a format this panel does not know. Export the schedule again, or update the panel."
+msgstr "The file has a format this panel does not know. Export the schedule again, or update the panel."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file has problems. Nothing was saved."
+msgstr "The file has problems. Nothing was saved."
 
 #: src/features/eggs/egg-export.tsx
 msgid "The file holds every field of this egg except the values below."
@@ -20572,6 +21192,10 @@ msgstr "The file holds the egg only: no servers, no values of servers and no add
 #: src/features/files/editor-page.tsx
 msgid "The file is larger than {editableMax}."
 msgstr "The file is larger than {editableMax}."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file is larger than {max}. An exported schedule is much smaller."
+msgstr "The file is larger than {max}. An exported schedule is much smaller."
 
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/icons/picture-field.tsx
@@ -20593,6 +21217,14 @@ msgstr "The file is larger than the node accepts."
 #: src/lib/problem-messages.ts
 msgid "The file is not an egg that can be imported."
 msgstr "The file is not an egg that can be imported."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file is not an exported schedule."
+msgstr "The file is not an exported schedule."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The file is not valid JSON."
+msgstr "The file is not valid JSON."
 
 #: src/features/files/editor-page.tsx
 msgid "The file is not valid UTF-8 text."
@@ -20949,6 +21581,10 @@ msgstr "The key is longer than {max}. Check that you pasted the public key."
 msgid "The key must start with one of the supported types, for example ssh-ed25519. Options in front of the type are not accepted."
 msgstr "The key must start with one of the supported types, for example ssh-ed25519. Options in front of the type are not accepted."
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "The key of an OAuth consumer in the settings of your Bitbucket workspace."
+msgstr "The key of an OAuth consumer in the settings of your Bitbucket workspace."
+
 #: src/features/backups/backup-targets-page.tsx
 msgid "The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again."
 msgstr "The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again."
@@ -21000,6 +21636,10 @@ msgstr "The last restore did not finish. Restore a backup again before starting 
 #: src/features/backups/backup-ui.tsx
 msgid "The last restore failed"
 msgstr "The last restore failed"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The last send failed ({at}). The panel tries again the next day."
+msgstr "The last send failed ({at}). The panel tries again the next day."
 
 #: src/features/servers/server-list-preferences.ts
 msgid "The layout could not be saved. Check your connection and choose it again."
@@ -21095,22 +21735,21 @@ msgstr "The macvlan pool was saved."
 msgid "The mail could not be sent. Try again."
 msgstr "The mail could not be sent. Try again."
 
-#. placeholder {0}: test.to
 #: src/features/admin-settings/test-mail.tsx
-msgid "The mail server accepted the test mail for {0}. Check the inbox and the spam folder."
-msgstr "The mail server accepted the test mail for {0}. Check the inbox and the spam folder."
+msgid "The mail server accepted the test mail for {address}. Check the inbox and the spam folder."
+msgstr "The mail server accepted the test mail for {address}. Check the inbox and the spam folder."
 
 #: src/lib/problem-messages.ts
 msgid "The mail server did not accept the mail."
 msgstr "The mail server did not accept the mail."
 
-#: src/features/admin-settings/settings-pages.tsx
-msgid "The mail server for account, password and notification mails."
-msgstr "The mail server for account, password and notification mails."
-
 #: src/features/setup/setup-steps.tsx
 msgid "The mail server is set up"
 msgstr "The mail server is set up"
+
+#: src/features/admin-settings/test-mail.tsx
+msgid "The mail settings are not complete yet, so the test cannot send anything."
+msgstr "The mail settings are not complete yet, so the test cannot send anything."
 
 #: src/features/nodes/node-maintenance.tsx
 msgid "The maintenance mode could not be changed. Check your connection and try again."
@@ -21210,6 +21849,7 @@ msgstr "The name is too long."
 msgid "The name may have at most 191 characters."
 msgstr "The name may have at most 191 characters."
 
+#: src/features/account/profile-section.tsx
 #: src/features/mounts/mount-editor.tsx
 msgid "The name may have at most 64 characters."
 msgstr "The name may have at most 64 characters."
@@ -21651,6 +22291,10 @@ msgstr "The notifications could not be marked as read."
 msgid "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
 msgstr "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
 
+#: src/features/identity-providers/idp-form.tsx
+msgid "The OAuth 2.0 client ID from the X developer portal, not the API key."
+msgstr "The OAuth 2.0 client ID from the X developer portal, not the API key."
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
 msgstr "The old secret no longer works: every delivery from now on, including retries, is signed with this one. Copy it now; it is shown only this once."
@@ -21735,6 +22379,10 @@ msgstr "The panel did not accept the database. Check the marked fields."
 msgid "The panel did not accept the description."
 msgstr "The panel did not accept the description."
 
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The panel did not accept the file. Nothing was saved."
+msgstr "The panel did not accept the file. Nothing was saved."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "The panel did not accept the host. Check the marked fields."
 msgstr "The panel did not accept the host. Check the marked fields."
@@ -21764,6 +22412,10 @@ msgstr "The panel did not accept the permissions."
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept the schedule. Check the marked fields."
 msgstr "The panel did not accept the schedule. Check the marked fields."
+
+#: src/features/schedules/schedule-dialog.tsx
+msgid "The panel did not accept these paths."
+msgstr "The panel did not accept these paths."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept this command."
@@ -21798,6 +22450,10 @@ msgstr "The panel did not accept this value."
 #: src/features/account/profile-section.tsx
 msgid "The panel does not accept this email address. Check it and try again."
 msgstr "The panel does not accept this email address. Check it and try again."
+
+#: src/features/account/profile-section.tsx
+msgid "The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it."
+msgstr "The panel does not accept this name. It may contain an invisible character. Type the name instead of pasting it."
 
 #: src/features/account/account-page.tsx
 #: src/features/auth/set-password-form.tsx
@@ -22072,6 +22728,14 @@ msgstr "The prefix is not valid."
 msgid "The prefix length must be from 8 to 30."
 msgstr "The prefix length must be from 8 to 30."
 
+#: src/features/backups/backup-download.ts
+msgid "The preparation could not be canceled. Try again."
+msgstr "The preparation could not be canceled. Try again."
+
+#: src/features/backups/server-backups-page.tsx
+msgid "The preparation was canceled."
+msgstr "The preparation was canceled."
+
 #: src/features/eggs/import-page.tsx
 msgid "The preview could not be loaded"
 msgstr "The preview could not be loaded"
@@ -22087,6 +22751,14 @@ msgstr "The preview has no complete definition: this egg cannot be imported here
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "The preview is no longer open: it expired or was confirmed in another tab."
 msgstr "The preview is no longer open: it expired or was confirmed in another tab."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The preview is ready. No problems found."
+msgstr "The preview is ready. No problems found."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The preview is ready. Problems found: {count}."
+msgstr "The preview is ready. Problems found: {count}."
 
 #: src/features/updates/updates-page.tsx
 msgid "The previous version could not be restored automatically. Run sudo halvo doctor on the server: it prints the steps to restore it by hand."
@@ -22165,6 +22837,10 @@ msgstr "The recovery status could not be loaded"
 #: src/features/setup/setup-steps.tsx
 msgid "The recovery words restore encrypted backups if the master key is ever lost. The command shows them once; write them down and keep them offline. It then asks for three of the words to check them."
 msgstr "The recovery words restore encrypted backups if the master key is ever lost. The command shows them once; write them down and keep them offline. It then asks for three of the words to check them."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "The region the domain was created in; the other one does not know it."
+msgstr "The region the domain was created in; the other one does not know it."
 
 #: src/features/settings/settings-page.tsx
 msgid "The reinstall could not be requested. Try again."
@@ -22337,16 +23013,17 @@ msgstr "The schedule “{0}” was created."
 
 #. placeholder {0}: saved.name
 #: src/features/schedules/schedules-page.tsx
+msgid "The schedule “{0}” was imported."
+msgstr "The schedule “{0}” was imported."
+
+#. placeholder {0}: saved.name
+#: src/features/schedules/schedules-page.tsx
 msgid "The schedule “{0}” was saved."
 msgstr "The schedule “{0}” was saved."
 
 #: src/features/schedules/schedules-page.tsx
 msgid "The schedule “{name}” was deleted."
 msgstr "The schedule “{name}” was deleted."
-
-#: src/lib/problem-messages.ts
-msgid "The schedule already has the maximum of 10 tasks."
-msgstr "The schedule already has the maximum of 10 tasks."
 
 #: src/features/schedules/schedules-page.tsx
 msgid "The schedule and its run history are removed. A run in progress starts no further task; a task that has already started can still finish."
@@ -22356,9 +23033,21 @@ msgstr "The schedule and its run history are removed. A run in progress starts n
 msgid "The schedule could not be deleted. Try again."
 msgstr "The schedule could not be deleted. Try again."
 
+#: src/features/schedules/schedules-page.tsx
+msgid "The schedule could not be exported. Try again."
+msgstr "The schedule could not be exported. Try again."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The schedule could not be imported. Try again."
+msgstr "The schedule could not be imported. Try again."
+
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The schedule could not be saved. Check your connection and try again."
 msgstr "The schedule could not be saved. Check your connection and try again."
+
+#: src/lib/problem-messages.ts
+msgid "The schedule has more tasks than this panel allows. Remove some and try again."
+msgstr "The schedule has more tasks than this panel allows. Remove some and try again."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The schedule has the maximum of 10 tasks."
@@ -22367,6 +23056,10 @@ msgstr "The schedule has the maximum of 10 tasks."
 #: src/lib/problem-messages.ts
 msgid "The schedule is already running. Wait until the run has finished."
 msgstr "The schedule is already running. Wait until the run has finished."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "The schedule is larger than the {limit} the panel accepts. Nothing was saved."
+msgstr "The schedule is larger than the {limit} the panel accepts. Nothing was saved."
 
 #: src/features/admin-health/health-model.ts
 msgid "The scheduler has not run for more than 2 minutes. Schedules and timed jobs do not start."
@@ -23101,8 +23794,8 @@ msgid "The stored password is removed when you save."
 msgstr "The stored password is removed when you save."
 
 #: src/features/admin-settings/settings-form.tsx
-msgid "The stored secret key is removed when you save."
-msgstr "The stored secret key is removed when you save."
+msgid "The stored value is removed when you save."
+msgstr "The stored value is removed when you save."
 
 #: src/features/subusers/subusers-page.tsx
 msgid "The subuser could not be removed. Try again."
@@ -23197,6 +23890,10 @@ msgstr "The task did not finish in time."
 msgid "The tasks run in order. Saving makes you the user whose permissions the schedule runs with."
 msgstr "The tasks run in order. Saving makes you the user whose permissions the schedule runs with."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The telemetry payload could not be loaded"
+msgstr "The telemetry payload could not be loaded"
+
 #: src/features/webhooks/webhook-ui.tsx
 msgid "The template contains a null character."
 msgstr "The template contains a null character."
@@ -23251,6 +23948,10 @@ msgstr "The test mail could not be sent. Try again."
 msgid "The test succeeded: the gateway is reachable and a repository could be created."
 msgstr "The test succeeded: the gateway is reachable and a repository could be created."
 
+#: src/features/admin-settings/setting-notices.tsx
+msgid "The text an admin uploads, after seeing it in full: up to 1,000 lines of a panel log or the diagnostics of a node, without passwords and keys. It goes to the paste service below, which also sees the address of the panel. Whoever has the link can usually read it until it expires."
+msgstr "The text an admin uploads, after seeing it in full: up to 1,000 lines of a panel log or the diagnostics of a node, without passwords and keys. It goes to the paste service below, which also sees the address of the panel. Whoever has the link can usually read it until it expires."
+
 #: src/features/files/draft-notice.tsx
 msgid "The text is too large for a copy in this browser. Save it so it is not lost."
 msgstr "The text is too large for a copy in this browser. Save it so it is not lost."
@@ -23290,6 +23991,14 @@ msgstr "The token was saved. It applies at the next start of the server."
 #: src/features/transfers/transfer-section.tsx
 msgid "The transfer could not be loaded."
 msgstr "The transfer could not be loaded."
+
+#: src/features/transfers/transfer-section.tsx
+msgid "The transfer could not be refreshed. This is the last known state; the page keeps trying."
+msgstr "The transfer could not be refreshed. This is the last known state; the page keeps trying."
+
+#: src/features/transfers/transfer-section.tsx
+msgid "The transfer could not be refreshed. This is the last known state."
+msgstr "The transfer could not be refreshed. This is the last known state."
 
 #: src/features/transfers/transfer-dialog.tsx
 msgid "The transfer could not be started. Try again."
@@ -23886,7 +24595,7 @@ msgid "This email address cannot be used. Choose another one."
 msgstr "This email address cannot be used. Choose another one."
 
 #: src/features/schedules/cron-editor.tsx
-#: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/task-texts.ts
 msgid "This expression is not valid or never matches. Check the five fields."
 msgstr "This expression is not valid or never matches. Check the five fields."
 
@@ -23935,8 +24644,8 @@ msgid "This index is not signed by Halvo. Check each egg in the preview before y
 msgstr "This index is not signed by Halvo. Check each egg in the preview before you import it."
 
 #: src/lib/problem-messages.ts
-msgid "This integration has no address yet. Enter one in the settings first."
-msgstr "This integration has no address yet. Enter one in the settings first."
+msgid "This integration is not complete yet: an address or a key is missing. Enter it in the settings first."
+msgstr "This integration is not complete yet: an address or a key is missing. Enter it in the settings first."
 
 #: src/lib/problem-messages.ts
 msgid "This integration is turned off. A root admin can turn it on in the settings."
@@ -23949,6 +24658,10 @@ msgstr "This is a private key. Never share it: paste the public key instead (the
 #: src/features/account/profile-section.tsx
 msgid "This is already the email address of your account."
 msgstr "This is already the email address of your account."
+
+#: src/features/account/profile-section.tsx
+msgid "This is already your name."
+msgstr "This is already your name."
 
 #: src/features/account/profile-section.tsx
 msgid "This is already your username."
@@ -24082,6 +24795,14 @@ msgstr "This node uses the panel's host name {code}"
 msgid "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
 msgstr "This node was decommissioned on {when}. Its daemon can only connect again after a new enrollment. Delete the node once nothing is left on it."
 
+#: src/features/transfers/transfer-dialog.tsx
+msgid "This panel cannot move a selection of the backups yet. Select all of them or none. Nothing was started."
+msgstr "This panel cannot move a selection of the backups yet. Select all of them or none. Nothing was started."
+
+#: src/features/backups/server-backups-page.tsx
+msgid "This panel cannot stop the node yet: it finishes the preparation, and the unused link expires."
+msgstr "This panel cannot stop the node yet: it finishes the preparation, and the unused link expires."
+
 #: src/features/eggs/egg-editor.tsx
 msgid "This panel does not accept a writable installer."
 msgstr "This panel does not accept a writable installer."
@@ -24142,6 +24863,10 @@ msgstr "This port is already in use on the node. Choose another one."
 #: src/features/eggs/import-page.tsx
 msgid "This preview has expired or no longer exists"
 msgstr "This preview has expired or no longer exists"
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "This provider tells the panel no confirmed email address. Users link it in their account settings first; it cannot create accounts or link them by email."
+msgstr "This provider tells the panel no confirmed email address. Users link it in their account settings first; it cannot create accounts or link them by email."
 
 #: src/features/servers/velocity-network.tsx
 msgid "This proxy has no forwarding secret in Halvo yet. Set it in the proxy's startup settings first, or generate one here and copy it to the proxy."
@@ -24217,6 +24942,10 @@ msgstr "This server has its own limit. It can be changed, but not removed."
 msgid "This server has its own picture."
 msgstr "This server has its own picture."
 
+#: src/features/transfers/backup-choice.tsx
+msgid "This server has more than {listedMax} backups. That is too many to choose single ones, so you can only move all node-local backups or none."
+msgstr "This server has more than {listedMax} backups. That is too many to choose single ones, so you can only move all node-local backups or none."
+
 #: src/features/servers/create-server-page.tsx
 msgid "This server has no bridge address yet; it gets one at its first start."
 msgstr "This server has no bridge address yet; it gets one at its first start."
@@ -24262,6 +24991,14 @@ msgstr "This server may run at most {limit} processes and threads at once. The s
 msgid "This server was never moved to another node."
 msgstr "This server was never moved to another node."
 
+#: src/features/schedules/task-texts.ts
+msgid "This server's node cannot delete files for a schedule yet. Nothing was saved."
+msgstr "This server's node cannot delete files for a schedule yet. Nothing was saved."
+
+#: src/features/schedules/schedule-dialog.tsx
+msgid "This server's node must support it. If it does not, the panel refuses to save the schedule."
+msgstr "This server's node must support it. If it does not, the panel refuses to save the schedule."
+
 #: src/features/account/sessions-section.tsx
 msgid "This session"
 msgstr "This session"
@@ -24297,6 +25034,10 @@ msgstr "This step needs a fresh confirmation of your identity. It stays valid fo
 #: src/features/setup/setup-steps.tsx
 msgid "This step was already completed, for example in another browser window. The setup continues with the next open step."
 msgstr "This step was already completed, for example in another browser window. The setup continues with the next open step."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "This task cannot be read"
+msgstr "This task cannot be read"
 
 #: src/features/updates/update-run.tsx
 msgid "This update changed the database. Going back means restoring the database backup made before the update. Check the panel log with journalctl -u halvo.service first, then run one of these commands as root:"
@@ -24370,6 +25111,7 @@ msgstr "Time range"
 
 #: src/features/account/preferences-page.tsx
 #: src/features/schedules/cron-editor.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
 msgid "Time zone"
 msgstr "Time zone"
@@ -24415,6 +25157,10 @@ msgstr "to {to}"
 #: src/features/servers/deploy-fields.tsx
 msgid "To port"
 msgstr "To port"
+
+#: src/features/transfers/transfer-log-view.tsx
+msgid "To the end"
+msgstr "To the end"
 
 #: src/features/activity/activity-timeline-model.ts
 msgid "Today"
@@ -24577,6 +25323,10 @@ msgstr "Transfer every server of {name} to {heirLabel}?"
 msgid "Transfer every server to {heirLabel}"
 msgstr "Transfer every server to {heirLabel}"
 
+#: src/features/transfers/transfer-log-view.tsx
+msgid "Transfer log"
+msgstr "Transfer log"
+
 #: src/features/transfers/transfer-ui.tsx
 msgid "Transfer progress"
 msgstr "Transfer progress"
@@ -24715,6 +25465,22 @@ msgstr "Turn on maintenance mode for {0}?"
 msgid "Turn on maintenance mode on the node's page first. Until you turn it off, actions on its servers are refused, also for admins."
 msgstr "Turn on maintenance mode on the node's page first. Until you turn it off, actions on its servers are refused, also for admins."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry off"
+msgstr "Turn telemetry off"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry on"
+msgstr "Turn telemetry on"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry on?"
+msgstr "Turn telemetry on?"
+
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Turn telemetry on…"
+msgstr "Turn telemetry on…"
+
 #: src/features/egg-index/egg-index.tsx
 msgid "Turned off"
 msgstr "Turned off"
@@ -24739,9 +25505,14 @@ msgstr "Turned off on the node (--no-remote-settings)"
 msgid "Turning off…"
 msgstr "Turning off…"
 
+#: src/features/admin-settings/telemetry-section.tsx
 #: src/features/nodes/node-maintenance.tsx
 msgid "Turning on…"
 msgstr "Turning on…"
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "Turns a panel log or the diagnostics of a node into a link you can share, for example to get help. Halvo names no service of its own."
+msgstr "Turns a panel log or the diagnostics of a node into a link you can share, for example to get help. Halvo names no service of its own."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Turnstile secret key"
@@ -24750,6 +25521,10 @@ msgstr "Turnstile secret key"
 #: src/features/admin-settings/settings-text.ts
 msgid "Turnstile site key"
 msgstr "Turnstile site key"
+
+#: src/features/backups/backup-checksums.tsx
+msgid "Two backups with the same value hold the same files. It does not match the downloaded file."
+msgstr "Two backups with the same value hold the same files. It does not match the downloaded file."
 
 #: src/features/mounts/server-mounts.tsx
 msgid "Two of the mounts would use the same or nested container paths, or more than 32 mounts would be enabled."
@@ -24799,6 +25574,10 @@ msgstr "Undo"
 #: src/features/admin-settings/settings-form.tsx
 msgid "Undo: {label}"
 msgstr "Undo: {label}"
+
+#: src/features/admin-settings/settings-text.ts
+msgid "United States (us)"
+msgstr "United States (us)"
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Units"
@@ -24872,6 +25651,10 @@ msgstr "Unknown until the daemon connects."
 #: src/features/admin-servers/admin-server-create-summary.tsx
 msgid "Unknown until the node's daemon connects."
 msgstr "Unknown until the node's daemon connects."
+
+#: src/features/schedules/schedule-ui.tsx
+msgid "Unknown: it may still be there"
+msgstr "Unknown: it may still be there"
 
 #: src/features/admin-servers/admin-server-create-summary.tsx
 #: src/features/admin-servers/container-settings.tsx
@@ -25005,13 +25788,13 @@ msgstr "Until"
 msgid "until {0}"
 msgstr "until {0}"
 
-#: src/features/admin-settings/settings-pages.tsx
-msgid "Until an SMTP server is saved, Halvo sends no mails: no password reset, no account setup and no notifications."
-msgstr "Until an SMTP server is saved, Halvo sends no mails: no password reset, no account setup and no notifications."
-
 #: src/features/backups/backup-ui.tsx
 msgid "Until it has finished, the server cannot be started or stopped, files and startup settings cannot be changed and no backup can be created. The console stays readable."
 msgstr "Until it has finished, the server cannot be started or stopped, files and startup settings cannot be changed and no backup can be created. The console stays readable."
+
+#: src/features/admin-dashboard/dashboard-notices.tsx
+msgid "Until mail is set up, Halvo sends no password reset, setup or notification mails."
+msgstr "Until mail is set up, Halvo sends no password reset, setup or notification mails."
 
 #: src/features/account/profile-section.tsx
 msgid "Until the address is confirmed, codes by email are not offered. Opening a password reset link or the link of an email change confirms an address."
@@ -25045,8 +25828,8 @@ msgid "Up to {0} of {1} physical cores can become dedicated ({2} stay for shared
 msgstr "Up to {0} of {1} physical cores can become dedicated ({2} stay for shared servers). The panel checks the rest when you save."
 
 #: src/features/schedules/schedule-dialog.tsx
-msgid "Up to 10 tasks. A failed task stops the run unless it continues on failure."
-msgstr "Up to 10 tasks. A failed task stops the run unless it continues on failure."
+msgid "Up to 10 tasks, or fewer if the panel is set so. A failed task stops the run unless it continues on failure."
+msgstr "Up to 10 tasks, or fewer if the panel is set so. A failed task stops the run unless it continues on failure."
 
 #: src/features/transfers/transfer-pages.tsx
 msgid "Up to 100 servers. Each one gets as many allocations on the target node as it has now. Only as many transfers per node run at the same time as the setting “Concurrent transfers per node” allows; the others wait."
@@ -25171,6 +25954,7 @@ msgstr "Updated, stable"
 
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-roles/role-editor.tsx
+#: src/features/admin-settings/settings-pages.tsx
 #: src/features/subusers/permission-matrix.tsx
 #: src/features/updates/updates-page.tsx
 msgid "Updates"
@@ -25513,10 +26297,6 @@ msgstr "Users"
 msgid "Users can edit server descriptions"
 msgstr "Users can edit server descriptions"
 
-#: src/features/identity-providers/idp-form.tsx
-msgid "Users can sign in with the provider."
-msgstr "Users can sign in with the provider."
-
 #: src/features/admin-settings/settings-text.ts
 msgid "Users can upload a profile picture"
 msgstr "Users can upload a profile picture"
@@ -25650,6 +26430,10 @@ msgstr "Version {previous} runs again."
 msgid "Version {to} is running and can be used. Halvo watches it for about 30 seconds and restores the previous version automatically if it fails."
 msgstr "Version {to} is running and can be used. Halvo watches it for about 30 seconds and restores the previous version automatically if it fails."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "Versions, counts and features of this instance and its nodes, listed in full below. No names, addresses, users or email addresses. It goes to the telemetry target you enter, which also sees the address of the panel."
+msgstr "Versions, counts and features of this instance and its nodes, listed in full below. No names, addresses, users or email addresses. It goes to the telemetry target you enter, which also sees the address of the panel."
+
 #: src/features/admin-dashboard/dashboard-activity.tsx
 #: src/features/admin-dashboard/dashboard-servers.tsx
 msgid "View all"
@@ -25664,9 +26448,13 @@ msgstr "View all: {title}"
 msgid "View only"
 msgstr "View only"
 
-#: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-settings/setting-notices.tsx
 msgid "Visitors of the sign-in, reset and setup pages load a script from Cloudflare, and Cloudflare receives data about them, such as their IP address and browser. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Cloudflare cannot sign in with a password. Proof of work needs no third party."
 msgstr "Visitors of the sign-in, reset and setup pages load a script from Cloudflare, and Cloudflare receives data about them, such as their IP address and browser. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Cloudflare cannot sign in with a password. Proof of work needs no third party."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "Visitors of the sign-in, reset and setup pages load a script from Google, and Google receives data about them, such as their IP address and browser. The panel has Google check each answer but never passes on the visitor's address. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Google cannot sign in with a password. Proof of work needs no third party."
+msgstr "Visitors of the sign-in, reset and setup pages load a script from Google, and Google receives data about them, such as their IP address and browser. The panel has Google check each answer but never passes on the visitor's address. Mention this in your privacy policy. Visitors whose browser, extension or network blocks Google cannot sign in with a password. Proof of work needs no third party."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "Voice servers"
@@ -25834,6 +26622,10 @@ msgstr "What is new"
 msgid "What is paused"
 msgstr "What is paused"
 
+#: src/features/admin-settings/setting-notices.tsx
+msgid "What leaves the panel:"
+msgstr "What leaves the panel:"
+
 #: src/features/eggs/shell-mode.tsx
 msgid "What shell mode changes"
 msgstr "What shell mode changes"
@@ -25846,10 +26638,26 @@ msgstr "What the choices mean"
 msgid "What the file does not hold"
 msgstr "What the file does not hold"
 
+#: src/features/transfers/transfer-log-view.tsx
+msgid "What the panel reports about the transfer since you opened this page. The nodes do not send their own output yet."
+msgstr "What the panel reports about the transfer since you opened this page. The nodes do not send their own output yet."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "What users may do, and limits that hold for every server."
+msgstr "What users may do, and limits that hold for every server."
+
+#: src/features/admin-settings/settings-pages.tsx
+msgid "What users see next to a name."
+msgstr "What users see next to a name."
+
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/servers/deploy-fields.tsx
 msgid "What you can do"
 msgstr "What you can do"
+
+#: src/features/transfers/backup-choice.tsx
+msgid "What you leave out is removed from the source node once the transfer has finished. This cannot be undone."
+msgstr "What you leave out is removed from the source node once the transfer has finished. This cannot be undone."
 
 #: src/features/activity/activity-event-list.tsx
 msgid "When"
@@ -25872,12 +26680,24 @@ msgid "When off, only admins can change a server's description."
 msgstr "When off, only admins can change a server's description."
 
 #: src/features/admin-settings/settings-text.ts
+msgid "When off, only admins create databases. Existing ones stay and keep working."
+msgstr "When off, only admins create databases. Existing ones stay and keep working."
+
+#: src/features/admin-settings/settings-text.ts
 msgid "When off, only root admins with a second factor can log in with a password."
 msgstr "When off, only root admins with a second factor can log in with a password."
 
 #: src/features/admin-settings/settings-text.ts
 msgid "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
 msgstr "When on, owners and subusers also see what an admin did on their server. Admin actions are always in the audit log."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "When somebody looks at a user, the panel sends gravatar.com a hash (SHA-256) of that user's email address. Gravatar sees the address of the panel, never that of a visitor."
+msgstr "When somebody looks at a user, the panel sends gravatar.com a hash (SHA-256) of that user's email address. Gravatar sees the address of the panel, never that of a visitor."
+
+#: src/features/admin-settings/setting-notices.tsx
+msgid "When somebody looks at a user, the panel sends ui-avatars.com that user's two initials and a color derived from the user ID. The service sees the address of the panel, never that of a visitor."
+msgstr "When somebody looks at a user, the panel sends ui-avatars.com that user's two initials and a color derived from the user ID. The service sees the address of the panel, never that of a visitor."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "When the edit applies"
@@ -25890,6 +26710,10 @@ msgstr "When the server is not running at the start of a run, the run is skipped
 #: src/features/eggs/egg-page.tsx
 msgid "When this egg was imported, Halvo could not edit ini, xml and toml config files yet, so those entries were left out. Import the egg again to restore them; the egg is not changed until you do."
 msgstr "When this egg was imported, Halvo could not edit ini, xml and toml config files yet, so those entries were left out. Import the egg again to restore them; the egg is not changed until you do."
+
+#: src/features/admin-settings/settings-text.ts
+msgid "Where a picture comes from when the user has not uploaded one. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
+msgstr "Where a picture comes from when the user has not uploaded one. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "Where the backups of each node are stored."
@@ -25911,10 +26735,6 @@ msgstr "Where the main navigation sits on wide screens. “Top bar and sidebar�
 msgid "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 msgstr "Where the panel looks for new signed releases. Updates install only from the address in the server's update configuration; the update check warns when the two differ."
 
-#: src/features/admin-settings/settings-text.ts
-msgid "Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
-msgstr "Where the picture of a user without an own one comes from. Initials send nothing. With an external service the panel fetches the pictures; the browser never does."
-
 #: src/features/account/sessions-section.tsx
 msgid "Where your account is signed in right now."
 msgstr "Where your account is signed in right now."
@@ -25924,8 +26744,8 @@ msgid "Whether buttons with an icon also show their label. With “Icon only” 
 msgstr "Whether buttons with an icon also show their label. With “Icon only” it appears when you point at the button or reach it with the keyboard. Dangerous actions, dialogs and touch screens always show it."
 
 #: src/features/admin-settings/mail-status.tsx
-msgid "Whether Halvo could hand its mails to the mail server."
-msgstr "Whether Halvo could hand its mails to the mail server."
+msgid "Whether Halvo could hand its mails over."
+msgstr "Whether Halvo could hand its mails over."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "While the restore runs the server cannot be started and its files cannot be changed."
@@ -25969,10 +26789,9 @@ msgstr "With a domain, Halvo gets a certificate from Let's Encrypt and the setup
 msgid "With a tag or a digest. The node must allow the image."
 msgstr "With a tag or a digest. The node must allow the image."
 
-#. placeholder {0}: (task.payload.backup.ignored ?? []).length
 #: src/features/schedules/schedule-ui.tsx
-msgid "with an ignore list ({0})"
-msgstr "with an ignore list ({0})"
+msgid "with an ignore list ({ignored})"
+msgstr "with an ignore list ({ignored})"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "With an SSH key you sign in to SFTP without your password. The panel keeps only the public key; your private key never leaves your computer."
@@ -26058,10 +26877,6 @@ msgstr "Without a node the panel cannot run any game server. If you skip this st
 msgid "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 msgstr "Without a template, Halvo sends its standard JSON (or a Discord message). A template is a JSON document whose text values may contain placeholders such as <0>{placeholderExample}</0>; each is replaced once with the event's value, never evaluated."
 
-#: src/features/admin-dashboard/dashboard-notices.tsx
-msgid "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
-msgstr "Without an SMTP server, Halvo sends no password reset, setup or notification mails."
-
 #: src/features/eggs/egg-list-page.tsx
 msgid "Without category"
 msgstr "Without category"
@@ -26128,8 +26943,13 @@ msgstr "wrong credentials"
 #: src/features/activity/activity-model.ts
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/nodes/node-overview.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "Yes"
 msgstr "Yes"
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "Yes, it runs on its own as soon as it is saved"
+msgstr "Yes, it runs on its own as soon as it is saved"
 
 #: src/features/activity/activity-timeline-model.ts
 msgid "Yesterday"
@@ -26288,6 +27108,7 @@ msgid "You cannot replace existing files, so this file is skipped."
 msgstr "You cannot replace existing files, so this file is skipped."
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "You cannot save this schedule"
 msgstr "You cannot save this schedule"
 
@@ -26503,6 +27324,10 @@ msgstr "You do not have permission to see the sign-in providers."
 msgid "You do not have permission to see the startup settings of this server."
 msgstr "You do not have permission to see the startup settings of this server."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "You do not have permission to see the telemetry payload."
+msgstr "You do not have permission to see the telemetry payload."
+
 #: src/features/transfers/transfer-section.tsx
 msgid "You do not have permission to see the transfers of this server."
 msgstr "You do not have permission to see the transfers of this server."
@@ -26545,6 +27370,7 @@ msgid "You do not have permission to start or stop this server."
 msgstr "You do not have permission to start or stop this server."
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "You do not have the permission for this task."
 msgstr "You do not have the permission for this task."
 
@@ -26613,6 +27439,7 @@ msgid "You have used your data exports for this hour (at most 5, your own export
 msgstr "You have used your data exports for this hour (at most 5, your own export included). Try again later."
 
 #: src/features/schedules/schedule-dialog.tsx
+#: src/features/schedules/schedule-import-sheet.tsx
 msgid "You lack a permission this schedule needs: the schedule permission or the permission of one of its tasks."
 msgstr "You lack a permission this schedule needs: the schedule permission or the permission of one of its tasks."
 
@@ -26675,6 +27502,10 @@ msgstr "You own this server"
 #: src/features/account/factors-section.tsx
 msgid "You receive recovery codes when you set up a second factor."
 msgstr "You receive recovery codes when you set up a second factor."
+
+#: src/features/schedules/schedule-import-sheet.tsx
+msgid "You see everything the file contains before it is saved. Saving makes you the user whose permissions the schedule runs with."
+msgstr "You see everything the file contains before it is saved. Saving makes you the user whose permissions the schedule runs with."
 
 #: src/features/account/profile-section.tsx
 msgid "You sign in and connect to SFTP with it. It can change at most 3 times in 30 days."
@@ -26805,6 +27636,14 @@ msgstr "Your mail settings could not be saved. Try again."
 #: src/features/backups/backup-notifications.tsx
 msgid "Your mail settings were saved."
 msgstr "Your mail settings were saved."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name could not be saved. Check your connection and try again."
+msgstr "Your name could not be saved. Check your connection and try again."
+
+#: src/features/account/profile-section.tsx
+msgid "Your name was saved."
+msgstr "Your name was saved."
 
 #: src/features/account/api-keys-page.tsx
 msgid "Your new API key"

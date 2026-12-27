@@ -210,23 +210,13 @@ func (h mountHooks) MountChanged(ctx context.Context, tx pgx.Tx, before, after i
 }
 
 // MountDeleting (D47(4)): refused with 409 server_transferring while a
-// server the mount is enabled on has a transfer in the conflict state,
-// decided under the transfer rows' locks and again under the server rows'
-// locks (a transfer start holds the server row); every other server's
-// generation is bumped (the mount leaves at its next start).
+// server the mount is enabled on has a transfer in the conflict state; every
+// other server's generation is bumped (the mount leaves at its next start).
+// The state is read under the server rows' locks, which decide: a transfer
+// start and every transfer step hold the server row, so no transfer begins or
+// ends until this transaction does. The transfers themselves are not locked;
+// their rows come after the servers (doc.go).
 func (h mountHooks) MountDeleting(ctx context.Context, tx pgx.Tx, m infra.Mount) error {
-	rows, err := tx.Query(ctx, `SELECT t.id FROM servers.transfers t JOIN servers.server_mounts sm ON sm.server_id = t.server_id
- WHERE sm.mount_id = $1 AND t.state NOT IN `+transferstate.Settled+` ORDER BY t.id FOR UPDATE OF t`, m.ID)
-	if err != nil {
-		return dbErr("lock transfers", err)
-	}
-	locked, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return dbErr("lock transfers", err)
-	}
-	if len(locked) > 0 {
-		return transferstate.ErrTransferring
-	}
 	list, err := lockMountServers(ctx, tx, m.ID)
 	if err != nil {
 		return err

@@ -140,8 +140,62 @@ func TestInstallerScratchFlag(t *testing.T) {
 	}
 }
 
+// SPEC-0017 D12: auto keeps TLS-ALPN-01 on port 443, so a node that works
+// today is not changed; every other port, which halvod refused before,
+// gets HTTP-01 on port 80.
+// Task: TASK-0583 AC-03
+func TestACMEChallenge(t *testing.T) {
+	domain := []string{"--tls-acme-domain", "node1.example.com"}
+	for _, tc := range []struct {
+		args              []string
+		challenge, listen string
+	}{
+		{[]string{"--listen", ":443"}, "tls-alpn-01", ":80"},
+		{[]string{"--listen", "[::]:443", "--tls-acme-challenge", "auto"}, "tls-alpn-01", ":80"},
+		{[]string{"--listen", ":443", "--tls-acme-challenge", "http-01"}, "http-01", ":80"},
+		{nil, "http-01", ":80"},
+		{[]string{"--listen", ":9443", "--tls-acme-http-listen", "127.0.0.1:8081"}, "http-01", "127.0.0.1:8081"},
+		{[]string{"--tls-acme-http-listen", "[::1]:8081"}, "http-01", "[::1]:8081"},
+		// Not used by TLS-ALPN-01, so not in its way either.
+		{[]string{"--listen", ":443", "--tls-acme-http-listen", ":443"}, "tls-alpn-01", ":443"},
+	} {
+		for _, command := range []string{"run", "doctor"} {
+			c, err := Parse(append(append([]string{command}, domain...), tc.args...))
+			if err != nil || c.TLSACMEDomain != "node1.example.com" || c.TLSACMEDir != DefaultACMEDir || c.TLSACMEChallenge != tc.challenge || c.TLSACMEHTTPListen != tc.listen {
+				t.Errorf("%s %v: %q on %q for %q: %v", command, tc.args, c.TLSACMEChallenge, c.TLSACMEHTTPListen, c.TLSACMEDomain, err)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--tls-acme-challenge", "tls-alpn-01"}, "for port 8443 use --tls-acme-challenge http-01, or --tls-cert and --tls-key"},
+		{[]string{"--tls-acme-challenge", "dns-01"}, "must be auto, tls-alpn-01 or http-01"},
+		{[]string{"--tls-acme-challenge", ""}, "must be auto, tls-alpn-01 or http-01"},
+		{[]string{"--tls-acme-http-listen", ""}, "--tls-acme-http-listen must be"},
+		{[]string{"--tls-acme-http-listen", "80"}, "--tls-acme-http-listen must be"},
+		{[]string{"--tls-acme-http-listen", ":0"}, "--tls-acme-http-listen must be"},
+		{[]string{"--tls-acme-http-listen", ":http"}, "--tls-acme-http-listen must be"},
+		{[]string{"--tls-acme-http-listen", "localhost:80"}, "--tls-acme-http-listen must be"},
+		{[]string{"--tls-acme-http-listen", "127.0.0.1:8443"}, "needs its own port: 8443"},
+		{[]string{"--tls-acme-http-listen", ":2022"}, "needs its own port: 2022"},
+	} {
+		if _, err := Parse(append(append([]string{"run"}, domain...), tc.args...)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%v: %v, want %q", tc.args, err, tc.want)
+		}
+		// The doctor reports on orders only when halvod run would order.
+		if c, err := Parse(append(append([]string{"doctor"}, domain...), tc.args...)); err != nil || c.TLSACMEDomain != "" {
+			t.Errorf("doctor %v: domain %q %v", tc.args, c.TLSACMEDomain, err)
+		}
+	}
+	if _, err := Parse([]string{"run", "--tls-cert", "c.pem", "--tls-key", "k.pem", "--tls-acme-challenge", "x"}); err == nil {
+		t.Error("an unknown challenge without a domain was accepted")
+	}
+}
+
 // SPEC-0012 D52: the data-path TLS settings. Certificate files still work;
-// an ACME domain needs the listener on port 443 and excludes the files;
+// an ACME domain excludes the files (its challenges: TestACMEChallenge);
 // without either, cleartext needs --dev on loopback.
 func TestDataPathTLS(t *testing.T) {
 	c, err := Parse([]string{"run", "--listen", ":443", "--tls-acme-domain", "Node1.Example.COM."})
@@ -161,8 +215,6 @@ func TestDataPathTLS(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"run", "--tls-acme-domain", "node1.example.com"}, "port 443"},
-		{[]string{"run", "--listen", ":8443", "--tls-acme-domain", "node1.example.com"}, "for port 8443 use --tls-cert and --tls-key"},
 		{[]string{"run", "--listen", ":443", "--tls-acme-domain", "node1.example.com", "--tls-cert", "c.pem", "--tls-key", "k.pem"}, "exclude each other"},
 		{[]string{"run", "--listen", ":443", "--tls-acme-domain", "node1.example.com", "--tls-cert", "c.pem"}, "exclude each other"},
 		{[]string{"run", "--listen", ":443", "--tls-acme-domain", "192.0.2.10"}, "DNS name"},

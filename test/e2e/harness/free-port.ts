@@ -10,6 +10,9 @@ import { createServer } from "node:net";
 const FIRST = 10_000;
 const COUNT = 10_000;
 
+/** The one port of the range that fetch and every browser refuse ("bad port", WHATWG Fetch). */
+const BLOCKED_BY_FETCH = 10_080;
+
 const handedOut = new Set<number>();
 
 function canListen(port: number): Promise<boolean> {
@@ -33,7 +36,7 @@ export async function freePort(
 ): Promise<number> {
   for (let attempt = 0; attempt < 100; attempt++) {
     const port = candidate();
-    if (handedOut.has(port)) {
+    if (port === BLOCKED_BY_FETCH || handedOut.has(port)) {
       continue;
     }
     if (await canListen(port)) {

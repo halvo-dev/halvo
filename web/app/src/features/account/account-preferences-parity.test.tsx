@@ -1,7 +1,8 @@
 // TASK-0599 (F2-UI-03, F2-UI-04, F2-API-05): the preferences of TASK-0508 on
-// `/account/preferences`, the own console font, and the read-only names of the
-// profile. Every test here proves Task: TASK-0599 AC-01.
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+// `/account/preferences`, the own console font, and the names of the profile.
+// Every test here proves Task: TASK-0599 AC-01; the tests of the names prove
+// Task: TASK-0639 AC-03.
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { accountQueryKey } from "@/features/account/account-queries";
 import {
@@ -20,6 +21,8 @@ type Preferences = Account["preferences"];
 
 const TTF = [0, 1, 0, 0, 0, 9];
 const LATER = "take effect with a later version of the panel";
+const TAKEN_OVER =
+  "Another system has taken over this account. Changes you had not saved were discarded.";
 
 afterEach(() => {
   window.localStorage.clear();
@@ -621,19 +624,363 @@ describe("first and last name", () => {
     return card;
   }
 
-  it("shows the names read-only and who changes them", async () => {
-    const card = await profile({ first_name: "Ayşe", last_name: "" });
-    expect(within(card).getByText("Ayşe").tagName).toBe("DD");
-    expect(within(card).getByText("Last name").nextElementSibling).toHaveTextContent("Not set");
-    expect(
-      within(card).getByText("Only an administrator can change your name."),
-    ).toBeInTheDocument();
-    expect(within(card).queryByRole("textbox", { name: /first name|last name/i })).toBeNull();
+  /**
+   * A profile whose PATCH stores the names and the username, or answers
+   * `refuse`. `hold` delays an answer; it stays as it was when the panel stored.
+   */
+  async function names(
+    stored: { first_name: string; last_name: string },
+    refuse?: () => Response | undefined,
+    locale?: "de",
+    hold?: (body: AccountUpdate) => Promise<void> | undefined,
+  ) {
+    const bodies: AccountUpdate[] = [];
+    let current = makeAccount({ ...stored, language: locale ?? "en" });
+    signIn();
+    server.use(
+      onGet("/api/client/account", () => json(current)),
+      onPatch("/api/client/account", async ({ request }) => {
+        const body = await request.json();
+        bodies.push(body);
+        const refusal = refuse?.();
+        if (refusal !== undefined) return refusal;
+        if (body.first_name !== undefined) current = { ...current, first_name: body.first_name };
+        if (body.last_name !== undefined) current = { ...current, last_name: body.last_name };
+        if (body.username !== undefined) current = { ...current, username: body.username };
+        const answer = current;
+        await hold?.(body);
+        return json(answer);
+      }),
+    );
+    const { user, queryClient } = renderApp("/account", locale === undefined ? {} : { locale });
+    const card = await screen.findByRole("region", {
+      name: locale === "de" ? "Profil" : "Profile",
+    });
+    const first = await within(card).findByLabelText(locale === "de" ? "Vorname" : "First name");
+    const last = within(card).getByLabelText(locale === "de" ? "Nachname" : "Last name");
+    const saveNames = () =>
+      user.click(
+        within(card).getByRole("button", {
+          name: locale === "de" ? "Namen speichern" : "Save name",
+        }),
+      );
+    const rename = async (username: string) => {
+      const input = within(card).getByLabelText("Username");
+      await user.clear(input);
+      await user.type(input, username);
+      await user.click(within(card).getByRole("button", { name: "Change username" }));
+    };
+    return {
+      user,
+      card,
+      first,
+      last,
+      saveNames,
+      rename,
+      bodies,
+      cached: () => queryClient.getQueryData<Account>(accountQueryKey),
+      /** What a later read of the account brings. */
+      refresh: () => queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true }),
+      change: (next: Partial<Account>) => {
+        current = { ...current, ...next };
+      },
+    };
+  }
+
+  it("saves only the changed name and shows what the panel stored", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: "Ayşe",
+      last_name: "",
+    });
+    expect(first).toHaveValue("Ayşe");
+    expect(first).toHaveAttribute("autocomplete", "given-name");
+    expect(last).toHaveValue("");
+    expect(last).toHaveAttribute("autocomplete", "family-name");
+    expect(last).toHaveAccessibleDescription(
+      "Both names are optional. Administrators of this panel can see them.",
+    );
+    await user.type(last, "  Dvořák ");
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ last_name: "Dvořák" }]);
+    expect(last).toHaveValue("Dvořák");
+    expect(first).toHaveValue("Ayşe");
+  });
+
+  it("clears both names with empty fields", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: "Ayşe",
+      last_name: "Dvořák",
+    });
+    await user.clear(first);
+    await user.clear(last);
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ first_name: "", last_name: "" }]);
+  });
+
+  it("checks the length in characters and whether anything changed before sending", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: "Ayşe",
+      last_name: "",
+    });
+    await saveNames();
+    expect(first).toHaveFocus();
+    expect(first).toHaveAccessibleDescription(/This is already your name\.$/);
+    await user.click(last);
+    await user.paste("𠮷".repeat(65));
+    await saveNames();
+    expect(last).toHaveFocus();
+    expect(last).toHaveAttribute("aria-invalid", "true");
+    expect(last).toHaveAccessibleDescription(/The name may have at most 64 characters\.$/);
+    expect(first).toHaveAttribute("aria-invalid", "false");
+    expect(bodies).toEqual([]);
+    // 64 characters outside the basic plane are 128 UTF-16 units and still fit.
+    await user.clear(last);
+    await user.paste("𠮷".repeat(64));
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ last_name: "𠮷".repeat(64) }]);
+  });
+
+  it("puts the refusal of the panel on each refused field and keeps what was typed", async () => {
+    const { user, card, first, last, saveNames } = await names(
+      { first_name: "", last_name: "" },
+      () =>
+        problem("validation_failed", {
+          errors: [{ pointer: "/last_name", code: "validation_failed" }],
+        }),
+    );
+    await user.type(first, "Ayşe");
+    await user.type(last, "Dvo\u202eřák");
+    await saveNames();
+    await waitFor(() => expect(last).toHaveFocus());
+    expect(last).toHaveAttribute("aria-invalid", "true");
+    expect(last).toHaveAccessibleDescription(
+      /The panel does not accept this name\. It may contain an invisible character/,
+    );
+    expect(last).toHaveValue("Dvo\u202eřák");
+    expect(first).toHaveAttribute("aria-invalid", "false");
+    expect(within(card).queryByText("Your name was saved.")).not.toBeInTheDocument();
+  });
+
+  it("says so when the save fails for another reason", async () => {
+    const { user, card, first, saveNames } = await names({ first_name: "", last_name: "" }, () =>
+      problem("rate_limited", { retryAfterSeconds: 3_600 }),
+    );
+    await user.type(first, "Ayşe");
+    await saveNames();
+    expect(await within(card).findByRole("alert")).toHaveTextContent(
+      "Too many requests. Try again in 60 minutes.",
+    );
+    expect(first).toHaveValue("Ayşe");
+  });
+
+  it("never sends a name that changed elsewhere and shows the newer one", async () => {
+    const { user, card, first, last, saveNames, bodies, change, refresh } = await names({
+      first_name: "Ada",
+      last_name: "Old",
+    });
+    await user.type(first, " Maria");
+    // Typed and taken back: not a change of the user either.
+    await user.type(last, "er{Backspace}{Backspace}");
+    change({ last_name: "Elsewhere", first_name: "Someone" });
+    await refresh();
+    await waitFor(() => expect(last).toHaveValue("Elsewhere"));
+    expect(first).toHaveValue("Ada Maria");
+    await saveNames();
+    expect(await within(card).findByText("Your name was saved.")).toBeInTheDocument();
+    expect(bodies).toEqual([{ first_name: "Ada Maria" }]);
+    expect(last).toHaveValue("Elsewhere");
+  });
+
+  it("does not overwrite a newer name that the page has not read yet", async () => {
+    const { user, card, first, last, saveNames, rename, bodies, change } = await names({
+      first_name: "Ada",
+      last_name: "Old",
+    });
+    change({ last_name: "Elsewhere" });
+    await rename("server-admin");
+    await within(card).findByText(/Your username is now server-admin/);
+    await user.type(first, " Maria");
+    await saveNames();
+    await within(card).findByText("Your name was saved.");
+    expect(bodies).toEqual([{ username: "server-admin" }, { first_name: "Ada Maria" }]);
+    expect(last).toHaveValue("Elsewhere");
+  });
+
+  it("does not count outer spaces of a stored name as a change", async () => {
+    const { user, card, first, last, saveNames, bodies } = await names({
+      first_name: " Ayşe ",
+      last_name: "",
+    });
+    await saveNames();
+    expect(first).toHaveAccessibleDescription(/This is already your name\.$/);
+    expect(bodies).toEqual([]);
+    await user.type(last, "Dvořák");
+    await saveNames();
+    await within(card).findByText("Your name was saved.");
+    expect(bodies).toEqual([{ last_name: "Dvořák" }]);
+    expect(first).toHaveValue(" Ayşe ");
+  });
+
+  it("keeps what is typed while a save runs and saves it with the next one", async () => {
+    const answer = deferred();
+    const { user, card, first, last, saveNames, bodies } = await names(
+      { first_name: "Ada", last_name: "Old" },
+      undefined,
+      undefined,
+      () => answer.promise,
+    );
+    await user.type(first, " Maria");
+    await user.type(last, "er");
+    await saveNames();
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await user.type(first, " Luise");
+    // Back to the name from before the save: a change again.
+    await user.type(last, "{Backspace}{Backspace}");
+    answer.resolve();
+    await within(card).findByText("Your name was saved.");
+    expect(first).toHaveValue("Ada Maria Luise");
+    expect(last).toHaveValue("Old");
+    await saveNames();
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { first_name: "Ada Maria", last_name: "Older" },
+        { first_name: "Ada Maria Luise", last_name: "Old" },
+      ]),
+    );
+  });
+
+  it.each(["username", "names"] as const)(
+    "takes over only the own fields from a late answer (%s)",
+    async (late) => {
+      const answer = deferred();
+      const { user, card, first, saveNames, rename, cached } = await names(
+        { first_name: "Ada", last_name: "Old" },
+        undefined,
+        undefined,
+        (body) =>
+          (late === "username") === (body.username !== undefined) ? answer.promise : undefined,
+      );
+      const steps = {
+        username: () => rename("server-admin"),
+        names: async () => {
+          await user.type(first, " Maria");
+          await saveNames();
+        },
+      };
+      const done = {
+        username: /Your username is now server-admin/,
+        names: "Your name was saved.",
+      };
+      const other = late === "username" ? "names" : "username";
+      await steps[late]();
+      await steps[other]();
+      await within(card).findByText(done[other]);
+      answer.resolve();
+      await within(card).findByText(done[late]);
+      expect(cached()).toMatchObject({ username: "server-admin", first_name: "Ada Maria" });
+      expect(first).toHaveValue("Ada Maria");
+    },
+  );
+
+  it("does not let an older read of the account undo a save", async () => {
+    const { user, card, first, last, saveNames, cached, refresh } = await names({
+      first_name: "Ada",
+      last_name: "",
+    });
+    const late = deferred();
+    const reading = deferred();
+    let reads = 0;
+    server.use(
+      onGet("/api/client/account", async () => {
+        reads += 1;
+        if (reads > 1) {
+          return json(makeAccount({ first_name: "Ada Maria", last_name: "Elsewhere" }));
+        }
+        reading.resolve();
+        await late.promise;
+        return json(makeAccount({ first_name: "Ada", last_name: "" }));
+      }),
+    );
+    const read = refresh();
+    await reading.promise;
+    await user.type(first, " Maria");
+    await saveNames();
+    await within(card).findByText("Your name was saved.");
+    late.resolve();
+    await read;
+    expect(cached()?.first_name).toBe("Ada Maria");
+    // The read that was given up is repeated, so its other news still arrives.
+    await waitFor(() => expect(last).toHaveValue("Elsewhere"));
+    expect(first).toHaveValue("Ada Maria");
+  });
+
+  it("says why a save failed when the account is still the user's own", async () => {
+    const { user, card, first, saveNames } = await names({ first_name: "", last_name: "" }, () =>
+      problem("conflict"),
+    );
+    await user.type(first, "Ayşe");
+    await saveNames();
+    expect(await within(card).findByRole("alert")).toBeInTheDocument();
+    expect(first).toHaveValue("Ayşe");
+    expect(within(card).queryByText(TAKEN_OVER)).not.toBeInTheDocument();
+  });
+
+  it("turns read-only when another system took the account over meanwhile", async () => {
+    const { user, card, first, saveNames, change } = await names(
+      { first_name: "Ayşe", last_name: "" },
+      () => problem("conflict"),
+    );
+    change({ is_managed_externally: true });
+    await user.type(first, "gül");
+    await saveNames();
+    expect(await within(card).findByText(/Another system manages this account/)).toBeVisible();
+    expect(within(card).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(card).getByText("Ayşe")).toBeInTheDocument();
+    // The form is gone with its button: a live region says so, the heading has the focus.
+    expect(within(card).getByText(TAKEN_OVER)).toHaveAttribute("role", "status");
+    expect(within(card).queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(card).getByRole("heading", { name: "Profile" })).toHaveFocus(),
+    );
+  });
+
+  it("announces a takeover without taking the focus from another section", async () => {
+    const { card, change, refresh } = await names({ first_name: "Ayşe", last_name: "" });
+    const status = within(card).getAllByRole("status")[0];
+    expect(status).toBeEmptyDOMElement();
+    const link = screen.getByRole("link", { name: "Preferences" });
+    act(() => link.focus());
+    change({ is_managed_externally: true });
+    await refresh();
+    expect(await within(card).findByText(TAKEN_OVER)).toBe(status);
+    expect(link).toHaveFocus();
+    // Handed back, the forms return and the message goes.
+    change({ is_managed_externally: false });
+    await refresh();
+    expect(await within(card).findByLabelText("First name")).toHaveValue("Ayşe");
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it("has German copy in the formal address", async () => {
+    const { card, first, saveNames } = await names(
+      { first_name: "Ayşe", last_name: "" },
+      undefined,
+      "de",
+    );
+    await saveNames();
+    expect(first).toHaveAccessibleDescription(
+      "Beide Namen sind optional. Administratoren dieses Panels können sie sehen. Das ist bereits Ihr Name.",
+    );
+    expect(card.textContent ?? "").not.toMatch(/\b(du|dich|dir|dein|deine)\b/i);
   });
 
   it("shows no names when the panel returns none", async () => {
     const card = await profile({});
-    expect(within(card).queryByText("First name")).not.toBeInTheDocument();
+    expect(within(card).queryByLabelText("First name")).not.toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Save name" })).not.toBeInTheDocument();
   });
 
   it("offers no form for an externally managed account", async () => {
@@ -643,6 +990,7 @@ describe("first and last name", () => {
       last_name: "Dvořák",
     });
     expect(within(card).getByText(/Another system manages this account/)).toBeInTheDocument();
+    expect(within(card).queryByText(TAKEN_OVER)).not.toBeInTheDocument();
     expect(within(card).getByText("Dvořák")).toBeInTheDocument();
     expect(within(card).queryByRole("textbox")).not.toBeInTheDocument();
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();

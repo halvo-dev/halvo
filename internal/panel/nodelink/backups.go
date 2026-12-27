@@ -96,9 +96,11 @@ func (h *Handler) applyOperation(ctx context.Context, tx pgx.Tx, node string, ep
 		if err := h.BackupDownloadOutcome(ctx, tx, node, epoch, ev.Download); err != nil {
 			return err
 		}
+	case *daemonv1.OperationEvent_ExportProgress:
+		if err := h.Backups.ApplyExportProgressTx(ctx, tx, node, epoch, ev.ExportProgress); err != nil {
+			return err
+		}
 	case *daemonv1.OperationEvent_ExportReady:
-		// Only the archive digest (SPEC-0006 D125). ForContract drops the event
-		// until exports are built and in v113Built (D124).
 		if err := h.Backups.ApplyExportReadyTx(ctx, tx, node, epoch, ev.ExportReady); err != nil {
 			return err
 		}

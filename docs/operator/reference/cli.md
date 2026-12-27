@@ -688,8 +688,12 @@ flags:
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
         IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+  -tls-acme-challenge string
+        how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
-        obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key)
+        obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key)
+  -tls-acme-http-listen string
+        address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ (default ":80")
   -tls-cert string
         TLS certificate
   -tls-key string
@@ -746,7 +750,9 @@ flags:
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
 | `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
-| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key) |
+| `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
+| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
+| `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
 | `--tls-cert` | string | – | TLS certificate |
 | `--tls-key` | string | – | TLS private key |
 | `--update-dir` | string | `/var/lib/halvod` | root-only self-update directory (state, staging, cache) |
@@ -850,8 +856,12 @@ flags:
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
         IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+  -tls-acme-challenge string
+        how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
-        obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key)
+        obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key)
+  -tls-acme-http-listen string
+        address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ (default ":80")
   -tls-cert string
         TLS certificate
   -tls-key string
@@ -911,7 +921,9 @@ flags:
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
 | `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
-| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key) |
+| `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
+| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
+| `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
 | `--tls-cert` | string | – | TLS certificate |
 | `--tls-key` | string | – | TLS private key |
 | `--update-dir` | string | `/var/lib/halvod` | root-only self-update directory (state, staging, cache) |
@@ -1012,8 +1024,12 @@ flags:
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
         IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+  -tls-acme-challenge string
+        how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
-        obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key)
+        obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key)
+  -tls-acme-http-listen string
+        address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ (default ":80")
   -tls-cert string
         TLS certificate
   -tls-key string
@@ -1071,7 +1087,9 @@ flags:
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
 | `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
-| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key) |
+| `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
+| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
+| `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
 | `--tls-cert` | string | – | TLS certificate |
 | `--tls-key` | string | – | TLS private key |
 | `--update-dir` | string | `/var/lib/halvod` | root-only self-update directory (state, staging, cache) |
@@ -1170,8 +1188,12 @@ flags:
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
         IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+  -tls-acme-challenge string
+        how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
-        obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key)
+        obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key)
+  -tls-acme-http-listen string
+        address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ (default ":80")
   -tls-cert string
         TLS certificate
   -tls-key string
@@ -1228,7 +1250,9 @@ flags:
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
 | `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
-| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key) |
+| `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
+| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
+| `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
 | `--tls-cert` | string | – | TLS certificate |
 | `--tls-key` | string | – | TLS private key |
 | `--update-dir` | string | `/var/lib/halvod` | root-only self-update directory (state, staging, cache) |
@@ -1367,8 +1391,12 @@ flags:
         daemon state directory (root 0700; SPEC-0012 D53) (default "/var/lib/halvod")
   -timezone string
         IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime)
+  -tls-acme-challenge string
+        how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) (default "auto")
   -tls-acme-domain string
-        obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key)
+        obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key)
+  -tls-acme-http-listen string
+        address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ (default ":80")
   -tls-cert string
         TLS certificate
   -tls-key string
@@ -1426,7 +1454,9 @@ flags:
 | `--sftp-listen` | string | `:2022` | SFTP listener; empty disables SFTP; --dev defaults to 127.0.0.1:2022 |
 | `--state-dir` | string | `/var/lib/halvod` | daemon state directory (root 0700; SPEC-0012 D53) |
 | `--timezone` | string | – | IANA time zone of server and installer containers; default the host zone (/etc/timezone, then /etc/localtime) |
-| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (TLS-ALPN-01; needs --listen on port 443; excludes --tls-cert/--tls-key) |
+| `--tls-acme-challenge` | string | `auto` | how Let's Encrypt checks --tls-acme-domain: tls-alpn-01 (on --listen, needs port 443), http-01 (on --tls-acme-http-listen) or auto (tls-alpn-01 with --listen on port 443, else http-01) |
+| `--tls-acme-domain` | string | – | obtain the data-path certificate for this domain from Let's Encrypt (excludes --tls-cert/--tls-key) |
+| `--tls-acme-http-listen` | string | `:80` | address that answers http-01, open only during an order; Let's Encrypt always asks port 80 of the domain, so another port or a loopback address needs a web server or router in front that forwards /.well-known/acme-challenge/ |
 | `--tls-cert` | string | – | TLS certificate |
 | `--tls-key` | string | – | TLS private key |
 | `--update-dir` | string | `/var/lib/halvod` | root-only self-update directory (state, staging, cache) |

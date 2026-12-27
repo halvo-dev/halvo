@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
 	"slices"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/egg/template"
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/idmap"
+	"github.com/halvo/halvo/internal/daemon/image"
 	"github.com/halvo/halvo/internal/daemon/install"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
@@ -272,13 +274,13 @@ func (a *actor) workCompleted(r workResult) error {
 		if r.err != nil {
 			return a.finish(c, deadlineCode(r.err, "image_pull_timeout"))
 		}
-		a.image = r.value.(string)
+		a.image = a.pulled(c, r.value.(pulledImage))
 		return a.createApply(c)
 	case "start/pulling":
 		if r.err != nil {
 			return a.failStart(c, deadlineCode(r.err, "image_pull_timeout"))
 		}
-		a.image = r.value.(string)
+		a.image = a.pulled(c, r.value.(pulledImage))
 		return a.startConfigure(c)
 	case "start/configuring":
 		if r.err != nil {
@@ -310,7 +312,7 @@ func (a *actor) workCompleted(r workResult) error {
 		if r.err != nil {
 			return a.failInstall(c, deadlineCode(r.err, "image_pull_timeout"), r.err)
 		}
-		return a.installPulled(c, r.value.(string))
+		return a.installPulled(c, a.pulled(c, r.value.(pulledImage)))
 	case "install/installing":
 		return a.installerFinished(c, r)
 	case "install/fixing":
@@ -489,7 +491,8 @@ func (a *actor) pull(c *store.Command, ref string) error {
 	if c.PullDeadline.IsZero() {
 		c.PullDeadline = capped(c, PullBudget)
 	}
-	if c.Phase != "pulling" {
+	if c.Phase != "pulling" || c.Image != ref {
+		c.Image = ref
 		if err := a.phase(c, "pulling"); err != nil {
 			return err
 		}
@@ -504,16 +507,47 @@ func (a *actor) pull(c *store.Command, ref string) error {
 	a.async(c, deadline, func(ctx context.Context) (any, error) {
 		ctx, closeOutput := output(ctx)
 		defer closeOutput()
-		resolved, _, err := images.Ensure(ctx, key, ref)
+		resolved, digest, err := images.Ensure(ctx, key, ref)
 		if err != nil {
 			if !time.Now().Before(pullDeadline) || runtime.Code(err) == "image_pull_timeout" {
 				return nil, context.DeadlineExceeded
 			}
 			return nil, err
 		}
-		return resolved, nil
+		return pulledImage{ref: resolved, digest: digest}, nil
 	})
 	return nil
+}
+
+// pulledImage is the result of a pulling phase: the reference to run and the
+// digest it was pulled or found by.
+type pulledImage struct{ ref, digest string }
+
+// pulled returns the reference to run. If c.Image names the digest of a
+// multi-arch index, the image has another one: both are kept with the server,
+// while its spec or an open command names the index. The commit of the next
+// phase stores them, before the container is created.
+func (a *actor) pulled(c *store.Command, p pulledImage) string {
+	digests := maps.Clone(a.record.PulledDigests)
+	if want := digestOf(c.Image); want != "" && p.digest != "" && p.digest != want {
+		if digests == nil {
+			digests = map[string]string{}
+		}
+		digests[want] = p.digest
+	}
+	named := []string{digestOf(a.spec.GetImage()), digestOf(a.spec.GetInstall().GetImage())}
+	for _, open := range a.pending {
+		named = append(named, digestOf(open.Image))
+	}
+	maps.DeleteFunc(digests, func(digest, _ string) bool { return !slices.Contains(named, digest) })
+	a.record.PulledDigests = digests
+	return p.ref
+}
+
+// digestOf returns the digest that an image reference names, or "".
+func digestOf(ref string) string {
+	r, _ := image.Parse(ref) // empty with an error
+	return r.Digest
 }
 
 // pullOutput prepares where the pull of c reports its progress (TASK-0560):

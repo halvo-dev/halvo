@@ -16,7 +16,12 @@ import { dropStart, noteStart, peekStart } from "@/features/console/power-intent
 import { LastCommandStatus } from "@/features/servers/power-controls";
 import { isPowerPending, sendPower, usePowerRequest } from "@/features/servers/power-request";
 import { type AddressAllocation, gameAddress } from "@/features/servers/server-address";
-import { powerBlocks, serverKeys, serverQueryOptions } from "@/features/servers/server-queries";
+import {
+  mayRestartByItself,
+  powerBlocks,
+  serverKeys,
+  serverQueryOptions,
+} from "@/features/servers/server-queries";
 import { AdvisoryMenuGroup, type ServerAdvisory } from "@/features/servers/server-ui";
 import { ApiError, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
@@ -53,6 +58,8 @@ type Phase =
       id: number;
       commandId: string | undefined;
       at: number;
+      /** Sent to an offline server (TASK-0643): only the command's result says that it is done. */
+      offline: boolean;
       /** The row stopped following after FOLLOW_MS without a result. */
       timedOut: boolean;
       /** The held button was handed back (focus moved first if needed). */
@@ -70,6 +77,11 @@ export interface QuickPower {
   pending: boolean;
   phase: Phase;
   send: () => void;
+  /**
+   * TASK-0643: Stop beside Start for an offline server that may start again by
+   * itself; undefined where the server page would not offer it either.
+   */
+  stop: (() => void) | undefined;
 }
 
 /**
@@ -90,13 +102,15 @@ export function useQuickPower(server: Server): QuickPower {
   const allowedNow = canPerform(user, live ? "server.power.stop" : "server.power.start", server);
   const resolved =
     phase.kind === "sent" &&
-    (reached(server, phase.action) || failed(server, phase.commandId) || phase.timedOut);
+    (reached(server, phase) || failed(server, phase.commandId) || phase.timedOut);
   const tracking = phase.kind === "sending" || (phase.kind === "sent" && !resolved);
   const holding = tracking || (phase.kind === "sent" && !phase.released);
   const action: PowerAction =
     holding && (phase.kind === "sending" || phase.kind === "sent") ? phase.action : current;
   const allowed = holding || allowedNow;
   const blocked = powerBlocks(server)[action] !== undefined;
+  const mayStop =
+    !holding && mayRestartByItself(server) && canPerform(user, "server.power.stop", server);
   // A request sent on the server's own page is still unanswered.
   const locked = usePowerRequest(server.id)?.status === "pending";
 
@@ -145,9 +159,9 @@ export function useQuickPower(server: Server): QuickPower {
     setPhase({ ...phase, released: true });
   }, [phase, resolved, allowedNow, server.id]);
 
-  function send() {
-    if (holding || blocked || !allowed || isPowerPending(queryClient, server.id)) return;
-    const chosen = action;
+  function send(chosen: PowerAction) {
+    if (holding || isPowerPending(queryClient, server.id)) return;
+    const offline = server.runtime_state === "offline";
     // TASK-0442: the shared start note (power-intent.ts), so the console head
     // also knows this viewer started it; its ID arms the row's first light.
     const id = chosen === "start" ? noteStart(server.id) : Date.now();
@@ -161,6 +175,7 @@ export function useQuickPower(server: Server): QuickPower {
           id,
           commandId: answer.command_id,
           at: Date.now(),
+          offline,
           timedOut: false,
           released: false,
         });
@@ -193,7 +208,10 @@ export function useQuickPower(server: Server): QuickPower {
     inert: tracking || blocked || locked,
     pending: tracking,
     phase,
-    send,
+    send: () => {
+      if (!blocked && allowed) send(action);
+    },
+    stop: mayStop && !locked ? () => send("stop") : undefined,
   };
 }
 
@@ -211,10 +229,12 @@ export function startCommandId(phase: Phase, serverId: string): number | undefin
   return peekStart(serverId) === phase.id ? phase.id : undefined;
 }
 
-function reached(server: Server, action: PowerAction): boolean {
-  return action === "start"
-    ? server.runtime_state === "running"
-    : server.runtime_state === "offline";
+function reached(server: Server, sent: Extract<Phase, { kind: "sent" }>): boolean {
+  if (sent.action === "start") return server.runtime_state === "running";
+  if (server.runtime_state !== "offline") return false;
+  // It was offline before, so that state alone does not say that the stop ran.
+  const command = server.last_command;
+  return !sent.offline || (command?.id === sent.commandId && command?.status === "succeeded");
 }
 
 function failed(server: Server, commandId: string | undefined): boolean {
@@ -264,7 +284,7 @@ export function QuickPowerStatus({
     text =
       phase.action === "start" ? t`Sending the start command …` : t`Sending the stop command …`;
   } else if (phase.kind === "sent") {
-    if (reached(server, phase.action)) {
+    if (reached(server, phase)) {
       text = phase.action === "start" ? t`Running now.` : t`Stopped.`;
     } else {
       text = phase.action === "start" ? t`Start command sent …` : t`Stop command sent …`;
@@ -430,6 +450,12 @@ export function ServerRowMenu({
               <PlayIcon aria-hidden="true" />
             )}
             {power.action === "stop" ? t`Stop` : t`Start`}
+          </DropdownMenuItem>
+        )}
+        {power.stop !== undefined && (
+          <DropdownMenuItem onClick={power.stop} data-power-item="stop">
+            <SquareIcon aria-hidden="true" />
+            {t`Stop`}
           </DropdownMenuItem>
         )}
         {canFiles && (

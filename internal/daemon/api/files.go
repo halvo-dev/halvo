@@ -21,6 +21,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/archive"
+	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/console"
 	"github.com/halvo/halvo/internal/daemon/fileops"
 	"github.com/halvo/halvo/internal/daemon/fs"
@@ -87,6 +88,15 @@ type Authorizer interface {
 type Files struct {
 	Backups interface {
 		Download(context.Context, string, string, string, io.Writer, func(string), func()) error
+	}
+	// Exports serves resumable backup downloads (SPEC-0006 D124); without it
+	// every backup download streams.
+	Exports interface {
+		// ExchangeExport consumes the token (server, backup, jti) of a
+		// resumable download; the function ends the use of the export. A nil
+		// export without an error is a token of a streamed one.
+		ExchangeExport(ctx context.Context, server, backup, jti string) (*backup.Export, func(), error)
+		OpenExport(id string) (backup.ExportReader, error)
 	}
 	WriteFenced func(context.Context, string) bool
 	// TransferFenced reports a server write-fenced by a transfer on this

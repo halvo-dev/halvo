@@ -58,9 +58,7 @@ export function IdentityProvidersPage() {
     <>
       <PageHeader
         title={t`Sign-in providers`}
-        description={
-          <Trans>Let users sign in with OpenID Connect, Discord, GitHub or Steam.</Trans>
-        }
+        description={<Trans>Let users sign in with an account they have somewhere else.</Trans>}
         action={
           canRead &&
           canCreate && (

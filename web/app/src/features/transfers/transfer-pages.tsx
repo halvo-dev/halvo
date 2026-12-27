@@ -47,9 +47,9 @@ import {
 import { useAllNodes } from "@/features/nodes/node-queries";
 import { Progress } from "@/features/resources/resource-ui";
 import { ErrorCodeDisclosure } from "@/features/servers/power-controls";
+import { RepositoryChoice } from "@/features/transfers/repository-choice";
 import {
   AutoAllocationFields,
-  RepositoryChoice,
   TargetNodeSelect,
   useTransferFailureText,
 } from "@/features/transfers/transfer-dialog";
@@ -60,6 +60,8 @@ import {
   BATCH_MAX_SERVERS,
   EMPTY_AUTO,
   progressPercent,
+  REPOSITORY_POINTER,
+  repositoryRefusal,
   STATE_LABELS,
   type TransferBatch,
   type TransferBatchCreate,
@@ -413,7 +415,12 @@ export function NewTransferBatchPage() {
         ignoreBlocker: true,
       });
     } catch (error) {
-      const fieldErrors = pointerErrors(error, pointerText);
+      const chosen = sent.current.map((id) => ({ id, name: selected.get(id)?.name ?? id }));
+      const fieldErrors = pointerErrors(error, (pointer, code) =>
+        pointer === REPOSITORY_POINTER
+          ? repositoryRefusal(i18n, error, chosen)
+          : pointerText(pointer, code),
+      );
       // Entry errors (`/server_ids/3`) are shown together on the server group.
       const next = new Map<string, string>();
       for (const [pointer, text] of fieldErrors.errors) {
@@ -591,7 +598,7 @@ export function NewTransferBatchPage() {
                 />
               </fieldset>
               <RepositoryChoice
-                pointer="/take_node_local_repository"
+                pointer={REPOSITORY_POINTER}
                 checked={takeRepository}
                 onChange={setTakeRepository}
               />

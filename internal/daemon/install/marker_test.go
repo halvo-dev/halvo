@@ -2,6 +2,7 @@ package install
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -77,5 +78,34 @@ func TestScratchMarker(t *testing.T) {
 				t.Fatalf("log ends with %q, streamed %q", b[max(0, len(b)-200):], last)
 			}
 		})
+	}
+}
+
+// The log is opened by name: a symlink there would let root write to, or show
+// a tenant, what it leads to.
+// Task: TASK-0583 AC-04
+func TestInstallLogRefusesASymlink(t *testing.T) {
+	dir := t.TempDir()
+	h := Header{ServerID: ids.New(ids.Server), CommandID: ids.New(ids.Command), Image: "img"}
+	path, err := LogPath(dir, h.ServerID, h.CommandID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(dir, "victim")
+	if err = os.WriteFile(victim, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Symlink(victim, path); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := OpenLog(dir, h, NewRedactor(nil)); err == nil {
+		_ = l.Close()
+		t.Error("the log was opened through a symlink")
+	}
+	if tail, _, err := Tail(path); err == nil {
+		t.Errorf("the tail was read through a symlink: %q", tail)
+	}
+	if got, err := os.ReadFile(victim); err != nil || string(got) != "secret\n" { //nolint:gosec // test file
+		t.Errorf("the target now holds %q (%v)", got, err)
 	}
 }

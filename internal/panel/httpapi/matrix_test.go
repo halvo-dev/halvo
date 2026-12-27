@@ -682,13 +682,13 @@ func (w *world) requests() map[string]func(cookie string, u paneltest.User) pane
 	for key, fn := range w.task0510StubRequests() {
 		requests[key] = fn
 	}
-	for key, fn := range w.task0511StubRequests() {
-		requests[key] = fn
-	}
 	for key, fn := range w.task0512StubRequests() {
 		requests[key] = fn
 	}
 	for key, fn := range w.task0514StubRequests() {
+		requests[key] = fn
+	}
+	for key, fn := range w.nodeOperationRequests() {
 		requests[key] = fn
 	}
 	// ADR-0048 §1 (TASK-0569): egg export and duplicate.
@@ -823,7 +823,7 @@ func expect(rule permissions.Rule, who string, removed permissions.Permission) s
 	d, _ := permissions.Describe(rule.Permission)
 	if d.Scope == permissions.AdminScope {
 		if who == "root" && removed != rule.Permission {
-			return "allow"
+			return admitted(rule)
 		}
 		return "403"
 	}
@@ -1014,7 +1014,7 @@ func permissionMatrixShard(t *testing.T, removals []permissions.Permission, unau
 				if after := w.after[r.OperationID]; after != nil {
 					after(users[who])
 				}
-				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] || task0510StubbedOperations[r.OperationID] || task0511StubbedOperations[r.OperationID] || task0512StubbedOperations[r.OperationID] || task0514StubbedOperations[r.OperationID] {
+				if spec0009StubbedOperations[r.OperationID] || spec0010StubbedOperations[r.OperationID] || spec0011StubbedOperations[r.OperationID] || spec0012StubbedOperations[r.OperationID] || spec0013StubbedOperations[r.OperationID] || spec0014StubbedOperations[r.OperationID] || spec0015WowStubbedOperations[r.OperationID] || task0508StubbedOperations[r.OperationID] || task0509StubbedOperations[r.OperationID] || task0510StubbedOperations[r.OperationID] || task0512StubbedOperations[r.OperationID] || task0514StubbedOperations[r.OperationID] {
 					// SPEC-0009 D32, D37: reachable through the generated router,
 					// 501 for every caller until the owner replaces the stub —
 					// after the access decision of the caller's session (D38,
@@ -1111,7 +1111,7 @@ func TestBackupHandlersAuthorizeBeforeReadingBody(t *testing.T) {
 	parallelPanelTest(t)
 	p := paneltest.New(t, paneltest.Options{})
 	h := reflect.ValueOf(backupshttp.New(slog.Default()).WithService(p.App.Backups))
-	for _, id := range []string{"listBackups", "createBackup", "getBackup", "updateBackup", "deleteBackup", "restoreBackup", "createBackupDownload", "getBackupDownload", "getBackupDescription", "updateAdminBackup", "deleteAdminBackup", "restoreAdminBackup", "forceFailBackup", "updateServerFeatureLimits", "createBackupComparison", "getBackupComparison", "restoreBackupWithSafetyBackup"} {
+	for _, id := range []string{"listBackups", "createBackup", "getBackup", "updateBackup", "deleteBackup", "restoreBackup", "createBackupDownload", "getBackupDownload", "cancelBackupDownload", "getBackupDescription", "updateAdminBackup", "deleteAdminBackup", "restoreAdminBackup", "forceFailBackup", "updateServerFeatureLimits", "createBackupComparison", "getBackupComparison", "restoreBackupWithSafetyBackup"} {
 		t.Run(id, func(t *testing.T) {
 			m := h.MethodByName(strings.ToUpper(id[:1]) + id[1:])
 			if !m.IsValid() {
@@ -1367,6 +1367,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 		if p := filepath.ToSlash(path); p == "../servers/spec_build_shell.go" || p == "../servers/completion_start.go" {
 			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
 				t.Errorf("%s has %d uses of feature_unavailable, want exactly one", path, count)
+			}
+			return nil
+		}
+		// TASK-0581: the node operations on a node below NodeLink v1.13 answer
+		// 503 feature_unavailable, as their contract says; not a stub.
+		if filepath.ToSlash(path) == "../infra/diagnostics.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
 			}
 			return nil
 		}
@@ -2910,7 +2918,7 @@ func expectDelegate(rule permissions.Rule, held []permissions.Permission) string
 	if rule.OperationID == "startNodeUpdates" && !slices.Contains(held, permissions.AdminNodesRead) {
 		return "404"
 	}
-	return "allow"
+	return admitted(rule)
 }
 
 // SPEC-0010 AC-02 (D1, D3, D30, S-01, P-PERM-02; TASK-0091): every admin
@@ -2995,7 +3003,7 @@ func adminRoleMatrixShard(t *testing.T, removals []permissions.Permission) {
 	cookie := p.Login(delegate)
 	var adminRules []permissions.Rule
 	for _, r := range permissions.Rules() {
-		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] && !task0510StubbedOperations[r.OperationID] && !task0511StubbedOperations[r.OperationID] && !task0512StubbedOperations[r.OperationID] && !task0514StubbedOperations[r.OperationID] {
+		if d, _ := permissions.Describe(r.Permission); d.Scope == permissions.AdminScope && !spec0010StubbedOperations[r.OperationID] && !spec0009StubbedOperations[r.OperationID] && !spec0011StubbedOperations[r.OperationID] && !spec0012StubbedOperations[r.OperationID] && !spec0013StubbedOperations[r.OperationID] && !spec0014StubbedOperations[r.OperationID] && !spec0015WowStubbedOperations[r.OperationID] && !task0508StubbedOperations[r.OperationID] && !task0509StubbedOperations[r.OperationID] && !task0510StubbedOperations[r.OperationID] && !task0512StubbedOperations[r.OperationID] && !task0514StubbedOperations[r.OperationID] {
 			adminRules = append(adminRules, r)
 		}
 	}

@@ -18,10 +18,13 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/servers"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
-func (s *Service) lockOperationTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
+// lockCommandTx locks a command of the node and the epoch and reads it again.
+// Anything else is not found and not locked (S-04).
+func lockCommandTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
 	c, err := readCommand(ctx, tx, id)
 	if db.IsNoRows(err) {
 		return c, false, nil
@@ -36,18 +39,60 @@ func (s *Service) lockOperationTx(ctx context.Context, tx pgx.Tx, node string, e
 		return c, true, err
 	}
 	c, err = readCommand(ctx, tx, id)
-	if err != nil {
-		return c, true, err
-	}
+	return c, true, err
+}
+
+// lockSubjectTx locks what a locked command writes: its server, if there is
+// one, and then its repository. The end of a safety backup starts the restore
+// that waits for it, whose backup may be in another repository
+// (startSafetyRestoreTx), hence the recovery lock between them.
+func lockSubjectTx(ctx context.Context, tx pgx.Tx, c operationCommand) error {
 	if c.server != "" {
 		var server string
 		if err := tx.QueryRow(ctx, `SELECT id FROM servers.servers WHERE id=$1 FOR UPDATE`, c.server).Scan(&server); err != nil {
-			return c, true, err
+			return err
 		}
 	}
+	if err := shareRecoveryTx(ctx, tx); err != nil {
+		return err
+	}
 	var repo string
-	err = tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, c.repo).Scan(&repo)
-	return c, true, err
+	return tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, c.repo).Scan(&repo)
+}
+
+func (s *Service) lockOperationTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
+	c, found, err := lockCommandTx(ctx, tx, node, epoch, id)
+	if err != nil || !found {
+		return c, found, err
+	}
+	return c, true, lockSubjectTx(ctx, tx, c)
+}
+
+// lockReportedTx is lockOperationTx for a report of the daemon. A final command
+// changes nothing any more, so only its own row is locked: the daemon lists a
+// finished operation for days, and its server may be on another node by then
+// (S-04; servers LockNodeServers leaves it out, too).
+func (s *Service) lockReportedTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string) (operationCommand, bool, error) {
+	c, found, err := lockCommandTx(ctx, tx, node, epoch, id)
+	if err != nil || !found || c.final() {
+		return c, found, err
+	}
+	return c, true, lockSubjectTx(ctx, tx, c)
+}
+
+func (c operationCommand) final() bool {
+	return c.state == "succeeded" || c.state == "failed" || c.state == "fenced"
+}
+
+// AttemptCommandsTx returns the operation commands of the node with the given
+// attempts. A fenced entry of a Hello settles its attempt's operation
+// (ReconcileFencedTx), whatever command the entry names.
+func (s *Service) AttemptCommandsTx(ctx context.Context, tx pgx.Tx, node string, attempts []string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT id FROM backups.operation_commands WHERE node_id=$1 AND attempt_id=ANY($2)`, node, attempts)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // OwnOperation lets the transport route malformed reports to this consumer's
@@ -64,7 +109,7 @@ func (s *Service) OwnOperation(ctx context.Context, node string, epoch int64, id
 
 // ApplyOperationAcceptedTx is used for live acknowledgments and Hello replay.
 func (s *Service) ApplyOperationAcceptedTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, id string, deadline time.Time) (bool, error) {
-	c, found, err := s.lockOperationTx(ctx, tx, node, epoch, id)
+	c, found, err := s.lockReportedTx(ctx, tx, node, epoch, id)
 	if err != nil || !found {
 		return found, err
 	}
@@ -130,11 +175,11 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 	if res == nil {
 		return false, nil
 	}
-	c, found, err := s.lockOperationTx(ctx, tx, node, epoch, res.CommandId)
+	c, found, err := s.lockReportedTx(ctx, tx, node, epoch, res.CommandId)
 	if err != nil || !found {
 		return found, err
 	}
-	if c.state == "succeeded" || c.state == "failed" || c.state == "fenced" {
+	if c.final() {
 		return true, nil
 	}
 	success := res.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED
@@ -304,23 +349,12 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 			return true, err
 		}
 	case "download":
-		next := "failed"
-		if success {
-			next = "ready"
-		}
-		var expiry time.Time
-		if err := tx.QueryRow(ctx, `SELECT expires_at FROM backups.downloads WHERE id=$1`, c.op).Scan(&expiry); err != nil {
-			return true, err
-		}
-		if !now.Before(expiry.Add(-30 * time.Second)) {
-			next = "expired"
-		}
 		var errorCode *string
 		if !success {
 			x := string(code)
 			errorCode = &x
 		}
-		if _, err := tx.Exec(ctx, `UPDATE backups.downloads SET state=$2,error_code=$3 WHERE id=$1`, c.op, next, errorCode); err != nil {
+		if err := s.settleDownloadTx(ctx, tx, c, errorCode); err != nil {
 			return true, err
 		}
 	}
@@ -328,9 +362,10 @@ func (s *Service) ApplyOperationResultTx(ctx context.Context, tx pgx.Tx, node st
 		return true, err
 	}
 	// A successful Prepare is not the end of the stream lease.
-	if c.kind != "download" || !success {
-		_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, c.lease, now)
+	if c.kind == "download" && success {
+		return true, s.settleStreamTx(ctx, tx, c.op)
 	}
+	_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state='ended',ended_at=$2 WHERE id=$1`, c.lease, now)
 	return true, err
 }
 
@@ -378,7 +413,7 @@ func (s *Service) ApplyProgressTx(ctx context.Context, tx pgx.Tx, node string, e
 }
 
 func (s *Service) proofTx(ctx context.Context, tx pgx.Tx, c operationCommand) (bool, error) {
-	if c.state == "succeeded" || c.state == "failed" || c.state == "fenced" {
+	if c.final() {
 		return true, nil
 	}
 	var proven bool
@@ -400,11 +435,11 @@ func (s *Service) ReconcileFencedTx(ctx context.Context, tx pgx.Tx, node string,
 	if err != nil {
 		return err
 	}
-	c, _, err = s.lockOperationTx(ctx, tx, node, c.epoch, id)
+	c, _, err = s.lockReportedTx(ctx, tx, node, c.epoch, id)
 	if err != nil {
 		return err
 	}
-	if c.state == "succeeded" || c.state == "failed" || c.state == "fenced" {
+	if c.final() {
 		return nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE backups.operation_commands SET state='fenced',payload=NULL,completed_at=$2 WHERE id=$1`, id, s.Clock.Now()); err != nil {
@@ -432,7 +467,13 @@ func (s *Service) retryBackupTx(ctx context.Context, tx pgx.Tx, c operationComma
 	if err != nil && problem.CodeOf(err) != apierrors.NotFound {
 		return err
 	}
-	if attempts >= 2 || !s.Clock.Now().Before(deadline) || err != nil || v.deleting || v.suspended || operationGate(v) != nil {
+	// The second attempt would go to the source of a running transfer. The
+	// server is locked, as in the start of a transfer (TASK-0652).
+	moving, activeErr := transferstate.Active(ctx, tx, c.server)
+	if activeErr != nil {
+		return activeErr
+	}
+	if attempts >= 2 || !s.Clock.Now().Before(deadline) || err != nil || moving || v.deleting || v.suspended || operationGate(v) != nil {
 		_, err := tx.Exec(ctx, `UPDATE backups.backups SET state='failed',error_code='backup_interrupted',finished_at=$2,progress=NULL WHERE id=$1`, c.op, s.Clock.Now())
 		if err != nil {
 			return err
@@ -656,12 +697,23 @@ func (s *Service) sweepOperationCommands(ctx context.Context, cutoff *time.Time)
 }
 
 func (s *Service) sweepOperationHistory(ctx context.Context) error {
-	_, err := s.Pool.Exec(ctx, `UPDATE backups.downloads SET state='expired',token_envelope=NULL WHERE expires_at<=$1 AND state IN ('preparing','ready')`, s.Clock.Now())
+	// D124: a build whose node enrolled again, or whose lease ended without a
+	// word about its export, never gets ready.
+	_, err := s.Pool.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$1,token_envelope=NULL FROM backups.operation_commands c JOIN infra.nodes n ON n.id=c.node_id LEFT JOIN backups.repository_leases l ON l.id=c.lease_id
+ WHERE c.operation='download' AND c.operation_id=d.id AND c.attempt_id=d.id AND d.state='preparing' AND d.resumable AND d.size_bytes IS NULL AND (n.enrollment_epoch<>c.epoch OR l.ended_at<$2)`, string(apierrors.OperationInterrupted), s.Clock.Now().Add(-10*time.Minute))
+	if err != nil {
+		return err
+	}
+	_, err = s.Pool.Exec(ctx, `UPDATE backups.downloads SET state='expired',token_envelope=NULL WHERE expires_at<=$1 AND state IN ('preparing','ready')`, s.Clock.Now())
 	if err != nil {
 		return err
 	}
 	_, err = s.Pool.Exec(ctx, `DELETE FROM backups.downloads d WHERE d.expires_at<$1 AND NOT EXISTS(SELECT 1 FROM backups.operation_commands c JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.operation_id=d.id AND l.ended_at IS NULL AND $2<=coalesce(l.confirmed_deadline,l.command_expires_at+make_interval(secs=>l.max_duration_seconds::double precision))+interval '2 minutes')`, s.Clock.Now().Add(-6*time.Hour-ClockAllowance), s.Clock.Now())
 	if err != nil {
+		return err
+	}
+	// A drop whose job was discarded has nothing left to drop either.
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM backups.export_drops WHERE created_at<=$1`, s.Clock.Now().Add(-exportDropAge)); err != nil {
 		return err
 	}
 	// Discard tree summaries after fifteen minutes. Keep one hour of rate
@@ -723,7 +775,7 @@ func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCom
 		_, err := tx.Exec(ctx, `UPDATE backups.comparisons SET state='failed',error_code=$2,finished_at=$3 WHERE id=$1 AND state='pending'`, c.op, code, s.Clock.Now())
 		return err
 	case "download":
-		_, err := tx.Exec(ctx, `UPDATE backups.downloads SET state='failed',error_code=$2,token_envelope=NULL WHERE id=$1`, c.op, code)
+		_, err := tx.Exec(ctx, `UPDATE backups.downloads d SET state='failed',error_code=$5,token_envelope=NULL WHERE d.id=$1 AND d.state='preparing' AND `+downloadCommandCurrent, c.op, c.id, c.node, c.created, code)
 		return err
 	}
 	return nil

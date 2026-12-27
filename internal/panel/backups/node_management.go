@@ -193,7 +193,11 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 	var repo, lease, state, operation, effect string
 	err := tx.QueryRow(ctx, `SELECT repository_id,lease_id,state,operation,effect FROM backups.management_commands WHERE command_id=$1 AND node_id=$2 AND epoch=$3`, res.GetCommandId(), node, epoch).Scan(&repo, &lease, &state, &operation, &effect)
 	if db.IsNoRows(err) {
-		// SPEC-0006 D122: panel profile commands have no repository.
+		// SPEC-0006 D122, D124: panel profile commands and DropBackupExport
+		// have no repository.
+		if found, err := s.applyExportDropResultTx(ctx, tx, node, epoch, res); err != nil || found {
+			return found, err
+		}
 		return s.ApplyProfileResultTx(ctx, tx, node, epoch, res)
 	}
 	if err != nil {

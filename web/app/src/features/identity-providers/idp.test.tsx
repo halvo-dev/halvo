@@ -1,6 +1,7 @@
 // SPEC-0009 AC-15 (TASK-0088): admin identity providers.
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { IDP_KINDS } from "@/features/identity-providers/idp-form";
 import type { IdentityProvider, Schemas } from "@/lib/api";
 import { json, onDelete, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -98,6 +99,122 @@ describe("identity providers (D13, D43, D49, D89)", () => {
     );
     expect(bodies).toEqual([{ kind: "steam", name: "Steam", create_users: false, enabled: false }]);
     expect(await screen.findByDisplayValue(idp().redirect_uri)).toBeInTheDocument();
+  });
+
+  // Task: TASK-0598 AC-03
+  it("offers only the kinds the panel accepts, each switched off and with what it sends", async () => {
+    signIn();
+    const { user } = renderApp("/admin/identity-providers/new");
+    const kind = await screen.findByLabelText("Kind");
+    const values = within(kind)
+      .getAllByRole<HTMLOptionElement>("option")
+      .map((option) => option.value);
+    // TASK-0547 adds facebook, x and bitbucket here and to IDP_KINDS.
+    expect(values).toEqual(["oidc", "discord", "github", "steam"]);
+    for (const [value, text] of [
+      ["oidc", /opens the provider's page/],
+      ["discord", /opens discord\.com, and the panel asks discord\.com/],
+      [
+        "github",
+        /opens github\.com\. The panel sends github\.com the client ID, the client secret and the one-time code of this sign-in, and asks api\.github\.com/,
+      ],
+      ["steam", /opens steamcommunity\.com, and the panel has steamcommunity\.com confirm/],
+    ] as const) {
+      await user.selectOptions(kind, value);
+      expect(screen.getByLabelText("Show on the sign-in page")).not.toBeChecked();
+      const notice = document.querySelector("[data-warning=idp]");
+      expect(notice).toHaveTextContent(/What leaves the panel: Nothing until a user clicks/);
+      expect(notice).toHaveTextContent(text);
+      expect(screen.getByLabelText("Show on the sign-in page")).toHaveAccessibleDescription(
+        /^Off by default\. .* What leaves the panel: Nothing until/,
+      );
+    }
+  });
+
+  // Task: TASK-0598 AC-03
+  it("drops a box that Steam cannot have, also when it was ticked before", async () => {
+    signIn();
+    serveSudo();
+    const bodies: Schemas["IdentityProviderCreate"][] = [];
+    server.use(
+      onPost("/api/application/identity-providers", async ({ request }) => {
+        bodies.push(await request.json());
+        return problem("internal");
+      }),
+    );
+    const { user } = renderApp("/admin/identity-providers/new");
+    await user.click(await screen.findByLabelText("Create an account for new users"));
+    await user.selectOptions(screen.getByLabelText("Kind"), "steam");
+    expect(screen.queryByLabelText("Create an account for new users")).not.toBeInTheDocument();
+    expect(screen.getByText(/tells the panel no confirmed email address/)).toBeVisible();
+    await user.type(screen.getByLabelText("Name on the sign-in page"), "Steam");
+    await user.click(screen.getByRole("button", { name: "Create provider" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({
+      kind: "steam",
+      name: "Steam",
+      create_users: false,
+      enabled: false,
+    });
+  });
+
+  describe("the kinds of TASK-0547", () => {
+    const offered = [...IDP_KINDS];
+    afterEach(() => {
+      IDP_KINDS.splice(0, IDP_KINDS.length, ...offered);
+    });
+
+    // Task: TASK-0598 AC-01, AC-03
+    it.each([
+      [
+        "facebook",
+        "opens www.facebook.com, and the panel asks graph.facebook.com who signed in",
+        false,
+      ],
+      ["x", "opens x.com, and the panel asks api.x.com who signed in", false],
+      [
+        "bitbucket",
+        "opens bitbucket.org. The panel sends bitbucket.org the client ID, the client secret and the one-time code of this sign-in, and asks api.bitbucket.org who signed in",
+        true,
+      ],
+    ] as const)(
+      "%s: a client, its addresses and only the boxes it can have",
+      async (kind, notice, email) => {
+        IDP_KINDS.push(kind);
+        signIn();
+        serveSudo();
+        const bodies: Schemas["IdentityProviderCreate"][] = [];
+        server.use(
+          onPost("/api/application/identity-providers", async ({ request }) => {
+            bodies.push(await request.json());
+            return problem("internal");
+          }),
+        );
+        const { user } = renderApp("/admin/identity-providers/new");
+        await user.selectOptions(await screen.findByLabelText("Kind"), kind);
+        expect(document.querySelector("[data-warning=idp]")).toHaveTextContent(notice);
+        expect(screen.queryByLabelText("Issuer")).not.toBeInTheDocument();
+        expect(screen.queryAllByLabelText("Create an account for new users")).toHaveLength(
+          email ? 1 : 0,
+        );
+        await user.type(screen.getByLabelText("Name on the sign-in page"), "Login");
+        await user.type(screen.getByLabelText("Client ID"), "client-1");
+        const secret = screen.getByLabelText("Client secret");
+        expect(secret).toHaveAttribute("type", "password");
+        await user.type(secret, "s3cret");
+        await user.click(screen.getByRole("button", { name: "Create provider" }));
+        await waitFor(() => expect(bodies).toHaveLength(1));
+        expect(bodies[0]).toEqual({
+          kind,
+          name: "Login",
+          client_id: "client-1",
+          client_secret: "s3cret",
+          create_users: false,
+          enabled: false,
+          ...(email ? { link_by_email: false } : {}),
+        });
+      },
+    );
   });
 
   // AC: SPEC-0009 AC-15

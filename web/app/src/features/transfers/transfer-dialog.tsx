@@ -1,13 +1,12 @@
 // The start dialog of a server transfer (SPEC-0011 AC-07, D2, D7, D9, D26;
 // P-SRV-07): target node, the allocations on it (automatic or chosen), the
-// node-local backup repository with the deletion warning, and "start on
+// backups that move along with the deletion warning, and "start on
 // completion". One POST with an Idempotency-Key; the panel admits and decides
 // (S-01), field errors land on their controls by JSON Pointer.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { ArrowRightLeftIcon, TriangleAlertIcon } from "lucide-react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRightLeftIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LoadMoreButton } from "@/components/ui/load-more";
@@ -23,6 +22,7 @@ import {
   SideSheetTrigger,
 } from "@/components/ui/side-sheet";
 import { nodeAllocationsQueryOptions } from "@/features/admin-servers/admin-queries";
+import { backupKeys } from "@/features/backups/backup-model";
 import { firstSheetField, revealFocused } from "@/features/backups/sheet-focus";
 import {
   CheckboxField,
@@ -36,16 +36,28 @@ import {
 import { type NodeOptions, useAllNodes } from "@/features/nodes/node-queries";
 import { formatAddress } from "@/features/servers/server-ui";
 import {
+  BACKUPS_POINTER,
+  BackupChoice,
+  type BackupSelection,
+  backupRequest,
+  NO_BACKUPS,
+  sameChoice,
+  selectableBackups,
+  transferBackupsQueryOptions,
+  useTransferBackups,
+} from "@/features/transfers/backup-choice";
+import {
   AUTO_COUNT_MAX,
   type AutoDraft,
   autoDraftErrors,
   autoRequest,
-  deletesNodeLocalBackups,
   EMPTY_AUTO,
+  repositoryRefusal,
   type Transfer,
   type TransferCreate,
 } from "@/features/transfers/transfer-model";
 import { type AdminServer, ApiError, api, unwrap } from "@/lib/api";
+import { attempt } from "@/lib/attempt";
 import { failureText, idempotencyKey, pointerErrors } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
@@ -60,6 +72,8 @@ export function useTransferFailureText() {
           return t`A backup, restore, prune or backup download of the server is running. Try again when it has finished.`;
         case "server_transferring":
           return t`The server already has a transfer that has not finished.`;
+        case "backup_locked":
+          return t`A locked backup is not in the selection. Select it, or unlock it first. Nothing was started.`;
         case "forbidden":
           return t`You need the transfer permission on the server's node and on the target node.`;
         default:
@@ -218,44 +232,6 @@ export function AutoAllocationFields({
   );
 }
 
-/** The repository switch with its deletion warning (D7, D26). */
-export function RepositoryChoice({
-  pointer,
-  checked,
-  onChange,
-}: {
-  pointer: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const { t } = useLingui();
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <CheckboxField
-        pointer={pointer}
-        label={t`Move the node-local backups along`}
-        hint={t`Backups on a gateway backup target always move with the server.`}
-        checked={checked}
-        onChange={onChange}
-      />
-      {deletesNodeLocalBackups(checked) && (
-        <Alert role="note" data-warning="node-local-deleted">
-          <TriangleAlertIcon aria-hidden="true" />
-          <AlertTitle className="break-words">
-            <Trans>Node-local backups will be deleted</Trans>
-          </AlertTitle>
-          <AlertDescription className="break-words">
-            <Trans>
-              Backups stored on the source node itself are deleted with the server's data there once
-              the transfer has finished. Select the option above to keep them.
-            </Trans>
-          </AlertDescription>
-        </Alert>
-      )}
-    </div>
-  );
-}
-
 type AllocationMode = "auto" | "explicit";
 
 function TransferForm({
@@ -265,11 +241,12 @@ function TransferForm({
   admin: AdminServer;
   onStarted: (transfer: Transfer) => Promise<void>;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const formId = useId();
   const user = useCurrentUser();
   const failureFor = useTransferFailureText();
   const server = admin.server;
+  const queryClient = useQueryClient();
   const nodeSource = useAllNodes();
   const currentCount = admin.allocations?.length ?? 0;
   // The automatic choice sends `count` = the server's allocations (1–20); the
@@ -280,7 +257,8 @@ function TransferForm({
   const [auto, setAuto] = useState<AutoDraft>(EMPTY_AUTO);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [primary, setPrimary] = useState<string | null>(null);
-  const [takeRepository, setTakeRepository] = useState(false);
+  const backups = useTransferBackups(server);
+  const [selection, setSelection] = useState<BackupSelection>(NO_BACKUPS);
   const [startAfter, setStartAfter] = useState(false);
   const [errors, setErrors] = useState<Map<string, string>>(new Map());
   const [formError, setFormError] = useState<string | undefined>(undefined);
@@ -315,7 +293,12 @@ function TransferForm({
       case "/allocations/auto/port_start":
       case "/allocations/auto/port_end":
         return t`Enter ports from 1 to 65,535, the highest not below the lowest.`;
+      case BACKUPS_POINTER:
+        return t`This panel cannot move a selection of the backups yet. Select all of them or none. Nothing was started.`;
       default:
+        if (pointer.startsWith(`${BACKUPS_POINTER}/`)) {
+          return t`One of the selected backups is no longer on the node. Close the dialog and open it again.`;
+        }
         if (/^\/allocations\/additional_ids\/\d+$/.test(pointer)) {
           return t`One of the chosen allocations cannot be used.`;
         }
@@ -328,8 +311,41 @@ function TransferForm({
     if (first === undefined) return;
     const pointer = first.startsWith("/allocations/additional_ids")
       ? "/allocations/primary_id"
-      : first;
+      : first.startsWith(BACKUPS_POINTER)
+        ? BACKUPS_POINTER
+        : first;
     document.getElementById(fieldId(formId, pointer))?.focus();
+  }
+
+  /**
+   * Reads the backups again before a selection is sent: the panel deletes what
+   * the selection does not name, also a backup that this dialog never showed.
+   */
+  async function selectionHolds(): Promise<boolean> {
+    if (!selection.take || selection.left.size === 0) return true;
+    const read = await attempt(
+      async () =>
+        await queryClient.fetchQuery({ ...transferBackupsQueryOptions(server.id), staleTime: 0 }),
+      { onError: () => undefined },
+    );
+    if (read === undefined) {
+      setFormError(
+        t`The backups could not be checked once more before the start. Nothing was started. Try again.`,
+      );
+      return false;
+    }
+    const now = read.complete ? selectableBackups(read.backups, server.node_id) : [];
+    if (sameChoice(backups.selectable, now)) return true;
+    const text = t`The backups of this server have changed. Check the selection and start again. Nothing was started.`;
+    if (now.length === 0) {
+      // Without a list there is no field that could show it.
+      setFormError(text);
+      return false;
+    }
+    const changed = new Map([[BACKUPS_POINTER, text]]);
+    setErrors(changed);
+    focusFirst(changed);
+    return false;
   }
 
   async function submit(event: FormEvent) {
@@ -361,10 +377,14 @@ function TransferForm({
               primary_id: effectivePrimary ?? "",
               additional_ids: [...chosen].filter((id) => id !== effectivePrimary),
             },
-      take_node_local_repository: takeRepository,
+      ...backupRequest(selection, backups.selectable),
       start_on_completion: startAfter,
     };
     setPending(true);
+    if (!(await selectionHolds())) {
+      setPending(false);
+      return;
+    }
     try {
       const transfer = await unwrap(
         api.POST("/api/application/servers/{server_id}/transfer", {
@@ -377,11 +397,17 @@ function TransferForm({
       );
       await onStarted(transfer);
     } catch (error) {
+      // A refused selection can mean that the list is out of date.
+      void queryClient.invalidateQueries({ queryKey: backupKeys.admin() });
       const mapped = pointerErrors(error, pointerText);
       setErrors(mapped.errors);
       focusFirst(mapped.errors);
       if (mapped.errors.size === 0 || mapped.unmapped) {
-        setFormError(failureFor(error, t`The transfer could not be started. Try again.`));
+        // The switch it points at is not there when the backups are listed one by one.
+        setFormError(
+          repositoryRefusal(i18n, error, [server]) ??
+            failureFor(error, t`The transfer could not be started. Try again.`),
+        );
       }
     } finally {
       setPending(false);
@@ -545,11 +571,7 @@ function TransferForm({
             )}
           </fieldset>
 
-          <RepositoryChoice
-            pointer="/take_node_local_repository"
-            checked={takeRepository}
-            onChange={setTakeRepository}
-          />
+          <BackupChoice source={backups} selection={selection} onChange={setSelection} />
           <CheckboxField
             pointer="/start_on_completion"
             label={t`Start the server on the target node when the transfer succeeded`}

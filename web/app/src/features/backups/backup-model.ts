@@ -133,3 +133,22 @@ export function bytesToGibField(bytes: number | null | undefined): string {
 export function shortSnapshotId(id: string): string {
   return id.slice(0, 8);
 }
+
+/** Why "delete all" is refused as a whole: the backups in the way, with the reason. */
+export interface DeletionBlocker {
+  backup: Backup;
+  reason: "locked" | "busy";
+}
+
+/**
+ * TASK-0549: one locked or unfinished backup refuses the whole batch. The
+ * panel's answer does not name it, so the page reads it from the list.
+ */
+export function deletionBlockers(backups: readonly Backup[]): DeletionBlocker[] {
+  return backups
+    .filter((backup) => backup.deletion_state === null)
+    .flatMap((backup): DeletionBlocker[] => {
+      if (isBackupActive(backup)) return [{ backup, reason: "busy" }];
+      return backup.locked ? [{ backup, reason: "locked" }] : [];
+    });
+}

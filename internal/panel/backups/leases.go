@@ -67,8 +67,8 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 			}
 		}
 		if l.YieldToAdmitted {
-			var admitted bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, l.RepositoryID, s.Clock.Now()).Scan(&admitted); err != nil {
+			admitted, err := s.admittedTx(ctx, tx, l.RepositoryID)
+			if err != nil {
 				return "", err
 			}
 			if admitted {
@@ -98,6 +98,16 @@ func (s *Service) AcquireLeaseTx(ctx context.Context, tx pgx.Tx, l Lease) (strin
 	_, err := tx.Exec(ctx, `INSERT INTO backups.repository_leases(id,repository_id,kind,node_id,epoch,attempt_id,max_duration_seconds,command_expires_at,state,created_at)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9)`, l.ID, l.RepositoryID, l.Kind, l.NodeID, l.Epoch, l.AttemptID, int64(l.Duration/time.Second), l.CommandExpiresAt, s.Clock.Now())
 	return l.ID, err
+}
+
+// admittedTx reports whether an admitted backup, restore, download or
+// comparison waits for its lease, which it gets when its command is built. It
+// ends with the expiry of the operation, also when no node ever runs it. The
+// caller holds the repository row, which every admission locks, too.
+func (s *Service) admittedTx(ctx context.Context, tx pgx.Tx, repo string) (bool, error) {
+	var admitted bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.operation_commands WHERE repository_id=$1 AND state='pending' AND lease_id IS NULL AND expires_at>$2)`, repo, s.Clock.Now()).Scan(&admitted)
+	return admitted, err
 }
 
 // putOffError puts a management run off: River runs the job again later and
@@ -240,13 +250,20 @@ func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string,
 		return nil
 	}
 	_, err = tx.Exec(ctx, `UPDATE backups.repository_leases SET state=$2,confirmed_deadline=coalesce(confirmed_deadline,$3),ended_at=CASE WHEN $4 THEN $5 ELSE ended_at END WHERE id=$1`, id, name, deadline, ended, s.Clock.Now())
+	if err == nil && kind == "download" && name == "started" {
+		return s.settleStreamTx(ctx, tx, e.GetAttemptId())
+	}
 	return err
 }
 
 // FenceAttemptTx accepts only a same-or-later epoch Hello proving this node's
 // attempt has no processes left. Re-enrollment itself never calls this method.
-func (s *Service) FenceAttemptTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, attempt string) error {
-	_, err := tx.Exec(ctx, `UPDATE backups.repository_leases SET state='fenced',ended_at=$4 WHERE node_id=$1 AND epoch<=$2 AND attempt_id=$3 AND ended_at IS NULL`, node, epoch, attempt, s.Clock.Now())
+// Both commands of a download name the same attempt: the end of its export
+// build must not end the lease of the stream that replaced it. The first
+// command has the attempt of the lease, so both lookups have an index.
+func (s *Service) FenceAttemptTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, command, attempt string) error {
+	_, err := tx.Exec(ctx, `UPDATE backups.repository_leases l SET state='fenced',ended_at=$4 WHERE l.node_id=$1 AND l.epoch<=$2 AND l.attempt_id=$3 AND l.ended_at IS NULL
+ AND (l.kind<>'download' OR NOT EXISTS(SELECT 1 FROM backups.operation_commands c WHERE c.operation='download' AND c.attempt_id=l.attempt_id) OR EXISTS(SELECT 1 FROM backups.operation_commands c WHERE c.id=$5 AND c.lease_id=l.id))`, node, epoch, attempt, s.Clock.Now(), command)
 	return err
 }
 

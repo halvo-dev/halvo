@@ -35,10 +35,7 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.AdminIntegrationEnable:        "TASK-0543 (SPEC-0010 D56)",
 	genactivity.AdminLogsUpload:               "TASK-0543 (SPEC-0010 D57)",
 	genactivity.AdminNodeDaemonSettingsUpdate: "TASK-0539 (SPEC-0017 D9)",
-	genactivity.AdminNodeDiagnosticsCreate:    "TASK-0581 contract stub",
-	genactivity.AdminNodeDiagnosticsDownload:  "TASK-0581 contract stub",
 	genactivity.AdminNodeDiagnosticsUpload:    "TASK-0543 (SPEC-0010 D58)",
-	genactivity.AdminNodeImagePrune:           "TASK-0581 contract stub",
 	genactivity.AdminTelemetrySend:            "TASK-0543 (SPEC-0010 D59)",
 	genactivity.AccountAvatarDelete:           "TASK-0548 (SPEC-0009 D102)",
 	genactivity.AccountAvatarUpdate:           "TASK-0548 (SPEC-0009 D102)",
@@ -49,6 +46,16 @@ var noCodePath = map[genactivity.Name]string{
 	// (TASK-0133); TASK-0135 removed the panel's CLI maintenance.
 	genactivity.ServerFileCopy: "TASK-0133 (SPEC-0014 D10, D64)",
 	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
+}
+
+// codeElsewhere lists the events that another package records than their
+// emitted_by names: the node operations of TASK-0581 are part of panel/infra,
+// like the other node events. Their assertion must be there. The list goes
+// once the catalog names that package.
+var codeElsewhere = map[genactivity.Name]string{
+	genactivity.AdminNodeDiagnosticsCreate:   "panel/infra",
+	genactivity.AdminNodeDiagnosticsDownload: "panel/infra",
+	genactivity.AdminNodeImagePrune:          "panel/infra",
 }
 
 func TestTASK0508ActivityOperations(t *testing.T) {
@@ -378,6 +385,12 @@ func TestCatalogCoverage(t *testing.T) {
 	missing := 0
 	for _, name := range genactivity.All() {
 		d, _ := genactivity.Describe(name)
+		if emitter, ok := codeElsewhere[name]; ok {
+			if emitter == d.EmittedBy {
+				t.Errorf("%s is emitted by %s; remove it from codeElsewhere", name, emitter)
+			}
+			d.EmittedBy = emitter
+		}
 		asserted := covered[d.EmittedBy][name]
 		_, deferred := noCodePath[name]
 		switch {
