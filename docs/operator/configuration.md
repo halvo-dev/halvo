@@ -67,6 +67,35 @@ Every instance setting (`app.name`, `mail.host`, `auth.mfa_required`, `security.
 
 Every flag of `halvod enroll|run|doctor|uninstall` has a `HALVOD_*` form: `--servers-dir` is `HALVOD_SERVERS_DIR`, `--mount-root` (repeatable) is `HALVOD_MOUNT_ROOT=/srv/a,/srv/b`. The installer writes `HALVOD_RELEASE_URL`, the TLS lines and, for a custom data directory, `HALVOD_SERVERS_DIR`. Per-invocation flags (`--json`, `--probe`, `--quick`, `--purge`, `--force`, `--token`, `--env-file`) have no environment form. All of them are in the [daemon table](reference/config.md#daemon-etchalvohalvodenv).
 
+### Directories behind a symlink
+
+`--state-dir`, `--servers-dir`, `--backups-dir`, `--install-log-dir` and `--update-dir` may be symlinks or lie behind one, for example to keep the servers on a data disk. On a node without servers:
+
+```sh
+sudo systemctl stop halvod.service
+sudo mkdir -p -m 0700 /mnt/data/halvo/servers
+sudo rmdir /var/lib/halvod/servers
+sudo ln -s /mnt/data/halvo/servers /var/lib/halvod/servers
+sudo halvod doctor
+sudo systemctl start halvod.service
+```
+
+`rmdir` refuses a directory that still holds servers.
+
+`halvod` follows the links once, when it starts, and from then on works with the real path. A link you change later counts from the next start. `sudo halvod doctor` shows both paths in the check `directories`, for example `--servers-dir /var/lib/halvod/servers → /mnt/data/halvo/servers`.
+
+The start fails and names the path if
+
+- a link belongs to another user than root, or lies in a directory that belongs to another user or that others can write to;
+- more than 8 links follow each other, or a link leads to nothing;
+- a link leads to `/proc`, `/sys` or `/dev`;
+- the real directories would overlap where servers write, for example the state directory inside the servers directory;
+- the real directory does not pass the [checks for every data directory](troubleshooting.md#node-data-directory-permissions) or is read-only for the service.
+
+`--mount-root` and `--mount-staging-dir` must be real directories without a link.
+
+The installed `halvod.service` does not restrict the file system. If you added a drop-in with `ProtectSystem=`, `ProtectHome=` or similar settings, the service may not see the target or may not write to it. Run `sudo systemctl edit halvod.service`, add `ReadWritePaths=/mnt/data/halvo/servers` below `[Service]` (or remove the setting that hides the directory) and restart the service. If the disk is not mounted at boot yet when `halvod` starts, add `RequiresMountsFor=/mnt/data` below `[Unit]`.
+
 ### Registry credentials
 
 A node that pulls images from a private registry gets a Docker-format credentials file (`{"auths": {"<registry prefix>": {"auth": "<base64 user:password>"}}}`, mode `0600`, at most 64 KiB and 64 entries). Hand it to the daemon as a systemd credential with a drop-in (`sudo systemctl edit halvod.service`):
