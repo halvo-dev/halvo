@@ -38,6 +38,15 @@ func (r *statsRunner) RawStats(_ context.Context, p backups.Repo) (int64, error)
 	return 1, nil
 }
 
+// Forget removes the snapshots, as restic does. One that stays listed counts as
+// damaged.
+func (r *statsRunner) Forget(_ context.Context, _ backups.Repo, snapshots []string) error {
+	for _, id := range snapshots {
+		delete(r.snapshots, id)
+	}
+	return nil
+}
+
 // jobWorld has an initialized gateway repository with one backup.
 func jobWorld(t *testing.T) (w *world, repo, backup string) {
 	t.Helper()
