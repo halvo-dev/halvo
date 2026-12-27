@@ -19,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+	"golang.org/x/sys/unix"
 )
 
 func installerRequest(rootfs daemonv1.InstallRootfs) runtime.TaskRequest {
@@ -236,7 +237,18 @@ func TestContainerdRoot(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
-	for _, path := range []string{filepath.Join(dir, "missing"), dir} {
+	// FIFOs without a writer and with a silent one; the test hangs if the daemon
+	// waits for either.
+	fifo, silent := filepath.Join(dir, "fifo"), filepath.Join(dir, "silent")
+	if err := errors.Join(unix.Mkfifo(fifo, 0o600), unix.Mkfifo(silent, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := os.OpenFile(silent, os.O_RDWR, 0) //nolint:gosec // in the test's directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = writer.Close() }()
+	for _, path := range []string{filepath.Join(dir, "missing"), dir, fifo, silent, os.DevNull} {
 		if got := ContainerdRoot(path); got != fallback {
 			t.Errorf("%s: %q", path, got)
 		}

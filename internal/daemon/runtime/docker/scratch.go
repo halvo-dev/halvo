@@ -14,6 +14,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 	"github.com/pelletier/go-toml/v2"
+	"golang.org/x/sys/unix"
 )
 
 // The writable layer of a package-mode installer (SPEC-0002 D69). Docker
@@ -71,7 +72,8 @@ const ContainerdConfig = "/etc/containerd/config.toml"
 // file is not seen.
 func ContainerdRoot(config string) string {
 	const fallback = "/var/lib/containerd"
-	f, err := os.Open(config) //nolint:gosec // ContainerdConfig, or a test's file
+	// Without O_NONBLOCK, opening a FIFO in its place would wait for a writer.
+	f, err := os.OpenFile(config, os.O_RDONLY|unix.O_NONBLOCK, 0) //nolint:gosec // ContainerdConfig, or a test's file
 	if err != nil {
 		return fallback
 	}
