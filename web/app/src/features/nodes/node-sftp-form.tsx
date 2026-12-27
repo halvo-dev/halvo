@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { SettingsToggle } from "@/components/layout/settings-layout";
 import { Input } from "@/components/ui/input";
+import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
 import { useMayManageNode } from "@/features/nodes/node-access";
 import { useNodeDraft } from "@/features/nodes/node-drafts";
 import {
@@ -54,7 +55,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
   const queryClient = useQueryClient();
   const formRef = useRef<HTMLFormElement>(null);
   const settings = node.settings;
-  const [values, setValues] = useState<Record<SftpNumberField, string>>(() => ({
+  const [input, setInput] = useState<Record<SftpNumberField, string>>(() => ({
     upload_limit_mib: String(sftpNumber(settings, "upload_limit_mib")),
     sftp_max_sessions_per_user_server: String(
       sftpNumber(settings, "sftp_max_sessions_per_user_server"),
@@ -63,6 +64,12 @@ export function NodeSftpForm({ node }: { node: Node }) {
       sftpNumber(settings, "sftp_max_authenticating_connections_per_ip"),
     ),
   }));
+  // SPEC-0014 D59 (TASK-0682): a locked field shows the stored value and is
+  // never sent. Of these fields only the upload limit can be locked.
+  const locked = lockedFieldsOf(node);
+  const values = locked.has("upload_limit_mib")
+    ? { ...input, upload_limit_mib: String(sftpNumber(settings, "upload_limit_mib")) }
+    : input;
   const [keyOnly, setKeyOnly] = useState(settings?.sftp_key_only ?? false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | undefined>(undefined);
@@ -170,7 +177,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
         );
         queryClient.setQueryData([...nodeKeys.detail(node.id), "resources"], updated);
         void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
-        setValues({
+        setInput({
           upload_limit_mib: String(sftpNumber(updated.settings, "upload_limit_mib")),
           sftp_max_sessions_per_user_server: String(
             sftpNumber(updated.settings, "sftp_max_sessions_per_user_server"),
@@ -248,15 +255,16 @@ export function NodeSftpForm({ node }: { node: Node }) {
               value={values[field]}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                setValues((current) => ({ ...current, [field]: value }));
+                setInput((current) => ({ ...current, [field]: value }));
               }}
-              readOnly={!editable}
+              readOnly={!editable || locked.has(field)}
               autoComplete="off"
               className={numberFieldClass}
               aria-invalid={error !== undefined}
               aria-describedby={[
                 `${fieldId}-hint`,
                 unapplied !== undefined ? `${fieldId}-unapplied` : "",
+                locked.has(field) ? `${fieldId}-locked` : "",
                 error !== undefined ? `${fieldId}-error` : "",
               ]
                 .filter((part) => part !== "")
@@ -271,6 +279,7 @@ export function NodeSftpForm({ node }: { node: Node }) {
                 {unapplied}
               </p>
             )}
+            {locked.has(field) && <LockedNote id={`${fieldId}-locked`} field={field} />}
           </FieldRow>
         );
       })}
