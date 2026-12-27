@@ -9489,6 +9489,10 @@ msgid "Hide the {count} entries: {0}"
 msgstr "{count} Einträge ausblenden: {0}"
 
 #: src/features/egg-features/feature-dialogs.tsx
+msgid "Hide until the next code"
+msgstr "Bis zum nächsten Code ausblenden"
+
+#: src/features/egg-features/feature-dialogs.tsx
 msgid "Hide until the next start"
 msgstr "Bis zum nächsten Start ausblenden"
 

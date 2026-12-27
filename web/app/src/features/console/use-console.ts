@@ -28,8 +28,19 @@ const MAX_SAMPLES = 400;
 /** The daemon closes with this after a permission is missing for a fatal action. */
 const PERMISSION_CLOSE_CODE = 4403;
 
-/** SPEC-0013 D35: a sign-in code is offered this long, like the daemon's replay. */
+/**
+ * SPEC-0013 D35: a sign-in code is offered this long, like the daemon's replay.
+ * It counts from the arrival, because the event does not say when the daemon
+ * detected the code: a replayed code can be offered up to twice as long. Hytale
+ * itself refuses an expired code.
+ */
 const USER_CODE_LIFETIME_MS = 15 * 60 * 1000;
+
+/** A hidden notice: until the next start, or only until the next code (D35). */
+interface Dismissed {
+  feature: ServerFeatureDetectedFeature;
+  untilNextCode: boolean;
+}
 
 const EMPTY_SAMPLES: readonly StatsSample[] = [];
 
@@ -107,9 +118,10 @@ export function useConsole(
   // clears them too, as on the daemon. Dismissed ones stay hidden for the same
   // start: they are forgotten when a reconnect finds another server state.
   const [features, setFeatures] = useState<ServerFeatureDetectedFeature[]>([]);
-  const [dismissed, setDismissed] = useState<ServerFeatureDetectedFeature[]>([]);
+  const [dismissed, setDismissed] = useState<readonly Dismissed[]>([]);
   // SPEC-0013 D35: the latest Hytale sign-in code, in memory only (S-13). It
-  // lives and goes with its feature; a new code shows a hidden notice again.
+  // lives and goes with its feature; a new code shows a notice again that was
+  // hidden until the next code.
   const [userCode, setUserCode] = useState<string | undefined>(undefined);
   const lastUserCodeRef = useRef<string | undefined>(undefined);
   const [canCommand, setCanCommand] = useState(false);
@@ -191,7 +203,7 @@ export function useConsole(
               setUserCode(code);
               if (code !== lastUserCodeRef.current) {
                 lastUserCodeRef.current = code;
-                setDismissed((previous) => previous.filter((id) => id !== feature));
+                setDismissed((previous) => previous.filter((hidden) => !hidden.untilNextCode));
               }
             }
             setFeatures((previous) =>
@@ -245,9 +257,15 @@ export function useConsole(
   }, []);
 
   const reconnect = useCallback(() => setGeneration((value) => value + 1), []);
-  const dismissFeature = useCallback((feature: ServerFeatureDetectedFeature) => {
-    setDismissed((previous) => (previous.includes(feature) ? previous : [...previous, feature]));
-  }, []);
+  const dismissFeature = useCallback(
+    (feature: ServerFeatureDetectedFeature, untilNextCode = false) => {
+      setDismissed((previous) => [
+        ...previous.filter((hidden) => hidden.feature !== feature),
+        { feature, untilNextCode },
+      ]);
+    },
+    [],
+  );
   useEffect(() => {
     if (userCode === undefined) return;
     const timer = setTimeout(() => {
@@ -256,7 +274,9 @@ export function useConsole(
     }, USER_CODE_LIFETIME_MS);
     return () => clearTimeout(timer);
   }, [userCode]);
-  const detected = features.filter((feature) => !dismissed.includes(feature));
+  const detected = features.filter(
+    (feature) => !dismissed.some((hidden) => hidden.feature === feature),
+  );
 
   // A shorter graph period drops the older samples at once.
   useEffect(() => {

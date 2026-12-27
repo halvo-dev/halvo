@@ -3,6 +3,7 @@
 import type { ServerFeatureDetectedFeature } from "@halvo/ws-types";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AdminGrants } from "@/lib/admin-grants";
 import type { Server } from "@/lib/api";
 import { daemonPreflight, daemonProblem, onDaemonPut } from "@/mocks/daemon-http";
 import {
@@ -23,9 +24,16 @@ const SERVER_ID = "srv_01jd0000000000000000000001";
 
 async function openServer(
   serverOverrides: Partial<Server> = {},
-  { root = true, eulaExists = false }: { root?: boolean; eulaExists?: boolean } = {},
+  {
+    root = true,
+    eulaExists = false,
+    grants = [],
+  }: { root?: boolean; eulaExists?: boolean; grants?: AdminGrants["grants"] } = {},
 ) {
-  signIn(root ? makeUser() : makeUser({ root_admin: false, id: "usr_01jd0000000000000000000005" }));
+  signIn(
+    root ? makeUser() : makeUser({ root_admin: false, id: "usr_01jd0000000000000000000005" }),
+    grants,
+  );
   const powers: unknown[] = [];
   const patches: unknown[] = [];
   const puts: { path: string | null; mode: string | null; body: string }[] = [];
@@ -477,10 +485,11 @@ describe("Hytale sign-in (D35, T-E02)", () => {
   // Task: TASK-0572 AC-01
   // AC: SPEC-0013 AC-10
   it.each([
-    ["the owner", { name: NAME, access: "owner" as const }],
-    ["a subuser with console commands", subuser("server.console.command")],
-  ])("shows the code, copy and the constant link to %s", async (_who, overrides) => {
-    const opened = await openServer(overrides, { root: false });
+    ["the owner", { name: NAME, access: "owner" as const }, false],
+    ["a root admin on their own server", { name: NAME, access: "owner" as const }, true],
+    ["a subuser with console commands", subuser("server.console.command"), false],
+  ])("shows the code, copy and the constant link to %s", async (_who, overrides, root) => {
+    const opened = await openServer(overrides, { root });
     detectCode(opened, "ABCD-EFGH");
     expect(
       await screen.findByText("The server is waiting for a Hytale account sign-in."),
@@ -510,6 +519,8 @@ describe("Hytale sign-in (D35, T-E02)", () => {
   it.each([
     ["a read-only subuser", subuser(), false],
     ["a root admin on a tenant's server", { access: "admin" as const }, true],
+    // A tenant can add anyone as a subuser by email, without their consent.
+    ["a root admin added as a subuser", subuser("server.console.command"), true],
     ["a caller the panel did not describe", { access: undefined }, true],
   ])("shows %s the notice only", async (_who, overrides, root) => {
     const opened = await openServer(overrides as Partial<Server>, { root });
@@ -522,6 +533,33 @@ describe("Hytale sign-in (D35, T-E02)", () => {
   });
 
   // Task: TASK-0572 AC-01
+  it("shows an admin role holder added as a subuser the notice only", async () => {
+    const opened = await openServer(subuser("server.console.command"), {
+      root: false,
+      grants: [{ permission: "admin.servers.read", scope: { all: true, node_ids: [] } }],
+    });
+    detectCode(opened, "ABCD-EFGH");
+    const element = await waitFor(() => notice("hytale_oauth"));
+    expect(element).toHaveTextContent(/waiting for its operator to sign in to Hytale/);
+    expect(within(element).queryByRole("button", { name: "Review" })).toBeNull();
+    expect(document.documentElement.outerHTML).not.toContain("ABCD-EFGH");
+  });
+
+  // Task: TASK-0572 AC-01
+  it("keeps the notice hidden for a viewer without the sign-in until the next start", async () => {
+    const opened = await openServer(subuser(), { root: false });
+    detectCode(opened, "AAAA-1111");
+    await waitFor(() => notice("hytale_oauth"));
+    await opened.user.click(screen.getByRole("button", { name: "Hide until the next start" }));
+    detectCode(opened, "BBBB-2222");
+    detectCode(opened, "CCCC-3333");
+    expect(document.querySelector("[data-feature]")).toBeNull();
+    act(() => opened.ws.receive({ type: "status", state: "starting" }));
+    detectCode(opened, "DDDD-4444");
+    await waitFor(() => notice("hytale_oauth"));
+  });
+
+  // Task: TASK-0572 AC-01
   it("replaces the code in the open dialog and shows a hidden notice for a new code only", async () => {
     const opened = await openServer({ access: "owner" });
     detectCode(opened, "AAAA-1111");
@@ -531,7 +569,9 @@ describe("Hytale sign-in (D35, T-E02)", () => {
     expect(within(dialog).getByRole("link")).toHaveAttribute("href", `${VERIFY}BBBB-2222`);
     await opened.user.click(within(dialog).getByRole("button", { name: "Later" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await opened.user.click(screen.getByRole("button", { name: "Hide until the next start" }));
+    // The button says what brings the notice back.
+    expect(screen.queryByRole("button", { name: "Hide until the next start" })).toBeNull();
+    await opened.user.click(screen.getByRole("button", { name: "Hide until the next code" }));
     expect(document.querySelector("[data-feature]")).toBeNull();
     // The daemon resends the latest code to every new connection.
     const next = await opened.reconnect("offline");

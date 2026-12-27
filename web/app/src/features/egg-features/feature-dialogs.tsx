@@ -80,19 +80,28 @@ export type FeatureOutcome = { feature: EggFeature; text: string };
 
 /**
  * Who may see the Hytale sign-in code (D35(4), T-E02): the owner and subusers
- * with `server.console.command`. Never someone who sees the server through
- * admin rights, so a tenant's server cannot ask an admin to sign in for it.
+ * with `server.console.command`, so that a tenant's server cannot ask an admin
+ * to sign in for it. Admin access is therefore not enough, and neither is
+ * being a subuser for someone who holds admin rights: a tenant can add anyone
+ * as a subuser by email, without their consent. Until the admin grants are
+ * known a subuser counts as an admin.
  */
 function maySignIn(user: ReturnType<typeof useCurrentUser>, server: Server): boolean {
+  if (!canPerform(user, "server.console.command", server)) return false;
+  if (server.access === "owner") return true;
+  const grants = user?.adminGrants;
   return (
-    (server.access === "owner" || server.access === "subuser") &&
-    canPerform(user, "server.console.command", server)
+    server.access === "subuser" &&
+    user?.root_admin === false &&
+    grants?.root === false &&
+    grants.grants.length === 0
   );
 }
 
 /**
  * The detected features above the console: each one a notice with a button
- * that opens its dialog, and a button that hides it until the next start.
+ * that opens its dialog, and a button that hides it until the next start (the
+ * Hytale sign-in of a viewer who may sign in: until the next code).
  */
 export function FeatureNotices({
   server,
@@ -106,13 +115,15 @@ export function FeatureNotices({
   features: readonly EggFeature[];
   /** The code of `hytale_oauth` (D35). */
   userCode?: string | undefined;
-  onDismiss: (feature: EggFeature) => void;
+  onDismiss: (feature: EggFeature, untilNextCode?: boolean) => void;
 }) {
   const title = useFeatureTitle();
   const signIn = maySignIn(useCurrentUser(), server);
   const noticeText = useNoticeText(signIn);
   /** A viewer who may not sign in gets the Hytale notice only (D35(4)). */
   const hasDialog = (feature: EggFeature) => feature !== "hytale_oauth" || signIn;
+  /** Only who may sign in needs a new code; nobody else is disturbed by it. */
+  const untilNextCode = (feature: EggFeature) => feature === "hytale_oauth" && signIn;
   // `shown` keeps the content during the closing animation.
   const [open, setOpen] = useState<EggFeature | undefined>(undefined);
   const [shown, setShown] = useState<EggFeature | undefined>(undefined);
@@ -179,9 +190,13 @@ export function FeatureNotices({
                   size="wrap"
                   variant={hasDialog(feature) ? "ghost" : "outline"}
                   className="max-w-full"
-                  onClick={() => onDismiss(feature)}
+                  onClick={() => onDismiss(feature, untilNextCode(feature))}
                 >
-                  <Trans>Hide until the next start</Trans>
+                  {untilNextCode(feature) ? (
+                    <Trans>Hide until the next code</Trans>
+                  ) : (
+                    <Trans>Hide until the next start</Trans>
+                  )}
                 </Button>
               </div>
             </AlertDescription>
