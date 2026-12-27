@@ -12,7 +12,7 @@ import (
 // Keep the public schema usable by non-Go clients without duplicating the
 // catalog silently: any code/type/status drift fails generation.
 func checkProblemEnums(r io.Reader, entries []errorEntry) error {
-	data, err := readBounded(r)
+	data, err := readAtMost(r, maxOpenAPIBytes)
 	if err != nil {
 		return err
 	}
