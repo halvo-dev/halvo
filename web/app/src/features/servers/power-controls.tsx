@@ -307,7 +307,8 @@ export function PowerControls({
   }
 
   // TASK-0653: why the node starts the server by itself; without the field (an
-  // older node) only that it may. A time that has passed says nothing.
+  // older node) only that it may. A time that has passed says nothing. Who may
+  // not stop the server reads the reason alone.
   function pendingStartText(): string {
     const waiting = server.pending_start;
     if (waiting == null) return t`Stop cancels an automatic restart that is still waiting.`;
@@ -316,6 +317,16 @@ export function PowerControls({
       next !== null && Date.parse(next) > Date.now()
         ? formatDateTime(next, i18n.locale)
         : undefined;
+    if (!canStop) {
+      if (waiting.reason === "host_restart") {
+        return time !== undefined
+          ? t`The node was restarted. The server starts again at ${time}.`
+          : t`The node was restarted. The server starts again by itself.`;
+      }
+      return time !== undefined
+        ? t`The server crashed and starts again at ${time}.`
+        : t`The server crashed and starts again by itself.`;
+    }
     if (waiting.reason === "host_restart") {
       return time !== undefined
         ? t`The node was restarted. The server starts again at ${time}. Stop cancels this start.`
@@ -360,7 +371,12 @@ export function PowerControls({
   // start it again, so Stop stands beside Start. Start stays the toggle: it is
   // there before the crash is reported and after the stop, and must not turn
   // into Stop under the pointer or the focus.
-  const mayRestart = canStop && mayRestartByItself(server);
+  const restarts = mayRestartByItself(server);
+  const mayRestart = canStop && restarts;
+  // TASK-0653: the reported reason is for everybody. Without a power button the
+  // overview says it, like the missing permission.
+  const showRestartNote =
+    mayRestart || (restarts && server.pending_start != null && (hasPower || overview === true));
   const showStop = canStop && (server.runtime_state !== "offline" || mayRestart);
   const startIsToggle = !showStop || mayRestart;
 
@@ -508,13 +524,15 @@ export function PowerControls({
             {blockText(block)}
           </p>
         ))}
-        {mayRestart && (
+        {showRestartNote && (
           <p
             id={restartNoteId}
             role="status"
             data-power-note="automatic-restart"
             className={
-              commandLine === undefined && shownReason === undefined ? lineClass : "sr-only"
+              (commandLine === undefined || !hasPower) && shownReason === undefined
+                ? lineClass
+                : "sr-only"
             }
           >
             {pendingStartText()}

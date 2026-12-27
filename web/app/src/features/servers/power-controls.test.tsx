@@ -880,6 +880,71 @@ describe("Stop while a server may restart by itself", () => {
     },
   );
 
+  // Nobody but who may stop it is told about Stop.
+  // Task: TASK-0653 AC-02
+  it.each([
+    [
+      "start only, after a host restart",
+      ["server.details.read", "server.power.start"],
+      AFTER_HOST,
+      "The node was restarted. The server starts again by itself.",
+    ],
+    [
+      "no power action, after a host restart with its time",
+      ["server.details.read"],
+      { reason: "host_restart", next_attempt_at: "2126-11-27T08:15:32Z" },
+      `The node was restarted. The server starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}.`,
+    ],
+    [
+      "restart only, after a crash with its time",
+      ["server.details.read", "server.power.restart"],
+      { reason: "crash_backoff", next_attempt_at: "2126-11-27T08:15:32Z" },
+      `The server crashed and starts again at ${formatDateTime("2126-11-27T08:15:32Z", "en")}.`,
+    ],
+    [
+      "no power action, after a crash",
+      ["server.details.read"],
+      AFTER_CRASH,
+      "The server crashed and starts again by itself.",
+    ],
+  ] as [string, string[], NonNullable<Server["pending_start"]>, string][])(
+    "names the reason without the permission to stop: %s",
+    async (_name, effective_permissions, pending_start, note) => {
+      signIn(makeUser({ root_admin: false }));
+      serveServer([
+        makeServer({
+          runtime_state: "offline",
+          access: "subuser",
+          effective_permissions,
+          pending_start,
+          // Somebody else's command says nothing to a viewer without power.
+          last_command: effective_permissions.some((p) => p.startsWith("server.power."))
+            ? null
+            : makeLastCommand({ action: "start", status: "accepted" }),
+        }),
+      ]);
+      renderApp(`/servers/${SERVER_ID}`);
+      expect(await screen.findByText(note)).not.toHaveClass("sr-only");
+      expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+      expect(screen.queryByText(/Stop cancels/)).toBeNull();
+    },
+  );
+
+  // Without the field an older node only may start it: nothing is claimed.
+  // Task: TASK-0653 AC-02
+  it("claims no reason of an older node without the permission to stop", async () => {
+    signIn(makeUser({ root_admin: false }));
+    serveServer([
+      crashedServer({
+        access: "subuser",
+        effective_permissions: ["server.details.read", "server.power.start"],
+      }),
+    ]);
+    const { container } = renderApp(`/servers/${SERVER_ID}`);
+    await screen.findByRole("button", { name: "Start" });
+    expect(container.querySelector("[data-power-note]")).toBeNull();
+  });
+
   // Task: TASK-0653 AC-02
   it("reads the server again while a start waits", () => {
     const at = Date.parse("2026-11-27T08:15:00Z");

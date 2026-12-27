@@ -22224,12 +22224,20 @@ msgid "The node was decommissioned."
 msgstr "Der Knoten wurde stillgelegt."
 
 #: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again at {time}."
+msgstr "Der Knoten wurde neu gestartet. Der Server startet am {time} wieder."
+
+#: src/features/servers/power-controls.tsx
 msgid "The node was restarted. The server starts again at {time}. Stop cancels this start."
-msgstr "Der Node wurde neu gestartet. Der Server startet am {time} wieder. „Stoppen“ bricht diesen Start ab."
+msgstr "Der Knoten wurde neu gestartet. Der Server startet am {time} wieder. „Stoppen“ bricht diesen Start ab."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again by itself."
+msgstr "Der Knoten wurde neu gestartet. Der Server startet von selbst wieder."
 
 #: src/features/servers/power-controls.tsx
 msgid "The node was restarted. The server starts again by itself. Stop cancels this start."
-msgstr "Der Node wurde neu gestartet. Der Server startet von selbst wieder. „Stoppen“ bricht diesen Start ab."
+msgstr "Der Knoten wurde neu gestartet. Der Server startet von selbst wieder. „Stoppen“ bricht diesen Start ab."
 
 #: src/features/nodes/node-decommission.tsx
 msgid "The node, its ports and its bindings to mounts are removed. A mount that is limited to this node only is deleted with it. This cannot be undone."
@@ -23225,8 +23233,16 @@ msgid "The server could not create more processes or threads."
 msgstr "Der Server konnte keine weiteren Prozesse oder Threads erzeugen."
 
 #: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again at {time}."
+msgstr "Der Server ist abgestürzt und startet am {time} wieder."
+
+#: src/features/servers/power-controls.tsx
 msgid "The server crashed and starts again at {time}. Stop cancels this start."
 msgstr "Der Server ist abgestürzt und startet am {time} wieder. „Stoppen“ bricht diesen Start ab."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again by itself."
+msgstr "Der Server ist abgestürzt und startet von selbst wieder."
 
 #: src/features/servers/power-controls.tsx
 msgid "The server crashed and starts again by itself. Stop cancels this start."

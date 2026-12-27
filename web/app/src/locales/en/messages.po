@@ -22224,8 +22224,16 @@ msgid "The node was decommissioned."
 msgstr "The node was decommissioned."
 
 #: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again at {time}."
+msgstr "The node was restarted. The server starts again at {time}."
+
+#: src/features/servers/power-controls.tsx
 msgid "The node was restarted. The server starts again at {time}. Stop cancels this start."
 msgstr "The node was restarted. The server starts again at {time}. Stop cancels this start."
+
+#: src/features/servers/power-controls.tsx
+msgid "The node was restarted. The server starts again by itself."
+msgstr "The node was restarted. The server starts again by itself."
 
 #: src/features/servers/power-controls.tsx
 msgid "The node was restarted. The server starts again by itself. Stop cancels this start."
@@ -23225,8 +23233,16 @@ msgid "The server could not create more processes or threads."
 msgstr "The server could not create more processes or threads."
 
 #: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again at {time}."
+msgstr "The server crashed and starts again at {time}."
+
+#: src/features/servers/power-controls.tsx
 msgid "The server crashed and starts again at {time}. Stop cancels this start."
 msgstr "The server crashed and starts again at {time}. Stop cancels this start."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server crashed and starts again by itself."
+msgstr "The server crashed and starts again by itself."
 
 #: src/features/servers/power-controls.tsx
 msgid "The server crashed and starts again by itself. Stop cancels this start."
