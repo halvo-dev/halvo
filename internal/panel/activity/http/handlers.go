@@ -214,17 +214,21 @@ func (h *Handlers) checkRootOnly(r *http.Request, changes map[string]settings.Ch
 	return auth.Admit(permissions.ClassAuthTrust, sess, now)
 }
 
-// checkIntegrations refuses every change the panel cannot act on yet, with one
-// field error per key: settings.NotImplemented, and every integrations.* key,
-// set or cleared (SPEC-0010 D56 to D60). Nothing checks the target URLs before
-// TASK-0543 implements the integrations, so no value may be stored earlier.
-// integrations.telemetry.enabled stays refused after it: only enableTelemetry
-// turns telemetry on, with the SHA-256 of the payload preview the admin saw,
-// and only disableTelemetry turns it off.
+// checkIntegrations refuses every value the panel cannot act on yet, with one
+// field error per key: settings.NotImplemented, and every integrations.* key
+// (SPEC-0010 D56 to D60). Nothing checks the target URLs before TASK-0543
+// implements the integrations, so no value may be stored earlier. Clearing a
+// key is always possible: a secret that a newer version stored must not stay
+// behind after a rollback. Only integrations.telemetry.enabled is refused with
+// null too, also after TASK-0543 (D59): only enableTelemetry turns telemetry
+// on, with the SHA-256 of the payload preview the admin saw, and only
+// disableTelemetry turns it off.
 func checkIntegrations(changes map[string]settings.Change) error {
 	var refused []problem.FieldError
 	for _, key := range slices.Sorted(maps.Keys(changes)) {
-		if strings.HasPrefix(key, "integrations.") || settings.NotImplemented(gensettings.Key(key), changes[key].Value) {
+		change, k := changes[key], gensettings.Key(key)
+		notYet := strings.HasPrefix(key, "integrations.") || settings.NotImplemented(k, change.Value)
+		if notYet && (!change.Clear || k == gensettings.IntegrationsTelemetryEnabled) {
 			refused = append(refused, problem.Field("/values/"+key, apierrors.ValidationFailed))
 		}
 	}

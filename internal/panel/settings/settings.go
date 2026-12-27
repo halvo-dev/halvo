@@ -27,6 +27,7 @@ import (
 	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
+	"github.com/halvo/halvo/internal/panel/platform/config"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -53,6 +54,9 @@ type Value struct {
 	HasValue bool
 	Source   string
 	Locked   bool
+	// Replaced is set when the database holds a value of a newer version that
+	// this one cannot use, and Value is what it uses instead (usable).
+	Replaced bool
 }
 
 // Service reads and writes settings.
@@ -157,7 +161,13 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 			continue
 		}
 		if NotImplemented(k, raw) {
-			return nil, fmt.Errorf("settings: %s: this version of Halvo cannot use this setting or value yet; remove the variable", d.Env)
+			name := d.Env
+			// config.ResolveSecretFiles answers the variable with the content of
+			// the file: name the one that is set.
+			if d.Secret && env(d.Env+config.FileSuffix) != "" {
+				name += config.FileSuffix
+			}
+			return nil, fmt.Errorf("settings: %s: this version of Halvo cannot use this setting or value yet; remove the variable", name)
 		}
 		if d.Secret {
 			s.envSecret[k] = secret.New(raw)
@@ -174,15 +184,28 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 
 // NotImplemented reports whether this version cannot act on value for k, or on
 // any value of k (SPEC-0009 D101, D102): the avatar settings and reCAPTCHA are
-// in the catalog before TASK-0548 implements them. Nothing may store such a
-// value, the environment may not set it, and a stored one, left by a newer
-// version, reads as the default: with an unknown captcha kind no password login
-// would pass.
+// in the catalog before TASK-0548 implements them. No request may store such a
+// value and the environment may not set it; clearing a key is always possible.
+// A stored one, left by a newer version, is read through usable.
 func NotImplemented(k gensettings.Key, value any) bool {
 	if k == gensettings.AuthCaptcha {
 		return value == "recaptcha"
 	}
 	return strings.HasPrefix(string(k), "app.avatars.") || strings.HasPrefix(string(k), "auth.recaptcha.")
+}
+
+// usable returns what this version uses for the stored value v of k, and false
+// for the default. A captcha kind it does not know becomes pow, which needs no
+// key and no third party: with the default, off, a login that needed a captcha
+// before a rollback would need none after it.
+func usable(k gensettings.Key, v any) (any, bool) {
+	switch {
+	case !NotImplemented(k, v):
+		return v, true
+	case k == gensettings.AuthCaptcha:
+		return "pow", true
+	}
+	return nil, false
 }
 
 func parseEnv(d gensettings.Definition, raw string) (any, error) {
@@ -294,7 +317,7 @@ func decodeStored(d gensettings.Definition, raw []byte) (any, bool) {
 		return nil, false
 	}
 	typed, ok := fromJSON(d, v)
-	return typed, ok && valid(d, typed) && !NotImplemented(d.Key, typed)
+	return typed, ok && valid(d, typed)
 }
 
 // fromJSON converts a decoded JSON value (json.Number, bool, string).
@@ -354,7 +377,9 @@ func (s *Service) effective(k gensettings.Key, raw []byte, secretSet, stored boo
 		v.Value, v.Source, v.Locked = env, SourceEnvironment, true
 	} else if stored {
 		if typed, ok := decodeStored(d, raw); ok {
-			v.Value, v.Source = typed, SourceDatabase
+			if use, ok := usable(k, typed); ok {
+				v.Value, v.Source, v.Replaced = use, SourceDatabase, use != typed
+			}
 		}
 	}
 	v.HasValue = v.Value != ""

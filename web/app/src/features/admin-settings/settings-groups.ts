@@ -60,7 +60,7 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
 
 /**
  * Settings of the catalog that no section shows, by prefix: nothing uses them
- * yet, and the panel refuses every change of them (TASK-0512, TASK-0514).
+ * yet, and the panel refuses every value for them (TASK-0512, TASK-0514).
  * TASK-0598 removes this when it adds the integrations section.
  */
 const NOT_SHOWN_YET = ["integrations.", "app.avatars.", "auth.recaptcha."] as const;
