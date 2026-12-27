@@ -294,7 +294,7 @@ func TestRemoteSettingsVectors(t *testing.T) {
 // the daemon reads it.
 var settingSamples = []struct {
 	field, value string
-	arg, env     string
+	arg, env     string // env is also the value the node reports
 	read         func(liveSettings) any
 	want         any
 }{
@@ -303,12 +303,12 @@ var settingSamples = []struct {
 	{daemonsettings.LogLevel, `"debug"`, "--log-level=debug", "debug", func(l liveSettings) any { return l.LogLevel }, slog.LevelDebug},
 	{daemonsettings.LogMaxSizeMiB, `20`, "--log-max-size=20m", "20m", func(l liveSettings) any { return l.LogMaxSize }, "20m"},
 	{daemonsettings.LogMaxFile, `5`, "--log-max-file=5", "5", func(l liveSettings) any { return l.LogMaxFile }, 5},
-	{daemonsettings.InstallerMemoryMiB, `2048`, "--installer-memory=2048m", "2048m", func(l liveSettings) any { return l.InstallerMemory }, uint64(2 << 30)},
+	{daemonsettings.InstallerMemoryMiB, `2048`, "--installer-memory=2g", "2048m", func(l liveSettings) any { return l.InstallerMemory }, uint64(2 << 30)},
 	{daemonsettings.Timezone, `"America/New_York"`, "--timezone=America/New_York", "America/New_York", func(l liveSettings) any { return l.zone }, "America/New_York"},
 	{daemonsettings.CPUBurst, `false`, "--cpu-burst=false", "false", func(l liveSettings) any { return l.CPUBurst }, false},
-	{daemonsettings.DiskCheckIntervalSeconds, `120`, "--disk-check-interval=2m0s", "2m0s", func(l liveSettings) any { return l.DiskCheckInterval }, 2 * time.Minute},
+	{daemonsettings.DiskCheckIntervalSeconds, `120`, "--disk-check-interval=2m0s", "120s", func(l liveSettings) any { return l.DiskCheckInterval }, 2 * time.Minute},
 	{daemonsettings.SearchSkip, `["world"]`, "--search-skip=world", "world", func(l liveSettings) any { return l.SearchSkip }, []string{"world"}},
-	{daemonsettings.PullTimeoutSeconds, `120`, "--pull-timeout=2m0s", "2m0s", func(l liveSettings) any { return l.PullTimeout }, 2 * time.Minute},
+	{daemonsettings.PullTimeoutSeconds, `120`, "--pull-timeout=2m0s", "120s", func(l liveSettings) any { return l.PullTimeout }, 2 * time.Minute},
 	{daemonsettings.PullMaxBytes, `1048576`, "--pull-max-bytes=1048576", "1048576", func(l liveSettings) any { return l.PullMaxBytes }, int64(1 << 20)},
 }
 

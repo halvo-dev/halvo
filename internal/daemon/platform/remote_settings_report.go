@@ -66,20 +66,53 @@ var settingSources = map[config.Source]daemonv1.DaemonSettingSource{
 
 // daemonRows are the settings the panel may change.
 func (r *remoteSettings) daemonRows() []*daemonv1.EffectiveDaemonSetting {
-	remote := remoteValues(r.current)
+	values, remote := r.config().texts(), r.current.Changed(daemonsettings.Settings{})
 	var rows []*daemonv1.EffectiveDaemonSetting
 	for _, name := range daemonsettings.Fields() {
-		if value, ok := remote[name]; ok {
-			rows = append(rows, row(name, value, daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE))
-			continue
+		source := daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE
+		if !slices.Contains(remote, name) {
+			local, _ := r.local.Setting(daemonsettings.Flag(name))
+			source = settingSources[local.Source]
 		}
-		local, _ := r.local.Setting(daemonsettings.Flag(name))
-		if name == daemonsettings.Edge {
-			local.Value = daemonsettings.EdgeNone
-		}
-		rows = append(rows, row(name, local.Value, settingSources[local.Source]))
+		rows = append(rows, row(name, values[name], source))
 	}
 	return rows
+}
+
+// texts are the values in force as their flags take them. A size or a time is a
+// whole number in the unit of its field with one letter for the unit, wherever
+// it was set, so that the panel can compare it.
+func (l liveSettings) texts() map[string]string {
+	logSize, _ := config.Bytes(l.LogMaxSize) // checked at the start
+	return map[string]string{
+		daemonsettings.Listen:                   l.Listen,
+		daemonsettings.SFTPListen:               l.SftpListen,
+		daemonsettings.LogLevel:                 strings.ToLower(l.LogLevel.String()),
+		daemonsettings.LogMaxSizeMiB:            sizeText(logSize),
+		daemonsettings.LogMaxFile:               strconv.Itoa(l.LogMaxFile),
+		daemonsettings.InstallerMemoryMiB:       sizeText(l.InstallerMemory),
+		daemonsettings.Timezone:                 l.zone,
+		daemonsettings.CPUBurst:                 strconv.FormatBool(l.CPUBurst),
+		daemonsettings.DiskCheckIntervalSeconds: secondsText(l.DiskCheckInterval),
+		daemonsettings.SearchSkip:               strings.Join(l.SearchSkip, ","),
+		daemonsettings.PullTimeoutSeconds:       secondsText(l.PullTimeout),
+		daemonsettings.PullMaxBytes:             strconv.FormatInt(l.PullMaxBytes, 10),
+		daemonsettings.Edge:                     daemonsettings.EdgeNone,
+	}
+}
+
+func sizeText(n uint64) string {
+	if n%(1<<20) == 0 {
+		return strconv.FormatUint(n>>20, 10) + "m"
+	}
+	return strconv.FormatUint(n, 10)
+}
+
+func secondsText(d time.Duration) string {
+	if d%time.Second == 0 {
+		return strconv.FormatInt(int64(d/time.Second), 10) + "s"
+	}
+	return d.String()
 }
 
 // localRows are the other flags of the daemon, without the values of secrets
@@ -101,47 +134,6 @@ func localRows(settings []config.Setting) []*daemonv1.EffectiveDaemonSetting {
 		rows = append(rows, next)
 	}
 	return rows
-}
-
-// remoteValues are the values of the panel as their flags take them.
-func remoteValues(s daemonsettings.Settings) map[string]string {
-	values := map[string]string{}
-	text := func(name string, v *string) {
-		if v != nil {
-			values[name] = *v
-		}
-	}
-	number := func(name string, v *int64, format func(int64) string) {
-		if v != nil {
-			values[name] = format(*v)
-		}
-	}
-	list := func(name string, v *[]string) {
-		if v != nil {
-			values[name] = strings.Join(*v, ",")
-		}
-	}
-	mib := func(n int64) string { return strconv.FormatInt(n, 10) + "m" }
-	seconds := func(n int64) string { return (time.Duration(n) * time.Second).String() }
-	plain := func(n int64) string { return strconv.FormatInt(n, 10) }
-	text(daemonsettings.Listen, s.Listen)
-	text(daemonsettings.SFTPListen, s.SFTPListen)
-	text(daemonsettings.LogLevel, s.LogLevel)
-	text(daemonsettings.Timezone, s.Timezone)
-	text(daemonsettings.Edge, s.Edge)
-	number(daemonsettings.LogMaxSizeMiB, s.LogMaxSizeMiB, mib)
-	number(daemonsettings.LogMaxFile, s.LogMaxFile, plain)
-	number(daemonsettings.InstallerMemoryMiB, s.InstallerMemoryMiB, mib)
-	number(daemonsettings.DiskCheckIntervalSeconds, s.DiskCheckIntervalSeconds, seconds)
-	number(daemonsettings.PullTimeoutSeconds, s.PullTimeoutSeconds, seconds)
-	number(daemonsettings.PullMaxBytes, s.PullMaxBytes, plain)
-	list(daemonsettings.SearchSkip, s.SearchSkip)
-	list(daemonsettings.TrustedProxies, s.TrustedProxies)
-	list(daemonsettings.ExtraOrigins, s.ExtraOrigins)
-	if s.CPUBurst != nil {
-		values[daemonsettings.CPUBurst] = strconv.FormatBool(*s.CPUBurst)
-	}
-	return values
 }
 
 // nodeSettingDefaults are the values in force for a NodeSettings field that is

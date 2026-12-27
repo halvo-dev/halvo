@@ -248,7 +248,7 @@ func TestEveryRowIsReportedWithItsSource(t *testing.T) {
 		got[r.GetKey()] = strings.ToLower(strings.TrimPrefix(r.GetSource().String(), "DAEMON_SETTING_SOURCE_")) + " " + value
 	}
 	for key, want := range map[string]string{
-		"listen": "remote :9443", "sftp_listen": "default :2022", "log_max_file": "flag 4", "timezone": "default ", "edge": "default none", "trusted_proxies": "default ",
+		"listen": "remote :9443", "sftp_listen": "default :2022", "log_max_file": "flag 4", "timezone": "default " + ResolveTimezone("").Name, "installer_memory_mib": "default 1024m", "disk_check_interval_seconds": "default 60s", "edge": "default none", "trusted_proxies": "default ",
 		"no_remote_download": "flag true", "disk_reserve": "default 1GiB", "token": "default (none)", "registry_auth_file": "default (none)",
 		"pids": "remote 100", "tmpfs_size_mib": "default 100", "tmpfs_exec": "default false", "dns_servers": "remote 9.9.9.9,1.1.1.1", "upload_limit_mib": "remote 0",
 		"macvlan": "remote 192.0.2.0/24,192.0.2.1,192.0.2.128/25", "pull_private_allowlist": "remote 10.0.0.5 80,10.0.0.5 443", "pull_plain_http": "remote private", "pull_max_redirects": "default 5",
