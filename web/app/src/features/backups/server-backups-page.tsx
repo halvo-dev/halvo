@@ -4,7 +4,6 @@
 // replace (D32), download (D37, D82, D124) and the checksums (D125). Actions follow the caller's
 // effective_permissions; the panel decides every request (S-01).
 
-import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -297,13 +296,8 @@ function ServerBackups({ server }: { server: Server }) {
                       restoring={restoring}
                       blockedId={blockedId}
                       removal={removal}
-                      onDeleted={async (count) => {
-                        setRestoreStatus(
-                          t`${plural(count, {
-                            one: "The deletion of # backup has started.",
-                            other: "The deletion of # backups has started.",
-                          })}`,
-                        );
+                      onDeleted={async () => {
+                        setRestoreStatus(t`The deletion of all backups has started.`);
                         await refresh();
                       }}
                     />

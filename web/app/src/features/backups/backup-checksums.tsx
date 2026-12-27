@@ -25,9 +25,7 @@ export function BackupChecksums({ backup }: { backup: Backup }) {
         value={file ?? undefined}
         copyLabel={t`Copy the checksum of the download file`}
         missing={
-          <Trans>
-            Not available yet: the panel knows it only once it has built the download file.
-          </Trans>
+          <Trans>Not available: this version does not compute a checksum of the file.</Trans>
         }
       >
         <FileChecksumHelp />

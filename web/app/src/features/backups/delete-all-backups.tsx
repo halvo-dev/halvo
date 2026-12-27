@@ -2,7 +2,7 @@
 // batch as a whole when one backup is locked or still in work, or when their
 // storage is in use; nothing is deleted then. Its answer names no backup, so
 // the dialog reads the list again and names the ones in the way.
-import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { LockIcon, TimerIcon, Trash2Icon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -10,9 +10,14 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { RowMenu } from "@/components/ui/row-menu";
 import { backupKeys, deletionBlockers } from "@/features/backups/backup-model";
-import { type RemovalFocus, useRowRemovalFocus } from "@/lib/action-focus";
+import {
+  pageHeading,
+  type RemovalFocus,
+  useFocusTarget,
+  useRowRemovalFocus,
+} from "@/lib/action-focus";
 import { ApiError, api, type Backup, type Server, unwrap } from "@/lib/api";
-import { failureText } from "@/lib/form-errors";
+import { failureText, outcomeUnknown } from "@/lib/form-errors";
 
 /** So many backups in the way are named; the rest is counted. */
 const NAMED_MAX = 10;
@@ -31,12 +36,14 @@ export function DeleteAllBackups({
   /** The text that explains why nothing can be deleted during a restore. */
   blockedId: string;
   removal: RemovalFocus;
-  onDeleted: (count: number) => Promise<void>;
+  onDeleted: () => Promise<void>;
 }) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
   const menuRef = useRef<HTMLButtonElement>(null);
-  const finalFocus = useRowRemovalFocus(removal, menuRef);
+  const rowFocus = useRowRemovalFocus(removal, menuRef);
+  // After a lost answer the menu can be gone without a confirmed deletion.
+  const finalFocus = useFocusTarget(() => rowFocus.current ?? pageHeading.current);
   const [open, setOpen] = useState(false);
   const count = backups.filter((backup) => backup.deletion_state === null).length;
   const blockers = deletionBlockers(backups);
@@ -44,6 +51,7 @@ export function DeleteAllBackups({
   // The dialog keeps its number while it closes over the emptied list.
   const [asked, setAsked] = useState(count);
   if (count > 0 && count !== asked) setAsked(count);
+  const listed = new Intl.NumberFormat(i18n.locale).format(asked);
   // After a refusal the button stays usable, so it keeps the focus and tries again.
   const [refused, setRefused] = useState(false);
 
@@ -56,10 +64,15 @@ export function DeleteAllBackups({
       );
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
+      // Whatever went wrong, the list may be older than the answer.
+      const reading = queryClient.invalidateQueries({ queryKey: backupKeys.server(server.id) });
+      if (outcomeUnknown(error)) {
+        return t`No answer came from the panel, so it is unknown whether the deletion has started. Check the list before you try again.`;
+      }
       if (code === "backup_locked" || code === "backup_busy") {
-        // The list is older than the refusal: read it again, so it names them.
         setRefused(true);
-        await queryClient.invalidateQueries({ queryKey: backupKeys.server(server.id) });
+        // The list names the ones in the way.
+        await reading;
         return t`Nothing was deleted: at least one backup is locked or still in progress.`;
       }
       if (code === "backup_repository_busy") {
@@ -68,7 +81,7 @@ export function DeleteAllBackups({
       return failureText(i18n, error, t`The backups could not be deleted. Try again.`);
     }
     removal.removed();
-    await onDeleted(count);
+    await onDeleted();
     return undefined;
   }
 
@@ -97,11 +110,10 @@ export function DeleteAllBackups({
         finalFocus={finalFocus}
         title={t`Delete all backups of ${server.name}?`}
         description={
-          <Plural
-            value={asked}
-            one="# backup is removed from the backup storage. This cannot be undone."
-            other="# backups are removed from the backup storage. This cannot be undone."
-          />
+          <Trans>
+            Every backup of this server is removed from the backup storage: {listed} at the moment,
+            and any that is added before the deletion starts. This cannot be undone.
+          </Trans>
         }
         confirmLabel={t`Delete all backups`}
         pendingLabel={t`Deleting…`}

@@ -130,7 +130,9 @@ test("a delete-files task: paths are checked, a node of today refuses it", async
 });
 
 // Task: TASK-0589 AC-01
-test("a delete-files task is saved, and only a run on its own names its paths", async ({ page }) => {
+test("a delete-files task is saved, and only a run on its own names its paths", async ({
+  page,
+}) => {
   await openSchedules(page, "next");
   const { sheet, paths } = await openCleanup(page);
   await paths.fill("logs/old.log\nworld_nether");
@@ -207,11 +209,13 @@ test("a file with problems names each place and saves nothing", async ({ page })
 });
 
 // Task: TASK-0589 AC-03
-test("delete all backups: named blockers first, then the count is confirmed", async ({ page }) => {
+test("delete all backups: named blockers first, then the deletion is confirmed", async ({
+  page,
+}) => {
   await openBackups(page, "next");
   await menuAction(page, "More actions for all backups", "Delete all backups");
   const dialog = page.getByRole("alertdialog", { name: "Delete all backups of Lobby?" });
-  await expect(dialog.getByText("8 backups are removed from the backup storage.")).toBeVisible();
+  await expect(dialog.getByText(/removed from the backup storage: 8 at the moment/)).toBeVisible();
   const blockers = dialog.locator("[data-delete-blockers]");
   await expect(blockers).toContainText("Locked release (locked: unlock it first)");
   const confirm = dialog.getByRole("button", { name: "Delete all backups" });
@@ -235,7 +239,7 @@ test("delete all backups: named blockers first, then the count is confirmed", as
   await check(page, "backups-delete-all");
   await confirm.press("Enter");
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("The deletion of 8 backups has started.")).toBeAttached();
+  await expect(page.getByText("The deletion of all backups has started.")).toBeAttached();
   await expect(page.getByRole("heading", { name: "Backups", level: 2 })).toBeFocused();
 });
 
@@ -245,7 +249,9 @@ test("checksums say what to compare them with", async ({ page }) => {
   const heading = page.getByText("Checksum of the saved content");
   await expect(heading).toBeVisible();
   await expect(page.getByText(/It does not match the downloaded file/)).toBeVisible();
-  await expect(page.getByText(/Not available yet: the panel knows it only once/)).toBeVisible();
+  await expect(
+    page.getByText(/Not available: this version does not compute a checksum/),
+  ).toBeVisible();
   await check(page, "backup-checksums", heading);
 });
 

@@ -1,6 +1,7 @@
 // TASK-0589: deleting all backups at once, the two checksums, and a download
 // that is prepared, canceled or resumed.
 import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BackupDownloadGrant } from "@/features/backups/backup-model";
 import type { Backup } from "@/lib/api";
@@ -66,7 +67,7 @@ afterEach(() => {
 
 // Task: TASK-0589 AC-03
 describe("deleting all backups", () => {
-  it("names the number, deletes after the confirmation only and says that it started", async () => {
+  it("says what is deleted, deletes after the confirmation only and says that it started", async () => {
     signIn();
     let backups = [
       ...three(),
@@ -84,7 +85,9 @@ describe("deleting all backups", () => {
     );
     const { user } = renderApp(PAGE);
     let dialog = await openDeleteAll(user);
-    expect(dialog).toHaveTextContent("3 backups are removed from the backup storage.");
+    expect(dialog).toHaveTextContent(
+      "Every backup of this server is removed from the backup storage: 3 at the moment, and any that is added before the deletion starts.",
+    );
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "More actions for all backups" })).toHaveFocus(),
@@ -93,7 +96,8 @@ describe("deleting all backups", () => {
 
     dialog = await openDeleteAll(user);
     await user.click(within(dialog).getByRole("button", { name: "Delete all backups" }));
-    expect(await screen.findByText("The deletion of 3 backups has started.")).toBeInTheDocument();
+    // The panel names no number, and it can be another one than the page knew.
+    expect(await screen.findByText("The deletion of all backups has started.")).toBeInTheDocument();
     expect(calls).toBe(1);
     // Nothing is left to delete, so the menu is gone and the heading has the focus.
     await waitFor(() => expect(screen.getByRole("heading", { name: "Backups" })).toHaveFocus());
@@ -159,6 +163,50 @@ describe("deleting all backups", () => {
     );
   });
 
+  it("does not claim a failure when no answer came, and reads the list again", async () => {
+    signIn();
+    let backups = three();
+    serve(() => backups);
+    network.use(
+      onDelete("/api/client/servers/{server_id}/backups", () => {
+        backups = backups.map((backup) => ({ ...backup, deletion_state: "pending" as const }));
+        return HttpResponse.error() as never;
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const dialog = await openDeleteAll(user);
+    await user.click(within(dialog).getByRole("button", { name: "Delete all backups" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "it is unknown whether the deletion has started",
+    );
+    // The list behind the dialog shows that it has: there is nothing left for the menu.
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "More actions for all backups", hidden: true }),
+      ).toBeNull(),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(document.body).not.toHaveFocus();
+  });
+
+  it("reads the list again after any refusal", async () => {
+    signIn();
+    let backups = three();
+    serve(() => backups);
+    network.use(
+      onDelete("/api/client/servers/{server_id}/backups", () => {
+        backups = [...backups, makeBackup({ id: backupId(4), name: "Thursday" })];
+        return problem("backup_repository_busy");
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const dialog = await openDeleteAll(user);
+    await user.click(within(dialog).getByRole("button", { name: "Delete all backups" }));
+    await within(dialog).findByRole("alert");
+    await waitFor(() => expect(dialog).toHaveTextContent("backup storage: 4 at the moment"));
+  });
+
   it("is not offered without the permission", async () => {
     signIn(makeUser({ id: "usr_01jd0000000000000000000002", username: "p", root_admin: false }));
     serve(three, READ);
@@ -202,7 +250,10 @@ describe("the checksums of a backup", () => {
 
   it("says so when the panel has none, and offers nothing to copy", async () => {
     const region = await details(makeBackup({ name: "Monday", archive_sha256: null }));
-    expect(region).toHaveTextContent("Not available yet");
+    // Nothing the reader does brings it, so the text does not suggest it.
+    expect(region).toHaveTextContent(
+      "Not available: this version does not compute a checksum of the file.",
+    );
     expect(region).toHaveTextContent("Not recorded for this backup.");
     expect(within(region).queryByRole("button")).toBeNull();
   });
