@@ -492,6 +492,37 @@ func TestBackupSessionLimits(t *testing.T) {
 	})
 }
 
+// HEAD takes no slot and no read budget, so the requests of a session have a
+// rate of their own.
+//
+// Task: TASK-0551 AC-02 (S-08)
+func TestBackupSessionRequestRate(t *testing.T) {
+	h := newFilesHarness(t)
+	at := time.Now()
+	h.files.Now = func() time.Time { return at }
+	b, token := withExport(t, h, 1000)
+	location, cookie := exchangeBackup(t, h.start().Client(), h.start().URL, b, token)
+	for i := range BackupSessionBurst {
+		if res, _ := h.session(t, http.MethodHead, location, cookie); res.StatusCode != http.StatusOK {
+			t.Fatal(i, res.StatusCode)
+		}
+	}
+	for _, method := range []string{http.MethodHead, http.MethodGet} {
+		if res, _ := h.session(t, method, location, cookie); res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") != "1" {
+			t.Fatal(method, res.StatusCode, res.Header)
+		}
+	}
+	at = at.Add(time.Second)
+	for i := range BackupSessionRate {
+		if res, _ := h.session(t, http.MethodHead, location, cookie); res.StatusCode != http.StatusOK {
+			t.Fatal("after a second", i, res.StatusCode)
+		}
+	}
+	if res, _ := h.session(t, http.MethodHead, location, cookie); res.StatusCode != http.StatusTooManyRequests {
+		t.Fatal("over the rate", res.StatusCode)
+	}
+}
+
 // The node's download limit holds for the whole session, however many
 // ranges it uses at once.
 //

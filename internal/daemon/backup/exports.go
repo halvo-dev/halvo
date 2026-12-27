@@ -43,7 +43,7 @@ const (
 	// server could fill the node's table of prepared downloads without it.
 	// The panel issues no more either (exportTokensPerServer there).
 	exportTokensPerServer = 8
-	exportProgressEvery = 5 * time.Second
+	exportProgressEvery   = 5 * time.Second
 	// exportHandover protects a finished export from eviction until the
 	// panel's token for it arrives.
 	exportHandover = time.Minute
@@ -53,6 +53,9 @@ const (
 	exportUnclaimed = 10 * time.Minute
 	exportIdle      = time.Hour
 	exportMaxAge    = 24 * time.Hour
+	// exportUseEvery is how often the journal follows the uses of an export: a
+	// session may send many small requests.
+	exportUseEvery = time.Minute
 )
 
 // SupportsExports reports whether a daemon with this NodeLink contract offers
@@ -81,6 +84,7 @@ type exportFile struct {
 	store.BackupExport
 	uses   int       // guarded by exportArea.mu
 	pinned time.Time // no eviction before; guarded by exportArea.mu
+	stored time.Time // the journaled LastUsedAt; guarded by exportArea.mu
 	gone   atomic.Bool
 }
 
@@ -127,7 +131,7 @@ func (s *Service) recoverExports(ctx context.Context) error {
 	for _, e := range listed {
 		st, err := dir.Lstat(e.ID + ".tar.gz")
 		if err == nil && st.Mode().IsRegular() && st.Size() == e.Size {
-			a.files[e.ID] = &exportFile{BackupExport: e}
+			a.files[e.ID] = &exportFile{BackupExport: e, stored: e.LastUsedAt}
 			continue
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -347,24 +351,33 @@ func (s *Service) findExport(server, backup, snapshot string) *exportFile {
 	for _, e := range a.files {
 		if e.ServerID == server && e.BackupID == backup && e.SnapshotID == snapshot && now.Add(exportHandover).Before(e.CreatedAt.Add(exportMaxAge)) {
 			e.pinned = now.Add(exportHandover)
-			s.touchExportLocked(e, now)
+			s.touchExportLocked(e, now, false)
 			return e
 		}
 	}
 	return nil
 }
 
-func (s *Service) touchExportLocked(e *exportFile, now time.Time) {
+// touchExportLocked moves the retention of an export. The journal follows at
+// most once per exportUseEvery, and with record at the end of a session: only
+// the retention after a restart depends on it.
+func (s *Service) touchExportLocked(e *exportFile, now time.Time, record bool) {
 	e.LastUsedAt = now
-	if err := s.o.Store.UseBackupExport(context.WithoutCancel(s.ctx), e.ID, now); err != nil {
-		// Only the retention after a restart depends on it.
-		slog.Warn("backup export use not recorded", "export_id", e.ID)
+	if record || now.Sub(e.stored) >= exportUseEvery {
+		if err := s.o.Store.UseBackupExport(context.WithoutCancel(s.ctx), e.ID, now); err != nil {
+			slog.Warn("backup export use not recorded", "export_id", e.ID)
+		} else {
+			e.stored = now
+		}
 	}
-	s.armExportsLocked()
+	if e.uses == 0 {
+		s.armExportsLocked() // an export in use has no end to wait for
+	}
 }
 
-// useExport takes one use of an export; the returned function ends it.
-func (s *Service) useExport(id string) (*exportFile, func()) {
+// useExport takes one use of an export; the returned function ends it. record
+// journals that end: it is the one of a download session, not of a response.
+func (s *Service) useExport(id string, record bool) (*exportFile, func()) {
 	a := &s.exports
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -373,13 +386,13 @@ func (s *Service) useExport(id string) (*exportFile, func()) {
 		return nil, nil
 	}
 	e.uses++
-	s.touchExportLocked(e, time.Now())
+	s.touchExportLocked(e, time.Now(), false)
 	return e, sync.OnceFunc(func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		e.uses--
 		if !e.gone.Load() && !a.closed {
-			s.touchExportLocked(e, time.Now())
+			s.touchExportLocked(e, time.Now(), record)
 		}
 	})
 }
@@ -404,7 +417,7 @@ func (r *exportReader) Close() error {
 
 // OpenExport opens an export for one response of a download session.
 func (s *Service) OpenExport(id string) (ExportReader, error) {
-	e, release := s.useExport(id)
+	e, release := s.useExport(id, false)
 	if e == nil {
 		return nil, runtime.Failure("not_found")
 	}
@@ -442,7 +455,7 @@ func (s *Service) ExchangeExport(server, backup, jti string) (*Export, func(), e
 // neither the repository nor its lease, which ended with the build.
 func (s *Service) prepareExportToken(ctx context.Context, command *daemonv1.Command, id string) (*daemonv1.ConnectRequest, error) {
 	b := command.GetPrepareBackupDownload()
-	e, release := s.useExport(id)
+	e, release := s.useExport(id, true)
 	if e == nil || e.ServerID != b.GetServerId() || e.BackupID != b.GetBackupId() || e.SnapshotID != b.GetSnapshotId() {
 		if release != nil {
 			release()

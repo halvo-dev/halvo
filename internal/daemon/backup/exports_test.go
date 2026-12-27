@@ -645,6 +645,71 @@ func TestExportRetention(t *testing.T) {
 	})
 }
 
+// The journal follows the uses of an export once a minute and at the end of a
+// session, not with every request of it.
+//
+// Task: TASK-0551 AC-02 (S-08)
+func TestExportUseIsJournaledRarely(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _ := newExportFixture(t)
+		b := prepareDownload(t, f, ids.New(ids.Server), 3600, resumable).GetPrepareBackupDownload()
+		f.joinDownloads(t)
+		stored := func() time.Time {
+			t.Helper()
+			listed, err := f.db.BackupExports(t.Context())
+			if err != nil || len(listed) != 1 {
+				t.Fatal(listed, err)
+			}
+			return listed[0].LastUsedAt
+		}
+		if !stored().IsZero() {
+			t.Fatal("used before its token")
+		}
+		next := f.prepareNext(t, b, true)
+		start := time.Now()
+		export, release, err := f.s.ExchangeExport(next.ServerId, next.BackupId, next.TokenJti)
+		if err != nil || !stored().Equal(start) {
+			t.Fatal("the first use was not journaled", stored(), err)
+		}
+		request := func() {
+			t.Helper()
+			r, err := f.s.OpenExport(export.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = r.Close()
+		}
+		for range 59 {
+			synctest.Sleep(time.Second)
+			request()
+		}
+		if got := stored(); !got.Equal(start) {
+			t.Fatal("a request wrote to the journal", got.Sub(start))
+		}
+		synctest.Sleep(time.Second)
+		request()
+		if got := stored(); got.Sub(start) != time.Minute {
+			t.Fatal("no use journaled for a minute", got.Sub(start))
+		}
+		synctest.Sleep(10 * time.Second)
+		release()
+		if got := stored(); got.Sub(start) != 70*time.Second {
+			t.Fatal("the end of the session was not journaled", got.Sub(start))
+		}
+		// The retention counts from the last use, not from the last write.
+		synctest.Sleep(30 * time.Second)
+		request()
+		synctest.Sleep(exportIdle - time.Second)
+		if left := f.exportNames(t); len(left) != 1 {
+			t.Fatal("removed within an hour of its last use")
+		}
+		synctest.Sleep(2 * time.Second)
+		if left := f.exportNames(t); len(left) != 0 {
+			t.Fatal("stayed over an hour", left)
+		}
+	})
+}
+
 // A new export evicts the ones unused for the longest time, never one in use
 // or one whose token is on its way.
 //
@@ -669,7 +734,7 @@ func TestExportEviction(t *testing.T) {
 			t.Fatal("evicted an export before its token could arrive", code)
 		}
 		synctest.Sleep(exportHandover)
-		e, release := f.s.useExport(a)
+		e, release := f.s.useExport(a, false)
 		if e == nil {
 			t.Fatal("no export")
 		}

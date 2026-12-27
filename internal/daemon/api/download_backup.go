@@ -21,6 +21,10 @@ const (
 	// several ranges at once. DownloadsPerServer and DownloadsPerNode apply
 	// to them as well.
 	BackupSessionDownloads = 4
+	// BackupSessionBurst and BackupSessionRate bound the requests of one
+	// session, HEAD included: a burst, and then this many per second (S-08).
+	BackupSessionBurst = 64
+	BackupSessionRate  = 16
 	// maxRangeHeader is the contract's bound of the Range header.
 	maxRangeHeader = 256
 	// backupResponseLimit ends a response that outlives the tail of a
@@ -104,6 +108,30 @@ type backupSession struct {
 	export  backup.Export
 	release func() // ends the session's use of the export
 	pace    pace
+	rate    requestRate
+}
+
+// requestRate is a token bucket of BackupSessionBurst requests that refills
+// with BackupSessionRate per second.
+type requestRate struct {
+	mu   sync.Mutex
+	free time.Time // the time at which the whole burst is free again
+}
+
+func (r *requestRate) allow(now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	const each = time.Second / BackupSessionRate
+	free := r.free
+	if free.Before(now) {
+		free = now
+	}
+	free = free.Add(each)
+	if free.Sub(now) > BackupSessionBurst*each {
+		return false
+	}
+	r.free = free
+	return true
 }
 
 // serveBackupSession answers getBackupDownloadSession and
@@ -116,13 +144,17 @@ func (f *Files) serveBackupSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if len(r.Header.Get("Range")) > maxRangeHeader || len(r.Header.Get("If-Range")) > maxRangeHeader {
-		f.problem(w, r, apierrors.BadRequest, nil, true)
-		return
-	}
 	limited := func() {
 		w.Header().Set("Retry-After", "1")
 		f.problem(w, r, apierrors.RateLimited, nil, true)
+	}
+	if !s.backup.rate.allow(f.now()) {
+		limited()
+		return
+	}
+	if len(r.Header.Get("Range")) > maxRangeHeader || len(r.Header.Get("If-Range")) > maxRangeHeader {
+		f.problem(w, r, apierrors.BadRequest, nil, true)
+		return
 	}
 	release, ok := f.ipSlot(r.RemoteAddr)
 	if !ok {
