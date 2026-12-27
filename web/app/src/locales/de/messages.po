@@ -4068,6 +4068,10 @@ msgstr "Ein anderer Server verwendet diese externe ID bereits."
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Ein anderes System verwaltet dieses Konto, zum Beispiel der Kundenbereich Ihres Hosters. Ändern Sie Benutzernamen, Namen und E-Mail-Adresse dort."
 
+#: src/features/eggs/egg-updates.tsx
+msgid "Another update is still running. Try again in a moment."
+msgstr "Ein anderes Update läuft noch. Versuchen Sie es gleich noch einmal."
+
 #: src/features/admin-settings/test-mail.tsx
 msgid "Answer of the mail server:"
 msgstr "Antwort des Mailservers:"
@@ -4689,6 +4693,10 @@ msgstr "Wird gelöscht"
 #: src/features/mounts/mount-editor.tsx
 msgid "Below /mnt/, for example /mnt/maps."
 msgstr "Unterhalb von /mnt/, zum Beispiel /mnt/maps."
+
+#: src/features/eggs/egg-list-page.tsx
+msgid "Below are the eggs as they were loaded before."
+msgstr "Unten stehen die Eggs, wie sie zuvor geladen wurden."
 
 #: src/features/admin-settings/settings-text.ts
 #: src/features/updates/update-run.tsx
@@ -8707,8 +8715,8 @@ msgid "Every session of your account was signed out. Sign in again with the new 
 msgstr "Alle Sitzungen Ihres Kontos wurden abgemeldet. Melden Sie sich mit der neuen Adresse erneut an."
 
 #: src/features/eggs/shell-mode.tsx
-msgid "Every startup command is now one line below, with the same words. Check it before you save."
-msgstr "Jeder Startbefehl steht unten jetzt als eine Zeile mit denselben Wörtern. Prüfen Sie sie vor dem Speichern."
+msgid "Every startup command is now one line below. Check it before you save: the start script of Java images splits arguments at blanks, even inside quotes, and leaves out empty ones."
+msgstr "Jeder Startbefehl steht unten jetzt als eine Zeile. Prüfen Sie sie vor dem Speichern: Das Startskript von Java-Images trennt Argumente an Leerzeichen, auch innerhalb von Anführungszeichen, und lässt leere weg."
 
 #: src/features/setup/setup-page.tsx
 msgid "Every step is done. Finishing closes the setup for good: the setup code and this setup session stop working, and Halvo opens the dashboard."
@@ -9474,10 +9482,6 @@ msgid "From the last start; hidden values are replaced by [redacted]. Saved chan
 msgstr "Vom letzten Start; versteckte Werte sind durch [redacted] ersetzt. Gespeicherte Änderungen erscheinen hier nach dem nächsten Start."
 
 #: src/features/eggs/egg-editor.tsx
-msgid "From the next installation on, the install script of all servers of this egg may write only to /mnt/server."
-msgstr "Ab der nächsten Installation darf das Installationsskript aller Server dieses Eggs nur noch in /mnt/server schreiben."
-
-#: src/features/eggs/egg-editor.tsx
 msgid "From the next installation on, the install script of all servers of this egg may write to its whole container."
 msgstr "Ab der nächsten Installation darf das Installationsskript aller Server dieses Eggs in seinen gesamten Container schreiben."
 
@@ -9697,10 +9701,6 @@ msgid "Halvo is up to date."
 msgstr "Halvo ist auf dem neuesten Stand."
 
 #: src/features/eggs/egg-editor.tsx
-msgid "Halvo no longer sets the Java options of these servers."
-msgstr "Halvo setzt die Java-Optionen dieser Server nicht mehr."
-
-#: src/features/eggs/egg-editor.tsx
 msgid "Halvo no longer sets the Java options of this egg"
 msgstr "Halvo setzt die Java-Optionen dieses Eggs nicht mehr"
 
@@ -9731,6 +9731,10 @@ msgstr "Halvo zeigt das Signaturgeheimnis einmal an. Hinterlegen Sie es beim Emp
 #: src/features/eggs/shell-mode.tsx
 msgid "Halvo starts the program itself. It never splits a startup line for you and refuses shell syntax."
 msgstr "Halvo startet das Programm selbst. Eine Startzeile wird nie automatisch zerlegt, Shell-Syntax wird abgelehnt."
+
+#: src/features/eggs/shell-mode.tsx
+msgid "Halvo starts the program itself. The arguments of this egg come back as they were. Changes to the startup line do not go into them."
+msgstr "Halvo startet das Programm selbst. Die Argumente dieses Eggs kommen zurück, wie sie waren. Änderungen an der Startzeile gehen nicht in sie ein."
 
 #: src/features/admin-settings/mail-status.tsx
 msgid "Halvo waits until {paused} before it tries again."
@@ -19935,6 +19939,10 @@ msgstr "Die Konsolensitzung wurde abgelehnt."
 msgid "The console shows your uploaded font. If it cannot be loaded, the font from the list takes its place."
 msgstr "Die Konsole zeigt Ihre hochgeladene Schriftart. Kann sie nicht geladen werden, tritt die Schriftart aus der Liste an ihre Stelle."
 
+#: src/features/eggs/egg-editor.tsx
+msgid "The container of the install script has a read-only file system again from the next installation on; only the server directory stays writable."
+msgstr "Der Container des Installationsskripts hat ab der nächsten Installation wieder ein schreibgeschütztes Dateisystem; beschreibbar bleibt nur das Serververzeichnis."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "The container path must be below /mnt/, for example /mnt/maps."
 msgstr "Der Pfad im Container muss unterhalb von /mnt/ liegen, zum Beispiel /mnt/maps."
@@ -20367,6 +20375,10 @@ msgstr "Das Egg wird noch von Servern verwendet und kann nicht gelöscht werden.
 #: src/features/eggs/egg-updates.tsx
 msgid "The egg is unchanged."
 msgstr "Das Egg ist unverändert."
+
+#: src/features/eggs/egg-list-page.tsx
+msgid "The egg list could not be loaded again"
+msgstr "Die Liste der Eggs konnte nicht erneut geladen werden"
 
 #: src/features/eggs/egg-updates.tsx
 msgid "The egg no longer exists."
@@ -22250,6 +22262,14 @@ msgstr "Der Durchlauf konnte nicht gestartet werden. Versuchen Sie es erneut."
 msgid "The run history could not be loaded"
 msgstr "Der Verlauf konnte nicht geladen werden"
 
+#: src/features/eggs/egg-editor.tsx
+msgid "The runtime <0>{javaRuntime}</0> and the Java versions of the images are removed from the saved egg. Halvo no longer sets the Java options of these servers."
+msgstr "Die Laufzeit <0>{javaRuntime}</0> und die Java-Versionen der Images werden aus dem gespeicherten Egg entfernt. Halvo setzt die Java-Optionen dieser Server nicht mehr."
+
+#: src/features/eggs/egg-editor.tsx
+msgid "The runtime <0>{javaRuntime}</0> and the Java versions of the images are saved again. Halvo sets the Java options of these servers."
+msgstr "Die Laufzeit <0>{javaRuntime}</0> und die Java-Versionen der Images werden wieder gespeichert. Halvo setzt die Java-Optionen dieser Server."
+
 #: src/features/admin-servers/edit-server-sheet.tsx
 msgid "The same details as on the server's admin page."
 msgstr "Dieselben Angaben wie auf der Admin-Seite des Servers."
@@ -23285,8 +23305,8 @@ msgstr "Das Update hat Fehler, oder es ändert den Startmodus oder das Dateisyst
 
 #. placeholder {0}: next.results.length
 #: src/features/eggs/egg-updates.tsx
-msgid "The update has finished. {updated} of {0} eggs were updated."
-msgstr "Das Update ist abgeschlossen. {updated} von {0} Eggs wurden aktualisiert."
+msgid "The update has finished. {updated} of {0, plural, one {# egg was} other {# eggs were}} updated."
+msgstr "Das Update ist abgeschlossen. {updated} von {0, plural, one {# Egg wurde} other {# Eggs wurden}} aktualisiert."
 
 #: src/features/updates/updates-page.tsx
 msgid "The update information could not be loaded"
@@ -23343,6 +23363,10 @@ msgstr "Die Aktualisierung wurde abgebrochen."
 #: src/features/eggs/egg-updates.tsx
 msgid "The update stopped. Eggs without a result may already be updated."
 msgstr "Die Aktualisierung wurde abgebrochen. Eggs ohne Ergebnis können bereits aktualisiert sein."
+
+#: src/features/eggs/egg-updates.tsx
+msgid "The update stops after the current egg if you leave the page."
+msgstr "Das Update endet nach dem aktuellen Egg, wenn Sie die Seite verlassen."
 
 #. placeholder {0}: run.to_version
 #: src/features/updates/update-run.tsx
