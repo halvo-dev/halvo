@@ -84,28 +84,29 @@ func (s *Service) DeleteServer(ctx context.Context, subj authz.Subject, serverID
 	reqHash := sha256.Sum256([]byte("deleteServer\x00" + serverID + "\x00" + map[bool]string{false: "0", true: "1"}[force] + "\x00" + map[bool]string{false: "0", true: "1"}[keep]))
 	var res CreateResult
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		if replay, err := s.claimIdempotency(ctx, tx, subj, idemKey, reqHash); err != nil || replay != nil {
-			if replay != nil {
-				res = *replay
-				return errReplay
-			}
-			return err
-		}
 		// D37: node, (force) the server's allocations in ID order, server.
 		var allocs []infra.Allocation
-		if force {
-			if err := s.Infra.LockNode(ctx, tx, ref.NodeID); err != nil {
+		var cur Server
+		replay, err := s.withIdempotencyKey(ctx, tx, subj, idemKey, reqHash, func() (err error) {
+			if force {
+				if err = s.Infra.LockNode(ctx, tx, ref.NodeID); err != nil {
+					return err
+				}
+				if allocs, err = s.lockServerAllocations(ctx, tx, ref.ID); err != nil {
+					return err
+				}
+			} else if err = s.Infra.LockNodeShare(ctx, tx, ref.NodeID); err != nil {
 				return err
 			}
-			if allocs, err = s.lockServerAllocations(ctx, tx, ref.ID); err != nil {
-				return err
-			}
-		} else if err := s.Infra.LockNodeShare(ctx, tx, ref.NodeID); err != nil {
+			cur, err = s.lockAndLoad(ctx, tx, serverID)
 			return err
-		}
-		cur, err := s.lockAndLoad(ctx, tx, serverID)
+		})
 		if err != nil {
 			return err
+		}
+		if replay != nil {
+			res = *replay
+			return errReplay
 		}
 		if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersDelete); err != nil {
 			return err
