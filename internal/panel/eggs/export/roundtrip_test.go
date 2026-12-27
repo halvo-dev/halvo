@@ -88,6 +88,16 @@ func definitions(t *testing.T) map[string]format.Definition {
 	if valid < 100 {
 		t.Fatalf("only %d random definitions are valid", valid)
 	}
+	valid = 0
+	for seed := range uint64(200) {
+		if def := randomShellDefinition(rand.New(rand.NewPCG(seed, 564))); len(format.Validate(def)) == 0 { //nolint:gosec // reproducible test data
+			out[fmt.Sprintf("shell-seed-%d", seed)] = def
+			valid++
+		}
+	}
+	if valid < 50 {
+		t.Fatalf("only %d random shell-mode definitions are valid", valid)
+	}
 	return out
 }
 
@@ -247,7 +257,24 @@ func roundTrip(t *testing.T, def format.Definition, v variant, report export.Rep
 			c.errs = append(c.errs, fmt.Sprintf("the native format loses %v", l))
 		}
 	}
-	c.compare(tree(t, def), tree(t, *res.Definition), "")
+	want := def.Clone()
+	for i := range want.Startup {
+		// The one line of a shell-mode command is changed, never left out.
+		p := fmt.Sprintf("/startup/%d/argv", i)
+		if _, lost := c.lost[p+"/0"]; lost && want.Shell() {
+			delete(c.lost, p+"/0")
+			c.lost[p] = false
+		}
+	}
+	if _, lost := c.lost["/startup_mode"]; lost && want.Shell() {
+		// The file holds the same line; without a shell it is these words.
+		for i, cmd := range want.Startup {
+			if argv, err := importer.Tokenize(cmd.Argv[0]); err == nil {
+				want.Startup[i].Argv = argv
+			}
+		}
+	}
+	c.compare(tree(t, want), tree(t, *res.Definition), "")
 	for p, met := range c.lost {
 		if !met {
 			c.errs = append(c.errs, p+" is reported but not a field of the egg")
@@ -509,6 +536,35 @@ func randomDefinition(r *rand.Rand) format.Definition {
 	}
 	for range g.IntN(3) {
 		d.FileDenylist = append(d.FileDenylist, pick(g, "*.jar", "/secret/**", "!keep", "a b", g.word()))
+	}
+	return d
+}
+
+// randomShellDefinition is a random definition in shell mode, with lines that
+// do and that do not need a shell (SPEC-0002 D63).
+func randomShellDefinition(r *rand.Rand) format.Definition {
+	d := randomDefinition(r)
+	g := gen{r}
+	d.Runtime, d.StartupMode = nil, ptr(format.StartupModeShell)
+	for i := range d.Images {
+		d.Images[i].JavaMajor = nil
+	}
+	var env []string
+	for _, v := range d.Variables {
+		env = append(env, v.EnvName)
+	}
+	for i := range d.Startup {
+		line := "./srv"
+		if g.chance(70) {
+			line = pick(g, "[ -f a ] && ./srv", "exec env X=1 ./srv", "if [[ -d .git ]]; then git pull; fi; ./srv", "\t./srv $(cat args) ", "./srv | tee log")
+		}
+		for range g.IntN(4) {
+			line += pick(g, " ", "  ", "\t", ";") + pick(g, "--port", "$HOME", "${MOTD}", "'a b'", "\"it's\"", "`id`", "\\", "ü", g.placeholder(env), g.placeholder(env))
+		}
+		d.Startup[i].Argv = []string{line}
+	}
+	if d.Install != nil && g.chance(60) {
+		d.Install.Rootfs = ptr(format.RootfsWritable)
 	}
 	return d
 }

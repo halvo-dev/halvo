@@ -153,6 +153,10 @@ func (v *validator) definition(d Definition) {
 				v.fail(p + "/label")
 			}
 			seen[s.Label] = true
+			if d.Shell() {
+				v.shellLine(p+"/argv", s.Argv, declared)
+				continue
+			}
 			if !v.count(p+"/argv", len(s.Argv), 1, MaxArgv) {
 				continue
 			}
@@ -174,6 +178,7 @@ func (v *validator) definition(d Definition) {
 		}
 	}
 	v.runtime(d)
+	v.shellMode(d)
 	v.between("/default_port", d.DefaultPort, MinPort, MaxPort)
 	v.stop(d.Stop)
 	v.between("/stop_timeout_seconds", d.StopTimeoutSeconds, MinTimeoutSeconds, MaxTimeoutSeconds)
@@ -189,8 +194,11 @@ func (v *validator) definition(d Definition) {
 			v.fail("/install/script") // rule 8
 		}
 		v.between("/install/timeout_seconds", in.TimeoutSeconds, MinInstallTimeout, MaxInstallTimeout)
+		if in.Rootfs != nil {
+			v.oneOf("/install/rootfs", *in.Rootfs, Rootfses)
+		}
 	}
-	v.variables(d.Variables)
+	v.variables(d.Variables, d.Shell() || d.WritableInstaller())
 	if v.count("/file_denylist", len(d.FileDenylist), 0, MaxDenylist) {
 		segments := 0
 		for i, e := range d.FileDenylist {
@@ -449,14 +457,19 @@ func Reserved(env string) bool { return slices.Contains(egg.ReservedEnv(), env) 
 // ValidEnvName is the env_name pattern.
 func ValidEnvName(env string) bool { return envNameRe.MatchString(env) }
 
-func (v *validator) variables(vars []Variable) {
+// ShellReserved reports whether env changes how a shell starts or expands
+// (D66). An egg in shell mode or with a writable installer declares no such
+// variable; every other egg may.
+func ShellReserved(env string) bool { return slices.Contains(egg.ShellReservedEnv(), env) }
+
+func (v *validator) variables(vars []Variable, shell bool) {
 	if !v.count("/variables", len(vars), 0, MaxVariables) {
 		return
 	}
 	envs, names := map[string]bool{}, map[string]bool{}
 	for i, vr := range vars {
 		p := idx("/variables", i)
-		if !ValidEnvName(vr.EnvName) || Reserved(vr.EnvName) || envs[vr.EnvName] {
+		if !ValidEnvName(vr.EnvName) || Reserved(vr.EnvName) || shell && ShellReserved(vr.EnvName) || envs[vr.EnvName] {
 			v.fail(p + "/env_name")
 		}
 		envs[vr.EnvName] = true

@@ -2482,6 +2482,10 @@ msgstr "A firewall on the node or in front of it blocks port {port}. If ufw or f
 msgid "A folder cannot be moved into itself."
 msgstr "A folder cannot be moved into itself."
 
+#: src/features/account/console-font-row.tsx
+msgid "A font is uploaded."
+msgstr "A font is uploaded."
+
 #: src/lib/problem-messages.ts
 msgid "A header to keep no longer exists. Reload the webhook and try again."
 msgstr "A header to keep no longer exists. Reload the webhook and try again."
@@ -2769,6 +2773,10 @@ msgstr "A source with this name or address exists, or there are already 32 sourc
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "A stolen password is enough to take over these accounts. Ask them to add a second factor, or require one for admins in the security settings."
 msgstr "A stolen password is enough to take over these accounts. Ask them to add a second factor, or require one for admins in the security settings."
+
+#: src/features/account/console-font-row.tsx
+msgid "A TTF or WOFF2 file of at most {size}. Choose a monospaced font, so that columns line up. Only you see it."
+msgstr "A TTF or WOFF2 file of at most {size}. Choose a monospaced font, so that columns line up. Only you see it."
 
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
@@ -3465,6 +3473,10 @@ msgstr "After creating"
 msgid "After success"
 msgstr "After success"
 
+#: src/features/account/preferences-page.tsx
+msgid "After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page."
+msgstr "After you sign in, the panel opens the admin area instead of your servers. A link you came from still opens its page."
+
 #. placeholder {0}: n(rope.usedAfter)
 #. placeholder {1}: n(rope.limit)
 #: src/features/backups/safety-rope.tsx
@@ -3964,6 +3976,10 @@ msgstr "Another resource change of this server is still open."
 msgid "Another server already uses this external ID."
 msgstr "Another server already uses this external ID."
 
+#: src/features/account/profile-section.tsx
+msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
+msgstr "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
+
 #: src/features/admin-settings/test-mail.tsx
 msgid "Answer of the mail server:"
 msgstr "Answer of the mail server:"
@@ -4083,6 +4099,10 @@ msgstr "argument {n}"
 #: src/features/eggs/egg-preview.tsx
 msgid "Arguments"
 msgstr "Arguments"
+
+#: src/features/account/preferences-page.tsx
+msgid "As designed for each page"
+msgstr "As designed for each page"
 
 #: src/features/files/file-browser.tsx
 msgid "As of <0>{when}</0>"
@@ -4648,6 +4668,10 @@ msgstr "Browsers show Halvo's icon again."
 msgid "Bucket"
 msgstr "Bucket"
 
+#: src/features/account/preferences-page.tsx
+msgid "Button style"
+msgstr "Button style"
+
 #: src/features/activity/activity-event-list.tsx
 msgid "By"
 msgstr "By"
@@ -4798,6 +4822,7 @@ msgstr "Capacity"
 msgid "Captcha"
 msgstr "Captcha"
 
+#: src/features/account/preferences-page.tsx
 #: src/features/servers/server-list-toolbar.tsx
 msgid "Cards"
 msgstr "Cards"
@@ -5789,6 +5814,10 @@ msgstr "Container port"
 msgid "Content of {name}"
 msgstr "Content of {name}"
 
+#: src/features/account/preferences-page.tsx
+msgid "Content width"
+msgstr "Content width"
+
 #: src/features/nodes/node-overview.tsx
 msgid "Contention with unlimited CPU acknowledged"
 msgstr "Contention with unlimited CPU acknowledged"
@@ -6715,6 +6744,7 @@ msgstr "Dedicated cores: {0}"
 msgid "default"
 msgstr "default"
 
+#: src/features/account/preferences-page.tsx
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/eggs/egg-preview.tsx
 msgid "Default"
@@ -7642,6 +7672,7 @@ msgstr "Eggs in the index"
 msgid "Eggs included with Halvo"
 msgstr "Eggs included with Halvo"
 
+#: src/features/account/profile-section.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/auth/email-link-request.tsx
@@ -8024,6 +8055,10 @@ msgstr "Enter a whole number of pixels from {min} to {max}."
 #: src/features/schedules/schedule-dialog.tsx
 msgid "Enter a whole number of seconds from 0 to 900."
 msgstr "Enter a whole number of seconds from 0 to 900."
+
+#: src/features/account/preferences-page.tsx
+msgid "Enter a whole number of servers from {min} to {max}."
+msgstr "Enter a whole number of servers from {min} to {max}."
 
 #: src/features/eggs/egg-editor.tsx
 msgid "Enter a whole number without decimals."
@@ -8940,6 +8975,10 @@ msgstr "Finishing…"
 msgid "Firewall"
 msgstr "Firewall"
 
+#: src/features/account/profile-section.tsx
+msgid "First name"
+msgstr "First name"
+
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "First port"
 msgstr "First port"
@@ -9261,6 +9300,10 @@ msgstr "Full install output"
 #: src/features/setup/setup-bundled-eggs.tsx
 msgid "Full preview of {name}"
 msgstr "Full preview of {name}"
+
+#: src/features/account/preferences-page.tsx
+msgid "Full window width"
+msgstr "Full window width"
 
 #: src/features/servers/create-server-page.tsx
 msgid "Game"
@@ -9652,6 +9695,16 @@ msgstr "How many of these ports are taken is unknown, because the ports could no
 msgid "How many server transfers may stream at the same time from or to one node. The rest wait."
 msgstr "How many server transfers may stream at the same time from or to one node. The rest wait."
 
+#. placeholder {0}: limitsOf("servers_per_page").min
+#. placeholder {1}: limitsOf("servers_per_page").max
+#: src/features/account/preferences-page.tsx
+msgid "How many servers the list loads at once, from {0} to {1}."
+msgstr "How many servers the list loads at once, from {0} to {1}."
+
+#: src/features/account/preferences-page.tsx
+msgid "How much of a wide screen the pages fill. Small screens always use the full width."
+msgstr "How much of a wide screen the pages fill. Small screens always use the full width."
+
 #: src/features/webhooks/secret-panel.tsx
 msgid "How receivers check the signature"
 msgstr "How receivers check the signature"
@@ -9692,6 +9745,14 @@ msgstr "How to update a node by hand"
 #: src/features/account/api-keys-page.tsx
 msgid "How to use the key"
 msgstr "How to use the key"
+
+#: src/features/account/preferences-page.tsx
+msgid "How your servers are listed and where you start."
+msgstr "How your servers are listed and where you start."
+
+#: src/features/account/preferences-page.tsx
+msgid "How your servers are listed."
+msgstr "How your servers are listed."
 
 #. placeholder {0}: delivery.status_code
 #. placeholder {0}: result.status_code
@@ -9773,6 +9834,14 @@ msgstr "I reviewed these changes and want to update {name}."
 #: src/features/backups/server-backups-page.tsx
 msgid "I understand that all current files are replaced."
 msgstr "I understand that all current files are replaced."
+
+#: src/features/account/preferences-page.tsx
+msgid "Icon only"
+msgstr "Icon only"
+
+#: src/features/account/preferences-page.tsx
+msgid "Icon with its label"
+msgstr "Icon with its label"
 
 #: src/features/activity/activity-model.ts
 msgid "Identity provider"
@@ -10211,6 +10280,10 @@ msgstr "It did not finish within 5 seconds."
 msgid "It has never run."
 msgstr "It has never run."
 
+#: src/features/account/preferences-page.tsx
+msgid "It has no effect for you, because your account has no admin rights any more."
+msgstr "It has no effect for you, because your account has no admin rights any more."
+
 #: src/features/transfers/transfer-banner.tsx
 msgid "It is stopped until the move has finished. You can look at it and read the console, but not start it or change files, settings or backups in the meantime."
 msgstr "It is stopped until the move has finished. You can look at it and read the console, but not start it or change files, settings or backups in the meantime."
@@ -10566,6 +10639,10 @@ msgstr "last hour"
 msgid "Last hour"
 msgstr "Last hour"
 
+#: src/features/account/profile-section.tsx
+msgid "Last name"
+msgstr "Last name"
+
 #: src/features/allocations/auto-allocation-form.tsx
 msgid "Last port"
 msgstr "Last port"
@@ -10620,6 +10697,7 @@ msgstr "Later"
 msgid "Latest updates"
 msgstr "Latest updates"
 
+#: src/features/account/preferences-page.tsx
 #: src/features/servers/server-list-toolbar.tsx
 msgid "Layout"
 msgstr "Layout"
@@ -12056,6 +12134,10 @@ msgstr "Name, the start of a server ID, external ID, or an address such as 203.0
 msgid "Names that start with halvo., com.docker., io.containerd. or org.opencontainers. are reserved."
 msgstr "Names that start with halvo., com.docker., io.containerd. or org.opencontainers. are reserved."
 
+#: src/features/account/preferences-page.tsx
+msgid "Narrow"
+msgstr "Narrow"
+
 #: src/components/layout/main-nav.tsx
 #: src/features/account/preferences-page.tsx
 msgid "Navigation"
@@ -12559,6 +12641,10 @@ msgstr "No external account is linked."
 #: src/features/admin-settings/branding-section.tsx
 msgid "No favicon is set; Halvo's icon is used."
 msgstr "No favicon is set; Halvo's icon is used."
+
+#: src/features/account/console-font-row.tsx
+msgid "No font is uploaded."
+msgstr "No font is uploaded."
 
 #: src/features/servers/create-server-page.tsx
 msgid "No free host ports are available on this node. Add allocations or select another node."
@@ -13436,6 +13522,7 @@ msgstr "not run"
 msgid "Not saved: your identity was not confirmed."
 msgstr "Not saved: your identity was not confirmed."
 
+#: src/features/account/profile-section.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "Not set"
 msgstr "Not set"
@@ -13468,6 +13555,18 @@ msgstr "Not trusted"
 #: src/features/resources/server-resources.tsx
 msgid "Not used"
 msgstr "Not used"
+
+#: src/features/account/preferences-page.tsx
+msgid "Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar until a later version applies it."
+msgstr "Not used yet: “Top bar and sidebar” is saved, but the panel shows the sidebar until a later version applies it."
+
+#: src/features/account/preferences-page.tsx
+msgid "Not used yet: the console shows the font from the list until a later version applies yours."
+msgstr "Not used yet: the console shows the font from the list until a later version applies yours."
+
+#: src/features/account/preferences-page.tsx
+msgid "Not used yet: your choice is saved, and a later version of the panel applies it."
+msgstr "Not used yet: your choice is saved, and a later version of the panel applies it."
 
 #: src/features/egg-index/egg-index.tsx
 msgid "Not valid"
@@ -13883,6 +13982,10 @@ msgstr "Only an admin can change the limits of this server. Ask an admin for hel
 #: src/features/allocations/ports-table.tsx
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Only an admin can remove a locked port from its server."
+
+#: src/features/account/profile-section.tsx
+msgid "Only an administrator can change your name."
+msgstr "Only an administrator can change your name."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
@@ -15414,6 +15517,10 @@ msgstr "Remove the favicon?"
 msgid "Remove the filter {0} {1}"
 msgstr "Remove the filter {0} {1}"
 
+#: src/features/account/console-font-row.tsx
+msgid "Remove the font"
+msgstr "Remove the font"
+
 #: src/features/webhooks/header-editor.tsx
 msgid "Remove the header"
 msgstr "Remove the header"
@@ -15459,6 +15566,10 @@ msgstr "Remove the stored password"
 msgid "Remove the stored secret key"
 msgstr "Remove the stored secret key"
 
+#: src/features/account/console-font-row.tsx
+msgid "Remove your font?"
+msgstr "Remove your font?"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Removed as a subuser"
 msgstr "Removed as a subuser"
@@ -15476,6 +15587,7 @@ msgstr "Removed variables ({0})"
 msgid "Removing the old volume"
 msgstr "Removing the old volume"
 
+#: src/features/account/console-font-row.tsx
 #: src/features/account/passkeys-section.tsx
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-settings/branding-section.tsx
@@ -15550,6 +15662,10 @@ msgstr "Replace all files without a backup"
 #: src/features/files/file-dialogs.tsx
 msgid "Replace the existing file with the uploaded one, or skip this file."
 msgstr "Replace the existing file with the uploaded one, or skip this file."
+
+#: src/features/account/console-font-row.tsx
+msgid "Replace the font"
+msgstr "Replace the font"
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "Replace: all current files are replaced"
@@ -16914,6 +17030,10 @@ msgstr "Server ID"
 msgid "Server label"
 msgstr "Server label"
 
+#: src/features/account/preferences-page.tsx
+msgid "Server list"
+msgstr "Server list"
+
 #: src/features/settings/settings-page.tsx
 msgid "Server name"
 msgstr "Server name"
@@ -17053,6 +17173,10 @@ msgstr "Servers on this node cannot create backups: no target applies."
 #: src/features/allocations/ports-table.tsx
 msgid "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
 msgstr "Servers on this node need ports so players can connect. Create them with \"Create ports\" above, for example 25565-25600 on the node's address."
+
+#: src/features/account/preferences-page.tsx
+msgid "Servers per page"
+msgstr "Servers per page"
 
 #: src/features/admin-dashboard/dashboard-notices.tsx
 msgid "Servers run on nodes. Add a node and run the shown command on that machine."
@@ -17240,6 +17364,10 @@ msgstr "Settings"
 #: src/features/activity/activity-event-list.tsx
 msgid "Settings and configuration"
 msgstr "Settings and configuration"
+
+#: src/features/account/preferences-page.tsx
+msgid "Settings marked “Not used yet” take effect with a later version of the panel."
+msgstr "Settings marked “Not used yet” take effect with a later version of the panel."
 
 #: src/features/nodes/node-settings.tsx
 msgid "Settings of this node"
@@ -17518,6 +17646,10 @@ msgstr "Shown to users who may switch the mount on."
 #: src/features/notifications/admin-banners-page.tsx
 msgid "Shown until"
 msgstr "Shown until"
+
+#: src/features/account/preferences-page.tsx
+msgid "Shows your servers as rows or as cards. The switch above the server list changes the same setting."
+msgstr "Shows your servers as rows or as cards. The switch above the server list changes the same setting."
 
 #: src/components/layout/main-nav.tsx
 #: src/features/admin-settings/settings-text.ts
@@ -18039,6 +18171,10 @@ msgstr "Start each server on the target node when its transfer succeeded"
 #: src/features/subusers/permission-picker.tsx
 msgid "Start from a preset"
 msgstr "Start from a preset"
+
+#: src/features/account/preferences-page.tsx
+msgid "Start in the admin area"
+msgstr "Start in the admin area"
 
 #: src/features/transfers/transfer-ui.tsx
 msgid "Start on the target node"
@@ -18685,6 +18821,7 @@ msgstr "Tab inserts indentation"
 msgid "Tab moves the focus out of the editor. Turn on \"Tab inserts indentation\" to indent with Tab."
 msgstr "Tab moves the focus out of the editor. Turn on \"Tab inserts indentation\" to indent with Tab."
 
+#: src/features/account/preferences-page.tsx
 #: src/features/servers/server-list-toolbar.tsx
 msgid "Table"
 msgstr "Table"
@@ -19359,6 +19496,10 @@ msgstr "The console session expired."
 msgid "The console session was rejected."
 msgstr "The console session was rejected."
 
+#: src/features/account/preferences-page.tsx
+msgid "The console shows your uploaded font. If it cannot be loaded, the font from the list takes its place."
+msgstr "The console shows your uploaded font. If it cannot be loaded, the font from the list takes its place."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "The container path must be below /mnt/, for example /mnt/maps."
 msgstr "The container path must be below /mnt/, for example /mnt/maps."
@@ -19902,6 +20043,10 @@ msgstr "The file is larger than {editableMax}."
 msgid "The file is larger than {size}."
 msgstr "The file is larger than {size}."
 
+#: src/features/account/console-font-row.tsx
+msgid "The file is larger than {size}. Choose a smaller font file."
+msgstr "The file is larger than {size}. Choose a smaller font file."
+
 #: src/lib/problem-messages.ts
 msgid "The file is larger than the allowed size."
 msgstr "The file is larger than the allowed size."
@@ -20012,6 +20157,14 @@ msgstr "The folder could not be deleted completely in time."
 #: src/features/files/file-browser.tsx
 msgid "The folder could not be loaded"
 msgstr "The folder could not be loaded"
+
+#: src/features/account/console-font-row.tsx
+msgid "The font could not be removed. Check your connection and try again."
+msgstr "The font could not be removed. Check your connection and try again."
+
+#: src/features/account/console-font-row.tsx
+msgid "The font could not be uploaded. Check your connection and try again."
+msgstr "The font could not be uploaded. Check your connection and try again."
 
 #: src/features/servers/create-server-page.tsx
 msgid "The form is filled in from the backup. After creation the backup is restored into the new server instead of running the install script."
@@ -21019,9 +21172,17 @@ msgstr "The panel could not connect to the database host, or the admin user lack
 msgid "The panel could not read the key. Check that it is a complete public key of a supported type; RSA keys need 2048 to 16384 bits."
 msgstr "The panel could not read the key. Check that it is a complete public key of a supported type; RSA keys need 2048 to 16384 bits."
 
+#: src/features/account/console-font-row.tsx
+msgid "The panel could not read this file as a font, so nothing was saved. Choose another TTF or WOFF2 file."
+msgstr "The panel could not read this file as a font, so nothing was saved. Choose another TTF or WOFF2 file."
+
 #: src/features/databases/database-list.tsx
 msgid "The panel creates the database and a user with a random password on a database host. Only this user can access it."
 msgstr "The panel creates the database and a user with a random password on a database host. Only this user can access it."
+
+#: src/features/account/console-font-row.tsx
+msgid "The panel deletes the file. The console uses the font from the list."
+msgstr "The panel deletes the file. The console uses the font from the list."
 
 #: src/features/account/api-keys-page.tsx
 msgid "The panel did not accept an address. Check the list."
@@ -23109,6 +23270,10 @@ msgstr "This favicon is used now."
 msgid "This file cannot be edited in the browser"
 msgstr "This file cannot be edited in the browser"
 
+#: src/features/account/console-font-row.tsx
+msgid "This file is not a TTF or WOFF2 font. Choose another file."
+msgstr "This file is not a TTF or WOFF2 font. Choose another file."
+
 #: src/features/files/file-browser.tsx
 msgid "This folder does not exist (any more)."
 msgstr "This folder does not exist (any more)."
@@ -23709,6 +23874,10 @@ msgstr "Top {0}"
 #: src/features/admin-settings/settings-text.ts
 msgid "Top bar"
 msgstr "Top bar"
+
+#: src/features/account/preferences-page.tsx
+msgid "Top bar and sidebar"
+msgstr "Top bar and sidebar"
 
 #. placeholder {0}: format(total)
 #: src/features/resources/resource-ui.tsx
@@ -24382,6 +24551,10 @@ msgstr "Upload a favicon"
 msgid "Upload a file"
 msgstr "Upload a file"
 
+#: src/features/account/console-font-row.tsx
+msgid "Upload a font"
+msgstr "Upload a font"
+
 #: src/features/admin-settings/branding-section.tsx
 msgid "Upload a logo"
 msgstr "Upload a logo"
@@ -24419,6 +24592,7 @@ msgstr "Uploading to {0}"
 msgid "Uploading to {serverCount} servers"
 msgstr "Uploading to {serverCount} servers"
 
+#: src/features/account/console-font-row.tsx
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Uploading…"
@@ -24572,6 +24746,10 @@ msgstr "Use this picture"
 #: src/features/network/network-page.tsx
 msgid "Use unknown"
 msgstr "Use unknown"
+
+#: src/features/account/preferences-page.tsx
+msgid "Use your own font"
+msgstr "Use your own font"
 
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/resources/server-resources.tsx
@@ -25022,6 +25200,10 @@ msgstr "Where the panel looks for new signed releases. Updates install only from
 msgid "Where your account is signed in right now."
 msgstr "Where your account is signed in right now."
 
+#: src/features/account/preferences-page.tsx
+msgid "Whether buttons with an icon also show their label."
+msgstr "Whether buttons with an icon also show their label."
+
 #: src/features/admin-settings/mail-status.tsx
 msgid "Whether Halvo could hand its mails to the mail server."
 msgstr "Whether Halvo could hand its mails to the mail server."
@@ -25051,6 +25233,10 @@ msgstr "Why"
 #: src/features/nodes/disk-quota-warning.tsx
 msgid "Why and how to fix this"
 msgstr "Why and how to fix this"
+
+#: src/features/account/preferences-page.tsx
+msgid "Wide"
+msgstr "Wide"
 
 #: src/components/node-trust-hint.tsx
 msgid "With a domain name and a Let's Encrypt certificate for the node, this step is not needed. Ask your administrator."
@@ -25867,6 +26053,18 @@ msgstr "Your email address was changed"
 msgid "Your file session was ended, for example by a password change. Reload the page to continue."
 msgstr "Your file session was ended, for example by a password change. Reload the page to continue."
 
+#: src/features/account/console-font-row.tsx
+msgid "Your font was removed."
+msgstr "Your font was removed."
+
+#: src/features/account/console-font-row.tsx
+msgid "Your font was replaced."
+msgstr "Your font was replaced."
+
+#: src/features/account/console-font-row.tsx
+msgid "Your font was uploaded."
+msgstr "Your font was uploaded."
+
 #: src/features/account/identities-section.tsx
 msgid "Your linked accounts could not be loaded"
 msgstr "Your linked accounts could not be loaded"
@@ -25894,6 +26092,10 @@ msgstr "Your new file {file} was not saved"
 #: src/features/auth/factor-ui.tsx
 msgid "Your old recovery codes no longer work. Store these new codes in a safe place now; they are shown only this once. Each code works one time if you cannot use your second factor."
 msgstr "Your old recovery codes no longer work. Store these new codes in a safe place now; they are shown only this once. Each code works one time if you cannot use your second factor."
+
+#: src/features/account/console-font-row.tsx
+msgid "Your own font"
+msgstr "Your own font"
 
 #: src/features/account/passkeys-section.tsx
 msgid "Your passkeys could not be loaded"
@@ -25980,10 +26182,14 @@ msgstr "Your SSH keys could not be loaded"
 msgid "Your state from before the restore is kept as a backup “Before restore”."
 msgstr "Your state from before the restore is kept as a backup “Before restore”."
 
-#: src/features/account/profile-section.tsx
-msgid "Your username and the email address of your account."
-msgstr "Your username and the email address of your account."
+#: src/features/account/preferences-page.tsx
+msgid "Your uploaded font is no longer there. Upload it again to use it."
+msgstr "Your uploaded font is no longer there. Upload it again to use it."
 
 #: src/features/account/profile-section.tsx
 msgid "Your username is now {changedTo}. Use it for the next sign-in and for SFTP."
 msgstr "Your username is now {changedTo}. Use it for the next sign-in and for SFTP."
+
+#: src/features/account/profile-section.tsx
+msgid "Your username, your name and the email address of your account."
+msgstr "Your username, your name and the email address of your account."

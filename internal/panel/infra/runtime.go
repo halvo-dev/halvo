@@ -60,6 +60,10 @@ type NodeRuntime struct {
 	// Advisories is the SPEC-0012 D54 part; nil until a node that checks
 	// advisories reported it.
 	Advisories *RuntimeAdvisories
+	// InterfaceAddresses is nil and SwapAccounting empty until a v1.13 node
+	// reported them (TASK-0580); callers check Node.SupportsHostFacts too.
+	InterfaceAddresses []InterfaceAddress
+	SwapAccounting     string
 }
 
 // RuntimeAdvisories is the D54 part of a NodeRuntimeReport (S-14).
@@ -255,6 +259,7 @@ func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
 // ValidateNodeRuntime checks a NodeRuntimeReport's bounds (S-07): at most
 // 100 orphans with bounded, printable fields and at most 16 locked fields,
 // each one of LockedFields, and at most twelve distinct unsupported settings.
+// The host facts only inform and never refuse the report (CheckHostFacts).
 func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 	if len(r.GetOrphans()) > MaxOrphanContainers || len(r.GetLockedFields()) > maxLockedFields {
 		return ErrInvalidRuntimeReport
@@ -301,9 +306,13 @@ func (s *Service) SetNodeRuntimeTx(ctx context.Context, tx pgx.Tx, nodeID string
 			}
 		}
 	}
+	addresses, swap, err := hostFactsOf(r)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET runtime_reported_at = $2, orphan_containers = $3, remote_settings_disabled = $4,
-remote_settings_locked_fields = $5, io_weight_supported = $6 WHERE id = $1`,
-		nodeID, s.clock.Now(), raw, r.GetRemoteSettingsDisabled(), locked, r.GetIoWeightSupported()); err != nil {
+remote_settings_locked_fields = $5, io_weight_supported = $6, interface_addresses = $7, swap_accounting = $8 WHERE id = $1`,
+		nodeID, s.clock.Now(), raw, r.GetRemoteSettingsDisabled(), locked, r.GetIoWeightSupported(), addresses, swap); err != nil {
 		return fmt.Errorf("infra: node runtime: %w", err)
 	}
 	return s.setAdvisoriesTx(ctx, tx, nodeID, advisoriesOf(r))
@@ -363,13 +372,13 @@ func (s *Service) NodeRuntimeOf(ctx context.Context, dbtx db.DBTX, nodeID string
 		dbtx = s.pool
 	}
 	var at, issued *time.Time
-	var raw, versions, matches []byte
+	var raw, versions, matches, addresses []byte
 	var disabled, io *bool
 	var locked []string
-	var list *string
+	var list, swap *string
 	err := dbtx.QueryRow(ctx, `SELECT runtime_reported_at, orphan_containers, remote_settings_disabled, remote_settings_locked_fields, io_weight_supported,
-runtime_versions, runtime_advisories, advisory_list, advisories_issued_at
-FROM infra.nodes WHERE id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io, &versions, &matches, &list, &issued)
+runtime_versions, runtime_advisories, advisory_list, advisories_issued_at, interface_addresses, swap_accounting
+FROM infra.nodes WHERE id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io, &versions, &matches, &list, &issued, &addresses, &swap)
 	if db.IsNoRows(err) {
 		return NodeRuntime{}, ErrNodeNotFound
 	}
@@ -393,6 +402,14 @@ FROM infra.nodes WHERE id = $1`, nodeID).Scan(&at, &raw, &disabled, &locked, &io
 	}
 	if locked != nil {
 		out.LockedFields = locked
+	}
+	if len(addresses) > 0 {
+		if err := json.Unmarshal(addresses, &out.InterfaceAddresses); err != nil {
+			return NodeRuntime{}, fmt.Errorf("infra: node interface addresses: %w", err)
+		}
+	}
+	if swap != nil {
+		out.SwapAccounting = *swap
 	}
 	if list != nil {
 		if issued != nil {

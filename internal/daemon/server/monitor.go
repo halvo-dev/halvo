@@ -337,14 +337,17 @@ type DiskFields func(ctx context.Context, id string) (used *uint64, quota uint64
 // Report builds one ResourceReport: per running or starting server the
 // window values, the disk figures, the burst state and quota_repair_pending;
 // the node part and the running migrations come from node. At most 100
-// servers and 64 KiB.
+// servers and 64 KiB; the node's disks are left out of a report that would
+// exceed 64 KiB with them, so they never displace a server.
 func (mo *Monitor) Report(ctx context.Context, disk DiskFields, node func(context.Context) (*daemonv1.NodeResources, []*daemonv1.MigrationStatus)) *daemonv1.ResourceReport {
 	now := mo.Now()
 	r := &daemonv1.ResourceReport{SampledAt: timestamppb.New(now)}
+	var disks []*daemonv1.NodeDisk
 	if node != nil {
 		r.Node, r.Migrations = node(ctx)
 		if r.Node != nil {
 			r.Node.CpuUsagePermille = mo.nodeCPU(now)
+			disks, r.Node.Disks = r.Node.Disks, nil
 		}
 	}
 	mo.mu.Lock()
@@ -399,5 +402,14 @@ func (mo *Monitor) Report(ctx context.Context, disk DiskFields, node func(contex
 			break
 		}
 	}
+	if len(disks) > 0 {
+		if r.Node.Disks = disks; proto.Size(r) > 64<<10-epochBytes {
+			r.Node.Disks = nil
+		}
+	}
 	return r
 }
+
+// epochBytes is the most ResourceReport.epoch takes; the link sets it after
+// Report and drops a report above 64 KiB.
+const epochBytes = 11

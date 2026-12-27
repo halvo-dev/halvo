@@ -36,13 +36,14 @@
     "file": "pelican-eggs-games-standalone--factorio--factorio--egg-pterodactyl-factorio.json",
     "format": "PTDL_v2",
     "encoding": "json",
-    "outcome": "errors",
+    "outcome": "clean",
+    "startup_mode": "shell",
     "codes": [
-      "error:startup_shell_construct",
       "info:field_ignored",
       "info:placeholder_rewritten",
       "info:script_normalized",
-      "warning:rule_untranslatable"
+      "warning:rule_untranslatable",
+      "warning:startup_shell_construct"
     ]
   },
   {
@@ -205,10 +206,12 @@
     "file": "pelican-eggs-generic--nodejs--egg-pterodactyl-nodejs-generic.json",
     "format": "PTDL_v2",
     "encoding": "json",
-    "outcome": "errors",
+    "outcome": "clean",
+    "startup_mode": "shell",
     "codes": [
-      "error:startup_shell_construct",
-      "info:field_ignored"
+      "info:field_ignored",
+      "info:placeholder_rewritten",
+      "warning:startup_shell_construct"
     ]
   },
   {
@@ -309,12 +312,13 @@
     "file": "pelican-eggs-minecraft--java--forge--pterodactyl-egg-forge-minecraft.json",
     "format": "PTDL_v2",
     "encoding": "json",
-    "outcome": "errors",
+    "outcome": "clean",
+    "startup_mode": "shell",
     "codes": [
-      "error:startup_shell_construct",
       "info:field_ignored",
       "info:placeholder_rewritten",
-      "warning:rule_conflict"
+      "warning:rule_conflict",
+      "warning:startup_shell_construct"
     ]
   },
   {

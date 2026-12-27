@@ -185,7 +185,7 @@ var installShells = map[string]daemonv1.InstallShell{
 // delta → NodeLink): the argv templates and image of its labels, the
 // variable values, the hidden variables' keys, config files, the install
 // spec, started detection and the container port. Templates are passed
-// through unrendered (D2).
+// through unrendered (D2), the one line of a shell-mode egg too (D65).
 func BuildSpec(srv Server, def format.Definition, values map[string]string) (*daemonv1.ServerSpec, error) {
 	startup := startupOf(def, srv.StartupLabel)
 	spec := &daemonv1.ServerSpec{
@@ -227,6 +227,7 @@ func BuildSpec(srv Server, def format.Definition, values map[string]string) (*da
 		spec.Install = &daemonv1.InstallSpec{Image: in.Image, Shell: installShells[in.Shell], Script: in.Script,
 			TimeoutSeconds: uint32(in.TimeoutSeconds)} //nolint:gosec // 60..3600 (validated)
 	}
+	addEggMode(spec, def)
 	// SPEC-0013 D10, D11 (TASK-0123): the egg's feature ids, unique, in
 	// enum order (≤ 5 by the egg format).
 	spec.Features = specFeatures(def.Features)
@@ -260,8 +261,9 @@ func (s *Service) CountServers(ctx context.Context, dbtx db.DBTX, eggIDs []strin
 
 // ApplyEggUpdate implements eggs.ServerHooks (D17): every server of the egg
 // is locked; a stored value that no longer validates refuses the update
-// with egg_update_incompatible; removed labels fall back to the first
-// entry; new variables get their default; every generation increments.
+// with egg_update_incompatible, a server on a node that cannot run the new
+// definition with feature_unavailable (D72); removed labels fall back to the
+// first entry; new variables get their default; every generation increments.
 func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error {
 	q := store.New(tx)
 	rows, err := q.ServersOfEggForUpdate(ctx, &eggID)
@@ -270,6 +272,9 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 	}
 	if len(rows) == 0 {
 		return nil
+	}
+	if err := s.requireEggOnServers(ctx, tx, rows, def); err != nil {
+		return err
 	}
 	// Review M2 (D41): an egg update bumps the generation of every server of
 	// the egg, which would turn an open resource update's success into an

@@ -132,24 +132,6 @@ func TestTASK0512BridgeMTUIsStillRefused(t *testing.T) {
 	}
 }
 
-// So does advertised_ips, whatever its value (TASK-0580).
-//
-// Task: TASK-0512 AC-03
-func TestTASK0512AdvertisedIPsAreStillRefused(t *testing.T) {
-	p := paneltest.New(t, paneltest.Options{})
-	cookie := p.Login(p.CreateUser("root", true))
-	path := "/api/application/nodes/" + p.EnrollNode("node").NodeID
-	if got := patchNodeSettings(p, path, cookie, "", nil); got.Status != http.StatusOK {
-		t.Fatalf("without advertised_ips: %d %s, want 200", got.Status, got.Body)
-	}
-	for _, ips := range [][]string{{}, {"203.0.113.7"}} {
-		got := patchNodeSettings(p, path, cookie, "advertised_ips", ips)
-		if !refusesField(got, "/advertised_ips") {
-			t.Errorf("advertised_ips %v: %d %s, want 422 validation_failed for the field", ips, got.Status, got.Body)
-		}
-	}
-}
-
 // Every change of an integrations.* setting is refused with 422, one field
 // error per key, and nothing of the update is saved: nothing checks the target
 // URLs before the integrations exist. The root-only rule still comes first.

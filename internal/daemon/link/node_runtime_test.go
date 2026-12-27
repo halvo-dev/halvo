@@ -13,7 +13,8 @@ import (
 
 // SPEC-0014 D37, D59: the NodeRuntimeReport is sent after every connect
 // and on every change, within its bounds (≤ 100 orphans, ≤ 16 locked
-// fields); without a builder nothing is sent (a v1.9 daemon).
+// fields, ≤ 64 interface addresses); without a builder nothing is sent (a
+// v1.9 daemon).
 func TestNodeRuntimeReportAfterConnectAndOnChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newLinkHarness(t)
@@ -29,6 +30,7 @@ func TestNodeRuntimeReportAfterConnectAndOnChange(t *testing.T) {
 			}
 			for range 150 {
 				r.Orphans = append(r.Orphans, &daemonv1.OrphanContainer{ContainerId: "c"})
+				r.InterfaceAddresses = append(r.InterfaceAddresses, &daemonv1.InterfaceAddress{Interface: "eth0"})
 			}
 			return r
 		}
@@ -38,7 +40,7 @@ func TestNodeRuntimeReportAfterConnectAndOnChange(t *testing.T) {
 		go func() { done <- h.client.session(ctx) }()
 		p := <-h.peers
 		first := (<-p.outgoing).GetNodeRuntime()
-		if first == nil || !first.GetRemoteSettingsDisabled() || len(first.GetLockedFields()) != 16 || len(first.GetOrphans()) != 100 {
+		if first == nil || !first.GetRemoteSettingsDisabled() || len(first.GetLockedFields()) != 16 || len(first.GetOrphans()) != 100 || len(first.GetInterfaceAddresses()) != 64 {
 			t.Fatalf("first report %v", first)
 		}
 		changed <- struct{}{}

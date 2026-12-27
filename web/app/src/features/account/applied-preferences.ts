@@ -23,6 +23,26 @@ export const PREFERENCE_LIMITS = {
   graph_period_minutes: { min: 1, max: 60 },
 } as const;
 
+/**
+ * What the account stores but no part of the app reads yet (TASK-0599). The
+ * preferences page says so next to each of them. The task that applies one
+ * removes it here: the shell (TASK-0600) all but the last, the console
+ * (TASK-0590) `use_custom_console_font`.
+ */
+export type UnappliedPreference =
+  | "navigation_mixed"
+  | "content_width"
+  | "button_style"
+  | "redirect_to_admin"
+  | "use_custom_console_font";
+export const NOT_APPLIED_YET: ReadonlySet<UnappliedPreference> = new Set([
+  "navigation_mixed",
+  "content_width",
+  "button_style",
+  "redirect_to_admin",
+  "use_custom_console_font",
+]);
+
 const NAVIGATION_LAYOUTS: readonly NavigationLayout[] = ["sidebar", "top"];
 export const CONSOLE_FONT_FAMILIES: readonly ConsoleFontFamily[] = [
   "system",

@@ -44,9 +44,12 @@ type NodeProfileUpdate struct {
 	SftpAlias                *string
 	CPUCapacityPercent       *int32
 	CPUOverallocationPercent *int32
+	// AdvertisedIPs replaces the advertised addresses (TASK-0580). A create
+	// cannot set them.
+	AdvertisedIPs *[]string
 }
 
-// validate returns u with a canonical alias.
+// validate returns u with a canonical alias and canonical addresses.
 func (u NodeProfileUpdate) validate() (NodeProfileUpdate, error) {
 	var fields []problem.FieldError
 	bad := func(name string) { fields = append(fields, problem.Field("/"+name, apierrors.ValidationFailed)) }
@@ -65,6 +68,10 @@ func (u NodeProfileUpdate) validate() (NodeProfileUpdate, error) {
 	}
 	if v := u.CPUOverallocationPercent; v != nil && (*v < 0 || *v > MaxCPUOverallocationPercent) {
 		bad("cpu_overallocation_percent")
+	}
+	if u.AdvertisedIPs != nil {
+		ips, invalid := canonicalAdvertisedIPs(*u.AdvertisedIPs)
+		u.AdvertisedIPs, fields = &ips, append(fields, invalid...)
 	}
 	if len(fields) > 0 {
 		return u, problem.Validation(fields...)
@@ -140,13 +147,21 @@ func (s *Service) SetNodeProfileTx(ctx context.Context, tx pgx.Tx, nodeID string
 	}
 	next := u.apply(node.Profile)
 	changed := next.changedFrom(node.Profile)
-	if len(changed) == 0 {
-		return nil, nil
-	}
-	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET description = $2, public = $3, sftp_alias = $4,
+	if len(changed) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET description = $2, public = $3, sftp_alias = $4,
 cpu_capacity_percent = $5, cpu_overallocation_percent = $6 WHERE id = $1`,
-		nodeID, next.Description, next.Public, next.SftpAlias, next.CPUCapacityPercent, next.CPUOverallocationPercent); err != nil {
-		return nil, fmt.Errorf("infra: set node profile: %w", err)
+			nodeID, next.Description, next.Public, next.SftpAlias, next.CPUCapacityPercent, next.CPUOverallocationPercent); err != nil {
+			return nil, fmt.Errorf("infra: set node profile: %w", err)
+		}
+	}
+	if u.AdvertisedIPs != nil {
+		set, err := s.setAdvertisedIPsTx(ctx, tx, nodeID, *u.AdvertisedIPs)
+		if err != nil {
+			return nil, err
+		}
+		if set {
+			changed = append(changed, AdvertisedIPsField)
+		}
 	}
 	return changed, nil
 }
