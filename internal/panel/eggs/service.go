@@ -13,6 +13,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,6 +96,9 @@ type Source struct {
 	UpdateURL  *string
 	SHA256     string
 	ImportedAt time.Time
+	// definitionSHA256 is definitionHash of what the source gave, before any
+	// edit in the confirmation; only an import sets it, to store it.
+	definitionSHA256 *string
 }
 
 // Egg is a stored egg (EggRecord).
@@ -469,7 +474,7 @@ func (s *Service) insert(ctx context.Context, tx pgx.Tx, def format.Definition, 
 	p := store.InsertEggParams{ID: e.ID, Definition: canon, Now: now}
 	if src != nil {
 		p.SourceFormat, p.SourceUuid, p.SourceUpdateUrl = &src.Format, src.SourceUUID, src.UpdateURL
-		p.SourceSha256, p.SourceImportedAt = &src.SHA256, &src.ImportedAt
+		p.SourceSha256, p.SourceImportedAt, p.SourceDefinitionSha256 = &src.SHA256, &src.ImportedAt, src.definitionSHA256
 	}
 	q := store.New(tx)
 	if err := q.InsertEgg(ctx, p); err != nil {
@@ -778,6 +783,9 @@ func (s *Service) Update(ctx context.Context, subj authz.Subject, eggID string, 
 		}
 		if !bytes.Equal(before, after) {
 			if err := s.record(ctx, tx, subj, genactivity.AdminEggUpdate, map[string]any{"changed": changed(e.Definition, def, "definition")}, e.ID); err != nil {
+				return err
+			}
+			if err := store.New(tx).ResetNewerEggUpdateCheck(ctx, e.ID); err != nil {
 				return err
 			}
 		}
@@ -1188,6 +1196,9 @@ func (s *Service) Confirm(ctx context.Context, subj authz.Subject, id string, in
 			def = p.Definition
 		}
 		src := &Source{Format: p.Format, SourceUUID: p.SourceUUID, UpdateURL: p.UpdateURL, SHA256: p.SHA256, ImportedAt: s.Clock.Now()}
+		if src.definitionSHA256, err = definitionHash(p.Definition); err != nil {
+			return err
+		}
 		if !haveEgg {
 			if out, err = s.insert(ctx, tx, *def, src); err != nil {
 				return err
@@ -1243,7 +1254,7 @@ func (s *Service) setSource(ctx context.Context, tx pgx.Tx, eggID string, src *S
 	}
 	err := q.UpdateEggSource(ctx, store.UpdateEggSourceParams{
 		ID: eggID, SourceFormat: &src.Format, SourceUuid: src.SourceUUID, SourceUpdateUrl: src.UpdateURL,
-		SourceSha256: &src.SHA256, SourceImportedAt: &src.ImportedAt,
+		SourceSha256: &src.SHA256, SourceImportedAt: &src.ImportedAt, SourceDefinitionSha256: src.definitionSHA256,
 	})
 	if isUnique(err) {
 		return errSourceTaken
@@ -1283,14 +1294,29 @@ func (s *Service) updateChecks(ctx context.Context, dbtx db.DBTX, eggIDs []strin
 	return out, nil
 }
 
+// definitionHash is the SHA-256 of the canonical form of d, nil without one.
+func definitionHash(d *format.Definition) (*string, error) {
+	if d == nil {
+		return nil, nil
+	}
+	canon, err := format.Canonical(*d)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(canon)
+	h := hex.EncodeToString(sum[:])
+	return &h, nil
+}
+
 // upstream is what the source URL of an egg serves now.
 type upstream struct {
 	importer.Result
+	definitionSHA256 *string
 	// differs: the definition is not the stored one.
 	differs bool
-	// newer: the source changed since the egg was imported from it, and not
-	// only in what an import drops. An egg that an admin edited differs from
-	// an unchanged source, but there is no newer version of it.
+	// newer: the source gives another definition than at the import. An egg
+	// that an admin edited differs from an unchanged source, but there is no
+	// newer version of it, also when the source is only exported again.
 	newer bool
 }
 
@@ -1305,18 +1331,29 @@ func (s *Service) upstream(ctx context.Context, e Egg) (upstream, error) {
 		return upstream{}, err
 	}
 	u := upstream{Result: res, differs: true}
-	if res.Definition != nil {
-		stored, err := format.Canonical(e.Definition)
-		if err != nil {
-			return upstream{}, err
-		}
-		served, err := format.Canonical(*res.Definition)
-		if err != nil {
-			return upstream{}, err
-		}
-		u.differs = !bytes.Equal(stored, served)
+	if u.definitionSHA256, err = definitionHash(res.Definition); err != nil || u.definitionSHA256 == nil {
+		return u, err
 	}
-	u.newer = u.differs && res.SHA256 != e.Source.SHA256
+	stored, err := definitionHash(&e.Definition)
+	if err != nil {
+		return upstream{}, err
+	}
+	u.differs = *stored != *u.definitionSHA256
+	// The hash of the import is one of the panel version that stored it. A
+	// later version may read or write the same source differently, so the hash
+	// decides only when nothing else does: neither an egg that equals its
+	// source nor a file that is still the imported one is newer, and mark
+	// renews the hash of both.
+	if !u.differs || res.SHA256 == e.Source.SHA256 {
+		return u, nil
+	}
+	imported, err := store.New(s.Pool).EggSourceDefinitionSHA256(ctx, e.ID)
+	if err != nil && !db.IsNoRows(err) {
+		return upstream{}, err
+	}
+	// Without a hash (an egg from before 00129) nobody can tell an edit by
+	// hand from a newer version: say that there is one.
+	u.newer = imported == nil || *imported != *u.definitionSHA256
 	return u, nil
 }
 
@@ -1329,44 +1366,53 @@ func (u upstream) needsReview(e Egg) bool {
 }
 
 // mark stores the result of a check of e: err is why there is none. An egg
-// that was changed since e was read stays as it is.
+// that was changed since e was read stays as it is; e has no version if it
+// could not be read.
 func (s *Service) mark(ctx context.Context, e Egg, u upstream, err error) error {
 	q, now := store.New(s.Pool), s.Clock.Now()
 	if err != nil || u.Definition == nil {
-		return q.SetEggUpdateCheckFailed(ctx, store.SetEggUpdateCheckFailedParams{ID: e.ID, Version: e.Version, Now: now})
+		p := store.SetEggUpdateCheckFailedParams{ID: e.ID, Now: now}
+		if e.Version > 0 {
+			p.Version = &e.Version
+		}
+		return q.SetEggUpdateCheckFailed(ctx, p)
 	}
-	_, err = q.SetEggUpdateCheck(ctx, store.SetEggUpdateCheckParams{ID: e.ID, Version: e.Version, Available: u.newer, Now: now})
+	p := store.SetEggUpdateCheckParams{ID: e.ID, Version: e.Version, Available: u.newer, Now: now}
+	if !u.newer {
+		p.SourceDefinitionSha256 = u.definitionSHA256
+	}
+	_, err = q.SetEggUpdateCheck(ctx, p)
 	return err
 }
 
 // CheckUpdates checks the eggs that are due for a newer version of their
-// source (the periodic job): it only sets their update marker. A source that
-// cannot be fetched or read keeps the marker of the last check.
+// source (the periodic job): it only sets their update marker. A check without
+// a result keeps the marker of the last one and counts as a check, whatever
+// the reason: an egg that stayed due would keep the others from their turn.
 func (s *Service) CheckUpdates(ctx context.Context) error {
-	q := store.New(s.Pool)
-	due, err := q.EggsDueForUpdateCheck(ctx, store.EggsDueForUpdateCheckParams{
-		CheckedBefore: s.Clock.Now().Add(-UpdateCheckAfter), Max: UpdateCheckBatch})
+	now := s.Clock.Now()
+	due, err := store.New(s.Pool).EggsDueForUpdateCheck(ctx, store.EggsDueForUpdateCheckParams{
+		CheckedBefore: now.Add(-UpdateCheckAfter), Now: now, Max: UpdateCheckBatch})
 	if err != nil {
 		return fmt.Errorf("eggs: due for an update check: %w", err)
 	}
 	var failed error
 	for _, id := range due {
-		e, err := s.Load(ctx, s.Pool, id)
-		if errors.Is(err, errNotFound) || err == nil && e.updateURL() == "" {
-			continue // deleted or imported again meanwhile
-		}
-		if err != nil {
-			failed = errors.Join(failed, err) // the other eggs still get their check
-			continue
-		}
-		u, err := s.upstream(ctx, e)
+		c := s.candidate(ctx, id)
 		if ctx.Err() != nil {
 			return ctx.Err() // the panel stops: not a result of the source
 		}
-		if err != nil {
-			s.Logger.InfoContext(ctx, "egg update check failed", "egg_id", id, "error_code", problem.CodeOf(err))
+		if errors.Is(c.err, errNotFound) || c.egg.Version > 0 && c.egg.updateURL() == "" {
+			continue // deleted or imported again meanwhile
 		}
-		if err := s.mark(ctx, e, u, err); err != nil {
+		if c.err != nil {
+			code := problem.CodeOf(c.err)
+			s.Logger.InfoContext(ctx, "egg update check failed", "egg_id", id, "error_code", code)
+			if code == apierrors.Internal {
+				failed = errors.Join(failed, fmt.Errorf("eggs: update check of %s: %w", id, c.err))
+			}
+		}
+		if err := s.mark(ctx, c.egg, c.up, c.err); err != nil {
 			return fmt.Errorf("eggs: update marker: %w", err)
 		}
 	}
@@ -1394,24 +1440,25 @@ type UpdateResult struct {
 	ErrorCode *apierrors.Code
 }
 
-// candidate is an egg of a bulk update with what its source serves, or why
-// that is not known.
+// candidate is an egg with what its source serves, or why that is not known.
 type candidate struct {
 	egg Egg
 	up  upstream
 	err error
 }
 
-// candidate reads one egg and fetches its source. It runs in its own
-// goroutine, so a panic must not end the panel.
+// candidate reads one egg and fetches its source. In a bulk update it runs in
+// its own goroutine, so a panic must not end the panel; in the update check it
+// must not keep the other eggs from theirs.
 func (s *Service) candidate(ctx context.Context, eggID string) (c candidate) {
 	defer func() {
 		if p := recover(); p != nil {
 			s.Logger.ErrorContext(ctx, "egg update panicked", "egg_id", eggID, "panic", fmt.Sprintf("%T", p), "stack", string(debug.Stack()))
-			c.err = errors.New("eggs: update panicked")
+			c.egg.ID, c.err = eggID, errors.New("eggs: update panicked")
 		}
 	}()
 	c.egg, c.err = s.Load(ctx, s.Pool, eggID)
+	c.egg.ID = eggID
 	switch {
 	case c.err != nil:
 	case c.egg.updateURL() == "":
@@ -1441,9 +1488,7 @@ func (s *Service) UpdateFromSources(ctx context.Context, subj authz.Subject, egg
 	caller := ctx
 	ctx, cancel := context.WithTimeout(ctx, s.BulkTimeout)
 	deadline, _ := ctx.Deadline()
-	// Every egg gets the same share of FetchTimeout, so sources that do not
-	// answer cannot use up the time of the ones after them.
-	rounds := (len(eggIDs) + bulkFetches - 1) / bulkFetches
+	fetchEnd := time.Now().Add(s.FetchTimeout)
 	fetched := make([]chan candidate, len(eggIDs))
 	for i := range fetched {
 		fetched[i] = make(chan candidate, 1)
@@ -1455,29 +1500,61 @@ func (s *Service) UpdateFromSources(ctx context.Context, subj authz.Subject, egg
 	for range min(bulkFetches, len(eggIDs)) {
 		wg.Go(func() {
 			for i := next.Add(1) - 1; i < int64(len(eggIDs)); i = next.Add(1) - 1 {
-				fctx, done := context.WithTimeout(ctx, s.FetchTimeout/time.Duration(rounds))
+				// An equal share of the time that is left, so sources that do
+				// not answer cannot use up the time of the ones after them.
+				rounds := (len(eggIDs) - int(i) + bulkFetches - 1) / bulkFetches
+				fctx, done := context.WithTimeout(ctx, time.Until(fetchEnd)/time.Duration(rounds))
 				fetched[i] <- s.candidate(fctx, eggIDs[i])
 				done()
 			}
 		})
 	}
-	out := make([]UpdateResult, 0, len(eggIDs))
-	for i, id := range eggIDs {
+	out := make([]UpdateResult, len(eggIDs))
+	type waiting struct {
+		index int
+		candidate
+	}
+	var busy []waiting
+	for i := range eggIDs {
 		c := <-fetched[i]
-		c.egg.ID = id
 		// An egg that waits for a busy server leaves time for the others.
-		budget := max(time.Until(deadline)/time.Duration(len(eggIDs)-i), s.BulkTimeout/5)
-		out = append(out, s.apply(ctx, subj, c, budget))
+		var late bool
+		if out[i], late = s.apply(ctx, subj, c, time.Until(deadline)/time.Duration(len(eggIDs)-i)); late {
+			busy = append(busy, waiting{i, c})
+		}
 		if err := caller.Err(); err != nil {
 			return nil, err
 		}
 	}
+	// What the others left is for the eggs whose share was too short.
+	for i, w := range busy {
+		if ctx.Err() != nil {
+			break
+		}
+		out[w.index], _ = s.apply(ctx, subj, w.candidate, time.Until(deadline)/time.Duration(len(busy)-i))
+	}
+	if err := caller.Err(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
+// bulkCode is the code of a failed egg in a bulk update. The contract lists
+// what it can be; every other error is the panel's own, which the log explains
+// and a later attempt may not have.
+func bulkCode(err error) apierrors.Code {
+	switch code := problem.CodeOf(err); code {
+	case apierrors.EggFetchFailed, apierrors.EggSourceInvalid, apierrors.EggUpdateIncompatible, apierrors.ServerBusy,
+		apierrors.Conflict, apierrors.NotFound, apierrors.ValidationFailed:
+		return code
+	}
+	return apierrors.ServerBusy
+}
+
 // apply saves the update of one egg within budget, if there is one to save.
-func (s *Service) apply(ctx context.Context, subj authz.Subject, c candidate, budget time.Duration) UpdateResult {
-	r := UpdateResult{EggID: c.egg.ID}
+// late reports that the budget was too short and nothing was saved.
+func (s *Service) apply(ctx context.Context, subj authz.Subject, c candidate, budget time.Duration) (r UpdateResult, late bool) {
+	r = UpdateResult{EggID: c.egg.ID}
 	if c.egg.Version > 0 {
 		r.Version = &c.egg.Version
 	}
@@ -1494,23 +1571,23 @@ func (s *Service) apply(ctx context.Context, subj authz.Subject, c candidate, bu
 		var saved int64
 		if saved, err = s.saveUpdate(sctx, subj, c.egg, c.up); err == nil {
 			r.Outcome, r.Version = OutcomeUpdated, &saved
-			return r // the transaction set the marker
+			return r, false // the transaction set the marker
 		}
-		late := sctx.Err() != nil
+		late = sctx.Err() != nil
 		if late && problem.CodeOf(err) == apierrors.Internal {
 			err = problem.New(apierrors.ServerBusy, "The update waited too long for a server of the egg.")
 		}
 		if now, ok := s.reload(ctx, c.egg.ID); ok {
 			if late && now.Version == c.egg.Version+1 && now.Source != nil && now.Source.SHA256 == c.up.SHA256 {
 				r.Outcome, r.Version = OutcomeUpdated, &now.Version // the time ran out during the commit
-				return r
+				return r, false
 			}
 			r.Version = &now.Version
 		}
 	}
 	if err != nil {
-		code := problem.CodeOf(err)
-		if code == apierrors.Internal {
+		code := bulkCode(err)
+		if code != problem.CodeOf(err) {
 			s.Logger.ErrorContext(ctx, "egg update failed", "egg_id", c.egg.ID, "error", err)
 		}
 		r.Outcome, r.ErrorCode = OutcomeFailed, &code
@@ -1520,7 +1597,7 @@ func (s *Service) apply(ctx context.Context, subj authz.Subject, c candidate, bu
 			s.Logger.WarnContext(ctx, "egg update marker not stored", "egg_id", c.egg.ID, "error", merr)
 		}
 	}
-	return r
+	return r, late
 }
 
 // reload reads an egg after a failed update, also when the time of the bulk
@@ -1548,7 +1625,8 @@ func (s *Service) saveUpdate(ctx context.Context, subj authz.Subject, read Egg, 
 			return err
 		}
 		now := s.Clock.Now()
-		if err := s.setSource(ctx, tx, e.ID, &Source{Format: u.Format, SourceUUID: u.SourceUUID, UpdateURL: u.UpdateURL, SHA256: u.SHA256, ImportedAt: now}); err != nil {
+		if err := s.setSource(ctx, tx, e.ID, &Source{Format: u.Format, SourceUUID: u.SourceUUID, UpdateURL: u.UpdateURL, SHA256: u.SHA256, ImportedAt: now,
+			definitionSHA256: u.definitionSHA256}); err != nil {
 			return err
 		}
 		if _, err := store.New(tx).SetEggUpdateCheck(ctx, store.SetEggUpdateCheckParams{ID: e.ID, Version: out.Version, Available: false, Now: now}); err != nil {

@@ -1548,6 +1548,34 @@ func (e *env) imported(name string) string {
 	return r.ID
 }
 
+// service is an eggs service of its own on the panel of e; d sets what differs.
+func (e *env) service(d eggs.Deps) *eggs.Service {
+	e.t.Helper()
+	if d.Fetcher == nil {
+		client, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3, RootCAs: e.web.Config.RootCAs,
+			Resolver: e.web.Config.Resolver, Dialer: e.web.Config.Dialer})
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		d.Fetcher = client.Unary()
+	}
+	d.Pool, d.Clock, d.Authz = e.p.Pool, e.p.Clock, e.p.App.Authz
+	s, err := eggs.NewService(d)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	s.SetServers(e.p.App.Servers)
+	return s
+}
+
+// edit replaces the definition of an egg by hand.
+func (e *env) edit(id string, version int64, def format.Definition) {
+	e.t.Helper()
+	if res := e.do(http.MethodPut, "/api/application/eggs/"+id, map[string]any{"expected_version": version, "definition": eggBody(def)}); res.Status != http.StatusOK {
+		e.t.Fatalf("edit: %d %s", res.Status, res.Body)
+	}
+}
+
 type marker struct {
 	Version         int64           `json:"version"`
 	Definition      json.RawMessage `json:"definition"`
@@ -1697,6 +1725,184 @@ func TestEggUpdateCheck(t *testing.T) {
 	}
 }
 
+func described(name, description string) format.Definition {
+	d := named(name)
+	d.Description = description
+	return d
+}
+
+// AC-01: an egg that an admin edited, after or during the import, is newer
+// when its source gives another definition than at the import, not when the
+// source is only exported again. The first check after an edit by hand that
+// may be the newer version decides again.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheckEdited(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	want := func(step, id, state string) {
+		t.Helper()
+		if got := e.marker(id).String(); got != state {
+			t.Errorf("%s: %s, want %s", step, got, state)
+		}
+	}
+	daily := func() {
+		t.Helper()
+		e.later()
+		e.check()
+	}
+	baseline := func(id, sql string) {
+		t.Helper()
+		if _, err := e.p.Pool.Exec(ctx, "UPDATE eggs.eggs SET source_definition_sha256 = "+sql+" WHERE id = $1", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	after := e.imported("after")
+	e.edit(after, 1, described("after", "by hand"))
+	e.put("during", 1, named("during"))
+	p := e.previewOf(e.importContent(e.files["during"]))
+	var r record
+	e.confirm(p.ID, map[string]any{"definition": eggBody(described("during", "by hand"))}).JSON(t, &r)
+	during := r.ID
+	edited := map[string]string{"after": after, "during": during}
+	for name := range edited {
+		e.put(name, 2, named(name))
+	}
+	e.check()
+	for name, id := range edited {
+		want("exported again before the first check, edited "+name, id, "current")
+		e.put(name, 3, described(name, "version 2"))
+	}
+	daily()
+	for name, id := range edited {
+		want("a new version, edited "+name, id, "newer")
+	}
+
+	// The new version by hand ends the marker at once, another edit only
+	// until the next run.
+	e.edit(after, 2, described("after", "version 2"))
+	want("after an edit", after, "unknown")
+	e.edit(during, 1, described("during", "version 2, by hand"))
+	e.check()
+	want("the new version by hand", after, "current")
+	want("another edit", during, "newer")
+	e.edit(after, 3, described("after", "mine again"))
+	want("an edit of a current egg", after, "current")
+	e.put("after", 4, described("after", "version 2"))
+	daily()
+	want("exported again after the new version by hand", after, "current")
+
+	// An egg from before the migration has no hash. As long as it equals its
+	// source, or the file is the imported one, the check stores it.
+	for _, c := range []struct {
+		name  string
+		edit  bool
+		day   int
+		first string
+	}{{"equal", false, 2, "current"}, {"samefile", true, 1, "current"}, {"unknown", true, 2, "newer"}} {
+		id := e.imported(c.name)
+		baseline(id, "NULL")
+		if c.edit {
+			e.edit(id, 1, described(c.name, "by hand"))
+		}
+		e.put(c.name, c.day, named(c.name))
+		e.check()
+		want(c.name+" without a hash", id, c.first)
+		if c.first == "newer" {
+			continue
+		}
+		if !c.edit {
+			e.edit(id, 1, described(c.name, "by hand"))
+		}
+		e.put(c.name, 5, named(c.name))
+		daily()
+		want(c.name+", exported again", id, "current")
+		e.put(c.name, 6, described(c.name, "version 2"))
+		daily()
+		want(c.name+", a new version", id, "newer")
+	}
+
+	// A later panel version whose canonical form differs finds a hash that is
+	// not its own. That alone makes no egg newer, and the check renews it.
+	for _, edited := range []bool{false, true} {
+		name := fmt.Sprintf("canonical-%v", edited)
+		id := e.imported(name)
+		day := 2
+		if edited {
+			e.edit(id, 1, described(name, "by hand"))
+			day = 1
+		}
+		e.put(name, day, named(name))
+		baseline(id, "repeat('0', 64)")
+		e.check()
+		want("another canonical form, "+name, id, "current")
+		if !edited {
+			e.edit(id, 1, described(name, "by hand"))
+		}
+		e.put(name, 3, named(name))
+		daily()
+		want("the renewed hash, "+name, id, "current")
+	}
+}
+
+type panicking struct {
+	eggs.Fetcher
+	path string
+}
+
+func (f panicking) Do(r *http.Request) (*http.Response, error) {
+	if strings.HasPrefix(r.URL.Path, f.path) {
+		panic("broken")
+	}
+	return nil, errors.New("not reached")
+}
+
+// AC-01: an egg whose check panics or that cannot be read counts as checked,
+// so a full batch of them does not keep the others from their turn. An egg
+// checked in the future, by a clock that was corrected, is due.
+// Task: TASK-0570 AC-01
+func TestEggUpdateCheckStuck(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	const n = eggs.UpdateCheckBatch
+	var stuck []string
+	for i := range n {
+		stuck = append(stuck, e.imported(fmt.Sprintf("stuck%d", i)))
+	}
+	if _, err := e.p.Pool.Exec(ctx, `UPDATE eggs.eggs SET definition = '{"unknown":1}' WHERE id = ANY ($1)`, stuck[:n/2]); err != nil {
+		t.Fatal(err)
+	}
+	s := e.service(eggs.Deps{Fetcher: panicking{path: "/files/stuck"}})
+	last := e.imported("last")
+	checked := func() (count int) {
+		t.Helper()
+		if err := e.p.Pool.QueryRow(ctx, "SELECT count(*) FROM eggs.eggs WHERE update_checked_at = $1", e.p.Clock.Now()).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	if err := s.CheckUpdates(ctx); err == nil || strings.Count(err.Error(), "eggs: update check of") != n {
+		t.Errorf("the run reports %v, want %d eggs", err, n)
+	}
+	if got := checked(); got != n {
+		t.Fatalf("%d eggs checked, want %d", got, n)
+	}
+	e.check()
+	if m := e.fetches("last"); m != 1 || checked() != n+1 {
+		t.Errorf("the egg behind them was fetched %d times, %d eggs checked", m, checked())
+	}
+	for ahead, want := range map[time.Duration]int{0: 0, time.Hour: 1} {
+		if _, err := e.p.Pool.Exec(ctx, "UPDATE eggs.eggs SET update_checked_at = $2 WHERE id = $1", last, e.p.Clock.Now().Add(ahead)); err != nil {
+			t.Fatal(err)
+		}
+		before := e.fetches("last")
+		e.check()
+		if got := e.fetches("last") - before; got != want {
+			t.Errorf("checked %v ahead: %d fetches, want %d", ahead, got, want)
+		}
+	}
+}
+
 // AC-01: a check whose egg changes meanwhile stores nothing, and one that the
 // panel's shutdown ends is not a failure of the source.
 // Task: TASK-0570 AC-01
@@ -1818,7 +2024,7 @@ func TestEggBulkUpdate(t *testing.T) {
 	ctx := context.Background()
 	d := e.p.EnrollNode("bulk")
 	d.MustHello(t)
-	names := []string{"broken", "good", "same", "writable", "invalid", "strict", "missing", "noegg", "racing", "last"}
+	names := []string{"broken", "good", "same", "writable", "shell", "invalid", "strict", "missing", "noegg", "racing", "last"}
 	id := map[string]string{}
 	for _, n := range names {
 		id[n] = e.imported(n)
@@ -1848,6 +2054,14 @@ func TestEggBulkUpdate(t *testing.T) {
 	e.put("same", 2, named("same"))
 	writable := format.RootfsWritable
 	next("writable", func(d *format.Definition) { d.Install.Rootfs = &writable })
+	shell := format.StartupModeShell
+	next("shell", func(d *format.Definition) {
+		d.StartupMode = &shell
+		d.Startup = []format.StartupCommand{{Label: "Default", Argv: []string{"./start.sh && exec ./server"}}}
+		if errs := format.Validate(*d); len(errs) > 0 {
+			t.Fatalf("the shell egg is invalid: %v", errs)
+		}
+	})
 	next("invalid", func(d *format.Definition) { d.Images = nil })
 	next("strict", func(d *format.Definition) { d.Variables[0].Rules.Patterns = []string{"^Halvo"} })
 	e.putRaw("missing", "")
@@ -1872,7 +2086,7 @@ func TestEggBulkUpdate(t *testing.T) {
 		}
 		return nil
 	})
-	order := []string{"broken", "good", "same", "writable", "invalid", "strict", "missing", "noegg", "racing", "plain", "unknown", "last"}
+	order := []string{"broken", "good", "same", "writable", "shell", "invalid", "strict", "missing", "noegg", "racing", "plain", "unknown", "last"}
 	request := make([]string, len(order))
 	for i, n := range order {
 		request[i] = id[n]
@@ -1880,7 +2094,7 @@ func TestEggBulkUpdate(t *testing.T) {
 	got := e.bulk(request...)
 	e.p.App.Eggs.SetBeforeCommit(nil)
 	for i, want := range []string{
-		"failed internal v1", "updated v2", "unchanged v1", "needs_review v1", "needs_review v1", "failed egg_update_incompatible v1",
+		"failed server_busy v1", "updated v2", "unchanged v1", "needs_review v1", "needs_review v1", "needs_review v1", "failed egg_update_incompatible v1",
 		"failed egg_fetch_failed v1", "failed egg_source_invalid v1", "failed conflict v7", "failed validation_failed v1", "failed not_found", "updated v2",
 	} {
 		if got[i].String() != want {
@@ -1888,7 +2102,7 @@ func TestEggBulkUpdate(t *testing.T) {
 		}
 	}
 	// Every outcome sets the marker; "unknown" is an egg without a result.
-	for n, want := range map[string]string{"broken": "newer", "good": "current", "same": "current", "writable": "newer", "strict": "newer",
+	for n, want := range map[string]string{"broken": "newer", "good": "current", "same": "current", "writable": "newer", "shell": "newer", "strict": "newer",
 		"invalid": "newer", "missing": "unknown", "noegg": "unknown", "racing": "unknown", "plain": "unknown", "last": "current"} {
 		m := e.marker(id[n])
 		if m.String() != want || (m.UpdateCheckedAt == nil) != (n == "racing" || n == "plain") {
@@ -1989,6 +2203,11 @@ func TestEggBulkUpdateRequest(t *testing.T) {
 	if n := e.fetches("a"); n != 0 {
 		t.Errorf("the refused egg was fetched %d times", n)
 	}
+	// The limit is one of each user (S-09).
+	other := e.delegate("manager", "admin.eggs.read", "admin.eggs.manage")
+	if res := e.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/egg-updates", Cookie: other, Body: map[string]any{"egg_ids": []string{id}}}); res.Status != http.StatusOK {
+		t.Errorf("another user in the same minute: %d %s", res.Status, res.Body)
+	}
 }
 
 // AC-02: a bulk update has its result before the request ends: it fetches the
@@ -2002,17 +2221,7 @@ func TestEggBulkUpdateDeadline(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	svc := func(fetch, bulk time.Duration) *eggs.Service {
-		client, err := safehttp.NewPublic(safehttp.PublicConfig{MaxRedirects: 3, RootCAs: e.web.Config.RootCAs,
-			Resolver: e.web.Config.Resolver, Dialer: e.web.Config.Dialer})
-		if err != nil {
-			t.Fatal(err)
-		}
-		s, err := eggs.NewService(eggs.Deps{Pool: e.p.Pool, Clock: e.p.Clock, Authz: e.p.App.Authz, Fetcher: client.Unary(), FetchTimeout: fetch, BulkTimeout: bulk})
-		if err != nil {
-			t.Fatal(err)
-		}
-		s.SetServers(e.p.App.Servers)
-		return s
+		return e.service(eggs.Deps{FetchTimeout: fetch, BulkTimeout: bulk})
 	}
 	update := func(s *eggs.Service, ids ...string) (out []string) {
 		t.Helper()
@@ -2088,6 +2297,35 @@ func TestEggBulkUpdateDeadline(t *testing.T) {
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
+	}
+
+	// Six locked eggs do not use up the time of the last one, and get what it
+	// leaves: its transaction releases their servers.
+	e.p.Clock.Advance(time.Minute) // the limit of imports
+	many := changed("busy1", "busy2", "busy3", "busy4", "busy5", "busy6", "last")
+	var servers []string
+	for _, id := range many[:6] {
+		servers = append(servers, e.server(d.NodeID, id, "a"))
+	}
+	if tx, err = e.p.Pool.Begin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM servers.servers WHERE id = ANY ($1) FOR UPDATE", servers); err != nil {
+		t.Fatal(err)
+	}
+	fair := svc(0, 5*time.Second)
+	fair.SetBeforeCommit(func(ctx context.Context, own pgx.Tx) error {
+		var last bool
+		if err := own.QueryRow(ctx, "SELECT version = 2 FROM eggs.eggs WHERE id = $1", many[6]).Scan(&last); err != nil || !last {
+			return err
+		}
+		if err := tx.Rollback(context.WithoutCancel(ctx)); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			return err
+		}
+		return nil
+	})
+	if got := update(fair, many...); strings.Join(got, ",") != strings.TrimSuffix(strings.Repeat("updated v2,", 7), ",") {
+		t.Errorf("six locked eggs: %q", got)
 	}
 
 	// The time runs out while the commit is on its way: it counts if it did.

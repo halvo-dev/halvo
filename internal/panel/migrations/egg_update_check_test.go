@@ -13,7 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
-// Migration 00129 only adds two nullable columns: existing eggs stay as they
+// Migration 00129 only adds three nullable columns: existing eggs stay as they
 // are and count as never checked, the statements of the previous release keep
 // working on the new schema, and down and up again are safe.
 //
@@ -50,8 +50,8 @@ func TestEggUpdateCheckMigration(t *testing.T) {
 		update = `UPDATE eggs.eggs SET version = version + 1, definition = '{"name":"y"}', updated_at = now() WHERE id = $1`
 		source = `UPDATE eggs.eggs SET source_format = 'PTDL_v2', source_uuid = NULL, source_update_url = NULL, source_sha256 = repeat('b', 64),
 			source_imported_at = now() WHERE id = $1`
-		rows    = `SELECT jsonb_agg(to_jsonb(e) - 'update_checked_at' - 'update_available' ORDER BY id)::text FROM eggs.eggs e`
-		checked = `SELECT count(*)::text FROM eggs.eggs WHERE update_checked_at IS NOT NULL OR update_available IS NOT NULL`
+		rows    = `SELECT jsonb_agg(to_jsonb(e) - 'update_checked_at' - 'update_available' - 'source_definition_sha256' ORDER BY id)::text FROM eggs.eggs e`
+		checked = `SELECT count(*)::text FROM eggs.eggs WHERE update_checked_at IS NOT NULL OR update_available IS NOT NULL OR source_definition_sha256 IS NOT NULL`
 		first   = "egg_01m834d12we2e8b2v8d8353hcz"
 		second  = "egg_01m834d12we2e8b2v8d8353hd0"
 	)
@@ -67,7 +67,7 @@ func TestEggUpdateCheckMigration(t *testing.T) {
 		t.Errorf("existing eggs changed:\n%s\n%s", before, after)
 	}
 	exec(insert, second)
-	exec(`UPDATE eggs.eggs SET update_checked_at = now(), update_available = true WHERE id = $1`, first)
+	exec(`UPDATE eggs.eggs SET update_checked_at = now(), update_available = true, source_definition_sha256 = repeat('c', 64) WHERE id = $1`, first)
 	exec(update, first)
 	exec(source, first)
 
@@ -78,7 +78,7 @@ func TestEggUpdateCheckMigration(t *testing.T) {
 	if after := text(rows); after != before {
 		t.Errorf("down changed an egg:\n%s\n%s", before, after)
 	}
-	_, err = pool.Exec(ctx, "SELECT update_available FROM eggs.eggs")
+	_, err = pool.Exec(ctx, "SELECT update_available, source_definition_sha256 FROM eggs.eggs")
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "42703" {
 		t.Errorf("the column is still there: %v", err)
 	}

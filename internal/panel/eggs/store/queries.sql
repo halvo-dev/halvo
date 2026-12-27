@@ -1,9 +1,9 @@
 -- name: InsertEgg :exec
 INSERT INTO eggs.eggs (id, version, definition, source_format, source_uuid, source_update_url, source_sha256,
-                       source_imported_at, created_at, updated_at)
+                       source_definition_sha256, source_imported_at, created_at, updated_at)
 VALUES (sqlc.arg(id), 1, sqlc.arg(definition), sqlc.narg(source_format), sqlc.narg(source_uuid),
-        sqlc.narg(source_update_url), sqlc.narg(source_sha256), sqlc.narg(source_imported_at),
-        sqlc.arg(now), sqlc.arg(now));
+        sqlc.narg(source_update_url), sqlc.narg(source_sha256), sqlc.narg(source_definition_sha256),
+        sqlc.narg(source_imported_at), sqlc.arg(now), sqlc.arg(now));
 
 -- name: InsertTestServerEgg :execrows
 -- The migrated test-server egg (D30): inserted once, on demand.
@@ -68,7 +68,7 @@ WHERE id = sqlc.arg(id);
 UPDATE eggs.eggs
 SET source_format = sqlc.arg(source_format), source_uuid = sqlc.narg(source_uuid),
     source_update_url = sqlc.narg(source_update_url), source_sha256 = sqlc.arg(source_sha256),
-    source_imported_at = sqlc.arg(source_imported_at)
+    source_definition_sha256 = sqlc.narg(source_definition_sha256), source_imported_at = sqlc.arg(source_imported_at)
 WHERE id = sqlc.arg(id);
 
 -- name: DeleteEgg :exec
@@ -178,23 +178,35 @@ SELECT id, update_checked_at::timestamptz AS checked_at, update_available FROM e
 WHERE id = ANY (sqlc.arg(egg_ids)::text[]) AND source_update_url IS NOT NULL AND update_checked_at IS NOT NULL;
 
 -- name: EggsDueForUpdateCheck :many
+-- A check in the future is one of a clock that ran ahead: the egg is due.
 SELECT id FROM eggs.eggs
 WHERE source_update_url IS NOT NULL
-  AND (update_checked_at IS NULL OR update_checked_at <= sqlc.arg(checked_before)::timestamptz)
+  AND (update_checked_at IS NULL OR update_checked_at <= sqlc.arg(checked_before)::timestamptz
+       OR update_checked_at > sqlc.arg(now)::timestamptz)
 ORDER BY update_checked_at NULLS FIRST, id
 LIMIT sqlc.arg(max);
 
 -- name: SetEggUpdateCheck :execrows
 -- What a check found, for the version it compared: an egg that was changed
--- meanwhile keeps its marker and stays due.
-UPDATE eggs.eggs SET update_checked_at = sqlc.arg(now)::timestamptz, update_available = sqlc.arg(available)::boolean
+-- meanwhile keeps its marker and stays due. A check that found nothing newer
+-- also stores the hash of the definition the source serves.
+UPDATE eggs.eggs SET update_checked_at = sqlc.arg(now)::timestamptz, update_available = sqlc.arg(available)::boolean,
+    source_definition_sha256 = coalesce(sqlc.narg(source_definition_sha256), source_definition_sha256)
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(version) AND source_update_url IS NOT NULL;
 
 -- name: SetEggUpdateCheckFailed :exec
--- A check without a result keeps what the last one found.
+-- A check without a result keeps what the last one found. The version is NULL
+-- for an egg that could not be read.
 UPDATE eggs.eggs SET update_checked_at = sqlc.arg(now)::timestamptz
-WHERE id = sqlc.arg(id) AND version = sqlc.arg(version) AND source_update_url IS NOT NULL;
+WHERE id = sqlc.arg(id) AND version = coalesce(sqlc.narg(version), version) AND source_update_url IS NOT NULL;
 
 -- name: ResetEggUpdateCheck :exec
 -- A new source has not been checked yet.
 UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id = $1;
+
+-- name: ResetNewerEggUpdateCheck :exec
+-- An edit by hand may be the newer version itself: the next run decides.
+UPDATE eggs.eggs SET update_checked_at = NULL, update_available = NULL WHERE id = $1 AND update_available;
+
+-- name: EggSourceDefinitionSHA256 :one
+SELECT source_definition_sha256 FROM eggs.eggs WHERE id = $1;
