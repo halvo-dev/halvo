@@ -40,8 +40,8 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // and excerpt, and the autostart (TASK-0557), the node operations with their
 // outcomes and the text of a bundle (TASK-0581), the resumable backup downloads
 // (TASK-0551), the daemon settings, their outcome and the values in force
-// (TASK-0539), and the startup mode, the installer's rootfs and its scratch
-// budget (TASK-0555).
+// (TASK-0539), the startup mode, the installer's rootfs and its scratch budget
+// (TASK-0555), and the native stop (TASK-0556).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -58,13 +58,18 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.HelloRequest.supports_backup_exports", "halvo.daemon.v1.PrepareBackupDownload.resumable_export",
 	"halvo.daemon.v1.OperationEvent.export_progress", "halvo.daemon.v1.OperationEvent.export_ready",
 	"halvo.daemon.v1.Command.drop_backup_export",
+	"halvo.daemon.v1.StopMethod.native",
 }
+
+// builtValues are the same for enum values, as newShape names them: SIGABRT and
+// SIGKILL (TASK-0556).
+var builtValues = []string{"halvo.daemon.v1.StopMethod.signal = 3", "halvo.daemon.v1.StopMethod.signal = 4"}
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
 // unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0557 AC-01 AC-02, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0539 AC-01
+// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0539 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()
@@ -78,7 +83,8 @@ func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	for _, root := range []proto.Message{&daemonv1.ConnectResponse{}, &daemonv1.ConnectRequest{}, &daemonv1.HelloResponse{}, &daemonv1.HelloRequest{},
 		&daemonv1.GetServerResponse{}, &daemonv1.CommandStatus{}} {
 		eachNewShape(root, shapes, func(path string) {
-			isBuilt := newShape(root.ProtoReflect(), unbuilt) == ""
+			other := newShape(root.ProtoReflect(), unbuilt)
+			isBuilt := other == "" || slices.Contains(builtValues, other)
 			for _, version := range SupportedContractVersions {
 				got, ok := ForContract(root, version)
 				switch {
@@ -132,7 +138,7 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 		"halvo.daemon.v1.NodeRuntimeReport": {10, 11, 12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
 		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 36},
-		"halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}}
+		"halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}, "halvo.daemon.v1.StopMethod": {3}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)
 	}

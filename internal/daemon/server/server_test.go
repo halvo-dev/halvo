@@ -36,6 +36,7 @@ type fakeRuntime struct {
 	process                       *fakeProcess
 	ready                         bool
 	creates, starts, kills, stops int
+	signals                       []daemonv1.StopSignal // of every Signal call
 	// attachErrors fails that many Attach calls (SPEC-0014 D2 tests).
 	attachErrors, attaches int
 	// launches are the launches of every Create call.
@@ -131,9 +132,10 @@ func (f *fakeRuntime) Logs(_ context.Context, _ string, since, until time.Time) 
 	}
 	return io.NopCloser(strings.NewReader(strings.Join(lines, "\n") + "\n")), nil
 }
-func (f *fakeRuntime) Signal(context.Context, string, daemonv1.StopSignal) error {
+func (f *fakeRuntime) Signal(_ context.Context, _ string, s daemonv1.StopSignal) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.signals = append(f.signals, s)
 	f.stops++
 	if !f.process.ignore {
 		f.exitLocked(0)
@@ -364,7 +366,7 @@ func TestEveryStateMachineCell(t *testing.T) {
 						switch event {
 						case "ready":
 							want = daemonv1.ServerState_SERVER_STATE_RUNNING
-						case "stop", "exit", "startup_deadline":
+						case "stop", "exit": // TASK-0556: not the startup deadline
 							want = daemonv1.ServerState_SERVER_STATE_OFFLINE
 						}
 					case "running":
@@ -396,9 +398,9 @@ func TestEveryStateMachineCell(t *testing.T) {
 					}
 					if start != nil && state == "starting" {
 						r := h.result(t, start)
-						expected := map[string]string{"stop": "start_canceled", "exit": "process_exited", "startup_deadline": "start_timeout"}[event]
-						if expected != "" && r.ErrorCode != expected {
-							t.Fatalf("start result %s, want %s", r.ErrorCode, expected)
+						expected, ends := map[string]string{"stop": "start_canceled", "exit": "process_exited", "ready": "", "startup_deadline": ""}[event]
+						if ends != (r.Phase == "done") || r.ErrorCode != expected {
+							t.Fatalf("start result %s %q, want %q", r.Phase, r.ErrorCode, expected)
 						}
 					}
 				})
@@ -511,8 +513,8 @@ func TestCrashWriteAheadStartAndStopUseOriginalDeadlines(t *testing.T) {
 							t.Fatal("started twice after successful start")
 						}
 						synctest.Sleep(time.Until(before.StartDeadline) + time.Second)
-						if h.result(t, c).ErrorCode != "start_timeout" {
-							t.Fatal("startup timeout reset")
+						if r := h.result(t, c); r.Phase != "done" || r.ErrorCode != "" || !r.CompletedAt.Equal(before.StartDeadline) {
+							t.Fatal("startup timeout reset", r)
 						}
 						return
 					}
@@ -581,7 +583,9 @@ func TestHostilePanelNeverReachesRuntime(t *testing.T) {
 	})
 }
 
-func TestReadyPrintedAfterOriginalDeadlineDuringDowntimeDoesNotSucceed(t *testing.T) {
+// A started line counts after the start deadline as well (TASK-0556), also when
+// it was printed while the daemon was down.
+func TestReadyPrintedAfterOriginalDeadlineDuringDowntime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, false)
 		defer h.close()
@@ -596,8 +600,8 @@ func TestReadyPrintedAfterOriginalDeadlineDuringDowntimeDoesNotSucceed(t *testin
 		}
 		h.m = m
 		synctest.Wait()
-		if h.result(t, start).ErrorCode != "start_timeout" {
-			t.Fatal("late historical readiness extended the original deadline")
+		if r := h.result(t, start); r.Phase != "done" || r.ErrorCode != "" || r.ReadyAt.IsZero() || h.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING {
+			t.Fatal("late historical readiness was lost", r, h.state(t))
 		}
 	})
 }
@@ -684,8 +688,12 @@ func FuzzCommand(f *testing.F) {
 					t.Fatal(err)
 				}
 				for _, command := range commands {
-					if command.Action == "start" && command.Phase == "done" && command.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED && (command.ReadyAt.IsZero() || command.ContainerID == "") {
-						t.Fatal("start succeeded without readiness for its container", command)
+					if command.Action == "start" && command.Phase == "done" && command.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+						// TASK-0556: a server that is not ready ends its start at the deadline.
+						expired := !command.StartDeadline.IsZero() && !command.CompletedAt.Before(command.StartDeadline)
+						if command.ReadyAt.IsZero() && !expired || command.ContainerID == "" {
+							t.Fatal("start succeeded without readiness for its container", command)
+						}
 					}
 					if command.Action == "stop" && (command.Phase == "applying_stop" || command.Phase == "stopping") && command.KillDeadline.IsZero() {
 						t.Fatal("stop lacks kill deadline")

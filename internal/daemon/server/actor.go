@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -30,10 +31,6 @@ type exitEvent struct {
 	code int32
 	err  error
 }
-type readyEvent struct {
-	id string
-	at time.Time
-}
 type actor struct {
 	id                  string
 	manager             *Manager
@@ -56,13 +53,15 @@ type actor struct {
 	recoveryAt          time.Time
 	killIssued          bool
 	killConfirmDeadline time.Time
-	ready               chan readyEvent
+	ready               chan string // container ID
 	exit                chan exitEvent
 	pipeline            *console.Pipeline
 	attachment          runtime.Attachment
 	monitorCancel       context.CancelFunc
 	monitorWG           sync.WaitGroup
-	fallbackDeadline    time.Time
+	// overdue is the StartedAt of the start that passed its deadline without a
+	// started line (startOverdue).
+	overdue time.Time
 
 	// SPEC-0002: asynchronous phases, the resolved images of this session,
 	// the startup volume check and the quarantine signal.
@@ -543,9 +542,6 @@ func (a *actor) resume() error {
 			return err
 		}
 	}
-	if a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING && len(a.open("start")) == 0 {
-		a.fallbackDeadline = a.record.StartedAt.Add(time.Duration(a.spec.GetStartupTimeoutSeconds()) * time.Second)
-	}
 	// A volume that failed its startup check (a hole, discard not disabled,
 	// not mountable) fails the server closed: a container still running on it
 	// is stopped, open commands fail volume_failed (D51).
@@ -641,8 +637,8 @@ func (a *actor) wait(tick <-chan time.Time) (retired bool, err error) {
 			}
 		}
 	case ready := <-a.ready:
-		if ready.id == a.record.ContainerID {
-			err = a.becameReady(ready.at)
+		if ready == a.record.ContainerID {
+			err = a.becameReady()
 		}
 	case loss := <-a.streamLost:
 		err = a.attachLost(loss)
@@ -657,8 +653,8 @@ func (a *actor) wait(tick <-chan time.Time) (retired bool, err error) {
 	case <-tick:
 		select {
 		case ready := <-a.ready:
-			if ready.id == a.record.ContainerID {
-				err = a.becameReady(ready.at)
+			if ready == a.record.ContainerID {
+				err = a.becameReady()
 			} else {
 				err = a.timeout()
 			}
@@ -1226,6 +1222,10 @@ func (a *actor) stop(c *store.Command, resume bool) error {
 			return attachment.Input(ctx, value.StdinCommand)
 		case *daemonv1.StopMethod_Signal:
 			return a.manager.options.Runtime.Signal(ctx, observed.ID, value.Signal)
+		case *daemonv1.StopMethod_Native:
+			// The container's own stop signal. Like every other method it ends
+			// with a SIGKILL at the journaled kill deadline.
+			return a.manager.options.Runtime.Signal(ctx, observed.ID, daemonv1.StopSignal_STOP_SIGNAL_UNSPECIFIED)
 		default:
 			return runtime.Failure("validation_failed")
 		}
@@ -1246,26 +1246,14 @@ func (a *actor) attachExisting(c *runtime.Container) error {
 	a.armFeatures(c)
 	// Snapshot history after attaching live output. Readiness from downtime is
 	// applied before an already-expired timer can race the historical scan.
-	until := time.Now()
-	if a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING {
-		deadline := a.startDeadline()
-		if deadline.Before(until) {
-			until = deadline
-		}
-	}
 	ready := false
-	if err = a.replay(c.ID, c.StartedAt, until, a.detector(), func() { ready = true }); err != nil {
+	if err = a.replay(c.ID, c.StartedAt, time.Now(), a.detector(), func() { ready = true }); err != nil {
 		_ = attachment.Close()
 		a.attachment = nil
 		return err
 	}
 	if ready {
-		if err = a.becameReady(until); err != nil {
-			return err
-		}
-	}
-	if until.Before(time.Now()) {
-		if err = a.replay(c.ID, until.Add(time.Nanosecond), time.Now(), nil, nil); err != nil {
+		if err = a.becameReady(); err != nil {
 			return err
 		}
 	}
@@ -1344,17 +1332,27 @@ func (a *actor) stopMonitor() {
 	a.monitorWG.Wait()
 }
 
-func (a *actor) becameReady(observedAt time.Time) error {
+// becameReady is the started line of a starting server, before or after its
+// start deadline.
+func (a *actor) becameReady() error {
 	if a.record.State != daemonv1.ServerState_SERVER_STATE_STARTING {
 		return nil
 	}
-	if observedAt.After(a.startDeadline()) {
-		return a.timeout()
-	}
 	a.record.ReadyAt = time.Now()
-	a.fallbackDeadline = time.Time{}
-	changed := a.open("start")
-	for _, c := range changed {
+	if err := a.commit(a.startsSucceeded(), a.event(daemonv1.ServerState_SERVER_STATE_RUNNING, nil)); err != nil {
+		return err
+	}
+	if started := a.manager.options.Resources.Started; started != nil {
+		started(a.record.ID)
+	}
+	return nil
+}
+
+// startsSucceeded finishes the open starts of the running container. The caller
+// commits them.
+func (a *actor) startsSucceeded() []*store.Command {
+	starts := a.open("start")
+	for _, c := range starts {
 		c.ContainerID = a.record.ContainerID
 		c.ReadyAt = a.record.ReadyAt
 		if c.StartOutcome == nil && a.running != nil {
@@ -1362,20 +1360,50 @@ func (a *actor) becameReady(observedAt time.Time) error {
 		}
 		done(c, "")
 	}
-	if err := a.commit(changed, a.event(daemonv1.ServerState_SERVER_STATE_RUNNING, nil)); err != nil {
+	return starts
+}
+
+// startExpired ends the wait of the start commands at the start deadline. A
+// slow server is not stopped (TASK-0556): while its container runs, the starts
+// succeed and the server stays starting until a started line or its exit. The
+// console says so once per start.
+func (a *actor) startExpired() error {
+	observed, err := a.observe()
+	if err != nil {
 		return err
 	}
-	if started := a.manager.options.Resources.Started; started != nil && len(changed) > 0 {
-		started(a.record.ID)
+	if observed == nil {
+		return runtime.Failure("runtime_failed") // removed: the recovery settles the starts
+	}
+	if !observed.Running {
+		// The exit itself may still be on its way. exited ended the monitor, so
+		// it cannot arrive later and hit the start after a crash.
+		err = a.exited(observed.ExitCode)
+		select {
+		case <-a.exit:
+		default:
+		}
+		return err
+	}
+	if starts := a.startsSucceeded(); len(starts) > 0 {
+		if err = a.commit(starts, nil); err != nil {
+			return err
+		}
+	}
+	if !a.startOverdue() {
+		a.overdue = a.record.StartedAt
+		a.pipeline.DaemonLine(fmt.Sprintf("[halvo] no started line after %d s", a.spec.GetStartupTimeoutSeconds()))
 	}
 	return nil
 }
 
+// startOverdue reports that startExpired ran for the current start.
+func (a *actor) startOverdue() bool {
+	return !a.overdue.IsZero() && a.overdue.Equal(a.record.StartedAt)
+}
+
 func (a *actor) startDeadline() time.Time {
 	deadline := a.record.StartedAt.Add(time.Duration(a.spec.GetStartupTimeoutSeconds()) * time.Second)
-	if !a.fallbackDeadline.IsZero() {
-		deadline = a.fallbackDeadline
-	}
 	for _, c := range a.open("start") {
 		if !c.StartDeadline.IsZero() && c.StartDeadline.Before(deadline) {
 			deadline = c.StartDeadline
@@ -1422,7 +1450,6 @@ func (a *actor) exited(code int32) error {
 		done(c, "")
 		changed = append(changed, c)
 	}
-	a.fallbackDeadline = time.Time{}
 	a.record.ReadyAt = time.Time{}
 	event := a.event(daemonv1.ServerState_SERVER_STATE_OFFLINE, &code)
 	if event != nil {
@@ -1492,7 +1519,8 @@ func (a *actor) runtimeDeadline() time.Time {
 		// A KillServer waits for the exit within its confirm deadline.
 		return a.killConfirmDeadline
 	}
-	if a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING {
+	// A start that joins an overdue one is due at once.
+	if a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING && (!a.startOverdue() || len(a.open("start")) > 0) {
 		deadline = a.startDeadline()
 	}
 	if a.record.State == daemonv1.ServerState_SERVER_STATE_STOPPING {
@@ -1566,22 +1594,7 @@ func (a *actor) timeout() error {
 	}
 	switch a.record.State {
 	case daemonv1.ServerState_SERVER_STATE_STARTING:
-		starts := a.open("start")
-		suffix := a.record.ContainerID
-		if len(starts) > 0 {
-			suffix = starts[0].ID
-		}
-		for _, c := range starts {
-			done(c, "start_timeout")
-		}
-		stop := &store.Command{ID: "internal-stop:" + suffix, ServerID: a.record.ID, Action: "stop", Phase: "accepted", ReceivedAt: time.Now(), ExecutionDeadline: time.Now().Add(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second + 30*time.Second)}
-		changed := append(starts, stop)
-		if err := a.commit(changed, nil); err != nil {
-			return err
-		}
-		a.pending = append(a.pending, stop)
-		a.fallbackDeadline = time.Time{}
-		return a.stop(stop, false)
+		return a.startExpired()
 	case daemonv1.ServerState_SERVER_STATE_STOPPING:
 		if a.killIssued {
 			return runtime.Failure("runtime_failed")
