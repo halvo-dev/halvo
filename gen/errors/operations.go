@@ -402,6 +402,8 @@ func OperationErrors(operationID string) ([]Code, bool) {
 		return []Code{AccountSuspended, ApiKeyIpDenied, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotImplemented, RateLimited, TokenInvalid, Unauthorized, ValidationFailed}, true
 	case "listAdminUserApiKeys":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TargetNotDominated, Unauthorized, ValidationFailed}, true
+	case "listAdminUserIdentities":
+		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, RateLimited, TargetNotDominated, Unauthorized, ValidationFailed}, true
 	case "listAdminUserSshKeys":
 		return []Code{AccountSuspended, ApiKeyNotAllowed, BadRequest, Forbidden, Internal, Maintenance, MfaRequired, NotFound, NotImplemented, RateLimited, TargetNotDominated, Unauthorized, ValidationFailed}, true
 	case "listAdminWebhookDeliveries":
