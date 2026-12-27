@@ -10,7 +10,7 @@ import { backupKeys } from "@/features/backups/backup-model";
 import { checkboxClass, FieldErrorsContext, fieldId } from "@/features/eggs/form-fields";
 import { visibleName } from "@/features/files/paths";
 import { RepositoryChoice } from "@/features/transfers/repository-choice";
-import type { TransferCreate } from "@/features/transfers/transfer-model";
+import { REPOSITORY_POINTER, type TransferCreate } from "@/features/transfers/transfer-model";
 import { type AdminBackup, api, type Server, unwrap } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
@@ -145,7 +145,7 @@ export function BackupChoice({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <RepositoryChoice
-        pointer="/take_node_local_repository"
+        pointer={REPOSITORY_POINTER}
         checked={selection.take}
         onChange={(take) => onChange({ take, left: new Set() })}
       />

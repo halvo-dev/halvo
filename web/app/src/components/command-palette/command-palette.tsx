@@ -67,7 +67,12 @@ import {
   sendPower as requestPower,
   usePowerRequest,
 } from "@/features/servers/power-request";
-import { serverKeys, serverListQueryOptions, useAllPages } from "@/features/servers/server-queries";
+import {
+  mayRestartByItself,
+  serverKeys,
+  serverListQueryOptions,
+  useAllPages,
+} from "@/features/servers/server-queries";
 import { ApiError, type Server } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { problemMessage } from "@/lib/problem-messages";
@@ -609,7 +614,13 @@ function StopConfirmation({
       }}
       finalFocus={returnFocus}
       title={t`Stop ${name}?`}
-      description={t`Players on the server are disconnected. You can start it again at any time.`}
+      // TASK-0660: a crashed server has no players; the same sentence as beside
+      // Stop on the server page (power-controls.tsx).
+      description={
+        mayRestartByItself(server)
+          ? t`Stop cancels an automatic restart that is still waiting.`
+          : t`Players on the server are disconnected. You can start it again at any time.`
+      }
       confirmLabel={t`Stop`}
       pendingLabel={t`Stopping…`}
       onConfirm={onConfirm}
