@@ -10,8 +10,9 @@ import (
 	"github.com/halvo/halvo/internal/daemon/runtime/docker"
 )
 
-// maxKeptLogged bounds the log lines about images that a prune kept.
-const maxKeptLogged = 20
+// maxPruneLogged bounds what the log says about the images of one prune: the
+// lines about kept ones and the names of removed ones.
+const maxPruneLogged = 20
 
 // nodeOperator runs the node operations of the panel (link.NodeOperator,
 // TASK-0581).
@@ -33,18 +34,21 @@ func (o nodeOperator) DiskUsage(ctx context.Context) (*daemonv1.ReadDockerDiskUs
 	}, nil
 }
 
-// PruneImages is halvod maintenance image-prune for the panel. The images it
-// had to keep are in the node's log only: the contract neither lists nor
-// counts them.
+// PruneImages is halvod maintenance image-prune for the panel. The contract
+// has no place for the images it had to keep, nor for what a prune that failed
+// midway removed until then: both are in the node's log only, and with it in
+// the diagnostics bundle.
 func (o nodeOperator) PruneImages(ctx context.Context, dryRun bool) (*daemonv1.PruneImagesOutcome, error) {
 	res, err := o.pruner.run(ctx, dryRun, link.PruneBudget)
-	for _, kept := range res.kept[:min(len(res.kept), maxKeptLogged)] {
+	for _, kept := range res.kept[:min(len(res.kept), maxPruneLogged)] {
 		o.logger.Warn("unused image not removed", "image", kept)
 	}
-	o.logger.Info("image prune", "dry_run", dryRun, "removed", res.removed, "reclaimed_bytes", res.reclaimed, "kept", len(res.kept))
+	log := o.logger.With("dry_run", dryRun, "removed", res.removed, "reclaimed_bytes", res.reclaimed, "kept", len(res.kept))
 	if err != nil {
+		log.Warn("image prune failed midway", "removed_images", res.images[:min(len(res.images), maxPruneLogged)], "error", err.Error())
 		return nil, err
 	}
+	log.Info("image prune")
 	return &daemonv1.PruneImagesOutcome{DryRun: dryRun, ImagesRemoved: count32(res.removed), ReclaimedBytes: atLeastZero(res.reclaimed), Images: res.images}, nil
 }
 

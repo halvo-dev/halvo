@@ -18,8 +18,16 @@ import (
 //   - A pull is known from its begin until its image has the tag of the spec;
 //     what it may be about to use is held.
 //
+// The gate knows pulls, not the commands they belong to. That an image stays
+// from its pull until a container uses it follows from the daemon store: the
+// open command and the spec name it, by its tag or by a digest that the prune
+// resolves (platform.storedImages).
+//
 // It works within one process. halvod maintenance image-prune runs beside
-// the daemon: for it Docker's own refusal and a new pull remain.
+// the daemon and does not see its pulls and lookups. It therefore leaves
+// images without a tag alone: one may have been pulled a moment ago, and its
+// tag would fail. A tagged image that it removes between the daemon's lookup
+// and the container fails that start, unless Docker refuses the removal.
 type imageGate struct {
 	mu       sync.Mutex
 	removing chan struct{} // closed when the claimed removal ends; nil without one
@@ -31,9 +39,11 @@ type pullState int
 
 const (
 	pullRunning pullState = iota + 1
-	// pullUntagged is a finished pull whose image has no tag yet. It never
-	// gets one when the spec names a digest; the next pull drops it then,
-	// and the spec holds the image.
+	// pullUntagged is a finished pull whose image has no tag yet. When the
+	// next pull begins, it has the tag or never gets one, because the puller
+	// tags before it takes the next pull: the state ends then. An image
+	// pulled for a digest in the spec gets no tag; the store holds it from
+	// the begin of the pull.
 	pullUntagged
 )
 
@@ -89,8 +99,8 @@ func (g *imageGate) pull(ctx context.Context, ref string) error {
 	})
 }
 
-// pulled ends the pull of ref; after a success its image is held until
-// tagged or the next pull.
+// pulled ends the pull of ref; after a success its image is held until it is
+// tagged, or cannot be any more (pullUntagged).
 func (g *imageGate) pulled(ref string, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
