@@ -15,6 +15,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/eggs"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/paneltest"
@@ -571,5 +572,162 @@ func TestEggUpdateTakesNoNodeRow(t *testing.T) {
 	}
 	if n := w.count("SELECT generation FROM servers.servers WHERE id = $1", same); n != generationSame+1 {
 		t.Errorf("generation of the unchanged server %d, want %d", n, generationSame+1)
+	}
+}
+
+// Every transaction that updates a server row a second time locks the
+// server's egg FOR KEY SHARE through the unchanged foreign key, and an egg
+// update waits for that server row while it holds the egg. Its egg lock must
+// let the foreign key through. A resource update reads the definition of the
+// egg, so it takes the egg FOR SHARE before the server row.
+// Task: TASK-0635 AC-01
+func TestServerChangeVersusEggUpdateLockOrder(t *testing.T) {
+	t.Parallel()
+	const setLastCommand, lockEggForShare = "-- name: SetLastCommand ", "-- name: LockEggForShare "
+	crashLock := func(w *mw, _ []string) { w.exec("UPDATE servers.servers SET crash_locked = true") }
+	for _, tc := range []struct {
+		name, pause string
+		prepare     func(w *mw, srvs []string)
+		run         func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error
+		want        apierrors.Code // "" for success
+	}{
+		{"suspension", bumpGrantGeneration, nil, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.SetSuspension(context.Background(), subj, srvs[0], true)
+			return err
+		}, ""},
+		{"deletion", bumpGrantGeneration, nil, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.DeleteServer(context.Background(), subj, srvs[0], false, nil, func(string) ([]byte, error) { return []byte("{}"), nil })
+			return err
+		}, ""},
+		{"forced deletion", bumpGrantGeneration, nil, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			return forceDelete(s, subj, srvs[0])
+		}, ""},
+		{"owner change", bumpGrantGeneration, nil, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.UpdateDetails(context.Background(), subj, srvs[0], servers.DetailsInput{OwnerID: &w.root.ID})
+			return err
+		}, ""},
+		{"start of a crash-locked server", setLastCommand, crashLock, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.Power(context.Background(), subj, srvs[0], servers.ActionStart)
+			return err
+		}, ""},
+		{"node start with crash-locked servers", setLastCommand, crashLock, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			n, err := s.NodePower(context.Background(), subj, w.d.NodeID, servers.ActionStart)
+			if err == nil && n != len(srvs) {
+				err = fmt.Errorf("%d servers started, want %d", n, len(srvs))
+			}
+			return err
+		}, ""},
+		// The egg update gets the egg first and changes the server.
+		{"resource update", lockEggForShare, nil, func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.UpdateResources(context.Background(), subj, srvs[0], servers.UpdateInput{ExpectedGeneration: 1})
+			return err
+		}, apierrors.Conflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newMW(t)
+			srvs := []string{w.newServer(), w.newServer()}
+			slices.Sort(srvs)
+			if tc.prepare != nil {
+				tc.prepare(w, srvs)
+			}
+			subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			s, ready, release := pausedService(t, w.p, tc.pause)
+			errServer, errEgg := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.run(w, s, subj, srvs) },
+				func() error { return updateEgg(w.p, w.root, w.eggA) })
+			if errEgg != nil {
+				t.Errorf("egg update: %v", errEgg)
+			}
+			if tc.want == "" && errServer != nil || tc.want != "" && problem.CodeOf(errServer) != tc.want {
+				t.Errorf("%s: %v, want %q", tc.name, errServer, tc.want)
+			}
+		})
+	}
+}
+
+// The confirmation of an import can give the egg another source UUID. That is
+// a unique key, so PostgreSQL takes the egg FOR UPDATE for the statement, when
+// the transaction holds every server of the egg: nobody may hold the egg and
+// wait for one of these servers.
+// Task: TASK-0635 AC-01
+func TestServerChangeVersusEggImportLockOrder(t *testing.T) {
+	t.Parallel()
+	const source = `{"meta":{"version":"PLCN_v3"},"uuid":"0f3c1b8e-6f0b-4c43-9d5c-2f1f5a7e9b10","name":"Imported egg","author":"a@example.test",
+ "docker_images":{"Java 21":"ghcr.io/pterodactyl/yolks:java_21"},"startup_commands":{"Default":"java -jar server.jar"},
+ "config":{"files":{},"startup":{"done":"Done"},"stop":"stop"},
+ "scripts":{"installation":{"script":"echo hi","container":"ghcr.io/pterodactyl/installers:alpine","entrypoint":"ash"}},"variables":[]}`
+	for _, tc := range []struct {
+		name, pause string
+		run         func(w *mw, s *servers.Service, subj authz.Subject, srvs []string) error
+	}{
+		{"suspension", bumpGrantGeneration, func(_ *mw, s *servers.Service, subj authz.Subject, srvs []string) error {
+			_, err := s.SetSuspension(context.Background(), subj, srvs[0], true)
+			return err
+		}},
+		{"decommission", lockServer, func(w *mw, s *servers.Service, subj authz.Subject, _ []string) error {
+			_, err := s.DecommissionNode(context.Background(), subj, w.d.NodeID, "res", true)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newMW(t)
+			srvs := []string{w.newServer(), w.newServer()}
+			slices.Sort(srvs)
+			subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+			p, err := w.p.App.Eggs.ImportContent(t.Context(), subj, []byte(source))
+			if err != nil || p.Definition == nil || p.SourceUUID == nil || p.Match != nil {
+				t.Fatalf("preview: %+v, %v", p, err)
+			}
+			if tc.name == "decommission" {
+				lose(w.p)
+			}
+			s, ready, release := pausedService(t, w.p, tc.pause)
+			version := int64(1)
+			errServer, errImport := raceNodeLock(t, w.p, ready, release,
+				func() error { return tc.run(w, s, subj, srvs) },
+				func() error {
+					_, _, err := w.p.App.Eggs.Confirm(context.Background(), subj, p.ID, eggs.ConfirmInput{TargetEggID: &w.eggA, ExpectedVersion: &version})
+					return err
+				})
+			if errServer != nil || errImport != nil {
+				t.Fatalf("%s: %v, import: %v", tc.name, errServer, errImport)
+			}
+			if n := w.count("SELECT count(*) FROM eggs.eggs WHERE id = $1 AND source_uuid = $2", w.eggA, *p.SourceUUID); n != 1 {
+				t.Error("the egg has not got the source UUID of the import")
+			}
+		})
+	}
+}
+
+// A resource update locks the egg it read before its transaction, so a server
+// that got another egg meanwhile is a conflict, even for a request that names
+// the new generation: the definition would be the one of the old egg.
+// Task: TASK-0635 AC-01
+func TestResourceUpdateRefusesAnotherEgg(t *testing.T) {
+	t.Parallel()
+	w := newMW(t)
+	srv := w.newServer()
+	subj := authz.Subject{UserID: w.root.ID, RootAdmin: true}
+	generation := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv))
+	s, ready, release := pausedService(t, w.p, "FROM infra.nodes WHERE id = $1 FOR NO KEY UPDATE")
+	errUpdate, errEgg := raceNodeLock(t, w.p, ready, release,
+		func() error {
+			_, err := s.UpdateResources(context.Background(), subj, srv, servers.UpdateInput{ExpectedGeneration: generation + 1})
+			return err
+		},
+		func() error {
+			_, err := w.p.App.Servers.UpdateAdminStartup(context.Background(), subj, srv, servers.AdminStartupInput{ExpectedGeneration: generation, EggID: &w.eggB})
+			return err
+		})
+	if errEgg != nil {
+		t.Fatalf("egg change: %v", errEgg)
+	}
+	if n := int64(w.count("SELECT generation FROM servers.servers WHERE id = $1", srv)); n != generation+1 {
+		t.Fatalf("generation %d after the egg change, want %d", n, generation+1)
+	}
+	if problem.CodeOf(errUpdate) != apierrors.Conflict {
+		t.Errorf("resource update: %v, want %s", errUpdate, apierrors.Conflict)
 	}
 }

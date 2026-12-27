@@ -21,9 +21,10 @@
 //     of several nodes in ID order);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
-//  4. eggs.eggs (FOR SHARE in server create after the node row and in
-//     GetServer after the node row; FOR UPDATE in egg update, delete and
-//     import confirm; FOR KEY SHARE when an import preview matches it,
+//  4. eggs.eggs (FOR SHARE after the node row in server create, GetServer,
+//     a startup change and a resource update, and when an import preview
+//     matches the egg; FOR NO KEY UPDATE in egg update, import confirm and
+//     icon change; FOR UPDATE in egg delete and first export, see below;
 //     SPEC-0002 § Behavior 3 and 4);
 //  5. servers.commands;
 //     5a. infra.allocations (SPEC-0005 D37), in ID order. Every change of a
@@ -41,9 +42,9 @@
 //     locks its server row first and reaches the node row only through a
 //     foreign key, FOR KEY SHARE; a decommission locks the servers of the
 //     node and those of its open transfers, which can be on another node:
-//     their eggs, their allocations, all of the servers and then their
-//     owners' auth.users rows, each in ID order, before it ends a transfer,
-//     because a cleanup command reaches its server through a foreign key, and
+//     their allocations, all of the servers and then their owners'
+//     auth.users rows, each in ID order, before it ends a transfer, because
+//     a cleanup command reaches its server through a foreign key, and
 //     before the first revocation, which takes authz.revocation_log_head);
 //     6a. servers.resource_updates and servers.dedicated_cores (SPEC-0004
 //     D49: node row, then server row, then the node's core rows; server
@@ -57,9 +58,9 @@
 //
 // The egg transactions follow this order: import confirm reads its preview
 // without a lock to find the target egg, locks the egg, then locks and
-// revalidates the preview; preview creation locks the matched egg FOR KEY
-// SHARE before the quota row and inserts the preview last; egg delete
-// locks the egg and only then lets the foreign key action touch previews.
+// revalidates the preview; preview creation locks the matched egg FOR SHARE
+// before the quota row and inserts the preview last; egg delete locks the
+// egg and only then lets the foreign key action touch previews.
 // GetServer reads the server, locks its egg FOR SHARE and reads the server
 // and its variable values again on the same connection, so the spec is one
 // coherent state (an egg update cannot commit in between).
@@ -110,7 +111,24 @@
 // purge of a server with a database holds the node and reaches the host
 // through a foreign key.
 //
-// Tests: TestBackupCreateVersusResourceReportLockOrder,
+// The egg row has the same two exclusive modes. An egg update and an import
+// confirm wait for every server of the egg while they hold the egg, and a
+// transaction that holds one of these servers reaches the egg through its
+// foreign key when it updates the server a second time (a suspension, a
+// deletion, an owner change, the start of a crash-locked server). They
+// therefore take the egg FOR NO KEY UPDATE, which still excludes every other
+// change and every reader of the definition (FOR SHARE). FOR UPDATE is only for
+// the deletion and the export UUID, a unique key; its holder never waits for a
+// server row. A confirm that changes the source UUID, a unique key too, gets
+// that mode for its statement when it holds every server of the egg, so no
+// transaction may lock an egg FOR KEY SHARE before it holds its server rows. A
+// transaction that reads the definition takes the egg FOR SHARE before the
+// server row and refuses a server that has another egg by then.
+//
+// Tests: TestServerChangeVersusEggUpdateLockOrder,
+// TestServerChangeVersusEggImportLockOrder,
+// TestResourceUpdateRefusesAnotherEgg,
+// TestBackupCreateVersusResourceReportLockOrder,
 // TestNodeRowWritersOfOneNodeSerialize,
 // TestResourceReportLetsAStopQueueItsCommand,
 // TestServerCommandVersusForcedDeleteLockOrder,

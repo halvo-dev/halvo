@@ -478,21 +478,83 @@ func (q *Queries) ListEggs(ctx context.Context, arg ListEggsParams) ([]ListEggsR
 	return items, nil
 }
 
-const lockEggForKeyShare = `-- name: LockEggForKeyShare :one
-SELECT id, version FROM eggs.eggs WHERE id = $1 FOR KEY SHARE
+const lockEgg = `-- name: LockEgg :one
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = $1 FOR NO KEY UPDATE
 `
 
-type LockEggForKeyShareRow struct {
-	ID      string
-	Version int64
+type LockEggRow struct {
+	ID               string
+	Version          int64
+	Definition       []byte
+	SourceFormat     *string
+	SourceUuid       *string
+	SourceUpdateUrl  *string
+	SourceSha256     *string
+	SourceImportedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
-// A preview that matches an egg locks it FOR KEY SHARE (its foreign key
-// needs that lock anyway) before the quota row (lock order, doc.go).
-func (q *Queries) LockEggForKeyShare(ctx context.Context, id string) (LockEggForKeyShareRow, error) {
-	row := q.db.QueryRow(ctx, lockEggForKeyShare, id)
-	var i LockEggForKeyShareRow
-	err := row.Scan(&i.ID, &i.Version)
+// Every change of an egg holds this row lock (Service.lock). It excludes every
+// other LockEgg and every FOR SHARE, but not the FOR KEY SHARE of a foreign
+// key: a transaction that holds a server row, for which an egg update waits,
+// can still reach the server's egg (internal/panel/doc.go).
+func (q *Queries) LockEgg(ctx context.Context, id string) (LockEggRow, error) {
+	row := q.db.QueryRow(ctx, lockEgg, id)
+	var i LockEggRow
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.Definition,
+		&i.SourceFormat,
+		&i.SourceUuid,
+		&i.SourceUpdateUrl,
+		&i.SourceSha256,
+		&i.SourceImportedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockEggExclusive = `-- name: LockEggExclusive :one
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = $1 FOR UPDATE
+`
+
+type LockEggExclusiveRow struct {
+	ID               string
+	Version          int64
+	Definition       []byte
+	SourceFormat     *string
+	SourceUuid       *string
+	SourceUpdateUrl  *string
+	SourceSha256     *string
+	SourceImportedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// Only to delete the egg or set its export UUID, a unique key
+// (Service.lockExclusive).
+func (q *Queries) LockEggExclusive(ctx context.Context, id string) (LockEggExclusiveRow, error) {
+	row := q.db.QueryRow(ctx, lockEggExclusive, id)
+	var i LockEggExclusiveRow
+	err := row.Scan(
+		&i.ID,
+		&i.Version,
+		&i.Definition,
+		&i.SourceFormat,
+		&i.SourceUuid,
+		&i.SourceUpdateUrl,
+		&i.SourceSha256,
+		&i.SourceImportedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
@@ -535,40 +597,21 @@ func (q *Queries) LockEggForShare(ctx context.Context, id string) (LockEggForSha
 	return i, err
 }
 
-const lockEggForUpdate = `-- name: LockEggForUpdate :one
-SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
-       created_at, updated_at
-FROM eggs.eggs WHERE id = $1 FOR UPDATE
+const lockEggVersionForShare = `-- name: LockEggVersionForShare :one
+SELECT id, version FROM eggs.eggs WHERE id = $1 FOR SHARE
 `
 
-type LockEggForUpdateRow struct {
-	ID               string
-	Version          int64
-	Definition       []byte
-	SourceFormat     *string
-	SourceUuid       *string
-	SourceUpdateUrl  *string
-	SourceSha256     *string
-	SourceImportedAt *time.Time
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+type LockEggVersionForShareRow struct {
+	ID      string
+	Version int64
 }
 
-func (q *Queries) LockEggForUpdate(ctx context.Context, id string) (LockEggForUpdateRow, error) {
-	row := q.db.QueryRow(ctx, lockEggForUpdate, id)
-	var i LockEggForUpdateRow
-	err := row.Scan(
-		&i.ID,
-		&i.Version,
-		&i.Definition,
-		&i.SourceFormat,
-		&i.SourceUuid,
-		&i.SourceUpdateUrl,
-		&i.SourceSha256,
-		&i.SourceImportedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
+// A preview that matches an egg locks it FOR SHARE before the quota row (lock
+// order, doc.go), so it waits for a running update and names the new version.
+func (q *Queries) LockEggVersionForShare(ctx context.Context, id string) (LockEggVersionForShareRow, error) {
+	row := q.db.QueryRow(ctx, lockEggVersionForShare, id)
+	var i LockEggVersionForShareRow
+	err := row.Scan(&i.ID, &i.Version)
 	return i, err
 }
 
