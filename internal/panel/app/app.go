@@ -728,7 +728,7 @@ func New(o Options) (*App, error) {
 	// SPEC-0010 (TASK-0092): admin user management over the auth owner's
 	// services and the branding images.
 	a.AdminUsers = &admin.Users{Pool: o.Pool, Auth: a.Auth, Roles: a.Roles, Authz: a.Authz, Logger: o.Logger,
-		Accounts: adminAccounts{admin: a.Auth.Admin()}}
+		Accounts: adminAccounts{admin: a.Auth.Admin()}, Servers: a.Servers}
 	a.Branding = &admin.Branding{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Recorder: a.Recorder, Decoder: admin.NewDecoder()}
 	activityReader := &activity.Reader{Pool: o.Pool, Authz: a.Authz, Setting: func(ctx context.Context, k gensettings.Key) (bool, error) {
 		return a.Settings.Bool(ctx, nil, k)
