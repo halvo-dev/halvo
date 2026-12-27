@@ -18,23 +18,32 @@ export function useStartupModeLabel(): (mode: StartupMode | undefined) => string
   return (mode) => (mode === "shell" ? t`Shell mode` : t`Argument list, without a shell`);
 }
 
-export function ShellModeCallout({ context }: { context: "preview" | "egg" }) {
+/** `draft`: the admin chose shell mode in the editor and has not saved it. */
+export function ShellModeCallout({ context }: { context: "preview" | "egg" | "draft" }) {
   return (
     <Callout
       data-shell-mode={context}
       icon={<SquareTerminalIcon aria-hidden="true" />}
-      title={<Trans>This egg runs in shell mode</Trans>}
+      title={
+        context === "draft" ? (
+          <Trans>Shell mode starts when you save</Trans>
+        ) : (
+          <Trans>This egg runs in shell mode</Trans>
+        )
+      }
       description={
         context === "preview" ? (
           <Trans>
             Its startup command needs a shell. Shell mode is switched on when you confirm the
             import, not before.
           </Trans>
-        ) : (
+        ) : context === "draft" ? (
           <Trans>
-            The start script of the image runs the startup command as one line. To change the mode,
-            import the egg again.
+            Every startup command is now one line below, with the same words. Check it before you
+            save.
           </Trans>
+        ) : (
+          <Trans>The start script of the image runs the startup command as one line.</Trans>
         )
       }
       detailsLabel={<Trans>What shell mode changes</Trans>}
@@ -73,7 +82,7 @@ export function ShellModeCallout({ context }: { context: "preview" | "egg" }) {
   );
 }
 
-/** The choice in the import editor, for a preview that would switch shell mode on. */
+/** The choice in the egg editor; the editor writes every command for the chosen mode. */
 export function StartupModeChoice({
   mode,
   onChange,
@@ -84,6 +93,7 @@ export function StartupModeChoice({
   const { t } = useLingui();
   return (
     <RadioField<StartupMode>
+      pointer="/startup_mode"
       legend={t`How the startup command runs`}
       value={mode ?? "argv"}
       // The argument list is the default and is written as an absent field.
@@ -97,7 +107,7 @@ export function StartupModeChoice({
         {
           value: "argv",
           label: t`Argument list, without a shell`,
-          hint: t`Split the command into the program and its arguments yourself. Halvo refuses shell syntax here.`,
+          hint: t`Halvo starts the program itself. It never splits a startup line for you and refuses shell syntax.`,
         },
       ]}
     />

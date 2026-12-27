@@ -1,18 +1,25 @@
 // The egg editor (AC-35): every field of an EggDefinition, startup commands as
-// ordered argv lists (D34, no shell line), field errors from 422 pointers.
-import { plural } from "@lingui/core/macro";
+// ordered argv lists (D34) or as one line each in shell mode (D63), field errors
+// from 422 pointers. A changed startup mode or installer file system of an egg
+// that servers use is confirmed before it is sent.
+import type { I18n, MessageDescriptor } from "@lingui/core";
+import { msg, plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, CoffeeIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { SaveRow } from "@/components/layout/settings-layout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type AdminTab, AdminTabs } from "@/features/admin/admin-tabs";
 import {
+  convertStartup,
   type DraftConfigFile,
   type DraftEdit,
   type DraftImage,
+  type DraftProblem,
   type DraftRules,
   type DraftStartup,
   type DraftVariable,
@@ -25,6 +32,7 @@ import {
   emptyVariable,
   FEATURES,
   fromDraft,
+  losesRuntime,
   STOP_SIGNALS,
   toDraft,
 } from "@/features/eggs/egg-model";
@@ -38,10 +46,18 @@ import {
   TextAreaField,
   TextField,
 } from "@/features/eggs/form-fields";
+import { EGG_GONE } from "@/features/eggs/import-errors";
 import { ListField } from "@/features/eggs/list-field";
-import { ShellModeCallout, StartupModeChoice } from "@/features/eggs/shell-mode";
-import { useSaveRowInView } from "@/lib/action-focus";
+import { NodeTooOld } from "@/features/eggs/node-too-old";
+import {
+  isShellMode,
+  ShellModeCallout,
+  type StartupMode,
+  StartupModeChoice,
+} from "@/features/eggs/shell-mode";
+import { useFocusTarget, useSaveRowInView } from "@/lib/action-focus";
 import { ApiError, type EggDefinition } from "@/lib/api";
+import { attempt } from "@/lib/attempt";
 import { problemMessage } from "@/lib/problem-messages";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
@@ -53,10 +69,15 @@ export type SubmitOutcome =
 /** EggVariable.env_name of the contract. */
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/;
 const ARGV0 = /^\/startup\/\d+\/argv\/0$/;
-const STARTUP_LINE = /^(\/startup\/\d+\/argv)(\/0)?$/;
+const STARTUP_LINE = /^(\/startup\/\d+\/argv)(\/\d+)?$/;
 // Examples for the startup hint; kept out of the message text (ICU braces).
 const memoryPlaceholder = "{{server.memory_mib}}";
 const variablePlaceholder = "{{var.NAME}}";
+const javaOptions = "{{JVM_OPTS}}";
+const heapOption = "-Xmx{{server.heap_mib}}M";
+const VARIABLE_NAME = /^\/variables\/\d+\/env_name$/;
+/** The panel names the server whose node is too old in front of its reason. */
+const REFUSED_SERVER = /^(srv_[0-9a-z]+): /;
 
 /** Maps a failed save to editor field errors (pointers below `prefix`) or a form error. */
 export function useEditorErrors() {
@@ -66,6 +87,8 @@ export function useEditorErrors() {
     if (ARGV0.test(pointer)) {
       return t`Enter a literal program path such as java or /usr/bin/java. Placeholders and shell interpreters (sh, bash, busybox sh, env sh) are refused here.`;
     }
+    if (pointer === "/startup_mode") return t`This panel does not accept this startup mode.`;
+    if (pointer === "/install/rootfs") return t`This panel does not accept a writable installer.`;
     return t`This value is not accepted. Check the hint and the limits of this field.`;
   }
 
@@ -85,6 +108,11 @@ export function useEditorErrors() {
         fieldErrors.set(inside, fieldText(inside));
       }
       return { ok: false, fieldErrors };
+    }
+    if (error.code === "not_found") return { ok: false, formError: i18n._(EGG_GONE) };
+    const server = REFUSED_SERVER.exec(error.detail ?? "")?.[1];
+    if (error.code === "feature_unavailable" && server !== undefined) {
+      return { ok: false, formError: <NodeTooOld serverId={server} /> };
     }
     return {
       ok: false,
@@ -159,6 +187,60 @@ export function tabOfPointer(pointer: string): EggEditorTab | undefined {
   )?.[1];
 }
 
+const PROBLEM_TEXT: Record<DraftProblem, MessageDescriptor> = {
+  line_break: msg`Enter the startup command on one line, without a line break.`,
+  jvm_opts: msg`Shell mode does not know ${javaOptions}. Write the Java options yourself, for example ${heapOption}.`,
+  required: msg`Enter a whole number.`,
+  integer: msg`Enter a whole number without decimals.`,
+};
+
+/** What the panel would refuse anyway, said in words before it is sent. */
+function draftErrors(
+  i18n: I18n,
+  draft: EggDraft,
+  problems: ReadonlyMap<string, DraftProblem> | undefined,
+): Map<string, string> {
+  const next = new Map<string, string>();
+  if (draft.name.trim() === "") next.set("/name", i18n._(msg`Enter a name.`));
+  for (const [index, { value: variable }] of draft.variables.entries()) {
+    if (!ENV_NAME.test(variable.env_name)) {
+      next.set(
+        `/variables/${index}/env_name`,
+        i18n._(
+          msg`Enter a name of uppercase letters, digits and underscores that does not start with a digit.`,
+        ),
+      );
+    }
+    if (variable.name.trim() === "") {
+      next.set(`/variables/${index}/name`, i18n._(msg`Enter a display name.`));
+    }
+  }
+  for (const [pointer, problem] of problems ?? []) next.set(pointer, i18n._(PROBLEM_TEXT[problem]));
+  return next;
+}
+
+/** What a save changes for the servers of the egg, besides its fields. */
+interface StartupChange {
+  mode?: StartupMode;
+  rootfs?: "read_only" | "writable";
+  /** The egg gives up the Java runtime, which shell mode excludes. */
+  runtime?: true;
+}
+
+function startupChange(before: EggDefinition, after: EggDefinition): StartupChange | undefined {
+  const mode = isShellMode(after) ? "shell" : "argv";
+  const rootfs = after.install?.rootfs ?? "read_only";
+  const modeChanged = mode !== (isShellMode(before) ? "shell" : "argv");
+  const rootfsChanged =
+    after.install !== null && rootfs !== (before.install?.rootfs ?? "read_only");
+  if (!modeChanged && !rootfsChanged) return undefined;
+  return {
+    ...(modeChanged ? { mode } : {}),
+    ...(rootfsChanged ? { rootfs } : {}),
+    ...(before.runtime !== undefined && after.runtime === undefined ? { runtime: true } : {}),
+  };
+}
+
 export function EggEditor({
   initial,
   submitLabel,
@@ -170,7 +252,7 @@ export function EggEditor({
   status,
   tab: linkedTab,
   onTab,
-  startupModeChoice: startupModeChoiceProp,
+  confirmStartupChange,
 }: {
   initial: EggDefinition;
   submitLabel: string;
@@ -189,19 +271,28 @@ export function EggEditor({
    */
   tab?: EggEditorTab | undefined;
   onTab?: ((tab: EggEditorTab) => void) | undefined;
-  /** The import editor: nothing is saved yet, so the admin may still leave shell mode. */
-  startupModeChoice?: boolean;
+  /** Servers may use this egg: ask before a changed startup mode or installer reaches them. */
+  confirmStartupChange?: boolean;
 }) {
-  const { t } = useLingui();
-  const startupModeChoice = startupModeChoiceProp ?? false;
+  const { t, i18n } = useLingui();
   const formId = useId();
   const [draft, setDraft] = useState<EggDraft>(() => toDraft(initial));
-  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(
+  const [allErrors, setErrors] = useState<ReadonlyMap<string, string>>(
     () => initialErrors ?? new Map(),
   );
   const [formError, setFormError] = useState<ReactNode>(undefined);
   const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [asked, setAsked] = useState<
+    { definition: EggDefinition; change: StartupChange } | undefined
+  >(undefined);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const failedRef = useRef(false);
+  // After a failed save the errors take the focus, else the save button keeps it.
+  const afterConfirm = useFocusTarget(() =>
+    failedRef.current ? summaryRef.current : saveRef.current,
+  );
   const [focusSummary, setFocusSummary] = useState(0);
   // TASK-0313 (density rules 1, 5 and 11): the sections as tabs, linked by
   // `?tab=` like the admin server page. After a failed save the first tab
@@ -245,16 +336,64 @@ export function EggEditor({
     }
   }
 
-  /** In shell mode the one element of argv is the startup line, in a field of its own. */
-  function startupLineErrors(next: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
-    if (draft.startup_mode !== "shell") return next;
+  /** Every command is written for the other mode; errors about the old form go away. */
+  function changeStartupMode(mode: StartupMode | undefined) {
+    if ((mode ?? "argv") === (draft.startup_mode ?? "argv")) return;
+    setDraft((current) => ({
+      ...current,
+      startup_mode: mode,
+      startup: current.startup.map((item) => ({
+        ...item,
+        value: convertStartup(item.value, mode ?? "argv"),
+      })),
+    }));
+    setChanged((current) => new Set([...current, "startup"]));
+    setErrors(
+      (current) =>
+        new Map(
+          [...current].filter(
+            ([pointer]) => pointer !== "/startup_mode" && !STARTUP_LINE.test(pointer),
+          ),
+        ),
+    );
+  }
+
+  /** The texts that depend on the startup mode and the installer. */
+  function explain(next: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
+    const shell = draft.startup_mode === "shell";
+    const reserved = shell || (draft.hasInstall && draft.install.rootfs === "writable");
     return new Map(
       [...next].map(([pointer, message]) => {
-        const line = STARTUP_LINE.exec(pointer);
-        return line === null
-          ? [pointer, message]
-          : [`${line[1]}/0`, t`This startup line is not accepted. Check its placeholders.`];
+        if (shell && STARTUP_LINE.test(pointer)) {
+          return [pointer, t`This startup line is not accepted. Check its placeholders.`];
+        }
+        if (reserved && VARIABLE_NAME.test(pointer)) {
+          return [
+            pointer,
+            t`This name is not accepted. Every name may be used once, and shell mode and a writable installer refuse names that the shell uses itself, for example ENV, IFS or BASH_ENV.`,
+          ];
+        }
+        return [pointer, message];
       }),
+    );
+  }
+
+  /** Resolves to whether the egg was saved; the errors are on the page otherwise. */
+  async function save(definition: EggDefinition): Promise<boolean> {
+    setPending(true);
+    return attempt(
+      async () => {
+        const outcome = await onSubmit(definition);
+        if (outcome.ok) {
+          setErrors(new Map());
+          setChanged(new Set());
+        } else {
+          showErrors(explain(outcome.fieldErrors ?? new Map()));
+          setFormError(outcome.formError);
+        }
+        return outcome.ok;
+      },
+      { onSettled: () => setPending(false) },
     );
   }
 
@@ -263,53 +402,32 @@ export function EggEditor({
     if (pending) return;
     setFormError(undefined);
     const result = fromDraft(draft);
-    // What the panel would refuse anyway, said in words before it is sent.
-    const next = new Map<string, string>();
-    if (draft.name.trim() === "") next.set("/name", t`Enter a name.`);
-    for (const [index, { value: variable }] of draft.variables.entries()) {
-      if (!ENV_NAME.test(variable.env_name)) {
-        next.set(
-          `/variables/${index}/env_name`,
-          t`Enter a name of uppercase letters, digits and underscores that does not start with a digit.`,
-        );
-      }
-      if (variable.name.trim() === "") {
-        next.set(`/variables/${index}/name`, t`Enter a display name.`);
-      }
-    }
-    if (result.problems !== undefined) {
-      for (const [pointer, problem] of result.problems) {
-        next.set(
-          pointer,
-          problem === "line_break"
-            ? t`Enter the startup command on one line, without a line break.`
-            : problem === "required"
-              ? t`Enter a whole number.`
-              : t`Enter a whole number without decimals.`,
-        );
-      }
-    }
+    const next = draftErrors(i18n, draft, result.problems);
     if (result.problems !== undefined || next.size > 0) {
       showErrors(next);
       setFocusSummary((count) => count + 1);
       return;
     }
-    setPending(true);
-    try {
-      const outcome = await onSubmit(result.definition);
-      if (!outcome.ok) {
-        showErrors(startupLineErrors(outcome.fieldErrors ?? new Map()));
-        setFormError(outcome.formError);
-        setFocusSummary((count) => count + 1);
-      } else {
-        setErrors(new Map());
-        setChanged(new Set());
-      }
-    } finally {
-      setPending(false);
+    const change = confirmStartupChange ? startupChange(initial, result.definition) : undefined;
+    if (change !== undefined) {
+      setAsked({ definition: result.definition, change });
+      failedRef.current = false;
+      setConfirming(true);
+      return;
     }
+    if (!(await save(result.definition))) setFocusSummary((count) => count + 1);
   }
 
+  // In shell mode the one element of argv is the startup line, in a field of its own.
+  const errors: ReadonlyMap<string, string> =
+    draft.startup_mode === "shell"
+      ? new Map(
+          [...allErrors].map(([pointer, message]) => [
+            pointer.replace(STARTUP_LINE, "$1/0"),
+            message,
+          ]),
+        )
+      : allErrors;
   const errorCount = errors.size;
   const tabLabels: Record<EggEditorTab, string> = {
     general: t`General`,
@@ -371,7 +489,8 @@ export function EggEditor({
               id={id}
               draft={draft}
               change={change}
-              startupModeChoice={startupModeChoice}
+              onStartupMode={changeStartupMode}
+              savedMode={isShellMode(initial) ? "shell" : "argv"}
             />
           )}
         </AdminTabs>
@@ -380,6 +499,7 @@ export function EggEditor({
             bottom of the viewport and says so (like the admin server page). */}
         <SaveRow dirty={dirty} status={status} className="mt-6">
           <Button
+            ref={saveRef}
             type="submit"
             // An existing egg: saving leads only while there is something to save.
             variant={quietUntilChanged && !dirty && !pending ? "outline" : "default"}
@@ -391,7 +511,77 @@ export function EggEditor({
           {secondaryAction}
         </SaveRow>
       </form>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        finalFocus={afterConfirm}
+        size="md"
+        title={
+          asked?.change.mode === undefined
+            ? t`Change the installer of this egg?`
+            : t`Change how this egg starts?`
+        }
+        description={asked !== undefined && <StartupChangeText change={asked.change} />}
+        confirmLabel={submitLabel}
+        pendingLabel={pendingLabel}
+        onConfirm={async () => {
+          if (asked !== undefined) failedRef.current = !(await save(asked.definition));
+          return undefined;
+        }}
+      />
     </FieldErrorsContext>
+  );
+}
+
+/** What the confirmation says before the servers of the egg get the change. */
+function StartupChangeText({ change }: { change: StartupChange }) {
+  return (
+    <ul className="flex list-disc flex-col gap-1.5 ps-4">
+      {change.mode === "shell" && (
+        <li>
+          <Trans>
+            All servers of this egg run the startup line in shell mode from their next start on.
+          </Trans>
+        </li>
+      )}
+      {change.mode === "argv" && (
+        <li>
+          <Trans>
+            All servers of this egg start the program with its list of arguments, without a shell,
+            from their next start on.
+          </Trans>
+        </li>
+      )}
+      {change.runtime === true && (
+        <li>
+          <Trans>Halvo no longer sets the Java options of these servers.</Trans>
+        </li>
+      )}
+      {change.rootfs === "writable" && (
+        <li>
+          <Trans>
+            From the next installation on, the install script of all servers of this egg may write
+            to its whole container.
+          </Trans>
+        </li>
+      )}
+      {change.rootfs === "read_only" && (
+        <li>
+          <Trans>
+            From the next installation on, the install script of all servers of this egg may write
+            only to /mnt/server.
+          </Trans>
+        </li>
+      )}
+      {(change.mode === "shell" || change.rootfs === "writable") && (
+        <li>
+          <Trans>
+            A node with an older daemon cannot start these servers. If one of them is on such a
+            node, the panel saves nothing and names the server.
+          </Trans>
+        </li>
+      )}
+    </ul>
   );
 }
 
@@ -399,13 +589,13 @@ function EditorTab({
   id,
   draft,
   change,
-  startupModeChoice,
+  onStartupMode,
+  savedMode,
 }: {
   id: EggEditorTab;
   draft: EggDraft;
   change: Change;
-  startupModeChoice: boolean;
-}) {
+} & StartupModeProps) {
   const { t } = useLingui();
   switch (id) {
     case "general":
@@ -415,15 +605,15 @@ function EditorTab({
       // startup commands take the whole row, their arguments are long.
       return (
         <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
-          {draft.startup_mode === "shell" && !startupModeChoice && (
-            <div className="min-w-0 xl:col-span-full">
-              <ShellModeCallout context="egg" />
-            </div>
-          )}
           <ImagesSection draft={draft} change={change} />
           <StopSection draft={draft} change={change} />
           <div className="min-w-0 xl:col-span-full">
-            <StartupSection draft={draft} change={change} startupModeChoice={startupModeChoice} />
+            <StartupSection
+              draft={draft}
+              change={change}
+              onStartupMode={onStartupMode}
+              savedMode={savedMode}
+            />
           </div>
         </div>
       );
@@ -480,6 +670,8 @@ function ErrorSummary({
     if (pointer === "/name") return t`Name`;
     if (pointer === "/author") return t`Author`;
     if (pointer === "/description") return t`Description`;
+    if (pointer === "/startup_mode") return t`How the startup command runs`;
+    if (pointer === "/install/rootfs") return t`File system of the installer`;
     const variable = /^\/variables\/(\d+)\/(env_name|name|default)$/.exec(pointer);
     if (variable === null) return undefined;
     const n = Number(variable[1]) + 1;
@@ -520,6 +712,12 @@ function ErrorSummary({
 }
 
 type Change = <K extends DraftKey>(key: K, value: EggDraft[K]) => void;
+
+interface StartupModeProps {
+  onStartupMode: (mode: StartupMode | undefined) => void;
+  /** The mode the egg came with. */
+  savedMode: StartupMode;
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -668,7 +866,7 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
               hint={<Trans>With a tag or a digest. The node must allow the image.</Trans>}
             />
             {/* The Java runtime needs the major version of every image. */}
-            {(draft.runtime === "jvm" || item.value.java_major !== "") && (
+            {!losesRuntime(draft) && (draft.runtime === "jvm" || item.value.java_major !== "") && (
               <NumberField
                 pointer={`/images/${index}/java_major`}
                 label={t`Java version`}
@@ -687,12 +885,12 @@ function ImagesSection({ draft, change }: { draft: EggDraft; change: Change }) {
 function StartupSection({
   draft,
   change,
-  startupModeChoice,
+  onStartupMode,
+  savedMode,
 }: {
   draft: EggDraft;
   change: Change;
-  startupModeChoice: boolean;
-}) {
+} & StartupModeProps) {
   const { t } = useLingui();
   const shell = draft.startup_mode === "shell";
   return (
@@ -705,10 +903,21 @@ function StartupSection({
         hint={<Trans>The port the game binds inside the container, 1024 to 65535.</Trans>}
         className="sm:max-w-xs"
       />
-      {startupModeChoice && (
-        <StartupModeChoice
-          mode={draft.startup_mode}
-          onChange={(mode) => change("startup_mode", mode)}
+      <StartupModeChoice mode={draft.startup_mode} onChange={onStartupMode} />
+      {shell && <ShellModeCallout context={savedMode === "shell" ? "egg" : "draft"} />}
+      {losesRuntime(draft) && (
+        <Callout
+          variant="warning"
+          data-loses-runtime=""
+          icon={<CoffeeIcon aria-hidden="true" />}
+          title={<Trans>Halvo no longer sets the Java options of this egg</Trans>}
+          description={
+            <Trans>
+              Replace <code>{javaOptions}</code> in the startup line by your own options, for
+              example <code>{heapOption}</code>. The Java versions of the images are left out of the
+              egg when you save.
+            </Trans>
+          }
         />
       )}
       <ListField<DraftStartup>
@@ -1145,25 +1354,29 @@ function InstallSection({ draft, change }: { draft: EggDraft; change: Change }) 
               hint={<Trans>60 to 3600.</Trans>}
             />
           </div>
-          {install.rootfs !== undefined && (
-            <SelectField
-              pointer="/install/rootfs"
-              label={t`File system of the installer`}
-              value={install.rootfs}
-              onChange={(rootfs) => change("install", { ...install, rootfs })}
-              options={[
-                { value: "read_only", label: t`Read-only` },
-                { value: "writable", label: t`Writable` },
-              ]}
-              hint={
-                <Trans>
-                  Writable lets the script install packages in its own container. Only the files in
-                  /mnt/server are kept.
-                </Trans>
-              }
-              className="sm:max-w-md"
-            />
-          )}
+          <SelectField
+            pointer="/install/rootfs"
+            label={t`File system of the installer`}
+            value={install.rootfs ?? "read_only"}
+            // Read-only is the default and is written as an absent field.
+            onChange={(rootfs) =>
+              change("install", {
+                ...install,
+                rootfs: rootfs === "writable" ? "writable" : undefined,
+              })
+            }
+            options={[
+              { value: "read_only", label: t`Read-only` },
+              { value: "writable", label: t`Writable` },
+            ]}
+            hint={
+              <Trans>
+                Writable lets the script install packages in its own container. Only the files in
+                /mnt/server are kept.
+              </Trans>
+            }
+            className="sm:max-w-md"
+          />
           <TextAreaField
             pointer="/install/script"
             label={t`Install script`}

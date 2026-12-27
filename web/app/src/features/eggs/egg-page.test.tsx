@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import type { EggDefinition, Schemas } from "@/lib/api";
 import { makeEggRecord, makeImportPreview, makeUser, PAPER_EGG_ID } from "@/mocks/fixtures";
@@ -164,8 +165,7 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
 
     const startup = await region("Startup");
     expect(screen.getByText("This egg runs in shell mode")).toBeInTheDocument();
-    // A saved egg changes its mode only through a confirmed import preview.
-    expect(within(startup).queryByRole("radio", { name: "Shell mode" })).toBeNull();
+    expect(within(startup).getByRole("radio", { name: "Shell mode" })).toBeChecked();
     expect(within(startup).getByLabelText("Startup line")).toHaveValue(line);
     expect(within(startup).queryByLabelText("Program")).toBeNull();
     const stop = await region("Stop and start detection");
@@ -201,9 +201,6 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
         .map((option) => option.textContent),
     ).toEqual(["SIGTERM", "SIGINT"]);
     expect(
-      within(await region("Install")).queryByLabelText("File system of the installer"),
-    ).toBeNull();
-    expect(
       within(await region("Config files")).queryByLabelText("Replace placeholders in the path"),
     ).toBeNull();
   });
@@ -237,6 +234,45 @@ describe("/admin/eggs/$eggId editor (AC-35)", () => {
         { label: "Java 25", ref: "ghcr.io/example/java:25", java_major: 25 },
       ],
     });
+  });
+
+  // Task: TASK-0595: an <input> removes line breaks, also from what is typed around them.
+  it("keeps the line breaks of a value that is edited", async () => {
+    const bodies = captureUpdates();
+    const paper = makeEggRecord().definition;
+    const definition: EggDefinition = {
+      ...paper,
+      author: "First\nSecond",
+      started: { ...paper.started, substrings: ["one\ntwo"] },
+      config_files: [
+        {
+          path: "motd.txt",
+          parser: "file",
+          create: true,
+          edits: [
+            { key: "motd", value: "a\r\nb", type: "string", when_current_equals: "old\nvalue" },
+          ],
+        },
+      ],
+    };
+    const { user } = await openEditor({ definition });
+    await user.type(within(await region("General")).getByLabelText("Author"), "!");
+    const stop = await region("Stop and start detection");
+    await user.type(within(stop).getByLabelText("Text 1"), "!");
+    const config = await region("Config files");
+    await user.type(within(config).getByLabelText("Value"), "!");
+    await user.type(within(config).getByLabelText("Current value"), "!");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    const sent = bodies[0]?.definition;
+    expect(sent?.author).toBe("First\nSecond!");
+    expect(sent?.started.substrings).toEqual(["one\ntwo!"]);
+    expect(sent?.config_files[0]?.edits[0]).toMatchObject({
+      value: "a\r\nb!",
+      when_current_equals: "old\nvalue!",
+    });
+    // A value on one line keeps its one-line field.
+    expect(within(config).getByLabelText("Key").tagName).toBe("INPUT");
   });
 
   // Task: TASK-0595
@@ -663,5 +699,239 @@ describe("/admin/eggs/$eggId tabs (TASK-0313)", () => {
       "parker@example.com!",
     );
     expect(screen.getAllByRole("button", { name: "Save changes" })).toHaveLength(1);
+  });
+});
+
+describe("startup mode and installer of a saved egg (TASK-0595)", () => {
+  const paper = makeEggRecord().definition;
+  if (paper.install === null) throw new Error("fixture has an install script");
+  const install = paper.install;
+  const argv: EggDefinition = {
+    ...paper,
+    startup: [
+      { label: "Default", argv: ["java", "-Xmx{{server.memory_mib}}M", "-jar", "my server.jar"] },
+      { label: "Test", argv: ["./test", "$x"] },
+    ],
+  };
+  const LINES = [`java "-Xmx{{server.memory_mib}}M" -jar 'my server.jar'`, "./test '$x'"];
+  const save = () => screen.getByRole("button", { name: "Save changes" });
+
+  // Task: TASK-0595, SPEC-0002 D63
+  it("switches to shell mode only after the lines and the confirmation were shown", async () => {
+    const bodies = captureUpdates();
+    const { user } = await openEditor({ definition: argv });
+    const startup = await region("Startup");
+    expect(
+      within(startup).getByRole("radio", { name: "Argument list, without a shell" }),
+    ).toBeChecked();
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    expect(within(startup).getByText("Shell mode starts when you save")).toBeInTheDocument();
+    expect(
+      within(startup)
+        .getAllByLabelText("Startup line")
+        .map((field) => (field as HTMLTextAreaElement).value),
+    ).toEqual(LINES);
+
+    await user.click(save());
+    const dialog = await screen.findByRole("alertdialog", { name: "Change how this egg starts?" });
+    expect(dialog).toHaveTextContent(/All servers of this egg run .* from their next start on\./);
+    expect(dialog).toHaveTextContent("A node with an older daemon cannot start these servers.");
+    expect(bodies).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(save()).toHaveFocus());
+    expect(bodies).toEqual([]);
+
+    await user.click(save());
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.definition).toEqual({
+      ...argv,
+      startup_mode: "shell",
+      startup: argv.startup.map(({ label }, index) => ({ label, argv: [LINES[index]] })),
+    });
+    // It is the egg's mode now; saving again asks nothing.
+    expect(await screen.findByText("This egg runs in shell mode")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await user.click(save());
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  // Task: TASK-0595, SPEC-0002 D34: the panel says what is missing.
+  it("keeps the line in one piece on the way to an argument list", async () => {
+    let sent: EggDefinition | undefined;
+    server.use(
+      onPut("/api/application/eggs/{egg_id}", async ({ request }) => {
+        sent = (await request.json()).definition;
+        return problem("validation_failed", {
+          errors: [{ pointer: "/definition/startup/0/argv/0", code: "validation_failed" }],
+        });
+      }),
+    );
+    const { user } = await openEditor({
+      definition: {
+        ...paper,
+        startup_mode: "shell",
+        startup: [{ label: "Default", argv: ["./start.sh --world one"] }],
+      },
+    });
+    const startup = await region("Startup");
+    await user.click(
+      within(startup).getByRole("radio", { name: "Argument list, without a shell" }),
+    );
+    expect(within(startup).getByLabelText("Program")).toHaveValue("./start.sh --world one");
+    await user.click(save());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(/without a shell, from their next start on/);
+    expect(dialog).not.toHaveTextContent("older daemon");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(sent).not.toHaveProperty("startup_mode");
+    expect(sent?.startup).toEqual([{ label: "Default", argv: ["./start.sh --world one"] }]);
+    expect(within(startup).getByLabelText("Program")).toHaveAccessibleDescription(
+      /Enter a literal program path/,
+    );
+    // The first error takes the focus, not the button.
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "/startup/0/argv/0" })).toHaveFocus(),
+    );
+  });
+
+  // Task: TASK-0595: the panel answers with the ID of a server (TASK-0564).
+  it("names the server whose node is too old", async () => {
+    const SERVER = "srv_01jd0000000000000000000001";
+    server.use(
+      onPut("/api/application/eggs/{egg_id}", () =>
+        problem("feature_unavailable", {
+          detail: `${SERVER}: The egg uses shell mode or a writable installer, which require a NodeLink v1.13 or newer Hello.`,
+        }),
+      ),
+      http.get("/api/application/servers/:server_id", ({ params }) =>
+        params.server_id === SERVER
+          ? HttpResponse.json({ server: { id: SERVER, name: "Lobby" } })
+          : undefined,
+      ),
+    );
+    const { user } = await openEditor({ definition: argv });
+    const startup = await region("Startup");
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    await user.click(save());
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save changes" }),
+    );
+    const link = await screen.findByRole("link", { name: "Lobby" });
+    expect(link).toHaveAttribute("href", `/admin/servers/${SERVER}`);
+    expect(link.closest("[role=alert]")).toHaveTextContent(
+      "Nothing was saved. The node of the server Lobby runs an older daemon",
+    );
+    // The change is still in the editor.
+    expect(within(startup).getByRole("radio", { name: "Shell mode" })).toBeChecked();
+  });
+
+  // Task: TASK-0595, SPEC-0002 D65
+  it("shows a reserved name at the variable and a refused mode at the choice", async () => {
+    let pointers = ["/definition/variables/1/env_name"];
+    server.use(
+      onPut("/api/application/eggs/{egg_id}", () =>
+        problem("validation_failed", {
+          errors: pointers.map((pointer) => ({ pointer, code: "validation_failed" })),
+        }),
+      ),
+    );
+    const { user } = await openEditor({ definition: { ...argv, startup_mode: "shell" } });
+    await user.click(save());
+    const variables = await region("Variables");
+    await waitFor(() =>
+      expect(
+        within(variables).getAllByLabelText("Environment name")[1],
+      ).toHaveAccessibleDescription(/names that the shell uses itself, for example ENV/),
+    );
+    pointers = ["/definition/startup_mode", "/definition/install/rootfs"];
+    await user.click(save());
+    await user.click(await screen.findByRole("link", { name: "How the startup command runs" }));
+    const choice = await screen.findByRole("group", { name: "How the startup command runs" });
+    await waitFor(() => expect(choice).toHaveFocus());
+    expect(choice).toHaveAccessibleDescription("This panel does not accept this startup mode.");
+    expect(
+      within(await region("Install")).getByLabelText("File system of the installer"),
+    ).toHaveAccessibleDescription(/This panel does not accept a writable installer\./);
+  });
+
+  // Task: TASK-0595, SPEC-0002 D68
+  it("offers the writable installer on its own and confirms it", async () => {
+    const bodies = captureUpdates();
+    const { user } = await openEditor();
+    const section = await region("Install");
+    const choice = within(section).getByLabelText("File system of the installer");
+    expect(choice).toHaveValue("read_only");
+    await user.selectOptions(choice, "Writable");
+    await user.click(save());
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Change the installer of this egg?",
+    });
+    expect(dialog).toHaveTextContent(/From the next installation on/);
+    expect(dialog).toHaveTextContent("older daemon");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.definition).toEqual({
+      ...paper,
+      install: { ...install, rootfs: "writable" },
+    });
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    // Read-only is the default and needs no field.
+    await user.selectOptions(choice, "Read-only");
+    await user.click(save());
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]?.definition).toEqual(paper);
+  });
+
+  // Task: TASK-0595, SPEC-0002 D63: shell mode excludes the Java runtime.
+  it("says that Halvo no longer sets the Java options and refuses their placeholder", async () => {
+    const bodies = captureUpdates();
+    const { user } = await openEditor({
+      definition: {
+        ...paper,
+        runtime: "jvm",
+        images: [{ label: "Java 21", ref: "ghcr.io/example/java:21", java_major: 21 }],
+        startup: [{ label: "Default", argv: ["java", "{{JVM_OPTS}}", "-jar", "server.jar"] }],
+      },
+    });
+    const startup = await region("Startup");
+    await user.click(within(startup).getByRole("radio", { name: "Shell mode" }));
+    expect(
+      within(startup).getByText("Halvo no longer sets the Java options of this egg"),
+    ).toBeInTheDocument();
+    const line = within(startup).getByLabelText("Startup line");
+    await user.click(save());
+    expect(line).toHaveAccessibleDescription(/Shell mode does not know \{\{JVM_OPTS\}\}/);
+    fireEvent.change(line, { target: { value: "java -Xmx{{server.heap_mib}}M -jar server.jar" } });
+    await user.click(save());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Halvo no longer sets the Java options of these servers.");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]?.definition).toEqual({
+      ...paper,
+      images: [{ label: "Java 21", ref: "ghcr.io/example/java:21" }],
+      startup_mode: "shell",
+      startup: [{ label: "Default", argv: ["java -Xmx{{server.heap_mib}}M -jar server.jar"] }],
+    });
+  });
+
+  // Task: TASK-0595
+  it("shows the mode without a choice to an admin who may only read eggs", async () => {
+    signIn(makeUser({ root_admin: false }), [
+      { permission: "admin.eggs.read", scope: { all: true, node_ids: [] } },
+    ]);
+    serveEggs([makeEggRecord({ definition: { ...argv, startup_mode: "shell" } })]);
+    renderApp(PATH);
+    expect(await screen.findByText("This egg runs in shell mode")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/import the egg again/)).toBeNull();
   });
 });

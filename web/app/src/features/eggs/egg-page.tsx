@@ -24,9 +24,10 @@ import { EggDefinitionView } from "@/features/eggs/egg-preview";
 import { eggKeys, eggQueryOptions } from "@/features/eggs/egg-queries";
 import { RefreshEggButton } from "@/features/eggs/egg-refresh-button";
 import { UpdateBadge } from "@/features/eggs/egg-updates";
+import { eggFailureText } from "@/features/eggs/import-errors";
 import { isShellMode, ShellModeCallout } from "@/features/eggs/shell-mode";
 import { EggPictureSheet } from "@/features/icons/egg-picture";
-import { ApiError, api, type EggRecord, isApiError, unwrap } from "@/lib/api";
+import { api, type EggRecord, isApiError, unwrap } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
@@ -263,10 +264,11 @@ function DeleteEggDialog({ record }: { record: EggRecord }) {
       if (isApiError(failure, "egg_in_use")) {
         return t`Servers still use this egg. Move or delete those servers first; the egg stays unchanged.`;
       }
-      if (failure instanceof ApiError && failure.code !== undefined) {
-        return problemMessage(i18n, failure.code);
-      }
-      return t`The egg could not be deleted. Check your connection and try again.`;
+      return eggFailureText(
+        i18n,
+        failure,
+        t`The egg could not be deleted. Check your connection and try again.`,
+      );
     }
     queryClient.removeQueries({ queryKey: eggKeys.detail(record.id) });
     await queryClient.invalidateQueries({ queryKey: eggKeys.all });
@@ -353,6 +355,7 @@ function EggDetails({
         tab={tab}
         onTab={onTab}
         quietUntilChanged
+        confirmStartupChange
         submitLabel={t`Save changes`}
         pendingLabel={t`Saving…`}
         status={

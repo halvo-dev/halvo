@@ -67,6 +67,8 @@ export interface DraftStartup {
   argv: Item<string>[];
   /** The one startup line of shell mode; kept beside the arguments while the mode is chosen. */
   line: string;
+  /** The last pair that says the same in both modes, so switching back and forth loses nothing. */
+  twin?: { argv: readonly string[]; line: string };
 }
 
 export interface DraftEdit {
@@ -102,6 +104,8 @@ export interface CarriedValues {
   features: readonly EggFeature[];
   signals: readonly EggStopSignal[];
   nativeStop: boolean;
+  /** It came in shell mode already. */
+  shell: boolean;
 }
 
 export interface EggDraft {
@@ -199,6 +203,68 @@ export function emptyStartup(label = ""): DraftStartup {
   return { label, argv: keyed([""]), line: "" };
 }
 
+/** Words of a shell that would not be read as a program at the start of a line. */
+const SHELL_KEYWORDS: ReadonlySet<string> = new Set([
+  ...["if", "then", "else", "elif", "fi", "do", "done", "case", "esac", "while", "until", "for"],
+  ...["in", "function", "select", "time", "coproc"],
+]);
+
+/**
+ * One argument as a POSIX shell reads it back. A placeholder stays as it is and
+ * always stands in double quotes: single quotes would hide it from the start
+ * script, and without quotes a value with blanks would become several arguments.
+ */
+function shellWord(argument: string, first: boolean): string {
+  if (argument.includes("{{")) {
+    const parts = argument.split(/(\{\{.*?\}\})/);
+    const escaped = parts.map((part, index) =>
+      index % 2 === 1 ? part : part.replaceAll(/[\\"$`]/g, "\\$&"),
+    );
+    return `"${escaped.join("")}"`;
+  }
+  const plain = /^[A-Za-z0-9_@%+=:,./-]+$/.test(argument);
+  // At the start, `a=b` sets a variable and a keyword begins a command of the shell.
+  const special = first && (argument.includes("=") || SHELL_KEYWORDS.has(argument));
+  return plain && !special ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
+}
+
+/** The argument list as one startup line for shell mode. */
+export function shellLine(argv: readonly string[]): string {
+  // A command that has nothing in it yet.
+  if (argv.every((argument) => argument === "")) return "";
+  return argv.map((argument, index) => shellWord(argument, index === 0)).join(" ");
+}
+
+function sameWords(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((word, index) => word === b[index]);
+}
+
+/** Writes a command for the other startup mode. A line is never split: only the admin can. */
+export function convertStartup(command: DraftStartup, mode: "argv" | "shell"): DraftStartup {
+  const argv = unkeyed(command.argv);
+  if (mode === "shell") {
+    const line =
+      command.twin !== undefined && sameWords(command.twin.argv, argv)
+        ? command.twin.line
+        : shellLine(argv);
+    return { ...command, line, twin: { argv, line } };
+  }
+  if (command.twin?.line === command.line) return command;
+  return {
+    ...command,
+    argv: keyed([command.line]),
+    twin: { argv: [command.line], line: command.line },
+  };
+}
+
+/**
+ * The panel takes the Java runtime only with an argument list (D63): a change to
+ * shell mode gives it up, together with the Java versions of the images.
+ */
+export function losesRuntime(draft: EggDraft): boolean {
+  return draft.startup_mode === "shell" && draft.runtime === "jvm" && !draft.carried.shell;
+}
+
 /** A new, blank definition with the import defaults of § Import translation. */
 export function emptyDefinition(): EggDefinition {
   return {
@@ -261,6 +327,7 @@ export function toDraft(definition: EggDefinition): EggDraft {
         argv: keyed(command.argv),
         // Shell mode has exactly one element, the line (SPEC-0002 D63).
         line: shell ? command.argv.join(" ") : "",
+        ...(shell ? { twin: { argv: [...command.argv], line: command.argv.join(" ") } } : {}),
       })),
     ),
     default_port: String(definition.default_port),
@@ -321,6 +388,7 @@ export function toDraft(definition: EggDefinition): EggDraft {
       features: definition.features.filter((feature) => !FEATURES.includes(feature)),
       signals: signal !== null && !STOP_SIGNALS.includes(signal) ? [signal] : [],
       nativeStop: definition.stop.kind === "native",
+      shell,
     },
   };
 }
@@ -337,14 +405,14 @@ function stopFromDraft(draft: EggDraft): EggDefinition["stop"] {
 }
 
 /** A client-side problem with one field, by JSON Pointer into the definition. */
-export type DraftProblem = "integer" | "required" | "line_break";
+export type DraftProblem = "integer" | "required" | "line_break" | "jvm_opts";
 
 const INTEGER = /^-?(0|[1-9][0-9]*)$/;
 
 /**
  * Converts the draft back into a definition. Only text that cannot become a
- * number and a startup line with a line break are reported here; every other
- * rule is the panel's (422 pointers).
+ * number, a startup line with a line break and one that still asks for the Java
+ * options of Halvo are reported here; every other rule is the panel's (422 pointers).
  */
 export function fromDraft(
   draft: EggDraft,
@@ -367,11 +435,15 @@ export function fromDraft(
   const optionalInt = (text: string, pointer: string): number | null =>
     text.trim() === "" ? null : int(text, pointer);
 
-  if (draft.startup_mode === "shell") {
+  const shell = draft.startup_mode === "shell";
+  if (shell) {
     for (const [index, { value }] of draft.startup.entries()) {
-      if (/[\r\n]/.test(value.line)) problems.set(`/startup/${index}/argv/0`, "line_break");
+      const field = `/startup/${index}/argv/0`;
+      if (/[\r\n]/.test(value.line)) problems.set(field, "line_break");
+      else if (value.line.includes("{{JVM_OPTS}}")) problems.set(field, "jvm_opts");
     }
   }
+  const withoutRuntime = losesRuntime(draft);
 
   const variables = draft.variables.map(({ value: variable }, index): EggVariable => {
     const base = `/variables/${index}/rules`;
@@ -408,19 +480,20 @@ export function fromDraft(
     description: draft.description,
     tags: unkeyed(draft.tags),
     features: [...draft.features],
-    ...(draft.runtime !== undefined ? { runtime: draft.runtime } : {}),
+    ...(draft.runtime !== undefined && !withoutRuntime ? { runtime: draft.runtime } : {}),
     images: draft.images.map(({ value: image }, index): EggImage => {
       const javaMajor = optionalInt(image.java_major, `/images/${index}/java_major`);
       return {
         label: image.label,
         ref: image.ref,
-        ...(javaMajor !== null ? { java_major: javaMajor } : {}),
+        // Only the Java runtime may have it.
+        ...(javaMajor !== null && !withoutRuntime ? { java_major: javaMajor } : {}),
       };
     }),
     ...(draft.startup_mode !== undefined ? { startup_mode: draft.startup_mode } : {}),
     startup: draft.startup.map(({ value }) => ({
       label: value.label,
-      argv: draft.startup_mode === "shell" ? [value.line] : unkeyed(value.argv),
+      argv: shell ? [value.line] : unkeyed(value.argv),
     })),
     default_port: int(draft.default_port, "/default_port"),
     stop: stopFromDraft(draft),

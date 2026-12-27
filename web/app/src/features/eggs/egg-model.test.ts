@@ -1,11 +1,14 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import {
   checkVariableValue,
+  convertStartup,
   diffVariables,
   emptyDefinition,
   fromDraft,
   moveItem,
   pointer,
+  shellLine,
   toDraft,
 } from "@/features/eggs/egg-model";
 import type { EggDefinition, EggVariableRules } from "@/lib/api";
@@ -292,5 +295,96 @@ describe("diffVariables (update preview)", () => {
     expect(diff.changed.map((c) => [c.env_name, c.fields])).toEqual([
       ["EDIT", ["default", "user_access"]],
     ]);
+  });
+});
+
+describe("startup modes (TASK-0595, SPEC-0002 D63)", () => {
+  /** What a POSIX shell makes of `line`: the start script puts ${NAME} for {{NAME}}. */
+  function words(line: string, env: Record<string, string> = {}): string[] {
+    const script = line.replaceAll(/\{\{(?:var\.)?(\w+)\}\}/g, (_, name) => `\${${name}}`);
+    const out = execFileSync(
+      "/bin/sh",
+      ["-c", `for word in ${script}; do printf '%s\\0' "$word"; done`],
+      {
+        env,
+        encoding: "utf8",
+      },
+    );
+    return out.split("\0").slice(0, -1);
+  }
+
+  it.each([
+    [["java", "-jar", "server.jar"], "java -jar server.jar"],
+    [["./start", "two words", ""], "./start 'two words' ''"],
+    [["./start", "it's", "'"], `./start 'it'\\''s' ''\\'''`],
+    [["./start", 'say "hi"', "a\\b"], `./start 'say "hi"' 'a\\b'`],
+    [["./start", "$HOME", "`id`", "$(id)"], "./start '$HOME' '`id`' '$(id)'"],
+    [["./start", "*", "~", "a;b", "a&&b", "#x", "!x"], "./start '*' '~' 'a;b' 'a&&b' '#x' '!x'"],
+    [["./start", "--name=x,y:z", "50%"], "./start --name=x,y:z 50%"],
+  ])("writes %j as a line with the same words", (argv, line) => {
+    expect(shellLine(argv)).toBe(line);
+    expect(words(line)).toEqual(argv);
+  });
+
+  it("keeps placeholders as they are and their values in one argument", () => {
+    const argv = ["./start", "{{var.WORLD}}", '-n={{var.WORLD}} "$x" `y` \\', "it's {{var.WORLD}}"];
+    const line = shellLine(argv);
+    expect(line).toBe(
+      './start "{{var.WORLD}}" "-n={{var.WORLD}} \\"\\$x\\" \\`y\\` \\\\" "it\'s {{var.WORLD}}"',
+    );
+    const WORLD = "my  world * $HOME `id`";
+    expect(words(line, { WORLD })).toEqual([
+      "./start",
+      WORLD,
+      `-n=${WORLD} "$x" \`y\` \\`,
+      `it's ${WORLD}`,
+    ]);
+  });
+
+  it("quotes a first word that the shell would not run as a program", () => {
+    expect(shellLine(["a=b", "c=d"])).toBe("'a=b' c=d");
+    expect(shellLine(["time", "time"])).toBe("'time' time");
+  });
+
+  const command = (argv: string[], line = "") => {
+    const item = toDraft({ ...emptyDefinition(), startup: [{ label: "", argv }] }).startup[0];
+    if (item === undefined) throw new Error("startup");
+    return { ...item.value, line };
+  };
+  const list = (value: ReturnType<typeof convertStartup>) => value.argv.map((item) => item.value);
+
+  it("never splits a line and gives back what was not edited", () => {
+    const shell = convertStartup(command(["./start", "two words"]), "shell");
+    expect(shell.line).toBe("./start 'two words'");
+    // Untouched: the list as it was. Edited: the line as it is, in one piece.
+    expect(list(convertStartup(shell, "argv"))).toEqual(["./start", "two words"]);
+    const edited = convertStartup({ ...shell, line: "./start a && b" }, "argv");
+    expect(list(edited)).toEqual(["./start a && b"]);
+    expect(convertStartup(edited, "shell").line).toBe("./start a && b");
+    // A command without anything in it stays empty.
+    expect(convertStartup(command([""]), "shell").line).toBe("");
+  });
+
+  it("leaves the Java runtime out in shell mode, and only there", () => {
+    const definition: EggDefinition = {
+      ...makePaperDefinition(),
+      runtime: "jvm",
+      images: [{ label: "Java 21", ref: "example/java:21", java_major: 21 }],
+      startup: [{ label: "Default", argv: ["java", "{{JVM_OPTS}}", "-jar", "server.jar"] }],
+    };
+    const draft = { ...toDraft(definition), startup_mode: "shell" as const };
+    const line = (text: string) =>
+      draft.startup.map((item) => ({ ...item, value: { ...item.value, line: text } }));
+    expect(fromDraft({ ...draft, startup: line('java "{{JVM_OPTS}}"') }).problems).toEqual(
+      new Map([["/startup/0/argv/0", "jvm_opts"]]),
+    );
+    const { runtime: _, ...rest } = definition;
+    expect(fromDraft({ ...draft, startup: line("java -jar server.jar") }).definition).toEqual({
+      ...rest,
+      images: [{ label: "Java 21", ref: "example/java:21" }],
+      startup_mode: "shell",
+      startup: [{ label: "Default", argv: ["java -jar server.jar"] }],
+    });
+    expect(fromDraft({ ...draft, startup_mode: undefined }).definition).toEqual(definition);
   });
 });

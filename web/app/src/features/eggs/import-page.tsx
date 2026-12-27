@@ -537,7 +537,8 @@ function PreviewReview({
         <EggEditor
           initial={definition}
           initialErrors={initialErrors}
-          startupModeChoice={isShellMode(definition)}
+          // The review showed the mode of the preview; another one is asked for again.
+          confirmStartupChange={match !== null}
           submitLabel={match !== null ? t`Confirm and update egg` : t`Confirm and save egg`}
           pendingLabel={t`Saving…`}
           onSubmit={(edited) => confirm(edited)}
