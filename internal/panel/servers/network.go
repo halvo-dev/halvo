@@ -24,8 +24,8 @@ import (
 // and a transfer admission take a pool address; the switch back, the
 // transfer commit and the server's deletion release it, and a released
 // address is deleted once its D59 hold clears (infra.Release, SetHold).
-// Every change of a node's macvlan addresses holds the node row FOR UPDATE
-// (S-11), so two servers never take the same address.
+// Every change of a node's macvlan addresses holds the node row (LockNode,
+// S-11), so two servers never take the same address.
 
 // Network modes of servers.servers.network_mode.
 const (
@@ -112,7 +112,7 @@ func samePool(a, b *infra.MacvlanPool) bool {
 }
 
 // applyMacvlanChange stores a pool change of nodeID in tx, which holds the
-// node row FOR UPDATE (D32(3)): 409 allocation_in_use when an assigned or
+// node row (LockNode, D32(3)): 409 allocation_in_use when an assigned or
 // held macvlan address (incl. a transfer's pending target address) would
 // fall outside the new pool or when subnet or gateway change while a
 // macvlan server of the node is not offline; 409 allocation_conflict when
@@ -217,7 +217,7 @@ func (s *Service) reservedAddresses(ctx context.Context, tx pgx.Tx, nodeID strin
 
 // RefusePoolAddresses refuses port allocations on an address inside the
 // node's macvlan ip_range (D32(3), cross-kind collision; createNodeAllocations
-// 409 allocation_conflict). The caller holds the node row FOR UPDATE.
+// 409 allocation_conflict). The caller holds the node row (LockNode).
 func (s *Service) RefusePoolAddresses(ctx context.Context, tx pgx.Tx, nodeID string, addrs []string) error {
 	pool, err := s.Infra.MacvlanPoolOf(ctx, tx, nodeID)
 	if err != nil || pool == nil {
@@ -232,7 +232,7 @@ func (s *Service) RefusePoolAddresses(ctx context.Context, tx pgx.Tx, nodeID str
 }
 
 // switchNetworkMode applies a network_mode change of cur in tx (D1, D3,
-// D32(3)). The caller holds the node row FOR UPDATE, locked the server's
+// D32(3)). The caller holds the node row (LockNode), locked the server's
 // allocations and then the server row, and checked that the server is
 // offline. It returns the server with its new primary.
 func (s *Service) switchNetworkMode(ctx context.Context, tx pgx.Tx, cur Server, mode string) (Server, error) {

@@ -50,7 +50,7 @@ const (
 
 // seedDefaultAllocations provisions the first game's host ports at the
 // first Hello, when the daemon's reserved ports are known. RecordHello holds
-// the node row FOR UPDATE; its durable session counter prevents reseeding
+// the node row (its UPDATE); its durable session counter prevents reseeding
 // on reconnect or re-enrollment, including after an admin deletes the range.
 func (s *Service) seedDefaultAllocations(ctx context.Context, tx pgx.Tx, nodeID string) error {
 	existing, err := s.ListAllocations(ctx, tx, nodeID, AllocationFilter{Limit: 1})
@@ -574,7 +574,7 @@ func (s *Service) AllocationsAt(ctx context.Context, tx pgx.Tx, nodeID string, a
 }
 
 // CountCommitted counts the node's allocations with a desired holder or any
-// hold, each once (D68); the caller holds the node row FOR UPDATE.
+// hold, each once (D68); the caller holds the node row (LockNode).
 func (s *Service) CountCommitted(ctx context.Context, tx pgx.Tx, nodeID string) (int64, error) {
 	n, err := store.New(tx).CountCommitted(ctx, nodeID)
 	if err != nil {
@@ -589,7 +589,7 @@ var ErrNodeCapacity = problem.New(apierrors.NodeCapacityExceeded, "The node has 
 
 // CheckCapacity fails with ErrNodeCapacity when adding n newly committed
 // allocations would exceed MaxPortBindingsPerNode (D67, D68). The caller
-// holds the node row FOR UPDATE.
+// holds the node row (LockNode).
 func (s *Service) CheckCapacity(ctx context.Context, tx pgx.Tx, nodeID string, n int) error {
 	if n <= 0 {
 		return nil
@@ -697,8 +697,8 @@ func (s *Service) SetDisplay(ctx context.Context, tx pgx.Tx, nodeID, id string, 
 }
 
 // MoveFree moves every port allocation of the node from one address to
-// another (canonical, allowed, different). The caller holds the node row FOR
-// UPDATE, has locked the rows on oldIP and checked that they are free and
+// another (canonical, allowed, different). The caller holds the node row
+// (LockNode), has locked the rows on oldIP and checked that they are free and
 // that newIP is outside the macvlan pool.
 func (s *Service) MoveFree(ctx context.Context, tx pgx.Tx, nodeID, oldIP, newIP string) (int, error) {
 	q := store.New(tx)
@@ -812,7 +812,7 @@ func (s *Service) DedicatedAddresses(ctx context.Context, tx pgx.Tx, nodeID stri
 // CreateAt inserts one allocation at the lowest port in [lo, hi] on ip that
 // is unused on ip, not taken by the other kind of the family (D4) and not a
 // daemon port; ok is false when there is none. The caller holds the node
-// row FOR UPDATE.
+// row (LockNode).
 func (s *Service) CreateAt(ctx context.Context, tx pgx.Tx, nodeID, ip string, lo, hi int32, skip []int32) (Allocation, bool, error) {
 	q := store.New(tx)
 	v6 := strings.Contains(ip, ":")

@@ -608,12 +608,38 @@ func (s *Service) GetNodes(ctx context.Context, nodeIDs []string) (map[string]No
 }
 
 // LockNode takes the node row lock inside the caller's transaction (S-11,
-// D26: server create counts and inserts under it).
+// D26: server create counts and inserts under it). It is the mode of every
+// transaction that changes the node row or counts rows of the node: it
+// excludes every other LockNode and LockNodeShare, and FOR SHARE is what a
+// transaction takes that inserts a row such a count reads.
+//
+// It is FOR NO KEY UPDATE, so it does not exclude the FOR KEY SHARE that a
+// foreign key to the node takes. A stop, kill, reinstall or suspension holds
+// its server row before it reaches the node that way; a caller of LockNode
+// that waits for that server row would otherwise deadlock with it. Under
+// LockNode such a row can therefore still appear: a caller that must not
+// miss it locks the server rows (or the repository row of a lease), too.
 func (s *Service) LockNode(ctx context.Context, tx pgx.Tx, nodeID string) error {
 	if !ids.Valid(ids.Node, nodeID) {
 		return ErrNodeNotFound
 	}
 	_, err := store.New(tx).LockNode(ctx, nodeID)
+	if db.IsNoRows(err) {
+		return ErrNodeNotFound
+	}
+	return err
+}
+
+// LockNodeExclusive is LockNode FOR UPDATE: it also keeps out every insert
+// that references the node. Only a transaction that deletes the node row or
+// changes its name (a unique key) uses it, because PostgreSQL takes that
+// mode for the statement itself and the lock must not be upgraded. The
+// caller never waits for a server row of the node while it holds it.
+func (s *Service) LockNodeExclusive(ctx context.Context, tx pgx.Tx, nodeID string) error {
+	if !ids.Valid(ids.Node, nodeID) {
+		return ErrNodeNotFound
+	}
+	_, err := store.New(tx).LockNodeExclusive(ctx, nodeID)
 	if db.IsNoRows(err) {
 		return ErrNodeNotFound
 	}

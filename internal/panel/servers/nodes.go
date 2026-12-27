@@ -319,7 +319,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 		}
-		// SPEC-0013 D28, D32(3) (TASK-0123): under the node row FOR UPDATE;
+		// SPEC-0013 D28, D32(3) (TASK-0123): under the node row lock;
 		// a change bumps settings_revision in this transaction.
 		macvlanChanged := false
 		if upd.Macvlan != nil {

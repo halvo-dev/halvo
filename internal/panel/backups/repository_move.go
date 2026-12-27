@@ -79,7 +79,7 @@ func (s *Service) MoveRepository(ctx context.Context, subj authz.Subject, repo, 
 		slices.Sort(locks)
 		for _, id := range locks {
 			var n nodeRow
-			err := tx.QueryRow(ctx, `SELECT decommissioned_at IS NOT NULL, last_seen_at FROM infra.nodes WHERE id=$1 FOR UPDATE`, id).Scan(&n.decommissioned, &n.lastSeen)
+			err := tx.QueryRow(ctx, `SELECT decommissioned_at IS NOT NULL, last_seen_at FROM infra.nodes WHERE id=$1 FOR NO KEY UPDATE`, id).Scan(&n.decommissioned, &n.lastSeen)
 			if db.IsNoRows(err) {
 				return missing()
 			}

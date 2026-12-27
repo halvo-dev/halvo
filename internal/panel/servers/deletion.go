@@ -358,7 +358,7 @@ func (s *Service) purgeServer(ctx context.Context, tx pgx.Tx, nodeID, serverID s
 // a deletion state without an open one (at most 100; a failed or forced
 // one only after its backoff), from the panel's records alone (D49): it
 // runs inside Hello after the command entries and in the sweep, with the
-// node row held FOR UPDATE, so two runs never queue twice. Only the node's
+// node row held (LockNode), so two runs never queue twice. Only the node's
 // own servers are considered (S-04).
 func (s *Service) ReconcileDeletions(ctx context.Context, tx pgx.Tx, nodeID string) (int, error) {
 	// SPEC-0006 D114: a decommissioned node gets no DeleteServer; its
@@ -385,8 +385,8 @@ func (s *Service) ReconcileDeletions(ctx context.Context, tx pgx.Tx, nodeID stri
 }
 
 // SweepDeletions runs ReconcileDeletions for every node with a server in a
-// deletion state (the sweep side of D49), each under its node row FOR
-// UPDATE.
+// deletion state (the sweep side of D49), each under its node row
+// (LockNode).
 func (s *Service) SweepDeletions(ctx context.Context) error {
 	q := store.New(s.Pool)
 	after := ""

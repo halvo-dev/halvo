@@ -32,7 +32,7 @@ import (
 // Allocations and network of servers (SPEC-0005 § Behavior 1, 2; D1–D10,
 // D37, D40, D44–D46, D53, D59, D60, D67, D68, D70).
 //
-// Lock order (internal/panel/doc.go, D37): the node row first — FOR UPDATE
+// Lock order (internal/panel/doc.go, D37): the node row first — LockNode
 // for every change of a server's desired allocation set, its primary or
 // the node's committed count (create, admin build, client add, set primary,
 // remove, node allocation create and delete), FOR SHARE otherwise (notes,
@@ -199,7 +199,7 @@ type AutoSelection struct {
 }
 
 // selectForCreate locks and returns the allocations of a new server, the
-// primary first (§ Behavior 2.1). The caller holds the node row FOR UPDATE.
+// primary first (§ Behavior 2.1). The caller holds the node row (LockNode).
 func (s *Service) selectForCreate(ctx context.Context, tx pgx.Tx, srvID, nodeID string, r infra.Resources, sel *AllocationSelection) ([]infra.Allocation, error) {
 	if sel == nil {
 		return nil, nil
@@ -257,7 +257,7 @@ func (s *Service) selectForCreate(ctx context.Context, tx pgx.Tx, srvID, nodeID 
 // pickAuto chooses count free allocations (D5, D46): the lowest free ports
 // on ip if given, on an address without any desired holder or hold if
 // dedicated, inside the port range if given; IPv6 only on a node with IPv6
-// (D40). Under the node row FOR UPDATE the choice cannot change before the
+// (D40). Under the node row lock (LockNode) the choice cannot change before the
 // rows are locked.
 func (s *Service) pickAuto(ctx context.Context, tx pgx.Tx, nodeID string, r infra.Resources, a AutoSelection) ([]infra.Allocation, error) {
 	lo, hi := int32(infra.MinAllocationPort), int32(infra.MaxAllocationPort)
@@ -615,7 +615,7 @@ func (s *Service) ListAllocations(ctx context.Context, subj authz.Subject, serve
 // AddAllocation is the client self-service addition (§ Behavior 2.3, D8,
 // D46, D68): the lowest free allocation on the primary's address inside the
 // node's range, else a new one at the lowest unused port there; the limit
-// and the node count are checked under the node row FOR UPDATE (S-11).
+// and the node count are checked under the node row lock (LockNode, S-11).
 func (s *Service) AddAllocation(ctx context.Context, subj authz.Subject, serverID string, idemKey *string, encode func(AllocationView) ([]byte, error)) (CreateResult, error) {
 	srv, err := s.operable(ctx, subj, serverID)
 	if err != nil {
