@@ -68,6 +68,17 @@ func (h *Handler) dropReport(ctx context.Context, nodeID string, cause error) {
 	}
 }
 
+// logHostFacts logs the host facts a stored report was stripped of
+// (TASK-0580). They only inform, so they never cost the rest of the report.
+func (h *Handler) logHostFacts(ctx context.Context, nodeID string, leftOut error) {
+	if leftOut == nil {
+		return
+	}
+	if suppressed, ok := h.hostFactsLog.allow(nodeID, h.Clock, DroppedReportLogInterval); ok {
+		h.Logger.WarnContext(ctx, "invalid host facts of a report left out", "node_id", nodeID, "reports", suppressed+1, "error", leftOut.Error())
+	}
+}
+
 var userlandProxies = map[daemonv1.UserlandProxy]string{
 	daemonv1.UserlandProxy_USERLAND_PROXY_ENABLED: "enabled", daemonv1.UserlandProxy_USERLAND_PROXY_DISABLED: "disabled",
 	daemonv1.UserlandProxy_USERLAND_PROXY_UNKNOWN: "unknown",
@@ -223,7 +234,7 @@ func (h *Handler) resourceReport(ctx context.Context, nodeID string, epoch int64
 			MemoryAvailableBytes: int64(n.GetMemoryAvailableBytes()), DataCapacityBytes: int64(n.GetDataCapacityBytes()), //nolint:gosec // ≤ 2^62
 			DataFreeBytes: int64(n.GetDataFreeBytes())} //nolint:gosec // ≤ 2^62
 		if n != nil {
-			sample.AddNodeUse(n)
+			h.logHostFacts(ctx, nodeID, sample.AddNodeUse(n))
 		}
 		h.Infra.Stats().Record(nodeID, sample, h.Clock.Now())
 	}

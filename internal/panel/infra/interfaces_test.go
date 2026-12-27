@@ -30,35 +30,70 @@ func manyAddresses(n int) *daemonv1.NodeRuntimeReport {
 	return r
 }
 
-// The bounds of the interface addresses and the swap accounting (S-07).
+// The bounds of the interface addresses and the swap accounting (S-07): only
+// what is outside of them is left out, and the report still counts. A list
+// without a valid address is "not reported", never "no address".
 //
 // Task: TASK-0580 AC-01
-func TestValidateHostFacts(t *testing.T) {
-	for name, r := range map[string]*daemonv1.NodeRuntimeReport{
-		"older node":   {},
-		"no address":   addressReport(),
-		"addresses":    addressReport("eth0", "198.51.100.7", "eth0", "2001:db8::7", "abcdefghijklmno", "10.0.0.1"),
-		"64 addresses": manyAddresses(64),
-	} {
-		if err := ValidateNodeRuntime(r); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
+func TestHostFactsOutOfBoundsAreLeftOut(t *testing.T) {
+	type facts struct {
+		addresses string
+		swap      string
+		leftOut   string
 	}
-	bad := map[string]*daemonv1.NodeRuntimeReport{
-		"65 addresses":        manyAddresses(65),
-		"unknown accounting":  {SwapAccounting: 3},
-		"no interface":        addressReport("", "10.0.0.1"),
-		"long interface":      addressReport("abcdefghijklmnop", "10.0.0.1"),
-		"control character":   addressReport("eth\x1b", "10.0.0.1"),
-		"interface not ASCII": addressReport("ethü", "10.0.0.1"),
+	const good = `{"interface":"eth0","address":"198.51.100.7"}`
+	mixed := func(pairs ...string) *daemonv1.NodeRuntimeReport {
+		return addressReport(append(pairs, "eth0", "198.51.100.7")...)
+	}
+	var first64 []string
+	for i := range 64 {
+		first64 = append(first64, fmt.Sprintf(`{"interface":"eth0","address":"10.0.0.%d"}`, i))
+	}
+	all := "[" + strings.Join(first64, ",") + "]"
+	one := "infra: 1 of 2 interface addresses left out"
+	unknown := addressReport("eth0", "198.51.100.7")
+	unknown.SwapAccounting = 3
+	tests := map[string]struct {
+		report *daemonv1.NodeRuntimeReport
+		want   facts
+	}{
+		"older node":          {&daemonv1.NodeRuntimeReport{}, facts{}},
+		"no address":          {addressReport(), facts{"[]", "supported", ""}},
+		"addresses":           {mixed("abcdefghijklmno", "2001:db8::7"), facts{`[{"interface":"abcdefghijklmno","address":"2001:db8::7"},` + good + `]`, "supported", ""}},
+		"64 addresses":        {manyAddresses(64), facts{all, "", ""}},
+		"65 addresses":        {manyAddresses(65), facts{all, "", "infra: 1 of 65 interface addresses left out"}},
+		"unknown accounting":  {unknown, facts{"[" + good + "]", "", "infra: unknown swap accounting left out"}},
+		"only accounting bad": {&daemonv1.NodeRuntimeReport{SwapAccounting: 3}, facts{"", "", "infra: unknown swap accounting left out"}},
+		"no valid address":    {addressReport("eth0", "127.0.0.1"), facts{"", "supported", "infra: 1 of 1 interface addresses left out"}},
+		"no interface":        {mixed("", "10.0.0.1"), facts{"[" + good + "]", "supported", one}},
+		"long interface":      {mixed("abcdefghijklmnop", "10.0.0.1"), facts{"[" + good + "]", "supported", one}},
+		"control character":   {mixed("eth\x1b", "10.0.0.1"), facts{"[" + good + "]", "supported", one}},
+		"interface not ASCII": {mixed("ethü", "10.0.0.1"), facts{"[" + good + "]", "supported", one}},
 	}
 	for _, a := range []string{"", "example.test", "10.0.0.1/24", "010.0.0.1", "2001:DB8::7", "2001:db8:0::7", "::ffff:10.0.0.1", "fd00::1%eth0", "[fd00::1]",
 		"127.0.0.1", "::1", "169.254.1.1", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "ff02::1", strings.Repeat("1", 5000)} {
-		bad["address "+a[:min(len(a), 20)]] = addressReport("eth0", a)
+		tests["address "+a[:min(len(a), 20)]] = struct {
+			report *daemonv1.NodeRuntimeReport
+			want   facts
+		}{mixed("eth0", a), facts{"[" + good + "]", "supported", one}}
 	}
-	for name, r := range bad {
-		if ValidateNodeRuntime(r) == nil {
-			t.Errorf("%s is accepted", name)
+	for name, tt := range tests {
+		if err := ValidateNodeRuntime(tt.report); err != nil {
+			t.Errorf("%s refuses the whole report: %v", name, err)
+		}
+		addresses, swap, err := hostFactsOf(tt.report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := facts{addresses: string(addresses)}
+		if swap != nil {
+			got.swap = *swap
+		}
+		if err := CheckHostFacts(tt.report); err != nil {
+			got.leftOut = err.Error()
+		}
+		if got != tt.want {
+			t.Errorf("%s: %+v, want %+v", name, got, tt.want)
 		}
 	}
 }
@@ -71,49 +106,83 @@ func nodeDisks(n int) []*daemonv1.NodeDisk {
 	return out
 }
 
-// The bounds of the load, the swap and the disks (S-07).
+// The bounds of the load, the swap and the disks (S-07): only what is
+// outside of them is left out.
 //
 // Task: TASK-0580 AC-01
-func TestValidateNodeUse(t *testing.T) {
-	disk := func(change func(*daemonv1.NodeDisk)) *daemonv1.NodeResources {
+func TestNodeUseOutOfBoundsIsLeftOut(t *testing.T) {
+	// use reports a good load and swap, the disk /mnt/000 and a second one.
+	use := func(change func(*daemonv1.NodeDisk)) *daemonv1.NodeResources {
 		list := nodeDisks(2)
 		change(list[1])
-		return &daemonv1.NodeResources{Disks: list}
+		return &daemonv1.NodeResources{LoadAvg1Permille: proto.Uint32(7), SwapTotalBytes: proto.Uint64(4), SwapUsedBytes: proto.Uint64(3), Disks: list}
 	}
-	for name, n := range map[string]*daemonv1.NodeResources{
-		"no node part": nil,
-		"older node":   {},
-		"no swap":      {SwapTotalBytes: proto.Uint64(0), SwapUsedBytes: proto.Uint64(0)},
-		"full":         {LoadAvg1Permille: proto.Uint32(math.MaxUint32), SwapTotalBytes: proto.Uint64(1 << 62), SwapUsedBytes: proto.Uint64(1 << 62), Disks: nodeDisks(32)},
-		"all purposes": disk(func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{7, 6, 5, 4, 3, 2, 1} }),
-		"255 bytes":    disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "/z" + strings.Repeat("m", 253) }),
-	} {
-		if err := ValidateNodeUse(n); err != nil {
-			t.Errorf("%s: %v", name, err)
+	type sample struct {
+		load, total, used int64 // -1 is absent
+		mounts            string
+		leftOut           string
+	}
+	check := func(name string, n *daemonv1.NodeResources, want sample) {
+		t.Helper()
+		var s StatsSample
+		got := sample{load: -1, total: -1, used: -1}
+		if err := s.AddNodeUse(n); err != nil {
+			got.leftOut = err.Error()
+		}
+		if s.LoadAvg1Permille != nil {
+			got.load = int64(*s.LoadAvg1Permille)
+		}
+		if s.SwapTotalBytes != nil {
+			got.total = *s.SwapTotalBytes
+		}
+		if s.SwapUsedBytes != nil {
+			got.used = *s.SwapUsedBytes
+		}
+		var mounts []string
+		for _, d := range s.Disks {
+			mounts = append(mounts, d.MountPoint)
+		}
+		if got.mounts = strings.Join(mounts, " "); got != want {
+			t.Errorf("%s: %+v, want %+v", name, got, want)
 		}
 	}
+	var mounts32 []string
+	for _, d := range nodeDisks(32) {
+		mounts32 = append(mounts32, d.GetMountPoint())
+	}
+	all := strings.Join(mounts32, " ")
+	long := "/z" + strings.Repeat("m", 253)
+	check("older node", &daemonv1.NodeResources{}, sample{load: -1, total: -1, used: -1})
+	check("no swap", &daemonv1.NodeResources{SwapTotalBytes: proto.Uint64(0), SwapUsedBytes: proto.Uint64(0)}, sample{load: -1})
+	check("full", &daemonv1.NodeResources{LoadAvg1Permille: proto.Uint32(math.MaxUint32), SwapTotalBytes: proto.Uint64(1 << 62), SwapUsedBytes: proto.Uint64(1 << 62), Disks: nodeDisks(32)},
+		sample{load: math.MaxUint32, total: 1 << 62, used: 1 << 62, mounts: all})
+	check("33 disks", &daemonv1.NodeResources{Disks: nodeDisks(33)}, sample{load: -1, total: -1, used: -1, mounts: all, leftOut: "infra: 1 of 33 disks left out"})
+	check("all purposes", use(func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{7, 6, 5, 4, 3, 2, 1} }), sample{7, 4, 3, "/mnt/000 /mnt/001", ""})
+	check("255 bytes", use(func(d *daemonv1.NodeDisk) { d.MountPoint = long }), sample{7, 4, 3, "/mnt/000 " + long, ""})
+	check("not sorted", use(func(d *daemonv1.NodeDisk) { d.MountPoint = "/" }), sample{7, 4, 3, "/ /mnt/000", ""})
 	for name, n := range map[string]*daemonv1.NodeResources{
-		"swap above 2^62":      {SwapTotalBytes: proto.Uint64(1<<62 + 1)},
+		"swap above 2^62":      {SwapTotalBytes: proto.Uint64(1<<62 + 1), SwapUsedBytes: proto.Uint64(1)},
 		"more swap used":       {SwapTotalBytes: proto.Uint64(1), SwapUsedBytes: proto.Uint64(2)},
 		"used without a total": {SwapUsedBytes: proto.Uint64(2)},
-		"33 disks":             {Disks: nodeDisks(33)},
-		"relative mount":       disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "z" }),
-		"no mount":             disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "" }),
-		"256 bytes":            disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "/z" + strings.Repeat("m", 254) }),
-		"control character":    disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "/z\n" }),
-		"the same mount":       disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "/mnt/000" }),
-		"not sorted":           disk(func(d *daemonv1.NodeDisk) { d.MountPoint = "/" }),
-		"disk above 2^62":      disk(func(d *daemonv1.NodeDisk) { d.TotalBytes = 1<<62 + 1 }),
-		"more used":            disk(func(d *daemonv1.NodeDisk) { d.UsedBytes = 11 }),
-		"no purpose":           disk(func(d *daemonv1.NodeDisk) { d.Purposes = nil }),
-		"unspecified purpose":  disk(func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{0} }),
-		"unknown purpose":      disk(func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{8} }),
-		"the same purpose":     disk(func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{1, 2, 1} }),
-		"eight purposes":       disk(func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{1, 2, 3, 4, 5, 6, 7, 1} }),
 	} {
-		if ValidateNodeUse(n) == nil {
-			t.Errorf("%s is accepted", name)
-		}
+		n.LoadAvg1Permille, n.Disks = proto.Uint32(7), nodeDisks(1)
+		check(name, n, sample{7, -1, -1, "/mnt/000", "infra: swap use outside its bounds left out"})
+	}
+	for name, change := range map[string]func(*daemonv1.NodeDisk){
+		"relative mount":      func(d *daemonv1.NodeDisk) { d.MountPoint = "z" },
+		"no mount":            func(d *daemonv1.NodeDisk) { d.MountPoint = "" },
+		"256 bytes":           func(d *daemonv1.NodeDisk) { d.MountPoint = long + "m" },
+		"control character":   func(d *daemonv1.NodeDisk) { d.MountPoint = "/z\n" },
+		"the same mount":      func(d *daemonv1.NodeDisk) { d.MountPoint = "/mnt/000" },
+		"disk above 2^62":     func(d *daemonv1.NodeDisk) { d.TotalBytes = 1<<62 + 1 },
+		"more used":           func(d *daemonv1.NodeDisk) { d.UsedBytes = 11 },
+		"no purpose":          func(d *daemonv1.NodeDisk) { d.Purposes = nil },
+		"unspecified purpose": func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{0} },
+		"unknown purpose":     func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{8} },
+		"the same purpose":    func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{1, 2, 1} },
+		"eight purposes":      func(d *daemonv1.NodeDisk) { d.Purposes = []daemonv1.NodeDiskPurpose{1, 2, 3, 4, 5, 6, 7, 1} },
+	} {
+		check(name, use(change), sample{7, 4, 3, "/mnt/000", "infra: 1 of 2 disks left out"})
 	}
 }
 
@@ -161,7 +230,9 @@ func TestStatsKeepOnlyTheLatestDisks(t *testing.T) {
 	st, start := NewStats(), time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	for i := range 3 {
 		var s StatsSample
-		s.AddNodeUse(&daemonv1.NodeResources{LoadAvg1Permille: proto.Uint32(uint32(i)), Disks: nodeDisks(i + 1)})
+		if err := s.AddNodeUse(&daemonv1.NodeResources{LoadAvg1Permille: proto.Uint32(uint32(i)), Disks: nodeDisks(i + 1)}); err != nil {
+			t.Fatal(err)
+		}
 		s.SampledAt = start.Add(ReportInterval * time.Duration(i))
 		st.Record("a", s, s.SampledAt)
 	}

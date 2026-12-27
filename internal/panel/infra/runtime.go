@@ -41,10 +41,6 @@ var LockedFields = []string{
 // ErrInvalidRuntimeReport is a NodeRuntimeReport outside its bounds.
 var ErrInvalidRuntimeReport = errors.New("infra: invalid node runtime report")
 
-// ErrInvalidNodeUse is a ResourceReport whose load, swap or disks are outside
-// their bounds.
-var ErrInvalidNodeUse = errors.New("infra: invalid node use report")
-
 // OrphanContainer is a container with the Halvo labels whose server the
 // node does not know (D2); Halvo never touches it.
 type OrphanContainer struct {
@@ -263,6 +259,7 @@ func (s *Service) UnsupportedNodeSettings(n Node) ([]string, bool) {
 // ValidateNodeRuntime checks a NodeRuntimeReport's bounds (S-07): at most
 // 100 orphans with bounded, printable fields and at most 16 locked fields,
 // each one of LockedFields, and at most twelve distinct unsupported settings.
+// The host facts only inform and never refuse the report (CheckHostFacts).
 func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 	if len(r.GetOrphans()) > MaxOrphanContainers || len(r.GetLockedFields()) > maxLockedFields {
 		return ErrInvalidRuntimeReport
@@ -286,9 +283,6 @@ func ValidateNodeRuntime(r *daemonv1.NodeRuntimeReport) error {
 		if (!slices.Contains(containerSettings, f) && !slices.Contains(waveTwoNodeSettings, f)) || slices.Contains(fields[:i], f) {
 			return ErrInvalidRuntimeReport
 		}
-	}
-	if err := validateHostFacts(r); err != nil {
-		return err
 	}
 	return validateAdvisories(r)
 }

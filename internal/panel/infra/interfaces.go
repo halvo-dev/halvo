@@ -3,6 +3,7 @@ package infra
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
@@ -85,17 +86,45 @@ func (n Node) SupportsHostFacts() bool {
 	return n.LastSeenAt != nil && n.knowsContract(HostFactsContractVersion)
 }
 
-// validateHostFacts checks the host facts of a NodeRuntimeReport.
-func validateHostFacts(r *daemonv1.NodeRuntimeReport) error {
-	if _, ok := swapAccountings[r.GetSwapAccounting()]; !ok || len(r.GetInterfaceAddresses()) > MaxInterfaceAddresses {
-		return ErrInvalidRuntimeReport
+// readHostFacts returns the host facts of a NodeRuntimeReport. They only
+// inform, so what is outside its bounds is left out and named in err, and
+// the rest of the report still counts. addresses is nil when the node
+// reported none of these facts (an older node, whose fields were stripped)
+// or addresses of which none is valid: "not reported", never "no address".
+func readHostFacts(r *daemonv1.NodeRuntimeReport) (addresses []InterfaceAddress, swap string, err error) {
+	swap, known := swapAccountings[r.GetSwapAccounting()]
+	if !known {
+		err = errSwapAccounting
 	}
-	for _, a := range r.GetInterfaceAddresses() {
-		if !interfaceName(a.GetInterface()) || !interfaceAddress(a.GetAddress()) {
-			return ErrInvalidRuntimeReport
+	reported := r.GetInterfaceAddresses()
+	if swap != "" && len(reported) == 0 {
+		return []InterfaceAddress{}, swap, err
+	}
+	for _, a := range reported {
+		if len(addresses) < MaxInterfaceAddresses && interfaceName(a.GetInterface()) && interfaceAddress(a.GetAddress()) {
+			addresses = append(addresses, InterfaceAddress{Interface: a.GetInterface(), Address: a.GetAddress()})
 		}
 	}
-	return nil
+	return addresses, swap, errors.Join(err, leftOut("interface addresses", len(reported)-len(addresses), len(reported)))
+}
+
+// CheckHostFacts names the host facts of a NodeRuntimeReport that are left
+// out. The error holds no text of the node.
+func CheckHostFacts(r *daemonv1.NodeRuntimeReport) error {
+	_, _, err := readHostFacts(r)
+	return err
+}
+
+var (
+	errSwapAccounting = errors.New("infra: unknown swap accounting left out")
+	errSwapUse        = errors.New("infra: swap use outside its bounds left out")
+)
+
+func leftOut(what string, n, of int) error {
+	if n == 0 {
+		return nil
+	}
+	return fmt.Errorf("infra: %d of %d %s left out", n, of, what)
 }
 
 func interfaceName(s string) bool {
@@ -110,64 +139,64 @@ func interfaceAddress(s string) bool {
 		!a.IsUnspecified() && !a.IsLoopback() && !a.IsLinkLocalUnicast() && !a.IsMulticast()
 }
 
-// hostFactsOf returns the stored form of the host facts of a validated
-// report. A report with neither of them comes from an older node, whose
-// fields were stripped: nothing is stored then. A node without any address
-// still reports its swap accounting and gets an empty list.
+// hostFactsOf returns the stored form of the host facts of a report.
 func hostFactsOf(r *daemonv1.NodeRuntimeReport) (addresses []byte, swap *string, err error) {
-	if s := swapAccountings[r.GetSwapAccounting()]; s != "" {
-		swap = &s
+	list, accounting, _ := readHostFacts(r) // the caller logs what is left out (CheckHostFacts)
+	if accounting != "" {
+		swap = &accounting
 	}
-	if swap == nil && len(r.GetInterfaceAddresses()) == 0 {
-		return nil, nil, nil
+	if list != nil {
+		addresses, err = json.Marshal(list)
 	}
-	list := make([]InterfaceAddress, 0, len(r.GetInterfaceAddresses()))
-	for _, a := range r.GetInterfaceAddresses() {
-		list = append(list, InterfaceAddress{Interface: a.GetInterface(), Address: a.GetAddress()})
-	}
-	addresses, err = json.Marshal(list)
 	return addresses, swap, err
 }
 
-// ValidateNodeUse checks the load, the swap and the disks of a
-// ResourceReport's node part: used never exceeds total, and the disks are at
-// most MaxNodeDisks, sorted by distinct mount points.
-func ValidateNodeUse(n *daemonv1.NodeResources) error {
-	if n.GetSwapTotalBytes() > maxHostBytes || n.GetSwapUsedBytes() > n.GetSwapTotalBytes() || len(n.GetDisks()) > MaxNodeDisks {
-		return ErrInvalidNodeUse
-	}
-	last := ""
-	for _, d := range n.GetDisks() {
-		mount := d.GetMountPoint()
-		if !strings.HasPrefix(mount, "/") || len(mount) > maxMountPointBytes || !printable(mount) || mount <= last ||
-			d.GetTotalBytes() > maxHostBytes || d.GetUsedBytes() > d.GetTotalBytes() || len(d.GetPurposes()) == 0 || len(d.GetPurposes()) > len(diskPurposes) {
-			return ErrInvalidNodeUse
-		}
-		last = mount
-		for i, p := range d.GetPurposes() {
-			if _, ok := diskPurposes[p]; !ok || slices.Contains(d.GetPurposes()[:i], p) {
-				return ErrInvalidNodeUse
-			}
-		}
-	}
-	return nil
-}
-
-// AddNodeUse copies the load, the swap and the disks of a validated report
-// into a node sample; what the node did not report stays nil.
-func (s *StatsSample) AddNodeUse(n *daemonv1.NodeResources) {
+// AddNodeUse copies the load, the swap and the disks of a ResourceReport's
+// node part into a node sample; what the node did not report stays nil. They
+// only inform: what is outside its bounds is left out and named in the
+// error, which holds no text of the node, and the rest counts. The disks are
+// sorted by distinct mount points, at most MaxNodeDisks.
+func (s *StatsSample) AddNodeUse(n *daemonv1.NodeResources) error {
 	s.LoadAvg1Permille, s.LoadAvg5Permille, s.LoadAvg15Permille = whole[int](n.LoadAvg1Permille), whole[int](n.LoadAvg5Permille), whole[int](n.LoadAvg15Permille)
-	s.SwapTotalBytes, s.SwapUsedBytes = whole[int64](n.SwapTotalBytes), whole[int64](n.SwapUsedBytes)
+	var err error
+	if n.GetSwapTotalBytes() > maxHostBytes || n.GetSwapUsedBytes() > n.GetSwapTotalBytes() {
+		err = errSwapUse
+	} else {
+		s.SwapTotalBytes, s.SwapUsedBytes = whole[int64](n.SwapTotalBytes), whole[int64](n.SwapUsedBytes)
+	}
+	mounts := map[string]bool{}
 	for _, d := range n.GetDisks() {
-		disk := NodeDisk{MountPoint: d.GetMountPoint(), TotalBytes: int64(d.GetTotalBytes()), UsedBytes: int64(d.GetUsedBytes())} //nolint:gosec // ≤ maxHostBytes
-		for _, p := range d.GetPurposes() {
-			disk.Purposes = append(disk.Purposes, diskPurposes[p])
+		disk, ok := nodeDisk(d)
+		if !ok || mounts[disk.MountPoint] || len(s.Disks) == MaxNodeDisks {
+			continue
 		}
+		mounts[disk.MountPoint] = true
 		s.Disks = append(s.Disks, disk)
 	}
+	slices.SortFunc(s.Disks, func(a, b NodeDisk) int { return strings.Compare(a.MountPoint, b.MountPoint) })
+	return errors.Join(err, leftOut("disks", len(n.GetDisks())-len(s.Disks), len(n.GetDisks())))
 }
 
-// whole converts a value of a validated report (≤ maxHostBytes).
+// nodeDisk converts a disk within its bounds: used never exceeds total, and
+// it has at least one purpose and none twice.
+func nodeDisk(d *daemonv1.NodeDisk) (NodeDisk, bool) {
+	mount := d.GetMountPoint()
+	if !strings.HasPrefix(mount, "/") || len(mount) > maxMountPointBytes || !printable(mount) ||
+		d.GetTotalBytes() > maxHostBytes || d.GetUsedBytes() > d.GetTotalBytes() || len(d.GetPurposes()) == 0 || len(d.GetPurposes()) > len(diskPurposes) {
+		return NodeDisk{}, false
+	}
+	out := NodeDisk{MountPoint: mount, TotalBytes: int64(d.GetTotalBytes()), UsedBytes: int64(d.GetUsedBytes())} //nolint:gosec // ≤ maxHostBytes
+	for _, p := range d.GetPurposes() {
+		name, ok := diskPurposes[p]
+		if !ok || slices.Contains(out.Purposes, name) {
+			return NodeDisk{}, false
+		}
+		out.Purposes = append(out.Purposes, name)
+	}
+	return out, true
+}
+
+// whole converts a checked value (≤ maxHostBytes).
 func whole[T int | int64, V uint32 | uint64](v *V) *T {
 	if v == nil {
 		return nil

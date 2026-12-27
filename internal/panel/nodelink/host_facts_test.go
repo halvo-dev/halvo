@@ -189,11 +189,12 @@ func TestHostFactsOfOneNodeNeverChangeAnother(t *testing.T) {
 	check("reports of an earlier enrollment", wantA)
 }
 
-// An invalid report is dropped as a whole and logged; the last valid facts
-// stay (S-07).
+// An invalid address or disk costs only itself: the rest of the report is
+// stored, and the log says so once per minute without a text of the node
+// (S-07).
 //
 // Task: TASK-0580 AC-01
-func TestInvalidHostFactsAreDropped(t *testing.T) {
+func TestInvalidHostFactsAreLeftOut(t *testing.T) {
 	negotiateHostFacts(t)
 	p := paneltest.New(t, paneltest.Options{})
 	w := &factsWorld{p: p, admin: p.Login(p.CreateUser("root", true))}
@@ -206,17 +207,38 @@ func TestInvalidHostFactsAreDropped(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	process(runtimeReport("198.51.100.7"))
-	process(useReport(p.Clock.Now(), d.Epoch, 1250, "/"))
-	want := reported("198.51.100.7", 1250, "/")
-	p.Clock.Advance(infra.ReportInterval)
-	process(runtimeReport("127.0.0.1"))
-	process(useReport(p.Clock.Now(), d.Epoch, 5000, "relative"))
-	if got := w.facts(t, d); !reflect.DeepEqual(got, want) {
-		t.Errorf("after invalid reports: %+v, want %+v", got, want)
+	const evil = "evil-text"
+	report := func() {
+		t.Helper()
+		rt := runtimeReport("198.51.100.7")
+		rt.GetNodeRuntime().InterfaceAddresses = append(rt.GetNodeRuntime().InterfaceAddresses, &daemonv1.InterfaceAddress{Interface: "eth0", Address: evil})
+		use := useReport(p.Clock.Now(), d.Epoch, 1250, "/")
+		use.GetResourceReport().Node.Disks = append(use.GetResourceReport().Node.Disks, &daemonv1.NodeDisk{MountPoint: evil, Purposes: []daemonv1.NodeDiskPurpose{1}})
+		process(rt)
+		process(use)
 	}
-	if !strings.Contains(p.Logs.String(), "invalid ResourceReport dropped") {
-		t.Error("the dropped reports are not logged")
+	report()
+	if got, want := w.facts(t, d), reported("198.51.100.7", 1250, "/"); !reflect.DeepEqual(got, want) {
+		t.Errorf("a report with one bad address and one bad disk: %+v, want %+v", got, want)
+	}
+	if node := w.get(t, d.NodeID); node["io_weight_supported"] != true {
+		t.Errorf("the rest of the runtime report is lost: %v", node["io_weight_supported"])
+	}
+	const line = "invalid host facts of a report left out"
+	if logs := p.Logs.String(); strings.Count(logs, line) != 1 || strings.Contains(logs, evil) || strings.Contains(logs, "invalid ResourceReport dropped") {
+		t.Errorf("want one line without the text of the node:\n%s", logs)
+	}
+	p.Clock.Advance(nodelink.DroppedReportLogInterval)
+	report()
+	if logs := p.Logs.String(); strings.Count(logs, line) != 2 || !strings.Contains(logs, `"reports":2`) {
+		t.Errorf("want a second line that counts the one before it:\n%s", logs)
+	}
+
+	// A list without a valid address is no list: the admin sees "not
+	// reported" and not a node without addresses.
+	process(runtimeReport("127.0.0.1"))
+	if got := w.facts(t, d); got.Interfaces != nil || got.Swap != "unsupported" {
+		t.Errorf("only a bad address: %+v", got)
 	}
 }
 
@@ -228,7 +250,8 @@ func TestInvalidHostFactsAreDropped(t *testing.T) {
 func TestHostFactsFollowTheDaemon(t *testing.T) {
 	negotiateHostFacts(t)
 	p := paneltest.New(t, paneltest.Options{})
-	w := &factsWorld{p: p, admin: p.Login(p.CreateUser("root", true))}
+	root := p.CreateUser("root", true)
+	w := &factsWorld{p: p, admin: p.Login(root)}
 	d := p.EnrollNode("node")
 	d.Contract = infra.HostFactsContractVersion
 	report := func() {
@@ -286,5 +309,18 @@ func TestHostFactsFollowTheDaemon(t *testing.T) {
 	}
 	if read(); stored.Swap != nil || stored.Addresses != nil {
 		t.Errorf("a new enrollment keeps the stored facts: %+v", stored)
+	}
+
+	report()
+	if got := w.facts(t, d); !reflect.DeepEqual(got, want) {
+		t.Errorf("after the new enrollment: %+v, want %+v", got, want)
+	}
+	p.Clock.Advance(infra.OnlineWindow + 1) // only a lost node can be decommissioned
+	res := p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/nodes/" + d.NodeID + "/decommission", Cookie: p.SudoLogin(root), Body: map[string]any{"confirm_name": "node"}})
+	if res.Status != http.StatusOK {
+		t.Fatalf("decommission: %d %s", res.Status, res.Body)
+	}
+	if got := w.facts(t, d); got != notReported {
+		t.Errorf("a decommissioned node shows the facts of its host: %+v", got)
 	}
 }
