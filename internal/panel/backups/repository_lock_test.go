@@ -3,6 +3,8 @@ package backups_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -74,7 +76,58 @@ func (w *world) saveRecovery() error {
 	return w.s.ConfigureRecovery(context.Background(), slices.Repeat([]byte{7}, 32), false)
 }
 
-const holdRepository = `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`
+const (
+	holdServer     = `SELECT id FROM servers.servers WHERE id=$1 FOR UPDATE`
+	holdRepository = `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`
+)
+
+// The deletion of a repository deletes the restores of its backups, which
+// clears the latest restore of the servers they went to. These servers are
+// locked in ID order before that, like by an egg update
+// (internal/panel/doc.go).
+// Task: TASK-0656 AC-01
+func TestRepositoryDeletionVersusEggUpdateLockOrder(t *testing.T) {
+	w := opsWorld(t, 5)
+	b := w.createBackup(t, false)
+	cmd := w.deliverBackup(t, b)
+	w.succeedBackup(t, b, cmd, false)
+	repo := cmd.GetBackupServer().Repository.RepositoryId
+	other, _ := w.p.CreateServer(w.cookie, w.node, w.subj.UserID)
+	if other <= w.server {
+		t.Fatalf("server IDs are not in the order of their creation: %s, %s", w.server, other)
+	}
+	// The higher server was restored first.
+	for _, srv := range []string{other, w.server} {
+		restore := ids.New(ids.Restore)
+		w.exec(t, `INSERT INTO backups.restores(id,server_id,backup_id,mode,state,created_at) VALUES($1,$2,$3,'merge','succeeded',now())`, restore, srv, b.Id)
+		w.exec(t, `UPDATE servers.servers SET latest_restore_id=$2 WHERE id=$1`, srv, restore)
+	}
+	w.exec(t, `UPDATE backups.repositories SET server_id=NULL,delete_requested=true WHERE id=$1`, repo)
+	if err := os.MkdirAll(filepath.Join(w.root, repo), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	var egg string
+	var version int64
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT DISTINCT e.id,e.version FROM eggs.eggs e JOIN servers.servers s ON s.egg_id=e.id`).Scan(&egg, &version); err != nil {
+		t.Fatal(err)
+	}
+	w.raceBehind(t, holdServer, other,
+		func() error { return w.s.DeleteRepository(context.Background(), repo) },
+		func() error {
+			def := paneltest.EggDefinition()
+			def.Name = "Renamed egg"
+			_, err := w.p.App.Eggs.Update(context.Background(), w.subj, egg, version, def)
+			return err
+		})
+	var repositories, linked int
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM backups.repositories),(SELECT count(*) FROM servers.servers WHERE latest_restore_id IS NOT NULL)`).Scan(&repositories, &linked); err != nil {
+		t.Fatal(err)
+	}
+	if repositories != 0 || linked != 0 {
+		t.Errorf("%d repositories and %d servers with a latest restore left, want none", repositories, linked)
+	}
+}
 
 // The result of a safety backup holds the repository of the node's current
 // target and starts the restore, which needs the one of the restored backup.
