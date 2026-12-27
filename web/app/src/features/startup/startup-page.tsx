@@ -603,7 +603,7 @@ function StartupEditor({ source }: { source: Source }) {
         error instanceof ApiError &&
         error.fieldErrors.some(({ pointer }) => pointer === "/force_outgoing_ip")
       ) {
-        text = t`The server forces its outgoing IP, which this network mode does not allow. Turn that off in the allocations first.`;
+        text = t`The server forces its outgoing IP, which this network mode does not allow. Turn it off in the allocations first.`;
       } else if (code === "conflict") {
         text = t`The server was changed in the meantime. Reload the page and try again.`;
       } else if (mapped.unmapped || mapped.errors.size === 0) {

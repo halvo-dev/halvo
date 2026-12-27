@@ -1383,6 +1383,7 @@ function CreateServerForm({
             summary rail shows their values. */}
         <OptionalSection
           id={`${id}-limits`}
+          name="limits"
           title={t`Limits`}
           summary={
             definition?.runtime === "jvm"
@@ -1478,6 +1479,7 @@ function CreateServerForm({
 
         <OptionalSection
           id={`${id}-more`}
+          name="more"
           title={t`More settings`}
           summary={
             lifecycle
@@ -1561,17 +1563,22 @@ function FormSection({ id, title, children }: { id: string; title: string; child
  */
 function OptionalSection({
   id,
+  name,
   title,
   summary,
   children,
 }: {
   id: string;
+  name: "limits" | "more";
   title: string;
   summary: string;
   children: ReactNode;
 }) {
   return (
-    <details className="group min-w-0 rounded-xl border bg-card" data-optional="">
+    <details
+      className="group min-w-0 rounded-xl border bg-card"
+      {...(name === "limits" ? { "data-optional": "" } : { "data-more-settings": "" })}
+    >
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl px-4 py-3 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-[1.4375rem] [&::-webkit-details-marker]:hidden">
         <span id={id} className="flex items-center gap-1.5 text-section break-words">
           <ChevronRightIcon

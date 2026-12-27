@@ -20,6 +20,7 @@ import { Fact, Facts, PreviewSection } from "@/features/eggs/egg-preview";
 import { softDiskQuota } from "@/features/nodes/disk-quota-warning";
 import { DetailGroup } from "@/features/nodes/node-detail-group";
 import { FirewallCommands } from "@/features/nodes/node-firewall";
+import { NodeIsolation } from "@/features/nodes/node-isolation";
 import { DOCTOR_HINT } from "@/features/nodes/node-notices";
 import { NodeReachability } from "@/features/nodes/node-reachability";
 import { NodeUsagePanel } from "@/features/nodes/node-usage-panel";
@@ -65,6 +66,7 @@ export function NodeOverview({ node }: { node: Node }) {
     <>
       <NodeUsagePanel node={node} />
       <Checks node={node} />
+      <NodeIsolation node={node} />
       <UnknownContainers node={node} />
       <div className="card-row grid min-w-0 gap-5 xl:grid-cols-2">
         <AllocationSection node={node} />
@@ -99,7 +101,7 @@ function useCheckText(node: Node) {
           name: t`Docker data root`,
           detail: ok
             ? t`Images and containers do not share space with the server data.`
-            : t`Docker's data root shares a filesystem with the server data; images can take space from servers.`,
+            : t`Docker's images share a filesystem with the system, or the node cannot tell where they are. Run halvod doctor on the node to see the directories.`,
         };
       case "userland_proxy":
         return {
@@ -663,7 +665,7 @@ function HostFacts({ node }: { node: Node }) {
           {yesNo(
             node.docker_data_root_separate,
             t`On its own filesystem`,
-            t`Shares the filesystem with the server data`,
+            t`Shares the filesystem with the system`,
           )}
         </Fact>
         <Fact label={t`Server data`}>

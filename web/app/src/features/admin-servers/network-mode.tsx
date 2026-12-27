@@ -88,6 +88,7 @@ export function NetworkModeField({
   networks,
   nodeDefault,
   locked,
+  networkLocked,
   hint,
   error,
   networkError,
@@ -105,6 +106,8 @@ export function NetworkModeField({
   nodeDefault?: string;
   /** Only the current mode can stay chosen (a running server, no permission). */
   locked?: boolean;
+  /** The network of the mode custom cannot be changed. */
+  networkLocked?: boolean;
   hint?: ReactNode;
   error?: string | undefined;
   networkError?: string | undefined;
@@ -170,7 +173,7 @@ export function NetworkModeField({
                     id={`${id}-network`}
                     className={selectClass}
                     value={networkName}
-                    disabled={locked === true}
+                    disabled={locked === true || networkLocked === true}
                     onChange={(event) => onChange("custom", event.currentTarget.value)}
                     aria-invalid={networkError !== undefined}
                     aria-describedby={

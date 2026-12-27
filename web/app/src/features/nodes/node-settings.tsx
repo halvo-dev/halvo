@@ -11,6 +11,7 @@ import {
   SettingsSection,
 } from "@/components/layout/settings-layout";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { NodeBackups } from "@/features/backups/node-backups";
 import { useMayEnrollNodes, useMayManageNode } from "@/features/nodes/node-access";
 import { NodeContainerForm } from "@/features/nodes/node-container-form";
@@ -18,6 +19,7 @@ import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
 import { NodeTagsForm } from "@/features/nodes/node-remainder";
+import { NodeServerDefaultsForm } from "@/features/nodes/node-server-defaults-form";
 import { NodeSettingsForm } from "@/features/nodes/node-settings-form";
 import { NodeSftpForm } from "@/features/nodes/node-sftp-form";
 import { RepointNode } from "@/features/nodes/repoint-node";
@@ -29,10 +31,12 @@ export function NodeSettings({ node }: { node: Node }) {
   const user = useCurrentUser();
   const mayManage = useMayManageNode(node.id);
   const mayEnroll = useMayEnrollNodes();
+  const lifecycle = lifecycleSupported();
   const sections: SettingsNavSection[] = [
     { id: "node-general", title: t`General` },
     { id: "node-capacity", title: t`Capacity` },
     { id: "node-containers", title: t`Container defaults` },
+    ...(lifecycle ? [{ id: "node-server-defaults", title: t`Server defaults` }] : []),
     { id: "node-sftp", title: t`SFTP and uploads` },
     { id: "node-backups", title: t`Backups` },
     ...(mayEnroll ? [{ id: "node-panel-address", title: t`Panel address` }] : []),
@@ -81,6 +85,15 @@ export function NodeSettings({ node }: { node: Node }) {
             </SettingsPanel>
           </section>
         </SettingsSection>
+        {lifecycle && (
+          <SettingsSection
+            id="node-server-defaults"
+            title={t`Server defaults`}
+            description={<Trans>For servers of this node without a value of their own.</Trans>}
+          >
+            <NodeServerDefaultsForm node={node} />
+          </SettingsSection>
+        )}
         <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
           <NodeSftpForm node={node} />
         </SettingsSection>
