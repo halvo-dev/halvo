@@ -17,16 +17,33 @@ func (h *Handlers) GetNodeStats(w http.ResponseWriter, r *http.Request, nodeID o
 	if !h.adminNode(w, r, permissions.AdminNodesRead, nodeID) {
 		return
 	}
-	if _, err := h.svc.GetNode(r.Context(), nil, nodeID); err != nil {
+	node, err := h.svc.GetNode(r.Context(), nil, nodeID)
+	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
 	samples := h.svc.Stats().Samples(nodeID, h.svc.Now())
 	out := openapi.NodeStats{NodeId: nodeID, Samples: make([]openapi.NodeStatsSample, 0, len(samples))}
 	for _, s := range samples {
-		out.Samples = append(out.Samples, openapi.NodeStatsSample{SampledAt: s.SampledAt.UTC(), CpuUsagePermille: int(s.CPUUsagePermille),
+		sample := openapi.NodeStatsSample{SampledAt: s.SampledAt.UTC(), CpuUsagePermille: int(s.CPUUsagePermille),
 			MemoryTotalBytes: s.MemoryTotalBytes, MemoryAvailableBytes: s.MemoryAvailableBytes,
-			DataCapacityBytes: s.DataCapacityBytes, DataFreeBytes: s.DataFreeBytes})
+			DataCapacityBytes: s.DataCapacityBytes, DataFreeBytes: s.DataFreeBytes}
+		if node.SupportsHostFacts() { // TASK-0580; a node rolled back below v1.13 has older samples with them
+			sample.LoadAvg1Permille, sample.LoadAvg5Permille, sample.LoadAvg15Permille = s.LoadAvg1Permille, s.LoadAvg5Permille, s.LoadAvg15Permille
+			sample.SwapTotalBytes, sample.SwapUsedBytes = s.SwapTotalBytes, s.SwapUsedBytes
+		}
+		out.Samples = append(out.Samples, sample)
+	}
+	if n := len(samples); n > 0 && len(samples[n-1].Disks) > 0 && node.SupportsHostFacts() {
+		disks := make([]openapi.NodeDisk, 0, len(samples[n-1].Disks))
+		for _, d := range samples[n-1].Disks {
+			disk := openapi.NodeDisk{MountPoint: d.MountPoint, TotalBytes: d.TotalBytes, UsedBytes: d.UsedBytes}
+			for _, p := range d.Purposes {
+				disk.Purposes = append(disk.Purposes, openapi.NodeDiskPurposes(p))
+			}
+			disks = append(disks, disk)
+		}
+		out.Disks = &disks
 	}
 	jsonbody.Write(w, http.StatusOK, out)
 }

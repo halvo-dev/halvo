@@ -218,10 +218,14 @@ func (h *Handler) resourceReport(ctx context.Context, nodeID string, epoch int64
 	// has no CPU usage or total memory: ForContract stripped them).
 	if err == nil && recorded {
 		n := r.GetNode()
-		h.Infra.Stats().Record(nodeID, infra.StatsSample{SampledAt: r.GetSampledAt().AsTime(),
+		sample := infra.StatsSample{SampledAt: r.GetSampledAt().AsTime(),
 			CPUUsagePermille: int64(n.GetCpuUsagePermille()), MemoryTotalBytes: int64(n.GetMemoryTotalBytes()), //nolint:gosec // ≤ 2^62
 			MemoryAvailableBytes: int64(n.GetMemoryAvailableBytes()), DataCapacityBytes: int64(n.GetDataCapacityBytes()), //nolint:gosec // ≤ 2^62
-			DataFreeBytes: int64(n.GetDataFreeBytes())}, h.Clock.Now()) //nolint:gosec // ≤ 2^62
+			DataFreeBytes: int64(n.GetDataFreeBytes())} //nolint:gosec // ≤ 2^62
+		if n != nil {
+			sample.AddNodeUse(n)
+		}
+		h.Infra.Stats().Record(nodeID, sample, h.Clock.Now())
 	}
 	return err
 }

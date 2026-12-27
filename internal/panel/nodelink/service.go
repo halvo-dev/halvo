@@ -925,7 +925,10 @@ func ValidateConnectRequest(msg *daemonv1.ConnectRequest) error {
 		}
 		return nil
 	case *daemonv1.ConnectRequest_ResourceReport:
-		return servers.ValidateReport(m.ResourceReport)
+		if err := servers.ValidateReport(m.ResourceReport); err != nil {
+			return err
+		}
+		return infra.ValidateNodeUse(m.ResourceReport.GetNode())
 	case *daemonv1.ConnectRequest_BackupProgress:
 		return nil // droppable, bounded samples are validated by the consumer.
 	case *daemonv1.ConnectRequest_ActivityBatch:

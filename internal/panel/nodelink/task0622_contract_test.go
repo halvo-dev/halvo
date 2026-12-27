@@ -34,18 +34,27 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 	}
 }
 
-// Once v1.13 is negotiated, DeleteServerFiles and its outcome reach and leave
-// a v1.13 node unchanged. Every other v1.13 shape stays refused or stripped for
-// it, at every path, and older nodes still get none of them.
+// builtShapes are the v1.13 fields with a feature: DeleteServerFiles and its
+// outcome (TASK-0622) and the host facts of the reports (TASK-0580).
+var builtShapes = []protoreflect.FullName{
+	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
+	"halvo.daemon.v1.NodeRuntimeReport.swap_accounting", "halvo.daemon.v1.NodeRuntimeReport.interface_addresses",
+	"halvo.daemon.v1.NodeResources.load_avg1_permille", "halvo.daemon.v1.NodeResources.load_avg5_permille", "halvo.daemon.v1.NodeResources.load_avg15_permille",
+	"halvo.daemon.v1.NodeResources.swap_total_bytes", "halvo.daemon.v1.NodeResources.swap_used_bytes", "halvo.daemon.v1.NodeResources.disks",
+}
+
+// Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
+// unchanged. Every other v1.13 shape stays refused or stripped for it, at
+// every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04
-func TestTASK0622OnlyDeleteServerFilesPassesForV113(t *testing.T) {
+// Task: TASK-0622 AC-04, TASK-0580 AC-01
+func TestTASK0622OnlyBuiltShapesPassForV113(t *testing.T) {
 	negotiateV113(t)
-	const built1, built2 = "halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files"
 	shapes, unbuilt := v113Shapes(), v113Shapes()
-	delete(unbuilt, built1)
-	delete(unbuilt, built2)
-	if len(unbuilt) != len(shapes)-2 {
+	for _, name := range builtShapes {
+		delete(unbuilt, name)
+	}
+	if len(unbuilt) != len(shapes)-len(builtShapes) {
 		t.Fatal("the built fields are not v1.13 fields")
 	}
 	passed := map[string]int{}
@@ -69,7 +78,7 @@ func TestTASK0622OnlyDeleteServerFilesPassesForV113(t *testing.T) {
 	}
 	for _, name := range []string{"ConnectResponse", "ConnectRequest", "HelloRequest", "CommandStatus"} {
 		if passed[name] == 0 {
-			t.Errorf("no DeleteServerFiles shape in %s was checked", name)
+			t.Errorf("no built shape in %s was checked", name)
 		}
 	}
 }
@@ -97,9 +106,10 @@ func TestTASK0622HelloKeepsTheOutcomeOnlyForV113(t *testing.T) {
 	}
 }
 
-// v113Built lists only fields that are otherwise refused.
+// v113Built lists only fields that are otherwise refused or stripped.
 func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
-	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48}, "halvo.daemon.v1.CommandResult": {20}}
+	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48}, "halvo.daemon.v1.CommandResult": {20},
+		"halvo.daemon.v1.NodeRuntimeReport": {12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)
 	}
@@ -108,8 +118,8 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 			t.Errorf("%s: %v, want %v", message, v113Built[message], numbers)
 		}
 		for _, n := range numbers {
-			if _, ok := v113Fields[message][n]; !ok {
-				t.Errorf("%s.%d is not refused for older versions", message, n)
+			if _, ok := v113Fields[message][n]; !ok && !slices.Contains(v113Dropped[message], n) {
+				t.Errorf("%s.%d passes for older versions", message, n)
 			}
 		}
 	}

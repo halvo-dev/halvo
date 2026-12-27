@@ -302,6 +302,9 @@ SET public_key = $1,
     docker_version = $8,
     cpu_count = $9,
     memory_bytes = $10,
+    -- TASK-0580: they describe the host of the previous enrollment.
+    interface_addresses = NULL,
+    swap_accounting = NULL,
     decommissioned_at = NULL
 WHERE id = $11
 RETURNING enrollment_epoch
@@ -1353,6 +1356,18 @@ func (q *Queries) MoveAllocationsIP(ctx context.Context, arg MoveAllocationsIPPa
 	return result.RowsAffected(), nil
 }
 
+const nodeAdvertisedIPs = `-- name: NodeAdvertisedIPs :one
+SELECT advertised_ips FROM infra.nodes WHERE id = $1
+`
+
+// TASK-0580
+func (q *Queries) NodeAdvertisedIPs(ctx context.Context, id string) ([]string, error) {
+	row := q.db.QueryRow(ctx, nodeAdvertisedIPs, id)
+	var advertised_ips []string
+	err := row.Scan(&advertised_ips)
+	return advertised_ips, err
+}
+
 const nodeEpochForShare = `-- name: NodeEpochForShare :one
 SELECT enrollment_epoch, hello_session, last_seen_at FROM infra.nodes WHERE id = $1 FOR SHARE
 `
@@ -1922,6 +1937,21 @@ func (q *Queries) SetHold(ctx context.Context, arg SetHoldParams) error {
 		arg.HoldTransferID,
 		arg.ID,
 	)
+	return err
+}
+
+const setNodeAdvertisedIPs = `-- name: SetNodeAdvertisedIPs :exec
+UPDATE infra.nodes SET advertised_ips = $1 WHERE id = $2
+`
+
+type SetNodeAdvertisedIPsParams struct {
+	AdvertisedIps []string
+	ID            string
+}
+
+// The caller holds the node row.
+func (q *Queries) SetNodeAdvertisedIPs(ctx context.Context, arg SetNodeAdvertisedIPsParams) error {
+	_, err := q.db.Exec(ctx, setNodeAdvertisedIPs, arg.AdvertisedIps, arg.ID)
 	return err
 }
 

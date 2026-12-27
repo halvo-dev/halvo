@@ -79,16 +79,20 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	"halvo.daemon.v1.ServerNetwork": {4: 0},
 }
 
-// v113Built are the v113Fields whose feature exists: a v1.13 node sends and
-// receives them, no other node does. The task that builds another feature adds
-// its fields here. TASK-0622: DeleteServerFiles and its outcome.
+// v113Built are the v113Fields and v113Dropped whose feature exists: a v1.13
+// node sends and receives them, no other node does. The task that builds
+// another feature adds its fields here. TASK-0622: DeleteServerFiles and its
+// outcome. TASK-0580: the swap accounting and the interface addresses of the
+// runtime report, the load, the swap and the disks of the resource report.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.Command":       {48},
-	"halvo.daemon.v1.CommandResult": {20},
+	"halvo.daemon.v1.Command":           {48},
+	"halvo.daemon.v1.CommandResult":     {20},
+	"halvo.daemon.v1.NodeRuntimeReport": {12, 13},
+	"halvo.daemon.v1.NodeResources":     {10, 11, 12, 13, 14, 15},
 }
 
 // v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract strips with
-// any value: node setting overrides, which never refuse a snapshot (the panel
+// any value, below v1.13 and in v1.13 itself until the field is in v113Built: node setting overrides, which never refuse a snapshot (the panel
 // reports them as node_outdated), resumable_export, without which the node
 // streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
 // rolled back from v1.13 still sends it from its journal, and the result of a
