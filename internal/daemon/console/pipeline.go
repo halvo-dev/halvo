@@ -51,12 +51,15 @@ type subscriber struct {
 	last    time.Time
 }
 type Pipeline struct {
-	mu           sync.Mutex
-	now          func() time.Time
-	limits       *Limits
-	applied      limitValues
-	bucket       Bucket
+	mu      sync.Mutex
+	now     func() time.Time
+	limits  *Limits
+	applied limitValues
+	bucket  Bucket
+	// lines is the backlog, oldest first. dropped counts the slots of its
+	// array in front of it (see trim).
 	lines        []string
+	dropped      int
 	bytes        int
 	state        ws.ServerStatusState
 	clients      map[*subscriber]bool
@@ -93,11 +96,24 @@ func (p *Pipeline) applyLimits(now time.Time) {
 	p.trim()
 }
 
-// trim drops the oldest lines beyond the backlog limits. Callers hold p.mu.
+// spareLines is the number of unused slots the backlog's array may always have.
+const spareLines = 256
+
+// trim drops the oldest lines beyond the backlog limits and frees them: a
+// dropped slot stays part of the array until the array is replaced, so it
+// must not hold its line, and an array much larger than the backlog is
+// replaced. Callers hold p.mu.
 func (p *Pipeline) trim() {
-	for len(p.lines) > p.applied.backlog || p.bytes > MaxBacklogBytes {
-		p.bytes -= len(p.lines[0])
-		p.lines = p.lines[1:]
+	n := 0
+	for len(p.lines)-n > p.applied.backlog || p.bytes > MaxBacklogBytes {
+		p.bytes -= len(p.lines[n])
+		n++
+	}
+	clear(p.lines[:n])
+	p.lines = p.lines[n:]
+	p.dropped += n
+	if p.dropped+cap(p.lines) > 2*len(p.lines)+spareLines {
+		p.lines, p.dropped = append(make([]string, 0, len(p.lines)), p.lines...), 0
 	}
 }
 
@@ -287,6 +303,10 @@ func (p *Pipeline) output(line string, now time.Time) {
 		for !utf8.ValidString(line) {
 			line = line[:len(line)-1]
 		}
+		line = strings.Clone(line) // do not keep the cut part in memory
+	}
+	if len(p.lines) == cap(p.lines) {
+		p.dropped = 0 // append moves the backlog to a new array
 	}
 	p.lines = append(p.lines, line)
 	p.bytes += len(line)
