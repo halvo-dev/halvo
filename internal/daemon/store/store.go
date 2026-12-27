@@ -276,6 +276,13 @@ type Server struct {
 	// IOWeight is the io_weight the current container was created with
 	// (SPEC-0014 D23, D49); 0 when none was applied (unsupported node).
 	IOWeight uint32 `json:",omitempty"`
+	// BootID is the kernel boot ID of the host under which State was last
+	// written (TASK-0557): another current ID means that the host itself
+	// restarted since. "" in a record of an older daemon.
+	BootID string `json:",omitempty"`
+	// StartAfterBoot marks a server that was up when the host restarted and
+	// that the daemon has not started again yet (TASK-0557).
+	StartAfterBoot bool `json:",omitempty"`
 }
 
 // Crash is a server's last crash (SPEC-0014 D37): its time, exit code, OOM
@@ -287,6 +294,15 @@ type Crash struct {
 	OOM      bool   `json:",omitempty"`
 	Decision string `json:",omitempty"`
 	Locked   bool   `json:",omitempty"`
+	// Backoff is the wait between this crash and its restart (SPEC-0017 D2,
+	// lock_seconds 0); the next crash doubles it.
+	Backoff time.Duration `json:",omitempty"`
+	// Latest says that no other exit followed this crash. Excerpt are the
+	// console lines before it; they exist only while Latest is set, and only
+	// here and on the console WebSocket: output of a tenant, never logged
+	// (SPEC-0017 D2, SPEC-0008 D39, S-13).
+	Latest  bool     `json:",omitempty"`
+	Excerpt []string `json:",omitempty"`
 }
 
 // RestoredDiskLimit is the disk limit to restore at start: the journaled

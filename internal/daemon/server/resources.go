@@ -225,7 +225,7 @@ func (a *actor) crashReason(up bool, reason daemonv1.ExitReason, code int32) str
 		case code >= 125 && code <= 127:
 			return activity.ExitRuntimeError
 		case code == 0:
-			if _, clean := crashPolicy(a.spec); !clean {
+			if !crashPolicy(a.spec).cleanExitIsCrash {
 				return ""
 			}
 		}

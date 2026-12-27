@@ -68,6 +68,8 @@ type Pipeline struct {
 	features     features
 	// detached is the console attach state of SPEC-0014 D2.
 	detached bool
+	// crash is the server's latest exit while that was a crash (SPEC-0017 D2).
+	crash *ws.ServerCrashReport
 }
 
 // NewPipeline returns an empty pipeline with the default limits.
@@ -123,6 +125,7 @@ func (p *Pipeline) trim() {
 // backlog and then drains the queue sends them right after the backlog; a
 // feature detected later arrives live, never twice. Of a capture feature it
 // gets only the latest code, for 15 minutes (D35).
+// The crash report of the server's latest exit follows them (SPEC-0017 D2).
 // If control state cannot fit, the live channel closes; consumers must
 // reconnect and snapshot state instead of keeping a silently stale session.
 func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.ServerMessage, func()) {
@@ -133,6 +136,9 @@ func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.Server
 	s := &subscriber{queue: make(chan ws.ServerMessage, 256), last: now}
 	for _, event := range p.detectedEvents(now) { // ≤ 6 of 256 slots
 		s.queue <- event
+	}
+	if p.crash != nil {
+		s.queue <- *p.crash
 	}
 	p.clients[s] = true
 	return p.state, append([]string{}, p.lines...), s.queue, func() { p.mu.Lock(); defer p.mu.Unlock(); delete(p.clients, s) }
@@ -203,6 +209,26 @@ func (p *Pipeline) consoleState() ws.ServerConsoleStateState {
 		return ws.ServerConsoleStateStateDetached
 	}
 	return ws.ServerConsoleStateStateAttached
+}
+
+// CrashReport holds the crash that is the server's latest exit for every
+// client that connects from now on, and sends it to the connected ones
+// (SPEC-0017 D2). The same crash again is not sent twice. Nil forgets it. A
+// report that fails the schema counts as none. A nil pipeline does nothing.
+func (p *Pipeline) CrashReport(m *ws.ServerCrashReport) {
+	if p == nil {
+		return
+	}
+	if m != nil && m.Validate() != nil {
+		m = nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	known := m != nil && p.crash != nil && p.crash.CrashedAt == m.CrashedAt
+	p.crash = m
+	if m != nil && !known {
+		p.publish(*m, p.now())
+	}
 }
 
 // Stats sends one stats sample (SPEC-0014 D57) to every client; with no
@@ -339,7 +365,7 @@ func (p *Pipeline) publish(message ws.ServerMessage, now time.Time) {
 		case s.queue <- message:
 		default:
 			switch message.(type) {
-			case ws.ServerStatus, ws.ServerConsoleState, ws.ServerFeatureDetected:
+			case ws.ServerStatus, ws.ServerConsoleState, ws.ServerFeatureDetected, ws.ServerCrashReport:
 				// Output remains lossy and nonblocking. Control state is
 				// repaired by the API's reconnect/resnapshot path, even if
 				// this is the final event and no drop notice can follow.

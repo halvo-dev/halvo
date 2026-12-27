@@ -55,6 +55,8 @@ func (a *actor) scanAttachment(ctx context.Context, id string, attachment runtim
 	// about the current attachment is ignored (review N1).
 	a.attachSeq++
 	seq := a.attachSeq
+	scanned := make(chan struct{})
+	a.scanned = scanned
 	a.monitorWG.Add(1)
 	go func() {
 		defer a.monitorWG.Done()
@@ -68,6 +70,7 @@ func (a *actor) scanAttachment(ctx context.Context, id string, attachment runtim
 			})
 		}
 		_ = a.pipeline.Scan(attachment, detector, ready)
+		close(scanned)
 		if ctx.Err() != nil {
 			return
 		}
