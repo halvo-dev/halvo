@@ -118,6 +118,8 @@ func TestNewerFieldsMatchTheV110Baseline(t *testing.T) {
 	cur := protoFields(t, filepath.Join(repoRoot(t), "contracts", "proto", "halvo", "daemon", "v1", "node_link.proto"))
 	// NodeRuntimeReport itself first appeared in v1.10.
 	base["halvo.daemon.v1.NodeRuntimeReport"] = []protoreflect.FieldNumber{1, 2, 3, 4, 5, 6, 7, 8}
+	// So did CrashPolicy, with its first two fields.
+	base["halvo.daemon.v1.CrashPolicy"] = []protoreflect.FieldNumber{1, 2}
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{}
 	for msg, fields := range base {
 		desc, err := protoregistry.GlobalFiles.FindDescriptorByName(msg)

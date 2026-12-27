@@ -25,10 +25,12 @@ func SupportedContract(v string) bool { return slices.Contains(SupportedContract
 // A v1.10 node supports all of the earlier fields and enum values.
 var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerLimits":          {7},
-	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34},
+	"halvo.daemon.v1.ServerSpec":            {30, 31, 32, 33, 34, 35, 36},
+	"halvo.daemon.v1.CrashPolicy":           {3, 4},
+	"halvo.daemon.v1.ServerNetwork":         {4},
 	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
-	"halvo.daemon.v1.NodeRuntimeReport":     {9, 10, 11, 12, 13},
+	"halvo.daemon.v1.NodeRuntimeReport":     {9, 10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
 	"halvo.daemon.v1.ServerResources":       {19, 20},
 	"halvo.daemon.v1.ConnectRequest":        {27},
@@ -46,7 +48,7 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.SnapshotInfo":          {5},
 }
 
-// v113Fields are the fields TASK-0510 to TASK-0512 reserve for v1.13 (SPEC-0002 D72),
+// v113Fields are the fields TASK-0510 to TASK-0513 reserve for v1.13 (SPEC-0002 D72),
 // with the enum value that keeps the legacy meaning (0: none). ForContract
 // strips a field set to that value and refuses any other value, as it does
 // v113Values in existing enum fields: for every older version, and for v1.13
@@ -73,6 +75,9 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 	// means that it did not process the daemon settings; stripping applied to
 	// it is right there too, as long as such a node never receives them.
 	"halvo.daemon.v1.NodeSettingsOutcome": {2: protoreflect.EnumNumber(daemonv1.NodeSettingsStatus_NODE_SETTINGS_STATUS_APPLIED), 3: 0},
+	// TASK-0513: without its network name a custom server would start on
+	// another network than the admin chose (S-15), so the message is refused.
+	"halvo.daemon.v1.ServerNetwork": {4: 0},
 }
 
 // v113Built are the v113Fields whose feature exists: a v1.13 node sends and
@@ -83,16 +88,24 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.CommandResult": {20},
 }
 
-// v113Dropped are the v1.13 fields of TASK-0511 and TASK-0512 that ForContract strips with
+// v113Dropped are the v1.13 fields of TASK-0511 to TASK-0513 that ForContract strips with
 // any value: node setting overrides, which never refuse a snapshot (the panel
 // reports them as node_outdated), resumable_export, without which the node
 // streams the download (SPEC-0006 D124), and the informative tree_id: a daemon
 // rolled back from v1.13 still sends it from its journal, and the result of a
 // finished backup must not be lost over it. The informative rows of the
-// runtime and resource reports must not cost the rest of a report either.
+// runtime and resource reports must not cost the rest of a report either: a
+// node whose host_network_allowed, custom_networks and
+// data_mount_targets_allowed are stripped counts as one that allows none of
+// them. The crash lock window and excerpt, the time zone and the autostart of
+// a server (TASK-0513) never cost a start: an older daemon locks after 60 s,
+// uses the node's zone and starts by its crash policy, and the panel refuses
+// to store another value for a server on such a node.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
-	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13},
+	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
+	"halvo.daemon.v1.ServerSpec":            {35, 36},
+	"halvo.daemon.v1.CrashPolicy":           {3, 4},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
 	"halvo.daemon.v1.ServerResources":       {19, 20},
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
@@ -100,10 +113,18 @@ var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.SnapshotInfo":          {5},
 }
 
-// v113Values are the enum values TASK-0510 adds to existing enums.
+// v113Values are the enum values TASK-0510 and TASK-0513 add to existing
+// enums. A message with one of them is refused as a whole: a server in host or
+// custom network mode is never sent to a node that would not isolate it
+// (S-15), and an older daemon never reports a port conflict.
 var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 	"halvo.daemon.v1.StopSignal": {3, 4},
 	"halvo.daemon.v1.EggFeature": {6},
+	"halvo.daemon.v1.NetworkMode": {
+		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_HOST),
+		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_CUSTOM),
+	},
+	"halvo.daemon.v1.ExitReason": {protoreflect.EnumNumber(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT)},
 }
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
@@ -111,7 +132,7 @@ var v113Values = map[protoreflect.FullName][]protoreflect.EnumNumber{
 // The v1.12 upload and SFTP fields are stripped for v1.11 and v1.10.
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
-// fields (TASK-0510 to TASK-0512) are stripped where they keep the legacy
+// fields (TASK-0510 to TASK-0513) are stripped where they keep the legacy
 // meaning or are in v113Dropped, and refuse the message otherwise. Only a
 // v1.13 node, once that version is negotiated, gets those of v113Built.
 func ForContract[M proto.Message](msg M, contract string) (M, bool) {
