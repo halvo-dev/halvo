@@ -56,7 +56,7 @@ export function ProfileSection() {
                       ]}
                     />
                     <p className="text-sm break-words text-muted-foreground">
-                      <Trans>An administrator of this panel changes your name.</Trans>
+                      <Trans>Only an administrator can change your name.</Trans>
                     </p>
                   </div>
                 )}

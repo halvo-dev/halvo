@@ -3796,10 +3796,6 @@ msgstr "Ein Admin arbeitet am Knoten. Bis die Wartung abgeschlossen ist, können
 msgid "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 msgstr "Ein Admin hat für diesen Server ein eigenes Image festgelegt, daher können die Images des Eggs hier nicht gewählt werden. Bitten Sie einen Admin, das Image zu ändern."
 
-#: src/features/account/profile-section.tsx
-msgid "An administrator of this panel changes your name."
-msgstr "Ihren Namen ändert ein Administrator dieses Panels."
-
 #: src/features/resources/server-resources.tsx
 msgid "an automatic restart was scheduled"
 msgstr "ein automatischer Neustart war vorgesehen"
@@ -13891,6 +13887,10 @@ msgstr "Nur ein Admin kann die Limits dieses Servers ändern. Bitten Sie einen A
 #: src/features/allocations/ports-table.tsx
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Nur ein Admin kann einen gesperrten Port von seinem Server entfernen."
+
+#: src/features/account/profile-section.tsx
+msgid "Only an administrator can change your name."
+msgstr "Nur ein Administrator dieses Panels kann Ihren Namen ändern."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx

@@ -495,7 +495,7 @@ describe("first and last name", () => {
     expect(within(card).getByText("Ayşe").tagName).toBe("DD");
     expect(within(card).getByText("Last name").nextElementSibling).toHaveTextContent("Not set");
     expect(
-      within(card).getByText("An administrator of this panel changes your name."),
+      within(card).getByText("Only an administrator can change your name."),
     ).toBeInTheDocument();
     expect(within(card).queryByRole("textbox", { name: /first name|last name/i })).toBeNull();
   });

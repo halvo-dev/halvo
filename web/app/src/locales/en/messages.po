@@ -3796,10 +3796,6 @@ msgstr "An admin is working on the node. Until the maintenance has finished you 
 msgid "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 msgstr "An admin set a custom image for this server, so the egg's images cannot be chosen here. Ask an admin to change the image."
 
-#: src/features/account/profile-section.tsx
-msgid "An administrator of this panel changes your name."
-msgstr "An administrator of this panel changes your name."
-
 #: src/features/resources/server-resources.tsx
 msgid "an automatic restart was scheduled"
 msgstr "an automatic restart was scheduled"
@@ -13891,6 +13887,10 @@ msgstr "Only an admin can change the limits of this server. Ask an admin for hel
 #: src/features/allocations/ports-table.tsx
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Only an admin can remove a locked port from its server."
+
+#: src/features/account/profile-section.tsx
+msgid "Only an administrator can change your name."
+msgstr "Only an administrator can change your name."
 
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx

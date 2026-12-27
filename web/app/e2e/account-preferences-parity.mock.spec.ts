@@ -132,9 +132,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.goto("/account?mock=empty");
     const profile = page.getByRole("region", { name: "Profile" });
     await expect(profile.getByText("Alex", { exact: true })).toBeVisible();
-    await expect(
-      profile.getByText("An administrator of this panel changes your name."),
-    ).toBeVisible();
+    await expect(profile.getByText("Only an administrator can change your name.")).toBeVisible();
     await expectNoAxeViolations(page);
   });
 }
