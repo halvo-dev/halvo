@@ -122,3 +122,49 @@ func TestHelloReportsDataSPKI(t *testing.T) {
 		}
 	})
 }
+
+// A wanted new Hello (another certificate or listener of the data path, a
+// revocation gap) is no failure of the link, wherever it finds the session: the
+// daemon goes on, and the next Hello comes with the first retry.
+//
+// Task: TASK-0582 AC-02
+func TestReconnectIsNoFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newLinkHarness(t)
+		defer h.close()
+		h.client.NodeRuntimeChanged = make(chan struct{})
+		h.client.NodeRuntime = func(ctx context.Context) *daemonv1.NodeRuntimeReport {
+			return &daemonv1.NodeRuntimeReport{RemoteSettingsDisabled: ctx.Err() != nil}
+		}
+		hellos, original := 0, h.hello
+		h.hello = func(req *daemonv1.HelloRequest) (*daemonv1.HelloResponse, error) {
+			if hellos++; hellos%3 == 0 {
+				h.client.Reconnect() // while the panel answers
+			}
+			return original(req)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- h.client.Run(ctx) }()
+		for i := range 60 {
+			synctest.Wait()
+			before := hellos
+			h.client.Reconnect()
+			synctest.Sleep(20 * time.Second) // the session is long enough to retry after 1 s
+			if len(done) > 0 {
+				t.Fatalf("the link ended after %d Hellos: %v", i, <-done)
+			}
+			if hellos == before {
+				t.Fatalf("no new Hello after %d", hellos)
+			}
+			for len(h.peers) > 0 {
+				<-h.peers
+			}
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	})
+}
