@@ -266,6 +266,9 @@ func (s *Service) ForgetBackup(ctx context.Context, id string) error {
 // DeleteServerBackupsTx is part of the confirmed server-delete transaction.
 // Kept repositories become orphans; destructive cleanup runs after commit.
 func (s *Service) DeleteServerBackupsTx(ctx context.Context, tx pgx.Tx, server string, keep bool) error {
+	if _, err := s.serverRepositories(ctx, tx, server); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories SET server_id=NULL,delete_requested=$2 WHERE server_id=$1 RETURNING id`, server, !keep)
 	if err != nil {
 		return err

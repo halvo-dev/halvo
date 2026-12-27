@@ -30,11 +30,20 @@ func lockRecoveryTx(ctx context.Context, tx pgx.Tx) error {
 }
 
 // shareRecoveryTx is lockRecoveryTx for a transaction that may create a
-// repository: the configuration cannot change before the repository is
-// committed with it. Such transactions do not wait for each other.
+// repository or that locks more than those of one server. The configuration
+// cannot change before a new repository is committed with it, and saving it
+// locks no repository before such a transaction is done with all of its own.
+// Such transactions do not wait for each other.
 func shareRecoveryTx(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtextextended('backups.recovery',0))`)
 	return err
+}
+
+// ShareRepositoriesTx is called by a transaction that can reach the
+// repositories of several servers, in an order that is not its own (a Hello):
+// after its node and server rows, before the first repository.
+func (s *Service) ShareRepositoriesTx(ctx context.Context, tx pgx.Tx) error {
+	return shareRecoveryTx(ctx, tx)
 }
 
 // ConfigureRecovery stores only a public key. CLI confirmation happens before
