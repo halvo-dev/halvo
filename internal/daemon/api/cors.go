@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	apierrors "github.com/halvo/halvo/gen/errors"
 )
@@ -24,6 +25,11 @@ func allowedPanelOrigin(set *OriginSet, legacy, origin string) bool {
 	}
 	return origin == legacy
 }
+
+// originPattern makes the pattern of the WebSocket library that matches exactly
+// one origin. The library compares with path.Match, which would read the
+// brackets of an IPv6 address as a character class.
+var originPattern = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`)
 
 // startsSession reports whether the answer of the operation can set the cookie of
 // a download session.

@@ -188,7 +188,7 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 		return
 	}
 	defer release()
-	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{r.Header.Get("Origin")}, CompressionMode: websocket.CompressionDisabled})
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{originPattern.Replace(r.Header.Get("Origin"))}, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return
 	}

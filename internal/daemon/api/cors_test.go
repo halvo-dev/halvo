@@ -3,6 +3,7 @@ package api
 import (
 	"io"
 	"net/http"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -188,6 +189,28 @@ func TestPreflight(t *testing.T) {
 	}
 }
 
+// The pattern for the WebSocket library matches its origin and nothing else.
+//
+// Task: TASK-0583 AC-02
+func TestOriginPattern(t *testing.T) {
+	for origin, other := range map[string]string{
+		"https://[2001:db8::1]:8443": "https://2:8443",
+		"https://[2001:db8::1]":      "https://2",
+		"https://*.example.com":      "https://a.example.com",
+		"https://a?.example.com":     "https://ab.example.com",
+		`https://\a.example.com`:     "https://a.example.com",
+		extraOrigin:                  "https://games.example.net",
+	} {
+		pattern := originPattern.Replace(origin)
+		if ok, err := path.Match(pattern, origin); err != nil || !ok {
+			t.Errorf("%s does not match %s: %v", pattern, origin, err)
+		}
+		if ok, err := path.Match(pattern, other); err != nil || ok {
+			t.Errorf("%s matches %s: %v", pattern, other, err)
+		}
+	}
+}
+
 // Both WebSockets take the extra origins of the moment, and no other.
 //
 // Task: TASK-0583 AC-02
@@ -214,14 +237,16 @@ func TestExtraOriginsOpenTheWebSockets(t *testing.T) {
 			}
 			return res.StatusCode
 		}
+		const ipv6, ipv6Port, panelIPv6 = "https://[2001:db8::1]", "https://[2001:db8::2]:8443", "https://[2001:db8::3]:8443"
 		for _, path := range []string{"/console", "/install/stream"} {
-			extra = []string{extraOrigin}
-			for _, origin := range []string{panelOrigin, extraOrigin} {
+			extra = []string{extraOrigin, ipv6, ipv6Port}
+			h.handler.Origins = withExtra(t, &extra)
+			for _, origin := range []string{panelOrigin, extraOrigin, ipv6, ipv6Port} {
 				if status := dial(path, origin); status != http.StatusSwitchingProtocols {
 					t.Errorf("%s from %s: %d", path, origin, status)
 				}
 			}
-			for _, origin := range otherOrigins {
+			for _, origin := range slices.Concat(otherOrigins, []string{ipv6 + ":8443", "https://[2001:db8::2]", "https://[2001:db8::4]", "https://2", panelIPv6}) {
 				if status := dial(path, origin); status != http.StatusForbidden {
 					t.Errorf("%s from %q: %d", path, origin, status)
 				}
@@ -229,6 +254,15 @@ func TestExtraOriginsOpenTheWebSockets(t *testing.T) {
 			extra = nil
 			if status := dial(path, extraOrigin); status != http.StatusForbidden {
 				t.Errorf("%s from an origin that was removed: %d", path, status)
+			}
+			// A panel that is opened by its IPv6 address.
+			set, err := NewOriginSet(panelIPv6, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.handler.Origins = set
+			if status := dial(path, panelIPv6); status != http.StatusSwitchingProtocols {
+				t.Errorf("%s from the panel at %s: %d", path, panelIPv6, status)
 			}
 		}
 	})
