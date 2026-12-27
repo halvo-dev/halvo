@@ -16,6 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
@@ -575,6 +576,16 @@ function EventDetails({
           )}
         </DetailRow>
         <DetailRow term={t`By`}>
+          {/* A person; not an SFTP access or a deleted user, who have no name either. */}
+          {(event.actor.avatar_url != null ||
+            (event.actor.kind === "user" && event.actor.name !== null)) && (
+            <Avatar
+              size="xs"
+              name={event.actor.name ?? actorLabel(i18n, event.actor, event.event)}
+              src={event.actor.avatar_url}
+              className="mr-1.5 align-middle"
+            />
+          )}
           {actorLabel(i18n, event.actor, event.event)}
           {event.reported_by_node && (
             <span className="text-muted-foreground">
