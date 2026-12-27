@@ -32,6 +32,30 @@ var exportHasNoRoom = map[string]bool{
 	string(apierrors.DiskReserveExceeded): true,
 }
 
+// exportTokensPerServer bounds the grants of one server that have, or may still
+// get, the token of an export. The node keeps each until it expires, whatever
+// happened to its grant, and refuses more (S-08).
+const exportTokensPerServer = 8
+
+// checkExportTokensTx refuses a new grant until a token of the server expires.
+// The caller holds the server row.
+func (s *Service) checkExportTokensTx(ctx context.Context, tx pgx.Tx, server string) error {
+	now := s.Clock.Now()
+	var tokens int
+	var next *time.Time
+	if err := tx.QueryRow(ctx, `SELECT count(*),min(d.expires_at) FROM backups.downloads d JOIN backups.backups b ON b.id=d.backup_id
+ WHERE b.server_id=$1 AND d.resumable IS NOT FALSE AND (d.size_bytes IS NOT NULL OR d.state='preparing') AND d.expires_at>$2`, server, now.Add(-exportTokenLeeway)).Scan(&tokens, &next); err != nil {
+		return err
+	}
+	if tokens < exportTokensPerServer || next == nil {
+		return nil
+	}
+	return problem.RateLimited(max(next.Add(exportTokenLeeway).Sub(now), time.Second))
+}
+
+// exportTokenLeeway covers the 5 s for which a node accepts an expired token.
+const exportTokenLeeway = 10 * time.Second
+
 // downloadCommandCurrent holds for the command that decides over download d:
 // once a second Prepare ($2 is another command) exists, the first no longer.
 const downloadCommandCurrent = `NOT EXISTS(SELECT 1 FROM backups.operation_commands n WHERE n.operation='download' AND n.operation_id=d.id AND n.attempt_id<>d.id AND n.id<>$2)`

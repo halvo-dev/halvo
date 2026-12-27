@@ -107,6 +107,9 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		if serverCount >= 2 || nodeCount >= 4 {
 			return problem.RateLimited(time.Second)
 		}
+		if err := s.checkExportTokensTx(ctx, tx, server); err != nil {
+			return err
+		}
 		var gg int64
 		if err := tx.QueryRow(ctx, `SELECT grant_generation FROM servers.servers WHERE id=$1`, server).Scan(&gg); err != nil {
 			return err

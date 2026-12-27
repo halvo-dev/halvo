@@ -430,6 +430,47 @@ func TestCancelBackupDownload(t *testing.T) {
 	w.wantState(t, "late receipt", id, "failed", "operation_canceled")
 }
 
+// A server has at most eight export tokens on its node. Each counts until it
+// expires there, also when its grant was canceled, and builds count as well.
+//
+// Task: TASK-0551 AC-02 (S-08)
+func TestExportTokensPerServer(t *testing.T) {
+	w := newExportWorld(t)
+	var last string
+	for range 7 {
+		id, first := w.building(t)
+		w.ready(t, id)
+		w.lease(t, first, leaseEnded)
+		w.result(t, w.deliver(t, id).CommandId, "")
+		w.wantState(t, "token", id, "ready", "")
+		w.p.Clock.Advance(time.Second)
+		last = id
+	}
+	if status := w.p.Do(paneltest.Request{Method: http.MethodDelete, Path: w.path(last), Cookie: w.cookie}).Status; status != http.StatusNoContent {
+		t.Fatal(status)
+	}
+	id, first := w.building(t)
+	refused := func(when, after string) {
+		t.Helper()
+		res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: strings.TrimSuffix(w.path(""), "s/"), Cookie: w.cookie})
+		if res.Status != http.StatusTooManyRequests || res.Header.Get("Retry-After") != after {
+			t.Fatalf("%s: %d %q %s", when, res.Status, res.Header.Get("Retry-After"), res.Body)
+		}
+	}
+	// The first token was signed 7 s ago and lives 10 min; the node drops it
+	// a few seconds later.
+	refused("seven tokens and a build", "603")
+	w.ready(t, id)
+	w.lease(t, first, leaseEnded)
+	w.result(t, w.deliver(t, id).CommandId, "")
+	w.wantState(t, "eighth token", id, "ready", "")
+	refused("eight tokens", "603")
+	w.p.Clock.Advance(602 * time.Second)
+	refused("the node may still hold the first token", "1")
+	w.p.Clock.Advance(time.Second)
+	w.create(t)
+}
+
 // The token of a finished export needs the authorization the grant was issued
 // with: after a revocation during the build there is none.
 //

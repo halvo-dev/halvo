@@ -38,6 +38,11 @@ const (
 	// exportBuildsPerNode builds run at once, one per server.
 	exportBuildsPerNode = 2
 	exportDefaultMax    = 100 << 30
+	// exportTokensPerServer bounds the prepared export tokens of one server
+	// (S-08). They stay until they expire, also after their exchange, so one
+	// server could fill the node's table of prepared downloads without it.
+	// The panel issues no more either (exportTokensPerServer there).
+	exportTokensPerServer = 8
 	exportProgressEvery = 5 * time.Second
 	// exportHandover protects a finished export from eviction until the
 	// panel's token for it arrives.

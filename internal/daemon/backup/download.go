@@ -159,10 +159,17 @@ func (s *Service) checkPreparedGrant(b *daemonv1.PrepareBackupDownload) error {
 	if s.downloads[b.GetTokenJti()] != nil {
 		return invalid()
 	}
+	tokens := 0
 	for _, g := range s.downloads {
 		if g.prepare.GetDownloadId() == b.GetDownloadId() && (!g.exporting || !g.ending) {
 			return invalid()
 		}
+		if g.export != nil && g.prepare.GetServerId() == b.GetServerId() {
+			tokens++
+		}
+	}
+	if b.GetResumableExport() && tokens >= exportTokensPerServer {
+		return runtime.Failure("rate_limited")
 	}
 	return nil
 }

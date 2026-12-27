@@ -496,6 +496,38 @@ func TestExportBuildLimits(t *testing.T) {
 	})
 }
 
+// The tokens of one server cannot fill the node's table of prepared downloads:
+// each counts until it expires, also after its exchange.
+//
+// Task: TASK-0551 AC-02 (S-08)
+func TestExportTokensPerServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _ := newExportFixture(t)
+		server := ids.New(ids.Server)
+		built := func(server string) *daemonv1.PrepareBackupDownload {
+			b := prepareDownload(t, f, server, 3600, resumable).GetPrepareBackupDownload()
+			f.joinDownloads(t)
+			return b
+		}
+		waiting := built(server)
+		for range exportTokensPerServer {
+			b := f.prepareNext(t, built(server), true)
+			_, release, err := f.s.ExchangeExport(b.ServerId, b.BackupId, b.TokenJti)
+			if err != nil {
+				t.Fatal(err)
+			}
+			release()
+		}
+		if _, err := f.s.PrepareDownload(t.Context(), nextPrepare(waiting, true)); runtime.Code(err) != "rate_limited" {
+			t.Fatal("one token too many", err)
+		}
+		f.prepareNext(t, built(ids.New(ids.Server)), true)
+		prepareDownload(t, f, server, 3600) // a stream has its own limits
+		synctest.Sleep(10*time.Minute + 6*time.Second)
+		f.prepareNext(t, built(server), true)
+	})
+}
+
 // Progress comes at most every five seconds, and a build that outlives its
 // lease is killed with it.
 //
