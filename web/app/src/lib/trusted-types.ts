@@ -5,6 +5,8 @@
 // writes no HTML and no script text (React escapes text; the console writes
 // terminal data). A second policy named "halvo" is refused by the browser.
 
+import { LOCALES } from "@/lib/i18n";
+
 /** A script URL value of the Trusted Types API, typed as what the DOM setters accept. */
 export type TrustedScriptURLValue = string;
 
@@ -22,11 +24,15 @@ interface TrustedTypesFactory {
 export const TRUSTED_TYPES_POLICY = "halvo";
 
 /**
- * The third-party scripts the app adds: the Turnstile widget (SPEC-0009 D15),
- * with exactly the URL of features/auth/captcha/turnstile.ts.
+ * The third-party scripts the app adds, with exactly the URLs of
+ * features/auth/captcha: Turnstile (SPEC-0009 D15) and reCAPTCHA (D101), the
+ * latter in each language of the app.
  */
 const THIRD_PARTY_SCRIPTS: ReadonlySet<string> = new Set([
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
+  ...Object.keys(LOCALES).map(
+    (locale) => `https://www.google.com/recaptcha/api.js?render=explicit&hl=${locale}`,
+  ),
 ]);
 
 /**

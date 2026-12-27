@@ -40,7 +40,7 @@ var OperationEvents = map[string][]genactivity.Name{
 	"importSchedule":                 {genactivity.ServerScheduleCreate},
 	"sendAdminUserPasswordReset":     {genactivity.AdminUserPasswordResetSend},
 	"sendNodePowerAction":            {genactivity.AdminNodePower, genactivity.ServerPowerKill, genactivity.ServerPowerRestart, genactivity.ServerPowerStart, genactivity.ServerPowerStop},
-	"setAdminUserServersSuspension":  {genactivity.AdminUserServersSuspension},
+	"setAdminUserServersSuspension":  {genactivity.AdminUserServersSuspension, genactivity.AdminServerSuspend, genactivity.AdminServerUnsuspend},
 	"unlinkAdminUserIdentity":        {genactivity.AdminUserIdentityUnlink},
 	"updateAdminUserPreferences":     {genactivity.AdminUserPreferencesUpdate},
 	"bulkDeleteNodeAllocations":      {genactivity.AdminAllocationDelete},

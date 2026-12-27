@@ -72,6 +72,7 @@ type Pipeline struct {
 	detached bool
 	// crash is the server's latest exit while that was a crash (SPEC-0017 D2).
 	crash *ws.ServerCrashReport
+	live  liveStats
 }
 
 // NewPipeline returns an empty pipeline with the default limits.
@@ -143,6 +144,7 @@ func (p *Pipeline) Subscribe() (ws.ServerStatusState, []string, <-chan ws.Server
 		s.queue <- *p.crash
 	}
 	p.clients[s] = true
+	p.startLive()
 	return p.state, append([]string{}, p.lines...), s.queue, func() { p.mu.Lock(); defer p.mu.Unlock(); delete(p.clients, s) }
 }
 
@@ -320,16 +322,6 @@ func (p *Pipeline) PullProgress(m ws.ServerPullProgress) {
 		return
 	}
 	p.publish(m, p.now())
-}
-
-// Attached reports whether a console client is subscribed. Nil has none.
-func (p *Pipeline) Attached() bool {
-	if p == nil {
-		return false
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.clients) > 0
 }
 
 func (p *Pipeline) Status(state ws.ServerStatusState) {

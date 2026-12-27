@@ -157,51 +157,57 @@ func TestTransferPutsOffMaintenance(t *testing.T) {
 	w.wantRunsOn(w.dst.NodeID)
 }
 
+// released is a source's answer to CancelTransfer that ends its fence.
+func released(r *daemonv1.CommandResult) {
+	r.CancelTransfer = &daemonv1.CancelTransferOutcome{FenceReleased: true}
+}
+
+// unfinished drives a new transfer to each end without a move and returns the
+// state it ends in.
+var unfinished = map[string]func(w *repoWorld, id string) string{
+	"canceled": func(w *repoWorld, id string) string {
+		res := w.post("cancel")
+		wantStatus(w.t, "cancel", res, http.StatusAccepted, "")
+		w.advance(id)
+		w.wantState("cancel", id, servers.TransferCanceling)
+		w.wantPutOff("canceling", "measure")
+		w.result(w.src, w.cleanupCmd(id, w.src.NodeID), "", released)
+		return servers.TransferCanceled
+	},
+	"failed": func(w *repoWorld, id string) string {
+		w.accept(w.dst, w.cmd(id, "prepare_command_id"))
+		w.advance(id)
+		w.result(w.src, w.cmd(id, "out_command_id"), "not_found", nil)
+		w.advance(id)
+		w.wantState("failure", id, servers.TransferCanceling)
+		w.result(w.src, w.cleanupCmd(id, w.src.NodeID), "", released)
+		return servers.TransferFailed
+	},
+	"reverted": func(w *repoWorld, id string) string {
+		w.toVerified(id)
+		w.advance(id)
+		w.result(w.dst, w.cmd(id, "commit_command_id"), "not_found", nil)
+		w.advance(id)
+		w.wantState("commit", id, servers.TransferCommitFailed)
+		w.wantPutOff("commit failed", "measure")
+		res := w.post("revert")
+		wantStatus(w.t, "revert", res, http.StatusAccepted, "")
+		w.advance(id)
+		w.wantPutOff("reverting", "measure")
+		w.result(w.dst, w.cleanupCmd(id, w.dst.NodeID), "", cancelState(daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_PUBLISHED))
+		w.advance(id)
+		w.sourceReleased(id)
+		return servers.TransferReverted
+	},
+}
+
 // A transfer that did not take place leaves the repository and its maintenance
 // on the source.
 //
 // Task: TASK-0647 AC-03
 func TestMaintenanceAfterAnEndedTransfer(t *testing.T) {
 	t.Parallel()
-	released := func(r *daemonv1.CommandResult) {
-		r.CancelTransfer = &daemonv1.CancelTransferOutcome{FenceReleased: true}
-	}
-	for name, end := range map[string]func(w *repoWorld, id string) string{
-		"canceled": func(w *repoWorld, id string) string {
-			res := w.post("cancel")
-			wantStatus(w.t, "cancel", res, http.StatusAccepted, "")
-			w.advance(id)
-			w.wantState("cancel", id, servers.TransferCanceling)
-			w.wantPutOff("canceling", "measure")
-			w.result(w.src, w.cleanupCmd(id, w.src.NodeID), "", released)
-			return servers.TransferCanceled
-		},
-		"failed": func(w *repoWorld, id string) string {
-			w.accept(w.dst, w.cmd(id, "prepare_command_id"))
-			w.advance(id)
-			w.result(w.src, w.cmd(id, "out_command_id"), "not_found", nil)
-			w.advance(id)
-			w.wantState("failure", id, servers.TransferCanceling)
-			w.result(w.src, w.cleanupCmd(id, w.src.NodeID), "", released)
-			return servers.TransferFailed
-		},
-		"reverted": func(w *repoWorld, id string) string {
-			w.toVerified(id)
-			w.advance(id)
-			w.result(w.dst, w.cmd(id, "commit_command_id"), "not_found", nil)
-			w.advance(id)
-			w.wantState("commit", id, servers.TransferCommitFailed)
-			w.wantPutOff("commit failed", "measure")
-			res := w.post("revert")
-			wantStatus(w.t, "revert", res, http.StatusAccepted, "")
-			w.advance(id)
-			w.wantPutOff("reverting", "measure")
-			w.result(w.dst, w.cleanupCmd(id, w.dst.NodeID), "", cancelState(daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_PUBLISHED))
-			w.advance(id)
-			w.sourceReleased(id)
-			return servers.TransferReverted
-		},
-	} {
+	for name, end := range unfinished {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := newRepoWorld(t)

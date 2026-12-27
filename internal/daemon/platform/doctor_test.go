@@ -17,6 +17,9 @@ import (
 type fakeDoctorRuntime struct {
 	closed  bool
 	version string // "" is a supported 29.8.2
+	// unsealed and unsealedErr are the answer about the running containers.
+	unsealed    int
+	unsealedErr error
 }
 
 func (f *fakeDoctorRuntime) SecurityOptions(context.Context) ([]string, error) {
@@ -30,6 +33,9 @@ func (f *fakeDoctorRuntime) Version() string {
 	return f.version
 }
 func (f *fakeDoctorRuntime) Close() error { f.closed = true; return nil }
+func (f *fakeDoctorRuntime) Unsealed(context.Context) (int, error) {
+	return f.unsealed, f.unsealedErr
+}
 func (f *fakeDoctorRuntime) ComponentVersions(context.Context) (string, string, string, error) {
 	return f.Version(), "v2.1.4", "1.2.5", nil
 }

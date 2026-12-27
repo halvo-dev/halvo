@@ -4,7 +4,9 @@
 // - `off`: nothing to show or send;
 // - `pow`: solves the challenge in a Web Worker right away, while the visitor
 //   types, and keeps the solution until the form is sent or it expires;
-// - `turnstile`: loads Cloudflare's script (only now) and renders the widget.
+// - `turnstile`: loads Cloudflare's script (only now) and renders the widget;
+// - `recaptcha`: loads Google's script (only now) and renders the invisible
+//   widget (D101), which checks the visitor when the form is sent.
 // A solution is single use (D48), so after every attempt the form calls
 // `renew()`. An expired solution is replaced when the form is sent (retry on
 // expiry). Expiry is measured from the panel's clock (the `Date` header of the
@@ -16,14 +18,16 @@
 
 import { base64UrlEncode, expectedProgress, parseChallenge } from "@/features/auth/captcha/pow";
 import type { PowSolveOptions } from "@/features/auth/captcha/pow-solver";
+import type { RecaptchaApi } from "@/features/auth/captcha/recaptcha";
 import type { TurnstileApi } from "@/features/auth/captcha/turnstile";
 import type { Schemas } from "@/lib/api";
 import { ApiError } from "@/lib/api";
+import type { Locale } from "@/lib/i18n";
 
 export type CaptchaPurpose = "login" | "reset" | "setup";
 export type CaptchaSolution = Schemas["CaptchaSolution"];
 export type CaptchaChallenge = Schemas["CaptchaChallenge"];
-export type CaptchaKind = "pow" | "turnstile";
+export type CaptchaKind = "pow" | "turnstile" | "recaptcha";
 
 /** D15: a challenge lives 5 minutes; used when the answer has no usable `Date` header. */
 export const POW_LIFETIME_MS = 5 * 60_000;
@@ -39,6 +43,12 @@ export type CaptchaView =
   | { status: "off" }
   | { status: "solving"; kind: "pow"; progress: number; slow: boolean }
   | { status: "solving"; kind: "turnstile" }
+  /**
+   * `ready` waits for the send, `running` is the check of a send, `challenge`
+   * a check that takes long: Google shows the visitor a challenge, and does
+   * not tell when they close it.
+   */
+  | { status: "solving"; kind: "recaptcha"; phase: "loading" | "ready" | "running" | "challenge" }
   /** `waited`: a send waited for this result (only then is "passed" announced). */
   | { status: "solved"; kind: CaptchaKind; waited: boolean }
   | { status: "expired"; kind: CaptchaKind }
@@ -53,8 +63,8 @@ export type CaptchaView =
 
 /**
  * What `take()` hands the form: a solution; `none` (send without: the captcha
- * is off, or the panel never said which one is on); `pending` (the Turnstile
- * widget waits for the visitor); `blocked` (a captcha is required but could
+ * is off, or the panel never said which one is on); `pending` (the widget
+ * waits for the visitor); `blocked` (a captcha is required but could
  * not be solved: do not send, D94).
  */
 export type CaptchaTake =
@@ -70,8 +80,11 @@ export interface CaptchaDeps {
   ) => Promise<{ challenge: CaptchaChallenge; serverNow: number | undefined }>;
   solvePow: (options: PowSolveOptions) => Promise<Uint8Array>;
   loadTurnstile: () => Promise<TurnstileApi>;
-  /** The page language for the Turnstile widget. */
-  language: () => string;
+  loadRecaptcha: (language: Locale) => Promise<RecaptchaApi>;
+  /** The page language for the widgets. */
+  language: () => Locale;
+  /** Whether the page is dark; Google's badge does not follow it by itself. */
+  dark: () => boolean;
 }
 
 /** The progress shown changes in steps of 1 %, so the view does not re-render per batch. */
@@ -80,7 +93,9 @@ const PROGRESS_STEP = 0.01;
 const TURNSTILE_NORMAL_WIDTH = 300;
 
 function busy(view: CaptchaView): boolean {
-  return view.status === "loading" || (view.status === "solving" && view.kind === "pow");
+  if (view.status !== "solving") return view.status === "loading";
+  if (view.kind === "recaptcha") return view.phase !== "ready";
+  return view.kind === "pow";
 }
 
 export class CaptchaSession {
@@ -96,6 +111,9 @@ export class CaptchaSession {
   private deadline: number | undefined;
   private turnstileLoading = false;
   private solution: CaptchaSolution | undefined;
+  /** The element of the reCAPTCHA widget; kept while a new challenge is fetched. */
+  private recaptchaContainer: HTMLElement | undefined;
+  private recaptcha: { siteKey: string; api: RecaptchaApi; widgetId?: number } | undefined;
   private turnstile:
     | { siteKey: string; api?: TurnstileApi; widgetId?: string; container?: HTMLElement }
     | undefined;
@@ -179,8 +197,10 @@ export class CaptchaSession {
       this.setView({ status: "off" });
     } else if (challenge.kind === "pow") {
       await this.runPow(generation, signal, challenge, answer.serverNow);
-    } else {
+    } else if (challenge.kind === "turnstile") {
       await this.runTurnstile(generation, challenge);
+    } else {
+      await this.runRecaptcha(generation, challenge);
     }
   }
 
@@ -316,7 +336,92 @@ export class CaptchaSession {
     this.renderWidget(this.generation);
   };
 
+  private async runRecaptcha(generation: number, challenge: CaptchaChallenge): Promise<void> {
+    const siteKey = challenge.site_key;
+    if (siteKey === null || siteKey === "") {
+      this.setView({ status: "failed", kind: "recaptcha", reason: "unavailable" });
+      return;
+    }
+    this.setView({ status: "solving", kind: "recaptcha", phase: "loading" });
+    try {
+      const api = await this.deps.loadRecaptcha(this.deps.language());
+      if (!this.current(generation)) return;
+      this.recaptcha = { siteKey, api };
+      this.renderRecaptcha();
+    } catch {
+      this.recaptchaFailed(generation);
+    }
+  }
+
+  private recaptchaFailed(generation: number) {
+    if (!this.current(generation)) return;
+    this.solution = undefined;
+    clearTimeout(this.slowTimer);
+    this.setView({ status: "failed", kind: "recaptcha", reason: "unavailable" });
+  }
+
+  private renderRecaptcha() {
+    const widget = this.recaptcha;
+    const container = this.recaptchaContainer;
+    if (widget === undefined || container === undefined || widget.widgetId !== undefined) return;
+    const generation = this.generation;
+    // Google renders into an element once; every widget gets a new one.
+    const element = document.createElement("div");
+    container.replaceChildren(element);
+    try {
+      widget.widgetId = widget.api.render(element, {
+        sitekey: widget.siteKey,
+        size: "invisible",
+        badge: "inline",
+        theme: this.deps.dark() ? "dark" : "light",
+        callback: (token) => {
+          if (!this.current(generation)) return;
+          clearTimeout(this.slowTimer);
+          this.solution = { kind: "recaptcha", token };
+          const waited = this.settledWaiters.length > 0;
+          this.setView({ status: "solved", kind: "recaptcha", waited });
+        },
+        "expired-callback": () => {
+          if (!this.current(generation)) return;
+          // The next send runs the check again.
+          this.solution = undefined;
+          this.setView({ status: "solving", kind: "recaptcha", phase: "ready" });
+        },
+        "error-callback": () => this.recaptchaFailed(generation),
+      });
+      this.setView({ status: "solving", kind: "recaptcha", phase: "ready" });
+    } catch {
+      this.recaptchaFailed(generation);
+    }
+  }
+
+  /** The check of one send; `settled()` waits for its token, its failure or Try again. */
+  private executeRecaptcha() {
+    const widget = this.recaptcha;
+    if (widget?.widgetId === undefined) return;
+    const generation = this.generation;
+    this.setView({ status: "solving", kind: "recaptcha", phase: "running" });
+    this.slowTimer = setTimeout(() => {
+      if (!this.current(generation) || !busy(this.view)) return;
+      this.setView({ status: "solving", kind: "recaptcha", phase: "challenge" });
+    }, SLOW_AFTER_MS);
+    try {
+      widget.api.execute(widget.widgetId);
+    } catch {
+      this.recaptchaFailed(generation);
+    }
+  }
+
+  /** The element the reCAPTCHA widget renders into (React ref callback). */
+  attachRecaptcha = (container: HTMLElement | null): void => {
+    this.recaptchaContainer = container ?? undefined;
+    if (container === null && this.recaptcha !== undefined) delete this.recaptcha.widgetId;
+    this.renderRecaptcha();
+  };
+
   private removeWidget() {
+    this.recaptcha = undefined;
+    this.recaptchaContainer?.replaceChildren();
     const widget = this.turnstile;
     if (widget?.api !== undefined && widget.widgetId !== undefined) {
       try {
@@ -366,9 +471,14 @@ export class CaptchaSession {
       this.start();
       await this.settled();
     }
+    if (this.view.status === "solving" && this.view.kind === "recaptcha") {
+      this.executeRecaptcha();
+      await this.settled();
+    }
     const view = this.getView();
     if (view.status === "off") return { kind: "none" };
-    if (view.status === "solving" && view.kind === "turnstile") return { kind: "pending" };
+    // Turnstile waits for the visitor, or a reCAPTCHA challenge was started again.
+    if (view.status === "solving" && view.kind !== "pow") return { kind: "pending" };
     const solution = this.solution;
     if (view.status === "solved" && solution !== undefined && !this.pastDeadline()) {
       this.solution = undefined;
@@ -382,6 +492,16 @@ export class CaptchaSession {
   /** After a send: the solution is spent (D48 single use); prepare the next one. */
   renew(): void {
     if (this.view.status === "off") return;
+    if (this.recaptcha?.widgetId !== undefined) {
+      this.solution = undefined;
+      try {
+        this.recaptcha.api.reset(this.recaptcha.widgetId);
+        this.setView({ status: "solving", kind: "recaptcha", phase: "ready" });
+        return;
+      } catch {
+        // Fall back to a fresh start.
+      }
+    }
     if (this.turnstile?.widgetId !== undefined && this.turnstile.api !== undefined) {
       this.solution = undefined;
       try {
@@ -395,7 +515,7 @@ export class CaptchaSession {
     this.start();
   }
 
-  /** Try again after a failure: a new challenge, or a new Turnstile widget. */
+  /** Try again after a failure: a new challenge, or a new widget. */
   retry(): void {
     if (this.view.status === "failed" && this.view.retryBlocked === true) return;
     this.start();

@@ -14,6 +14,7 @@ import {
   ServerPullProgressErrorTypePattern,
   ServerPullProgressOperationIdPattern,
   type ServerPullProgressState,
+  type ServerStats,
   type ServerStatsDiskState,
   ServerStatsSampledAtPattern,
   type ServerStatusState,
@@ -115,6 +116,18 @@ function isCount(value: unknown, min = 0): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min;
 }
 
+/**
+ * The optional counters of a stats frame (SPEC-0017, TASK-0590): an older
+ * daemon sends none. Unusable ones cost only themselves, never the sample.
+ */
+function blockIoOf(value: unknown): Pick<ServerStats, "block_io"> {
+  if (typeof value !== "object" || value === null) return {};
+  const { read_bytes, write_bytes } = value as Record<string, unknown>;
+  return isCount(read_bytes) && isCount(write_bytes)
+    ? { block_io: { read_bytes, write_bytes } }
+    : {};
+}
+
 /** Parses one daemon frame. Anything that does not match the generated types is dropped. */
 export function parseServerMessage(data: unknown): ServerMessage | undefined {
   if (typeof data !== "string") return undefined;
@@ -188,6 +201,7 @@ export function parseServerMessage(data: unknown): ServerMessage | undefined {
         network_tx_bytes: message.network_tx_bytes as number,
         disk_used_bytes: message.disk_used_bytes as number,
         disk_state: disk,
+        ...blockIoOf(message.block_io),
       };
     }
     case "console_state":

@@ -73,6 +73,54 @@ export function nodeDiskUsage(
   return { used: Math.min(capacity, Math.max(0, capacity - free)), total: capacity };
 }
 
+/** One mount of the node with what Halvo keeps on it. */
+export interface DiskReading extends Usage {
+  mount: string;
+  purposes: Schemas["NodeDisk"]["purposes"];
+}
+
+export interface HostReading {
+  /** The load averages of 1, 5 and 15 minutes (1 = one logical CPU). */
+  load: [number, number, number] | undefined;
+  /** `total` 0: the node has no swap. */
+  swap: Usage | undefined;
+  disks: DiskReading[] | undefined;
+}
+
+/**
+ * Load, swap and disks of a node (NodeLink v1.13): load and swap from the newest
+ * sample, the disks from the latest report. What the node did not send stays
+ * undefined.
+ */
+export function hostReading(stats: Schemas["NodeStats"]): HostReading {
+  const last = stats.samples[stats.samples.length - 1];
+  const load1 = last?.load_avg1_permille;
+  const load5 = last?.load_avg5_permille;
+  const load15 = last?.load_avg15_permille;
+  const swapTotal = last?.swap_total_bytes;
+  const swapUsed = last?.swap_used_bytes;
+  const disks = (stats.disks ?? []).filter((disk) => disk.total_bytes > 0);
+  return {
+    load:
+      load1 !== undefined && load5 !== undefined && load15 !== undefined
+        ? [load1 / 1000, load5 / 1000, load15 / 1000]
+        : undefined,
+    swap:
+      swapTotal !== undefined && swapUsed !== undefined
+        ? { used: Math.min(swapTotal, Math.max(0, swapUsed)), total: swapTotal }
+        : undefined,
+    disks:
+      disks.length > 0
+        ? disks.map((disk) => ({
+            mount: disk.mount_point,
+            purposes: disk.purposes,
+            used: Math.min(disk.total_bytes, Math.max(0, disk.used_bytes)),
+            total: disk.total_bytes,
+          }))
+        : undefined,
+  };
+}
+
 /** A share in percent (0–100) of `usage`. */
 export function usagePercent(usage: Usage): number {
   return usage.total > 0 ? Math.min(100, Math.max(0, (usage.used / usage.total) * 100)) : 0;
