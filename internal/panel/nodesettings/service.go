@@ -276,23 +276,26 @@ func readSnapshot(ctx context.Context, tx pgx.Tx, node string) (Snapshot, error)
 	// Omit the TASK-0509 defaults on the wire. An unset override in the
 	// complete snapshot selects the legacy value, including after a reset.
 	var subnet, gateway, ipRange *string
-	var daemon []byte
 	err := tx.QueryRow(ctx, `SELECT settings_revision, settings_revision, enrollment_epoch,
 disk_overallocation_percent, memory_overallocation_percent, reserved_shared_cores, memory_reserve_mib,
 backup_upload_limit_kib, backup_download_limit_kib, backup_local_max_bytes, sftp_read_only,
 macvlan_subnet, macvlan_gateway, macvlan_ip_range,
 NULLIF(upload_limit_mib, 0), NULLIF(sftp_max_sessions_per_user_server, $2),
-NULLIF(sftp_max_authenticating_connections_per_ip, $3), NULLIF(sftp_key_only, false),
-(SELECT configured FROM infra.node_daemon_settings d WHERE d.node_id = infra.nodes.id)
+NULLIF(sftp_max_authenticating_connections_per_ip, $3), NULLIF(sftp_key_only, false)
 FROM infra.nodes WHERE id = $1 FOR UPDATE`, node, DefaultSFTPUserSessions, DefaultSFTPPreAuth).Scan(
 		&out.Revision, &st.SettingsRevision, &out.Epoch,
 		&st.DiskOverallocationPercent, &st.MemoryOverallocationPercent, &st.ReservedSharedCores, &st.MemoryReserveMib,
 		&st.BackupUploadLimitKib, &st.BackupDownloadLimitKib, &st.BackupLocalMaxBytes, &st.SftpReadOnly,
 		&subnet, &gateway, &ipRange,
 		&st.UploadLimitMib, &st.SftpMaxSessionsPerUserServer, &st.SftpMaxAuthenticatingConnectionsPerIp, &st.SftpKeyOnly,
-		&daemon,
 	)
 	if err != nil {
+		return out, err
+	}
+	// A statement of its own after the row lock: next to FOR UPDATE, a subselect
+	// would still see the row from before the change that held the node.
+	var daemon []byte
+	if err := tx.QueryRow(ctx, `SELECT configured FROM infra.node_daemon_settings WHERE node_id = $1`, node).Scan(&daemon); err != nil && !db.IsNoRows(err) {
 		return out, err
 	}
 	if subnet != nil && gateway != nil && ipRange != nil {

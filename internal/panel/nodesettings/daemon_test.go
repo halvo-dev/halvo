@@ -342,6 +342,63 @@ func TestDaemonSettingsAreDeliveredAndAnswered(t *testing.T) {
 	}
 }
 
+// A delivery or a Hello waits for the node while a change is being saved. It
+// then carries the values of that change, not those of before under the new
+// revision: the node would answer them, and nothing would be sent again.
+//
+// Task: TASK-0539 AC-01
+func TestSettingsReadDuringAChangeAreTheNewOnes(t *testing.T) {
+	const listen = ":9444"
+	for name, read := range map[string]func(*daemonNode) error{
+		"delivery": func(n *daemonNode) error { return n.p.App.NodeSettings.Deliver(context.Background(), n.d.NodeID) },
+		"snapshot": func(n *daemonNode) error {
+			s, err := n.p.App.NodeSettings.WireSnapshot(context.Background(), n.d.NodeID)
+			if got := s.GetDaemon().GetListen(); err == nil && got != listen {
+				err = fmt.Errorf("listen %q in revision %d", got, s.GetSettingsRevision())
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := newDaemonNode(t)
+			n.answer(n.set(map[string]any{"listen": ":9443"}), statusApplied)
+			tx, err := n.p.Pool.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if err := n.p.App.Infra.LockNode(t.Context(), tx, n.d.NodeID); err != nil {
+				t.Fatal(err)
+			}
+			value := listen
+			if _, _, err := nodesettings.SetDaemonTx(t.Context(), tx, n.d.NodeID,
+				nodesettings.DaemonUpdate{Values: daemonsettings.Settings{Listen: &value}, Fields: []string{daemonsettings.Listen}},
+				nodesettings.DaemonNode{Supported: true}, n.p.Clock.Now()); err != nil {
+				t.Fatal(err)
+			}
+			result, done := make(chan error, 1), make(chan struct{})
+			go func() { result <- read(n); close(done) }()
+			n.p.WaitReadyOrBlocked(t, done)
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := paneltest.Outcome(t, result); err != nil {
+				t.Fatal(err)
+			}
+			// The push that follows the change.
+			if err := n.p.App.NodeSettings.Deliver(t.Context(), n.d.NodeID); err != nil {
+				t.Fatal(err)
+			}
+			cmd := n.command()
+			if got := cmd.GetApplyNodeSettings().GetNodeSettings(); got.GetDaemon().GetListen() != listen || got.GetSettingsRevision() != uint64(revision(t, n.p, n.d.NodeID)) { //nolint:gosec // a test revision
+				t.Errorf("sent listen %q in revision %d", got.GetDaemon().GetListen(), got.GetSettingsRevision())
+			}
+			n.answer(cmd, statusApplied)
+			n.wantAddress("the answer", ":9444|9444|2022")
+		})
+	}
+}
+
 // The bounds of the panel are those of the shared vectors, which the daemon
 // runs too.
 //
