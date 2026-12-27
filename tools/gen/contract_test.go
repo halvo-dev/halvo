@@ -508,6 +508,7 @@ func TestNodeLinkCarriesNoHostAccess(t *testing.T) {
 		"PrepareBackupDownload.resumable_export": "asks for an export file in the daemon's own export area (SPEC-0006 D124), no port",
 		"OperationEvent.export_progress":         "a report on a backup export (SPEC-0006 D124), no port",
 		"OperationEvent.export_ready":            "a report on a backup export (SPEC-0006 D124), no port",
+		"Command.drop_backup_export":             "deletes the backup export of a deleted backup in the daemon's own export area (SPEC-0006 D124), no port",
 		"BackupExportReady.export_id":            "a generated ID of a backup export (SPEC-0006 D124), no port",
 		"SharedDirectoryIdentity.device":         "st_dev of a pool directory, compared for equality and never opened (SPEC-0011 D52)",
 		// TASK-0512 (v1.13): reports only; the panel shows them and has no

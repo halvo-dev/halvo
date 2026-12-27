@@ -12,9 +12,14 @@ import { Fact, Facts } from "@/components/facts";
 import { SettingsSection } from "@/components/layout/settings-layout";
 import { Callout } from "@/components/ui/callout";
 import { AdminQueryFrame } from "@/features/admin/admin-ui";
+import { useMailFailureText } from "@/features/admin-settings/mail-failure";
+import {
+  mailConfigured,
+  type SettingsList,
+  savedTransport,
+} from "@/features/admin-settings/settings-model";
 import { api, type MailDeliveryStatus, problemCodeFromType, unwrap } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import { problemMessage } from "@/lib/problem-messages";
 
 export const mailStatusQueryOptions = {
   queryKey: ["settings", "mail-status"] as const,
@@ -34,9 +39,32 @@ const STAGE_LABELS: Record<NonNullable<MailDeliveryStatus["stage"]>, MessageDesc
   data: msg`sending the mail`,
 };
 
-function MailStatusView({ status }: { status: MailDeliveryStatus }) {
+function MailStatusView({
+  status,
+  settings,
+}: {
+  status: MailDeliveryStatus;
+  settings: SettingsList | undefined;
+}) {
   const { t, i18n } = useLingui();
+  const failureOf = useMailFailureText();
+  const transport = settings === undefined ? "smtp" : savedTransport(settings);
   if (status.failures === 0 && status.failed_at === null) {
+    // The panel counts failures only, so none is no proof that a mail went out.
+    if (settings !== undefined && !mailConfigured(settings)) {
+      return (
+        <p className="text-sm break-words text-muted-foreground" data-mail-status="off">
+          <Trans>No mails are sent while mail is not set up.</Trans>
+        </p>
+      );
+    }
+    if (transport === "log") {
+      return (
+        <p className="text-sm break-words text-muted-foreground" data-mail-status="off">
+          <Trans>No mails are sent: the panel only notes them in its log.</Trans>
+        </p>
+      );
+    }
     return (
       <p className="flex items-start gap-2 text-sm" data-mail-status="ok">
         <CircleCheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
@@ -48,7 +76,7 @@ function MailStatusView({ status }: { status: MailDeliveryStatus }) {
   const reason =
     status.error_type === null
       ? undefined
-      : problemMessage(i18n, problemCodeFromType(status.error_type));
+      : failureOf(transport, problemCodeFromType(status.error_type), status.code);
   const paused =
     status.paused_until !== null && Date.parse(status.paused_until) > Date.now()
       ? formatDateTime(status.paused_until, i18n.locale)
@@ -102,8 +130,17 @@ function MailStatusView({ status }: { status: MailDeliveryStatus }) {
   );
 }
 
-/** The status as a section (settings page) or bare (inside the setup wizard). */
-export function MailDeliveryStatusSection({ bare = false }: { bare?: boolean }) {
+/**
+ * The status as a section (settings page) or bare (inside the setup wizard).
+ * With the settings it also says when no mail is sent at all.
+ */
+export function MailDeliveryStatusSection({
+  bare = false,
+  settings,
+}: {
+  bare?: boolean;
+  settings?: SettingsList;
+}) {
   const { t } = useLingui();
   const status = useQuery(mailStatusQueryOptions);
   const body = (
@@ -113,7 +150,7 @@ export function MailDeliveryStatusSection({ bare = false }: { bare?: boolean }) 
       errorTitle={t`The delivery status could not be loaded`}
       noAccess={<Trans>You do not have permission to see the delivery status.</Trans>}
     >
-      {(data) => <MailStatusView status={data} />}
+      {(data) => <MailStatusView status={data} settings={settings} />}
     </AdminQueryFrame>
   );
   if (bare) return body;
@@ -121,7 +158,7 @@ export function MailDeliveryStatusSection({ bare = false }: { bare?: boolean }) 
     <SettingsSection
       id="settings-delivery"
       title={t`Delivery status`}
-      description={<Trans>Whether Halvo could hand its mails to the mail server.</Trans>}
+      description={<Trans>Whether Halvo could hand its mails over.</Trans>}
     >
       <div className="px-4 py-3.5 sm:px-[1.4375rem]">{body}</div>
     </SettingsSection>

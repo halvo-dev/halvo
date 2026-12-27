@@ -24,6 +24,9 @@ import (
 )
 
 func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
+	if command.GetDropBackupExport() != nil {
+		return s.submitExportDrop(ctx, command)
+	}
 	s.workersMu.Lock()
 	defer s.workersMu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
@@ -95,6 +98,26 @@ func (s *Service) Submit(ctx context.Context, command *daemonv1.Command) (*daemo
 	}
 	return accepted, nil
 }
+
+// submitExportDrop holds workersMu only to register with Close: the drop may
+// wait for a canceled build, and the downloads of other servers go on.
+func (s *Service) submitExportDrop(ctx context.Context, command *daemonv1.Command) (*daemonv1.ConnectRequest, error) {
+	s.workersMu.Lock()
+	if s.closed || s.ctx.Err() != nil {
+		s.workersMu.Unlock()
+		return nil, runtime.Failure("operation_canceled")
+	}
+	s.wg.Add(1)
+	s.workersMu.Unlock()
+	defer s.wg.Done()
+	if _, action, _, err := Validate(command); err != nil {
+		return nil, err
+	} else if action != "backup-management" {
+		return nil, invalid()
+	}
+	return s.dropExport(ctx, command)
+}
+
 func commandReport(c *store.Command) *daemonv1.ConnectRequest {
 	if c.Phase == "done" {
 		return &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: c.Result()}}
@@ -145,7 +168,14 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 	case *daemonv1.Command_UnlockRepository:
 		err = r.Unlock(ctx, repo)
 	case *daemonv1.Command_ForgetSnapshots:
-		err = r.Forget(ctx, repo, v.ForgetSnapshots.GetSnapshotIds())
+		// An export goes with its backup (D124).
+		x := v.ForgetSnapshots
+		err = s.removeExports(func(e store.BackupExport) bool {
+			return e.RepositoryID == x.GetRepository().GetRepositoryId() && slices.Contains(x.GetSnapshotIds(), e.SnapshotID)
+		})
+		if err == nil {
+			err = r.Forget(ctx, repo, x.GetSnapshotIds())
+		}
 	case *daemonv1.Command_RepositoryStats:
 		x := v.RepositoryStats
 		mode := restic.StatsRawData
@@ -184,7 +214,10 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 	case *daemonv1.Command_ListSnapshots:
 		return listSnapshots(ctx, r, repo, v.ListSnapshots)
 	case *daemonv1.Command_DeleteRepository:
-		err = s.deleteRepository(ctx, v.DeleteRepository.GetRepository().GetRepositoryId())
+		id := v.DeleteRepository.GetRepository().GetRepositoryId()
+		if err = s.removeExports(func(e store.BackupExport) bool { return e.RepositoryID == id }); err == nil {
+			err = s.deleteRepository(ctx, id)
+		}
 	default:
 		return nil, invalid()
 	}

@@ -311,7 +311,7 @@ func TestBackupUncertainFencedRetryAndLostReceipt(t *testing.T) {
 		t.Fatalf("lost receipt=%s", got.State)
 	}
 	if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
-		if err := w.s.FenceAttemptTx(t.Context(), tx, w.node, 1, cmd.GetBackupServer().AttemptId); err != nil {
+		if err := w.s.FenceAttemptTx(t.Context(), tx, w.node, 1, cmd.GetCommandId(), cmd.GetBackupServer().AttemptId); err != nil {
 			return err
 		}
 		return w.s.ReconcileFencedTx(t.Context(), tx, w.node, 1, cmd.GetBackupServer().AttemptId)

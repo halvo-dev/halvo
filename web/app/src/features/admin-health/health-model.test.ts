@@ -53,7 +53,7 @@ describe("health texts", () => {
     );
     expect(
       checkMessage(i18n, { message_key: "health.mail.not_configured", status: "warning" }),
-    ).toMatch(/No SMTP server/);
+    ).toMatch(/^Mail is not set up:/);
     activateLocale("de");
     expect(checkMessage(i18n, { message_key: "unknown", status: "ok" })).not.toBe(
       "No problem found.",

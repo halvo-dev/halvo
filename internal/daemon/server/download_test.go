@@ -201,3 +201,59 @@ func TestDeleteServerJoinsActiveBackupDownload(t *testing.T) {
 		}
 	})
 }
+
+// DropBackupExport reaches only the exports of servers on this node (S-04), in
+// every lifecycle state, and an unknown backup succeeds.
+//
+// Task: TASK-0551 AC-02 (SPEC-0006 AC-70)
+func TestDropBackupExportIsBoundToTheNode(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newDeleteHarness(t, false)
+		defer h.close()
+		b, err := backup.New(t.Context(), backup.Options{Store: h.s, BackupsDir: t.TempDir(), Groups: restoreGroups{t.TempDir()}, Factory: func(backup.Mounts, *os.File) (backup.Runner, func(), error) {
+			return nil, func() {}, nil
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer b.Close()
+		lifetime := time.Minute
+		drop := func(server, id string) error {
+			c := &daemonv1.Command{CommandId: ids.New(ids.Command), ExpiresAt: timestamppb.New(time.Now().Add(lifetime)), Action: &daemonv1.Command_DropBackupExport{DropBackupExport: &daemonv1.DropBackupExport{ServerId: server, BackupId: id}}}
+			report, err := h.m.Submit(t.Context(), c)
+			if err == nil && (report.GetCommandResult().GetCommandId() != c.CommandId || report.GetCommandResult().GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED) {
+				t.Error(report)
+			}
+			return err
+		}
+		h.m.options.Backups = nil
+		if err := drop(h.spec.ServerId, ids.New(ids.Backup)); runtime.Code(err) != "not_implemented" {
+			t.Error(err)
+		}
+		h.m.options.Backups = b
+		h.send(t, "create")
+		h.m.mu.Lock()
+		a := h.m.actors[h.spec.ServerId]
+		h.m.mu.Unlock()
+		if err = a.call(t.Context(), func() error { a.record.VolumeReady, a.record.DataDir = true, true; return a.commit(nil, nil) }); err != nil {
+			t.Fatal(err)
+		}
+		h.spec.Suspended = true
+		for _, tc := range []struct{ server, backup, code string }{
+			{h.spec.ServerId, ids.New(ids.Backup), ""},
+			{ids.New(ids.Server), ids.New(ids.Backup), "backup_wrong_node"},
+			{h.spec.ServerId, "", "validation_failed"},
+			{"", ids.New(ids.Backup), "validation_failed"},
+			{h.spec.ServerId, "../" + ids.New(ids.Backup), "validation_failed"},
+		} {
+			if err := drop(tc.server, tc.backup); tc.code == "" && err != nil || tc.code != "" && runtime.Code(err) != tc.code {
+				t.Errorf("%q %q: %v, want %q", tc.server, tc.backup, err, tc.code)
+			}
+		}
+		for _, lifetime = range []time.Duration{0, time.Hour} {
+			if err := drop(h.spec.ServerId, ids.New(ids.Backup)); runtime.Code(err) != "validation_failed" {
+				t.Errorf("a command that expires in %v: %v", lifetime, err)
+			}
+		}
+	})
+}
