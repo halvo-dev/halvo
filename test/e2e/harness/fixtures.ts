@@ -29,6 +29,7 @@ import {
 } from "./access.ts";
 import { settleAnimations, watchMotion } from "./animations.ts";
 import { leftoverProblem, sweepServers, sweepsServers } from "./cleanup.ts";
+import { gotoThroughNetworkChange } from "./network-change.ts";
 import { redactFile, scanFiles, type Secret, secretForms } from "./redact.ts";
 import { isZip, readZip } from "./zip.ts";
 import {
@@ -441,7 +442,7 @@ export async function login(
     throw new Error(refusal);
   }
   const { page } = session;
-  await page.goto(routes.login);
+  await gotoThroughNetworkChange(page, routes.login);
   const form = loginForm(page);
   // TASK-0319: Chromium aborts every pending request with
   // net::ERR_NETWORK_CHANGED when the host's interfaces change (Docker adds a
