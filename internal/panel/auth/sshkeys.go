@@ -105,11 +105,15 @@ func (s *Service) listSSHKeys(ctx context.Context, userID string) ([]SSHKey, err
 	if err != nil {
 		return nil, fmt.Errorf("auth: list ssh keys: %w", err)
 	}
+	return sshKeyList(rows), nil
+}
+
+func sshKeyList(rows []store.ListUserSshKeysRow) []SSHKey {
 	out := make([]SSHKey, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, SSHKey{ID: r.ID, Name: r.Name, Type: r.KeyType, Fingerprint: r.Fingerprint, CreatedAt: r.CreatedAt})
 	}
-	return out, nil
+	return out
 }
 
 // CreateSSHKey adds the key line publicKey named name to sess's user in

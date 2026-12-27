@@ -1,0 +1,59 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C11",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/account/api-keys"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "allowed_ips": [],
+            "created_at": "2026-12-27T17:35:27+00:00",
+            "description": "recording client_owner",
+            "identifier": "REDACTED_KEY",
+            "last_used_at": "2026-12-27T17:38:07+00:00"
+          },
+          "object": "api_key"
+        },
+        {
+          "attributes": {
+            "allowed_ips": [
+              "198.51.100.1"
+            ],
+            "created_at": "2026-12-27T17:35:27+00:00",
+            "description": "recording client_ip",
+            "identifier": "REDACTED_KEY",
+            "last_used_at": null
+          },
+          "object": "api_key"
+        },
+        {
+          "attributes": {
+            "allowed_ips": [
+              "192.0.2.0/24"
+            ],
+            "created_at": "2026-12-27T17:38:06+00:00",
+            "description": "A recorded key",
+            "identifier": "REDACTED_KEY",
+            "last_used_at": null
+          },
+          "object": "api_key"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

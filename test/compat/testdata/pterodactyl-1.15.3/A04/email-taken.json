@@ -1,0 +1,50 @@
+{
+  "case": "email-taken",
+  "dialect": "pterodactyl-1.15.3",
+  "error_row": "E-validation",
+  "id": "A04",
+  "request": {
+    "body": {
+      "email": "owner@example.com",
+      "first_name": "A",
+      "last_name": "B",
+      "username": "owner"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/application/users"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ValidationException",
+          "detail": "The email has already been taken.",
+          "meta": {
+            "rule": "unique",
+            "source_field": "email"
+          },
+          "status": "422"
+        },
+        {
+          "code": "ValidationException",
+          "detail": "The username has already been taken.",
+          "meta": {
+            "rule": "unique",
+            "source_field": "username"
+          },
+          "status": "422"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 422
+  }
+}

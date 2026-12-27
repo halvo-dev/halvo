@@ -1,0 +1,66 @@
+{
+  "case": "include",
+  "dialect": "pelican-1.0.0",
+  "id": "A72",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/roles",
+    "query": "include=permissions,users"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:35:28+00:00",
+            "id": 1,
+            "name": "Root Admin",
+            "relationships": {
+              "permissions": {
+                "data": [],
+                "object": "list"
+              }
+            },
+            "updated_at": "2026-12-27T17:35:28+00:00"
+          },
+          "object": "role"
+        },
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:35:34+00:00",
+            "id": 2,
+            "name": "Moderator",
+            "relationships": {
+              "permissions": {
+                "data": [],
+                "object": "list"
+              }
+            },
+            "updated_at": "2026-12-27T17:35:34+00:00"
+          },
+          "object": "role"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 1,
+          "links": {},
+          "per_page": 10,
+          "total": 2,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

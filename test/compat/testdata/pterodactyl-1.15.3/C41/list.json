@@ -1,0 +1,81 @@
+{
+  "case": "list",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C41",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/schedules"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "created_at": "2026-12-27T17:36:59+00:00",
+            "cron": {
+              "day_of_month": "*",
+              "day_of_week": "*",
+              "hour": "4",
+              "minute": "30",
+              "month": "*"
+            },
+            "id": 1,
+            "is_active": true,
+            "is_processing": false,
+            "last_run_at": null,
+            "name": "Nightly",
+            "next_run_at": "2026-12-28T04:30:00+00:00",
+            "only_when_online": false,
+            "relationships": {
+              "tasks": {
+                "data": [
+                  {
+                    "attributes": {
+                      "action": "power",
+                      "continue_on_failure": false,
+                      "created_at": "2026-12-27T17:36:59+00:00",
+                      "id": 1,
+                      "is_queued": false,
+                      "payload": "restart",
+                      "sequence_id": 1,
+                      "time_offset": 5,
+                      "updated_at": "2026-12-27T17:37:00+00:00"
+                    },
+                    "object": "schedule_task"
+                  },
+                  {
+                    "attributes": {
+                      "action": "backup",
+                      "continue_on_failure": true,
+                      "created_at": "2026-12-27T17:36:59+00:00",
+                      "id": 2,
+                      "is_queued": false,
+                      "payload": "*.log",
+                      "sequence_id": 2,
+                      "time_offset": 60,
+                      "updated_at": "2026-12-27T17:36:59+00:00"
+                    },
+                    "object": "schedule_task"
+                  }
+                ],
+                "object": "list"
+              }
+            },
+            "updated_at": "2026-12-27T17:37:00+00:00"
+          },
+          "object": "server_schedule"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "case": "pull",
+  "dialect": "pelican-1.0.0",
+  "id": "C39",
+  "request": {
+    "body": {
+      "directory": "/",
+      "filename": "pulled.txt",
+      "foreground": true,
+      "url": "https://raw.githubusercontent.com/pterodactyl/panel/v1.15.3/LICENSE.md"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/files/pull"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "5"
+    },
+    "status": 204
+  }
+}

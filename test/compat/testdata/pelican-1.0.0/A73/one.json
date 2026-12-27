@@ -1,0 +1,29 @@
+{
+  "case": "one",
+  "dialect": "pelican-1.0.0",
+  "id": "A73",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/roles/1"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T17:35:28+00:00",
+        "id": 1,
+        "name": "Root Admin",
+        "updated_at": "2026-12-27T17:35:28+00:00"
+      },
+      "object": "role"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

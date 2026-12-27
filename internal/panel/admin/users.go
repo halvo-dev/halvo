@@ -77,6 +77,7 @@ type Users struct {
 	Roles    *authz.Roles
 	Authz    *authz.Authorizer
 	Accounts Accounts
+	Servers  OwnedServers
 	Logger   *slog.Logger
 }
 

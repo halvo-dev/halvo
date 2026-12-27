@@ -52,6 +52,18 @@ export const ORIGINS_MAX = 16;
 const MIB = 1024 * 1024;
 
 /**
+ * The letter the node writes behind the number of these fields, in the unit of
+ * their label ("20m", "90s"). A size that is no whole MiB comes in bytes instead,
+ * without a letter.
+ */
+const UNIT_LETTERS: Partial<Record<string, "m" | "s">> = {
+  log_max_size_mib: "m",
+  installer_memory_mib: "m",
+  disk_check_interval_seconds: "s",
+  pull_timeout_seconds: "s",
+} satisfies Partial<Record<DaemonField, "m" | "s">>;
+
+/**
  * A field as the form holds it. `mode` is for the fields with a third state next
  * to "default" and "own value": SFTP off, no skipped directory.
  */
@@ -85,9 +97,18 @@ export function draftOf(field: DaemonField, values: DaemonValues): FieldDraft {
   return { mode: "own", text: String(value) };
 }
 
-/** A value in force in the unit of its label; the node reports the download size in bytes. */
+/**
+ * A value in force in the unit of its label. The node reports the download size
+ * in bytes; another size in bytes names its own unit, since its label says MiB.
+ */
 export function shownValue(name: string, value: string): string {
-  return name === "pull_max_bytes" && /^\d+$/.test(value) ? String(Number(value) / MIB) : value;
+  const [, digits, letter] = /^(\d+)([ms]?)$/.exec(value) ?? [];
+  if (digits === undefined) return value;
+  if (name === "pull_max_bytes" && letter === "") return String(Number(digits) / MIB);
+  const unit = UNIT_LETTERS[name];
+  if (unit === undefined) return value;
+  if (letter === unit) return digits;
+  return unit === "m" && letter === "" ? `${digits} B` : value;
 }
 
 export function sameDraft(a: FieldDraft, b: FieldDraft): boolean {
@@ -228,9 +249,9 @@ export function draftInForce(row: DaemonRow): FieldDraft {
   return row.value === "" ? { mode: "none", text: "" } : { mode: "own", text: row.value };
 }
 
-/** A value as the node reports it: lists with commas, the rest as text. */
-function reported(value: DaemonValues[DaemonField]): string {
-  return Array.isArray(value) ? value.join(",") : String(value);
+/** A value as the node reports it: lists with commas, a size or a time with its letter. */
+export function reportedValue(field: DaemonField, value: DaemonValues[DaemonField]): string {
+  return Array.isArray(value) ? value.join(",") : `${value}${UNIT_LETTERS[field] ?? ""}`;
 }
 
 /**
@@ -245,7 +266,7 @@ export function notInForce(values: DaemonValues, rows: readonly DaemonRow[]): Da
       const row = rowOf(rows, field);
       if (row === undefined || row.locked || row.value === null) return false;
       const value = values[field];
-      return value === null ? row.source === "remote" : reported(value) !== row.value;
+      return value === null ? row.source === "remote" : reportedValue(field, value) !== row.value;
     });
 }
 

@@ -4,10 +4,14 @@
 // a matching free allocation; if none does it answers 422 no_deployable_node
 // with a reason per node in the caller's scope.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MAX_PORT_RANGES } from "@/features/admin-servers/lifecycle-model";
+import { lifecycleSupported } from "@/features/admin-servers/lifecycle-support";
 import { parseTags } from "@/features/nodes/node-remainder";
 import type { Schemas } from "@/lib/api";
 
@@ -18,7 +22,14 @@ type ServerDeploy = Schemas["ServerDeploy"];
 export const MAX_DEPLOY_TAGS = 8;
 const PORT = { min: 1, max: 65_535 } as const;
 
-export type DeployErrors = Partial<Record<"deploy_tags" | "deploy_port_range", string>>;
+/** By field; a further port range (TASK-0597) is `deploy_port_range:<row>`. */
+export type DeployErrors = Partial<Record<string, string>>;
+type PortRange = NonNullable<ServerDeploy["port_range"]>;
+
+const START = "deploy_port_start";
+const END = "deploy_port_end";
+/** The names of the first row have no suffix; the others carry their row ID. */
+const suffix = (row: string) => (row === "0" ? "" : `:${row}`);
 
 /** Reads the deploy fields of the create form; errors name the field they belong to. */
 export function useReadDeploy() {
@@ -34,27 +45,35 @@ export function useReadDeploy() {
     } else if (parsed.tags.length > MAX_DEPLOY_TAGS) {
       errors.deploy_tags = t`Enter at most 8 tags.`;
     }
-    const startRaw = String(data.get("deploy_port_start") ?? "").trim();
-    const endRaw = String(data.get("deploy_port_end") ?? "").trim();
-    let portRange: ServerDeploy["port_range"];
-    if (startRaw !== "" || endRaw !== "") {
+    const ranges: PortRange[] = [];
+    const valid = (value: number) =>
+      Number.isInteger(value) && value >= PORT.min && value <= PORT.max;
+    for (const name of data.keys()) {
+      if (!name.startsWith(START)) continue;
+      const row = name.slice(START.length);
+      const startRaw = String(data.get(name) ?? "").trim();
+      const endRaw = String(data.get(`${END}${row}`) ?? "").trim();
+      if (startRaw === "" && endRaw === "") continue;
       const start = Number(startRaw);
       const end = Number(endRaw);
-      const valid = (value: number) =>
-        Number.isInteger(value) && value >= PORT.min && value <= PORT.max;
       if (!valid(start) || !valid(end) || start > end) {
-        errors.deploy_port_range = t`Enter both ports from 1 to 65,535, the first not above the second, or leave both empty.`;
-      } else {
-        portRange = { start, end };
-      }
+        errors[`deploy_port_range${row}`] =
+          t`Enter both ports from 1 to 65,535, the first not above the second, or leave both empty.`;
+      } else ranges.push({ start, end });
     }
+    const [first] = ranges;
     if (Object.keys(errors).length > 0) return { errors };
     return {
       errors,
       deploy: {
         tags: parsed.tags,
         ...(data.get("deploy_dedicated_ip") === "on" ? { dedicated_ip: true } : {}),
-        ...(portRange !== undefined ? { port_range: portRange } : {}),
+        // One range travels as it always did; port_ranges is for more of them.
+        ...(ranges.length > 1
+          ? { port_ranges: ranges }
+          : first !== undefined
+            ? { port_range: first }
+            : {}),
       },
     };
   };
@@ -69,7 +88,6 @@ export function DeployFields({
 }) {
   const { t } = useLingui();
   const tagsId = `${formId}-deploy_tags`;
-  const rangeId = `${formId}-deploy_port_range`;
   return (
     <fieldset className="flex flex-col gap-4 rounded-lg border p-3" data-deploy-fields="">
       <legend className="px-1 text-sm font-medium">{t`Automatic placement`}</legend>
@@ -107,44 +125,115 @@ export function DeployFields({
           <Trans>Give the server an IP address that no other server uses</Trans>
         </span>
       </label>
-      <fieldset
-        className="flex flex-col gap-2"
-        aria-describedby={`${rangeId}-hint${errors.deploy_port_range !== undefined ? ` ${rangeId}-error` : ""}`}
-      >
-        <legend className="mb-1 text-sm font-medium">{t`Port range (optional)`}</legend>
-        <div className="flex flex-wrap items-end gap-3">
+      <PortRanges formId={formId} errors={errors} />
+    </fieldset>
+  );
+}
+
+/** SPEC-0017 D8: up to 16 ranges; the first free port of any of them becomes the primary. */
+function PortRanges({
+  formId,
+  errors,
+}: {
+  formId: string;
+  errors: Readonly<Record<string, string | undefined>>;
+}) {
+  const { t } = useLingui();
+  const id = `${formId}-deploy_port_range`;
+  const several = lifecycleSupported();
+  const [rows, setRows] = useState(["0"]);
+  const next = useRef(1);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const full = rows.length >= MAX_PORT_RANGES;
+
+  function add() {
+    if (full) return;
+    const row = String(next.current);
+    next.current += 1;
+    setRows((current) => [...current, row]);
+    // Focus the new field once it is rendered.
+    requestAnimationFrame(() => document.getElementById(`${id}-start${suffix(row)}`)?.focus());
+  }
+
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3" aria-describedby={`${id}-hint`}>
+      <legend className="mb-1 text-sm font-medium">
+        {several ? t`Port ranges (optional)` : t`Port range (optional)`}
+      </legend>
+      {rows.map((row, index) => {
+        const error = errors[`deploy_port_range${suffix(row)}`];
+        const errorId = `${id}-error${suffix(row)}`;
+        const position = index + 1;
+        const port = (name: string, part: "start" | "end", label: string) => (
           <div className="flex flex-col gap-1">
-            <Label htmlFor={`${rangeId}-start`}>{t`From port`}</Label>
+            <Label htmlFor={`${id}-${part}${suffix(row)}`}>
+              {label}
+              {index > 0 && <span className="sr-only">{t`: range ${position}`}</span>}
+            </Label>
             <Input
-              id={`${rangeId}-start`}
-              name="deploy_port_start"
+              id={`${id}-${part}${suffix(row)}`}
+              name={`${name}${suffix(row)}`}
               inputMode="numeric"
+              autoComplete="off"
               className="h-10 w-28 tabular-nums"
-              aria-invalid={errors.deploy_port_range !== undefined}
+              aria-invalid={error !== undefined}
+              aria-describedby={error !== undefined ? errorId : undefined}
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={`${rangeId}-end`}>{t`To port`}</Label>
-            <Input
-              id={`${rangeId}-end`}
-              name="deploy_port_end"
-              inputMode="numeric"
-              className="h-10 w-28 tabular-nums"
-              aria-invalid={errors.deploy_port_range !== undefined}
-            />
+        );
+        return (
+          <div key={row} className="flex min-w-0 flex-col gap-2">
+            <div className="flex flex-wrap items-end gap-3">
+              {port(START, "start", t`From port`)}
+              {port(END, "end", t`To port`)}
+              {index > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setRows((current) => current.filter((other) => other !== row));
+                    addRef.current?.focus();
+                  }}
+                >
+                  <Trash2Icon aria-hidden="true" />
+                  <span>{t`Remove`}</span>
+                  <span className="sr-only">{t`: range ${position}`}</span>
+                </Button>
+              )}
+            </div>
+            {error !== undefined && (
+              <p id={errorId} className="text-sm break-words text-destructive">
+                {error}
+              </p>
+            )}
           </div>
-        </div>
-        <p id={`${rangeId}-hint`} className="text-sm text-muted-foreground">
+        );
+      })}
+      {several && (
+        <Button
+          ref={addRef}
+          type="button"
+          variant="outline"
+          className="self-start"
+          aria-disabled={full}
+          onClick={add}
+        >
+          <PlusIcon aria-hidden="true" />
+          <Trans>Add port range</Trans>
+        </Button>
+      )}
+      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+        {several ? (
+          <Trans>
+            The primary port is taken from one of these ranges, at most {MAX_PORT_RANGES}. Leave
+            them empty for any free port.
+          </Trans>
+        ) : (
           <Trans>
             The primary port is taken from this range. Leave both empty for any free port.
           </Trans>
-        </p>
-        {errors.deploy_port_range !== undefined && (
-          <p id={`${rangeId}-error`} className="text-sm break-words text-destructive">
-            {errors.deploy_port_range}
-          </p>
         )}
-      </fieldset>
+      </p>
     </fieldset>
   );
 }

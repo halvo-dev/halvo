@@ -48,6 +48,7 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 		}
 		return quickDoctor(ctx, c, w, extra...)
 	}
+	c = withStoredRemote(contractVersion, c) // SPEC-0017 D9
 	f := doctor.Facts{Probed: c.Probe}
 	dockerRoot, remapped := "", false
 	var mappingErr error
@@ -89,6 +90,12 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if status, err := os.ReadFile(filepath.Join(c.StateDir, "container-access.status")); err == nil && (string(status) == "container_access_protected" || string(status) == "network_unavailable") {
 		checks = append(checks, doctor.Check{ID: "container_access", Status: doctor.Warning, Detail: string(status), Fix: "correct the DNS servers and the database host access in the node settings and save them again"})
 	}
+	// SPEC-0002 D69: as the running daemon found it out.
+	scratch, err := os.ReadFile(filepath.Join(c.StateDir, doctor.ScratchStateFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		scratch = []byte(err.Error())
+	}
+	checks = append(checks, doctor.InstallerScratch(scratch))
 	checks = append(checks, mountNamespaceCheck(c.StateDir, c.MountRoots, mounts.SameMountNamespace))
 	// Audit J-10: read only; the fix prints the allow commands.
 	checks = append(checks, firewallCheck(ctx, c, hostFirewall))

@@ -424,6 +424,7 @@ describe("following the transfer log", () => {
     expect(scrolling.active.baseY).toBeGreaterThan(0);
     expect(screen.queryByRole("button")).toBeNull();
 
+    fireEvent.wheel(screen.getByRole("region", { name: "Transfer log" }));
     scrolling.scrollUp();
     expect(screen.getByRole("button", { name: "To the end" })).toBeInTheDocument();
     update(makeTransfer({ bytes_done: 3 * GIB }));

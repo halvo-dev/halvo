@@ -1,0 +1,54 @@
+{
+  "case": "with-role",
+  "dialect": "pelican-1.0.0",
+  "id": "A02",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users/3",
+    "query": "include=roles"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": false,
+        "2fa_enabled": false,
+        "created_at": "2026-12-27T17:35:31+00:00",
+        "email": "member@example.com",
+        "external_id": null,
+        "id": 3,
+        "is_managed_externally": false,
+        "language": "en",
+        "relationships": {
+          "roles": {
+            "data": [
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T17:35:34+00:00",
+                  "id": 2,
+                  "name": "Moderator",
+                  "updated_at": "2026-12-27T17:35:34+00:00"
+                },
+                "object": "role"
+              }
+            ],
+            "object": "list"
+          }
+        },
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:35:31+00:00",
+        "username": "member",
+        "uuid": "0b1ed90f-af9a-4224-9bc3-794c3d868390"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

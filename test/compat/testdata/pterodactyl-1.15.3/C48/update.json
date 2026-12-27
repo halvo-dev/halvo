@@ -1,0 +1,40 @@
+{
+  "case": "update",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C48",
+  "request": {
+    "body": {
+      "action": "power",
+      "payload": "restart",
+      "time_offset": 5
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/schedules/1/tasks/1"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "action": "power",
+        "continue_on_failure": false,
+        "created_at": "2026-12-27T17:36:59+00:00",
+        "id": 1,
+        "is_queued": false,
+        "payload": "restart",
+        "sequence_id": 1,
+        "time_offset": 5,
+        "updated_at": "2026-12-27T17:37:00+00:00"
+      },
+      "object": "schedule_task"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

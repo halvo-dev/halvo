@@ -13,7 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
-// Migration 00131 is expand only: existing nodes keep their values and have
+// Migration 00132 is expand only: existing nodes keep their values and have
 // the defaults, the statements of the previous release keep working, a deleted
 // backup takes its digest build with it, the checks refuse malformed values,
 // and down and up again are safe.
@@ -50,7 +50,7 @@ func TestBackupExportSettingsMigration(t *testing.T) {
 		t.Helper()
 		exec(`INSERT INTO infra.nodes(id,name,public_url,enrollment_epoch,hello_session,created_at) VALUES($1,$1,'http://127.0.0.1:18102',0,0,now())`, id)
 	}
-	if _, err := p.UpTo(ctx, 130); err != nil {
+	if _, err := p.UpTo(ctx, 131); err != nil {
 		t.Fatal(err)
 	}
 	old("node_1")
@@ -59,7 +59,7 @@ func TestBackupExportSettingsMigration(t *testing.T) {
  VALUES('brp_1','srv_1','s','btg_1','node_1','brp_1','\x00','brp_1','\x00','ready',1,now())`)
 	exec(`INSERT INTO backups.backups(id,repository_id,name,state,locked,scheduled,ignored,attempt_id,created_at) VALUES('bkp_1','brp_1','b','pending',false,false,'{}','bat_1',now())`)
 	before := text(nodes)
-	if _, err := p.UpTo(ctx, 131); err != nil {
+	if _, err := p.UpTo(ctx, 132); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(nodes); got != before {
@@ -89,14 +89,14 @@ func TestBackupExportSettingsMigration(t *testing.T) {
 		t.Errorf("%s digest builds of a deleted backup", got)
 	}
 	kept := text(nodes)
-	if _, err := p.DownTo(ctx, 130); err != nil {
+	if _, err := p.DownTo(ctx, 131); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(nodes); got != kept {
 		t.Errorf("down changed other columns:\n%s\n%s", kept, got)
 	}
 	old("node_3")
-	if _, err := p.UpTo(ctx, 131); err != nil {
+	if _, err := p.UpTo(ctx, 132); err != nil {
 		t.Fatal(err)
 	}
 	if got := text(defaults); got != "3" {

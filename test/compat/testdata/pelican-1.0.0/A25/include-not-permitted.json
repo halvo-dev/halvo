@@ -1,0 +1,76 @@
+{
+  "case": "include-not-permitted",
+  "dialect": "pelican-1.0.0",
+  "id": "A25",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/servers/1",
+    "query": "include=node,egg"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "allocation": 1,
+        "container": {
+          "environment": {
+            "BUILD_NUMBER": "7",
+            "GREETING": "hello",
+            "P_SERVER_UUID": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7",
+            "STARTUP": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+          },
+          "image": "ghcr.io/pterodactyl/yolks:alpine",
+          "installed": 1,
+          "startup_command": "sh ./serve.sh {{SERVER_PORT}} {{GREETING}}"
+        },
+        "created_at": "2026-12-27T17:35:40+00:00",
+        "description": "Recorded server Alpha",
+        "egg": 1,
+        "external_id": "srv-1001",
+        "feature_limits": {
+          "allocations": 3,
+          "backups": 3,
+          "databases": 2
+        },
+        "id": 1,
+        "identifier": "d6c1afa9",
+        "limits": {
+          "cpu": 50,
+          "disk": 1024,
+          "io": 500,
+          "memory": 128,
+          "oom_disabled": false,
+          "oom_killer": true,
+          "swap": 0,
+          "threads": null
+        },
+        "name": "Alpha",
+        "node": 1,
+        "relationships": {
+          "egg": {
+            "attributes": null,
+            "object": "null_resource"
+          },
+          "node": {
+            "attributes": null,
+            "object": "null_resource"
+          }
+        },
+        "status": null,
+        "suspended": false,
+        "updated_at": "2026-12-27T17:36:24+00:00",
+        "user": 2,
+        "uuid": "d6c1afa9-c3b5-467c-bcad-2b5e945045c7"
+      },
+      "object": "server"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

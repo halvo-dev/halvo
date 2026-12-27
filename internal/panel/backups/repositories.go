@@ -225,6 +225,10 @@ func (s *Service) RotateNodeCredentialsTx(ctx context.Context, tx pgx.Tx, node s
 	if err := shareRecoveryTx(ctx, tx); err != nil {
 		return err
 	}
+	// In ID order, like the measurement of a target.
+	if _, err := tx.Exec(ctx, `SELECT id FROM backups.repositories WHERE node_id=$1 AND credential_epoch<$2 ORDER BY id FOR UPDATE`, node, epoch); err != nil {
+		return err
+	}
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories SET credential_ready=false WHERE node_id=$1 AND credential_epoch<$2 RETURNING id`, node, epoch)
 	if err != nil {
 		return err

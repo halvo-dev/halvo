@@ -1,0 +1,57 @@
+{
+  "case": "deployable",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A10",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/nodes/deployable",
+    "query": "memory=128&disk=256&location_ids[]=1"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "allocated_resources": {
+              "disk": 4096,
+              "memory": 512
+            },
+            "behind_proxy": false,
+            "created_at": "2026-12-27T17:35:29+00:00",
+            "daemon_base": "/var/lib/pterodactyl/volumes",
+            "daemon_listen": 8080,
+            "daemon_sftp": 2022,
+            "description": null,
+            "disk": 20480,
+            "disk_overallocate": 0,
+            "fqdn": "node1.pterodactyl.example.com",
+            "id": 1,
+            "location_id": 1,
+            "maintenance_mode": false,
+            "memory": 4096,
+            "memory_overallocate": 0,
+            "name": "node1",
+            "public": true,
+            "scheme": "http",
+            "sum_disk": "4096",
+            "sum_memory": "512",
+            "updated_at": "2026-12-27T17:35:29+00:00",
+            "upload_size": 100,
+            "uuid": "fb4bcc8d-ad38-4388-b350-44709d60f588"
+          },
+          "object": "node"
+        }
+      ],
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
