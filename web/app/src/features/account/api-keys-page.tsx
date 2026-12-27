@@ -613,7 +613,7 @@ function KeyRow({
 const popupClass =
   "flex max-h-(--available-height) w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none";
 const summaryTriggerClass =
-  "inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left pointer-coarse:min-h-11 font-medium whitespace-nowrap text-foreground underline decoration-dotted decoration-1 underline-offset-4 outline-none hover:decoration-solid focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-start pointer-coarse:min-h-11 font-medium whitespace-nowrap text-foreground underline decoration-dotted decoration-1 underline-offset-4 outline-none hover:decoration-solid focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** A short summary that opens the full list in a popover (keyboard: Enter/Space, Escape). */
 function ListPopover({
@@ -1175,7 +1175,7 @@ function NewKeyPanel({ created, onDone }: { created: ApiKeyCreated; onDone: () =
       <Button
         size="wrap"
         type="button"
-        className="max-w-full self-start text-left"
+        className="max-w-full self-start text-start"
         onClick={onDone}
       >
         <Trans>I have stored the key</Trans>

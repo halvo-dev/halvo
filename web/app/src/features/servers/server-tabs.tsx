@@ -212,11 +212,12 @@ export function ServerTabs({ serverId, server }: { serverId: string; server: Ser
         className={cn(
           "-mb-px flex snap-x scroll-px-10 gap-x-4 sm:gap-x-5 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]",
           edges.start && edges.end
-            ? "[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)]"
+            ? // physical: both ends fade, which has no direction.
+              "[mask-image:linear-gradient(to_right,transparent,black_2.5rem,black_calc(100%-2.5rem),transparent)]"
             : edges.start
-              ? "[mask-image:linear-gradient(to_right,transparent,black_2.5rem)]"
+              ? "[mask-image:linear-gradient(to_right,transparent,black_2.5rem)] rtl:[mask-image:linear-gradient(to_left,transparent,black_2.5rem)]"
               : edges.end
-                ? "[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]"
+                ? "[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-2.5rem),transparent)]"
                 : undefined,
         )}
       >
@@ -315,11 +316,12 @@ function useOverflowEdges(tabCount: number) {
     const reveal = () => {
       const active = list.querySelector<HTMLElement>('[data-status="active"]');
       if (active === null || list.scrollWidth <= list.clientWidth) return;
-      const left = active.offsetLeft - list.offsetLeft;
-      const right = left + active.offsetWidth;
+      // Measured on the screen, so it holds in both writing directions.
+      const row = list.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
       // Clear of the fade at the edge, not only inside the box.
-      if (left < list.scrollLeft + FADE || right > list.scrollLeft + list.clientWidth - FADE) {
-        list.scrollLeft = left - (list.clientWidth - active.offsetWidth) / 2;
+      if (tab.left < row.left + FADE || tab.right > row.right - FADE) {
+        list.scrollLeft += (tab.left + tab.right - row.left - row.right) / 2;
       }
     };
     reveal();

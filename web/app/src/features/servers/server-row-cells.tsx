@@ -37,7 +37,7 @@ export const phoneRow = {
   row: "@max-[40rem]/servers:flex @max-[40rem]/servers:flex-wrap @max-[40rem]/servers:items-center @max-[40rem]/servers:gap-x-3 @max-[40rem]/servers:gap-y-1.5 @max-[40rem]/servers:px-4 @max-[40rem]/servers:py-2",
   server:
     "@max-[40rem]/servers:order-1 @max-[40rem]/servers:block @max-[40rem]/servers:min-w-0 @max-[40rem]/servers:w-auto @max-[40rem]/servers:grow @max-[40rem]/servers:basis-[calc(100%-3.5rem)] @max-[40rem]/servers:p-0",
-  menu: "@max-[40rem]/servers:order-2 @max-[40rem]/servers:-my-1 @max-[40rem]/servers:-mr-2 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:self-start @max-[40rem]/servers:p-0",
+  menu: "@max-[40rem]/servers:order-2 @max-[40rem]/servers:-my-1 @max-[40rem]/servers:-me-2 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:self-start @max-[40rem]/servers:p-0",
   state:
     "@max-[40rem]/servers:order-3 @max-[40rem]/servers:block @max-[40rem]/servers:w-auto @max-[40rem]/servers:min-w-0 @max-[40rem]/servers:grow @max-[40rem]/servers:p-0",
   usage:
@@ -45,7 +45,7 @@ export const phoneRow = {
 } as const;
 
 /** Touch screens with a table: the quick actions as a line of the row. On a phone they are in its menu. */
-export const touchLineClass = "mt-1 -ml-3 @max-[40rem]/servers:hidden";
+export const touchLineClass = "mt-1 -ms-3 @max-[40rem]/servers:hidden";
 
 /** The name link (24 px target, also beside the copy button); its `::after` covers the nearest `relative` ancestor (row or card). */
 export const serverNameLinkClass =
@@ -255,29 +255,32 @@ export function ServerUsageCell({
         <span className="text-xs leading-4 text-muted-foreground">{label}</span>
       )}
       {/* Value and limit break apart rather than run into the next column (WCAG 1.4.12). */}
-      <span className="leading-5 tabular-nums *:whitespace-nowrap @max-[40rem]/servers:whitespace-nowrap">
+      <span className="leading-5 tabular-nums @max-[40rem]/servers:whitespace-nowrap">
         {phoneLabel !== undefined && (
-          <span className="mr-1.5 hidden text-xs text-muted-foreground @max-[40rem]/servers:inline">
+          <span className="me-1.5 hidden text-xs whitespace-nowrap text-muted-foreground @max-[40rem]/servers:inline">
             {phoneLabel}
           </span>
         )}
-        <UsageText
-          usage={
-            usage === undefined
-              ? undefined
-              : { value: usage.value, limit: undefined, share: usage.share }
-          }
-          dim={dim}
-          empty={<UsageDash label={kind === "offline" ? t`Offline` : t`No live values`} />}
-        />
-        {limitText !== undefined && (
-          <>
-            {" "}
-            <span className="text-[0.93em] text-muted-foreground @max-[54rem]/servers:sr-only">
-              {limitText}
-            </span>
-          </>
-        )}
+        {/* "6 GiB / 20 GiB" keeps its order in right-to-left text. */}
+        <span dir="ltr" className="*:whitespace-nowrap">
+          <UsageText
+            usage={
+              usage === undefined
+                ? undefined
+                : { value: usage.value, limit: undefined, share: usage.share }
+            }
+            dim={dim}
+            empty={<UsageDash label={kind === "offline" ? t`Offline` : t`No live values`} />}
+          />
+          {limitText !== undefined && (
+            <>
+              {" "}
+              <span className="text-[0.93em] text-muted-foreground @max-[54rem]/servers:sr-only">
+                {limitText}
+              </span>
+            </>
+          )}
+        </span>
       </span>
       {/* No value or no limit, no scale: an empty track would read as "0 %". */}
       {share !== undefined ? (

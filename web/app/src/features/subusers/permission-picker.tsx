@@ -63,7 +63,7 @@ export function PermissionPicker({
                     disabled={!usable}
                     data-preset={id}
                     onClick={() => onChange(applyPreset(id, selected, held))}
-                    className="min-w-0 flex-1 text-left break-words outline-none after:absolute after:inset-0 after:rounded-lg disabled:cursor-not-allowed disabled:text-muted-foreground"
+                    className="min-w-0 flex-1 text-start break-words outline-none after:absolute after:inset-0 after:rounded-lg disabled:cursor-not-allowed disabled:text-muted-foreground"
                   >
                     {label}
                   </button>

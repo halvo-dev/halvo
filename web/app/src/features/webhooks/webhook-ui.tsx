@@ -181,7 +181,7 @@ export function TechnicalDetails({
       data-slot="technical-details"
       label={<Trans>Technical details</Trans>}
     >
-      <div className="pt-2 pl-5.5">
+      <div className="pt-2 ps-5.5">
         <Facts>{children}</Facts>
       </div>
     </Disclosure>

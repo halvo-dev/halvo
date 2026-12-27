@@ -68,7 +68,7 @@ export function FirstLightSweep({ moment }: { moment: number }) {
     <span
       aria-hidden="true"
       data-first-light=""
-      className="pointer-events-none absolute inset-x-0 -top-px z-[1] h-0.5 overflow-hidden motion-reduce:hidden"
+      className="pointer-events-none absolute inset-x-0 -top-px z-[1] h-0.5 overflow-hidden motion-reduce:hidden rtl:-scale-x-100"
     >
       <span key={moment} className="first-light-beam" />
     </span>

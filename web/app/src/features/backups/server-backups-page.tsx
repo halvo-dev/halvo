@@ -343,7 +343,7 @@ function ServerBackups({ server }: { server: Server }) {
                 <div key={row} aria-hidden="true" className="flex items-center gap-6 px-3 py-2.5">
                   <Skeleton className="h-4 w-20" />
                   <Skeleton className="h-4 w-56 max-w-full" />
-                  <Skeleton className="ml-auto h-4 w-24" />
+                  <Skeleton className="ms-auto h-4 w-24" />
                 </div>
               ))}
             </div>
@@ -920,7 +920,7 @@ function BackupDetails({ backup, lockedHint }: { backup: Backup; lockedHint: boo
       </div>
       {backup.state === "succeeded" && <BackupChecksums backup={backup} />}
       <Disclosure label={<Trans>Technical details</Trans>}>
-        <dl className="grid pt-2 pl-5.5 min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
+        <dl className="grid pt-2 ps-5.5 min-w-0 gap-x-6 gap-y-1.5 sm:grid-cols-[auto_minmax(0,1fr)]">
           <dt className="text-xs text-muted-foreground">{t`Backup ID`}</dt>
           <dd className="min-w-0">
             <Mono>{backup.id}</Mono>

@@ -54,7 +54,7 @@ export function NodeHostUsage({
   // Long mount points and German names wrap instead of being cut, and a value
   // without room beside its name goes under it.
   const meter =
-    "flex flex-wrap [&>dt]:overflow-visible [&>dt]:wrap-anywhere [&>dt]:whitespace-normal [&>dd]:ml-auto [&>dd:last-child]:basis-full";
+    "flex flex-wrap [&>dt]:overflow-visible [&>dt]:wrap-anywhere [&>dt]:whitespace-normal [&>dd]:ms-auto [&>dd:last-child]:basis-full";
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)} data-host-usage="">
       <dl className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-3.5 @2xl:grid-cols-2">
