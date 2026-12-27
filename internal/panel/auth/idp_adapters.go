@@ -39,6 +39,8 @@ import (
 //     from the user API (D44); the email counts as verified only as the
 //     API asserts it (Discord: verified; GitHub: the verified primary email
 //     of /user/emails, D14).
+//   - facebook, x, bitbucket: the same flow; their user APIs are in
+//     idp_social.go (D99, D100).
 //   - steam: idp_steam.go.
 
 // adapterEndpoints are the fixed endpoints of the dedicated adapters
@@ -47,6 +49,16 @@ type adapterEndpoints struct {
 	discordAuth, discordExchange, discordUser            string
 	githubAuth, githubExchange, githubUser, githubEmails string
 	steamLogin                                           string
+
+	facebookAuth, facebookExchange, facebookUser                     string
+	xAuth, xExchange, xUser                                          string
+	bitbucketAuth, bitbucketExchange, bitbucketUser, bitbucketEmails string
+
+	// private and caPEM are what allow_private_network and ca_pem are for the
+	// other kinds. They exist for test servers and are never set outside
+	// export_test.go: the real endpoints are public (D99).
+	private bool
+	caPEM   *string
 }
 
 var fixedEndpoints = adapterEndpoints{
@@ -58,6 +70,19 @@ var fixedEndpoints = adapterEndpoints{
 	githubUser:      "https://api.github.com/user",
 	githubEmails:    "https://api.github.com/user/emails",
 	steamLogin:      "https://steamcommunity.com/openid/login",
+
+	facebookAuth:     "https://www.facebook.com/" + facebookAPI + "/dialog/oauth",
+	facebookExchange: "https://graph.facebook.com/" + facebookAPI + "/oauth/access_token",
+	facebookUser:     "https://graph.facebook.com/" + facebookAPI + "/me",
+
+	xAuth:     "https://x.com/i/oauth2/authorize",
+	xExchange: "https://api.x.com/2/oauth2/token",
+	xUser:     "https://api.x.com/2/users/me",
+
+	bitbucketAuth:     "https://bitbucket.org/site/oauth2/authorize",
+	bitbucketExchange: "https://bitbucket.org/site/oauth2/access_token",
+	bitbucketUser:     "https://api.bitbucket.org/2.0/user",
+	bitbucketEmails:   "https://api.bitbucket.org/2.0/user/emails",
 }
 
 // errProviderUnreachable: a provider call failed (network, status,
@@ -155,15 +180,15 @@ type adapter interface {
 }
 
 func (s *Service) adapterFor(p providerRow) (adapter, error) {
-	switch p.kind {
-	case KindOIDC:
+	switch {
+	case p.kind == KindOIDC:
 		if p.issuer == nil {
 			return nil, flowErr("oidc provider without issuer")
 		}
 		return &oidcAdapter{s: s, p: p}, nil
-	case KindDiscord, KindGitHub:
+	case oauthKind(p.kind):
 		return &oauthAdapter{s: s, p: p}, nil
-	case KindSteam:
+	case p.kind == KindSteam:
 		return &steamAdapter{s: s, p: p}, nil
 	}
 	return nil, flowErr("unknown kind")
@@ -458,7 +483,7 @@ func (a *oidcAdapter) exchange(ctx context.Context, r callbackRequest) (external
 	return ext, nil
 }
 
-// Discord and GitHub.
+// Discord, GitHub, Facebook, X and Bitbucket.
 
 type oauthAdapter struct {
 	s *Service
@@ -467,24 +492,42 @@ type oauthAdapter struct {
 
 func (a *oauthAdapter) endpoint() (auth, token string, api []string) {
 	e := a.s.endpoints
-	if a.p.kind == KindDiscord {
+	switch a.p.kind {
+	case KindDiscord:
 		return e.discordAuth, e.discordExchange, []string{e.discordUser}
+	case KindFacebook:
+		return e.facebookAuth, e.facebookExchange, []string{e.facebookUser}
+	case KindX:
+		return e.xAuth, e.xExchange, []string{e.xUser}
+	case KindBitbucket:
+		return e.bitbucketAuth, e.bitbucketExchange, []string{e.bitbucketUser, e.bitbucketEmails}
 	}
 	return e.githubAuth, e.githubExchange, []string{e.githubUser, e.githubEmails}
 }
 
 func (a *oauthAdapter) config(redirect string, sec secret.Secret) *oauth2.Config {
 	auth, token, _ := a.endpoint()
+	style := oauth2.AuthStyleInParams
+	if a.p.kind == KindX || a.p.kind == KindBitbucket {
+		// Both document HTTP Basic for a client with a secret.
+		style = oauth2.AuthStyleInHeader
+	}
 	return &oauth2.Config{
 		ClientID: a.p.clientID, ClientSecret: sec.Reveal(), RedirectURL: redirect, Scopes: a.p.scopes,
-		Endpoint: oauth2.Endpoint{AuthURL: auth, TokenURL: token, AuthStyle: oauth2.AuthStyleInParams},
+		Endpoint: oauth2.Endpoint{AuthURL: auth, TokenURL: token, AuthStyle: style},
 	}
 }
 
 func (a *oauthAdapter) prepare(context.Context) (any, error) { return nil, nil }
 
 func (a *oauthAdapter) authURL(_ any, r authRequest) (string, error) {
-	return checkLocation(a.config(r.redirect, secret.Secret{}).AuthCodeURL(r.state, oauth2.S256ChallengeOption(r.verifier)))
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(r.verifier)}
+	if r.sudo && a.p.kind == KindFacebook {
+		// D100: Facebook asks for the password again. The callback does not
+		// prove it (the residual risk of D64).
+		opts = append(opts, oauth2.SetAuthURLParam("auth_type", "reauthenticate"))
+	}
+	return checkLocation(a.config(r.redirect, secret.Secret{}).AuthCodeURL(r.state, opts...))
 }
 
 var discordID = regexp.MustCompile(`^[0-9]{1,20}$`)
@@ -505,7 +548,14 @@ func (a *oauthAdapter) exchange(ctx context.Context, r callbackRequest) (externa
 		return externalIdentity{}, err
 	}
 	access := secret.New(tok.AccessToken)
-	if a.p.kind == KindDiscord {
+	switch a.p.kind {
+	case KindFacebook:
+		return facebookUser(ctx, clients.main, api[0], access, sec)
+	case KindX:
+		return xUser(ctx, clients.main, api[0], access)
+	case KindBitbucket:
+		return bitbucketUser(ctx, clients.main, api[0], api[1], access)
+	case KindDiscord:
 		var u struct {
 			ID         string `json:"id"`
 			Username   string `json:"username"`

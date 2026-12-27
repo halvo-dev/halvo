@@ -47,6 +47,7 @@ type Listener struct {
 	// perKey bounds the open, waiting and rejecting connections of one
 	// client key (IPv4 address or IPv6 /64); 0 is no bound.
 	perKey    int
+	share     func(netip.Addr) int
 	keyReject bool
 	keysMu    sync.Mutex
 	keys      map[string]int
@@ -81,6 +82,12 @@ type Options struct {
 	// /64, S-08): beyond it a new connection is closed at once, without
 	// waiting or an answer. 0 is no bound.
 	PerKey int
+	// Share raises the bound of a client above PerKey: a trusted proxy
+	// carries the connections of all its visitors. It is asked once for each
+	// new connection, with the unmapped address. A larger answer counts this
+	// address alone, apart from its IPv6 /64; any other one keeps PerKey. Nil
+	// is PerKey for every client.
+	Share func(client netip.Addr) int
 	// RejectOverKey passes a connection beyond PerKey to Reject at once
 	// (within the Overflow bound) instead of closing it silently: the
 	// panel answers 503 so that a browser behind a busy NAT sees why.
@@ -104,7 +111,7 @@ func New(inner net.Listener, o Options) *Listener {
 		o.Reject = func(c net.Conn) { _ = c.Close() }
 	}
 	l := &Listener{inner: inner, cap: o.Cap, slots: make(chan struct{}, o.Cap), waiting: make(chan struct{}, o.Overflow), wait: o.Wait,
-		reject: o.Reject, ready: make(chan accepted), done: make(chan struct{}), perKey: o.PerKey, keyReject: o.RejectOverKey, keys: map[string]int{},
+		reject: o.Reject, ready: make(chan accepted), done: make(chan struct{}), perKey: o.PerKey, share: o.Share, keyReject: o.RejectOverKey, keys: map[string]int{},
 		idle: o.IdleUnderPressure, open: map[*conn]struct{}{}}
 	go l.acceptLoop()
 	return l
@@ -330,9 +337,9 @@ func (l *Listener) Transient() uint64 { return l.transient.Load() }
 // Reaped counts the idle connections closed under pressure.
 func (l *Listener) Reaped() uint64 { return l.reaped.Load() }
 
-// clientKey is the per-client key of a remote address: the IPv4 address or
-// the IPv6 /64; "" for a non-IP address (no per-client bound).
-func clientKey(a net.Addr) string {
+// clientAddr is the unmapped IP address of a remote address, invalid for a
+// non-IP address.
+func clientAddr(a net.Addr) netip.Addr {
 	var ip netip.Addr
 	switch addr := a.(type) {
 	case *net.TCPAddr:
@@ -342,7 +349,13 @@ func clientKey(a net.Addr) string {
 			ip = ap.Addr()
 		}
 	}
-	ip = ip.Unmap()
+	return ip.Unmap()
+}
+
+// clientKey is the per-client key of a remote address: the IPv4 address or
+// the IPv6 /64; "" for a non-IP address (no per-client bound).
+func clientKey(a net.Addr) string {
+	ip := clientAddr(a)
 	switch {
 	case ip.Is4():
 		return ip.String()
@@ -355,16 +368,22 @@ func clientKey(a net.Addr) string {
 
 // claim counts c against its client's bound; release undoes it once.
 func (l *Listener) claim(c net.Conn) (func(), bool) {
-	key := ""
-	if l.perKey > 0 && c.RemoteAddr() != nil {
+	key, bound := "", l.perKey
+	if bound > 0 && c.RemoteAddr() != nil {
 		key = clientKey(c.RemoteAddr())
 	}
 	if key == "" {
 		return func() {}, true
 	}
+	if l.share != nil {
+		ip := clientAddr(c.RemoteAddr())
+		if n := l.share(ip); n > bound {
+			key, bound = "="+ip.String(), n
+		}
+	}
 	l.keysMu.Lock()
 	defer l.keysMu.Unlock()
-	if l.keys[key] >= l.perKey {
+	if l.keys[key] >= bound {
 		return nil, false
 	}
 	l.keys[key]++

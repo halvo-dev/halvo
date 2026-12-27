@@ -150,6 +150,7 @@ func (s *Service) decorate(ctx context.Context, dbtx db.DBTX, list []Server) err
 			}
 			viewNodes[srv.NodeID] = node
 		}
+		srv.ReportsPendingStart, srv.Runtime.PendingStart = ReportsPendingStarts(node), s.shownPendingStart(srv, node)
 		srv.NodeMaintenance = maintenance[srv.ID]
 		srv.ScheduleCount = schedules[srv.ID]
 		r, ok := nodes[srv.NodeID]

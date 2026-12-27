@@ -245,6 +245,9 @@ message ServerObservation {
 // sequenced event until the panel acknowledges it.
 // TASK-0551 amends the reserved v1.13 additively (SPEC-0006 D124): Command 55,
 // never sent to a node below v1.13, which builds no exports.
+// TASK-0653 amends the reserved v1.13 additively: ServerRuntimeReport 9. From
+// a node below v1.13 the panel strips it (informative only) and shows no
+// waiting start there.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -1220,6 +1223,27 @@ enum IoWeightState {
   IO_WEIGHT_STATE_PENDING = 3;
 }
 
+// TASK-0653 (v1.13): why the daemon starts an offline server by itself.
+enum PendingStartReason {
+  PENDING_START_REASON_UNSPECIFIED = 0;
+  // The restart after a crash (RESTARTED): it waits for its backoff, or runs
+  // but has no process yet.
+  PENDING_START_REASON_CRASH_BACKOFF = 1;
+  // The host restarted while the server was up (ServerSpec.autostart).
+  PENDING_START_REASON_HOST_RESTART = 2;
+}
+
+// TASK-0653 (v1.13): a start that the daemon decided itself and that has not
+// led to a process yet. StopServer and KillServer cancel it.
+message PendingStart {
+  // Never UNSPECIFIED.
+  PendingStartReason reason = 1;
+  // Not before this time, on the node's clock. Unset while the daemon cannot
+  // know it (after a host restart it waits for the panel's settings and the
+  // firewall first) or once the start runs.
+  google.protobuf.Timestamp next_attempt_at = 2;
+}
+
 // SPEC-0014 D1, D2, D23, D37, D63 (v1.10): one server's runtime state on the
 // asserted node. Bounds (S-07): server_id ≤ 30 bytes; a report for a server
 // of another node is refused (S-04). Fields 3–6 all describe the last
@@ -1245,6 +1269,10 @@ message ServerRuntimeReport {
   // the state still follows Docker events (D2).
   bool console_detached = 7;
   IoWeightState io_weight_state = 8;
+  // TASK-0653 (v1.13): set only while the server is offline and the daemon is
+  // going to start it by itself; unset in the next report after that ended,
+  // because the process runs, or the start was refused or canceled.
+  PendingStart pending_start = 9;
 }
 
 // SPEC-0014 D2 (v1.10): a container with the Halvo labels whose server the
