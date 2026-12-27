@@ -441,3 +441,36 @@ func TestServersKeepOffShellEggsOnAnOlderNode(t *testing.T) {
 	w.dst.MustHello(t)
 	wantStatus(t, "shell update", admin(http.MethodPut, "/eggs/"+egg, map[string]any{"expected_version": 2, "definition": shellEgg()}), http.StatusOK, "")
 }
+
+// A transfer with start_on_completion does not start the server when its
+// target went back to an older daemon after the transfer was admitted. The
+// transfer itself ends as usual.
+//
+// Task: TASK-0564 AC-03
+func TestTransferSkipsTheStartOfAShellEgg(t *testing.T) {
+	negotiateV113(t)
+	w := newTW(t)
+	for _, d := range []*paneltest.Daemon{w.src, w.dst} {
+		d.Contract = "v1.13"
+		d.MustHello(t)
+	}
+	if _, err := w.p.App.Eggs.Update(t.Context(), paneltest.Subject(w.root), w.str(`SELECT egg_id FROM servers.servers WHERE id = $1`, w.srv), 1, shellEgg()); err != nil {
+		t.Fatal(err)
+	}
+	starts := func() int {
+		return w.n(`SELECT count(*) FROM servers.commands WHERE server_id = $1 AND action = 'start'`, w.srv)
+	}
+	res := w.start(w.srv, map[string]any{"target_node_id": w.dst.NodeID, "allocations": map[string]any{"auto": autoAny()}, "start_on_completion": true})
+	wantStatus(t, "start", res, http.StatusAccepted, "")
+	id := w.str(`SELECT id FROM servers.transfers WHERE server_id = $1`, w.srv)
+	w.toVerified(id)
+	w.advance(id)
+	w.result(w.dst, w.cmd(id, "commit_command_id"), "", nil)
+	w.dst.Contract = "v1.12"
+	w.dst.MustHello(t)
+	w.advance(id)
+	w.wantState("committed", id, servers.TransferCommitted)
+	if n := starts(); n != 0 {
+		t.Fatalf("%d starts queued on a node that cannot run the egg", n)
+	}
+}
