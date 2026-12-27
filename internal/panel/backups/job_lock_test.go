@@ -554,6 +554,24 @@ func TestHelloLocksTheRepositoriesOfItsEntries(t *testing.T) {
 	repository(foreign, &alienServer)
 	add(w.str(t, `SELECT id FROM servers.commands WHERE server_id=$1 AND action='create'`, alienServer))
 
+	// The node still reports commands of servers that are on the other node by
+	// now. Only the actions that reach a repository lock one.
+	for action, reaches := range map[string]bool{
+		"create": true, "delete": true, "update_resources": true,
+		"transfer_prepare": true, "transfer_out": true, "transfer_commit": true, "transfer_cancel": true, "transfer_cleanup": true,
+		"start": false, "stop": false, "restart": false, "kill": false, "install": false, "reinstall": false, "console": false, "delete_files": false,
+	} {
+		moved := server(foreign)
+		repo := repository(foreign, &moved)
+		id := ids.New(ids.Command)
+		w.exec(t, `INSERT INTO servers.commands(id,server_id,node_id,action,generation,status,error_code,expires_at,created_at) VALUES($1,$2,$3,$4,1,'expired','command_expired',now(),now())`, id, moved, w.node, action)
+		if reaches {
+			add(id, repo)
+		} else {
+			add(id)
+		}
+	}
+
 	if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
 		if err := w.s.LockReportedRepositoriesTx(t.Context(), tx, w.node, commands); err != nil {
 			return err

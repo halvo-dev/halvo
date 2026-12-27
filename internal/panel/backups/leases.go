@@ -27,16 +27,18 @@ type Lease struct {
 	// SnapshotIDs guards known-ID forget admission while holding the repository
 	// lock shared with from-backup creation and restore admission.
 	SnapshotIDs []string
-	// YieldToAdmitted marks routine maintenance (measurement, sampling): it
-	// refuses while an admitted backup, restore or download awaits its build,
-	// which would otherwise settle as backup_repository_busy (D113, TASK-0234).
+	// YieldToAdmitted marks routine maintenance (measurement, scan, sample,
+	// check, prune): it refuses while an admitted backup, restore or download
+	// awaits its build, which would otherwise settle as backup_repository_busy
+	// (D113, TASK-0234).
 	YieldToAdmitted bool
 }
 
 // heldError is the busy answer of a repository that a lease, an exclusive
-// operation, an admitted operation or a restore holds. It ends by itself, unlike
-// the other reasons for backup_repository_busy, so a job tries again soon
-// (Worker.Work).
+// operation, an admitted operation or a restore holds. A job tries again soon
+// (Worker.Work), because most of them end by themselves. A restore that failed
+// after it had begun does not: it holds its backup until another restore
+// succeeds or the server is deleted, and the job asks until then.
 type heldError struct {
 	error
 	repository, by string // for the log

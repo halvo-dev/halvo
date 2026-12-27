@@ -262,11 +262,15 @@ func (s *Service) followUp(ctx context.Context, repo, step string, err error) er
 	})
 }
 
+// beginExclusive takes the repository for work of the panel. The maintenance
+// that nobody waits for lets an operation go first that has been admitted and
+// has no lease yet.
 func (s *Service) beginExclusive(ctx context.Context, r Repository, operation string, snapshots ...string) (string, error) {
+	maintenance := operation == "check" || operation == "sample" || operation == "prune"
 	var lease string
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		var err error
-		lease, err = s.AcquireLeaseTx(ctx, tx, Lease{RepositoryID: r.ID, NodeID: r.NodeID, Epoch: r.Epoch, Kind: "exclusive", AttemptID: ids.New(ids.Command), Duration: ExclusiveDuration(operation), CommandExpiresAt: s.Clock.Now(), SnapshotIDs: snapshots})
+		lease, err = s.AcquireLeaseTx(ctx, tx, Lease{RepositoryID: r.ID, NodeID: r.NodeID, Epoch: r.Epoch, Kind: "exclusive", AttemptID: ids.New(ids.Command), Duration: ExclusiveDuration(operation), CommandExpiresAt: s.Clock.Now(), SnapshotIDs: snapshots, YieldToAdmitted: maintenance})
 		if err != nil {
 			return err
 		}

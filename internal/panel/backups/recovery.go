@@ -49,14 +49,17 @@ func shareRecoveryTx(ctx context.Context, tx pgx.Tx) error {
 //
 // A backup operation reaches its repository and, at the end of a safety backup,
 // the one of the restore that waits for it. A server command reaches the
-// repositories of its server (resources, deletion) and the one of the backup
-// that the server is created from.
+// repositories of its server (resources, deletion, transfer) and the one of the
+// backup that the server is created from. The other actions reach none: the
+// server may be on another node by now, and a start that expired on the old one
+// must not hold what the new one works with.
 func (s *Service) LockReportedRepositoriesTx(ctx context.Context, tx pgx.Tx, node string, commands []string) error {
 	if err := shareRecoveryTx(ctx, tx); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `WITH operations AS (SELECT repository_id,operation_id FROM backups.operation_commands WHERE node_id=$1 AND id=ANY($2) AND state NOT IN ('succeeded','failed','fenced')),
- reported AS (SELECT DISTINCT server_id FROM servers.commands WHERE node_id=$1 AND id=ANY($2) AND (status IN ('pending','sent','accepted','expired') OR status='failed' AND error_code IN ('command_lost','console_write_uncertain')))
+ reported AS (SELECT DISTINCT server_id FROM servers.commands WHERE node_id=$1 AND id=ANY($2) AND (status IN ('pending','sent','accepted','expired') OR status='failed' AND error_code='command_lost')
+  AND action IN ('create','delete','update_resources','transfer_prepare','transfer_out','transfer_commit','transfer_cancel','transfer_cleanup'))
  SELECT id FROM backups.repositories WHERE id IN (
  SELECT repository_id FROM operations
  UNION ALL SELECT b.repository_id FROM operations o JOIN backups.restores r ON r.pre_backup_id=o.operation_id AND r.safety_waiting JOIN backups.backups b ON b.id=r.backup_id
