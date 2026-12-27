@@ -33,8 +33,10 @@ func TestSettingsKnowTheirSource(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", want.Flag, got, want)
 		}
 	}
-	if got, ok := c.Setting("no-such-flag"); ok {
-		t.Errorf("unknown flag: %+v", got)
+	for _, name := range []string{"no-such-flag", "env-file"} { // the path of the operator's file stays on the node
+		if got, ok := c.Setting(name); ok {
+			t.Errorf("%s: %+v", name, got)
+		}
 	}
 	if !slices.IsSortedFunc(c.Settings, func(a, b Setting) int { return strings.Compare(a.Flag, b.Flag) }) {
 		t.Error("the settings are not in the order of their names")
