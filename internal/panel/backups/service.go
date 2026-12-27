@@ -215,6 +215,9 @@ type JobArgs struct {
 	SuspiciousID int64  `json:"suspicious_id,omitempty" river:"unique"`
 	CommandID    string `json:"command_id,omitempty" river:"unique"`
 	RunID        string `json:"run_id,omitempty"`
+	// BackupIDs is the closed set of a forget_transferred job (CommandID is
+	// its transfer).
+	BackupIDs []string `json:"backup_ids,omitempty"`
 }
 
 // Kind implements river.JobArgs.
