@@ -77,13 +77,13 @@
 //
 // The node lock is what serializes the transactions of one node; a step
 // inside it may touch a later table and then a further row of an earlier
-// one (Hello locks its servers before the commands of its entries, a transfer
-// step locks its server before the allocations) because no other transaction
-// that takes the node row first can run concurrently with LockNode. It does
-// not hold back a transaction that takes no node row first (an egg update, a
-// mount change, a suspension, an account deletion, the cancel of a transfer
-// batch): against those only the order of the eggs, the servers and the
-// transfers counts.
+// one (Hello locks its servers before the commands of its entries; a transfer
+// start, a transfer step and a client allocation lock the server before the
+// allocations) because no other transaction that takes the node row first can
+// run concurrently with LockNode. It does not hold back a transaction that
+// takes no node row first (an egg update, a mount change, a suspension, an
+// account deletion, the cancel of a transfer batch): against those only the
+// order of the eggs, the servers and the transfers counts.
 //
 // A transaction that reaches several servers therefore locks all of them in ID
 // order before the first one: a decommission, a new transfer batch
@@ -161,12 +161,15 @@
 // takes their requesters first (lockTransfers); the deletion of a node does so
 // before it deletes them.
 //
+// The row of an Idempotency-Key names its caller, too, so a request inserts it
+// after its nodes, its egg and its servers (a transfer batch: all of them) and
+// before the first check of their state (withIdempotencyKey). A create and a
+// node allocation have no server to wait for, but the holder of their node or
+// egg can wait for one. A stored key answers before any of these locks; a
+// parallel request with the same key finds the answer when it gets them.
+//
 // Cycles that are still open; one of the two transactions fails with 40P01:
 //
-//   - a request with an idempotency key inserts the key first, which takes the
-//     caller FOR KEY SHARE, and then waits for its server. The deletion of the
-//     caller's account holds that server as one of its memberships and waits
-//     for the user;
 //   - the deletion of backup repositories deletes the restores of their
 //     backups, which clears latest_restore_id (ON DELETE SET NULL) on the
 //     servers that were restored from them, in no order. An egg update locks
@@ -193,6 +196,8 @@
 // TestMountDeletionVersusTransferStart,
 // TestNodeDeletionVersusEggUpdateLockOrder,
 // TestNodeDeletionVersusAccountDeletionLockOrder,
+// TestIdempotencyKeyVersusAccountDeletionLockOrder,
+// TestIdempotencyKeyVersusNodeAndEggHolderLockOrder,
 // TestDecommissionVersusTransferRequesterLockOrder,
 // TestRestoreResultVersusEggUpdateLockOrder,
 // TestServerChangeRefusesAnotherEgg,
