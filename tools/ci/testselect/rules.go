@@ -209,7 +209,7 @@ var outsideReads = []outsideRead{
 	{Package: "internal/panel/httpapi", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
 	{Package: "internal/panel/admin", Reads: globs{"internal/panel/**/*.go"}, Why: "scans the panel's handlers"},
 	{Package: "internal/panel/activity", Reads: globs{"internal/**/*.go", "cmd/**/*.go"}, Why: "TestCatalogCoverage scans the tests of both programs"},
-	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources"},
+	{Package: "internal/daemon/platform", Reads: globs{"internal/daemon/**/*.go", "internal/shared/**/*.go", "cmd/halvod/**"}, Why: "scans the daemon's sources and the shared packages it logs from"},
 	{Package: "internal/panel/auth/http", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/profile", Reads: globs{"web/app/src/assets/fonts/**"}, Why: "serves the shipped fonts"},
 	{Package: "internal/panel/backups", Reads: globs{"internal/panel/eggs/importer/testdata/corpus/**"}, Why: "imports the egg corpus"},
