@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,6 +20,8 @@ import (
 	"github.com/halvo/halvo/gen/ws"
 	"github.com/halvo/halvo/internal/daemon/activity"
 	"github.com/halvo/halvo/internal/daemon/runtime"
+	"github.com/halvo/halvo/internal/daemon/store"
+	"github.com/halvo/halvo/internal/daemon/store/storetest"
 	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
@@ -128,6 +132,60 @@ func TestConsoleGoesOnWhileItsActivityIsStored(t *testing.T) {
 			t.Fatalf("stored %v, want %v", got, want)
 		}
 	})
+}
+
+// An event that waits for the database has the time of its command.
+//
+// Task: TASK-0686 AC-01
+func TestConsoleActivityHasTheTimeOfTheCommand(t *testing.T) {
+	db, err := store.Open(t.Context(), t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	h := newSocketHarness(t)
+	defer h.close()
+	var now atomic.Pointer[time.Time]
+	start := time.Now().Truncate(time.Microsecond)
+	now.Store(&start)
+	h.handler.Now = func() time.Time { return *now.Load() }
+	h.handler.Activity = &activity.Recorder{Sink: db}
+	c := h.dial(t)
+	defer func() { _ = c.CloseNow() }()
+	auth(t, h, c, []string{tokens.PermConsoleCommand})
+
+	release := sync.OnceFunc(storetest.Hold(t, db))
+	defer release()
+	var want []time.Time
+	for i := range 3 {
+		at := start.Add(time.Duration(i) * time.Second)
+		now.Store(&at)
+		want = append(want, at)
+		send(t, c, ws.ClientCommand{Line: "list"})
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		_, _, err := c.Read(ctx)
+		cancel()
+		if err != nil {
+			t.Fatalf("no output after command %d: %v", i+1, err)
+		}
+	}
+	later := start.Add(time.Minute)
+	now.Store(&later)
+	release()
+	_ = c.CloseNow()
+	h.close()
+	for sockets(h) != 0 { // the last socket ends after its events are stored
+		goruntime.Gosched()
+	}
+	events := drainActivity(t, db)
+	if len(events) != len(want) {
+		t.Fatalf("%d events", len(events))
+	}
+	for i, ev := range events {
+		if at := ev.GetOccurredAt().AsTime(); !at.Equal(want[i]) {
+			t.Errorf("command %d: %v, want %v", i+1, at, want[i])
+		}
+	}
 }
 
 // failingBackend refuses every command with err.

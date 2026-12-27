@@ -450,8 +450,8 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 					if inputErr != nil {
 						code = runtime.Code(inputErr)
 					} else {
-						user, length := claims.UserID, len(m.Line)
-						events <- func() { c.Activity.ConsoleCommand(ctx, id, user, eventIP(r), length) }
+						at, user, length := c.Now(), claims.UserID, len(m.Line)
+						events <- func() { c.Activity.ConsoleCommand(ctx, at, id, user, eventIP(r), length) }
 					}
 				}
 				if code != "" {
