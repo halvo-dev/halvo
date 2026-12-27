@@ -10,6 +10,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/panel/servers/transferstate"
 )
 
 // The backup side of a server transfer (SPEC-0011 D7, D25, D26, D41(4),
@@ -21,7 +22,7 @@ import (
 // serverRepositories reads the server's repositories with their target
 // kind, locked FOR UPDATE in ID order.
 func (s *Service) serverRepositories(ctx context.Context, tx pgx.Tx, serverID string) ([]transferRepo, error) {
-	rows, err := tx.Query(ctx, `SELECT r.id, t.kind, r.bound_bytes, r.exclusive_op IS NOT NULL FROM backups.repositories r
+	rows, err := tx.Query(ctx, `SELECT r.id, t.kind, r.node_id, r.bound_bytes, r.exclusive_op IS NOT NULL FROM backups.repositories r
  JOIN backups.targets t ON t.id=r.target_id WHERE r.server_id=$1 ORDER BY r.id FOR UPDATE OF r`, serverID)
 	if err != nil {
 		return nil, err
@@ -30,7 +31,7 @@ func (s *Service) serverRepositories(ctx context.Context, tx pgx.Tx, serverID st
 	var out []transferRepo
 	for rows.Next() {
 		var r transferRepo
-		if err := rows.Scan(&r.id, &r.kind, &r.bound, &r.exclusive); err != nil {
+		if err := rows.Scan(&r.id, &r.kind, &r.node, &r.bound, &r.exclusive); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -39,24 +40,57 @@ func (s *Service) serverRepositories(ctx context.Context, tx pgx.Tx, serverID st
 }
 
 type transferRepo struct {
-	id, kind  string
-	bound     int64
-	exclusive bool
+	id, kind, node string
+	bound          int64
+	exclusive      bool
+}
+
+// TransferRepository is the node-local repository of the server on node that
+// a transfer takes along, with its size bound; empty without one. A server
+// has one repository per backup target it used, and a transfer carries one:
+// the one with backups. Without any backup it is the newest. An attempt that
+// failed left no backup; every other record that is not deleted counts. With
+// backups in several repositories the error says how to proceed (TASK-0654).
+//
+// The answer is the same from the start of a transfer to its commit, because
+// both keep every backup operation of the server away (BackupConflict).
+func (s *Service) TransferRepository(ctx context.Context, q db.DBTX, serverID, node string) (string, int64, error) {
+	rows, err := q.Query(ctx, `SELECT r.id, r.bound_bytes, EXISTS(SELECT 1 FROM backups.backups b WHERE b.repository_id=r.id
+ AND b.deleted_at IS NULL AND (b.state<>'failed' OR b.snapshot_id IS NOT NULL)) AS filled
+ FROM backups.repositories r JOIN backups.targets t ON t.id=r.target_id
+ WHERE r.server_id=$1 AND r.node_id=$2 AND t.kind='node_local' ORDER BY filled DESC, r.id DESC LIMIT 2`, serverID, node)
+	if err != nil {
+		return "", 0, err
+	}
+	type repository struct {
+		ID     string
+		Bound  int64
+		Filled bool
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[repository])
+	if err != nil || len(list) == 0 {
+		return "", 0, err
+	}
+	if len(list) == 2 && list[1].Filled {
+		p := problem.Validation(problem.Field("/take_node_local_repository", apierrors.ValidationFailed))
+		p.Detail = "Server " + serverID + " has backups in more than one node-local backup target, and a transfer can take only one along. " +
+			"Delete the backups in all but one of them, after downloading what you want to keep, or start the transfer without the node-local repository, which deletes all of these backups."
+		return "", 0, p
+	}
+	return list[0].ID, list[0].Bound, nil
 }
 
 // TransferAdmissionTx refuses a transfer while a lease of one of the
 // server's repositories runs or an admitted operation waits for one (409
 // server_busy) or an exclusive repository operation runs (409
-// backup_repository_busy), and returns the node-local repository with its
-// size bound (D26, D41(4)). An operation that is admitted later sees the
-// transfer (BackupConflict).
-func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID string) (string, int64, error) {
+// backup_repository_busy). With takeLocal it returns the repository to take
+// along from node (TransferRepository; D26, D41(4)). An operation that is
+// admitted later sees the transfer (BackupConflict).
+func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID, node string, takeLocal bool) (string, int64, error) {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
 		return "", 0, err
 	}
-	var local string
-	var bytes int64
 	for _, r := range repos {
 		if r.exclusive {
 			return "", 0, busy()
@@ -75,11 +109,11 @@ func (s *Service) TransferAdmissionTx(ctx context.Context, tx pgx.Tx, serverID s
 		if active {
 			return "", 0, problem.New(apierrors.ServerBusy, "A backup, restore, prune or download of the server is running.")
 		}
-		if r.kind == "node_local" {
-			local, bytes = r.id, r.bound
-		}
 	}
-	return local, bytes, nil
+	if !takeLocal {
+		return "", 0, nil
+	}
+	return s.TransferRepository(ctx, tx, serverID, node)
 }
 
 // TransferPrepareAccess is PrepareTransferIn.repository (D47(1)): the
@@ -95,17 +129,28 @@ func (s *Service) TransferPrepareAccess(ctx context.Context, repositoryID string
 // TransferCommitTx rebinds the server's repositories in the commit
 // transaction (D25, D26): every gateway repository gets a fresh pending
 // credential for the target (the source's stays the previous one until the
-// rotation job wrote and probed the new one, then it is revoked), a taken
-// node-local repository moves to the target; one left behind stays on the
-// source until its cleanup.
+// rotation job wrote and probed the new one, then it is revoked), the taken
+// node-local repository moves from the source to the target; one left behind
+// stays on the source until its cleanup.
 func (s *Service) TransferCommitTx(ctx context.Context, tx pgx.Tx, serverID, targetNode string, takeLocal bool) error {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
 		return err
 	}
+	var taken string
+	if takeLocal {
+		// The server is on the target already; its transfer names the source.
+		var source string
+		if err := tx.QueryRow(ctx, `SELECT source_node_id FROM servers.transfers WHERE server_id=$1 AND state NOT IN `+transferstate.Settled, serverID).Scan(&source); err != nil {
+			return err
+		}
+		if taken, _, err = s.TransferRepository(ctx, tx, serverID, source); err != nil {
+			return err
+		}
+	}
 	for _, r := range repos {
 		if r.kind == "node_local" {
-			if takeLocal {
+			if r.id == taken {
 				if _, err := tx.Exec(ctx, `UPDATE backups.repositories SET node_id=$2 WHERE id=$1`, r.id, targetNode); err != nil {
 					return err
 				}
@@ -222,14 +267,17 @@ func (s *Service) TransferCredentialsReady(ctx context.Context, q db.DBTX, serve
 
 // TransferRevertTx binds the server's repositories back to the source
 // (D24): a fresh credential for every gateway repository, rotated the same
-// way, and a moved node-local repository back.
-func (s *Service) TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error {
+// way, and the node-local repository that moved to the target back.
+func (s *Service) TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode, targetNode string) error {
 	repos, err := s.serverRepositories(ctx, tx, serverID)
 	if err != nil {
 		return err
 	}
 	for _, r := range repos {
 		if r.kind == "node_local" {
+			if r.node != targetNode {
+				continue // it never left
+			}
 			if _, err := tx.Exec(ctx, `UPDATE backups.repositories SET node_id=$2 WHERE id=$1`, r.id, sourceNode); err != nil {
 				return err
 			}
@@ -245,8 +293,9 @@ func (s *Service) TransferRevertTx(ctx context.Context, tx pgx.Tx, serverID, sou
 	return nil
 }
 
-// TransferSourceCleanedTx detaches a node-local repository that stayed on
-// the source and requests its deletion (D7, D26: the start dialog warns).
+// TransferSourceCleanedTx detaches every node-local repository that stayed on
+// the source and requests its deletion (D7, D26: the start dialog warns): all
+// of them without takeLocal, else the empty ones next to the taken one.
 func (s *Service) TransferSourceCleanedTx(ctx context.Context, tx pgx.Tx, serverID, sourceNode string) error {
 	rows, err := tx.Query(ctx, `UPDATE backups.repositories r SET server_id=NULL, delete_requested=true FROM backups.targets t
  WHERE t.id=r.target_id AND t.kind='node_local' AND r.server_id=$1 AND r.node_id=$2 RETURNING r.id`, serverID, sourceNode)
