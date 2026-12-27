@@ -34,8 +34,24 @@ export function requestFailure(i18n: I18n, error: unknown, fallback: string): st
   return failureText(i18n, error, fallback);
 }
 
-/** What a failed run says; the panel sends the type of the problem. */
+/**
+ * What a failed run says; the panel sends the type of the problem. The codes a
+ * run of the node shares with a server have their own words here: the messages
+ * of the catalog speak of "the server".
+ */
 export function runFailure(i18n: I18n, errorType: string | null): string {
   const code = problemCode(errorType);
+  switch (code) {
+    case "storage_failed":
+      return i18n._(msg`The daemon could not read its own data on the node.`);
+    case "server_busy":
+      return i18n._(msg`The node was still busy with another run, or its daemon was stopping.`);
+    case "command_lost":
+      return i18n._(msg`The node did not report a usable result.`);
+    case "command_expired":
+      return i18n._(msg`The node did not report a result in time.`);
+    case "validation_failed":
+      return i18n._(msg`The node could not use the request.`);
+  }
   return code === undefined ? i18n._(msg`The node reported an error.`) : problemMessage(i18n, code);
 }

@@ -2,12 +2,14 @@
 // the last change and why, keep unsaved edits through every refresh, and offer
 // only what the viewer may change.
 import { act, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminGrants } from "@/lib/admin-grants";
 import type { Node, Schemas } from "@/lib/api";
 import { makeResourceNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
+import { deferred } from "@/test/deferred";
 import { server as network } from "@/test/msw";
 import { serveAdminServers } from "@/test/servers";
 
@@ -108,6 +110,7 @@ const section = async () => {
   await screen.findByRole("region", { name: "Containers and logs" });
   return within(screen.getByRole("region", { name: "Daemon" }));
 };
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 const stateOf = () => document.querySelector<HTMLElement>("[data-daemon-state]");
 
 afterEach(() => {
@@ -184,7 +187,11 @@ describe("the state of a change", () => {
     const { queryClient } = renderApp(PAGE);
     await section();
     expect(await screen.findByText(/node\.example\.com:9443/)).toBeInTheDocument();
-    state.settings = { ...state.settings, status: "rolled_back" };
+    state.settings = {
+      ...state.settings,
+      status: "rolled_back",
+      configured: { ...NONE, listen: ":9443", installer_memory_mib: 1024 },
+    };
     state.node = { ...state.node, public_url: "https://node.example.com:8443" };
     await act(() =>
       queryClient.refetchQueries({ queryKey: ["nodes", "detail", ID, "daemon-settings"] }),
@@ -192,6 +199,61 @@ describe("the state of a change", () => {
     await waitFor(() => expect(stateOf()).toHaveTextContent("The change was taken back"));
     expect(stateOf()).toHaveTextContent("could not reach the panel for five minutes");
     expect(await screen.findByText(/node\.example\.com:8443/)).toBeInTheDocument();
+    // Every save sends all values: the ones not in force have to be corrected first.
+    expect(stateOf()).toHaveTextContent("First correct the values that were not applied.");
+    expect(
+      [...document.querySelectorAll("[data-not-applied]")].map((item) => item.textContent),
+    ).toEqual(["Address for console and files: :9443"]);
+  });
+
+  // Task: TASK-0596 AC-01
+  it.each(["rejected", "rolled_back"] as const)(
+    "takes back the word 'Saved' when the change ends as %s",
+    async (status) => {
+      signIn();
+      const state = serve(makeSettings());
+      const { user } = renderApp(PAGE);
+      const daemon = await section();
+      await user.type(daemon.getByLabelText("Memory for installations (MiB)"), "2048");
+      await user.click(daemon.getByRole("button", { name: "Save containers and logs" }));
+      const saved = await daemon.findByText(/^Saved\./);
+      state.settings = { ...state.settings, status };
+      await waitFor(() => expect(stateOf()).toHaveAttribute("data-daemon-state", status));
+      expect(saved).toBeEmptyDOMElement();
+    },
+  );
+
+  // Task: TASK-0596 AC-01
+  it("does not lose a saved change to a refresh that was sent before it", async () => {
+    signIn();
+    const state = serve(makeSettings());
+    const { user, queryClient } = renderApp(PAGE);
+    const daemon = await section();
+    await user.type(daemon.getByLabelText("Memory for installations (MiB)"), "2048");
+    const held = deferred();
+    const asked = deferred();
+    network.use(
+      http.get(
+        `*/api/application/nodes/${ID}/daemon-settings`,
+        async () => {
+          asked.resolve();
+          await held.promise;
+          return HttpResponse.json(makeSettings());
+        },
+        { once: true },
+      ),
+    );
+    void queryClient.refetchQueries({ queryKey: ["nodes", "detail", ID, "daemon-settings"] });
+    await asked.promise;
+    await user.click(daemon.getByRole("button", { name: "Save containers and logs" }));
+    await waitFor(() => expect(stateOf()).toHaveAttribute("data-daemon-state", "pending"));
+    held.resolve();
+    state.settings = {
+      ...state.settings,
+      status: "rejected",
+      rejected_fields: [{ field: "installer_memory_mib", code: "daemon_setting_out_of_range" }],
+    };
+    await waitFor(() => expect(stateOf()).toHaveAttribute("data-daemon-state", "rejected"));
   });
 
   // Task: TASK-0596 AC-01
@@ -225,7 +287,11 @@ describe("the state of a change", () => {
     signIn();
     serve(
       makeSettings({
-        open_listeners: [{ field: "listen", address: ":8443", closes_at: "2026-12-27T10:10:00Z" }],
+        open_listeners: [
+          { field: "listen", address: ":8443", closes_at: inMinutes(10) },
+          // Its time is over; the panel is not asked again only for that.
+          { field: "sftp_listen", address: ":2022", closes_at: inMinutes(-1) },
+        ],
       }),
     );
     renderApp(PAGE);
@@ -233,6 +299,7 @@ describe("the state of a change", () => {
     expect(document.querySelector("[data-open-listener=listen]")).toHaveTextContent(
       /^The previous address :8443 stays open until/,
     );
+    expect(document.querySelector("[data-open-listener=sftp_listen]")).toBeNull();
   });
 });
 
@@ -281,6 +348,50 @@ describe("editing", () => {
     await user.click(daemon.getByRole("button", { name: "Save addresses" }));
     expect(listen).toHaveAccessibleDescription(/Console and SFTP need two different ports/);
     expect(listen).toHaveFocus();
+    expect(state.bodies).toEqual([]);
+  });
+
+  it("compares the port with the one set on the node", async () => {
+    signIn();
+    const settings = makeSettings();
+    const state = serve({
+      ...settings,
+      effective: [
+        ...(settings.effective ?? []),
+        row("sftp_listen", ":2222", { source: "env", locked: true }),
+      ],
+    });
+    const { user } = renderApp(PAGE);
+    const daemon = await section();
+    const listen = daemon.getByRole("combobox", { name: "Address for console and files" });
+    await user.type(listen, ":2222{Escape}");
+    await user.click(daemon.getByRole("button", { name: "Save addresses" }));
+    expect(listen).toHaveAccessibleDescription(/Console and SFTP need two different ports/);
+    expect(state.bodies).toEqual([]);
+    // The default of SFTP is free on this node.
+    await user.clear(listen);
+    await user.type(listen, ":2022{Escape}");
+    await user.click(daemon.getByRole("button", { name: "Save addresses" }));
+    await waitFor(() => expect(state.bodies).toEqual([{ listen: ":2022" }]));
+  });
+
+  it("focuses the field of the message, not an earlier one the node refused", async () => {
+    signIn();
+    const state = serve(
+      makeSettings({
+        status: "rejected",
+        configured: { ...NONE, listen: ":9443" },
+        rejected_fields: [{ field: "listen", code: "daemon_port_in_use" }],
+      }),
+    );
+    const { user } = renderApp(PAGE);
+    const daemon = await section();
+    await user.selectOptions(daemon.getByLabelText("Address for SFTP"), "Own address");
+    const sftp = daemon.getByRole("combobox", { name: "SFTP address with port" });
+    await user.type(sftp, "2222{Escape}");
+    await user.click(daemon.getByRole("button", { name: "Save addresses" }));
+    await waitFor(() => expect(sftp).toHaveFocus());
+    expect(sftp).toHaveAccessibleDescription(/Enter a port such as :8443/);
     expect(state.bodies).toEqual([]);
   });
 

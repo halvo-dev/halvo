@@ -5,6 +5,8 @@ import {
   type DaemonField,
   type DaemonNumberField,
   type DaemonProblem,
+  type DaemonValues,
+  draftOf,
   ORIGINS_MAX,
   PROXIES_MAX,
   SEARCH_SKIP_MAX,
@@ -151,6 +153,15 @@ export function useDaemonText() {
     }
   }
 
+  /** A configured value in a sentence. */
+  function configured(field: DaemonField, values: DaemonValues): string {
+    const draft = draftOf(field, values);
+    if (draft.mode === "default") return t`Default`;
+    if (draft.mode === "none") return field === "sftp_listen" ? t`SFTP off` : t`Skip none`;
+    if (field === "cpu_burst") return t`Off`;
+    return draft.text.replaceAll("\n", ", ");
+  }
+
   function source(row: Schemas["NodeDaemonSettingRow"]): string {
     switch (row.source) {
       case "default":
@@ -164,5 +175,5 @@ export function useDaemonText() {
     }
   }
 
-  return { label, hint, problem, refused, source };
+  return { label, hint, problem, refused, configured, source };
 }

@@ -3,14 +3,16 @@
 // what it blacked out before it is downloaded.
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { diagnosticsQuery, untilBundleEnds } from "@/features/nodes/node-ops-queries";
+import { bundleKept, diagnosticsQuery, untilBundleEnds } from "@/features/nodes/node-ops-queries";
 import { NODE_POLL_MS } from "@/features/nodes/node-queries";
 import type { AdminGrants } from "@/lib/admin-grants";
 import type { Node, Schemas } from "@/lib/api";
 import { makeResourceNode, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
+import { deferred } from "@/test/deferred";
 import { server as network } from "@/test/msw";
 import { serveAdminServers } from "@/test/servers";
 
@@ -108,6 +110,37 @@ const finishPrune = (run: Prune | null, bytes: number, images: string[]): Prune 
   },
 });
 
+/**
+ * Reads a query again and holds the answer, which carries the state from before,
+ * until `release`.
+ */
+async function holdRefresh(
+  queryClient: QueryClient,
+  path:
+    | "/api/application/nodes/{node_id}/docker/disk-usage"
+    | "/api/application/nodes/{node_id}/docker/image-prune"
+    | "/api/application/nodes/{node_id}/diagnostics",
+  before: Disk | Prune | Bundle,
+  key: string,
+) {
+  const held = deferred();
+  const asked = deferred();
+  network.use(
+    http.get(
+      `*${path.replace("{node_id}", ID)}`,
+      async () => {
+        asked.resolve();
+        await held.promise;
+        return HttpResponse.json(before);
+      },
+      { once: true },
+    ),
+  );
+  void queryClient.refetchQueries({ queryKey: ["nodes", "detail", ID, key] });
+  await asked.promise;
+  return () => held.resolve();
+}
+
 const card = async (name: string) => within(await screen.findByRole("region", { name }));
 
 describe("Docker storage", () => {
@@ -141,10 +174,10 @@ describe("Docker storage", () => {
       "Images pulled by hand are removed too when their name starts with an allowed prefix and no container uses them.",
     );
     expect(dialog).toHaveTextContent(
-      "Every image from the allowed prefixes that no server and no container on this node uses.",
+      "Images from the allowed prefixes that no server and no container on this node uses.",
     );
     expect(dialog).toHaveTextContent(
-      /Stays\s*All other images, .* and every image in use\. Also all containers, volumes, the build cache/,
+      /Stays\s*All other images, .* and every image in use\. An unused image stays too when it has several names, when its use is unclear or when Docker refuses\. Also all containers, volumes, the build cache/,
     );
     expect(state.pruneBodies).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Remove images" }));
@@ -153,7 +186,7 @@ describe("Docker storage", () => {
     expect(docker.getByText(/The node is removing images/)).toBeInTheDocument();
     expect(docker.queryByText(/freed/)).toBeNull();
     state.prune = finishPrune(state.prune, 3.5 * GIB, ["yolks:java_8", "yolks:java_17"]);
-    expect(await docker.findByText("3.5 GiB freed, 2 images removed.")).toBeInTheDocument();
+    expect(await docker.findByText("Up to 3.5 GiB freed, 2 images removed.")).toBeInTheDocument();
     expect(docker.getByText("yolks:java_8")).toBeInTheDocument();
     // The measurement is older than the prune and says so.
     expect(docker.getByText(/before images were removed/)).toBeInTheDocument();
@@ -172,7 +205,7 @@ describe("Docker storage", () => {
     expect(within(dialog).getByRole("button", { name: "Remove images" })).toBeDisabled();
     state.prune = finishPrune(state.prune, 2 * GIB, ["yolks:java_8"]);
     expect(
-      await within(dialog).findByText("1 image would be removed, about 2 GiB."),
+      await within(dialog).findByText("1 image would be removed, up to 2 GiB."),
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -209,8 +242,124 @@ describe("Docker storage", () => {
     renderApp(PAGE);
     const docker = await card("Docker storage");
     expect(await docker.findByRole("alert")).toHaveTextContent(
-      "The last measurement failed. The node did not pick up the command in time.",
+      "The last measurement failed. The node did not report a result in time.",
     );
+  });
+
+  // Task: TASK-0596 AC-02
+  it("says after a failed removal that images may be gone, and measures again", async () => {
+    signIn();
+    const state = serve();
+    const { user } = renderApp(PAGE);
+    const docker = await card("Docker storage");
+    await user.click(await docker.findByRole("button", { name: "Remove unused images" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove images" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    state.prune = {
+      ...finishPrune(state.prune, 0, []),
+      state: "failed",
+      error_type: "urn:halvo:problem:runtime_failed",
+      result: null,
+    };
+    const alert = await docker.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Removing the images failed. The container runtime on the node failed. Some images may be gone already; the log of the daemon names them. Measure again to see what Docker uses now.",
+    );
+    expect(docker.getByText(/before the removal that failed/)).toBeInTheDocument();
+
+    await user.click(docker.getByRole("button", { name: "Measure again" }));
+    state.disk = {
+      ...measured,
+      finished_at: "2026-12-27T09:10:00Z",
+      result: {
+        ...(measured.result as NonNullable<Disk["result"]>),
+        images_bytes: 4 * GIB,
+        measured_at: "2026-12-27T09:10:00Z",
+      },
+    };
+    expect(await docker.findByText("4 GiB")).toBeInTheDocument();
+    expect(docker.queryByText(/before the removal that failed/)).toBeNull();
+    expect(alert).not.toHaveTextContent("Measure again");
+  });
+
+  it("keeps the result of the last removal when images are counted later", async () => {
+    signIn();
+    const state = serve();
+    state.prune = finishPrune(null, 2 * GIB, ["yolks:java_8"]);
+    const { user } = renderApp(PAGE);
+    const docker = await card("Docker storage");
+    const freed = "Up to 2 GiB freed, 1 image removed.";
+    expect(await docker.findByText(freed)).toBeInTheDocument();
+    await user.click(docker.getByRole("button", { name: "Remove unused images" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Show what would be removed" }));
+    await within(dialog).findByText(/The node is counting/);
+    state.prune = finishPrune(state.prune, 0, []);
+    expect(
+      await within(dialog).findByText("The node found no image that it could remove."),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(docker.getByText(freed)).toBeInTheDocument();
+    expect(docker.getByText(/before images were removed/)).toBeInTheDocument();
+  });
+
+  // Task: TASK-0596 AC-02
+  it.each([
+    ["storage_failed", "The daemon could not read its own data on the node."],
+    ["server_busy", "The node was still busy with another run, or its daemon was stopping."],
+    ["command_lost", "The node did not report a usable result."],
+    ["validation_failed", "The node could not use the request."],
+  ])("speaks of the node, not of a server, when a run ends with %s", async (code, text) => {
+    signIn();
+    serve({
+      disk: { ...measured, state: "failed", error_type: `urn:halvo:problem:${code}`, result: null },
+    });
+    renderApp(PAGE);
+    const docker = await card("Docker storage");
+    expect(await docker.findByRole("alert")).toHaveTextContent(
+      `The last measurement failed. ${text}`,
+    );
+  });
+
+  // Task: TASK-0596 AC-02
+  it("does not lose a new run to a refresh that was sent before it", async () => {
+    signIn();
+    const state = serve();
+    state.prune = finishPrune(null, GIB, ["yolks:java_8"]);
+    const { user, queryClient } = renderApp(PAGE);
+    const docker = await card("Docker storage");
+    expect(await docker.findByText("8 GiB")).toBeInTheDocument();
+
+    const releaseUsage = await holdRefresh(
+      queryClient,
+      "/api/application/nodes/{node_id}/docker/disk-usage",
+      measured,
+      "docker-disk-usage",
+    );
+    await user.click(docker.getByRole("button", { name: "Measure again" }));
+    await docker.findByText(/The node is measuring/);
+    releaseUsage();
+    state.disk = {
+      ...measured,
+      result: { ...(measured.result as NonNullable<Disk["result"]>), images_bytes: 4 * GIB },
+    };
+    expect(await docker.findByText("4 GiB")).toBeInTheDocument();
+
+    const releasePrune = await holdRefresh(
+      queryClient,
+      "/api/application/nodes/{node_id}/docker/image-prune",
+      state.prune,
+      "docker-image-prune",
+    );
+    await user.click(docker.getByRole("button", { name: "Remove unused images" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove images" }));
+    await docker.findByText(/The node is removing images/);
+    releasePrune();
+    state.prune = finishPrune(state.prune, 3 * GIB, ["yolks:java_17"]);
+    expect(await docker.findByText("Up to 3 GiB freed, 1 image removed.")).toBeInTheDocument();
   });
 
   it("asks nothing of a node that is offline and says so", async () => {
@@ -298,6 +447,9 @@ describe("the diagnostics bundle", () => {
     expect(
       await diagnostics.findByText(/Always passwords, tokens, keys, paths and texts/),
     ).toBeInTheDocument();
+    expect(diagnostics.getByText(/The panel sends the bundle nowhere/)).toHaveTextContent(
+      /Every admin who may manage this node can read .* address of a private registry/,
+    );
     expect(diagnostics.queryByRole("link", { name: "Download bundle" })).toBeNull();
     await user.click(diagnostics.getByRole("button", { name: "Collect bundle" }));
     expect(await diagnostics.findByText(/The node is collecting the bundle/)).toBeInTheDocument();
@@ -316,7 +468,7 @@ describe("the diagnostics bundle", () => {
         content: "panel: [redacted]\n",
         bytes: 18,
         sha256: "0".repeat(64),
-        redacted: ["trusted_proxies", "log_tokens"],
+        redacted: ["trusted_proxies", "panel_url", "something_new"],
       },
     };
     const link = await diagnostics.findByRole("link", { name: "Download bundle" });
@@ -327,9 +479,56 @@ describe("the diagnostics bundle", () => {
       within(redacted)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["trusted_proxies", "log_tokens"]);
+    ).toEqual(["Trusted proxies", "URL of the panel", "something_new"]);
     expect(diagnostics.getByText(/keeps the bundle for one hour/)).toBeInTheDocument();
     expect(diagnostics.getByLabelText("Text of the bundle")).toHaveValue("panel: [redacted]\n");
+  });
+
+  // Task: TASK-0596 AC-02
+  it("keeps the bundle before while a new one is made and when that fails", async () => {
+    signIn();
+    const state = serve();
+    const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    const before: Bundle = {
+      include_endpoints: false,
+      include_logs: true,
+      log_lines: 200,
+      state: "succeeded",
+      error_type: null,
+      created_at: at(-10),
+      finished_at: at(-10),
+      result: { content: "first bundle\n", bytes: 13, sha256: "0".repeat(64), redacted: [] },
+    };
+    state.bundle = before;
+    const { user, queryClient } = renderApp(PAGE);
+    const diagnostics = await card("Diagnostics bundle");
+    await diagnostics.findByRole("link", { name: "Download bundle" });
+    // A refresh from before the start does not hide the new run either.
+    const release = await holdRefresh(
+      queryClient,
+      "/api/application/nodes/{node_id}/diagnostics",
+      before,
+      "diagnostics",
+    );
+    await user.click(diagnostics.getByRole("button", { name: "Collect a new bundle" }));
+    await diagnostics.findByText(/The node is collecting the bundle/);
+    release();
+    expect(diagnostics.getByRole("link", { name: "Download bundle" })).toBeInTheDocument();
+    state.bundle = {
+      ...before,
+      state: "failed",
+      error_type: "urn:halvo:problem:server_busy",
+      created_at: at(0),
+      finished_at: at(0),
+      result: null,
+    };
+    expect(await diagnostics.findByRole("alert")).toHaveTextContent(
+      "The last bundle could not be collected.",
+    );
+    expect(diagnostics.getByRole("link", { name: "Download bundle" })).toBeInTheDocument();
+    expect(diagnostics.getByLabelText("Text of the bundle")).toHaveValue("first bundle\n");
+    expect(bundleKept(before, Date.parse(at(49)))).toBe(true);
+    expect(bundleKept(before, Date.parse(at(51)))).toBe(false);
   });
 
   it("asks again when the panel no longer keeps the bundle", async () => {

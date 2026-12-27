@@ -80,6 +80,10 @@ test.describe("keyboard and flows", () => {
       "could not reach the panel for five minutes",
       RESULT,
     );
+    await expect(state(page, "rolled_back").locator("[data-not-applied=listen]")).toContainText(
+      ":9999",
+    );
+    await expect(listeners.getByRole("status")).toBeEmpty();
   });
 
   // Task: TASK-0596 AC-02
@@ -102,7 +106,7 @@ test.describe("keyboard and flows", () => {
     // The page stays usable during the run.
     await expect(page.getByRole("tab", { name: "Settings" })).toBeEnabled();
     await expect(card.locator("[data-docker-freed]")).toHaveText(
-      "3.6 GiB freed, 4 images removed.",
+      "Up to 3.6 GiB freed, 4 images removed.",
       RESULT,
     );
   });
@@ -116,7 +120,7 @@ test.describe("keyboard and flows", () => {
     await card.getByLabel("Log lines (1 to 500)").fill("100");
     await page.keyboard.press("Enter");
     await confirmSudo(page, "Password");
-    await expect(card.locator("[data-redacted]")).toContainText("panel_url", RESULT);
+    await expect(card.locator("[data-redacted]")).toContainText("URL of the panel", RESULT);
     // A download goes past the service worker of the mock build, so the file is read here.
     const link = card.getByRole("link", { name: "Download bundle" });
     await expect(link).toHaveAttribute("download", "");
@@ -190,6 +194,25 @@ const STATES = [
       await confirmSudo(page, "Passwort");
       await expect(card.locator("[data-redacted]")).toBeVisible(RESULT);
       await card.getByText("Text anzeigen").click();
+    },
+  },
+  {
+    name: "node-prune-failed",
+    path: SETTINGS,
+    ready: async (page: Page) => {
+      // In the mock build a node with this log level stops midway.
+      const containers = group(page, "containers");
+      await containers.getByLabel("Protokollstufe des Daemons").selectOption("error");
+      await containers.getByRole("button", { name: "Container und Protokolle speichern" }).click();
+      await expect(state(page, "pending")).toBeVisible();
+      await expect(state(page, "applied")).toBeVisible(RESULT);
+      await page.getByRole("tab", { name: "Übersicht" }).click();
+      await page.getByRole("button", { name: "Ungenutzte Images entfernen" }).click();
+      await page.getByRole("button", { name: "Images entfernen", exact: true }).click();
+      await expect(page.locator("[data-docker-storage]").getByRole("alert")).toContainText(
+        "Einige Images sind möglicherweise schon entfernt",
+        RESULT,
+      );
     },
   },
   {

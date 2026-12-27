@@ -2,7 +2,12 @@
 // Docker disk usage, image prune, diagnostics bundle and the daemon settings.
 // A run is an answer the panel keeps ("latest run"); 404 means that there was
 // none yet. While one is pending the page asks every 2 s and stays usable.
+//
+// The answer of a POST or PATCH goes into the cache at once. Whoever writes it
+// cancels the query first: a GET that was sent before the request still carries
+// the old state, would overwrite the answer, and polling would end on it.
 import { queryOptions } from "@tanstack/react-query";
+import { useState } from "react";
 import { NODE_POLL_MS, nodeKeys } from "@/features/nodes/node-queries";
 import { ApiError, api, isApiError, type Schemas, unwrap } from "@/lib/api";
 
@@ -82,6 +87,21 @@ export function untilBundleEnds(run: DiagnosticsRun | null | undefined): number 
   const left = Date.parse(run.finished_at) + BUNDLE_KEPT_MS - Date.now();
   // Never faster than a run is polled, should the clocks differ.
   return Math.max(left, 30_000);
+}
+
+/** Whether the panel can still have this bundle. */
+export function bundleKept(run: DiagnosticsRun, now: number): boolean {
+  return run.finished_at !== null && Date.parse(run.finished_at) + BUNDLE_KEPT_MS > now;
+}
+
+/**
+ * The value, or the last one there was while there is none. The panel answers
+ * only with the latest run; the page keeps what an earlier one has shown.
+ */
+export function useLastKnown<T>(value: T | null): T | null {
+  const [kept, setKept] = useState(value);
+  if (value !== null && value !== kept) setKept(value);
+  return value ?? kept;
 }
 
 /** The bundle as a file (a text attachment; the session cookie authorizes the plain link). */

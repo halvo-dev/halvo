@@ -26,6 +26,7 @@ Paths are relative to `web/app/src/`.
    - [Card rows](#card-rows)
 7. [Create flow](#create-flow)
 8. [Edit flow and unsaved changes](#edit-flow-and-unsaved-changes)
+   - [Text field with suggestions](#text-field-with-suggestions)
 9. [Settings with a save bar](#settings-with-a-save-bar)
 10. [Delete and other destructive actions](#delete-and-other-destructive-actions)
 11. [Bulk actions](#bulk-actions)
@@ -430,6 +431,22 @@ field takes focus.
   calls `useSheetDirty(dirty)` inside (a sheet that stays open after saving,
   the backup mails). Short dialogs (rule 7) close without asking.
 - A row's edit uses the same surface as its create (dialog or sheet).
+
+### Text field with suggestions
+
+`SuggestInput` (`features/nodes/suggest-input.tsx`, Base UI Autocomplete) is a
+text field that suggests values but takes any text: the address of a listener or
+of new ports, the time zone of a node. A suggestion may carry a note ("wg0") and
+a warning ("has ports"); the notes are searched too.
+
+- Use it when a value the panel does not know is valid too. When only the listed
+  values are valid, use a `<select>`, or `TimezoneCombobox` for the account's
+  time zone.
+- The label of the field has the ID `${id}-label`: while the list is open, the
+  rest of the page is hidden from assistive technology and the field takes its
+  name from there. `triggerLabel` names the button that opens the whole list.
+- The first Escape closes the list and keeps the text, the next one belongs to
+  the dialog.
 
 ## Settings with a save bar
 

@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   DAEMON_GROUPS,
   type DaemonField,
+  type DaemonRow,
   type DaemonValues,
   daemonState,
   draftOf,
   type FieldDraft,
   listenPort,
+  notInForce,
   parseDraft,
   sameDraft,
   sharedPort,
@@ -17,6 +19,40 @@ const fields = Object.values(DAEMON_GROUPS).flat();
 const NONE = Object.fromEntries(fields.map((field) => [field, null])) as unknown as DaemonValues;
 const own = (text: string): FieldDraft => ({ mode: "own", text });
 const parse = (field: DaemonField, text: string) => parseDraft(field, own(text));
+
+describe("values not in force", () => {
+  const row = (name: DaemonField, value: string, more: Partial<DaemonRow> = {}): DaemonRow => ({
+    name,
+    value,
+    source: "remote",
+    scope: "panel",
+    locked: false,
+    env_key: null,
+    ...more,
+  });
+
+  it("names configured values the node does not use, never those set on the node", () => {
+    const values: DaemonValues = {
+      ...NONE,
+      listen: ":9443",
+      sftp_listen: "",
+      search_skip: ["cache", "logs"],
+      cpu_burst: false,
+      log_max_file: 7,
+    };
+    const rows = [
+      row("listen", ":8443"),
+      row("sftp_listen", ""),
+      row("search_skip", "cache,logs"),
+      row("cpu_burst", "false"),
+      row("log_max_file", "5", { source: "env", locked: true }),
+      // Emptied in the panel, but the node still has the value from before.
+      row("timezone", "Europe/Berlin"),
+      row("edge", "none", { source: "default" }),
+    ];
+    expect(notInForce(values, rows)).toEqual(["listen", "timezone"]);
+  });
+});
 
 describe("drafts", () => {
   it("covers every field of the contract once", () => {

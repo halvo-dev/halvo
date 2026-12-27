@@ -8,6 +8,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, LoaderCircleIcon, LockIcon, Undo2Icon, UnplugIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { useMinuteNow } from "@/components/incident-callout";
 import { SettingsPanel, SettingsSection } from "@/components/layout/settings-layout";
 import { LoadError } from "@/components/load-error";
 import { Callout } from "@/components/ui/callout";
@@ -21,6 +22,7 @@ import {
   type DaemonState,
   daemonState,
   isDaemonField,
+  notInForce,
   shownValue,
 } from "@/features/nodes/node-daemon-model";
 import { useDaemonText } from "@/features/nodes/node-daemon-text";
@@ -261,8 +263,9 @@ function StateNotice({ state, settings }: { state: DaemonState; settings: Daemon
             <>
               <Trans>
                 After it, the node could not reach the panel for five minutes and returned to its
-                previous values. It does not try the same values again; save different ones.
+                previous values.
               </Trans>
+              <NotApplied settings={settings} />
               <RejectedFields settings={settings} />
             </>
           }
@@ -316,12 +319,45 @@ function RejectedFields({ settings }: { settings: DaemonSettings }) {
   );
 }
 
+/**
+ * After a change was taken back: the values that are saved but not in force.
+ * The panel sends all its values with every save, so they come first.
+ */
+function NotApplied({ settings }: { settings: DaemonSettings }) {
+  const text = useDaemonText();
+  const fields = notInForce(settings.configured, settings.effective ?? []);
+  return (
+    <>
+      <p className="mt-1.5">
+        <Trans>
+          First correct the values that were not applied. Every save in this section sends them
+          again, and the node could lose its connection once more.
+        </Trans>
+      </p>
+      {fields.length > 0 && (
+        <ul className="mt-1.5 flex min-w-0 list-disc flex-col gap-1 pl-4.5">
+          {fields.map((field) => (
+            <li key={field} className="break-words" data-not-applied={field}>
+              <span className="font-medium text-foreground">{text.label(field)}</span>
+              {": "}
+              <Mono className="text-foreground">{text.configured(field, settings.configured)}</Mono>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function OpenListeners({ settings }: { settings: DaemonSettings }) {
   const { i18n } = useLingui();
-  if (settings.open_listeners.length === 0) return null;
+  const now = useMinuteNow();
+  // The panel reports them with the last change; afterwards nobody asks again.
+  const open = settings.open_listeners.filter(({ closes_at: closes }) => Date.parse(closes) > now);
+  if (open.length === 0) return null;
   return (
     <ul className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
-      {settings.open_listeners.map(({ field, address, closes_at: closes }) => (
+      {open.map(({ field, address, closes_at: closes }) => (
         <li key={`${field} ${address}`} className="break-words" data-open-listener={field}>
           <Trans>
             The previous address <Mono>{address}</Mono> stays open until{" "}

@@ -78,8 +78,8 @@ export function NodeOverview({ node }: { node: Node }) {
       <Migrations node={node} />
       {/* The bundle holds log lines of the node: only who may change the node reads it. */}
       <div className={cn("card-row grid min-w-0 gap-5", mayManage && "xl:grid-cols-2")}>
-        <NodeDockerStorage node={node} />
-        {mayManage && <NodeDiagnostics node={node} />}
+        <NodeDockerStorage key={node.id} node={node} />
+        {mayManage && <NodeDiagnostics key={node.id} node={node} />}
       </div>
       <TechnicalDetails node={node} />
     </>

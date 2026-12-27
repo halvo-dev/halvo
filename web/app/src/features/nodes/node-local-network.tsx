@@ -1,5 +1,5 @@
-// TASK-0596 (F2-AO-16): a panel on a public address with a node on a private one.
-// Browsers then ask once whether the page may reach devices in the local network;
+// TASK-0596 (F2-AO-16): a panel that may be open to the internet with a node on a
+// private address. Browsers then ask once whether the page may reach devices in the local network;
 // without that, the console and the files of the node fail without a reason the
 // page could read. So the node page says it beforehand.
 import { Trans } from "@lingui/react/macro";
@@ -33,7 +33,8 @@ function kindOf(host: string): AddressKind {
 /**
  * Whether a browser that opened the panel from the internet will ask before it
  * reaches the node: the node is private and no panel address is. A host name
- * of the panel counts as public when it has a dot.
+ * of the panel with a dot may be public or known only in the local network, so
+ * the notice speaks of the way the panel is opened, not of its address.
  */
 export function asksForLocalNetwork(
   nodeUrl: string,
@@ -61,11 +62,12 @@ export function LocalNetworkNotice({
       variant="info"
       data-warning="local-network"
       icon={<InfoIcon aria-hidden="true" />}
-      title={<Trans>Browsers ask for access to the local network</Trans>}
+      title={<Trans>Browsers may ask for access to the local network</Trans>}
       description={
         <Trans>
-          The panel has a public address, this node a private one. At the first access to the node,
-          the browser asks for permission; without it, console and files do not work.
+          This node has a private address. If someone opens the panel over the internet, the browser
+          asks for permission at the first access to the node; without it, console and files do not
+          work.
         </Trans>
       }
     />

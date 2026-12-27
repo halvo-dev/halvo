@@ -222,6 +222,33 @@ export function rowOf(rows: readonly DaemonRow[], field: string): DaemonRow | un
   return rows.find((row) => row.name === field);
 }
 
+/** The value in force of a field the operator set on the node, as a draft. */
+export function draftInForce(row: DaemonRow): FieldDraft {
+  if (row.value === null) return DEFAULT_DRAFT;
+  return row.value === "" ? { mode: "none", text: "" } : { mode: "own", text: row.value };
+}
+
+/** A value as the node reports it: lists with commas, the rest as text. */
+function reported(value: DaemonValues[DaemonField]): string {
+  return Array.isArray(value) ? value.join(",") : String(value);
+}
+
+/**
+ * The fields whose configured value the node does not use, for example after it
+ * took a change back. A value nobody set is one of them when the node still uses
+ * an earlier value of the panel.
+ */
+export function notInForce(values: DaemonValues, rows: readonly DaemonRow[]): DaemonField[] {
+  return Object.values(DAEMON_GROUPS)
+    .flat()
+    .filter((field) => {
+      const row = rowOf(rows, field);
+      if (row === undefined || row.locked || row.value === null) return false;
+      const value = values[field];
+      return value === null ? row.source === "remote" : reported(value) !== row.value;
+    });
+}
+
 /** A field of these settings (the node may also refuse a field of the other settings). */
 export function isDaemonField(name: string): name is DaemonField {
   return Object.values(DAEMON_GROUPS).some((fields) =>

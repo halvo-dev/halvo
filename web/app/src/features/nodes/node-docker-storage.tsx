@@ -2,7 +2,8 @@
 // no container uses. Both are runs the node carries out: the request returns at
 // once, the page asks for the result and stays usable. The confirmation says
 // what goes and what stays, can count it first (a dry run that removes nothing),
-// and the space that was really freed stands in the card afterwards.
+// and the space that was freed stands in the card afterwards. The sizes of the
+// images are added up, although images share layers: every such sum is an "up to".
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useId, useRef, useState } from "react";
@@ -20,6 +21,7 @@ import {
   imagePruneQuery,
   type Unavailable,
   unavailableReason,
+  useLastKnown,
 } from "@/features/nodes/node-ops-queries";
 import { requestFailure, runFailure, UnavailableNote } from "@/features/nodes/node-ops-ui";
 import { formatNumber } from "@/features/resources/resource-model";
@@ -43,8 +45,11 @@ export function NodeDockerStorage({ node }: { node: Node }) {
 
   const missing = unavailableReason(usage.error);
   const measuring = usage.data?.state === "pending";
-  // A dry run removes nothing: only its dialog shows it.
-  const removal = prune.data?.dry_run === false ? prune.data : null;
+  // A dry run removes nothing, only its dialog shows it. For the panel it is the
+  // latest run all the same, so the page keeps the result of the last removal.
+  const latestRemoval = prune.data?.dry_run === false ? prune.data : null;
+  const finishedRemoval = useLastKnown(latestRemoval?.state === "pending" ? null : latestRemoval);
+  const removal = latestRemoval ?? finishedRemoval;
   const removing = removal?.state === "pending";
   const offline = node.status !== "online";
   const offered = mayManage && missing === undefined && usage.data !== undefined;
@@ -61,7 +66,9 @@ export function NodeDockerStorage({ node }: { node: Node }) {
             params: { path: { node_id: node.id } },
           }),
         );
-        queryClient.setQueryData(diskUsageQuery(node.id).queryKey, run);
+        const { queryKey } = diskUsageQuery(node.id);
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, run);
       },
       {
         onError: (error) => {
@@ -114,7 +121,14 @@ export function NodeDockerStorage({ node }: { node: Node }) {
         )}
         {removal?.state === "failed" && (
           <p role="alert" className="text-sm break-words text-destructive">
-            <Trans>The images could not be removed.</Trans> {runFailure(i18n, removal.error_type)}
+            <Trans>Removing the images failed.</Trans> {runFailure(i18n, removal.error_type)}{" "}
+            <Trans>Some images may be gone already; the log of the daemon names them.</Trans>
+            {measuredBefore(usage.data, removal) && (
+              <>
+                {" "}
+                <Trans>Measure again to see what Docker uses now.</Trans>
+              </>
+            )}
           </p>
         )}
         {failure !== undefined && (
@@ -169,6 +183,17 @@ export function NodeDockerStorage({ node }: { node: Node }) {
   );
 }
 
+/** Whether a removal ended after the measurement, whose values are then out of date. */
+function measuredBefore(
+  run: DiskUsageRun | null | undefined,
+  removal: ImagePruneRun | null,
+): boolean {
+  const measured = run?.result?.measured_at;
+  const ended = removal?.finished_at;
+  if (measured === undefined || ended === undefined || ended === null) return false;
+  return Date.parse(ended) > Date.parse(measured);
+}
+
 /** The last measurement: its values, or why there are none. */
 function Measurement({
   run,
@@ -184,7 +209,7 @@ function Measurement({
     return (
       <p className="text-sm text-muted-foreground" data-docker-usage="never">
         {mayManage
-          ? t`Not measured yet. A measurement can take a few minutes on a node with many images.`
+          ? t`Not measured yet. A measurement can take up to a minute on a node with many images.`
           : t`Not measured yet.`}
       </p>
     );
@@ -200,10 +225,6 @@ function Measurement({
   if (result === null) return null;
   const bytes = (value: number) => formatBytes(value, i18n.locale);
   const count = (value: number) => formatNumber(value, i18n.locale);
-  const freedLater =
-    removal?.state === "succeeded" &&
-    removal.finished_at !== null &&
-    Date.parse(removal.finished_at) > Date.parse(result.measured_at);
   return (
     <div className="flex min-w-0 flex-col gap-2" data-docker-usage="measured">
       <Facts>
@@ -222,8 +243,10 @@ function Measurement({
         <Fact label={t`Build cache`}>{bytes(result.build_cache_bytes)}</Fact>
       </Facts>
       <p className="text-[13px] text-muted-foreground tabular-nums">
-        {freedLater
-          ? t`Measured ${formatDateTime(result.measured_at, i18n.locale)}, before images were removed.`
+        {measuredBefore(run, removal)
+          ? removal?.state === "failed"
+            ? t`Measured ${formatDateTime(result.measured_at, i18n.locale)}, before the removal that failed.`
+            : t`Measured ${formatDateTime(result.measured_at, i18n.locale)}, before images were removed.`
           : t`Measured ${formatDateTime(result.measured_at, i18n.locale)}`}
       </p>
     </div>
@@ -238,12 +261,12 @@ function Freed({ result, at }: { result: Schemas["NodeImagePrune"]; at: string |
     <>
       <p className="font-medium" data-docker-freed="">
         {result.images_removed === 0 ? (
-          <Trans>No image was removed: there was no unused one.</Trans>
+          <Trans>No image was removed: the node found none that it could remove.</Trans>
         ) : (
           <Plural
             value={result.images_removed}
-            one={`${freed} freed, # image removed.`}
-            other={`${freed} freed, # images removed.`}
+            one={`Up to ${freed} freed, # image removed.`}
+            other={`Up to ${freed} freed, # images removed.`}
           />
         )}
       </p>
@@ -317,7 +340,9 @@ function PruneDialog({
         body: { dry_run: dryRun },
       }),
     );
-    queryClient.setQueryData(imagePruneQuery(node.id).queryKey, run);
+    const { queryKey } = imagePruneQuery(node.id);
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, run);
     return run;
   }
 
@@ -425,7 +450,7 @@ function Consequences() {
         <dt className="font-medium">{t`Is removed`}</dt>
         <dd className="mt-1 text-pretty break-words text-muted-foreground">
           <Trans>
-            Every image from the allowed prefixes that no server and no container on this node uses.
+            Images from the allowed prefixes that no server and no container on this node uses.
             Images pulled by hand are removed too when their name starts with an allowed prefix and
             no container uses them.
           </Trans>
@@ -435,8 +460,9 @@ function Consequences() {
         <dt className="font-medium">{t`Stays`}</dt>
         <dd className="mt-1 text-pretty break-words text-muted-foreground">
           <Trans>
-            All other images, for example those of other software, and every image in use. Also all
-            containers, volumes, the build cache and every server file.
+            All other images, for example those of other software, and every image in use. An unused
+            image stays too when it has several names, when its use is unclear or when Docker
+            refuses. Also all containers, volumes, the build cache and every server file.
           </Trans>
         </dd>
       </div>
@@ -447,12 +473,14 @@ function Consequences() {
 function WouldFree({ result }: { result: Schemas["NodeImagePrune"] }) {
   const { i18n } = useLingui();
   const size = formatBytes(result.reclaimed_bytes, i18n.locale);
-  if (result.images_removed === 0) return <Trans>There is no unused image.</Trans>;
+  if (result.images_removed === 0) {
+    return <Trans>The node found no image that it could remove.</Trans>;
+  }
   return (
     <Plural
       value={result.images_removed}
-      one={`# image would be removed, about ${size}.`}
-      other={`# images would be removed, about ${size}.`}
+      one={`# image would be removed, up to ${size}.`}
+      other={`# images would be removed, up to ${size}.`}
     />
   );
 }

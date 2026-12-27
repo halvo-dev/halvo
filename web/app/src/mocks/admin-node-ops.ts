@@ -10,6 +10,7 @@
 // - installation memory 16384: refused, more than the node has
 // - console address with port 9999: the node loses its connection and takes the
 //   change back; with port 9998 it comes back and the change is in force
+// - log level "error" in force: the next removal of images stops midway
 import { getResponse, HttpHandler, type HttpResponse, type WebSocketHandler } from "msw";
 import { parseAddresses } from "@/features/nodes/node-addresses-form";
 import {
@@ -124,6 +125,8 @@ interface NodeOps {
   disk: DiskRun | null;
   prune: PruneRun | null;
   bundle: BundleRun | null;
+  /** The last finished bundle: its download stays while a new one is made. */
+  keptBundle: string | undefined;
   configured: DaemonValues;
   /** The values in force; a change replaces them once it is applied. */
   inForce: DaemonValues;
@@ -219,6 +222,7 @@ export function createNodeOpsHandlers(
             : null,
         prune: null,
         bundle: null,
+        keptBundle: undefined,
         configured: NONE,
         inForce: NONE,
         status: "applied",
@@ -393,17 +397,25 @@ export function createNodeOpsHandlers(
       if (refusal !== undefined) return refusal;
       if (ops.prune === null) return problem("not_found");
       if (ops.prune.state === "pending" && ends(ops, "prune")) {
-        ops.prune = {
-          ...ops.prune,
-          state: "succeeded",
-          finished_at: now(),
-          result: {
-            dry_run: ops.prune.dry_run,
-            images_removed: IMAGES.length,
-            reclaimed_bytes: 3.6 * GIB,
-            images: IMAGES,
-          },
-        };
+        const stops = !ops.prune.dry_run && ops.inForce.log_level === "error";
+        ops.prune = stops
+          ? {
+              ...ops.prune,
+              state: "failed",
+              error_type: "urn:halvo:problem:runtime_failed",
+              finished_at: now(),
+            }
+          : {
+              ...ops.prune,
+              state: "succeeded",
+              finished_at: now(),
+              result: {
+                dry_run: ops.prune.dry_run,
+                images_removed: IMAGES.length,
+                reclaimed_bytes: 3.6 * GIB,
+                images: IMAGES,
+              },
+            };
       }
       return json(ops.prune);
     }),
@@ -434,6 +446,7 @@ export function createNodeOpsHandlers(
       if (ops.bundle === null) return problem("not_found");
       if (ops.bundle.state === "pending" && ends(ops, "bundle")) {
         const content = bundleText(ops.bundle);
+        ops.keptBundle = content;
         ops.bundle = {
           ...ops.bundle,
           state: "succeeded",
@@ -445,7 +458,7 @@ export function createNodeOpsHandlers(
             redacted: [
               ...(ops.bundle.include_endpoints ? [] : ["panel_url", "node_addresses"]),
               "trusted_proxies",
-              ...(ops.bundle.include_logs ? ["log_tokens"] : []),
+              ...(ops.bundle.include_logs ? ["log_values"] : []),
             ],
           },
         };
@@ -475,7 +488,7 @@ export function createNodeOpsHandlers(
     onGet("/api/application/nodes/{node_id}/diagnostics/download", ({ params }) => {
       const { refusal, ops } = access(params.node_id, "admin.nodes.manage");
       if (refusal !== undefined) return refusal;
-      const content = ops.bundle?.result?.content;
+      const content = ops.keptBundle;
       if (content === undefined) return problem("not_found");
       return new Response(content, {
         headers: {

@@ -7,6 +7,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { useMinuteNow } from "@/components/incident-callout";
 import { LoadError } from "@/components/load-error";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,13 +18,16 @@ import { SudoCancelled, useSudo } from "@/features/auth/sudo";
 import { CodeBlock, PreviewSection } from "@/features/eggs/egg-preview";
 import { checkboxClass } from "@/features/eggs/form-fields";
 import {
+  bundleKept,
   type DiagnosticsRun,
   diagnosticsDownloadHref,
   diagnosticsQuery,
   type Unavailable,
   unavailableReason,
+  useLastKnown,
 } from "@/features/nodes/node-ops-queries";
 import { requestFailure, runFailure, UnavailableNote } from "@/features/nodes/node-ops-ui";
+import { redactionName } from "@/features/nodes/node-redactions";
 import { api, isApiError, type Node, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { formatBytes, formatDateTime } from "@/lib/format";
@@ -85,6 +89,12 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
   const [refused, setRefused] = useState<Unavailable | undefined>(undefined);
   const [starting, setStarting] = useState(false);
   const collecting = run?.state === "pending";
+  // While a new run is pending, and when it failed, the panel still has the
+  // bundle before it: summary, text and download stay until its hour is over.
+  const now = useMinuteNow();
+  const last = useLastKnown(run?.state === "succeeded" ? run : null);
+  const bundle =
+    run !== null && last !== null && (run === last || bundleKept(last, now)) ? last : null;
   const offline = node.status !== "online";
   const busy = starting || collecting;
 
@@ -118,7 +128,9 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
             }),
           ),
         );
-        queryClient.setQueryData(diagnosticsQuery(node.id).queryKey, started);
+        const { queryKey } = diagnosticsQuery(node.id);
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, started);
       },
       {
         onError: (error) => {
@@ -155,6 +167,16 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
             <Trans>
               Always passwords, tokens, keys, paths and texts of the node that could contain them.
               Also the panel URL and the node's addresses, unless you include them below.
+            </Trans>
+          </dd>
+        </div>
+        <div>
+          <dt className="font-medium">{t`Who can read it`}</dt>
+          <dd className="mt-0.5 text-pretty break-words text-muted-foreground">
+            <Trans>
+              The panel sends the bundle nowhere. Every admin who may manage this node can read and
+              download it here. Names of images stay readable, also with the address of a private
+              registry. So check the text before you share it.
             </Trans>
           </dd>
         </div>
@@ -236,15 +258,15 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
       <div role="status" className="min-w-0 text-sm empty:hidden">
         {collecting && t`The node is collecting the bundle. You can keep using this page.`}
         {refused !== undefined && <UnavailableNote reason={refused} />}
-        {run?.state === "succeeded" && run.result !== null && <BundleSummary run={run} />}
+        {bundle !== null && <BundleSummary run={bundle} />}
       </div>
       {run?.state === "failed" && (
         <p role="alert" className="text-sm break-words text-destructive">
           <Trans>The last bundle could not be collected.</Trans> {runFailure(i18n, run.error_type)}
         </p>
       )}
-      {run?.state === "succeeded" && run.result !== null && (
-        <BundleText nodeId={node.id} result={run.result} />
+      {bundle !== null && bundle.result !== null && (
+        <BundleText nodeId={node.id} result={bundle.result} />
       )}
     </>
   );
@@ -301,7 +323,7 @@ function BundleText({
   nodeId: string;
   result: NonNullable<DiagnosticsRun["result"]>;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const headingId = useId();
   return (
     <div className="flex min-w-0 flex-col gap-3 text-sm">
@@ -317,7 +339,7 @@ function BundleText({
           <ul aria-labelledby={headingId} className="mt-1.5 flex min-w-0 flex-wrap gap-1.5">
             {result.redacted.map((name) => (
               <li key={name} className="max-w-full rounded-md bg-muted px-2 py-0.5">
-                <Mono>{name}</Mono>
+                {redactionName(i18n, name) ?? <Mono>{name}</Mono>}
               </li>
             ))}
           </ul>

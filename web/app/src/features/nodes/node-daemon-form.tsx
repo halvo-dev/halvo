@@ -20,6 +20,7 @@ import {
   type DaemonGroup,
   type DaemonUpdate,
   type DaemonValues,
+  draftInForce,
   draftOf,
   type FieldDraft,
   isNumberField,
@@ -104,22 +105,45 @@ export function NodeDaemonForm({
   const [formError, setFormError] = useState<string | undefined>(undefined);
   const [saved, setSaved] = useState("");
   const [pending, setPending] = useState(false);
-  const [focusRequest, setFocusRequest] = useState(0);
+  const [focusRequest, setFocusRequest] = useState<{ field: DaemonField } | null>(null);
   const fields = DAEMON_GROUPS[group];
   const { configured } = settings;
   const rows = settings.effective ?? [];
   const changed = changedFields(fields, edits, configured);
   useNodeDraft(changed.length > 0 && !pending);
   useEffect(() => {
-    if (focusRequest === 0) return;
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (focusRequest === null) return;
+    // Not the first invalid control: an earlier field may still show a refusal of
+    // the node. A field with a choice beside its text has the message at the text.
+    const named = (name: string) => formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`);
+    const { field } = focusRequest;
+    (named(`${field}_value`) ?? named(field))?.focus();
   }, [focusRequest]);
+
+  // "Saved" says nothing any more once the node refused the change or took it back.
+  const [seenStatus, setSeenStatus] = useState(settings.status);
+  if (settings.status !== seenStatus) {
+    setSeenStatus(settings.status);
+    if (settings.status === "rejected" || settings.status === "rolled_back") setSaved("");
+  }
 
   const draftFor = (field: DaemonField) => edits[field] ?? draftOf(field, configured);
   const lockedRow = (field: DaemonField) => {
     const row = rowOf(rows, field);
     return row?.locked === true ? row : undefined;
   };
+  /** What the node will use: the value set on the node wins over the panel's. */
+  const draftInUse = (field: DaemonField) => {
+    const locked = lockedRow(field);
+    return locked === undefined ? draftFor(field) : draftInForce(locked);
+  };
+
+  /** Shows the messages at their fields and goes to the first one. */
+  function showErrors(next: Errors) {
+    setErrors(next);
+    const field = fields.find((candidate) => next[candidate] !== undefined);
+    if (field !== undefined) setFocusRequest({ field });
+  }
 
   function edit(field: DaemonField, draft: FieldDraft) {
     setEdits((current) => ({ ...current, [field]: draft }));
@@ -143,8 +167,7 @@ export function NodeDaemonForm({
         void queryClient.invalidateQueries({ queryKey: daemonSettingsQuery(nodeId).queryKey });
       }
     }
-    setErrors(mapped);
-    if (Object.keys(mapped).length > 0) setFocusRequest((count) => count + 1);
+    showErrors(mapped);
     if (unmapped) {
       setFormError(requestFailure(i18n, error, t`The settings could not be saved. Try again.`));
     }
@@ -165,16 +188,13 @@ export function NodeDaemonForm({
     if (
       group === "listeners" &&
       Object.keys(next).length === 0 &&
-      sharedPort(draftFor("listen"), draftFor("sftp_listen"))
+      sharedPort(draftInUse("listen"), draftInUse("sftp_listen"))
     ) {
       const field = changed.includes("listen") ? "listen" : "sftp_listen";
       next[field] = text.problem({ kind: "port_shared" });
     }
-    setErrors(next);
-    if (Object.keys(next).length > 0) {
-      setFocusRequest((count) => count + 1);
-      return;
-    }
+    showErrors(next);
+    if (Object.keys(next).length > 0) return;
     if (changed.length === 0) {
       setSaved(t`Nothing to save: nothing was changed.`);
       return;
@@ -190,7 +210,9 @@ export function NodeDaemonForm({
             }),
           ),
         );
-        queryClient.setQueryData(daemonSettingsQuery(nodeId).queryKey, updated);
+        const { queryKey } = daemonSettingsQuery(nodeId);
+        await queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, updated);
         // A new port changes the node's address in the panel at once.
         void queryClient.invalidateQueries({ queryKey: [...nodeKeys.detail(nodeId), "resources"] });
         setEdits((current) => without(current, changed));
