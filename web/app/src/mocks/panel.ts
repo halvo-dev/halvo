@@ -17,6 +17,7 @@ import { createAdminMock } from "@/mocks/admin";
 import { createBuildKnobHandlers } from "@/mocks/admin-build-knobs";
 import { createEggParityHandlers } from "@/mocks/admin-eggs-parity";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
+import { createIntegrationsHandlers } from "@/mocks/admin-settings-integrations";
 import {
   type AuthMockState,
   createAuthAccountHandlers,
@@ -1956,6 +1957,13 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
     ...createBackupHandlers(core, () => state.backups),
     ...createScheduleDbHandlers(core, () => state.scheduleDb),
     ...createTransferMountHandlers(core, () => state.transfers),
+    ...createIntegrationsHandlers({
+      signedIn: () => state.signedIn,
+      rootAdmin: () => state.user.root_admin,
+      canRead: () => adminCan("admin.settings.read"),
+      sudoActive: () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
+      settings,
+    }),
     ...settings.handlers,
     ...captcha.handlers,
     ...createActivityWebhookHandlers({
