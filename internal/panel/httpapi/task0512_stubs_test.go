@@ -20,11 +20,9 @@ import (
 var task0512StubbedOperations = map[string]bool{
 	"disableTelemetry":                true, // TASK-0543
 	"enableTelemetry":                 true, // TASK-0543
-	"getNodeDaemonSettings":           true, // TASK-0539
 	"getNodeDiagnosticsUploadPreview": true, // TASK-0543
 	"getPanelLogUploadPreview":        true, // TASK-0543
 	"getTelemetryPreview":             true, // TASK-0543
-	"updateNodeDaemonSettings":        true, // TASK-0539
 	"uploadNodeDiagnostics":           true, // TASK-0543
 	"uploadPanelLog":                  true, // TASK-0543
 }

@@ -478,7 +478,7 @@ func (s *Service) saveHost(ctx context.Context, sub authz.Subject, id string, in
 				return inUse()
 			}
 		}
-		if err := checkNodes(ctx, tx, id, in); err != nil {
+		if err := s.checkNodes(ctx, tx, id, in); err != nil {
 			return err
 		}
 		version := current.CredentialVersion
@@ -556,7 +556,10 @@ func sameCA(a, b *string) bool {
 	return *a == *b
 }
 
-func checkNodes(ctx context.Context, tx pgx.Tx, id string, in HostInput) error {
+// checkNodes checks the nodes of a host. No container access leads to a port of
+// the node's own listeners, also not one they had until a moment ago or may get
+// with a change on its way (S-15).
+func (s *Service) checkNodes(ctx context.Context, tx pgx.Tx, id string, in HostInput) error {
 	nodes := slices.Clone(in.NodeIDs)
 	for _, e := range in.ContainerAccess {
 		nodes = append(nodes, e.NodeId)
@@ -587,11 +590,17 @@ func checkNodes(ctx context.Context, tx pgx.Tx, id string, in HostInput) error {
 			}
 		}
 		apiPort, _ := strconv.Atoi(port)
+		// After the row lock, so that it sees the last change.
+		own, err := nodesettings.ListenerPorts(ctx, tx, node, s.now())
+		if err != nil {
+			return err
+		}
 		count := 0
 		for _, e := range in.ContainerAccess {
 			if e.NodeId == node {
 				count++
-				if e.Port == int64(apiPort) || sftp != nil && e.Port == int64(*sftp) || api != nil && e.Port == int64(*api) {
+				if e.Port == int64(apiPort) || sftp != nil && e.Port == int64(*sftp) || api != nil && e.Port == int64(*api) ||
+					slices.ContainsFunc(own, func(p int32) bool { return e.Port == int64(p) }) {
 					return problem.New(apierrors.ContainerAccessProtected, "")
 				}
 			}

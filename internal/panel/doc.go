@@ -17,8 +17,9 @@
 //     UPDATE, which is also the mode of the UPDATE of Hello and Enroll, or
 //     FOR SHARE for message processing, GetServer and the command sweep; a
 //     message that updates the node row itself, i.e. a resource report, the
-//     node runtime and the backup directory usage, takes LockNode; node rows
-//     of several nodes in ID order);
+//     node runtime, an answer to the node settings and the backup directory
+//     usage, takes LockNode; node rows of several nodes in ID order;
+//     infra.node_daemon_settings is only written under LockNode);
 //  2. infra.enrollment_tokens (Enroll, IssueEnrollmentToken);
 //  3. nodelink.event_cursors;
 //  4. eggs.eggs (FOR SHARE after the node row in server create, GetServer,
