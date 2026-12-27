@@ -236,7 +236,15 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 		clean.Snapshots = &daemonv1.SnapshotList{Truncated: list.Truncated, NextCursor: list.NextCursor, CursorReset: list.CursorReset}
 		malformed := 0
 		for _, info := range list.Snapshots {
-			if info == nil || !snapshotID(info.Id) || info.Time.CheckValid() != nil || len(info.Tags) > 32 {
+			if info == nil || !snapshotID(info.Id) || len(info.Tags) > 32 {
+				return true, validation("/snapshots")
+			}
+			// A missing time is the zero time, as in restic's own output.
+			at := info.Time
+			if at == nil {
+				at = timestamppb.New(time.Time{})
+			}
+			if at.CheckValid() != nil {
 				return true, validation("/snapshots")
 			}
 			// An error here would refuse the node's whole Hello.
@@ -250,7 +258,7 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 					return true, validation("/snapshots")
 				}
 			}
-			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: info.Time, Tags: info.Tags, TreeId: tree})
+			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: at, Tags: info.Tags, TreeId: tree})
 		}
 		s.malformedDigests(ctx, res.GetCommandId(), malformed)
 	}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"math"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
@@ -105,17 +104,12 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 		if info.ID != snapshot || len(info.Tags) > 32 {
 			return unavailable()
 		}
-		var attempt *string
 		for _, tag := range info.Tags {
 			if len(tag) > 512 {
 				return unavailable()
 			}
-			if strings.HasPrefix(tag, "halvo:attempt=") {
-				value := strings.TrimPrefix(tag, "halvo:attempt=")
-				attempt = &value
-			}
 		}
-		if _, err := s.Pool.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(repository_id,snapshot_id) DO NOTHING`, id, snapshot, info.Time, info.Tags, attempt, s.Clock.Now()); err != nil {
+		if err := s.storeSuspicious(ctx, s.Pool, id, snapshot, info.Time, info.Tags); err != nil {
 			return err
 		}
 	}
