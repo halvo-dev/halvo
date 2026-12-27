@@ -3,6 +3,7 @@ package api
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"path"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/halvo/halvo/gen/datapath"
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/tokens"
 )
 
 const extraOrigin = "https://games.example.com"
@@ -51,6 +53,9 @@ func (h *filesHarness) send(t *testing.T, r *http.Request) (response, string) {
 	}
 	if res.Header.Get("Access-Control-Allow-Origin") == "*" {
 		t.Errorf("%s %s: any origin is allowed", r.Method, r.URL.Path)
+	}
+	if cookies := res.Header["Set-Cookie"]; len(cookies) > 0 && r.Header.Get("Origin") != panelOrigin {
+		t.Errorf("%s %s gives a page of %s a cookie: %q", r.Method, r.URL.Path, r.Header.Get("Origin"), cookies)
 	}
 	if res.StatusCode < 400 {
 		return response{StatusCode: res.StatusCode, Header: res.Header}, ""
@@ -100,6 +105,63 @@ func TestExtraOriginsUseTheEndpointsWithAToken(t *testing.T) {
 	slices.Sort(refused)
 	if want := []string{"createDownloadSession", "downloadBackup"}; !slices.Equal(refused, want) {
 		t.Errorf("an extra origin is refused by %v, want %v", refused, want)
+	}
+}
+
+// No endpoint gives an extra origin a cookie, also when its token is good: send
+// checks the answers.
+//
+// Task: TASK-0583 AC-02
+func TestExtraOriginsGetNoCookie(t *testing.T) {
+	h := newFilesHarness(t)
+	h.files.Origins = withExtra(t, &[]string{extraOrigin})
+	h.write("a.txt", "content")
+	served := 0
+	for _, ep := range datapath.Endpoints() {
+		scope := tokens.Scope(ep.Scope)
+		token := tokens.DataPathRequest{NodeID: h.nodeID, UserID: h.userID, ServerID: h.serverID, Scope: scope, Perms: tokens.AllowedPerms(scope), AuthVersion: 1, GrantGeneration: 1, Lifetime: DownloadTokenLifetime}
+		r := endpointRequest(t, h, ep, h.tokenFor(token))
+		r.Header.Set("Origin", extraOrigin)
+		res, code := h.send(t, r)
+		if startsSession(ep.OperationID) {
+			if code != string(apierrors.CrossOriginRejected) {
+				t.Errorf("%s: %d %s", ep.OperationID, res.StatusCode, code)
+			}
+			continue
+		}
+		if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
+			t.Errorf("%s did not take the token: %d %s", ep.OperationID, res.StatusCode, code)
+		}
+		if res.StatusCode < 300 {
+			served++
+		}
+	}
+	if served < 5 {
+		t.Errorf("only %d endpoints served the request", served)
+	}
+}
+
+// A session refuses an extra origin itself, also for an operation that nobody
+// added to startsSession, and gives its backup export back.
+//
+// Task: TASK-0583 AC-02
+func TestStartSessionRefusesExtraOrigins(t *testing.T) {
+	h := newFilesHarness(t)
+	h.files.Origins = withExtra(t, &[]string{extraOrigin})
+	for origin, want := range map[string]int{"": http.StatusSeeOther, "null": http.StatusSeeOther, panelOrigin: http.StatusSeeOther, extraOrigin: http.StatusForbidden, "https://evil.example": http.StatusForbidden} {
+		released := 0
+		w, r := httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		req := &request{w: w, r: r, ctx: r.Context(), serverID: h.serverID, claims: tokens.DataPathClaims{UserID: h.userID, AuthVersion: 1, GrantGeneration: 1}}
+		h.files.startSession(req, &downloadSession{backup: &backupSession{release: func() { released++ }}}, func(id string) string { return "/" + id })
+		if refused := want == http.StatusForbidden; w.Code != want || (w.Header().Get("Set-Cookie") == "") != refused || (w.Header().Get("Location") == "") != refused || (released == 1) != refused {
+			t.Errorf("from %q: %d %v, released %d times", origin, w.Code, w.Header(), released)
+		}
+	}
+	if n := len(h.files.sessions.sessions); n != 3 {
+		t.Errorf("%d sessions, want those of the panel", n)
 	}
 }
 

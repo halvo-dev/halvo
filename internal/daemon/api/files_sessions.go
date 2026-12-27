@@ -202,12 +202,19 @@ func (f *Files) createDownloadSession(req *request) {
 }
 
 // startSession registers s for the token of req and redirects to it with the
-// session cookie; the token was already consumed.
+// session cookie; the token was already consumed. Only a page of the panel gets
+// the cookie (T-D12). Files.serve refuses the others before it reads the token;
+// the check here holds for an operation that startsSession does not name.
 func (f *Files) startSession(req *request, s *downloadSession, path func(id string) string) {
 	discard := func() {
 		if s.backup != nil {
 			s.backup.release()
 		}
+	}
+	if origin := req.r.Header.Get("Origin"); origin != "" && origin != "null" && !allowedPanelOrigin(f.Origins, f.Origin, origin) {
+		discard()
+		f.problem(req.w, req.r, apierrors.CrossOriginRejected, nil, true)
+		return
 	}
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
