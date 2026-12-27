@@ -1464,7 +1464,7 @@ enum NetworkMode {
   // before its first instruction the daemon loads the table
   // inet halvo_host_<server_id> for that slice, IPv4 and IPv6. Output drops
   // every local destination except the node's allocation ports and the
-  // container_access tuples, and drops the service catalogue, link-local
+  // container_access tuples, and drops the service catalog, link-local
   // (metadata) addresses and the panel's non-public addresses; input accepts new
   // connections only on the server's own allocation ports. The daemon verifies
   // it every 10 s and stops the server when it deviates
@@ -1483,7 +1483,7 @@ enum NetworkMode {
   // server joins the operator's Docker network network_name behind the sandbox
   // of SPEC-0013: the guard table is in the sandbox's network namespace before
   // the server starts and drops every address of the host, the network's
-  // gateway included, the service catalogue, link-local addresses and the panel's
+  // gateway included, the service catalog, link-local addresses and the panel's
   // addresses. User namespaces stay on. With the driver bridge the sandbox
   // publishes ServerSpec.ports; with macvlan and ipvlan ports is empty and
   // address_v4 is the server's allocation. Other containers on that network

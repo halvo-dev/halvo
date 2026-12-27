@@ -124,7 +124,7 @@ func TestTASK0513NodeLinkRules(t *testing.T) {
 		// S-15, host mode: the operator's consent, the isolation and its check.
 		"it runs with the local flag --allow-host-network and does not reach the panel through an address of this node. The daemon checks both again at every start; the panel cannot override it (T-P04).",
 		"before its first instruction the daemon loads the table inet halvo_host_<server_id> for that slice, IPv4 and IPv6.",
-		"Output drops every local destination except the node's allocation ports and the container_access tuples, and drops the service catalogue, link-local (metadata) addresses and the panel's non-public addresses; input accepts new connections only on the server's own allocation ports.",
+		"Output drops every local destination except the node's allocation ports and the container_access tuples, and drops the service catalog, link-local (metadata) addresses and the panel's non-public addresses; input accepts new connections only on the server's own allocation ports.",
 		"The daemon verifies it every 10 s and stops the server when it deviates (EXIT_REASON_NETWORK_GUARD_FAILED).",
 		"but has no user namespace of its own.",
 		"SERVER_PORT, SERVER_IP and the template keys server.container_port and server.ip carry these two",
