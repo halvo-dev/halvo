@@ -44,6 +44,17 @@
   {"name": "program from a variable", "line": "{{SERVER_JARFILE}} --world {{WORLD}}", "mode": "shell", "codes": ["startup_shell_interpreter"], "template": ["{{var.SERVER_JARFILE}} --world {{var.WORLD}}"]},
   {"name": "evaluated variable", "line": "python3 -c \"{{EXTRA_FLAGS}}\"", "mode": "shell", "codes": ["startup_shell_interpreter"], "template": ["python3 -c \"{{var.EXTRA_FLAGS}}\""]},
 
+  {"name": "exec before the program", "line": "exec java -Xmx{{SERVER_MEMORY}}M -jar {{SERVER_JARFILE}}", "mode": "shell", "template": ["exec java -Xmx{{server.heap_mib}}M -jar {{var.SERVER_JARFILE}}"]},
+  {"name": "eval", "line": "eval ./server --world {{WORLD}}", "mode": "shell", "template": ["eval ./server --world {{var.WORLD}}"]},
+  {"name": "ulimit alone", "line": "ulimit -n 4096", "mode": "shell", "template": ["ulimit -n 4096"]},
+  {"name": "cd alone", "line": "cd game", "mode": "shell", "template": ["cd game"]},
+  {"name": "export alone", "line": "export WORLD", "mode": "shell", "template": ["export WORLD"]},
+  {"name": "time keyword", "line": "time ./server --world {{WORLD}}", "mode": "shell", "template": ["time ./server --world {{var.WORLD}}"]},
+  {"name": "quoted builtin", "line": "'exec' ./server", "mode": "shell", "template": ["'exec' ./server"]},
+  {"name": "builtin name as an argument", "line": "./server exec time cd", "mode": "argv", "template": ["./server", "exec", "time", "cd"]},
+  {"name": "program file named like a builtin", "line": "./exec --world {{WORLD}}", "mode": "argv", "template": ["./exec", "--world", "{{var.WORLD}}"]},
+  {"name": "program path named like a keyword", "line": "/usr/bin/time ./server", "mode": "argv", "template": ["/usr/bin/time", "./server"]},
+
   {"name": "newline", "line": "./update.sh\n./server", "mode": "shell", "error": "field_invalid"},
   {"name": "carriage return", "line": "./server;\r", "mode": "shell", "error": "field_invalid"},
   {"name": "control character", "line": "./server; printf '\u001b[0m'", "mode": "shell", "error": "field_invalid"},

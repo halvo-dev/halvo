@@ -3,6 +3,7 @@ package importer
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/halvo/halvo/gen/egg"
@@ -44,11 +45,23 @@ func (t *translator) startupEntries() (entries, bad []startupEntry) {
 	return entries, bad
 }
 
+// shellWords are the keywords and builtin commands of sh and bash that are no
+// program of their own, so a line that starts with one runs only in a shell.
+// Builtins that images also have as a program (echo, test, kill) are not here.
+var shellWords = []string{
+	"!", "[[", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for", "function", "if", "in", "select", "then", "time", "until", "while", "{", "}",
+	"alias", "bg", "bind", "break", "builtin", "caller", "cd", "command", "compgen", "complete", "compopt", "continue", "declare", "dirs", "disown",
+	"enable", "eval", "exec", "exit", "export", "fc", "fg", "getopts", "hash", "help", "history", "jobs", "let", "local", "logout", "mapfile",
+	"popd", "pushd", "read", "readarray", "readonly", "return", "set", "shift", "shopt", "source", "suspend", "times", "trap", "type", "typeset",
+	"ulimit", "umask", "unalias", "unset", "wait",
+}
+
 // needsShell reports why a source startup line cannot run as an argv: the
-// construct § Startup tokenization rejects or the part of § Program rule it
-// breaks. Both are empty for a line that can, and for an empty line. The
-// answer does not depend on the placeholder rewriting, which changes only the
-// text between the braces.
+// construct § Startup tokenization rejects, the part of § Program rule it
+// breaks, or a first word that only a shell knows (exec, ulimit). Both are
+// empty for a line that can, and for an empty line. The answer does not depend
+// on the placeholder rewriting, which changes only the text between the
+// braces.
 func needsShell(line string) (construct *TokenError, program format.ProgramViolation) {
 	argv, err := Tokenize(line)
 	if err != nil {
@@ -57,7 +70,10 @@ func needsShell(line string) (construct *TokenError, program format.ProgramViola
 		}
 		return construct, format.ProgramOK
 	}
-	return nil, format.CheckProgram(argv)
+	if program = format.CheckProgram(argv); program == format.ProgramOK && slices.Contains(shellWords, argv[0]) {
+		construct = &TokenError{Construct: "the shell command " + argv[0], Offset: len(line) - len(strings.TrimLeft(line, " \t"))}
+	}
+	return construct, program
 }
 
 // NeedsShell reports whether an egg with this source startup line is imported
