@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"mime"
 	netmail "net/mail"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -226,5 +227,99 @@ func TestNotifierTogglesAndWithoutMail(t *testing.T) {
 	w.record(t, ev)
 	if rows := w.rows(t); len(rows) != 1 || rows[0].Template != "install_finished" {
 		t.Fatalf("%+v", rows)
+	}
+}
+
+// Names are text of the server's users. Whatever they spell, the event is
+// recorded and its mail queued.
+//
+// Task: TASK-0661
+func TestNotifierQueuesNamesWithAnEscapeSequence(t *testing.T) {
+	w := newNotifyWorld(t)
+	s := smtpfake.Start(t, smtpfake.Options{})
+	configure(t, w.p, s.Host(), s.Port(), mail.EncryptionNone)
+	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET name = $2 WHERE id = $1`, w.srv, escapeText); err != nil {
+		t.Fatal(err)
+	}
+	system := genactivity.Actor{Kind: genactivity.SystemActor}
+	w.record(t, genactivity.Event{Name: genactivity.ServerInstallFinish, Actor: system, ServerID: w.srv,
+		Properties: props(t, genactivity.ServerInstallFinishProperties{Succeeded: true})})
+	w.record(t, genactivity.Event{Name: genactivity.ServerReinstallFinish, Actor: system, ServerID: w.srv,
+		Properties: props(t, genactivity.ServerReinstallFinishProperties{Succeeded: false, ExitCode: 1})})
+	rows := w.rows(t)
+	if len(rows) != 2 || rows[0].Template != "install_finished" || rows[1].Template != "reinstall_finished" {
+		t.Fatalf("queued %+v, want both mails", rows)
+	}
+	for _, r := range rows {
+		if got := jsonData(t, r.Data)["server_name"]; got != escapeText {
+			t.Errorf("%s: server name %q, want %q", r.Template, got, escapeText)
+		}
+	}
+	if n, err := w.p.App.MailDelivery.Deliver(t.Context()); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	for _, m := range s.Messages() {
+		msg, err := netmail.ReadMessage(strings.NewReader(m.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if subject, _ := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); !strings.HasSuffix(subject, escapeText) {
+			t.Errorf("subject %q does not name the server", subject)
+		}
+	}
+}
+
+// A mail that the outbox refuses costs only itself: the event and the change
+// around it stay, and the sweep logs one line without a value of the mail.
+//
+// Task: TASK-0661
+func TestNotifierDropsARefusedMailAlone(t *testing.T) {
+	w := newNotifyWorld(t)
+	configure(t, w.p, "127.0.0.1", 2525, mail.EncryptionNone)
+	if _, err := w.p.Pool.Exec(t.Context(), `UPDATE auth.users SET email = 'no-address' WHERE id = $1`, w.owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	summaries := func() (found []string) {
+		t.Helper()
+		if err := w.p.App.MailDelivery.Sweep(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		logs := w.p.Logs.String()
+		if strings.Contains(logs, "no-address") {
+			t.Errorf("the recipient is in the log:\n%s", logs)
+		}
+		for line := range strings.SplitSeq(logs, "\n") {
+			if strings.Contains(line, "Notification mails refused as invalid and dropped (summary)") {
+				found = append(found, line)
+			}
+		}
+		return found
+	}
+	if got := summaries(); len(got) != 0 {
+		t.Fatalf("logged without a refused mail: %v", got)
+	}
+	system := genactivity.Actor{Kind: genactivity.SystemActor}
+	for range 3 {
+		w.record(t, genactivity.Event{Name: genactivity.ServerInstallFinish, Actor: system, ServerID: w.srv,
+			Properties: props(t, genactivity.ServerInstallFinishProperties{Succeeded: false, ExitCode: 3})})
+	}
+	var events, notifications int
+	if err := w.p.Pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM activity.events WHERE event = 'server:install.finish'),
+		(SELECT count(*) FROM notifications.notifications WHERE kind = 'server_install_failed' AND user_id = $1)`, w.owner.ID).Scan(&events, &notifications); err != nil {
+		t.Fatal(err)
+	}
+	if rows := w.rows(t); events != 3 || notifications != 3 || len(rows) != 0 {
+		t.Fatalf("%d events, %d notifications in the panel, mails %+v; want 3, 3 and none", events, notifications, rows)
+	}
+	got := summaries()
+	if len(got) != 1 {
+		t.Fatalf("%d summaries, want one: %v", len(got), got)
+	}
+	line := jsonData(t, got[0])
+	if line["count"] != float64(3) || !reflect.DeepEqual(line["templates"], []any{"install_finished"}) || !reflect.DeepEqual(line["sample_server_ids"], []any{w.srv}) {
+		t.Errorf("summary %v", line)
+	}
+	if again := summaries(); len(again) != 1 {
+		t.Errorf("the next sweep logged the same mails again: %v", again)
 	}
 }

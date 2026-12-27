@@ -1231,6 +1231,9 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch int64, msg *
 		h.logUnknownStreamCommand(ctx, nodeID, "DiagnosticsChunk", unknownID)
 		return nil, err
 	case *daemonv1.ConnectRequest_StateChanged:
+		var malformed malformedValues
+		malformed.exitReason(m.StateChanged)
+		h.logMalformed(ctx, nodeID, "ServerStateChanged", &malformed)
 		return h.event(ctx, nodeID, epoch, m.StateChanged)
 	case *daemonv1.ConnectRequest_ResourceReport:
 		var malformed malformedValues

@@ -156,6 +156,102 @@ func TestNodeManagementResultBoundToNodeAndEpoch(t *testing.T) {
 	}
 }
 
+// An invalid result of a management command settles the command as failed and
+// ends its lease. It costs neither the message of the node nor the entries next
+// to it, and the panel may try the effect again.
+//
+// Task: TASK-0661
+func TestInvalidManagementResultFailsItsCommand(t *testing.T) {
+	hash := strings.Repeat("a", 64)
+	snapshots := func(list *daemonv1.SnapshotList) func(*daemonv1.CommandResult) {
+		return func(res *daemonv1.CommandResult) { res.Snapshots = list }
+	}
+	tagged := func(tag string) func(*daemonv1.CommandResult) {
+		return snapshots(&daemonv1.SnapshotList{Snapshots: []*daemonv1.SnapshotInfo{{Id: hash}, {Id: hash, Tags: []string{"halvo", tag}}}})
+	}
+	for _, tc := range []struct {
+		name, field string
+		result      func(*daemonv1.CommandResult)
+	}{
+		{"NUL in a key ID", "management", func(res *daemonv1.CommandResult) {
+			res.Management = &daemonv1.ManagementOutcome{KeyId: "raw-value\x00"}
+		}},
+		{"too many files", "management", func(res *daemonv1.CommandResult) {
+			res.Management = &daemonv1.ManagementOutcome{RestoreFileCount: 10_000_001}
+		}},
+		{"NUL in a snapshot ID", "snapshots", snapshots(&daemonv1.SnapshotList{Snapshots: []*daemonv1.SnapshotInfo{{Id: hash[1:] + "\x00"}}})},
+		{"NUL in a tag", "snapshots", tagged("raw-value\x00")},
+		{"line break in a tag", "snapshots", tagged("raw-value\nx")},
+		{"NUL in the cursor", "snapshots", snapshots(&daemonv1.SnapshotList{Truncated: true, NextCursor: "raw-value\x00"})},
+	} {
+		for _, in := range []string{"Hello", "CommandResult"} {
+			t.Run(tc.name+" in "+in, func(t *testing.T) {
+				w := setup(t)
+				d := w.p.EnrollNode("management")
+				d.MustHello(t)
+				w.node = d.NodeID
+				var create string
+				w.server, create = w.p.CreateServer(w.cookie, w.node, w.subj.UserID)
+				r := nodeRepository(t, w)
+				ctx := t.Context()
+				work := func() {
+					t.Helper()
+					if err := w.s.Work(ctx, backups.JobArgs{Operation: "init", RepositoryID: r.ID}); err == nil {
+						t.Fatal("init completed without a valid result")
+					}
+				}
+				work()
+				var command string
+				if err := w.p.Pool.QueryRow(ctx, `SELECT command_id FROM backups.management_commands WHERE repository_id=$1`, r.ID).Scan(&command); err != nil {
+					t.Fatal(err)
+				}
+				res := paneltest.ResultMsg(command, "")
+				tc.result(res)
+				// The node repeats the result until it is acknowledged.
+				for i := range 2 {
+					var err error
+					if in == "Hello" {
+						_, err = d.Hello(nil, []*daemonv1.CommandStatus{{CommandId: command, Result: res}, {CommandId: create, Open: true}})
+					} else {
+						_, err = w.p.App.NodeLink.Process(ctx, w.node, 1, &daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: res}})
+					}
+					if err != nil {
+						t.Fatalf("message %d refused: %v", i, err)
+					}
+				}
+				var state, lease string
+				var stored []byte
+				if err := w.p.Pool.QueryRow(ctx, `SELECT c.state,l.state,c.result FROM backups.management_commands c JOIN backups.repository_leases l ON l.id=c.lease_id WHERE c.command_id=$1`, command).Scan(&state, &lease, &stored); err != nil {
+					t.Fatal(err)
+				}
+				if state != "failed" || lease != "ended" {
+					t.Errorf("command is %s and its lease %s, want failed and ended", state, lease)
+				}
+				var kept daemonv1.CommandResult
+				if err := proto.Unmarshal(stored, &kept); err != nil || kept.GetErrorCode() != string(apierrors.BackupTargetUnavailable) || kept.GetManagement() != nil || kept.GetSnapshots() != nil {
+					t.Errorf("stored result %v (%v), want a failure alone", &kept, err)
+				}
+				if st, _ := w.p.Command(create); in == "Hello" && st != "accepted" {
+					t.Errorf("the entry next to it is %s, want accepted", st)
+				}
+				logs := w.p.Logs.String()
+				if n := strings.Count(logs, "Rejected repository management result"); n != 1 || !strings.Contains(logs, `"field":"`+tc.field+`"`) {
+					t.Errorf("%d lines about the rejected result, want one with the field %s", n, tc.field)
+				}
+				if strings.Contains(logs, "raw-value") {
+					t.Error("a value of the node is in the log")
+				}
+				w.p.Clock.Advance(time.Minute)
+				work()
+				var commands int
+				if err := w.p.Pool.QueryRow(ctx, `SELECT count(*) FROM backups.management_commands WHERE repository_id=$1`, r.ID).Scan(&commands); err != nil || commands != 2 {
+					t.Errorf("%d commands (%v), want a second attempt", commands, err)
+				}
+			})
+		}
+	}
+}
+
 func TestNodeOrphanRecoveryRotationResumesAfterKeyAdd(t *testing.T) {
 	w := setup(t)
 	ctx := t.Context()

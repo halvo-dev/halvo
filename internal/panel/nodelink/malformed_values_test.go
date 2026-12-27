@@ -297,3 +297,58 @@ func TestMalformedValuesAreLoggedOncePerInterval(t *testing.T) {
 		}
 	}
 }
+
+// An exit reason that the panel cannot store costs only itself. The node
+// repeats the state change until it is acknowledged, so the change applies, and
+// the last known exit stays.
+// Task: TASK-0661
+func TestStateChangeWithAnUnknownExitReason(t *testing.T) {
+	t.Parallel()
+	const lastExit = `SELECT runtime_state || ', ' || coalesce(last_exit_reason, 'none') FROM servers.servers WHERE id = $1`
+	event := func(w *orderWorld, seq uint64, state daemonv1.ServerState, reason *daemonv1.ExitReason) *daemonv1.ConnectRequest {
+		m := paneltest.Event(w.d.Epoch, seq, w.srvs[0], state)
+		m.GetStateChanged().ExitReason = reason
+		return m
+	}
+	offline := daemonv1.ServerState_SERVER_STATE_OFFLINE
+	t.Run("on the stream", func(t *testing.T) {
+		t.Parallel()
+		w := newServersWorld(t, 1)
+		s := w.d.Connect(t)
+		defer s.Close()
+		for i, m := range []*daemonv1.ConnectRequest{
+			event(w, 1, offline, daemonv1.ExitReason_EXIT_REASON_STOPPED.Enum()),
+			event(w, 2, running, nil),
+			event(w, 3, offline, daemonv1.ExitReason(99).Enum()),
+		} {
+			if err := s.Send(m); err != nil {
+				t.Fatal(err)
+			}
+			if got := ack(t, s).GetSeq(); got != uint64(i+1) {
+				t.Fatalf("ack %d, want %d", got, i+1)
+			}
+		}
+		if got := w.text(t, lastExit, w.srvs[0]); got != "offline, stopped" {
+			t.Errorf("server is %s, want offline, stopped", got)
+		}
+		wantMalformed(t, w.p, "ServerStateChanged", "exit_reason")
+	})
+	// The contract has this value, but no negotiated version of it: the gate of
+	// the stream clears it before. It must not depend on that gate.
+	t.Run("port conflict", func(t *testing.T) {
+		t.Parallel()
+		w := newServersWorld(t, 1)
+		for i, m := range []*daemonv1.ConnectRequest{
+			event(w, 1, running, nil),
+			event(w, 2, offline, daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum()),
+		} {
+			if err := w.process(w.p.App.NodeLink, m); err != nil {
+				t.Fatalf("event %d closes the stream: %v", i+1, err)
+			}
+		}
+		if got := w.text(t, lastExit, w.srvs[0]); got != "offline, none" {
+			t.Errorf("server is %s, want offline, none", got)
+		}
+		wantMalformed(t, w.p, "ServerStateChanged", "exit_reason")
+	})
+}

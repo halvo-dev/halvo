@@ -184,6 +184,61 @@ func (s *Service) DeliverManagement(ctx context.Context, id string) error {
 	return errNodePending
 }
 
+// cleanManagementResult returns the bounded part of res that the panel stores,
+// and how many tree digests of a listing it left out. field names the part that
+// makes the result invalid; then there is nothing to store.
+func cleanManagementResult(res *daemonv1.CommandResult) (clean *daemonv1.CommandResult, malformed int, field string) {
+	clean = &daemonv1.CommandResult{CommandId: res.CommandId, Outcome: res.Outcome, CompletedAt: res.CompletedAt}
+	if res.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		clean.ErrorCode = string(apierrors.BackupTargetUnavailable)
+	}
+	if m := res.GetManagement(); m != nil {
+		if m.GetBackendBytes() > math.MaxInt64 || m.GetRawBytes() > math.MaxInt64 || m.GetSnapshotCount() > math.MaxInt64 || m.GetSampleFiles() > 64 || m.GetRestoreSizeBytes() > math.MaxInt64 || m.GetRestoreFileCount() > 10000000 {
+			return nil, 0, "management"
+		}
+		for _, id := range []string{m.KeyId, m.ServerKeyId, m.RecoveryKeyId} {
+			if id != "" && !snapshotID(id) {
+				return nil, 0, "management"
+			}
+		}
+		clean.Management = &daemonv1.ManagementOutcome{KeyId: m.KeyId, ServerKeyId: m.ServerKeyId, RecoveryKeyId: m.RecoveryKeyId, RawBytes: m.RawBytes, BackendBytes: m.BackendBytes, SnapshotCount: m.SnapshotCount, SampleOk: m.SampleOk, SampleFiles: m.SampleFiles}
+		clean.Management.RestoreSizeBytes, clean.Management.RestoreFileCount = m.RestoreSizeBytes, m.RestoreFileCount
+	}
+	list := res.GetSnapshots()
+	if list == nil {
+		return clean, 0, ""
+	}
+	if len(list.Snapshots) > 1000 || len(list.NextCursor) > 4096 || strings.Contains(list.NextCursor, "\x00") {
+		return nil, 0, "snapshots"
+	}
+	clean.Snapshots = &daemonv1.SnapshotList{Truncated: list.Truncated, NextCursor: list.NextCursor, CursorReset: list.CursorReset}
+	for _, info := range list.Snapshots {
+		if info == nil || !snapshotID(info.Id) || len(info.Tags) > 32 {
+			return nil, 0, "snapshots"
+		}
+		// A missing time is the zero time, as in restic's own output.
+		at := info.Time
+		if at == nil {
+			at = timestamppb.New(time.Time{})
+		}
+		if at.CheckValid() != nil {
+			return nil, 0, "snapshots"
+		}
+		tree := info.TreeId
+		if _, ok := contentDigest(tree); !ok {
+			tree = ""
+			malformed++
+		}
+		for _, tag := range info.Tags {
+			if len(tag) > 512 || strings.ContainsAny(tag, "\x00\r\n") {
+				return nil, 0, "snapshots"
+			}
+		}
+		clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: at, Tags: info.Tags, TreeId: tree})
+	}
+	return clean, malformed, ""
+}
+
 // ApplyManagementResultTx consumes only this node's matching-epoch command and
 // whitelists its bounded outcome. Raw detail/stderr never enters an API or log.
 func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, res *daemonv1.CommandResult) (bool, error) {
@@ -216,62 +271,20 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 	if state == "succeeded" || state == "failed" {
 		return true, nil
 	}
-	management := res.GetManagement()
-	if management != nil && (len(management.GetKeyId()) > 64 || len(management.GetServerKeyId()) > 64 || len(management.GetRecoveryKeyId()) > 64 || management.GetBackendBytes() > math.MaxInt64 || management.GetRawBytes() > math.MaxInt64 || management.GetSnapshotCount() > math.MaxInt64 || management.GetSampleFiles() > 64 || management.GetRestoreSizeBytes() > math.MaxInt64 || management.GetRestoreFileCount() > 10000000) {
-		return true, validation("/management")
+	clean, malformed, field := cleanManagementResult(res)
+	if field != "" {
+		// An error here would fail the message of the node, which sends the
+		// result again. The command fails instead, and its lease ends.
+		s.Logger.WarnContext(ctx, "Rejected repository management result", "command_id", res.GetCommandId(), "field", field)
+		clean = &daemonv1.CommandResult{CommandId: res.CommandId, Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, CompletedAt: res.CompletedAt, ErrorCode: string(apierrors.BackupTargetUnavailable)}
 	}
-	clean := &daemonv1.CommandResult{CommandId: res.CommandId, Outcome: res.Outcome, CompletedAt: res.CompletedAt}
-	if res.Outcome != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
-		clean.ErrorCode = "backup_target_unavailable"
-	}
-	if management != nil {
-		for _, id := range []string{management.KeyId, management.ServerKeyId, management.RecoveryKeyId} {
-			if id != "" && !snapshotID(id) {
-				return true, validation("/management")
-			}
-		}
-		clean.Management = &daemonv1.ManagementOutcome{KeyId: management.KeyId, ServerKeyId: management.ServerKeyId, RecoveryKeyId: management.RecoveryKeyId, RawBytes: management.RawBytes, BackendBytes: management.BackendBytes, SnapshotCount: management.SnapshotCount, SampleOk: management.SampleOk, SampleFiles: management.SampleFiles}
-		clean.Management.RestoreSizeBytes, clean.Management.RestoreFileCount = management.RestoreSizeBytes, management.RestoreFileCount
-	}
-	if list := res.GetSnapshots(); list != nil {
-		if len(list.Snapshots) > 1000 || len(list.NextCursor) > 4096 {
-			return true, validation("/snapshots")
-		}
-		clean.Snapshots = &daemonv1.SnapshotList{Truncated: list.Truncated, NextCursor: list.NextCursor, CursorReset: list.CursorReset}
-		malformed := 0
-		for _, info := range list.Snapshots {
-			if info == nil || !snapshotID(info.Id) || len(info.Tags) > 32 {
-				return true, validation("/snapshots")
-			}
-			// A missing time is the zero time, as in restic's own output.
-			at := info.Time
-			if at == nil {
-				at = timestamppb.New(time.Time{})
-			}
-			if at.CheckValid() != nil {
-				return true, validation("/snapshots")
-			}
-			// An error here would refuse the node's whole Hello.
-			tree := info.TreeId
-			if _, ok := contentDigest(tree); !ok {
-				tree = ""
-				malformed++
-			}
-			for _, tag := range info.Tags {
-				if len(tag) > 512 || strings.ContainsAny(tag, "\x00\r\n") {
-					return true, validation("/snapshots")
-				}
-			}
-			clean.Snapshots.Snapshots = append(clean.Snapshots.Snapshots, &daemonv1.SnapshotInfo{Id: info.Id, Time: at, Tags: info.Tags, TreeId: tree})
-		}
-		s.malformedDigests(ctx, res.GetCommandId(), malformed)
-	}
+	s.malformedDigests(ctx, res.GetCommandId(), malformed)
 	data, err := proto.Marshal(clean)
 	if err != nil {
 		return true, err
 	}
 	next := "failed"
-	if res.GetOutcome() == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+	if clean.GetOutcome() == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
 		next = "succeeded"
 	}
 	if _, err := tx.Exec(ctx, `UPDATE backups.management_commands SET state=$2,result=$3,completed_at=$4 WHERE command_id=$1`, res.GetCommandId(), next, data, s.Clock.Now()); err != nil {

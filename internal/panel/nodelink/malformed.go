@@ -7,6 +7,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/backups"
+	"github.com/halvo/halvo/internal/panel/servers"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
 
@@ -124,6 +125,15 @@ func (m *malformedValues) progress(p *daemonv1.BackupProgress) bool {
 		return true
 	}
 	return false
+}
+
+// exitReason clears an exit reason that the panel does not know. The state
+// change itself stays: the node repeats it until it is acknowledged.
+func (m *malformedValues) exitReason(ev *daemonv1.ServerStateChanged) {
+	if ev.ExitReason != nil && !servers.KnownExitReason(ev.GetExitReason()) {
+		ev.ExitReason = nil
+		m.add("exit_reason")
+	}
 }
 
 // logMalformed logs what was discarded from the message in, at most once per

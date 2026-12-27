@@ -3,6 +3,7 @@ package mail_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -67,17 +68,67 @@ func TestEnqueue(t *testing.T) {
 	if n != 1 || state != "pending" || locale != "en" || data != `{"server_name": "<b>srv</b>", "permission_count": 3}` || !next.Equal(p.Clock.Now().Truncate(time.Microsecond)) {
 		t.Fatalf("row %d %s %s %s %v", n, state, locale, data, next)
 	}
+	deep := map[string]any{}
+	for range 8 {
+		deep = map[string]any{"x": deep}
+	}
 	for name, m := range map[string]mail.Message{
 		"unknown template": {Template: "phish", RecipientAddress: u.Email},
 		"auth template":    {Template: "password_reset", RecipientUserID: u.ID, RecipientAddress: u.Email},
 		"locale":           {Template: "test", RecipientAddress: u.Email, Locale: "fr"},
 		"address":          {Template: "test", RecipientAddress: "a b@example.test"},
 		"NUL":              {Template: "test", RecipientAddress: u.Email, Data: map[string]any{"x": "a\x00"}},
+		"too deep":         {Template: "test", RecipientAddress: u.Email, Data: deep},
 		"too large":        {Template: "test", RecipientAddress: u.Email, Data: map[string]any{"x": strings.Repeat("a", mail.MaxDataBytes)}},
 	} {
 		err := db.InTx(ctx, p.Pool, func(tx pgx.Tx) error { _, err := p.App.Mail.Enqueue(ctx, tx, m); return err })
 		if !errors.Is(err, mail.ErrInvalidMessage) {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// escapeText is printable text. Its JSON encoding holds the escape sequence of
+// a NUL.
+const escapeText = `world \u0000 one`
+
+// The outbox refuses a NUL, not a text that only spells its escape sequence.
+//
+// Task: TASK-0661
+func TestEnqueueRefusesOnlyARealNUL(t *testing.T) {
+	p, u := setup(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name  string
+		data  map[string]any
+		valid bool
+	}{
+		{"text", map[string]any{"x": escapeText}, true},
+		{"key", map[string]any{escapeText: "x"}, true},
+		{"backslash before a NUL", map[string]any{"x": "\\\x00"}, false},
+		{"text and NUL", map[string]any{"a": escapeText, "b": "\x00"}, false},
+		{"NUL in a key", map[string]any{"a\x00": "x"}, false},
+		{"NUL in a list", map[string]any{"x": []string{"a", "b\x00"}}, false},
+		{"NUL below a key", map[string]any{"x": map[string]any{"y": []any{1, "\x00"}}}, false},
+	} {
+		var data string
+		err := db.InTx(ctx, p.Pool, func(tx pgx.Tx) error {
+			id, err := p.App.Mail.Enqueue(ctx, tx, mail.Message{Template: "test", RecipientAddress: u.Email, Data: tc.data})
+			if err != nil {
+				return err
+			}
+			return tx.QueryRow(ctx, `SELECT data::text FROM mail.outbox WHERE id = $1`, id).Scan(&data)
+		})
+		if !tc.valid {
+			if !errors.Is(err, mail.ErrInvalidMessage) {
+				t.Errorf("%s: %v, want ErrInvalidMessage", tc.name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+		} else if got := jsonData(t, data); !reflect.DeepEqual(got, tc.data) {
+			t.Errorf("%s: stored %v, want %v", tc.name, got, tc.data)
 		}
 	}
 }

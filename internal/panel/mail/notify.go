@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -119,10 +120,15 @@ func (n *Notifier) WriteOutbox(ctx context.Context, tx pgx.Tx, rec activity.Reco
 	if k := rec.Event.Actor.Kind; (k == genactivity.UserActor || k == genactivity.APIKeyActor) && rec.Event.Actor.ID != "" {
 		m.CauseActorID = rec.Event.Actor.ID
 	}
-	if _, err := n.Outbox.Enqueue(ctx, tx, m); err != nil {
-		return err
+	_, err = n.Outbox.Enqueue(ctx, tx, m)
+	if errors.Is(err, ErrInvalidMessage) {
+		// Nothing was written. A mail that cannot be sent costs only itself,
+		// never the event or the change around it: a node whose message caused
+		// the change would send it again and again.
+		n.Outbox.refuse(tmpl, rec.Event.ServerID)
+		return nil
 	}
-	return nil
+	return err
 }
 
 // resolve finds the recipient and the template data of an event: account

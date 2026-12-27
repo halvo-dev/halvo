@@ -61,6 +61,10 @@ var MigrationPhases = map[daemonv1.MigrationPhase]string{
 	daemonv1.MigrationPhase_MIGRATION_PHASE_FAILED: "failed",
 }
 
+// exitReasons maps the ExitReason values that servers.last_exit_reason can
+// store. EXIT_REASON_PORT_CONFLICT is not one of them yet: its CHECK has no
+// port_conflict, and no negotiated contract has the value (nodelink.ForContract
+// clears it).
 var exitReasons = map[daemonv1.ExitReason]string{
 	daemonv1.ExitReason_EXIT_REASON_EXITED:               "exited",
 	daemonv1.ExitReason_EXIT_REASON_OOM_KILLED:           "out_of_memory",
@@ -419,12 +423,14 @@ func (s *Service) storeOutcomeApplied(ctx context.Context, tx pgx.Tx, nodeID str
 // running core rows are released (D54).
 func (s *Service) applyExit(ctx context.Context, tx pgx.Tx, nodeID string, ev *daemonv1.ServerStateChanged) error {
 	q := store.New(tx)
-	if ev.ExitReason != nil {
+	// A reason that the panel does not know changes no last exit; the rest of
+	// the event applies.
+	if reason, known := exitReasons[ev.GetExitReason()]; known {
 		at := s.Clock.Now()
 		if ts := ev.GetOccurredAt(); ts != nil {
 			at = ts.AsTime()
 		}
-		if err := q.SetLastExit(ctx, store.SetLastExitParams{ID: ev.GetServerId(), NodeID: nodeID, Reason: ptr(exitReasons[ev.GetExitReason()]), Code: ev.ExitCode, At: &at}); err != nil {
+		if err := q.SetLastExit(ctx, store.SetLastExitParams{ID: ev.GetServerId(), NodeID: nodeID, Reason: &reason, Code: ev.ExitCode, At: &at}); err != nil {
 			return dbErr("last exit", err)
 		}
 	}

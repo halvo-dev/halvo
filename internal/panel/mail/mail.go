@@ -8,6 +8,7 @@ package mail
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -28,6 +29,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/shared/secret"
+	"github.com/halvo/halvo/internal/shared/strictjson"
 )
 
 // Templates are the built-in templates (D14; the SPEC-0009 D77 auth mails
@@ -57,6 +59,9 @@ var Locales = i18n.Supported
 
 // MaxDataBytes bounds the canonical template data (outbox CHECK).
 const MaxDataBytes = 16384
+
+// maxDataDepth bounds the nesting of the template data, which is flat today.
+const maxDataDepth = 8
 
 // ErrInvalidMessage wraps every refusal of a message; nothing was written.
 var ErrInvalidMessage = errors.New("mail: invalid message")
@@ -103,7 +108,12 @@ type Outbox struct {
 	// business transactions on a hot row.
 	mu    sync.Mutex
 	drops map[string]int64
+	// refused counts the notifications of invalid messages, by template and
+	// causing server, until the next Delivery.Sweep logs them.
+	refused map[refusal]int
 }
+
+type refusal struct{ template, serverID string }
 
 var _ Enqueuer = (*Outbox)(nil)
 
@@ -135,6 +145,35 @@ func (o *Outbox) withLocale(ctx context.Context, tx pgx.Tx, m Message) (Message,
 	return m, nil
 }
 
+// storable reports whether the outbox can hold the JSON object raw: it is within
+// its bounds, and no string or key holds U+0000, which PostgreSQL jsonb refuses
+// (D59). It reads the decoded strings: the encoded text of the six characters
+// \u0000 holds the escape sequence of U+0000 too.
+func storable(raw []byte) bool {
+	dec, err := strictjson.NewDecoder(raw, strictjson.Limits{MaxBytes: MaxDataBytes, MaxDepth: maxDataDepth})
+	if err != nil {
+		return false
+	}
+	for depth := 0; ; {
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		switch v := tok.(type) {
+		case string:
+			if strings.ContainsRune(v, 0) {
+				return false
+			}
+		case json.Delim:
+			if v == '{' || v == '[' {
+				depth++
+			} else if depth--; depth == 0 {
+				return true
+			}
+		}
+	}
+}
+
 func (o *Outbox) params(m Message) (store.InsertOutboxParams, error) {
 	if !slices.Contains(Templates, m.Template) {
 		return store.InsertOutboxParams{}, fmt.Errorf("%w: unknown template", ErrInvalidMessage)
@@ -157,9 +196,7 @@ func (o *Outbox) params(m Message) (store.InsertOutboxParams, error) {
 	if err != nil {
 		return store.InsertOutboxParams{}, fmt.Errorf("%w: data: %w", ErrInvalidMessage, err)
 	}
-	// PostgreSQL jsonb refuses U+0000 (D59); its escaped form is the only
-	// way it appears in canonical JSON.
-	if len(raw) > MaxDataBytes || strings.Contains(string(raw), `\u0000`) {
+	if !storable(raw) {
 		return store.InsertOutboxParams{}, fmt.Errorf("%w: data", ErrInvalidMessage)
 	}
 	p := store.InsertOutboxParams{
@@ -249,6 +286,23 @@ func (o *Outbox) drop(key string) {
 		o.drops = map[string]int64{}
 	}
 	o.drops[key]++
+}
+
+func (o *Outbox) refuse(template, serverID string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.refused == nil {
+		o.refused = map[refusal]int{}
+	}
+	o.refused[refusal{template, serverID}]++
+}
+
+func (o *Outbox) takeRefused() map[refusal]int {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	taken := o.refused
+	o.refused = nil
+	return taken
 }
 
 // Dropped returns the counts not yet flushed (tests).

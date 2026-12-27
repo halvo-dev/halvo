@@ -114,7 +114,8 @@ func TestScanStoresASnapshotWithoutTags(t *testing.T) {
 
 // A listing entry without a time does not refuse the node's report either. It
 // gets the zero time, which is what restic's own output without a time gives
-// for a gateway repository. A time that is present but invalid stays refused.
+// for a gateway repository. A time that is present but invalid makes the listing
+// invalid: its command fails, and nothing of it is stored (TASK-0661).
 //
 // Task: TASK-0636 AC-01
 func TestScanStoresASnapshotWithoutTime(t *testing.T) {
@@ -130,10 +131,22 @@ func TestScanStoresASnapshotWithoutTime(t *testing.T) {
 			{Id: taggedSnapshot, Time: timestamppb.New(w.p.Clock.Now()), Tags: []string{"nightly"}},
 			{Id: untaggedSnapshot, Time: &timestamppb.Timestamp{Nanos: -1}},
 		}
-		if found, err := w.applyListing(t, w.node, 1, res); !found || err == nil {
-			t.Fatalf("an invalid time was accepted: %v %v", found, err)
+		if found, err := w.applyListing(t, w.node, 1, res); !found || err != nil {
+			t.Fatalf("the invalid time refused the report: %v %v", found, err)
 		}
-		res.Snapshots.Snapshots[1].Time = nil
+		if state := w.str(t, `SELECT state FROM backups.management_commands WHERE command_id=$1`, res.CommandId); state != "failed" {
+			t.Fatalf("a listing with an invalid time is %s, want failed", state)
+		}
+		w.wantEvidence(t, r.ID, nil)
+		// The scan asks the node again.
+		w.p.Clock.Advance(time.Minute)
+		if err := w.scan(t, r.ID, "run"); err == nil {
+			t.Fatal("the scan finished with the refused listing")
+		}
+		listed := res.Snapshots.Snapshots
+		res = w.nodeListing(t, r.ID, nil)
+		res.Snapshots.Snapshots = listed
+		listed[0].Time, listed[1].Time = timestamppb.New(w.p.Clock.Now()), nil
 		if found, err := w.applyListing(t, w.node, 1, res); !found || err != nil {
 			t.Fatalf("the missing time refused the report: %v %v", found, err)
 		}
