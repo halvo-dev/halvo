@@ -1,6 +1,7 @@
 package image
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,22 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// Every node trusts these publishers unless its operator says otherwise, so a
+// new default has to be added here as well.
+//
+// Task: TASK-0556 AC-02
+func TestDefaultPrefixes(t *testing.T) {
+	want := []string{
+		"ghcr.io/parkervcp/games:", "ghcr.io/parkervcp/installers:", "ghcr.io/parkervcp/steamcmd:", "ghcr.io/parkervcp/yolks:",
+		"ghcr.io/pelican-eggs/games:", "ghcr.io/pelican-eggs/installers:", "ghcr.io/pelican-eggs/steamcmd:", "ghcr.io/pelican-eggs/yolks:",
+		"ghcr.io/ptero-eggs/installers:", "ghcr.io/ptero-eggs/yolks:",
+		"ghcr.io/pterodactyl/games:", "ghcr.io/pterodactyl/installers:", "ghcr.io/pterodactyl/steamcmd:", "ghcr.io/pterodactyl/yolks:",
+	}
+	if got := slices.Sorted(slices.Values(DefaultPrefixes())); !slices.Equal(got, want) {
+		t.Errorf("default prefixes %q, want %q", got, want)
+	}
+}
+
 // AC-27, D46: prefix matching on ':' and '/' boundaries; digests by
 // repository; exact images local-only.
 // AC: SPEC-0002 AC-27
@@ -58,7 +75,14 @@ func TestDecide(t *testing.T) {
 		"ghcr.io/parkervcp/yolks:debian":               Pullable,
 		"ghcr.io/ptero-eggs/yolks:java_21":             Pullable,
 		"ghcr.io/ptero-eggs/installers:debian":         Pullable,
-		"ghcr.io/ptero-eggs/other:x":                   NotAllowed,
+		"ghcr.io/ptero-eggs/games:arma3":               NotAllowed, // no egg uses it any more
+		"ghcr.io/pterodactyl/games:rust":               Pullable,   // Task: TASK-0556 AC-02
+		"ghcr.io/pterodactyl/steamcmd:debian":          Pullable,
+		"ghcr.io/parkervcp/games:source":               Pullable,
+		"ghcr.io/parkervcp/steamcmd:debian":            Pullable,
+		"ghcr.io/pelican-eggs/games:source":            Pullable,
+		"ghcr.io/pelican-eggs/steamcmd:debian":         Pullable,
+		"ghcr.io/pelican-eggs/apps:uptimekuma":         NotAllowed,
 		"ghcr.io/pelican-eggs/yolks:java_21":           Pullable,
 		"registry.example.com:5000/eggs/a:1":           Pullable,
 		"registry.example.com:5000/eggs/a/b:1":         Pullable,

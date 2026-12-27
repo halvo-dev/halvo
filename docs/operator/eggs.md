@@ -59,7 +59,7 @@ A node resolves the name of an image before it looks at its list of allowed pref
 | `eclipse-temurin:21-jre` | `docker.io/library/eclipse-temurin:21-jre` |
 | `index.docker.io/…`, `registry-1.docker.io/…` | `docker.io/…` |
 
-An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls from `yolks:` and `installers:` of `ghcr.io/pterodactyl`, `ghcr.io/parkervcp`, `ghcr.io/ptero-eggs` and `ghcr.io/pelican-eggs`. Docker Hub is not in this list. To allow an image from there, give the node the whole prefix, for example `docker.io/itzg/minecraft-server:`. The option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)).
+An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls from `yolks:`, `installers:`, `games:` and `steamcmd:` of `ghcr.io/pterodactyl`, `ghcr.io/parkervcp` and `ghcr.io/pelican-eggs`, and from `yolks:` and `installers:` of `ghcr.io/ptero-eggs`. Docker Hub is not in this list. To allow an image from there, give the node the whole prefix, for example `docker.io/itzg/minecraft-server:`. The option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)).
 
 ## How long a server may take to start and to stop
 
