@@ -10,6 +10,7 @@ import { SettingsSection } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { providerStatus, useMailFailureText } from "@/features/admin-settings/mail-failure";
 import { useDirtyForms } from "@/features/admin-settings/settings-frame";
 import {
   type MailTestResult,
@@ -21,7 +22,6 @@ import { useSettingText } from "@/features/admin-settings/settings-text";
 import { ApiError, api, problemCodeFromType, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { canPerform } from "@/lib/permissions";
-import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 
 const ADDRESS_MAX = 254;
@@ -36,6 +36,7 @@ export function TestMailSection({ settings }: { settings: SettingsList }) {
   const { t, i18n } = useLingui();
   const user = useCurrentUser();
   const settingText = useSettingText();
+  const failureOf = useMailFailureText();
   const configured = mailConfigured(settings);
   const transport = savedTransport(settings);
   const id = useId();
@@ -184,7 +185,7 @@ export function TestMailSection({ settings }: { settings: SettingsList }) {
                   <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span className="min-w-0 break-words">
                     {failedCode !== undefined
-                      ? problemMessage(i18n, failedCode)
+                      ? failureOf(test.transport, failedCode, providerStatus(test.result.detail))
                       : t`The test mail could not be sent.`}
                   </span>
                 </p>

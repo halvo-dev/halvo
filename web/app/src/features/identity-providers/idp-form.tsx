@@ -37,16 +37,28 @@ export const IDP_KINDS: IdentityProviderKind[] = ["oidc", "discord", "github", "
 /** The kinds that never tell the panel a confirmed email address (SPEC-0009 D14, D104). */
 const WITHOUT_EMAIL: ReadonlySet<IdentityProviderKind> = new Set(["steam", "facebook", "x"]);
 
-/** Where a sign-in goes: the page the browser opens and the address the panel asks. */
+/**
+ * Where a sign-in goes: the page the browser opens, the address that gets the
+ * client secret and the code, and the one the panel then asks for the user
+ * (internal/panel/auth/idp_adapters.go; SPEC-0009 D100).
+ */
 const HOSTS: Readonly<
-  Record<Exclude<IdentityProviderKind, "oidc">, { browser: string; panel: string }>
+  Record<Exclude<IdentityProviderKind, "oidc">, { browser: string; exchange: string; user: string }>
 > = {
-  discord: { browser: "discord.com", panel: "discord.com" },
-  github: { browser: "github.com", panel: "api.github.com" },
-  steam: { browser: "steamcommunity.com", panel: "steamcommunity.com" },
-  facebook: { browser: "www.facebook.com", panel: "graph.facebook.com" },
-  x: { browser: "x.com", panel: "api.x.com" },
-  bitbucket: { browser: "bitbucket.org", panel: "api.bitbucket.org" },
+  discord: { browser: "discord.com", exchange: "discord.com", user: "discord.com" },
+  github: { browser: "github.com", exchange: "github.com", user: "api.github.com" },
+  steam: {
+    browser: "steamcommunity.com",
+    exchange: "steamcommunity.com",
+    user: "steamcommunity.com",
+  },
+  facebook: {
+    browser: "www.facebook.com",
+    exchange: "graph.facebook.com",
+    user: "graph.facebook.com",
+  },
+  x: { browser: "x.com", exchange: "api.x.com", user: "api.x.com" },
+  bitbucket: { browser: "bitbucket.org", exchange: "bitbucket.org", user: "api.bitbucket.org" },
 };
 export const IDP_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA", "PS256"];
 const DEFAULT_ALGS: readonly IdentityProviderAlg[] = ["RS256", "ES256", "EdDSA"];
@@ -200,10 +212,10 @@ function splitScopes(value: string): string[] {
 }
 
 /** What a sign-in through a provider sends, and to whom; right at the switch. */
-function ProviderDataNotice({ kind }: { kind: IdentityProviderKind }) {
+function ProviderDataNotice({ kind, id }: { kind: IdentityProviderKind; id: string }) {
   if (kind === "oidc") {
     return (
-      <DataNotice name="idp">
+      <DataNotice name="idp" id={id}>
         <Trans>
           Nothing until a user clicks the button. Then the user's browser opens the provider's page,
           and the panel asks the provider who signed in, with the client ID, the client secret and
@@ -212,18 +224,24 @@ function ProviderDataNotice({ kind }: { kind: IdentityProviderKind }) {
       </DataNotice>
     );
   }
-  const { browser, panel } = HOSTS[kind];
+  const { browser, exchange, user } = HOSTS[kind];
   return (
-    <DataNotice name="idp">
+    <DataNotice name="idp" id={id}>
       {kind === "steam" ? (
         <Trans>
           Nothing until a user clicks the button. Then the user's browser opens {browser}, and the
-          panel has {panel} confirm the answer.
+          panel has {exchange} confirm the answer.
+        </Trans>
+      ) : exchange !== user ? (
+        <Trans>
+          Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel
+          sends {exchange} the client ID, the client secret and the one-time code of this sign-in,
+          and asks {user} who signed in.
         </Trans>
       ) : (
         <Trans>
           Nothing until a user clicks the button. Then the user's browser opens {browser}, and the
-          panel asks {panel} who signed in, with the client ID, the client secret and the one-time
+          panel asks {user} who signed in, with the client ID, the client secret and the one-time
           code of this sign-in.
         </Trans>
       )}
@@ -413,7 +431,9 @@ export function IdentityProviderForm({
     key: "create_users" | "link_by_email" | "enabled" | "azp_required" | "allow_private_network",
     label: string,
     hint: ReactNode,
+    noticeId?: string,
   ) {
+    const hintId = `${id}-${key}-hint`;
     return (
       <div className="flex min-w-0 flex-col gap-1">
         <Label htmlFor={`${id}-${key}`} className="w-fit cursor-pointer leading-snug">
@@ -424,11 +444,11 @@ export function IdentityProviderForm({
             checked={draft[key]}
             disabled={readOnly}
             onChange={(event) => set(key, event.currentTarget.checked)}
-            aria-describedby={`${id}-${key}-hint`}
+            aria-describedby={noticeId === undefined ? hintId : `${hintId} ${noticeId}`}
           />
           {label}
         </Label>
-        <p id={`${id}-${key}-hint`} className="text-sm break-words text-muted-foreground">
+        <p id={hintId} className="text-sm break-words text-muted-foreground">
           {hint}
         </p>
       </div>
@@ -666,8 +686,9 @@ export function IdentityProviderForm({
                   registered at the provider.
                 </Trans>
               ),
+              `${id}-data-notice`,
             )}
-            <ProviderDataNotice kind={draft.kind} />
+            <ProviderDataNotice kind={draft.kind} id={`${id}-data-notice`} />
           </div>
         </div>
       </SectionCard>

@@ -2061,9 +2061,17 @@ msgstr "{servers, plural, one {# server still uses this egg. Move or delete it f
 msgid "{service} accepted the test mail for {address}. Check the inbox and the spam folder."
 msgstr "{service} accepted the test mail for {address}. Check the inbox and the spam folder."
 
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} did not accept the mail."
+msgstr "{service} did not accept the mail."
+
 #: src/features/admin-settings/setting-notices.tsx
 msgid "{service} receives every mail in full: the recipient's address, the text and the links in it, for example to reset a password."
 msgstr "{service} receives every mail in full: the recipient's address, the text and the links in it, for example to reset a password."
+
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} refused the stored key. Enter a valid one in the mail settings."
+msgstr "{service} refused the stored key. Enter a valid one in the mail settings."
 
 #: src/features/files/operations-panel.tsx
 msgid "{skipped} links or special files skipped"
@@ -13414,6 +13422,14 @@ msgstr "No mail server is set up. Users marked “Setup pending” have no passw
 msgid "No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach {address}."
 msgstr "No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach {address}."
 
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent while mail is not set up."
+msgstr "No mails are sent while mail is not set up."
+
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent: the panel only notes them in its log."
+msgstr "No mails are sent: the panel only notes them in its log."
+
 #: src/features/console/console-panel.tsx
 msgid "No matches"
 msgstr "No matches"
@@ -14324,12 +14340,16 @@ msgid "Nothing to save: nothing was changed."
 msgstr "Nothing to save: nothing was changed."
 
 #: src/features/identity-providers/idp-form.tsx
-msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {panel} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
-msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {panel} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {user} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {user} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
 
 #: src/features/identity-providers/idp-form.tsx
-msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {panel} confirm the answer."
-msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {panel} confirm the answer."
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {exchange} confirm the answer."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {exchange} confirm the answer."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel sends {exchange} the client ID, the client secret and the one-time code of this sign-in, and asks {user} who signed in."
+msgstr "Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel sends {exchange} the client ID, the client secret and the one-time code of this sign-in, and asks {user} who signed in."
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Nothing until a user clicks the button. Then the user's browser opens the provider's page, and the panel asks the provider who signed in, with the client ID, the client secret and the one-time code of this sign-in."
@@ -20066,6 +20086,10 @@ msgstr "The address mails are sent from, for example noreply@example.com."
 msgid "The address nodes use to reach the gateway."
 msgstr "The address nodes use to reach the gateway."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The address of the telemetry target was removed. Enter one first."
+msgstr "The address of the telemetry target was removed. Enter one first."
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The address range contains the address of a port allocation, a host address of the node or the panel's address. Choose another range."
 msgstr "The address range contains the address of a port allocation, a host address of the node or the panel's address. Choose another range."
@@ -24607,8 +24631,8 @@ msgid "This index is not signed by Halvo. Check each egg in the preview before y
 msgstr "This index is not signed by Halvo. Check each egg in the preview before you import it."
 
 #: src/lib/problem-messages.ts
-msgid "This integration has no address yet. Enter one in the settings first."
-msgstr "This integration has no address yet. Enter one in the settings first."
+msgid "This integration is not complete yet: an address or a key is missing. Enter it in the settings first."
+msgstr "This integration is not complete yet: an address or a key is missing. Enter it in the settings first."
 
 #: src/lib/problem-messages.ts
 msgid "This integration is turned off. A root admin can turn it on in the settings."

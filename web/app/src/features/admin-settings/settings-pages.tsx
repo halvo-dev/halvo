@@ -362,7 +362,7 @@ export function MailSettingsPage() {
               <div className="flex min-w-0 flex-col gap-5 xl:sticky xl:top-[calc(var(--shell-top,4.25rem)+1.5rem)]">
                 <TestMailSection settings={settings} />
                 {/* SPEC-0012 D45(10) (TASK-0118): whether mails actually go out. */}
-                <MailDeliveryStatusSection />
+                <MailDeliveryStatusSection settings={settings} />
               </div>
             </div>
             <SettingsForm

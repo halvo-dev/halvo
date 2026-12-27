@@ -7,10 +7,18 @@ import { ShieldAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SettingKey } from "@/features/admin-settings/settings-model";
 
-/** One warning line under a control; `name` marks it for the tests. */
-export function SettingWarning({ name, children }: { name: string; children: ReactNode }) {
+interface NoticeProps {
+  /** Marks the notice for the tests. */
+  name: string;
+  /** For the `aria-describedby` of the control, unless its row carries the ID already. */
+  id?: string | undefined;
+  children: ReactNode;
+}
+
+/** One warning line under a control. */
+export function SettingWarning({ name, id, children }: NoticeProps) {
   return (
-    <p className="flex items-start gap-2 text-sm" data-warning={name}>
+    <p id={id} className="flex items-start gap-2 text-sm" data-warning={name}>
       <ShieldAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
       <span className="min-w-0 break-words">{children}</span>
     </p>
@@ -18,9 +26,9 @@ export function SettingWarning({ name, children }: { name: string; children: Rea
 }
 
 /** The one line every integration shows: which data leaves the panel, and to whom. */
-export function DataNotice({ name, children }: { name: string; children: ReactNode }) {
+export function DataNotice({ name, id, children }: NoticeProps) {
   return (
-    <SettingWarning name={name}>
+    <SettingWarning name={name} id={id}>
       <strong className="font-medium">
         <Trans>What leaves the panel:</Trans>
       </strong>{" "}
@@ -30,7 +38,7 @@ export function DataNotice({ name, children }: { name: string; children: ReactNo
 }
 
 /** The mail services that get every mail in full; names, never translated. */
-const MAIL_SERVICES: Readonly<Record<string, string>> = {
+export const MAIL_SERVICES: Readonly<Record<string, string>> = {
   mailgun: "Mailgun",
   postmark: "Postmark",
   mandrill: "Mandrill",

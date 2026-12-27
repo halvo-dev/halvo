@@ -102,7 +102,7 @@ const messages: Record<string, MessageDescriptor> = {
   install_timeout: msg`The install script took too long.`,
   integration_disabled: msg`This integration is turned off. A root admin can turn it on in the settings.`,
   integration_failed: msg`The external service did not accept the data or did not answer. Check its address and try again.`,
-  integration_not_configured: msg`This integration has no address yet. Enter one in the settings first.`,
+  integration_not_configured: msg`This integration is not complete yet: an address or a key is missing. Enter it in the settings first.`,
   internal: msg`An unexpected error occurred on the panel.`,
   invalid_credentials: msg`The password is not correct.`,
   last_root_admin: msg`This is the last active root admin. Make another user root admin first.`,

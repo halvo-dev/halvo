@@ -82,6 +82,9 @@ test.describe("mail transports", () => {
     await expect(mail.locator("[data-test-detail]")).toHaveText(
       "The mail provider returned HTTP 401.",
     );
+    await expect(mail.locator("[data-test-result=failed]")).toContainText(
+      "Postmark refused the stored key.",
+    );
     await check(page, "mail-service");
   });
 
@@ -91,6 +94,7 @@ test.describe("mail transports", () => {
     await expect(page.locator("[data-empty=mail]")).toContainText(
       "Still missing: SMTP server and Sender address.",
     );
+    await expect(page.locator("[data-mail-status=off]")).toBeVisible();
     await check(page, "mail-missing");
   });
 });

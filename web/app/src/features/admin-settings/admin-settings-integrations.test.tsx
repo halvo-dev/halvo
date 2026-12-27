@@ -10,6 +10,7 @@ import { missingMailKeys, type SettingsList } from "@/features/admin-settings/se
 import type { Schemas } from "@/lib/api";
 import { makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem } from "@/mocks/http";
+import { makeMailDeliveryStatus } from "@/mocks/update-fixtures";
 import { renderApp, serializedQueryCache, signIn } from "@/test/app";
 import { serveSudo } from "@/test/auth";
 import { server as network } from "@/test/msw";
@@ -176,6 +177,74 @@ describe("mail transports", () => {
       await within(test).findByText("The mail provider returned HTTP 401. <b>x</b>"),
     ).toBeVisible();
     expect(test.querySelector("b")).toBeNull();
+    // A mail service is no mail server, and a 401 is about the key.
+    expect(
+      within(test).getByText(
+        "Postmark refused the stored key. Enter a valid one in the mail settings.",
+      ),
+    ).toBeVisible();
+  });
+
+  // Task: TASK-0598 AC-01
+  it.each<[string, string, string]>([
+    ["postmark", "The mail provider returned HTTP 422.", "Postmark did not accept the mail."],
+    ["mandrill", "The mail provider rejected the message.", "Mandrill did not accept the mail."],
+    ["smtp", "550 no such user", "The mail server did not accept the mail."],
+  ])("names who refused the mail with %s: %s", async (transport, detail, text) => {
+    signIn();
+    serveSettings({
+      ...smtp,
+      "mail.transport": transport,
+      "mail.postmark_token": true,
+      "mail.mandrill_api_key": true,
+    });
+    serveTest({ ok: false, error_type: "urn:halvo:problem:mail_send_failed", detail });
+    const { user } = renderApp("/admin/settings/mail");
+    const test = await screen.findByRole("region", { name: "Test mail" });
+    await user.click(within(test).getByRole("button", { name: "Send test mail" }));
+    expect(await within(test).findByText(text)).toBeVisible();
+  });
+
+  // Task: TASK-0598 AC-01
+  // The panel reports no failures as well when it never tried to send a mail.
+  it.each<[string, Record<string, Value>, RegExp]>([
+    ["nothing is set up", {}, /^No mails are sent while mail is not set up\.$/],
+    [
+      "only the log gets them",
+      { ...smtp, "mail.transport": "log" },
+      /^No mails are sent: the panel/,
+    ],
+    ["they go out", smtp, /^Mails are being delivered\./],
+  ])("says in the delivery status that %s", async (_, values, text) => {
+    signIn();
+    serveSettings(values);
+    renderApp("/admin/settings/mail");
+    const status = await screen.findByRole("region", { name: "Delivery status" });
+    expect(await within(status).findByText(text)).toBeVisible();
+    expect(status.querySelectorAll("[data-mail-status]")).toHaveLength(1);
+  });
+
+  // Task: TASK-0598 AC-01
+  it("names the mail service in the delivery status, too", async () => {
+    signIn();
+    serveSettings({ ...smtp, "mail.transport": "postmark", "mail.postmark_token": true });
+    network.use(
+      onGet("/api/application/settings/mail/status", () =>
+        json(
+          makeMailDeliveryStatus({
+            failures: 2,
+            failed_at: "2026-12-27T10:00:00Z",
+            error_type: "urn:halvo:problem:mail_send_failed",
+            stage: "data",
+            code: 401,
+            detail: "The mail provider returned HTTP 401.",
+          }),
+        ),
+      ),
+    );
+    renderApp("/admin/settings/mail");
+    const status = await screen.findByRole("region", { name: "Delivery status" });
+    expect(await within(status).findByText(/^Postmark refused the stored key\./)).toBeVisible();
   });
 
   // Task: TASK-0598 AC-01
@@ -346,7 +415,7 @@ describe("integrations", () => {
     const address = within(paste).getByLabelText("Address of the paste service");
     await waitFor(() => expect(address).toHaveFocus());
     expect(address).toHaveAccessibleDescription(
-      expect.stringContaining("This integration has no address yet."),
+      expect.stringContaining("an address or a key is missing"),
     );
     expect(patches).toEqual([]);
   });
@@ -428,19 +497,75 @@ describe("integrations", () => {
   });
 
   // Task: TASK-0598 AC-02
+  it("does not turn on with an old payload when loading the current one failed", async () => {
+    signIn();
+    const { stored } = serveSettings({ "integrations.telemetry.url": TARGET });
+    const state = serveTelemetry(stored);
+    const { user } = await openArea();
+    const open = await screen.findByRole("button", { name: "Turn telemetry on…" });
+    await screen.findByText("Show exactly what is sent");
+    network.use(onGet("/api/application/telemetry/preview", () => problem("internal")));
+    await user.click(open);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      await within(dialog).findByText("The telemetry payload could not be loaded"),
+    ).toBeVisible();
+    expect(shownPayload(dialog)).toBeNull();
+    const confirm = within(dialog).getByRole("button", { name: "Turn telemetry on" });
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(state.enabled).toEqual([]);
+  });
+
+  // Task: TASK-0598 AC-02
+  it("names the target as it is now, not as it was when the page was opened", async () => {
+    signIn();
+    const { stored } = serveSettings({ "integrations.telemetry.url": TARGET });
+    serveTelemetry(stored);
+    const { user } = await openArea();
+    const open = await screen.findByRole("button", { name: "Turn telemetry on…" });
+    // Another admin changes it meanwhile.
+    stored["integrations.telemetry.url"] = "https://other.example.net/t";
+    await user.click(open);
+    const dialog = await screen.findByRole("alertdialog");
+    await waitFor(() => expect(dialog).toHaveTextContent("https://other.example.net/t"));
+    expect(dialog).not.toHaveTextContent(TARGET);
+    const confirm = within(dialog).getByRole("button", { name: "Turn telemetry on" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+  });
+
+  // Task: TASK-0598 AC-02
+  it("does not turn on without a target that was removed meanwhile", async () => {
+    signIn();
+    const { stored } = serveSettings({ "integrations.telemetry.url": TARGET });
+    serveTelemetry(stored);
+    const { user } = await openArea();
+    const open = await screen.findByRole("button", { name: "Turn telemetry on…" });
+    delete stored["integrations.telemetry.url"];
+    await user.click(open);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      await within(dialog).findByText(/^The address of the telemetry target was removed\./),
+    ).toBeVisible();
+    await waitFor(() => expect(shownPayload(dialog)).not.toBeNull());
+    expect(within(dialog).getByRole("button", { name: "Turn telemetry on" })).toBeDisabled();
+  });
+
+  // Task: TASK-0598 AC-02
   it("needs a saved address first and says so", async () => {
     signIn();
     const { stored } = serveSettings();
     serveTelemetry(stored);
     const { user } = await openArea();
     const button = await screen.findByRole("button", { name: "Turn telemetry on…" });
+    // What leaves the panel is read out with the button, before why it is blocked.
     expect(button).toHaveAccessibleDescription(
-      "Enter the address of the telemetry target below and save it first.",
+      /^What leaves the panel: .* Enter the address of the telemetry target below and save it first\.$/,
     );
     await user.click(button);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Address of the telemetry target"), TARGET);
-    expect(button).toHaveAccessibleDescription("Save or discard your changes first.");
+    expect(button).toHaveAccessibleDescription(/ Save or discard your changes first\.$/);
   });
 
   // Task: TASK-0598 AC-02

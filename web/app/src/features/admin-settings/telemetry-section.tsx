@@ -4,7 +4,7 @@
 // payload in full, exactly as the panel would send it, and a payload that
 // changed meanwhile is shown again instead of sent (409 preview_stale).
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { SettingsRow } from "@/components/layout/settings-layout";
 import { Button } from "@/components/ui/button";
@@ -104,7 +104,10 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
   const { dirty } = useDirtyForms();
   const preview = useQuery(previewQueryOptions);
   const button = useRef<HTMLButtonElement>(null);
+  const noticeId = useId();
   const blockedId = useId();
+  // The dialog names the target too, so both must be as the panel has them now.
+  const settingsLoading = useIsFetching({ queryKey: settingsKeys.all, exact: true }) > 0;
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
@@ -126,6 +129,8 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
     blocked = <Trans>Enter the address of the telemetry target below and save it first.</Trans>;
   }
 
+  // The payload and the target as they are now. A failed payload request leaves
+  // the query in error, although it still holds the last payload.
   function refresh() {
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: settingsKeys.all }),
@@ -134,8 +139,8 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
   }
 
   async function turnOn() {
+    if (!preview.isSuccess) return;
     const seen = preview.data;
-    if (seen === undefined) return;
     await attempt(
       () =>
         unwrap(
@@ -144,7 +149,7 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
       {
         onError: async (error) => {
           // The dialog stays open and shows the payload as it is now.
-          if (isApiError(error, "preview_stale")) await preview.refetch();
+          if (isApiError(error, "preview_stale")) await refresh();
           throw error;
         },
       },
@@ -193,7 +198,7 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
           </>
         }
       >
-        <DataNotice name="telemetry">
+        <DataNotice name="telemetry" id={noticeId}>
           <Trans>
             Versions, counts and features of this instance and its nodes, listed in full below. No
             names, addresses, users or email addresses. It goes to the telemetry target you enter,
@@ -209,14 +214,14 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
               size="wrap"
               aria-busy={pending}
               aria-disabled={pending || blocked !== undefined}
-              aria-describedby={blocked === undefined ? undefined : blockedId}
+              aria-describedby={blocked === undefined ? noticeId : `${noticeId} ${blockedId}`}
               onClick={() => {
                 if (on) void turnOff();
                 else if (blocked === undefined) {
                   setStatus("");
                   setConfirming(true);
-                  // The dialog shows what would be sent now, not when the page was opened.
-                  void preview.refetch();
+                  // The dialog shows what would be sent now and to whom, not when the page was opened.
+                  void refresh();
                 }
               }}
             >
@@ -266,13 +271,19 @@ function TelemetrySwitch({ settings }: { settings: SettingsList }) {
         destructive={false}
         title={t`Turn telemetry on?`}
         description={
-          <Trans>
-            Once a day the panel sends exactly this to {target}. You can turn it off at any time.
-          </Trans>
+          target === "" ? (
+            <Trans>The address of the telemetry target was removed. Enter one first.</Trans>
+          ) : (
+            <Trans>
+              Once a day the panel sends exactly this to {target}. You can turn it off at any time.
+            </Trans>
+          )
         }
         confirmLabel={t`Turn telemetry on`}
         pendingLabel={t`Turning on…`}
-        confirmDisabled={preview.data === undefined || preview.isFetching}
+        confirmDisabled={
+          !preview.isSuccess || preview.isFetching || settingsLoading || target === ""
+        }
         finalFocus={button}
         onConfirm={turnOn}
       >

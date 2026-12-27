@@ -2061,9 +2061,17 @@ msgstr "{servers, plural, one {# Server verwendet dieses Egg noch. Stellen Sie i
 msgid "{service} accepted the test mail for {address}. Check the inbox and the spam folder."
 msgstr "{service} hat die Testmail für {address} angenommen. Prüfen Sie den Posteingang und den Spam-Ordner."
 
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} did not accept the mail."
+msgstr "{service} hat die Mail nicht angenommen."
+
 #: src/features/admin-settings/setting-notices.tsx
 msgid "{service} receives every mail in full: the recipient's address, the text and the links in it, for example to reset a password."
 msgstr "{service} erhält jede Mail vollständig: die Adresse des Empfängers, den Text und die Links darin, zum Beispiel zum Zurücksetzen eines Passworts."
+
+#: src/features/admin-settings/mail-failure.ts
+msgid "{service} refused the stored key. Enter a valid one in the mail settings."
+msgstr "{service} hat den gespeicherten Schlüssel abgelehnt. Tragen Sie in den Mail-Einstellungen einen gültigen ein."
 
 #: src/features/files/operations-panel.tsx
 msgid "{skipped} links or special files skipped"
@@ -2211,7 +2219,7 @@ msgstr "<0>Cloudflare Turnstile</0> (nur nach Aktivierung): Die Anmeldeseiten la
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Google reCAPTCHA</0> (opt-in): the sign-in pages load a script from Google, and Google receives data about every visitor. Needs a site key and a secret key for reCAPTCHA v2 invisible."
-msgstr "<0>Google reCAPTCHA</0> (auf eigenen Wunsch): Die Anmeldeseiten laden ein Skript von Google, und Google erhält Daten über jeden Besucher. Braucht einen Site-Key und einen Secret-Key für reCAPTCHA v2 unsichtbar."
+msgstr "<0>Google reCAPTCHA</0> (nur nach Aktivierung): Die Anmeldeseiten laden ein Skript von Google, und Google erhält Daten über jede Besucherin und jeden Besucher. Dafür sind ein Websiteschlüssel und ein geheimer Schlüssel für reCAPTCHA v2 (unsichtbar) nötig."
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "<0>Off</0> (default): no check."
@@ -2478,7 +2486,7 @@ msgstr "Ein Backup von {server_name} ist fehlgeschlagen."
 
 #: src/features/admin-health/health-model.ts
 msgid "A backup repository failed its integrity check. Pruning it is stopped until the check passes; check the panel log."
-msgstr "Ein Backup-Repository hat seine Integritätsprüfung nicht bestanden. Seine Bereinigung ist angehalten, bis die Prüfung besteht; prüfen Sie das Panel-Log."
+msgstr "Ein Backup-Repository hat seine Integritätsprüfung nicht bestanden. Seine Bereinigung ist angehalten, bis die Prüfung besteht; prüfen Sie das Panel-Protokoll."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "A backup saves all files of the server. Restoring one can replace the current files; downloading one gives you every file of the server."
@@ -11348,7 +11356,7 @@ msgstr "Erlaubt Admin-Webhooks private und Loopback-Adressen. Server-Webhooks k�
 
 #: src/features/admin-settings/settings-text.ts
 msgid "Lets an admin send a panel log or the diagnostics of a node to the paste service. Nothing is sent without a preview and a click."
-msgstr "Ein Admin kann damit ein Panel-Log oder die Diagnose eines Knotens an den Paste-Dienst senden. Ohne Vorschau und Klick wird nichts gesendet."
+msgstr "Ein Admin kann damit ein Panel-Protokoll oder die Diagnose eines Knotens an den Paste-Dienst senden. Ohne Vorschau und Klick wird nichts gesendet."
 
 #: src/features/admin-logs/log-table.tsx
 #: src/features/admin-logs/logs-page.tsx
@@ -13414,6 +13422,14 @@ msgstr "Es ist kein Mailserver eingerichtet. Benutzer mit „Einrichtung aussteh
 msgid "No mail was sent: the panel only noted the test in its log. Choose another mail transport to reach {address}."
 msgstr "Es wurde keine Mail versendet: Das Panel hat den Test nur in seinem Protokoll vermerkt. Wählen Sie einen anderen Versandweg, um {address} zu erreichen."
 
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent while mail is not set up."
+msgstr "Solange Mail nicht eingerichtet ist, werden keine Mails versendet."
+
+#: src/features/admin-settings/mail-status.tsx
+msgid "No mails are sent: the panel only notes them in its log."
+msgstr "Es werden keine Mails versendet: Das Panel vermerkt sie nur in seinem Protokoll."
+
 #: src/features/console/console-panel.tsx
 msgid "No matches"
 msgstr "Keine Treffer"
@@ -14324,12 +14340,16 @@ msgid "Nothing to save: nothing was changed."
 msgstr "Nichts zu speichern: Es wurde nichts geändert."
 
 #: src/features/identity-providers/idp-form.tsx
-msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {panel} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
-msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}, und das Panel fragt {panel}, wer sich angemeldet hat, mit der Client-ID, dem Client-Secret und dem Einmalcode dieser Anmeldung."
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel asks {user} who signed in, with the client ID, the client secret and the one-time code of this sign-in."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}, und das Panel fragt {user}, wer sich angemeldet hat, mit der Client-ID, dem Client-Secret und dem Einmalcode dieser Anmeldung."
 
 #: src/features/identity-providers/idp-form.tsx
-msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {panel} confirm the answer."
-msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}, und das Panel lässt sich die Antwort von {panel} bestätigen."
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}, and the panel has {exchange} confirm the answer."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}, und das Panel lässt sich die Antwort von {exchange} bestätigen."
+
+#: src/features/identity-providers/idp-form.tsx
+msgid "Nothing until a user clicks the button. Then the user's browser opens {browser}. The panel sends {exchange} the client ID, the client secret and the one-time code of this sign-in, and asks {user} who signed in."
+msgstr "Nichts, bis ein Benutzer auf die Schaltfläche klickt. Dann öffnet sein Browser {browser}. Das Panel sendet die Client-ID, das Client-Secret und den Einmalcode dieser Anmeldung an {exchange} und fragt {user}, wer sich angemeldet hat."
 
 #: src/features/identity-providers/idp-form.tsx
 msgid "Nothing until a user clicks the button. Then the user's browser opens the provider's page, and the panel asks the provider who signed in, with the client ID, the client secret and the one-time code of this sign-in."
@@ -20066,6 +20086,10 @@ msgstr "Die Adresse, von der Mails gesendet werden, zum Beispiel noreply@example
 msgid "The address nodes use to reach the gateway."
 msgstr "Die Adresse, über die Knoten das Gateway erreichen."
 
+#: src/features/admin-settings/telemetry-section.tsx
+msgid "The address of the telemetry target was removed. Enter one first."
+msgstr "Die Adresse des Telemetrie-Ziels wurde entfernt. Tragen Sie zuerst eine ein."
+
 #: src/features/nodes/macvlan-pool-form.tsx
 msgid "The address range contains the address of a port allocation, a host address of the node or the panel's address. Choose another range."
 msgstr "Der Adressbereich enthält die Adresse eines Ports, eine Host-Adresse des Knotens oder die Adresse des Panels. Wählen Sie einen anderen Bereich."
@@ -24607,8 +24631,8 @@ msgid "This index is not signed by Halvo. Check each egg in the preview before y
 msgstr "Dieser Index ist nicht von Halvo signiert. Prüfen Sie jedes Egg in der Vorschau, bevor Sie es importieren."
 
 #: src/lib/problem-messages.ts
-msgid "This integration has no address yet. Enter one in the settings first."
-msgstr "Diese Integration hat noch keine Adresse. Tragen Sie zuerst eine in den Einstellungen ein."
+msgid "This integration is not complete yet: an address or a key is missing. Enter it in the settings first."
+msgstr "Diese Integration ist noch nicht vollständig: Eine Adresse oder ein Schlüssel fehlt. Tragen Sie den Wert zuerst in den Einstellungen ein."
 
 #: src/lib/problem-messages.ts
 msgid "This integration is turned off. A root admin can turn it on in the settings."
