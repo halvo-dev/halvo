@@ -1,0 +1,37 @@
+{
+  "case": "one",
+  "dialect": "pelican-1.0.0",
+  "id": "A02",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users/2"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa": false,
+        "2fa_enabled": false,
+        "created_at": "2026-12-27T17:35:30+00:00",
+        "email": "owner@example.com",
+        "external_id": "crm-1001",
+        "id": 2,
+        "is_managed_externally": false,
+        "language": "en",
+        "root_admin": false,
+        "updated_at": "2026-12-27T17:35:30+00:00",
+        "username": "owner",
+        "uuid": "3f537f9f-6d60-4988-a28e-fdebc909fddb"
+      },
+      "object": "user"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

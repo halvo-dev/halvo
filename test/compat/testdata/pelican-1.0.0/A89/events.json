@@ -1,0 +1,287 @@
+{
+  "case": "events",
+  "dialect": "pelican-1.0.0",
+  "id": "A89",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/webhooks/events"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "event": "App\\Events\\ActivityLogged",
+          "label": "event: ActivityLogged"
+        },
+        {
+          "event": "App\\Events\\User\\Deleting",
+          "label": "event: User\\Deleting"
+        },
+        {
+          "event": "App\\Events\\User\\PasswordChanged",
+          "label": "event: User\\PasswordChanged"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Allocation",
+          "label": "created: Allocation"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Allocation",
+          "label": "updated: Allocation"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Allocation",
+          "label": "deleted: Allocation"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ApiKey",
+          "label": "created: ApiKey"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ApiKey",
+          "label": "updated: ApiKey"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ApiKey",
+          "label": "deleted: ApiKey"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\DatabaseHost",
+          "label": "created: DatabaseHost"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\DatabaseHost",
+          "label": "updated: DatabaseHost"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\DatabaseHost",
+          "label": "deleted: DatabaseHost"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Egg",
+          "label": "created: Egg"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Egg",
+          "label": "updated: Egg"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Egg",
+          "label": "deleted: Egg"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\EggVariable",
+          "label": "created: EggVariable"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\EggVariable",
+          "label": "updated: EggVariable"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\EggVariable",
+          "label": "deleted: EggVariable"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Mount",
+          "label": "created: Mount"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Mount",
+          "label": "updated: Mount"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Mount",
+          "label": "deleted: Mount"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Node",
+          "label": "created: Node"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Node",
+          "label": "updated: Node"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Node",
+          "label": "deleted: Node"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\NodeRole",
+          "label": "created: NodeRole"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\NodeRole",
+          "label": "updated: NodeRole"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\NodeRole",
+          "label": "deleted: NodeRole"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Plugin",
+          "label": "created: Plugin"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Plugin",
+          "label": "updated: Plugin"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Plugin",
+          "label": "deleted: Plugin"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Role",
+          "label": "created: Role"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Role",
+          "label": "updated: Role"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Role",
+          "label": "deleted: Role"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\HasAccessTokens",
+          "label": "created: HasAccessTokens"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\HasAccessTokens",
+          "label": "updated: HasAccessTokens"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\HasAccessTokens",
+          "label": "deleted: HasAccessTokens"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\User",
+          "label": "created: User"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\User",
+          "label": "updated: User"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\User",
+          "label": "deleted: User"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Webhook",
+          "label": "updated: Webhook"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Webhook",
+          "label": "deleted: Webhook"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\WebhookConfiguration",
+          "label": "created: WebhookConfiguration"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\WebhookConfiguration",
+          "label": "updated: WebhookConfiguration"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\WebhookConfiguration",
+          "label": "deleted: WebhookConfiguration"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\Server",
+          "label": "created: Server"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\Server",
+          "label": "updated: Server"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\Server",
+          "label": "deleted: Server"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ServerRestore",
+          "label": "created: ServerRestore"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ServerRestore",
+          "label": "updated: ServerRestore"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ServerRestore",
+          "label": "deleted: ServerRestore"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ServerTransfer",
+          "label": "created: ServerTransfer"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ServerTransfer",
+          "label": "updated: ServerTransfer"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ServerTransfer",
+          "label": "deleted: ServerTransfer"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ServerTransferBatch",
+          "label": "created: ServerTransferBatch"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ServerTransferBatch",
+          "label": "updated: ServerTransferBatch"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ServerTransferBatch",
+          "label": "deleted: ServerTransferBatch"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ServerTransferBatchItem",
+          "label": "created: ServerTransferBatchItem"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ServerTransferBatchItem",
+          "label": "updated: ServerTransferBatchItem"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ServerTransferBatchItem",
+          "label": "deleted: ServerTransferBatchItem"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ServerUserSettings",
+          "label": "created: ServerUserSettings"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ServerUserSettings",
+          "label": "updated: ServerUserSettings"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ServerUserSettings",
+          "label": "deleted: ServerUserSettings"
+        },
+        {
+          "event": "eloquent.created: App\\Models\\ServerVariable",
+          "label": "created: ServerVariable"
+        },
+        {
+          "event": "eloquent.updated: App\\Models\\ServerVariable",
+          "label": "updated: ServerVariable"
+        },
+        {
+          "event": "eloquent.deleted: App\\Models\\ServerVariable",
+          "label": "deleted: ServerVariable"
+        }
+      ],
+      "meta": {
+        "scope": "global"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "case": "unsuspend",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A32",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "POST",
+    "path": "/api/application/servers/2/unsuspend"
+  },
+  "response": {
+    "headers": {
+      "x-ratelimit-limit": "256"
+    },
+    "status": 204
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "case": "application-key",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-wrong-key-kind",
+  "id": "C01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "AccessDeniedHttpException",
+          "detail": "You are attempting to use an application API key on an endpoint that requires a client API key.",
+          "status": "403"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 403
+  }
+}

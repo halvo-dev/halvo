@@ -1,0 +1,72 @@
+{
+  "case": "page-2",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "A01",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/users",
+    "query": "per_page=2&page=2"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "2fa": false,
+            "created_at": "2026-12-27T17:35:27+00:00",
+            "email": "member@example.com",
+            "external_id": null,
+            "first_name": "member",
+            "id": 3,
+            "language": "en",
+            "last_name": "Example",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:27+00:00",
+            "username": "member",
+            "uuid": "9db3e22b-effd-4311-afc0-3aaa9ad24547"
+          },
+          "object": "user"
+        },
+        {
+          "attributes": {
+            "2fa": true,
+            "created_at": "2026-12-27T17:35:27+00:00",
+            "email": "totp@example.com",
+            "external_id": null,
+            "first_name": "totp",
+            "id": 4,
+            "language": "en",
+            "last_name": "Example",
+            "root_admin": false,
+            "updated_at": "2026-12-27T17:35:27+00:00",
+            "username": "totp",
+            "uuid": "416cc296-b9e1-47b5-9aa2-e1cba838bc78"
+          },
+          "object": "user"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 2,
+          "current_page": 2,
+          "links": {
+            "previous": "http://pterodactyl.example.com/api/application/users?page=1"
+          },
+          "per_page": 2,
+          "total": 4,
+          "total_pages": 2
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

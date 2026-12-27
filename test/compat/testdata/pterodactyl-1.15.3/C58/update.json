@@ -1,0 +1,47 @@
+{
+  "case": "update",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C58",
+  "request": {
+    "body": {
+      "permissions": [
+        "websocket.connect",
+        "control.console",
+        "control.start",
+        "file.read"
+      ]
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/91086551/users/9db3e22b-effd-4311-afc0-3aaa9ad24547"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "2fa_enabled": false,
+        "created_at": "2026-12-27T17:35:27+00:00",
+        "email": "member@example.com",
+        "identifier": "user_twz6ek7p7vbrdl6ahkvjvusfi4",
+        "image": "https://gravatar.com/avatar/a4fae232e2bfebd9f4dc8d7cb6caecb2",
+        "permissions": [
+          "websocket.connect",
+          "control.console",
+          "control.start",
+          "file.read"
+        ],
+        "username": "member",
+        "uuid": "9db3e22b-effd-4311-afc0-3aaa9ad24547"
+      },
+      "object": "server_subuser"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

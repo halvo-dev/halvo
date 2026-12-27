@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as AccountSetupRouteImport } from './routes/account-setup'
 import { Route as RecoverRouteImport } from './routes/recover'
 import { Route as SetupRouteImport } from './routes/setup'
+import { Route as AppApiDocsRouteImport } from './routes/_app/api-docs'
 import { Route as AccountDeletedRouteImport } from './routes/account/deleted'
 import { Route as LoginIndexRouteImport } from './routes/login/index'
 import { Route as LoginMfaRouteImport } from './routes/login/mfa'
@@ -113,6 +114,11 @@ const SetupRoute = SetupRouteImport.update({
   id: '/setup',
   path: '/setup',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppApiDocsRoute = AppApiDocsRouteImport.update({
+  id: '/api-docs',
+  path: '/api-docs',
+  getParentRoute: () => AppRoute,
 } as any)
 const AccountDeletedRoute = AccountDeletedRouteImport.update({
   id: '/account/deleted',
@@ -521,6 +527,7 @@ export interface FileRoutesByFullPath {
   '/account-setup': typeof AccountSetupRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
+  '/api-docs': typeof AppApiDocsRoute
   '/account/deleted': typeof AccountDeletedRoute
   '/login/mfa': typeof LoginMfaRoute
   '/login/setup': typeof LoginSetupRoute
@@ -602,6 +609,7 @@ export interface FileRoutesByTo {
   '/account-setup': typeof AccountSetupRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
+  '/api-docs': typeof AppApiDocsRoute
   '/account/deleted': typeof AccountDeletedRoute
   '/login/mfa': typeof LoginMfaRoute
   '/login/setup': typeof LoginSetupRoute
@@ -684,6 +692,7 @@ export interface FileRoutesById {
   '/account-setup': typeof AccountSetupRoute
   '/recover': typeof RecoverRoute
   '/setup': typeof SetupRoute
+  '/_app/api-docs': typeof AppApiDocsRoute
   '/account/deleted': typeof AccountDeletedRoute
   '/login/mfa': typeof LoginMfaRoute
   '/login/setup': typeof LoginSetupRoute
@@ -767,6 +776,7 @@ export interface FileRouteTypes {
     | '/account-setup'
     | '/recover'
     | '/setup'
+    | '/api-docs'
     | '/account/deleted'
     | '/login/mfa'
     | '/login/setup'
@@ -848,6 +858,7 @@ export interface FileRouteTypes {
     | '/account-setup'
     | '/recover'
     | '/setup'
+    | '/api-docs'
     | '/account/deleted'
     | '/login/mfa'
     | '/login/setup'
@@ -929,6 +940,7 @@ export interface FileRouteTypes {
     | '/account-setup'
     | '/recover'
     | '/setup'
+    | '/_app/api-docs'
     | '/account/deleted'
     | '/login/mfa'
     | '/login/setup'
@@ -1057,6 +1069,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/setup'
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/api-docs': {
+      id: '/_app/api-docs'
+      path: '/api-docs'
+      fullPath: '/api-docs'
+      preLoaderRoute: typeof AppApiDocsRouteImport
+      parentRoute: typeof AppRoute
     }
     '/account/deleted': {
       id: '/account/deleted'
@@ -1603,6 +1622,7 @@ const AppAdminNodesNodeIdRouteRouteWithChildren =
   )
 
 interface AppRouteChildren {
+  AppApiDocsRoute: typeof AppApiDocsRoute
   AppAccountActivityRoute: typeof AppAccountActivityRoute
   AppAccountApiKeysRoute: typeof AppAccountApiKeysRoute
   AppAccountPreferencesRoute: typeof AppAccountPreferencesRoute
@@ -1672,6 +1692,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppApiDocsRoute: AppApiDocsRoute,
   AppAccountActivityRoute: AppAccountActivityRoute,
   AppAccountApiKeysRoute: AppAccountApiKeysRoute,
   AppAccountPreferencesRoute: AppAccountPreferencesRoute,

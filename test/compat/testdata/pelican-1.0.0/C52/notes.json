@@ -1,0 +1,35 @@
+{
+  "case": "notes",
+  "dialect": "pelican-1.0.0",
+  "id": "C52",
+  "request": {
+    "body": {
+      "notes": "Voice chat"
+    },
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "path": "/api/client/servers/d6c1afa9/network/allocations/2"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "id": 2,
+        "ip": "192.0.2.20",
+        "ip_alias": "play.example.com",
+        "is_default": false,
+        "notes": "Voice chat",
+        "port": 25566
+      },
+      "object": "allocation"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

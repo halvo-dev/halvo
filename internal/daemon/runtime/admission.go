@@ -82,7 +82,7 @@ func (a *Admission) Recount(containers []Container) {
 		}
 		for _, c := range containers {
 			if a.res[containerKey(c.ServerID)] == nil {
-				a.res[containerKey(c.ServerID)] = a.ledger.Restore(a.dir, toInt64(a.Headroom))
+				a.res[containerKey(c.ServerID)] = a.ledger.Restore(a.dir, toInt64(a.containerHeadroom(c)))
 			}
 		}
 		return

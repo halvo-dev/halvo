@@ -8,6 +8,7 @@ import { Popover } from "@base-ui/react/popover";
 import { type Permission, permissions } from "@halvo/permissions";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   ChevronDownIcon,
   CircleAlertIcon,
@@ -806,6 +807,13 @@ function UsageRail({ kind }: { kind: Kind }) {
               </Trans>
             </li>
           </ul>
+          <Link
+            to="/api-docs"
+            search={kind === "application" ? { api: "application" } : {}}
+            className="inline-flex min-h-6 max-w-full items-center self-start rounded-sm text-sm pointer-coarse:-mb-3 pointer-coarse:min-h-11 font-medium break-words text-primary hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <Trans>All requests of the API</Trans>
+          </Link>
           {docsHref !== undefined && (
             <a
               href={docsHref}

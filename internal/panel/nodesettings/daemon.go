@@ -213,7 +213,7 @@ func SetDaemonTx(ctx context.Context, tx pgx.Tx, nodeID string, update DaemonUpd
 	if err != nil {
 		return nil, false, err
 	}
-	next := s.configured.With(update.Values, update.Fields)
+	next := s.configured.Merge(update.Values, update.Fields)
 	changed = next.Changed(s.configured)
 	if len(changed) == 0 {
 		return nil, false, nil

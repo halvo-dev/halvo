@@ -1,0 +1,31 @@
+{
+  "case": "restoring",
+  "dialect": "pelican-1.0.0",
+  "error_row": "E-state-restoring",
+  "id": "C28",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/731e6753/files/list",
+    "query": "directory=/"
+  },
+  "response": {
+    "body": {
+      "errors": [
+        {
+          "code": "ServerStateConflictException",
+          "detail": "This server is currently restoring from a backup, please try again later.",
+          "status": "409"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 409
+  }
+}

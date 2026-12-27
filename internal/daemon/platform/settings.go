@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/api"
 	"github.com/halvo/halvo/internal/daemon/console"
@@ -27,7 +29,7 @@ type nodeSettingsController struct {
 	origins     *api.OriginSet
 	db          *store.Store
 	guard       *network.Guard
-	ownPorts    []uint16
+	ownPorts    func() []uint16 // nil: none (tests)
 	initialized bool
 	applied     uint64
 	sftp        sftpMode // nil without an SFTP listener
@@ -37,6 +39,8 @@ type nodeSettingsController struct {
 	// console receives the console rate and backlog (TASK-0560); nil in
 	// tests without a console.
 	console *console.Limits
+	// remote processes NodeSettings.daemon (SPEC-0017 D9); nil ignores it.
+	remote *remoteSettings
 	// locked is --no-remote-settings (SPEC-0014 D7, D59): lockedFields
 	// keep their local values in every snapshot.
 	locked bool
@@ -54,11 +58,11 @@ const remoteSettingsStatus = "remote-settings.status"
 
 // overriddenFields are the locked fields whose panel value differs from the
 // local value in force.
-func overriddenFields(remote, local *daemonv1.NodeSettings) []string {
+func overriddenFields(names []string, remote, local *daemonv1.NodeSettings) []string {
 	var out []string
 	r, l := remote.ProtoReflect(), local.ProtoReflect()
 	fields := r.Descriptor().Fields()
-	for _, name := range lockedFields {
+	for _, name := range names {
 		fd := fields.ByName(protoreflect.Name(name))
 		if !r.Get(fd).Equal(l.Get(fd)) {
 			out = append(out, name)
@@ -78,16 +82,27 @@ func (c *nodeSettingsController) notice(revision uint64, fields []string) {
 	c.noticed = revision
 	status := ""
 	if len(fields) > 0 {
-		logger := c.logger
-		if logger == nil {
-			logger = slog.Default()
-		}
-		logger.Warn("remote settings disabled: panel values not applied", "settings_revision", revision, "fields", fields)
+		c.log().Warn("panel values not applied: this node keeps its local values", "settings_revision", revision, "fields", fields)
 		status = "revision " + strconv.FormatUint(revision, 10) + ": " + strings.Join(fields, ", ")
 	}
 	if c.stateDir != "" {
 		_ = persistStateFile(c.stateDir, remoteSettingsStatus, status)
 	}
+}
+
+func (c *nodeSettingsController) log() *slog.Logger {
+	if c.logger == nil {
+		return slog.Default()
+	}
+	return c.logger
+}
+
+// ports are the ports the daemon itself accepts connections on.
+func (c *nodeSettingsController) ports() []uint16 {
+	if c.ownPorts == nil {
+		return nil
+	}
+	return c.ownPorts()
 }
 
 // ValidSnapshot is the UpdateResources check of server.Options (review
@@ -99,7 +114,7 @@ func (c *nodeSettingsController) ValidSnapshot(s *daemonv1.NodeSettings) bool {
 		return false
 	}
 	if c.locked {
-		return resources.ValidNodeSettings(localSettings(s, nil))
+		return resources.ValidNodeSettings(c.local(s, nil))
 	}
 	return resources.ValidNodeSettings(s)
 }
@@ -126,6 +141,38 @@ func lockedBackupLimits(db *store.Store) func(context.Context) (upload, download
 // sftp_read_only and pull_disabled are never locked: they are always
 // applied (fail closed, or they only restrict; TASK-0128 review m1).
 var lockedFields = []string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "macvlan"}
+
+// lockedSinceV113 are the fields --no-remote-settings locks in addition since
+// v1.13 (SPEC-0017 D9.2, SPEC-0014 D78). No flag of halvod sets one of them, so
+// their local value is the one that was in force when the switch was turned on.
+var lockedSinceV113 = []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu", "chown_on_start", "console_lines_per_second", "console_backlog_lines", "upload_limit_mib", "pull_private_allowlist", "pull_plain_http", "pull_max_redirects"}
+
+// lockedNodeSettings are the NodeSettings fields --no-remote-settings locks on
+// the contract the daemon speaks.
+func lockedNodeSettings(contract string) []string {
+	if speaksDaemonSettings(contract) {
+		return slices.Concat(lockedFields, lockedSinceV113)
+	}
+	return slices.Clone(lockedFields)
+}
+
+// local substitutes the local values of the locked fields into a snapshot.
+func (c *nodeSettingsController) local(s, previous *daemonv1.NodeSettings) *daemonv1.NodeSettings {
+	out := localSettings(s, previous)
+	if !c.remote.on() {
+		return out
+	}
+	dst, src := out.ProtoReflect(), proto.CloneOf(previous).ProtoReflect()
+	for _, name := range lockedSinceV113 {
+		field := dst.Descriptor().Fields().ByName(protoreflect.Name(name))
+		if previous != nil && src.Has(field) {
+			dst.Set(field, src.Get(field))
+		} else {
+			dst.Clear(field)
+		}
+	}
+	return out
+}
 
 // localSettings substitutes the local values of lockedFields into a
 // snapshot: the values the daemon persisted before (they stay as they were
@@ -176,7 +223,7 @@ func (c *nodeSettingsController) attachSftp(ctx context.Context, m sftpMode) err
 }
 
 func nodeSettingsHandler(db *store.Store, guard *network.Guard, ownPorts []uint16, _ string) func(context.Context, *daemonv1.NodeSettings) error {
-	return (&nodeSettingsController{db: db, guard: guard, ownPorts: ownPorts}).Snapshot
+	return (&nodeSettingsController{db: db, guard: guard, ownPorts: func() []uint16 { return ownPorts }}).Snapshot
 }
 
 // Snapshot keeps node-level firewall failures out of server operations.
@@ -191,6 +238,22 @@ func (c *nodeSettingsController) Snapshot(ctx context.Context, s *daemonv1.NodeS
 func (c *nodeSettingsController) Apply(ctx context.Context, s *daemonv1.NodeSettings) (uint64, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.applyBounded(ctx, s)
+}
+
+// Outcome applies a snapshot and returns the answer of an ApplyNodeSettings
+// command (SPEC-0007 D67, SPEC-0017 D9).
+func (c *nodeSettingsController) Outcome(ctx context.Context, s *daemonv1.NodeSettings) (*daemonv1.NodeSettingsOutcome, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	revision, err := c.applyBounded(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return c.remote.answer(revision), nil
+}
+
+func (c *nodeSettingsController) applyBounded(ctx context.Context, s *daemonv1.NodeSettings) (uint64, error) {
 	// Settings reconciliation and its durable marker must outlive the short
 	// GetServer budget. Each delivery still has a bounded local lifetime.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), network.EgressTimeout)
@@ -202,7 +265,7 @@ func (c *nodeSettingsController) Apply(ctx context.Context, s *daemonv1.NodeSett
 		cleanup, finishCleanup := context.WithTimeout(context.WithoutCancel(ctx), network.EgressTimeout)
 		defer finishCleanup()
 		c.guard.SuspendSettings()
-		_ = c.guard.SetContainerAccess(cleanup, nil, c.ownPorts)
+		_ = c.guard.SetContainerAccess(cleanup, nil, c.ports())
 		c.applied = 0
 		_ = c.db.SetAppliedSettingsRevision(cleanup, 0)
 		c.guard.ReportAccessStatus(network.ErrUnavailable)
@@ -221,7 +284,7 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	}
 	previous, err := c.db.NodeSettings(ctx)
 	if err != nil {
-		_ = c.guard.SetContainerAccess(ctx, nil, c.ownPorts)
+		_ = c.guard.SetContainerAccess(ctx, nil, c.ports())
 		return c.applied, err
 	}
 	if s.GetSettingsRevision() < previous.GetSettingsRevision() {
@@ -231,19 +294,35 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 		}
 		return c.applied, nil
 	}
+	// SPEC-0017 D9: the daemon block and the fields outside it do not hold
+	// back each other. The block comes first, because its listeners decide
+	// which ports a container never reaches.
+	if err := c.remote.apply(ctx, s); err != nil {
+		c.log().Error("daemon settings of the panel not processed", "settings_revision", s.GetSettingsRevision(), "error", err.Error())
+	}
 	if !api.ValidPanelOrigins(s.GetPanelOrigins()) {
 		return c.applied, errors.New("platform: invalid panel origins")
 	}
 	revision := s.GetSettingsRevision()
+	notApplied := c.remote.ignored(s.GetDaemon())
+	var refused []refusedSetting // fields outside the block
 	if c.locked {
 		// SPEC-0014 D59: the snapshot is applied, persisted and
 		// acknowledged with the local values of the locked fields; the
 		// security fields come from the panel as always.
-		local := localSettings(s, previous)
-		c.notice(revision, overriddenFields(s, local))
+		local := c.local(s, previous)
+		names := lockedFields
+		if c.remote.on() {
+			names = slices.Concat(lockedFields, lockedSinceV113)
+		}
+		notApplied = slices.Concat(overriddenFields(names, s, local), notApplied)
 		s = local
 	}
+	if c.locked || c.remote.on() {
+		c.notice(revision, notApplied)
+	}
 	if !resources.ValidNodeSettings(s) {
+		invalid := s
 		panelOrigins := append([]string(nil), s.GetPanelOrigins()...)
 		if previous == nil {
 			previous = &daemonv1.NodeSettings{}
@@ -252,8 +331,13 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 		s.PanelOrigins = panelOrigins
 		s.ContainerAccess, s.ProtectedTuples = nil, nil
 		s.SettingsRevision = revision
+		refused = substitutedFields(invalid, s)
 	}
-	validated, refusal := c.guard.ValidatedSettings(s, c.ownPorts)
+	validated, refusal := c.guard.ValidatedSettings(s, c.ports())
+	if refusal != nil {
+		refused = refuse(refused, "container_access", apierrors.DaemonAddressUnavailable)
+	}
+	validated.Daemon = nil // remoteSettings keeps the block
 	if !runtime.ValidContainerDefaults(validated) {
 		return c.applied, runtime.Failure("validation_failed")
 	}
@@ -265,6 +349,7 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	if err != nil {
 		dns, refusal = nil, network.ErrAccessProtected
 		c.guard.ReportRefusedDNS()
+		refused = refuse(refused, "dns_servers", apierrors.DaemonAddressUnavailable)
 	}
 	validated.DnsServers = nil
 	for _, addr := range dns {
@@ -274,7 +359,7 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 		c.guard.SuspendSettings()
 	}
 	if err = c.db.SetNodeSettings(ctx, validated); err != nil {
-		_ = c.guard.SetContainerAccess(ctx, nil, c.ownPorts)
+		_ = c.guard.SetContainerAccess(ctx, nil, c.ports())
 		return c.applied, err
 	}
 	c.guard.SetBridgeMTU(validated.GetBridgeMtu())
@@ -297,7 +382,7 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	if c.macvlan != nil {
 		c.macvlan.SetPool(ctx, validated.GetMacvlan())
 	}
-	err = c.guard.SetContainerAccess(ctx, validated, c.ownPorts)
+	err = c.guard.SetContainerAccess(ctx, validated, c.ports())
 	if err != nil && !errors.Is(err, network.ErrAccessProtected) {
 		c.guard.ReportAccessStatus(err)
 		return c.applied, err
@@ -313,7 +398,33 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	}
 	c.applied = revision
 	c.guard.ConfirmSettings()
+	if err = c.remote.settle(revision, refused); err != nil {
+		c.log().Error("answer to the node settings not stored", "settings_revision", revision, "error", err.Error())
+	}
 	return c.applied, nil
+}
+
+// refuse adds a field once.
+func refuse(refused []refusedSetting, field string, code apierrors.Code) []refusedSetting {
+	if slices.ContainsFunc(refused, func(r refusedSetting) bool { return r.Field == field }) {
+		return refused
+	}
+	return append(refused, refusedSetting{Field: field, Code: string(code)})
+}
+
+// substitutedFields are the fields of an invalid snapshot whose previous value
+// stays in force. The daemon block has its own answer.
+func substitutedFields(invalid, used *daemonv1.NodeSettings) []refusedSetting {
+	var refused []refusedSetting
+	a, b := invalid.ProtoReflect(), used.ProtoReflect()
+	fields := a.Descriptor().Fields()
+	for i := range fields.Len() {
+		field := fields.Get(i)
+		if field.Name() != "daemon" && !a.Get(field).Equal(b.Get(field)) {
+			refused = refuse(refused, string(field.Name()), apierrors.DaemonSettingOutOfRange)
+		}
+	}
+	return refused
 }
 
 func (c *nodeSettingsController) Hello(ctx context.Context, s *daemonv1.NodeSettings) error {

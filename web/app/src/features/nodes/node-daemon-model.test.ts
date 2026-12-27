@@ -13,6 +13,7 @@ import {
   parseDraft,
   sameDraft,
   sharedPort,
+  shownValue,
 } from "@/features/nodes/node-daemon-model";
 
 const fields = Object.values(DAEMON_GROUPS).flat();
@@ -51,6 +52,43 @@ describe("values not in force", () => {
       row("edge", "none", { source: "default" }),
     ];
     expect(notInForce(values, rows)).toEqual(["listen", "timezone"]);
+  });
+
+  // The daemon writes a size or a time with the letter of its unit, as its flag
+  // takes it; a size that is no whole MiB comes in bytes, without a letter.
+  it.each<[DaemonField, number, string, string]>([
+    ["log_max_size_mib", 20, "20m", "10m"],
+    ["installer_memory_mib", 2048, "2048m", "1024m"],
+    ["installer_memory_mib", 1024, "1024m", "1024"],
+    ["disk_check_interval_seconds", 90, "90s", "60s"],
+    ["pull_timeout_seconds", 600, "600s", "3600s"],
+    ["pull_max_bytes", 5_368_709_120, "5368709120", "10737418240"],
+    ["log_max_file", 5, "5", "3"],
+  ])("compares %s = %i with the text of the node", (field, configured, same, other) => {
+    const values: DaemonValues = { ...NONE, [field]: configured };
+    expect(notInForce(values, [row(field, same)])).toEqual([]);
+    expect(notInForce(values, [row(field, other)])).toEqual([field]);
+  });
+});
+
+describe("values in force", () => {
+  it.each([
+    ["log_max_size_mib", "20m", "20"],
+    ["installer_memory_mib", "1024m", "1024"],
+    ["disk_check_interval_seconds", "90s", "90"],
+    ["pull_timeout_seconds", "3600s", "3600"],
+    ["pull_max_bytes", "10737418240", "10240"],
+    // The label says MiB: a size in bytes names its own unit.
+    ["installer_memory_mib", "1610612737", "1610612737 B"],
+    ["log_max_size_mib", "1572864", "1572864 B"],
+    // Not in whole seconds: the text of the node says it best.
+    ["disk_check_interval_seconds", "1m0.5s", "1m0.5s"],
+    ["log_max_file", "3", "3"],
+    ["listen", ":8443", ":8443"],
+    ["timezone", "Etc/UTC", "Etc/UTC"],
+    ["tls_acme_http_listen", ":80", ":80"],
+  ])("shows %s = %s as %s", (name, value, shown) => {
+    expect(shownValue(name, value)).toBe(shown);
   });
 });
 

@@ -1,0 +1,167 @@
+{
+  "case": "filter-event",
+  "dialect": "pterodactyl-1.15.3",
+  "id": "C21",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/91086551/activity",
+    "query": "filter[event]=server:backup"
+  },
+  "response": {
+    "body": {
+      "data": [
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.start",
+            "has_additional_metadata": true,
+            "id": "fc074d501302eb2b93e2554793fcaf50b3bf7291",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "locked": false,
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:49+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.complete",
+            "has_additional_metadata": false,
+            "id": "cb7a1d775e800fd1ee4049f7dca9e041eb9ba083",
+            "ip": null,
+            "is_api": false,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:50+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.download",
+            "has_additional_metadata": false,
+            "id": "5b384ce32d8cdef02bc3a139d4cac0a22bb029e8",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:51+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.lock",
+            "has_additional_metadata": false,
+            "id": "ca3512f4dfa95a03169c5a670a4c91a19b3077b4",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:52+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.unlock",
+            "has_additional_metadata": false,
+            "id": "af3e133428b9e25c55bc59fe534248e6a0c0f17b",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:53+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.restore",
+            "has_additional_metadata": false,
+            "id": "92cfceb39d57d914ed8b14d0e37643de0797ae56",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "name": "First",
+              "truncate": false
+            },
+            "timestamp": "2026-12-27T17:37:55+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.restore-complete",
+            "has_additional_metadata": false,
+            "id": "0286dd552c9bea9a69ecb3759e7b94777635514b",
+            "ip": null,
+            "is_api": false,
+            "properties": {
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:56+00:00"
+          },
+          "object": "activity_log"
+        },
+        {
+          "attributes": {
+            "batch": null,
+            "description": null,
+            "event": "server:backup.delete",
+            "has_additional_metadata": true,
+            "id": "98fbc42faedc02492397cb5962ea3a3ffc0a9243",
+            "ip": "192.0.2.30",
+            "is_api": true,
+            "properties": {
+              "failed": false,
+              "name": "First"
+            },
+            "timestamp": "2026-12-27T17:37:57+00:00"
+          },
+          "object": "activity_log"
+        }
+      ],
+      "meta": {
+        "pagination": {
+          "count": 8,
+          "current_page": 1,
+          "links": {},
+          "per_page": 25,
+          "total": 8,
+          "total_pages": 1
+        }
+      },
+      "object": "list"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

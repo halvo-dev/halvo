@@ -1,0 +1,26 @@
+{
+  "case": "link",
+  "dialect": "pelican-1.0.0",
+  "id": "C40",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/client/servers/d6c1afa9/files/upload"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "url": "http://node1.pelican.example.com:8080/upload/file?token=REDACTED_JWT"
+      },
+      "object": "signed_url"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}
