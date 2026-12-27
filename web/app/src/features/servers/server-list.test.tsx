@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerActivityEvent } from "@/features/activity/activity-model";
 import type { Server } from "@/lib/api";
 import { clearMaintenance } from "@/lib/maintenance";
-import { FIXED_NOW, makeResourceServer, makeServer, makeUser } from "@/mocks/fixtures";
+import {
+  FIXED_NOW,
+  makeLastCommand,
+  makeResourceServer,
+  makeServer,
+  makeUser,
+} from "@/mocks/fixtures";
 import { json, onGet, onPost, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server } from "@/test/msw";
@@ -396,6 +402,52 @@ describe("/servers one layout (TASK-0278, TASK-0432)", () => {
     expect(sent).toHaveLength(1);
     expect(document.activeElement).not.toBe(document.body);
   });
+
+  // Task: TASK-0643 AC-01
+  // Task: TASK-0643 AC-02
+  it("offers Stop beside Start in the row menu while a server may restart by itself", async () => {
+    signIn();
+    const at = "2026-11-27T08:15:00Z";
+    const id = "cmd_01jd0000000000000000000009";
+    let command: Server["last_command"] = null;
+    const crashed = () =>
+      makeResourceServer({
+        name: "Crashed",
+        runtime_state: "offline",
+        resources: null,
+        last_crash: { at, exit_code: 1, oom: false, decision: "restarted" },
+        last_exit: { reason: "exited", exit_code: 1, occurred_at: at },
+        last_command: command,
+      });
+    const sent: unknown[] = [];
+    server.use(
+      onGet("/api/client/servers", () => json({ data: [crashed()], next_cursor: null })),
+      onGet("/api/client/servers/{server_id}", () => json(crashed())),
+      onPost("/api/client/servers/{server_id}/power", async ({ request }) => {
+        sent.push(await request.json());
+        command = makeLastCommand({ id, action: "stop", status: "accepted" });
+        return json({ command_id: id }, 202);
+      }),
+    );
+    const { user } = renderApp("/servers");
+    await screen.findByRole("link", { name: "Crashed" });
+    const trigger = screen.getByRole("button", { name: "More actions for Crashed" });
+    await user.click(trigger);
+    expect(await screen.findByRole("menuitem", { name: "Start" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Stop" }));
+    // The server was offline before: only the command's result ends the wait.
+    await within(rowOf("Crashed")).findByText("Stop command sent …");
+    expect(sent).toEqual([{ action: "stop" }]);
+    await waitFor(() => expect(trigger).toHaveFocus());
+    command = makeLastCommand({ id, action: "stop", status: "succeeded" });
+    await waitFor(
+      () => expect(within(rowOf("Crashed")).getByText("Stopped.")).toBeInTheDocument(),
+      { timeout: 8_000 },
+    );
+    await user.click(trigger);
+    await screen.findByRole("menuitem", { name: "Start" });
+    expect(screen.queryByRole("menuitem", { name: "Stop" })).toBeNull();
+  }, 15_000);
 
   // Task: TASK-0432 AC-02
   for (const { action, permission, before, during, after, label, done } of [
