@@ -6,6 +6,24 @@ version, which are also the body of its GitHub release, are in
 [Semantic Versioning](https://semver.org/); a version with a `-` is a
 pre-release on the `beta` channel.
 
+## 1.0.0-beta.2
+
+The second public beta: a new design, pictures for servers and eggs, live
+values every second, starts after a reboot of a node, container limits per
+server, egg export and updates, more mail services, and many fixes for
+backups, transfers and node connections. It does not yet have every feature
+of Pelican 1.0 and Pterodactyl 1.x.
+
+This version fixes security problems in the panel and the daemon. Update both soon; details follow in security advisories.
+
+Update from beta.1 on the Updates page, the panel first, then the nodes. If a
+data directory of a node is behind a symbolic link,
+[check the links](docs/operator/configuration.md#check-the-links-before-an-update)
+before you update.
+
+Release notes, upgrade steps and the known gaps:
+[docs/release/notes/1.0.0-beta.2.md](docs/release/notes/1.0.0-beta.2.md).
+
 ## 1.0.0-beta.1
 
 The first public beta. It does not yet have every feature of Pelican 1.0 and

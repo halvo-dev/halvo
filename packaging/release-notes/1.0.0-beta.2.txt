@@ -1,0 +1,5 @@
+This version fixes security problems in the panel and the daemon. Update both soon; details follow in security advisories.
+
+Update the panel first, then your nodes.
+
+Release notes: https://github.com/halvo-dev/halvo/releases/tag/v1.0.0-beta.2
