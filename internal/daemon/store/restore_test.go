@@ -1,6 +1,8 @@
 package store
 
 import (
+	"context"
+	"runtime"
 	"testing"
 	"time"
 
@@ -110,5 +112,47 @@ func TestRestoreFenceRetainsCommandPastNormalReceiptLifetime(t *testing.T) {
 	}
 	if got, e := s.Command(t.Context(), c.ID); e != nil || got != nil {
 		t.Fatal("released fence prevented ordinary pruning", got, e)
+	}
+}
+
+// A fence that is about to be written counts, whatever ends in the meantime.
+//
+// Task: TASK-0686 AC-02
+func TestAWaitingFenceIsNotLost(t *testing.T) {
+	t.Parallel()
+	s, err := Open(t.Context(), t.TempDir(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	id := ids.New(ids.Server)
+	s.mu.Lock()
+	saved := make(chan error, 1)
+	go func() {
+		saved <- s.SaveRestore(context.Background(), &RestoreJournal{ServerID: id, FenceID: ids.New(ids.Restore)}, nil)
+	}()
+	for limit := time.After(5 * time.Second); ; {
+		if stored, _ := s.fences.get(id); stored {
+			break
+		}
+		select {
+		case <-limit:
+			s.mu.Unlock()
+			t.Fatal("no fence before it is written")
+		default:
+			runtime.Gosched()
+		}
+	}
+	s.fences.resolve(id, false) // a Restoring that read the database before
+	if stored, _ := s.fences.get(id); !stored {
+		t.Error("an older read removed the fence")
+	}
+	s.fences.remove(id) // a ClearRestore that came first
+	s.mu.Unlock()
+	if err = <-saved; err != nil {
+		t.Fatal(err)
+	}
+	if is, err := s.Restoring(t.Context(), id); err != nil || !is {
+		t.Errorf("after the write: %v, %v", is, err)
 	}
 }
