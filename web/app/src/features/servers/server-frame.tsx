@@ -381,13 +381,13 @@ export function ServerHeader({
         data-state-panel=""
       >
         {/* Below lg the menu may stand beside the name (`PowerControls`): keep its place free. */}
-        <div className="min-w-0 flex-1 basis-full max-lg:group-has-data-menu-aside/header:pr-12 lg:basis-auto">
+        <div className="min-w-0 flex-1 basis-full max-lg:group-has-data-menu-aside/header:pe-12 lg:basis-auto">
           <div className="flex min-w-0 items-start gap-2.5 sm:gap-3">
             {/* From xl on the way back sits in the page gutter, so the tile starts
                 on the same edge as the tabs and the tiles below. */}
             <nav
               aria-label={t`Breadcrumb`}
-              className="mt-2 -ml-1 shrink-0 max-sm:-mr-1.5 sm:mt-3 pointer-coarse:-ml-3.5 pointer-coarse:max-sm:mt-0.5 xl:absolute xl:mt-0 xl:top-3 xl:-left-7 xl:ml-0"
+              className="mt-2 -ms-1 shrink-0 max-sm:-me-1.5 sm:mt-3 pointer-coarse:-ms-3.5 pointer-coarse:max-sm:mt-0.5 xl:absolute xl:mt-0 xl:top-3 xl:-start-7 xl:ms-0"
             >
               <Link
                 to="/servers"

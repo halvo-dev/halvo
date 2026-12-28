@@ -468,7 +468,7 @@ function TransferForm({
               </p>
             )}
             {mode === "auto" && (
-              <div className="min-w-0 sm:pl-6">
+              <div className="min-w-0 sm:ps-6">
                 <AutoAllocationFields prefix="/allocations/auto" draft={auto} onChange={setAuto} />
               </div>
             )}
@@ -493,7 +493,7 @@ function TransferForm({
                 id={primaryField}
                 tabIndex={-1}
                 aria-describedby={primaryError !== undefined ? `${primaryField}-error` : undefined}
-                className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:pl-6"
+                className="flex min-w-0 flex-col gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ps-6"
               >
                 <legend className="sr-only">{t`Free allocations`}</legend>
                 {target === "" ? (

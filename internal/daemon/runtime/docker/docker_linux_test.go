@@ -256,8 +256,8 @@ func TestLinuxActorRestartReadinessTimeoutStopAndCrash(t *testing.T) {
 	spec := dockerSpec()
 	// The starts that must become ready get a budget no loaded host
 	// exhausts: readiness is signaled by the server's ready line, not by
-	// wall-clock luck. The timeout case below keeps 1 s; it never signals
-	// readiness, so start_timeout is deterministic whatever the load.
+	// wall-clock luck. The last case below keeps 1 s; it never signals
+	// readiness, so its start ends at the timeout whatever the load.
 	spec.StartupTimeoutSeconds = 60
 	// The crash below must end offline: no SPEC-0014 D1 restart here (the
 	// crash restart has its own root test).
@@ -384,7 +384,16 @@ func TestLinuxActorRestartReadinessTimeoutStopAndCrash(t *testing.T) {
 	if _, err = m.Submit(ctx, c); err != nil {
 		t.Fatal(err)
 	}
-	finish(c.GetCommandId(), "start_timeout")
+	// A slow server is not stopped: its start succeeds at the timeout and it
+	// stays starting (TASK-0556).
+	finish(c.GetCommandId(), "")
+	record, err := db.Server(ctx, spec.GetServerId())
+	if err != nil || record.State != daemonv1.ServerState_SERVER_STATE_STARTING || !record.ReadyAt.IsZero() {
+		t.Fatalf("server after its start timeout: %+v, %v", record, err)
+	}
+	if observed, err := r.Find(ctx, spec.GetServerId()); err != nil || observed == nil || !observed.Running {
+		t.Fatalf("container after the start timeout: %+v, %v", observed, err)
+	}
 	// Assert the local runtime interface, with no Docker types escaping it.
 	var _ runtime.Runtime = r
 }

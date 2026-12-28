@@ -40,7 +40,7 @@ func member(t *testing.T, def format.Definition, formatName string, path ...stri
 // base is an egg both foreign formats carry in full.
 func base() format.Definition {
 	def := format.TestServer()
-	def.Author, def.StartupTimeoutSeconds = "a@example.test", importer.DefaultStartupTimeout
+	def.Author, def.StopTimeoutSeconds, def.StartupTimeoutSeconds = "a@example.test", importer.DefaultStopTimeout, importer.DefaultStartupTimeout
 	return def
 }
 

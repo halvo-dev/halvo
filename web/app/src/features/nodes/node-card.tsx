@@ -196,7 +196,7 @@ export function NodeMeters({
       share,
     };
   };
-  const waiting = loading ? <Skeleton className="ml-auto h-4 w-20" /> : undefined;
+  const waiting = loading ? <Skeleton className="ms-auto h-4 w-20" /> : undefined;
   return (
     <dl className={cn("grid min-w-0 grid-cols-1 gap-x-6 gap-y-3.5", className)} data-node-meters="">
       <UsageMeter
@@ -532,7 +532,7 @@ export function NodeCard({
             </div>
           )}
         </header>
-        <div className="-mt-1.5 -mr-2 @5xl:col-start-3">
+        <div className="-mt-1.5 -me-2 @5xl:col-start-3">
           <RowMenu label={t`Actions for ${nodeName}`} triggerRef={menuRef}>
             <DropdownMenuLinkItem
               render={<Link to="/admin/nodes/$nodeId/allocations" params={{ nodeId: node.id }} />}

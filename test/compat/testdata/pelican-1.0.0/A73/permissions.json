@@ -1,0 +1,621 @@
+{
+  "case": "permissions",
+  "dialect": "pelican-1.0.0",
+  "id": "A73",
+  "request": {
+    "headers": {
+      "accept": "application/json",
+      "authorization": "Bearer REDACTED_KEY"
+    },
+    "method": "GET",
+    "path": "/api/application/roles/4",
+    "query": "include=permissions"
+  },
+  "response": {
+    "body": {
+      "attributes": {
+        "created_at": "2026-12-27T20:02:17+00:00",
+        "id": 4,
+        "name": "Everything",
+        "relationships": {
+          "permissions": {
+            "data": [
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList apiKey",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view apiKey",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create apiKey",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update apiKey",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete apiKey",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList allocation",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view allocation",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create allocation",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update allocation",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete allocation",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList backupHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view backupHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create backupHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update backupHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete backupHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList databaseHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view databaseHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create databaseHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update databaseHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete databaseHost",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList database",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view database",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create database",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update database",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete database",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList mount",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view mount",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create mount",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update mount",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete mount",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList node",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view node",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create node",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update node",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete node",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList role",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view role",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create role",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update role",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete role",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList server",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view server",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create server",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update server",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete server",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList user",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view user",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create user",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update user",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete user",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList webhook",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view webhook",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create webhook",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update webhook",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete webhook",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "import egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "export egg",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view settings",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update settings",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view health",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view activityLog",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "seeIps activityLog",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "view panelLog",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete panelLog",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "viewList plugin",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "create plugin",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "update plugin",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              },
+              {
+                "attributes": {
+                  "created_at": "2026-12-27T20:02:17+00:00",
+                  "name": "delete plugin",
+                  "updated_at": "2026-12-27T20:02:17+00:00"
+                },
+                "object": "permissions"
+              }
+            ],
+            "object": "list"
+          }
+        },
+        "updated_at": "2026-12-27T20:02:17+00:00"
+      },
+      "object": "role"
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-ratelimit-limit": "256"
+    },
+    "status": 200
+  }
+}

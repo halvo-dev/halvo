@@ -148,6 +148,19 @@ describe("activateLocale (lazy catalogs)", () => {
     expect(window.localStorage.getItem("halvo.locale")).toBeNull();
   });
 
+  // Task: TASK-0676 AC-02
+  it("knows the language chosen last while its catalog loads, and forgets one that failed", async () => {
+    const de = gate();
+    const mod = await freshModule({ de });
+    await mod.activateLocale("en");
+    const switching = mod.activateLocale("de");
+    expect([mod.chosenLocale(), mod.i18n.locale]).toEqual(["de", "en"]);
+    de.fail(new Error("chunk failed"));
+    await expect(switching).rejects.toThrow();
+    // So choosing it again tries again.
+    expect(mod.chosenLocale()).toBe("en");
+  });
+
   it("loads a catalog again after it failed", async () => {
     const gates: { de?: Gate } = { de: gate() };
     const mod = await freshModule(gates);

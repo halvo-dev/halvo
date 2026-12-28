@@ -338,7 +338,7 @@ export function EggUpdates({
           <p className="text-sm font-medium">
             {t`${plural(count, { one: "# egg selected", other: "# eggs selected" })}`}
           </p>
-          <div className="ml-auto flex flex-wrap gap-2">
+          <div className="ms-auto flex flex-wrap gap-2">
             <Button
               variant="ghost"
               onClick={() => {

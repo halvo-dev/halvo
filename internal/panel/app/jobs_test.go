@@ -54,7 +54,9 @@ func TestPanelDeliversRevocationsDirectly(t *testing.T) {
 	}
 	stop, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	if err := p.App.Jobs.Stop(stop); err != nil {
+	// As halvo serve does at its end: a job that still runs, for example one that
+	// looks up a name, is canceled and does not use up the time.
+	if err := p.App.Jobs.StopAndCancel(stop); err != nil {
 		t.Fatal(err)
 	}
 	paneltest.Eventually(t, 20*time.Second, "the listener is gone", func() bool { return listeners() == 0 })

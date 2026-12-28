@@ -428,7 +428,16 @@
   "A73/one.json": {
     "secret-field": 1
   },
+  "A73/permissions-kept.json": {
+    "secret-field": 1
+  },
+  "A73/permissions.json": {
+    "secret-field": 1
+  },
   "A74/create.json": {
+    "secret-field": 1
+  },
+  "A75/permissions.json": {
     "secret-field": 1
   },
   "A75/update.json": {

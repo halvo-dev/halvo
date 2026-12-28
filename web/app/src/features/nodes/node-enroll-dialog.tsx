@@ -78,7 +78,7 @@ export function NodeEnrollDialog({
       >
         {content?.kind === "enroll" ? (
           <>
-            <div className="flex min-w-0 flex-col gap-1 pr-10">
+            <div className="flex min-w-0 flex-col gap-1 pe-10">
               <DialogTitle
                 ref={titleRef}
                 tabIndex={-1}
@@ -97,7 +97,7 @@ export function NodeEnrollDialog({
           </>
         ) : (
           <>
-            <div className="flex min-w-0 flex-col gap-1 pr-10">
+            <div className="flex min-w-0 flex-col gap-1 pe-10">
               <DialogTitle className="text-lg">
                 <Trans>Add a node</Trans>
               </DialogTitle>
@@ -127,7 +127,7 @@ export function NodeEnrollDialog({
         <DialogClose
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon" }),
-            "absolute top-2.5 right-2.5 size-10",
+            "absolute top-2.5 end-2.5 size-10",
           )}
           aria-label={t`Close`}
         >

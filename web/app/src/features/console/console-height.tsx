@@ -90,7 +90,7 @@ export function useConsoleHeight(
     if (box === null || section === null) return;
     const probe = document.createElement("div");
     probe.setAttribute("aria-hidden", "true");
-    probe.className = "pointer-events-none invisible fixed top-0 left-0 h-svh w-0";
+    probe.className = "pointer-events-none invisible fixed top-0 start-0 h-svh w-0";
     document.body.append(probe);
     probeRef.current = probe;
     const update = () => {

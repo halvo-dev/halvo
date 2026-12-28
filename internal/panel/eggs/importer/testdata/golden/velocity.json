@@ -59,7 +59,7 @@
     "signal": null,
     "command": "end"
   },
-  "stop_timeout_seconds": 30,
+  "stop_timeout_seconds": 600,
   "startup_timeout_seconds": 300,
   "started": {
     "substrings": [

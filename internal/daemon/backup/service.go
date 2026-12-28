@@ -685,8 +685,22 @@ func errorCode(err error) string {
 	return code
 }
 
+// ignoreFiles are the ignore files in a server's root, in the order readIgnore
+// looks for them. The last two are those of Pelican and Pterodactyl, so a
+// server from there keeps its exclusions.
+var ignoreFiles = []string{".halvoignore", ".pelicanignore", ".pteroignore"}
+
+// readIgnore translates the patterns of the request and of the first ignore
+// file that exists. A later one never counts then, not even when the first is
+// empty or cannot be read.
 func readIgnore(ctx context.Context, r *fs.Root, patterns []string) ([]byte, error) {
-	f, err := r.Open(ctx, ".halvoignore", 64<<10)
+	var f *fs.Reader
+	err := fs.ErrNotFound
+	for _, name := range ignoreFiles {
+		if f, err = r.Open(ctx, name, 64<<10); !errors.Is(err, fs.ErrNotFound) {
+			break
+		}
+	}
 	if errors.Is(err, fs.ErrNotFound) {
 		return TranslateIgnore(patterns, nil)
 	}

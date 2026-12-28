@@ -182,11 +182,11 @@ export function BackupChoice({
           id={id}
           tabIndex={-1}
           aria-describedby={described}
-          className="-mx-2 flex min-w-0 flex-col gap-2 rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ml-4"
+          className="-mx-2 flex min-w-0 flex-col gap-2 rounded-md p-2 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:ms-4"
           data-backup-choice=""
         >
           {/* Floated, a legend is an ordinary flex item, so the focus ring goes around it. */}
-          <legend className="float-left mb-1 text-sm leading-none font-medium">
+          <legend className="float-start mb-1 text-sm leading-none font-medium">
             {t`Backups that move along`}
           </legend>
           <p id={`${id}-hint`} className="text-sm break-words text-muted-foreground">

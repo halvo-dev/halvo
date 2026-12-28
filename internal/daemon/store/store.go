@@ -73,6 +73,11 @@ type Command struct {
 	FixupAttempt         int                `json:",omitempty"`
 	FixupContainerID     string             `json:",omitempty"`
 	FixupTimedOut        bool               `json:",omitempty"`
+	// InstallerSpec is what the redaction of the installer's output needs of
+	// the spec that the installer was created from: the hidden variables with
+	// their values, as a marshaled ServerSpec like Server.Spec. It exists only
+	// while the command is open.
+	InstallerSpec []byte `json:",omitempty"`
 	// LogOffset counts installer output bytes already in the install log.
 	LogOffset int64 `json:",omitempty"`
 	// Install is the final InstallOutcome of an InstallServer command.
@@ -369,6 +374,8 @@ type Store struct {
 	db    *sql.DB
 	epoch uint64
 	Wake  chan struct{}
+
+	fences fences // write_fences in memory, for Restoring
 }
 
 func Open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
@@ -424,7 +431,7 @@ CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY,data BLOB NOT NULL);`
 	if err = s.initializeBackups(ctx); err != nil {
 		return err
 	}
-	if _, err = s.db.ExecContext(ctx, restoreSchema); err != nil {
+	if err = s.initializeFences(ctx); err != nil {
 		return err
 	}
 	if err = s.initializeFiles(ctx); err != nil {

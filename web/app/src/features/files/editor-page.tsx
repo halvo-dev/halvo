@@ -533,7 +533,7 @@ function FileEditor({
           {dirty ? t`Unsaved changes` : (status ?? "")}
         </p>
         {/* Phones: one row with the way back; the state and the option below it. */}
-        <div className="flex gap-2 max-sm:ml-auto">
+        <div className="flex gap-2 max-sm:ms-auto">
           <Button
             variant="outline"
             className="max-sm:w-10 max-sm:px-0 max-sm:pointer-coarse:w-11"
@@ -573,7 +573,7 @@ function FileEditor({
         {/* Last before the text: Tab goes from the option straight into the editor. */}
         <label
           htmlFor={toggleId}
-          className="flex min-h-10 items-center gap-2 text-sm max-sm:order-1 max-sm:ml-auto"
+          className="flex min-h-10 items-center gap-2 text-sm max-sm:order-1 max-sm:ms-auto"
         >
           <input
             id={toggleId}

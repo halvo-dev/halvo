@@ -341,16 +341,16 @@ func TestQuarantinePreservesStopIntentAndOriginalKillDeadline(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					h, node, _ := nodeHarness(t)
 					defer h.close()
-					if internal {
-						h.rt.ready = false
-					}
 					h.send(t, "create")
 					h.send(t, "start")
 					if err := h.m.Input(context.Background(), h.spec.GetServerId(), "ignore-stop"); err != nil {
 						t.Fatal(err)
 					}
 					if internal {
-						synctest.Sleep(30 * time.Second)
+						if err := h.m.InternalStop(t.Context(), h.spec.GetServerId(), "internal-stop:disk:"); err != nil {
+							t.Fatal(err)
+						}
+						synctest.Wait()
 					} else {
 						h.send(t, "stop")
 					}
@@ -470,8 +470,8 @@ func TestDeferredRecoveryTimerDoesNotFireStartupDeadlineEarly(t *testing.T) {
 			t.Fatal("recovery timer extended startup deadline")
 		}
 		synctest.Sleep(time.Until(original))
-		if h.result(t, start).ErrorCode != "start_timeout" {
-			t.Fatal("original startup deadline was not enforced")
+		if got := h.result(t, start); got.Phase != "done" || got.ErrorCode != "" || !got.CompletedAt.Equal(original) {
+			t.Fatal("original startup deadline was not enforced", got)
 		}
 	})
 }

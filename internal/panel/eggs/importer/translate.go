@@ -18,7 +18,7 @@ import (
 // Defaults of § Import translation (sources have no such values).
 const (
 	DefaultInstallTimeout = 1800
-	DefaultStopTimeout    = 30
+	DefaultStopTimeout    = 600 // what Wings waits before it kills
 	DefaultStartupTimeout = 300
 	DefaultPort           = 25565
 	MaxUpdateURLBytes     = 2048
