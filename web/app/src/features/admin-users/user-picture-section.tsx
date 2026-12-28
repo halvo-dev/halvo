@@ -63,8 +63,10 @@ export function UserPictureSection({ target }: { target: AdminUser }) {
           queryClient.setQueryData<AdminUser>(userKeys.detail(target.id), (current) =>
             current === undefined ? current : { ...current, has_uploaded_avatar: false },
           );
-          // The detail and the lists have another picture now, or none.
-          void queryClient.invalidateQueries({ queryKey: userKeys.all });
+          // The detail and the lists have another picture now, or none. The opened
+          // key lists stay as they are: every reading of them is recorded.
+          void queryClient.invalidateQueries({ queryKey: userKeys.detail(target.id) });
+          void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
           return undefined;
         }}
       />

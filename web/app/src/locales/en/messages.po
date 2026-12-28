@@ -161,6 +161,7 @@ msgid "(more sections)"
 msgstr "(more sections)"
 
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "(no description)"
 msgstr "(no description)"
 
@@ -317,6 +318,11 @@ msgstr "{0, plural, one {# new line} other {# new lines}}"
 #: src/features/servers/server-ui.tsx
 msgid "{0, plural, one {# notice} other {# notices}}"
 msgstr "{0, plural, one {# notice} other {# notices}}"
+
+#. placeholder {0}: plan.already
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{0, plural, one {# other server is already suspended and stays so.} other {# other servers are already suspended and stay so.}}"
+msgstr "{0, plural, one {# other server is already suspended and stays so.} other {# other servers are already suspended and stay so.}}"
 
 #. placeholder {0}: allocations.length
 #: src/features/network/network-page.tsx
@@ -567,6 +573,16 @@ msgstr "{0} free to allocate"
 msgid "{0} goes back to this waymark."
 msgstr "{0} goes back to this waymark."
 
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "{0} has no API key."
+msgstr "{0} has no API key."
+
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "{0} has no SSH key."
+msgstr "{0} has no SSH key."
+
 #. placeholder {0}: entry.value
 #: src/features/nodes/node-daemon-text.ts
 msgid "{0} is listed twice."
@@ -591,6 +607,11 @@ msgstr "{0} is not a network. Enter an address with a prefix length, for example
 #: src/features/admin-users/user-page.tsx
 msgid "{0} is now a root admin."
 msgstr "{0} is now a root admin."
+
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-page.tsx
+msgid "{0} is signed out everywhere at once: every session ends, also open consoles, file transfers and SFTP connections."
+msgstr "{0} is signed out everywhere at once: every session ends, also open consoles, file transfers and SFTP connections."
 
 #. placeholder {0}: target.username
 #: src/features/admin-users/user-page.tsx
@@ -1733,6 +1754,10 @@ msgstr "{count, plural, one {# server matches the search.} other {# servers matc
 msgid "{count, plural, one {# server matches, more available.} other {# servers match, more available.}}"
 msgstr "{count, plural, one {# server matches, more available.} other {# servers match, more available.}}"
 
+#: src/features/admin-users/owned-servers.tsx
+msgid "{count, plural, one {# server on the nodes you can see. There may be others.} other {# servers on the nodes you can see. There may be others.}}"
+msgstr "{count, plural, one {# server on the nodes you can see. There may be others.} other {# servers on the nodes you can see. There may be others.}}"
+
 #: src/features/servers/server-list.tsx
 msgid "{count, plural, one {# server shown, more available.} other {# servers shown, more available.}}"
 msgstr "{count, plural, one {# server shown, more available.} other {# servers shown, more available.}}"
@@ -2007,6 +2032,14 @@ msgstr "{name} already exists"
 msgid "{name} could not be fetched."
 msgstr "{name} could not be fetched."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{name} has no server that is not suspended."
+msgstr "{name} has no server that is not suspended."
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{name} has no suspended server."
+msgstr "{name} has no suspended server."
+
 #: src/features/backups/safety-rope.tsx
 msgid "{name} has the state of {when} again"
 msgstr "{name} has the state of {when} again"
@@ -2018,6 +2051,10 @@ msgstr "{name} is disabled. It is removed at the next start."
 #: src/features/mounts/server-mounts.tsx
 msgid "{name} is enabled. It is available after the next start."
 msgstr "{name} is enabled. It is available after the next start."
+
+#: src/features/admin-users/user-keys.tsx
+msgid "{name} is signed out everywhere at once: every session ends, also open consoles, file transfers and SFTP connections."
+msgstr "{name} is signed out everywhere at once: every session ends, also open consoles, file transfers and SFTP connections."
 
 #: src/features/admin-users/owned-servers.tsx
 msgid "{name} owns {count} servers."
@@ -2032,6 +2069,11 @@ msgid "{name} owns more servers than shown here ({count} so far)."
 msgstr "{name} owns more servers than shown here ({count} so far)."
 
 #: src/features/admin-users/owned-servers.tsx
+msgid "{name} owns no server on the nodes you can see. There may be others."
+msgstr "{name} owns no server on the nodes you can see. There may be others."
+
+#: src/features/admin-users/owned-servers.tsx
+#: src/features/admin-users/servers-suspension.tsx
 msgid "{name} owns no server."
 msgstr "{name} owns no server."
 
@@ -2143,9 +2185,29 @@ msgstr "{object} was reinstalled"
 msgid "{object} was restored"
 msgstr "{object} was restored"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "{others, plural, =0 {It is the last API key of this user.} one {# other API key stays.} other {# other API keys stay.}}"
+msgstr "{others, plural, =0 {It is the last API key of this user.} one {# other API key stays.} other {# other API keys stay.}}"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "{others, plural, =0 {It is the last SSH key of this user.} one {# other SSH key stays.} other {# other SSH keys stay.}}"
+msgstr "{others, plural, =0 {It is the last SSH key of this user.} one {# other SSH key stays.} other {# other SSH keys stay.}}"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{others, plural, =0 {It is the only linked account of this user.} one {# other linked account stays.} other {# other linked accounts stay.}}"
+msgstr "{others, plural, =0 {It is the only linked account of this user.} one {# other linked account stays.} other {# other linked accounts stay.}}"
+
 #: src/lib/notification-messages.ts
 msgid "{outcome, select, failed {Restoring a backup of {server_name} failed.} other {A backup of {server_name} was restored.}}"
 msgstr "{outcome, select, failed {Restoring a backup of {server_name} failed.} other {A backup of {server_name} was restored.}}"
+
+#: src/features/admin-users/user-page.tsx
+msgid "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
+msgstr "{ownedCount, plural, =0 {The user owns no server.} one {The user still owns # server. The panel refuses the deletion until it is transferred or deleted.} other {The user still owns # servers. The panel refuses the deletion until they are transferred or deleted.}}"
+
+#: src/features/admin-users/user-page.tsx
+msgid "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
+msgstr "{ownedCount, plural, =0 {The user owns no server.} one {Their # server keeps running.} other {Their # servers keep running.}}"
 
 #: src/features/console/console-height.tsx
 msgid "{pixels} pixels"
@@ -2159,6 +2221,14 @@ msgstr "{profile_daemon_outdated, plural, one {# node runs a daemon that is too 
 msgid "{profile_failing, plural, one {The panel profile could not be written to # backup target. Changes to settings are still saved; the panel retries writing the profile.} other {The panel profile could not be written to # backup targets. Changes to settings are still saved; the panel retries writing the profile.}}"
 msgstr "{profile_failing, plural, one {The panel profile could not be written to # backup target. Changes to settings are still saved; the panel retries writing the profile.} other {The panel profile could not be written to # backup targets. Changes to settings are still saved; the panel retries writing the profile.}}"
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{provider} was already unlinked from {username}."
+msgstr "{provider} was already unlinked from {username}."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{provider} was unlinked. {username} was signed out everywhere."
+msgstr "{provider} was unlinked. {username} was signed out everywhere."
+
 #: src/features/nodes/node-decommission.tsx
 msgid "{purged, plural, one {# server was deleted.} other {# servers were deleted.}}"
 msgstr "{purged, plural, one {# server was deleted.} other {# servers were deleted.}}"
@@ -2166,6 +2236,10 @@ msgstr "{purged, plural, one {# server was deleted.} other {# servers were delet
 #: src/features/admin-dashboard/dashboard-network.tsx
 msgid "{readingNodes} of {totalNodes} nodes"
 msgstr "{readingNodes} of {totalNodes} nodes"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{rest, plural, one {and # more} other {and # more}}"
+msgstr "{rest, plural, one {and # more} other {and # more}}"
 
 #: src/features/icons/egg-picture.tsx
 msgid "{saved, plural, one {# picture was saved.} other {# pictures were saved.}}"
@@ -2203,9 +2277,17 @@ msgstr "{skipped} links or special files skipped"
 msgid "{to} collides with an existing port, a wildcard address or the macvlan pool. Nothing was changed."
 msgstr "{to} collides with an existing port, a wildcard address or the macvlan pool. Nothing was changed."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{total, plural, =0 {Every server of the user is affected, also on nodes you cannot see.} one {Every server of the user is affected, also on nodes you cannot see. You can see #:} other {Every server of the user is affected, also on nodes you cannot see. You can see #:}}"
+msgstr "{total, plural, =0 {Every server of the user is affected, also on nodes you cannot see.} one {Every server of the user is affected, also on nodes you cannot see. You can see #:} other {Every server of the user is affected, also on nodes you cannot see. You can see #:}}"
+
 #: src/features/activity/activity-event-list.tsx
 msgid "{total, plural, one {# loaded entry} other {# loaded entries}}"
 msgstr "{total, plural, one {# loaded entry} other {# loaded entries}}"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "{total, plural, one {# server is affected:} other {# servers are affected:}}"
+msgstr "{total, plural, one {# server is affected:} other {# servers are affected:}}"
 
 #: src/features/nodes/nodes-page.tsx
 msgid "{total} nodes"
@@ -2248,6 +2330,18 @@ msgstr "{used} of {total} cores"
 #: src/features/nodes/node-usage-panel.tsx
 msgid "{used} of 1 core"
 msgstr "{used} of 1 core"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{username} can no longer sign in with {provider}, but can link it again in their own account."
+msgstr "{username} can no longer sign in with {provider}, but can link it again in their own account."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "{username} has no password. Without a passkey the panel refuses this, because no way to sign in would be left."
+msgstr "{username} has no password. Without a passkey the panel refuses this, because no way to sign in would be left."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "{username} has not finished the account setup. Send the setup mail again instead."
+msgstr "{username} has not finished the account setup. Send the setup mail again instead."
 
 #: src/components/incident-callout.tsx
 msgid "{value, plural, one {# day} other {# days}}"
@@ -2651,6 +2745,10 @@ msgstr "A change affects only new servers and resource increases; running and ex
 msgid "A change ends every open console, file and SFTP session of this server; users reconnect with their new permissions."
 msgstr "A change ends every open console, file and SFTP session of this server; users reconnect with their new permissions."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "A change of its resources is still running. Try again when it has finished."
+msgstr "A change of its resources is still running. Try again when it has finished."
+
 #: src/features/eggs/egg-preview.tsx
 msgid "A change to a config file is not supported"
 msgstr "A change to a config file is not supported"
@@ -2806,6 +2904,10 @@ msgstr "A locked backup cannot be deleted, also not by the server's users."
 #: src/features/transfers/transfer-dialog.tsx
 msgid "A locked backup is not in the selection. Select it, or unlock it first. Nothing was started."
 msgstr "A locked backup is not in the selection. Select it, or unlock it first. Nothing was started."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "A mail to reset the password was sent to {email}."
+msgstr "A mail to reset the password was sent to {email}."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "A mount with this name exists already, or the instance has reached its 256 mounts."
@@ -3090,6 +3192,10 @@ msgstr "A TTF or WOFF2 file of at most {size}. Choose a monospaced font, so that
 msgid "A user can hold at most 20 roles."
 msgstr "A user can hold at most 20 roles."
 
+#: src/features/admin-users/user-page.tsx
+msgid "A user who still owns servers cannot be deleted; transfer or delete their servers first."
+msgstr "A user who still owns servers cannot be deleted; transfer or delete their servers first."
+
 #: src/features/admin-users/owned-servers.tsx
 msgid "A user who still owns servers cannot be deleted. Transfer or delete them first."
 msgstr "A user who still owns servers cannot be deleted. Transfer or delete them first."
@@ -3280,8 +3386,8 @@ msgstr "Access token of the paste service"
 
 #: src/components/layout/main-nav.tsx
 #: src/features/account/account-page.tsx
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
-#: src/features/admin-users/user-page.tsx
 msgid "Account"
 msgstr "Account"
 
@@ -3333,6 +3439,10 @@ msgstr "Accounts are linked to this provider, so its issuer and discovery URL ca
 #: src/features/identity-providers/idp-form.tsx
 msgid "Accounts are linked to this provider, so the issuer and the discovery URL cannot change. Create a new provider for another issuer."
 msgstr "Accounts are linked to this provider, so the issuer and the discovery URL cannot change. Create a new provider for another issuer."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Accounts of other services this user can sign in with."
+msgstr "Accounts of other services this user can sign in with."
 
 #: src/features/admin-users/user-list-pages.tsx
 msgid "Accounts of this panel: create, suspend and change users."
@@ -4440,9 +4550,22 @@ msgstr "Another server already uses this external ID."
 msgid "Another system has taken over this account. Changes you had not saved were discarded."
 msgstr "Another system has taken over this account. Changes you had not saved were discarded."
 
+#. placeholder {0}: target.external_id
+#: src/features/admin-users/account-form.tsx
+msgid "Another system manages this account under the external ID <0>{0}</0>."
+msgstr "Another system manages this account under the external ID <0>{0}</0>."
+
 #: src/features/account/profile-section.tsx
 msgid "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
 msgstr "Another system manages this account, for example the customer area of your host. Change your username, name and email address there."
+
+#: src/features/admin-users/account-form.tsx
+msgid "Another system manages this account."
+msgstr "Another system manages this account."
+
+#: src/features/admin-users/user-page.tsx
+msgid "Another system, not this panel"
+msgstr "Another system, not this panel"
 
 #: src/features/eggs/egg-updates.tsx
 msgid "Another update is still running. Try again in a moment."
@@ -4484,6 +4607,10 @@ msgstr "Any time"
 msgid "API"
 msgstr "API"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "API and SSH keys"
+msgstr "API and SSH keys"
+
 #: src/features/api-docs/api-docs-page.tsx
 msgid "API documentation"
 msgstr "API documentation"
@@ -4506,6 +4633,11 @@ msgstr "API key {name}"
 msgid "API keys"
 msgstr "API keys"
 
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "API keys of {0}"
+msgstr "API keys of {0}"
+
 #: src/features/admin-settings/settings-pages.tsx
 msgid "API rate limits"
 msgstr "API rate limits"
@@ -4524,6 +4656,10 @@ msgstr "Application API keys"
 #: src/features/admin-settings/settings-text.ts
 msgid "Application API requests per minute"
 msgstr "Application API requests per minute"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "Application key"
+msgstr "Application key"
 
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "Applied at the next start"
@@ -5624,8 +5760,8 @@ msgstr "Check the headers."
 #: src/features/account/preferences-page.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-settings/settings-form.tsx
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
-#: src/features/admin-users/user-page.tsx
 #: src/features/notifications/admin-banners-page.tsx
 #: src/features/startup/startup-page.tsx
 msgid "Check the marked fields."
@@ -5924,6 +6060,7 @@ msgid "Choose one of the egg's startup commands."
 msgstr "Choose one of the egg's startup commands."
 
 #: src/features/account/preferences-page.tsx
+#: src/features/admin-users/preferences-form.tsx
 msgid "Choose one of the listed languages."
 msgstr "Choose one of the listed languages."
 
@@ -7069,6 +7206,10 @@ msgstr "Create webhook"
 msgid "Created"
 msgstr "Created"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Created <0/>"
+msgstr "Created <0/>"
+
 #: src/features/backups/recovery-page.tsx
 msgid "Created before the recovery words. The panel adds the key in the background; a repository on a node gets it at its next backup."
 msgstr "Created before the recovery words. The panel adds the key in the background; a repository on a node gets it at its next backup."
@@ -7571,6 +7712,7 @@ msgid "Defaults for every user until they choose their own."
 msgstr "Defaults for every user until they choose their own."
 
 #: src/features/admin-servers/lifecycle-section.tsx
+#: src/features/admin-users/user-keys.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-targets-page.tsx
@@ -7645,6 +7787,11 @@ msgstr "Delete all backups"
 msgid "Delete all backups of {0}?"
 msgstr "Delete all backups of {0}?"
 
+#. placeholder {0}: nameOf(key)
+#: src/features/admin-users/user-keys.tsx
+msgid "Delete API key {0}"
+msgstr "Delete API key {0}"
+
 #: src/features/account/api-keys-page.tsx
 msgid "Delete API key {description}"
 msgstr "Delete API key {description}"
@@ -7683,6 +7830,7 @@ msgid "Delete host"
 msgstr "Delete host"
 
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "Delete key"
 msgstr "Delete key"
 
@@ -7726,6 +7874,11 @@ msgstr "Delete source"
 #: src/features/backups/backup-targets-page.tsx
 msgid "Delete target"
 msgstr "Delete target"
+
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "Delete the API key “{askedName}” of {0}?"
+msgstr "Delete the API key “{askedName}” of {0}?"
 
 #: src/features/account/api-keys-page.tsx
 msgid "Delete the API key “{removingName}”?"
@@ -7837,6 +7990,7 @@ msgstr "Deleting your account is permanent and cannot be undone."
 #: src/features/admin-logs/logs-page.tsx
 #: src/features/admin-roles/role-pages.tsx
 #: src/features/admin-servers/lifecycle-section.tsx
+#: src/features/admin-users/user-keys.tsx
 #: src/features/allocations/ports-table.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-targets-page.tsx
@@ -8222,6 +8376,10 @@ msgstr "Docker's images share a filesystem with the system, or the node cannot t
 msgid "Documentation"
 msgstr "Documentation"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "does not expire"
+msgstr "does not expire"
+
 #: src/features/setup/setup-steps.tsx
 msgid "Domain (optional)"
 msgstr "Domain (optional)"
@@ -8581,7 +8739,12 @@ msgstr "Eggs in the index"
 msgid "Eggs included with Halvo"
 msgstr "Eggs included with Halvo"
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Either all servers are changed or none."
+msgstr "Either all servers are changed or none."
+
 #: src/features/account/profile-section.tsx
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/auth/email-link-request.tsx
@@ -8900,8 +9063,8 @@ msgstr "Enter a valid cron expression."
 msgid "Enter a valid email address, for example name@example.com."
 msgstr "Enter a valid email address, for example name@example.com."
 
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
-#: src/features/admin-users/user-page.tsx
 #: src/features/setup/setup-steps.tsx
 #: src/features/subusers/subusers-page.tsx
 msgid "Enter a valid email address."
@@ -9527,6 +9690,10 @@ msgstr "Every release is signed and checked before it is installed."
 msgid "Every request a script can make with an API key."
 msgstr "Every request a script can make with an API key."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Every server of {name} is suspended."
+msgstr "Every server of {name} is suspended."
+
 #: src/features/icons/egg-picture.tsx
 msgid "Every server of this egg shows it, unless it has a picture of its own."
 msgstr "Every server of this egg shows it, unless it has a picture of its own."
@@ -9612,12 +9779,17 @@ msgid "expired"
 msgstr "expired"
 
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "Expired"
 msgstr "Expired"
 
 #: src/features/account/api-keys-page.tsx
 msgid "Expires"
 msgstr "Expires"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "expires <0/>"
+msgstr "expires <0/>"
 
 #: src/features/eggs/egg-export.tsx
 #: src/features/schedules/schedules-page.tsx
@@ -9652,6 +9824,8 @@ msgstr "Expressions that detect the start"
 #: src/features/admin-servers/admin-server-overview.tsx
 #: src/features/admin-servers/create-settings.tsx
 #: src/features/admin-servers/details-form.tsx
+#: src/features/admin-users/identity-fields.tsx
+#: src/features/admin-users/user-page.tsx
 msgid "External ID"
 msgstr "External ID"
 
@@ -10039,6 +10213,7 @@ msgid "First correct the values that were not applied. Every save in this sectio
 msgstr "First correct the values that were not applied. Every save in this section sends them again, and the node could lose its connection once more."
 
 #: src/features/account/profile-section.tsx
+#: src/features/admin-users/identity-fields.tsx
 msgid "First name"
 msgstr "First name"
 
@@ -10216,6 +10391,10 @@ msgstr "For servers of this node without a value of their own."
 #: src/features/nodes/node-daemon-text.ts
 msgid "For the containers of servers and installations. Empty uses the time zone of the host."
 msgstr "For the containers of servers and installations. Empty uses the time zone of the host."
+
+#: src/features/admin-users/preferences-form.tsx
+msgid "For the panel and the emails of this user. They can change both in their own account."
+msgstr "For the panel and the emails of this user. They can change both in their own account."
 
 #: src/features/nodes/node-settings.tsx
 msgid "For the servers of this node."
@@ -11096,6 +11275,11 @@ msgstr "If the reports stop, the node shows as offline and its servers cannot be
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "If the server is slow without being throttled, the node is busy."
 
+#. placeholder {0}: target.timezone
+#: src/features/admin-users/preferences-form.tsx
+msgid "If you leave this empty, <0>{0}</0> stays."
+msgstr "If you leave this empty, <0>{0}</0> stays."
+
 #: src/features/schedules/schedule-ui.tsx
 msgid "Ignore list of this task"
 msgstr "Ignore list of this task"
@@ -11612,6 +11796,10 @@ msgstr "It must be on another node than the target."
 msgid "It ran into an internal error; the panel log has the details."
 msgstr "It ran into an internal error; the panel log has the details."
 
+#: src/features/admin-users/account-form.tsx
+msgid "It sets the fields below and can overwrite changes made here, so they are locked. Turn off “Managed by another system” to change them here."
+msgstr "It sets the fields below and can overwrite changes made here, so they are locked. Turn off “Managed by another system” to change them here."
+
 #: src/features/files/file-remainder.tsx
 msgid "It stops after 500 results, 16 folder levels, 200,000 entries or 5 seconds, so more names may match. Search in a smaller folder or with a longer name."
 msgstr "It stops after 500 results, 16 folder levels, 200,000 entries or 5 seconds, so more names may match. Search in a smaller folder or with a longer name."
@@ -11844,14 +12032,26 @@ msgstr "Label name"
 
 #: src/components/language-picker.tsx
 #: src/features/account/preferences-page.tsx
+#: src/features/admin-users/preferences-form.tsx
+#: src/features/admin-users/user-page.tsx
 #: src/features/files/editor-page.tsx
 #: src/features/setup/setup-model.ts
 msgid "Language"
 msgstr "Language"
 
 #: src/features/account/preferences-page.tsx
+#: src/features/admin-users/preferences-form.tsx
 msgid "Language and time zone"
 msgstr "Language and time zone"
+
+#: src/features/admin-users/preferences-form.tsx
+msgid "Language and time zone could not be saved. Try again."
+msgstr "Language and time zone could not be saved. Try again."
+
+#. placeholder {0}: next.username
+#: src/features/admin-users/preferences-form.tsx
+msgid "Language and time zone of {0} were saved."
+msgstr "Language and time zone of {0} were saved."
 
 #. placeholder {0}: filesServer.name
 #: src/features/servers/servers-rail.tsx
@@ -11986,6 +12186,7 @@ msgid "Last hour"
 msgstr "Last hour"
 
 #: src/features/account/profile-section.tsx
+#: src/features/admin-users/identity-fields.tsx
 msgid "Last name"
 msgstr "Last name"
 
@@ -12034,6 +12235,10 @@ msgstr "Last transfer"
 #: src/features/account/api-keys-page.tsx
 msgid "Last used"
 msgstr "Last used"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "last used <0/>"
+msgstr "last used <0/>"
 
 #: src/features/account/passkeys-section.tsx
 msgid "Last used <0/>"
@@ -12088,6 +12293,10 @@ msgstr "Leave the field empty to keep it."
 #: src/features/subusers/subusers-page.tsx
 msgid "Leave this server"
 msgstr "Leave this server"
+
+#: src/features/admin-users/preferences-form.tsx
+msgid "Leave unchanged"
+msgstr "Leave unchanged"
 
 #: src/features/webhooks/secret-panel.tsx
 msgid "Leave without storing the signing secret? It cannot be shown again."
@@ -12256,12 +12465,18 @@ msgid "Link by confirmed email address"
 msgstr "Link by confirmed email address"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Linked <0/>"
 msgstr "Linked <0/>"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Linked accounts"
 msgstr "Linked accounts"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Linked accounts of {username}"
+msgstr "Linked accounts of {username}"
 
 #: src/features/account/security-page.tsx
 msgid "Linking or confirming with the external account did not work. It may be linked to another user, or the sign-in there was cancelled or took too long. Try again."
@@ -12333,6 +12548,7 @@ msgid "Load more hosts"
 msgstr "Load more hosts"
 
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "Load more keys"
 msgstr "Load more keys"
 
@@ -12392,6 +12608,7 @@ msgid "Loading account activity…"
 msgstr "Loading account activity…"
 
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "Loading API keys…"
 msgstr "Loading API keys…"
 
@@ -12416,6 +12633,10 @@ msgstr "Loading eggs…"
 #: src/features/servers/create-server-page.tsx
 msgid "Loading free host ports…"
 msgstr "Loading free host ports…"
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Loading linked accounts…"
+msgstr "Loading linked accounts…"
 
 #: src/features/admin-logs/logs-page.tsx
 msgid "Loading log lines…"
@@ -12467,6 +12688,10 @@ msgstr "Loading settings…"
 #: src/features/identity-providers/idp-pages.tsx
 msgid "Loading sign-in providers…"
 msgstr "Loading sign-in providers…"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "Loading SSH keys…"
+msgstr "Loading SSH keys…"
 
 #: src/features/egg-index/egg-index-suggestions.tsx
 msgid "Loading suggestions from the egg index…"
@@ -13059,6 +13284,18 @@ msgstr "Manage backups"
 msgid "Manage node allocations"
 msgstr "Manage node allocations"
 
+#: src/features/admin-users/user-page.tsx
+msgid "Managed by"
+msgstr "Managed by"
+
+#: src/features/admin-users/identity-fields.tsx
+msgid "Managed by another system"
+msgstr "Managed by another system"
+
+#: src/features/admin-users/user-page.tsx
+msgid "Managed externally"
+msgstr "Managed externally"
+
 #: src/components/layout/main-nav.tsx
 msgctxt "navigation group"
 msgid "Management"
@@ -13115,7 +13352,7 @@ msgstr "Mark as installed"
 msgid "Mark as reviewed"
 msgstr "Mark as reviewed"
 
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "Mark the email address as confirmed (root admins only)"
 msgstr "Mark the email address as confirmed (root admins only)"
 
@@ -13562,6 +13799,7 @@ msgstr "MySQL or MariaDB databases for plugins and mods of this server. Each dat
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-roles/role-editor.tsx
 #: src/features/admin-servers/details-form.tsx
+#: src/features/admin-users/user-page.tsx
 #: src/features/backups/admin-backups-dialogs.tsx
 #: src/features/backups/admin-backups-table.tsx
 #: src/features/backups/backup-targets-page.tsx
@@ -13595,6 +13833,10 @@ msgstr "Name and address"
 #: src/features/settings/settings-page.tsx
 msgid "Name and description"
 msgstr "Name and description"
+
+#: src/features/admin-users/user-list-pages.tsx
+msgid "Name and external ID (optional)"
+msgstr "Name and external ID (optional)"
 
 #: src/features/eggs/egg-duplicate.tsx
 msgid "Name of the copy"
@@ -13756,6 +13998,10 @@ msgstr "Never connected"
 #: src/components/incident-callout.tsx
 msgid "never reported"
 msgstr "never reported"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "never used"
+msgstr "never used"
 
 #: src/features/account/passkeys-section.tsx
 msgid "Never used"
@@ -14178,6 +14424,7 @@ msgid "No events of this kind yet"
 msgstr "No events of this kind yet"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "No external account is linked."
 msgstr "No external account is linked."
 
@@ -14283,6 +14530,10 @@ msgstr "No logo is set; Halvo's mark is shown."
 #: src/features/servers/deploy-fields.tsx
 msgid "no macvlan pool"
 msgstr "no macvlan pool"
+
+#: src/features/admin-users/password-reset.tsx
+msgid "No mail server is set up, so no reset mail can be sent."
+msgstr "No mail server is set up, so no reset mail can be sent."
 
 #: src/features/admin-users/user-page.tsx
 msgid "No mail server is set up, so this user gets no setup mail and cannot sign in yet. Ask an admin who can change users to set a password for them, or set up mail and resend the mail."
@@ -14618,6 +14869,10 @@ msgstr "No server matches these filters."
 msgid "No server matches."
 msgstr "No server matches."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "No server of {name} is suspended any more. None was started."
+msgstr "No server of {name} is suspended any more. None was started."
+
 #: src/components/incident-callout.tsx
 msgid "No server runs on it."
 msgstr "No server runs on it."
@@ -14629,6 +14884,18 @@ msgstr "No server runs on these nodes."
 #: src/features/nodes/node-overview.tsx
 msgid "No server uses an old loop volume."
 msgstr "No server uses an old loop volume."
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "No server was changed, because of {server}: {reason}"
+msgstr "No server was changed, because of {server}: {reason}"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "No server was changed: the servers of {name} changed in the meantime, or there are more than 1,000. Close this question and try again."
+msgstr "No server was changed: the servers of {name} changed in the meantime, or there are more than 1,000. Close this question and try again."
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "No server was changed: you need the right to suspend servers on every node where {name} has servers. An admin with this right can do it."
+msgstr "No server was changed: you need the right to suspend servers on every node where {name} has servers. An admin with this right can do it."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "No servers"
@@ -15131,7 +15398,7 @@ msgid "not run"
 msgstr "not run"
 
 #: src/features/admin-settings/settings-form.tsx
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "Not saved: your identity was not confirmed."
 msgstr "Not saved: your identity was not confirmed."
 
@@ -15239,6 +15506,8 @@ msgstr "Nothing to save: no field was changed."
 #: src/features/admin-servers/details-form.tsx
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
+#: src/features/admin-users/account-form.tsx
+#: src/features/admin-users/preferences-form.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/backups/backup-notifications.tsx
 #: src/features/identity-providers/idp-form.tsx
@@ -15705,6 +15974,14 @@ msgstr "Only an admin can change the limits of this server. Ask an admin for hel
 msgid "Only an admin can remove a locked port from its server."
 msgstr "Only an admin can remove a locked port from its server."
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Only an admin with at least the same rights can see and unlink the linked accounts of this user."
+msgstr "Only an admin with at least the same rights can see and unlink the linked accounts of this user."
+
+#: src/features/admin-users/user-keys.tsx
+msgid "Only an admin with at least the same rights can see the keys of this user."
+msgstr "Only an admin with at least the same rights can see the keys of this user."
+
 #. placeholder {0}: filters.server_id
 #: src/features/backups/admin-backups-page.tsx
 msgid "Only backups of server <0>{0}</0>"
@@ -15923,6 +16200,7 @@ msgid "Open the Hytale page (opens in a new tab)"
 msgstr "Open the Hytale page (opens in a new tab)"
 
 #: src/features/admin-health/health-model.ts
+#: src/features/admin-users/password-reset.tsx
 #: src/features/admin-users/user-list-pages.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/setup/setup-steps.tsx
@@ -16355,6 +16633,10 @@ msgstr "Password changed"
 #: src/features/admin-settings/settings-text.ts
 msgid "Password login"
 msgstr "Password login"
+
+#: src/features/admin-users/password-reset.tsx
+msgid "Password reset"
+msgstr "Password reset"
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Password sign-in is off and you have no SSH key. Add a key or allow the password again."
@@ -17111,6 +17393,10 @@ msgstr "Reading the egg…"
 msgid "Reading the proxy's forwarding secret…"
 msgstr "Reading the proxy's forwarding secret…"
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Reading the servers…"
+msgstr "Reading the servers…"
+
 #: src/features/subusers/permission-summary.tsx
 msgid "Reads the console, sends commands, starts, stops and restarts."
 msgstr "Reads the console, sends commands, starts, stops and restarts."
@@ -17233,6 +17519,7 @@ msgstr "Redirect address"
 msgid "Reduced isolation"
 msgstr "Reduced isolation"
 
+#: src/features/admin-users/user-keys.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "Refresh"
 msgstr "Refresh"
@@ -17241,10 +17528,19 @@ msgstr "Refresh"
 msgid "Refresh ports"
 msgstr "Refresh ports"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Refresh the API keys"
+msgstr "Refresh the API keys"
+
 #: src/features/files/file-browser.tsx
 msgid "Refresh the folder"
 msgstr "Refresh the folder"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Refresh the SSH keys"
+msgstr "Refresh the SSH keys"
+
+#: src/features/admin-users/user-keys.tsx
 #: src/features/webhooks/delivery-log.tsx
 msgid "Refreshing…"
 msgstr "Refreshing…"
@@ -17356,6 +17652,7 @@ msgstr "Remote settings are turned off on this node"
 #: src/features/account/passkeys-section.tsx
 #: src/features/admin-servers/allocations-editor.tsx
 #: src/features/admin-servers/container-fields.tsx
+#: src/features/admin-users/user-keys.tsx
 #: src/features/databases/database-hosts-page.tsx
 #: src/features/network/network-page.tsx
 #: src/features/schedules/schedule-dialog.tsx
@@ -17409,6 +17706,7 @@ msgid "Remove images"
 msgstr "Remove images"
 
 #: src/features/account/ssh-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "Remove key"
 msgstr "Remove key"
 
@@ -17438,8 +17736,10 @@ msgstr "Remove root admin"
 msgid "Remove root admin from {0}?"
 msgstr "Remove root admin from {0}?"
 
+#. placeholder {0}: key.name
 #. placeholder {0}: sshKey.name
 #: src/features/account/ssh-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "Remove SSH key {0}"
 msgstr "Remove SSH key {0}"
 
@@ -17516,6 +17816,11 @@ msgstr "Remove the picture?"
 msgid "Remove the pool"
 msgstr "Remove the pool"
 
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "Remove the SSH key “{askedName}” of {0}?"
+msgstr "Remove the SSH key “{askedName}” of {0}?"
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "Remove the SSH key “{removingName}”?"
 msgstr "Remove the SSH key “{removingName}”?"
@@ -17579,6 +17884,7 @@ msgstr "Removing the old volume"
 #: src/features/account/picture-row.tsx
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-settings/branding-section.tsx
+#: src/features/admin-users/user-keys.tsx
 #: src/features/admin-users/user-picture-section.tsx
 #: src/features/databases/orphaned-databases-page.tsx
 #: src/features/icons/picture-field.tsx
@@ -18110,6 +18416,7 @@ msgstr "Rolled back"
 
 #: src/features/account/account-identity.tsx
 #: src/features/admin-users/user-list-pages.tsx
+#: src/features/admin-users/user-page.tsx
 msgid "Root admin"
 msgstr "Root admin"
 
@@ -18264,6 +18571,10 @@ msgstr "Running for {0}"
 msgid "Running now."
 msgstr "Running now."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Running servers are stopped, and every console, file and SFTP session on them ends at once. The owner and subusers can only look at the servers until you unsuspend them."
+msgstr "Running servers are stopped, and every console, file and SFTP session on them ends at once. The owner and subusers can only look at the servers until you unsuspend them."
+
 #: src/features/servers/server-list.tsx
 msgid "Running since just now"
 msgstr "Running since just now"
@@ -18333,7 +18644,7 @@ msgstr "S3 endpoint"
 msgid "Save"
 msgstr "Save"
 
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "Save account"
 msgstr "Save account"
 
@@ -18392,6 +18703,10 @@ msgstr "Save host"
 #: src/features/admin-servers/runtime-policy.tsx
 msgid "Save IO weight"
 msgstr "Save IO weight"
+
+#: src/features/admin-users/preferences-form.tsx
+msgid "Save language and time zone"
+msgstr "Save language and time zone"
 
 #: src/features/mounts/mount-pages.tsx
 msgid "Save mount"
@@ -18560,6 +18875,8 @@ msgstr "Saving tests the connection and checks that the admin user may create us
 #: src/features/admin-servers/lifecycle-section.tsx
 #: src/features/admin-servers/runtime-policy.tsx
 #: src/features/admin-servers/runtime-settings.tsx
+#: src/features/admin-users/account-form.tsx
+#: src/features/admin-users/preferences-form.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/allocations/auto-allocation-form.tsx
 #: src/features/allocations/ports-table.tsx
@@ -18638,6 +18955,10 @@ msgstr "Scope"
 #: src/features/identity-providers/idp-form.tsx
 msgid "Scopes"
 msgstr "Scopes"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "Scripts and apps that use it lose their access at once."
+msgstr "Scripts and apps that use it lose their access at once."
 
 #: src/features/account/api-keys-page.tsx
 msgid "Scripts that use the key stop working at once. For your security every other session of your account must sign in again, and running consoles, file transfers and SFTP connections end."
@@ -18718,6 +19039,7 @@ msgstr "Second factor on"
 msgid "Second factor set up"
 msgstr "Second factor set up"
 
+#: src/features/admin-users/user-page.tsx
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "Second factors"
 msgstr "Second factors"
@@ -18928,6 +19250,10 @@ msgstr "Self-update turned off on this node. Update its packages on the node its
 msgid "Send"
 msgstr "Send"
 
+#: src/features/admin-users/password-reset.tsx
+msgid "Send {username} a mail to reset the password?"
+msgstr "Send {username} a mail to reset the password?"
+
 #: src/features/eggs/egg-editor.tsx
 msgid "Send a console command"
 msgstr "Send a console command"
@@ -18971,6 +19297,10 @@ msgstr "Send me a mail for"
 #: src/features/auth/password-reset-request-page.tsx
 msgid "Send reset link"
 msgstr "Send reset link"
+
+#: src/features/admin-users/password-reset.tsx
+msgid "Send reset mail"
+msgstr "Send reset mail"
 
 #: src/features/auth/account-setup-page.tsx
 msgid "Send setup link"
@@ -19048,6 +19378,7 @@ msgstr "Sending the test mail… This can take up to 15 seconds."
 #: src/features/account/profile-section.tsx
 #: src/features/admin-servers/container-settings.tsx
 #: src/features/admin-settings/test-mail.tsx
+#: src/features/admin-users/password-reset.tsx
 #: src/features/admin-users/user-page.tsx
 #: src/features/auth/account-setup-page.tsx
 #: src/features/auth/first-factor-setup-page.tsx
@@ -19071,6 +19402,10 @@ msgstr "Sends a signed test event now, without retries. Test events are not logg
 #: src/features/nodes/node-bulk-power.tsx
 msgid "Sends one power action to every server on this node it applies to. If one of them cannot take it, no server gets the command."
 msgstr "Sends one power action to every server on this node it applies to. If one of them cannot take it, no server gets the command."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "Sends the user a link to choose a new password themselves."
+msgstr "Sends the user a link to choose a new password themselves."
 
 #: src/features/console/server-charts.tsx
 #: src/features/console/server-history.tsx
@@ -19292,6 +19627,10 @@ msgstr "Servers of this egg do not get their ini, xml and toml config files patc
 msgid "Servers of this egg without a picture of their own show one of the drawn tiles again."
 msgstr "Servers of this egg without a picture of their own show one of the drawn tiles again."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Servers of this user"
+msgstr "Servers of this user"
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "Servers on the chosen nodes may use this host. None chosen: every node."
 msgstr "Servers on the chosen nodes may use this host. None chosen: every node."
@@ -19372,7 +19711,7 @@ msgstr "Sessions"
 msgid "Set"
 msgstr "Set"
 
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "Set a new password (signs the user out everywhere)"
 msgstr "Set a new password (signs the user out everywhere)"
 
@@ -19558,6 +19897,10 @@ msgstr "Setup failed"
 msgid "Setup link expired? Request a new one"
 msgstr "Setup link expired? Request a new one"
 
+#: src/features/admin-users/user-page.tsx
+msgid "Setup mail"
+msgstr "Setup mail"
+
 #: src/features/admin-users/user-list-pages.tsx
 msgid "Setup pending"
 msgstr "Setup pending"
@@ -19725,6 +20068,10 @@ msgstr "Show all servers"
 msgid "Show all time zones"
 msgstr "Show all time zones"
 
+#: src/features/admin-users/user-keys.tsx
+msgid "Show API keys"
+msgstr "Show API keys"
+
 #: src/features/webhooks/delivery-log.tsx
 msgid "Show exactly as sent (unformatted)"
 msgstr "Show exactly as sent (unformatted)"
@@ -19761,6 +20108,10 @@ msgstr "Show password"
 #: src/features/eggs/import-page.tsx
 msgid "Show preview"
 msgstr "Show preview"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "Show SSH keys"
+msgstr "Show SSH keys"
 
 #. placeholder {0}: sentence.text
 #: src/features/activity/activity-event-list.tsx
@@ -20361,6 +20712,11 @@ msgstr "SSH key"
 msgid "SSH keys"
 msgstr "SSH keys"
 
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "SSH keys of {0}"
+msgstr "SSH keys of {0}"
+
 #: src/features/updates/update-model.ts
 msgid "Stability watch (about 30 seconds)"
 msgstr "Stability watch (about 30 seconds)"
@@ -20671,6 +21027,7 @@ msgid "Status"
 msgstr "Status"
 
 #: src/features/admin-servers/lifecycle-section.tsx
+#: src/features/admin-users/user-page.tsx
 msgid "Status and deletion"
 msgstr "Status and deletion"
 
@@ -21000,6 +21357,14 @@ msgstr "Suspend"
 msgid "Suspend {0}?"
 msgstr "Suspend {0}?"
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Suspend all servers"
+msgstr "Suspend all servers"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Suspend all servers of {name}?"
+msgstr "Suspend all servers of {name}?"
+
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Suspend server"
 msgstr "Suspend server"
@@ -21024,6 +21389,10 @@ msgstr "Suspended"
 #: src/features/admin-users/user-page.tsx
 msgid "Suspended since"
 msgstr "Suspended since"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Suspending stops every server the user owns and locks out the owner and all subusers. The account itself stays as it is."
+msgstr "Suspending stops every server the user owns and locks out the owner and all subusers. The account itself stays as it is."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Suspending stops the server, ends every open session and blocks every action of owners and subusers."
@@ -21329,7 +21698,7 @@ msgstr "The account already has the maximum of 20 passkeys. Remove one first."
 msgid "The account could not be deleted. Check your connection and try again."
 msgstr "The account could not be deleted. Check your connection and try again."
 
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "The account could not be saved. Try again."
 msgstr "The account could not be saved. Try again."
 
@@ -21337,16 +21706,16 @@ msgstr "The account could not be saved. Try again."
 msgid "The account could not be set up. Check your connection and try again."
 msgstr "The account could not be set up. Check your connection and try again."
 
-#: src/features/admin-users/user-page.tsx
-msgid "The account is deleted and signed out everywhere. A user who still owns servers cannot be deleted; transfer or delete their servers first. This cannot be undone."
-msgstr "The account is deleted and signed out everywhere. A user who still owns servers cannot be deleted; transfer or delete their servers first. This cannot be undone."
+#: src/features/admin-users/linked-accounts.tsx
+msgid "The account could not be unlinked. Try again."
+msgstr "The account could not be unlinked. Try again."
 
 #. placeholder {0}: next.username
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "The account of {0} was saved."
 msgstr "The account of {0} was saved."
 
-#: src/features/admin-users/user-page.tsx
+#: src/features/admin-users/account-form.tsx
 msgid "The account was not saved."
 msgstr "The account was not saved."
 
@@ -21436,7 +21805,17 @@ msgstr "The API documentation could not be loaded"
 msgid "The API key “{0}” was deleted."
 msgstr "The API key “{0}” was deleted."
 
+#: src/features/admin-users/user-keys.tsx
+msgid "The API key “{askedName}” was already gone."
+msgstr "The API key “{askedName}” was already gone."
+
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "The API key “{askedName}” was deleted. {0} was signed out everywhere."
+msgstr "The API key “{askedName}” was deleted. {0} was signed out everywhere."
+
 #: src/features/account/api-keys-page.tsx
+#: src/features/admin-users/user-keys.tsx
 msgid "The API keys could not be loaded"
 msgstr "The API keys could not be loaded"
 
@@ -21946,6 +22325,10 @@ msgstr "The current disk usage is not known yet."
 #: src/features/account/account-page.tsx
 msgid "The current password is not correct."
 msgstr "The current password is not correct."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "The current password works until the user has chosen a new one."
+msgstr "The current password works until the user has chosen a new one."
 
 #: src/features/webhooks/webhook-pages.tsx
 msgid "The current secret stops working at once: every later delivery, including retries, is signed with the new one. Update the receiver right after."
@@ -22939,6 +23322,10 @@ msgstr "The kernel limits each server's disk usage, but Docker runs without user
 msgid "The kernel of this node does not limit swap per server; the swap limits of its servers have no effect."
 msgstr "The kernel of this node does not limit swap per server; the swap limits of its servers have no effect."
 
+#: src/features/admin-users/user-keys.tsx
+msgid "The key can no longer be used to sign in to SFTP."
+msgstr "The key can no longer be used to sign in to SFTP."
+
 #: src/features/account/ssh-keys-page.tsx
 msgid "The key can no longer be used to sign in to SFTP. For your security every other session of your account must sign in again, and running consoles, file transfers and SFTP connections end."
 msgstr "The key can no longer be used to sign in to SFTP. For your security every other session of your account must sign in again, and running consoles, file transfers and SFTP connections end."
@@ -22954,6 +23341,10 @@ msgstr "The key must start with one of the supported types, for example ssh-ed25
 #: src/features/identity-providers/idp-form.tsx
 msgid "The key of an OAuth consumer in the settings of your Bitbucket workspace."
 msgstr "The key of an OAuth consumer in the settings of your Bitbucket workspace."
+
+#: src/features/admin-users/user-keys.tsx
+msgid "The keys themselves are never shown. Opening or refreshing a list is recorded in the activity log."
+msgstr "The keys themselves are never shown. Opening or refreshing a list is recorded in the activity log."
 
 #: src/features/backups/backup-targets-page.tsx
 msgid "The kind cannot be changed while the target holds repositories, or someone else changed the target. Reload and try again."
@@ -23068,6 +23459,10 @@ msgstr "The link to another egg was dropped"
 msgid "The link was already used, has expired, or was replaced by a newer one. A setup link works once and for 7 days. Request a new one below."
 msgstr "The link was already used, has expired, or was replaced by a newer one. A setup link works once and for 7 days. Request a new one below."
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "The linked accounts could not be loaded"
+msgstr "The linked accounts could not be loaded"
+
 #: src/features/identity-providers/idp-pages.tsx
 msgid "The links to this provider are removed; the user accounts stay and sign in another way. A provider that is the only way to sign in for some user cannot be deleted."
 msgstr "The links to this provider are removed; the user accounts stay and sign in another way. A provider that is the only way to sign in for some user cannot be deleted."
@@ -23113,9 +23508,14 @@ msgstr "The macvlan pool was removed."
 msgid "The macvlan pool was saved."
 msgstr "The macvlan pool was saved."
 
+#: src/features/admin-users/password-reset.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "The mail could not be sent. Try again."
 msgstr "The mail could not be sent. Try again."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "The mail goes to <0>{email}</0>. The link in it replaces the link of an earlier reset mail."
+msgstr "The mail goes to <0>{email}</0>. The link in it replaces the link of an earlier reset mail."
 
 #: src/features/admin-settings/test-mail.tsx
 msgid "The mail server accepted the test mail for {address}. Check the inbox and the spam folder."
@@ -23819,6 +24219,10 @@ msgstr "The notifications could not be marked as read."
 msgid "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
 msgstr "The number of processes and threads a server may run at once is limited. The server tried to start more, usually because of a plugin or mod that creates many threads."
 
+#: src/features/admin-users/identity-fields.tsx
+msgid "The number of this user in another system, for example in billing. Unique across users; leave it empty for none."
+msgstr "The number of this user in another system, for example in billing. Unique across users; leave it empty for none."
+
 #: src/features/identity-providers/idp-form.tsx
 msgid "The OAuth 2.0 client ID from the X developer portal, not the API key."
 msgstr "The OAuth 2.0 client ID from the X developer portal, not the API key."
@@ -23854,6 +24258,10 @@ msgstr "the operator of the node has to allow it with {HOST_FLAG}."
 #: src/features/databases/orphaned-databases-page.tsx
 msgid "The orphaned databases could not be loaded"
 msgstr "The orphaned databases could not be loaded"
+
+#: src/features/admin-users/user-keys.tsx
+msgid "The other API keys stay."
+msgstr "The other API keys stay."
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "The owner and subusers get their permissions back. The server is not started."
@@ -24020,6 +24428,10 @@ msgstr "The panel does not accept this password. Choose another one."
 msgid "The panel does not accept this username. Choose another one."
 msgstr "The panel does not accept this username. Choose another one."
 
+#: src/features/admin-users/preferences-form.tsx
+msgid "The panel does not know this time zone."
+msgstr "The panel does not know this time zone."
+
 #: src/features/account/preferences-page.tsx
 msgid "The panel does not know this time zone. Choose another one from the list."
 msgstr "The panel does not know this time zone. Choose another one from the list."
@@ -24027,6 +24439,10 @@ msgstr "The panel does not know this time zone. Choose another one from the list
 #: src/lib/problem-messages.ts
 msgid "The panel does not send webhooks to this URL. Use a public https address; private and local addresses are allowed only for global webhooks when the settings permit it."
 msgstr "The panel does not send webhooks to this URL. Use a public https address; private and local addresses are allowed only for global webhooks when the settings permit it."
+
+#: src/features/admin-users/preferences-form.tsx
+msgid "The panel does not show the current values. What you leave empty stays as it is."
+msgstr "The panel does not show the current values. What you leave empty stays as it is."
 
 #: src/features/icons/picture-field.tsx
 msgid "The panel downloads the official picture once, from Steam, Microsoft or GitHub, and keeps its own copy."
@@ -25198,6 +25614,10 @@ msgstr "The server's storage on the node could not be set up."
 msgid "The server's storage on the node failed."
 msgstr "The server's storage on the node failed."
 
+#: src/features/admin-users/servers-suspension.tsx
+msgid "The servers could not be changed. Try again."
+msgstr "The servers could not be changed. Try again."
+
 #: src/features/admin-dashboard/dashboard-servers.tsx
 #: src/features/transfers/transfer-pages.tsx
 msgid "The servers could not be loaded"
@@ -25210,6 +25630,10 @@ msgstr "The servers could not be loaded."
 #: src/features/transfers/transfer-pages.tsx
 msgid "The servers could not be moved. Try again."
 msgstr "The servers could not be moved. Try again."
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "The servers of {name} could not be read. Try again."
+msgstr "The servers of {name} could not be read. Try again."
 
 #: src/features/admin-servers/admin-server-list-page.tsx
 msgid "The servers of every owner will appear here."
@@ -25372,9 +25796,22 @@ msgstr "The SSH key “{0}” was added."
 msgid "The SSH key “{0}” was removed."
 msgstr "The SSH key “{0}” was removed."
 
+#: src/features/admin-users/user-keys.tsx
+msgid "The SSH key “{askedName}” was already gone."
+msgstr "The SSH key “{askedName}” was already gone."
+
+#. placeholder {0}: target.username
+#: src/features/admin-users/user-keys.tsx
+msgid "The SSH key “{askedName}” was removed. {0} was signed out everywhere."
+msgstr "The SSH key “{askedName}” was removed. {0} was signed out everywhere."
+
 #: src/lib/problem-messages.ts
 msgid "The SSH key could not be read or its type is not supported."
 msgstr "The SSH key could not be read or its type is not supported."
+
+#: src/features/admin-users/user-keys.tsx
+msgid "The SSH keys could not be loaded"
+msgstr "The SSH keys could not be loaded"
 
 #: src/features/updates/update-run.tsx
 msgid "The stability watch of version {to} failed. To keep the data changed since, Halvo did not roll back: maintenance mode is on until you decide on the server."
@@ -25843,6 +26280,10 @@ msgstr "The usage history could not be loaded."
 msgid "The user can sign in again."
 msgstr "The user can sign in again."
 
+#: src/features/admin-users/identity-fields.tsx
+msgid "The user can then no longer change username, email address and names in their own account."
+msgstr "The user can then no longer change username, email address and names in their own account."
+
 #: src/features/admin-users/user-list-pages.tsx
 msgid "The user could not be created. Check your connection and try again."
 msgstr "The user could not be created. Check your connection and try again."
@@ -25870,10 +26311,6 @@ msgstr "The user has uploaded a picture. Remove it if it does not belong here; t
 #: src/features/admin-users/user-page.tsx
 msgid "The user is a root admin. Only a root admin can change this, after confirming their identity."
 msgstr "The user is a root admin. Only a root admin can change this, after confirming their identity."
-
-#: src/features/admin-users/user-page.tsx
-msgid "The user is signed out everywhere and can no longer sign in or use API keys until you lift the suspension. Their servers keep running."
-msgstr "The user is signed out everywhere and can no longer sign in or use API keys until you lift the suspension. Their servers keep running."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user is suspended and cannot sign in."
@@ -25991,6 +26428,14 @@ msgstr "The webhook was not saved"
 #: src/features/webhooks/webhook-list.tsx
 msgid "The webhooks could not be loaded"
 msgstr "The webhooks could not be loaded"
+
+#: src/features/admin-users/user-page.tsx
+msgid "Their API keys, SSH keys, passkeys and linked accounts are deleted, and they lose access to the servers of other users. This cannot be undone."
+msgstr "Their API keys, SSH keys, passkeys and linked accounts are deleted, and they lose access to the servers of other users. This cannot be undone."
+
+#: src/features/admin-users/user-page.tsx
+msgid "Their servers keep running."
+msgstr "Their servers keep running."
 
 #: src/components/layout/theme-toggle.tsx
 msgid "Theme"
@@ -26131,6 +26576,10 @@ msgstr "These requests need a key from <0/>. It holds the admin permissions chos
 msgid "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
 msgstr "They can keep running while you work elsewhere in the panel, or you cancel them. Please keep this tab open."
 
+#: src/features/admin-users/user-page.tsx
+msgid "They can no longer sign in or use API keys until you lift the suspension. Nothing is deleted."
+msgstr "They can no longer sign in or use API keys until you lift the suspension. Nothing is deleted."
+
 #: src/components/upload-tray/upload-guard.tsx
 msgid "They keep running if you leave this server. Choose Cancel to stay on this page."
 msgstr "They keep running if you leave this server. Choose Cancel to stay on this page."
@@ -26166,6 +26615,10 @@ msgstr "This address does not exist on the node. Use an IP address of the node, 
 #: src/features/files/file-remainder.tsx
 msgid "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
 msgstr "This address is not encrypted: anyone on the way can read or change the file. It works only if an admin allowed plain http on the node."
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "This also lifts suspensions that were set for a single server. Owners and subusers get their access back; no server is started."
+msgstr "This also lifts suspensions that were set for a single server. Owners and subusers get their access back; no server is started."
 
 #: src/lib/problem-messages.ts
 msgid "This API key cannot be used from this address."
@@ -26279,6 +26732,10 @@ msgstr "This email address cannot be used. Choose another one."
 msgid "This expression is not valid or never matches. Check the five fields."
 msgstr "This expression is not valid or never matches. Check the five fields."
 
+#: src/features/admin-users/identity-fields.tsx
+msgid "This external ID is already used by another user."
+msgstr "This external ID is already used by another user."
+
 #: src/features/admin-settings/branding-section.tsx
 msgid "This favicon is used now."
 msgstr "This favicon is used now."
@@ -26347,6 +26804,10 @@ msgstr "This is already your name."
 msgid "This is already your username."
 msgstr "This is already your username."
 
+#: src/features/admin-users/user-keys.tsx
+msgid "This is an application key. Scripts and integrations that use it lose their access at once."
+msgstr "This is an application key. Scripts and integrations that use it lose their access at once."
+
 #: src/features/icons/egg-picture.tsx
 msgid "This is how lists show it."
 msgstr "This is how lists show it."
@@ -26367,6 +26828,14 @@ msgstr "This is not available yet."
 #: src/lib/problem-messages.ts
 msgid "This is the last active root admin. Make another user root admin first."
 msgstr "This is the last active root admin. Make another user root admin first."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "This is the last way {username} can sign in. First set a password for them under Account, or let them add a passkey or another linked account."
+msgstr "This is the last way {username} can sign in. First set a password for them under Account, or let them add a passkey or another linked account."
+
+#: src/features/admin-users/linked-accounts.tsx
+msgid "This is the last way {username} can sign in. They need a password, a passkey or another linked account first."
+msgstr "This is the last way {username} can sign in. They need a password, a passkey or another linked account first."
 
 #: src/lib/problem-messages.ts
 msgid "This is the last way to sign in to the account. Set up a password, a passkey or another linked account first."
@@ -26781,8 +27250,8 @@ msgstr "This username is already taken. Choose another one."
 msgid "This username is taken."
 msgstr "This username is taken."
 
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
-#: src/features/admin-users/user-page.tsx
 msgid "This username or email address is already used by another account."
 msgstr "This username or email address is already used by another account."
 
@@ -26821,6 +27290,8 @@ msgstr "Time range"
 #: src/features/account/preferences-page.tsx
 #: src/features/admin-servers/runtime-fields.tsx
 #: src/features/admin-servers/runtime-settings.tsx
+#: src/features/admin-users/preferences-form.tsx
+#: src/features/admin-users/user-page.tsx
 #: src/features/schedules/cron-editor.tsx
 #: src/features/schedules/schedule-import-sheet.tsx
 #: src/features/schedules/schedules-page.tsx
@@ -26938,6 +27409,14 @@ msgstr "Too many requests. Try again in {wait}."
 #: src/lib/problem-messages.ts
 msgid "Too many requests. Wait a moment and try again."
 msgstr "Too many requests. Wait a moment and try again."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "Too many reset mails were requested for this address or by you. Try again in {wait}."
+msgstr "Too many reset mails were requested for this address or by you. Try again in {wait}."
+
+#: src/features/admin-users/password-reset.tsx
+msgid "Too many reset mails were requested for this address or by you. Try again later."
+msgstr "Too many reset mails were requested for this address or by you. Try again later."
 
 #. placeholder {0}: formatWait(view.retryAfterSeconds, lingui.locale)
 #: src/features/auth/captcha/captcha.tsx
@@ -27438,11 +27917,14 @@ msgid "Unlimited resources, Java settings, backups, databases and container limi
 msgstr "Unlimited resources, Java settings, backups, databases and container limits"
 
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Unlink"
 msgstr "Unlink"
 
+#. placeholder {0}: entry.idp_name
 #. placeholder {0}: identity.idp_name
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Unlink {0}"
 msgstr "Unlink {0}"
 
@@ -27451,7 +27933,12 @@ msgstr "Unlink {0}"
 msgid "Unlink {0}?"
 msgstr "Unlink {0}?"
 
+#: src/features/admin-users/linked-accounts.tsx
+msgid "Unlink {provider} from {username}?"
+msgstr "Unlink {provider} from {username}?"
+
 #: src/features/account/identities-section.tsx
+#: src/features/admin-users/linked-accounts.tsx
 msgid "Unlinking…"
 msgstr "Unlinking…"
 
@@ -27501,6 +27988,14 @@ msgstr "Unsuspend"
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend {0}?"
 msgstr "Unsuspend {0}?"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Unsuspend all servers"
+msgstr "Unsuspend all servers"
+
+#: src/features/admin-users/servers-suspension.tsx
+msgid "Unsuspend all servers of {name}?"
+msgstr "Unsuspend all servers of {name}?"
 
 #: src/features/admin-servers/lifecycle-section.tsx
 msgid "Unsuspend server"
@@ -27880,8 +28375,8 @@ msgstr "Use 1 to 64 letters, digits, dots, underscores, colons or hyphens. The I
 msgid "Use 3 to 32 characters: lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit."
 msgstr "Use 3 to 32 characters: lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit."
 
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
-#: src/features/admin-users/user-page.tsx
 msgid "Use 3 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit."
 msgstr "Use 3 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit."
 
@@ -27914,6 +28409,14 @@ msgstr "Use at most {API_KEY_DESCRIPTION_MAX} characters."
 #: src/features/startup/own-command.tsx
 msgid "Use at most {MAX_PLACEHOLDERS} placeholders."
 msgstr "Use at most {MAX_PLACEHOLDERS} placeholders."
+
+#: src/features/admin-users/identity-fields.tsx
+msgid "Use at most {NAME_MAX} characters and no control characters."
+msgstr "Use at most {NAME_MAX} characters and no control characters."
+
+#: src/features/admin-users/identity-fields.tsx
+msgid "Use at most {NAME_MAX} letters, digits, dots, dashes, colons or underscores, and not only dots."
+msgstr "Use at most {NAME_MAX} letters, digits, dots, dashes, colons or underscores, and not only dots."
 
 #: src/features/account/ssh-keys-page.tsx
 msgid "Use at most {SSH_KEY_NAME_MAX} characters."
@@ -28020,6 +28523,10 @@ msgstr "User"
 msgid "user created"
 msgstr "user created"
 
+#: src/features/admin-users/user-page.tsx
+msgid "User is suspended"
+msgstr "User is suspended"
+
 #: src/components/layout/user-menu.tsx
 msgid "User menu"
 msgstr "User menu"
@@ -28034,8 +28541,8 @@ msgid "user removed"
 msgstr "user removed"
 
 #: src/features/account/profile-section.tsx
+#: src/features/admin-users/account-form.tsx
 #: src/features/admin-users/user-list-pages.tsx
-#: src/features/admin-users/user-page.tsx
 #: src/features/console/server-overview-connect.tsx
 #: src/features/databases/database-list.tsx
 #: src/features/databases/database-ui.tsx
@@ -28734,6 +29241,7 @@ msgstr "Without user namespace remapping, a server can move files out of its quo
 msgid "Working on a node"
 msgstr "Working on a node"
 
+#: src/features/admin-users/servers-suspension.tsx
 #: src/features/admin-users/user-page.tsx
 msgid "Working…"
 msgstr "Working…"

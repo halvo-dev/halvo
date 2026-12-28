@@ -20,6 +20,7 @@ import { createNodeOpsHandlers } from "@/mocks/admin-node-ops";
 import { createAdminNodeHandlers } from "@/mocks/admin-nodes";
 import { createServerLifecycleHandlers } from "@/mocks/admin-server-lifecycle";
 import { createIntegrationsHandlers } from "@/mocks/admin-settings-integrations";
+import { createUserActionHandlers } from "@/mocks/admin-users-actions";
 import {
   type AuthMockState,
   createAuthAccountHandlers,
@@ -1717,6 +1718,12 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
           : unauthorized(),
     ),
 
+    ...createUserActionHandlers(
+      core,
+      () => handlers,
+      adminCan,
+      () => Date.parse(state.auth.sudoUntil ?? "") > Date.now(),
+    ),
     ...createServerLifecycleHandlers(core, () => handlers),
     ...createNodeOpsHandlers(
       core,

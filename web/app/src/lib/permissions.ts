@@ -41,6 +41,19 @@ export function canPerform(
   return target.effective_permissions?.includes(permission) ?? false;
 }
 
+/**
+ * Whether the user holds an admin permission on every node. Only then is a list
+ * that the panel limits to the caller's nodes complete.
+ */
+export function holdsEverywhere(user: CurrentUser | undefined, permission: Permission): boolean {
+  if (user === undefined) return false;
+  if (user.root_admin || user.adminGrants?.root === true) return true;
+  return (
+    user.adminGrants?.grants.some((grant) => grant.permission === permission && grant.scope.all) ??
+    false
+  );
+}
+
 /** The order of the matrix groups; groups not named here follow in catalog order. */
 const GROUP_ORDER = [
   "details",
