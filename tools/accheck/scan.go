@@ -19,9 +19,13 @@ type TestDecl struct {
 	Kind string // "go", "js" or "bats"
 	File string // repo-relative, slash-separated
 	Line int    // the declaration's first line (Go: `func`; JS: `test`/`it`)
-	End  int    // the last line of its body
-	Name string // Go function name, JS title when it is a literal, bats name
-	Pkg  string // Go only: the package import path
+	// TitleLine is the line of the call that takes the title. It differs
+	// from Line for a table over several lines (`it.each([ … ])("title")`),
+	// and Vitest reports such a test there (JS only).
+	TitleLine int
+	End       int    // the last line of its body
+	Name      string // Go function name, JS title when it is a literal, bats name
+	Pkg       string // Go only: the package import path
 	// Parent is the enclosing test of a subtest (Go t.Run, node:test t.test).
 	Parent *TestDecl
 	// Dynamic marks a Go subtest whose name is not a literal (Name ends in

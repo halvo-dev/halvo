@@ -432,6 +432,11 @@ func jobName(dir string) string {
 	return j
 }
 
+// verdictDir is the artifact with the verdict of the ci.yml run. It sits
+// next to the job directories (docs/release/beta.md), holds no test results
+// and is read by tools/attackcheck.
+const verdictDir = "ci-verdict"
+
 // LoadResultsDir reads every results file below dir. The first path
 // element below dir names the job (ci.yml downloads one artifact per job
 // leg into its own directory).
@@ -441,12 +446,15 @@ func LoadResultsDir(dir string, abs func(string) string) (*Results, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			return nil
-		}
 		rel, err := filepath.Rel(dir, path)
 		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if rel == verdictDir {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		parts := strings.Split(filepath.ToSlash(rel), "/")
 		if len(parts) < 2 {
