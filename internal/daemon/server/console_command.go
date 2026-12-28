@@ -20,6 +20,14 @@ func validConsoleCommand(c *daemonv1.SendConsoleCommand) bool {
 	return !strings.ContainsFunc(c.GetCommand(), unicode.IsControl) && !strings.ContainsFunc(c.GetIdempotencyKey(), unicode.IsControl)
 }
 
+// takesCommands reports that a console command may be written: the server is
+// running, or it is still starting although its start is done, for example
+// because its started line never matches (SPEC-0007 D81).
+func (a *actor) takesCommands() bool {
+	return a.record.State == daemonv1.ServerState_SERVER_STATE_RUNNING ||
+		a.record.State == daemonv1.ServerState_SERVER_STATE_STARTING && len(a.open("start")) == 0
+}
+
 func (a *actor) acceptConsole(req request) error {
 	v := req.command.GetSendConsoleCommand()
 	now := time.Now()
@@ -48,7 +56,7 @@ func (a *actor) acceptConsole(req request) error {
 	code := ""
 	if a.spec == nil || len(a.record.Spec) == 0 {
 		code = "not_found"
-	} else if a.record.State != daemonv1.ServerState_SERVER_STATE_RUNNING || a.record.ObservationFailed || a.deleting || a.spec.GetSuspended() || a.writer == nil {
+	} else if !a.takesCommands() || a.record.ObservationFailed || a.deleting || a.spec.GetSuspended() || a.writer == nil {
 		code = "server_not_running"
 	} else if j, e := a.manager.options.Store.RestoreFence(a.ctx(), a.id); e != nil {
 		return e
@@ -136,7 +144,12 @@ func (a *actor) consoleFinished(c *store.Command, r workResult) error {
 				}
 			}
 			if len(a.open("stop")) == 0 && a.record.State == daemonv1.ServerState_SERVER_STATE_STOPPING && !a.killIssued {
-				event = a.event(daemonv1.ServerState_SERVER_STATE_RUNNING, nil)
+				// Back to the state before the stop line.
+				state := daemonv1.ServerState_SERVER_STATE_RUNNING
+				if a.record.ReadyAt.IsZero() {
+					state = daemonv1.ServerState_SERVER_STATE_STARTING
+				}
+				event = a.event(state, nil)
 			}
 		}
 		done(c, code)

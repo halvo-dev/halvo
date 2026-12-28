@@ -6,9 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	genactivity "github.com/halvo/halvo/gen/activity"
+	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
+	"github.com/halvo/halvo/internal/shared/ids"
 )
 
 func (w *lw) power(cookie, serverID, action string) paneltest.Response {
@@ -18,7 +23,8 @@ func (w *lw) power(cookie, serverID, action string) paneltest.Response {
 // SPEC-0005 AC-22 (D31, D50): restart needs server.power.restart, kill
 // server.power.stop; both queue their command under the power rules and
 // are delivered as RestartServer (with the generation) and KillServer;
-// restart of a starting server is server_busy, of a stopping one allowed.
+// restart of a server with an open start is server_busy, of a stopping one
+// allowed.
 // AC: SPEC-0005 AC-22
 func TestRestartAndKill(t *testing.T) {
 	t.Parallel()
@@ -68,7 +74,7 @@ func TestRestartAndKill(t *testing.T) {
 		t.Fatalf("last_command %s", view.LastCommand.Action)
 	}
 	w.exec("UPDATE servers.servers SET runtime_state = 'starting' WHERE id = $1", srv)
-	wantStatus(t, "restart while starting", w.power(w.ownerSession, srv, "restart"), http.StatusConflict, "server_busy")
+	wantStatus(t, "restart during the start of another", w.power(w.ownerSession, srv, "restart"), http.StatusConflict, "server_busy")
 	w.mustProcess(paneltest.Result(restart, "start_canceled")) // the first restart is resolved
 	w.exec("UPDATE servers.servers SET runtime_state = 'stopping' WHERE id = $1", srv)
 	wantStatus(t, "restart while stopping", w.power(w.ownerSession, srv, "restart"), http.StatusAccepted, "")
@@ -77,6 +83,54 @@ func TestRestartAndKill(t *testing.T) {
 	wantStatus(t, "restart while installing", w.power(w.ownerSession, srv, "restart"), http.StatusConflict, "server_installing")
 	wantStatus(t, "kill while installing", w.power(w.ownerSession, srv, "kill"), http.StatusAccepted, "")
 	wantStatus(t, "unknown action", w.power(w.ownerSession, srv, "pause"), http.StatusUnprocessableEntity, "validation_failed")
+}
+
+// A server can stay in starting after its start is done, for example because
+// its started line never matches. A restart by hand and one by a schedule are
+// possible then; they are server_busy only while a start is open. A daemon of
+// the previous release still refuses them: the restart fails and the running
+// container keeps its ports.
+//
+// Task: TASK-0667 AC-01 AC-02 AC-03
+// AC: SPEC-0005 AC-22
+func TestRestartWhileStarting(t *testing.T) {
+	t.Parallel()
+	w := newLW(t)
+	w.mustAllocs("203.0.113.9", "25565")
+	port := w.alloc("203.0.113.9", 25565)
+	srv := w.mustCreateWith(explicit(port), map[string]any{"owner_id": w.owner.ID})
+	schedule := func() error {
+		return w.p.App.Servers.ScheduledPower(t.Context(), paneltest.Subject(w.root), srv, "restart", ids.New(ids.Command), func(pgx.Tx) error { return nil })
+	}
+	busy := func(state string) {
+		t.Helper()
+		wantStatus(t, "restart with "+state, w.power(w.ownerSession, srv, "restart"), http.StatusConflict, "server_busy")
+		if err := schedule(); problem.CodeOf(err) != apierrors.ServerBusy {
+			t.Fatalf("scheduled restart with %s: %v", state, err)
+		}
+	}
+
+	start := commandID(t, w.power(w.ownerSession, srv, "start"))
+	w.exec("UPDATE servers.servers SET runtime_state = 'starting' WHERE id = $1", srv)
+	busy("a start that is not delivered")
+	w.accept(start)
+	busy("an accepted start")
+	gen, hash := w.specHash(srv)
+	w.mustProcess(w.startResult(start, srv, gen, hash, "c-start"))
+	w.wantHold("after the start", port, srv, "running")
+
+	refused := commandID(t, w.power(w.ownerSession, srv, "restart"))
+	busy("an open restart")
+	w.mustProcess(paneltest.Result(refused, "server_busy"))
+	if h := w.hold(port); str(h.State) != "running" || str(h.Container) != "c-start" || h.Command != nil {
+		t.Fatalf("hold after the daemon refused: %+v", h)
+	}
+	if err := schedule(); err != nil {
+		t.Fatalf("scheduled restart: %v", err)
+	}
+	if h := w.hold(port); str(h.State) != "pending" || str(h.Command) != w.lastCommand(srv, "restart") {
+		t.Fatalf("hold of the scheduled restart: %+v", h)
+	}
 }
 
 // SPEC-0005 AC-47, AC-43 restart part (D50, D59, D66): RestartServer creates

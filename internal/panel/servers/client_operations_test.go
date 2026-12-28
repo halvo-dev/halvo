@@ -3,6 +3,7 @@ package servers_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -14,7 +15,35 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
 	"github.com/halvo/halvo/internal/panel/paneltest"
+	"github.com/halvo/halvo/internal/shared/ids"
 )
+
+// console sends req, which carries line, and answers the command as the node.
+func (f *fixture) console(req paneltest.Request, line, code string, state daemonv1.ConsoleWriteState, n uint32) paneltest.Response {
+	f.t.Helper()
+	result := make(chan paneltest.Response, 1)
+	go func() { result <- f.p.Do(req) }()
+	var id string
+	paneltest.Eventually(f.t, 5*time.Second, "committed console outbox", func() bool {
+		return f.p.Pool.QueryRow(f.t.Context(), `SELECT c.id FROM servers.commands c
+			JOIN river_job j ON j.args->>'command_id' = c.id
+			WHERE c.server_id=$1 AND c.console_line=$2`, f.srv, line).Scan(&id) == nil
+	})
+	f.deliver(id)
+	cmd := f.expectCommand(id).GetSendConsoleCommand()
+	if cmd.GetServerId() != f.srv || cmd.GetCommand() != line || cmd.GetIdempotencyKey() != id {
+		f.t.Fatalf("unexpected console command: %v", cmd)
+	}
+	select {
+	case res := <-result:
+		f.t.Fatalf("HTTP replied before confirmation: %d %s", res.Status, res.Body)
+	default:
+	}
+	outcome := paneltest.ResultMsg(id, code)
+	outcome.Console = &daemonv1.ConsoleCommandOutcome{State: state, BytesWritten: n}
+	f.send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: outcome}})
+	return <-result
+}
 
 // Task: TASK-0533 AC-01
 func TestRESTConsoleCommand(t *testing.T) {
@@ -25,28 +54,7 @@ func TestRESTConsoleCommand(t *testing.T) {
 	ctx := t.Context()
 	run := func(line, code string, state daemonv1.ConsoleWriteState, n uint32) paneltest.Response {
 		t.Helper()
-		result := make(chan paneltest.Response, 1)
-		go func() { result <- f.p.Do(req) }()
-		var id string
-		paneltest.Eventually(t, 5*time.Second, "committed console outbox", func() bool {
-			return f.p.Pool.QueryRow(ctx, `SELECT c.id FROM servers.commands c
-				JOIN river_job j ON j.args->>'command_id' = c.id
-				WHERE c.server_id=$1 AND c.console_line=$2`, f.srv, line).Scan(&id) == nil
-		})
-		f.deliver(id)
-		cmd := f.expectCommand(id).GetSendConsoleCommand()
-		if cmd.GetServerId() != f.srv || cmd.GetCommand() != line || cmd.GetIdempotencyKey() != id {
-			t.Fatalf("unexpected console command: %v", cmd)
-		}
-		select {
-		case res := <-result:
-			t.Fatalf("HTTP replied before confirmation: %d %s", res.Status, res.Body)
-		default:
-		}
-		outcome := paneltest.ResultMsg(id, code)
-		outcome.Console = &daemonv1.ConsoleCommandOutcome{State: state, BytesWritten: n}
-		f.send(&daemonv1.ConnectRequest{Msg: &daemonv1.ConnectRequest_CommandResult{CommandResult: outcome}})
-		return <-result
+		return f.console(req, line, code, state, n)
 	}
 
 	line := "say hello-from-rest"
@@ -77,6 +85,85 @@ func TestRESTConsoleCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantStatus(t, "suspended server", f.p.Do(req), http.StatusConflict, "server_suspended")
+}
+
+// A server that stays in starting after its start is done takes a line, as on
+// the console page. While a start or restart is open, during an installation
+// and in every other state the panel refuses it and stores no command.
+//
+// Task: TASK-0667 AC-02, SPEC-0007 D81
+func TestRESTConsoleCommandWhileStarting(t *testing.T) {
+	f := newFixture(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.p.Pool.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, tc := range []struct {
+		runtime, install, action, status string // the server and its last command
+		accepted                         bool
+	}{
+		{"starting", "succeeded", "start", "succeeded", true},
+		{"starting", "succeeded", "restart", "failed", true},
+		{"starting", "succeeded", "stop", "pending", true},
+		{"starting", "succeeded", "start", "pending", false},
+		{"starting", "succeeded", "start", "sent", false},
+		{"starting", "succeeded", "start", "accepted", false},
+		{"starting", "succeeded", "restart", "accepted", false},
+		{"starting", "pending", "start", "succeeded", false},
+		{"starting", "running", "start", "succeeded", false},
+		{"stopping", "succeeded", "stop", "accepted", false},
+		{"offline", "succeeded", "stop", "succeeded", false},
+		{"unknown", "succeeded", "start", "succeeded", false},
+	} {
+		name := fmt.Sprintf("%s, install %s, %s %s", tc.runtime, tc.install, tc.action, tc.status)
+		exec(`UPDATE servers.commands SET status='succeeded' WHERE server_id=$1 AND status IN ('pending','sent','accepted')`, f.srv)
+		exec(`UPDATE servers.servers SET runtime_state=$2, install_state=$3 WHERE id=$1`, f.srv, tc.runtime, tc.install)
+		var code *string
+		if tc.status == "failed" {
+			code = new("server_busy")
+		}
+		now := f.p.Clock.Now()
+		exec(`INSERT INTO servers.commands (id, server_id, node_id, action, generation, status, error_code, expires_at, created_at) VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`,
+			ids.New(ids.Command), f.srv, f.d.NodeID, tc.action, tc.status, code, now.Add(time.Hour), now)
+		line := fmt.Sprint("list ", i)
+		req := paneltest.Request{Method: http.MethodPost, Path: "/api/client/servers/" + f.srv + "/command", Cookie: f.owner, Body: map[string]string{"line": line}}
+		if tc.accepted {
+			wantStatus(t, name, f.console(req, line, "", daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_WRITTEN, 7), http.StatusNoContent, "")
+			continue
+		}
+		wantStatus(t, name, f.p.Do(req), http.StatusConflict, "server_not_running")
+		var count int
+		if err := f.p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM servers.commands WHERE server_id=$1 AND console_line=$2`, f.srv, line).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("%s: %d console commands stored: %v", name, count, err)
+		}
+	}
+}
+
+// A node of the previous release refuses the line. The caller gets its code
+// and not console_write_uncertain, because nothing was written.
+//
+// Task: TASK-0667 AC-03, SPEC-0007 D81
+func TestRESTConsoleCommandOnAnOlderNode(t *testing.T) {
+	f := newFixture(t)
+	starting := func() {
+		t.Helper()
+		if _, err := f.p.Pool.Exec(t.Context(), `UPDATE servers.servers SET runtime_state='starting' WHERE id=$1`, f.srv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	starting()
+	req := paneltest.Request{Method: http.MethodPost, Path: "/api/client/servers/" + f.srv + "/command",
+		Cookie: f.owner, Headers: map[string]string{"Idempotency-Key": "refused"}, Body: map[string]string{"line": "list"}}
+	res := f.console(req, "list", "server_not_running", daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_NOT_WRITTEN, 0)
+	wantStatus(t, "refused by the node", res, http.StatusConflict, "server_not_running")
+	starting()
+	wantStatus(t, "retry with the same key", f.p.Do(req), http.StatusConflict, "server_not_running")
+	var count int
+	if err := f.p.Pool.QueryRow(t.Context(), `SELECT count(*) FROM servers.commands WHERE server_id=$1 AND action='console'`, f.srv).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("console commands = %d, want 1: %v", count, err)
+	}
 }
 
 // Task: TASK-0533 AC-02

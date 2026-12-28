@@ -25288,8 +25288,8 @@ msgid "The server crashed twice within a minute, so it was not restarted again. 
 msgstr "The server crashed twice within a minute, so it was not restarted again. Find the cause in the console, then start the server by hand. Scheduled starts are skipped until then."
 
 #: src/lib/problem-messages.ts
-msgid "The server did not report that it was ready in time."
-msgstr "The server did not report that it was ready in time."
+msgid "The server did not start in time."
+msgstr "The server did not start in time."
 
 #: src/features/startup/startup-page.tsx
 msgid "The server forces its outgoing IP, which macvlan does not allow. Turn it off in the allocations first."
@@ -25421,12 +25421,16 @@ msgid "The server is running."
 msgstr "The server is running."
 
 #: src/features/servers/power-controls.tsx
-msgid "The server is starting. You can restart it when it is running."
-msgstr "The server is starting. You can restart it when it is running."
+msgid "The server is starting. You can restart it when it is running or its startup timeout is over."
+msgstr "The server is starting. You can restart it when it is running or its startup timeout is over."
 
 #: src/features/servers/power-controls.tsx
 msgid "The server is still being set up on the node."
 msgstr "The server is still being set up on the node."
+
+#: src/features/servers/power-controls.tsx
+msgid "The server is still starting."
+msgstr "The server is still starting."
 
 #: src/features/backups/server-backups-page.tsx
 msgid "The server is stopped first. While the restore runs it cannot be started and its files cannot be changed."

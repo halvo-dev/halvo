@@ -2010,7 +2010,12 @@ export function createMockPanel(): { handlers: (HttpHandler | WebSocketHandler)[
       }
       if (starts && server.install_state === "failed") return problem("server_not_ready");
       if (action === "start" && server.runtime_state === "stopping") return problem("server_busy");
-      if (action === "restart" && server.runtime_state === "starting")
+      // Only while the start is open (TASK-0667).
+      if (
+        action === "restart" &&
+        server.runtime_state === "starting" &&
+        ["pending", "sent", "accepted"].includes(server.last_command?.status ?? "")
+      )
         return problem("server_busy");
       const id = queuePower(server, action);
       save();

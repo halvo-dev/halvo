@@ -60,7 +60,8 @@ describe("isServerSettling (refetch until state or command changes)", () => {
     [{ last_command: makeLastCommand({ status: "failed" }) }, false],
     [{ last_command: makeLastCommand({ status: "expired" }) }, false],
     [{ provisioning: "pending" }, true],
-    [{ runtime_state: "starting" }, true],
+    // A server can stay there; serverPollInterval slows down.
+    [{ runtime_state: "starting" }, false],
     [{ runtime_state: "stopping" }, true],
     [{ runtime_state: "running" }, false],
   ] as const)("%o → %s", (overrides, expected) => {
@@ -101,6 +102,94 @@ describe("serverPollInterval (S3: command_lost is provisional, D18)", () => {
     expect(serverPollInterval(makeServer({ runtime_state: "starting" }), at(0))).toBe(
       SERVER_POLL_MS,
     );
+    const open = makeLastCommand({ status: "accepted", created_at: lostAt });
+    const starting = makeServer({ runtime_state: "starting", last_command: open });
+    expect(serverPollInterval(starting, at(3600))).toBe(SERVER_POLL_MS);
+  });
+
+  // TASK-0667: the started line may never appear.
+  it("slows down for a server that stays in starting", () => {
+    const started = makeLastCommand({ status: "succeeded", completed_at: lostAt });
+    const starting = makeServer({ runtime_state: "starting", last_command: started });
+    expect(serverPollInterval(starting, at(0))).toBe(SERVER_POLL_MS);
+    expect(serverPollInterval(starting, at(20))).toBe(10_000);
+    expect(serverPollInterval(starting, at(3600))).toBe(LOST_COMMAND_MAX_POLL_MS);
+    // A restart after a crash has no command: its time begins at the crash.
+    const crashed = makeServer({
+      runtime_state: "starting",
+      last_command: started,
+      last_exit: { reason: "exited", exit_code: 1, occurred_at: "2026-11-23T11:00:00Z" },
+    });
+    expect(serverPollInterval(crashed, at(3602))).toBe(SERVER_POLL_MS);
+    expect(serverPollInterval(crashed, at(3620))).toBe(10_000);
+  });
+});
+
+// SPEC-0005 D50 as the panel decides it: only an open start refuses a restart.
+//
+// Task: TASK-0667 AC-01 AC-02
+describe("restart of a starting server", () => {
+  it.each([
+    [{ action: "start", status: "pending" }, "starting"],
+    [{ action: "start", status: "sent" }, "starting"],
+    [{ action: "restart", status: "accepted" }, "starting"],
+    [{ action: "start", status: "succeeded" }, undefined],
+    [{ action: "restart", status: "succeeded" }, undefined],
+    [{ action: "start", status: "failed" }, undefined],
+    [{ action: "kill", status: "accepted" }, undefined],
+  ] as const)("%o → %s", (command, expected) => {
+    const server = makeServer({
+      runtime_state: "starting",
+      last_command: makeLastCommand(command),
+    });
+    expect(powerBlocks(server).restart).toBe(expected);
+  });
+
+  it("is possible after a daemon's own start, without a command", () => {
+    expect(powerBlocks(makeServer({ runtime_state: "starting" })).restart).toBeUndefined();
+  });
+
+  it("is offered once the start command is done, and says that the server still starts", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    signIn();
+    const start = makeLastCommand({ id: "cmd_01jd00000000000000000000c1", status: "accepted" });
+    const restart = makeLastCommand({
+      id: "cmd_01jd00000000000000000000c2",
+      action: "restart",
+      status: "accepted",
+    });
+    serveServer([
+      makeServer({ runtime_state: "offline" }),
+      makeServer({ runtime_state: "starting", last_command: start }),
+      makeServer({
+        runtime_state: "starting",
+        last_command: { ...start, status: "succeeded", completed_at: new Date().toISOString() },
+      }),
+      makeServer({ runtime_state: "stopping", last_command: restart }),
+    ]);
+    const sent: string[] = [];
+    server.use(
+      onPost("/api/client/servers/{server_id}/power", async ({ request }) => {
+        const { action } = await request.json();
+        sent.push(action);
+        return json({ command_id: action === "start" ? start.id : restart.id }, 202);
+      }),
+    );
+    renderApp(`/servers/${SERVER_ID}`);
+    const button = await screen.findByRole("button", { name: "Start" });
+    await act(async () => button.click());
+    await screen.findByText("Last command: Start, accepted by the node.");
+    expect(screen.getByRole("button", { name: "Restart" })).toHaveAccessibleDescription(
+      "The server is starting. You can restart it when it is running or its startup timeout is over.",
+    );
+    await act(() => vi.advanceTimersByTimeAsync(SERVER_POLL_MS));
+    await screen.findByText("The server is still starting.");
+    const enabled = screen.getByRole("button", { name: "Restart" });
+    expect(enabled).not.toHaveAttribute("aria-disabled", "true");
+    expect(enabled).not.toHaveAccessibleDescription();
+    await act(async () => enabled.click());
+    await screen.findByText("Last command: Restart, accepted by the node.");
+    expect(sent).toEqual(["start", "restart"]);
   });
 });
 
@@ -195,7 +284,7 @@ describe("PowerControls (AC-46)", () => {
   });
 
   it.each([
-    ["start_timeout", "The server did not report that it was ready in time."],
+    ["start_timeout", "The server did not start in time."],
     ["command_lost", "The node did not report a result for the command."],
     ["process_exited", "The server process exited while starting."],
   ])("shows a failed command with its error type (%s)", async (code, text) => {
@@ -646,7 +735,7 @@ describe("the result of a power command (TASK-0640, review r4 finding 4)", () =>
     await screen.findByText("Last command: Start, failed.");
     await openTab(router, "settings");
     await screen.findByText("Last command: Start, failed.");
-    expect(notice()).toHaveTextContent("The server did not report that it was ready in time.");
+    expect(notice()).toHaveTextContent("The server did not start in time.");
     expect(notice()?.closest("[role=status]")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(notice()).toBeNull();
@@ -742,14 +831,17 @@ describe("the result of a power command (TASK-0640, review r4 finding 4)", () =>
 
   it("Restart keeps the keyboard focus while the server starts", async () => {
     signIn();
+    const command = makeLastCommand({
+      id: "cmd_01jd00000000000000000000b2",
+      action: "restart",
+      status: "accepted",
+    });
     serveServer([
       makeServer({ runtime_state: "running" }),
-      makeServer({ runtime_state: "starting" }),
+      makeServer({ runtime_state: "starting", last_command: command }),
     ]);
     server.use(
-      onPost("/api/client/servers/{server_id}/power", () =>
-        json({ command_id: "cmd_01jd00000000000000000000b2" }, 202),
-      ),
+      onPost("/api/client/servers/{server_id}/power", () => json({ command_id: command.id }, 202)),
     );
     renderApp(`/servers/${SERVER_ID}`);
     const restart = await screen.findByRole("button", { name: "Restart" });
@@ -757,7 +849,7 @@ describe("the result of a power command (TASK-0640, review r4 finding 4)", () =>
     await act(async () => restart.click());
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Restart" })).toHaveAccessibleDescription(
-        "The server is starting. You can restart it when it is running.",
+        "The server is starting. You can restart it when it is running or its startup timeout is over.",
       ),
     );
     expect(screen.getByRole("button", { name: "Restart" })).toHaveAttribute(

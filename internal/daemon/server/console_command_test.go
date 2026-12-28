@@ -186,6 +186,96 @@ func TestSendConsoleCommandRefusalsAndValidation(t *testing.T) {
 	})
 }
 
+// A server that is still starting after its start is done takes console commands
+// like a running one, its stop line included. While a start is open, also that
+// of a restart, it refuses them.
+//
+// Task: TASK-0667 AC-01, SPEC-0007 D81
+func TestSendConsoleCommandWhileStarting(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t, false)
+		defer h.close()
+		send := func(line, key, code string) {
+			t.Helper()
+			c := consoleCommand(h.spec.GetServerId(), line, key)
+			if _, err := h.m.Submit(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if got := h.result(t, c); got.Phase != "done" || got.ErrorCode != code {
+				t.Fatalf("%s: %s %q, want %q", key, got.Phase, got.ErrorCode, code)
+			}
+			if written := echoes(h, line) == 1; written != (code == "") {
+				t.Fatalf("%s: written %v", key, written)
+			}
+		}
+		h.send(t, "create")
+		h.send(t, "start")
+		send("say one", "start is open", "server_not_running")
+		synctest.Sleep(31 * time.Second)
+		send("say two", "start is done", "")
+		h.do(t, "restart", 1)
+		send("say three", "restart is open", "server_not_running")
+		synctest.Sleep(31 * time.Second)
+		send("say four", "restart is done", "")
+		send("stop", "stop line", "")
+		h.wantState(t, offline)
+		send("say five", "offline", "server_not_running")
+	})
+}
+
+// blockedRuntime takes no input line until the write is given up.
+type blockedRuntime struct{ *fakeRuntime }
+type blockedAttachment struct{ runtime.Attachment }
+
+func (r blockedRuntime) Attach(ctx context.Context, id string) (runtime.Attachment, error) {
+	a, err := r.fakeRuntime.Attach(ctx, id)
+	return blockedAttachment{a}, err
+}
+func (blockedAttachment) Input(ctx context.Context, _ string) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// A stop line that was never written leaves the server in the state it had.
+//
+// Task: TASK-0667 AC-01, SPEC-0007 D81
+func TestUnwrittenStopLineKeepsTheState(t *testing.T) {
+	for _, ready := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			h := newHarness(t, ready)
+			defer h.close()
+			h.o.Runtime = blockedRuntime{h.rt}
+			h.restartDaemon(t)
+			h.send(t, "create")
+			h.send(t, "start")
+			synctest.Sleep(31 * time.Second)
+			before := h.state(t)
+			// One line is in writing for 5 s; meanwhile the queue fills up.
+			if _, err := h.m.Submit(t.Context(), consoleCommand(h.spec.GetServerId(), "say hi", "blocked")); err != nil {
+				t.Fatal(err)
+			}
+			for range 8 {
+				synctest.Sleep(500 * time.Millisecond)
+				go func() { _ = h.m.Input(context.Background(), h.spec.GetServerId(), "say hi") }()
+			}
+			synctest.Wait()
+			c := consoleCommand(h.spec.GetServerId(), "stop", "stop line")
+			if _, err := h.m.Submit(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if got := h.result(t, c).Result(); got.GetConsole().GetState() != daemonv1.ConsoleWriteState_CONSOLE_WRITE_STATE_NOT_WRITTEN || got.GetErrorCode() == "" {
+				t.Fatal(got)
+			}
+			if want := map[bool]daemonv1.ServerState{false: starting, true: running}[ready]; before != want || h.state(t) != want {
+				t.Fatalf("state %v, then %v, want %v", before, h.state(t), want)
+			}
+			synctest.Sleep(3 * time.Second)
+		})
+	}
+}
+
 // AC: SPEC-0007 AC-13
 func TestSendConsoleCommandCrashNeverReplays(t *testing.T) {
 	for _, point := range []string{"after:accepted", "before:console-write", "after:console-write", "before:written", "before:done"} {

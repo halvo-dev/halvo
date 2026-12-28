@@ -134,6 +134,59 @@ func TestRestartMatrix(t *testing.T) {
 			want(t, h.do(t, "restart", 1), "done", "server_busy")
 		})
 	})
+	// TASK-0667 AC-01, AC-02: the start command ends at the start deadline and
+	// leaves the server starting, so a restart is the way out.
+	t.Run("starting without an open start stops then starts", func(t *testing.T) {
+		for _, daemonRestart := range []bool{false, true} {
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t, false)
+				defer h.close()
+				h.send(t, "create")
+				start := h.send(t, "start")
+				synctest.Sleep(29 * time.Second)
+				want(t, h.do(t, "restart", 1), "done", "server_busy")
+				synctest.Sleep(2 * time.Second)
+				want(t, h.result(t, start), "done", "")
+				if daemonRestart {
+					h.restartDaemon(t)
+				}
+				if h.state(t) != daemonv1.ServerState_SERVER_STATE_STARTING {
+					t.Fatal("before the restart", h.state(t))
+				}
+				first := h.do(t, "restart", 1)
+				if first.Phase != "waiting_ready" || first.StoppedAt.IsZero() || h.rt.stops != 1 || h.rt.starts != 2 {
+					t.Fatal("restart of starting", first.Phase, h.rt.stops, h.rt.starts)
+				}
+				// It is an open start now.
+				want(t, h.do(t, "restart", 1), "done", "server_busy")
+				h.rt.emit("Halvo test server ready")
+				synctest.Wait()
+				first, err := h.s.Command(t.Context(), first.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want(t, first, "done", "")
+				if h.rt.kills != 0 || h.rt.stops != 1 || h.rt.starts != 2 || h.state(t) != daemonv1.ServerState_SERVER_STATE_RUNNING {
+					t.Fatal("after the restart", h.rt.kills, h.rt.stops, h.rt.starts, h.state(t))
+				}
+			})
+		}
+	})
+	t.Run("starting after a crash fails server_busy until the daemon's own start is done", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := newHarness(t, false)
+			defer h.close()
+			h.send(t, "create")
+			h.send(t, "start")
+			h.rt.exitNow(3)
+			synctest.Sleep(time.Second)
+			want(t, h.do(t, "restart", 1), "done", "server_busy")
+			synctest.Sleep(30 * time.Second)
+			if r := h.do(t, "restart", 1); r.Phase != "waiting_ready" || h.rt.starts != 3 {
+				t.Fatal("restart after the crash start", r.Phase, r.ErrorCode, h.rt.starts)
+			}
+		})
+	})
 	t.Run("stopping joins the open stop, then starts", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHarness(t, true)
