@@ -166,6 +166,14 @@ export function directionOf(tag: string): "ltr" | "rtl" {
 /** Counts activation requests, so only the latest one switches the language. */
 let activation = 0;
 
+/** The language whose catalog the latest request still loads. */
+let awaited: KnownLocale | undefined;
+
+/** The language chosen last: the one still loading, else the one shown. */
+export function chosenLocale(): string {
+  return awaited ?? i18n.locale;
+}
+
 /**
  * Switches the UI to `locale` once its catalog is loaded (TASK-0187): until
  * then the language shown stays the previous one, so nothing renders in a
@@ -176,8 +184,14 @@ let activation = 0;
  */
 export async function activateLocale(locale: KnownLocale, { persist = false } = {}): Promise<void> {
   const request = ++activation;
+  awaited = undefined;
   if (!loaded.has(locale)) {
-    await loadCatalog(locale);
+    awaited = locale;
+    try {
+      await loadCatalog(locale);
+    } finally {
+      if (request === activation) awaited = undefined;
+    }
     if (request !== activation) return;
   }
   const catalog = catalogAlias?.(locale) ?? locale;

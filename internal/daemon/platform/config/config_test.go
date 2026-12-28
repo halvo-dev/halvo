@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/halvo/halvo/internal/daemon/image"
 )
 
 func TestRunDefaultsAndArgv(t *testing.T) {
@@ -90,7 +92,7 @@ func TestEggFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.VolumeDir != "/var/lib/halvod/volumes" || c.ServersDir != "/var/lib/halvod/servers" || c.InstallLogDir != "/var/lib/halvod/install-logs" || c.BackupsDir != "/var/lib/halvod/backups" || c.ImageMaxCompressed != 4<<30 ||
-		c.BridgeIPv4.String() != "172.29.0.0/16" || c.BridgeIPv6.String() != "fd48:616c:766f::/64" || c.InstallerMemory != 1024<<20 || c.InstallerScratch != 4<<30 || c.UsernsRemapUser != "dockremap" || len(c.ImagePrefixes) != 6 {
+		c.BridgeIPv4.String() != "172.29.0.0/16" || c.BridgeIPv6.String() != "fd48:616c:766f::/64" || c.InstallerMemory != 1024<<20 || c.InstallerScratch != 4<<30 || c.UsernsRemapUser != "dockremap" || !slices.Equal(c.ImagePrefixes, image.DefaultPrefixes()) {
 		t.Fatalf("defaults: %+v", c)
 	}
 	c, err = Parse(append(base, "--allowed-image-prefix", "registry.example.com/eggs/", "--allowed-image", "halvo/test-server:m1"))

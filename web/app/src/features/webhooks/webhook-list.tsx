@@ -142,7 +142,7 @@ export function WebhookList({
     </>
   );
   const newButton = !access.canManage ? null : full ? (
-    <div className="flex max-w-80 flex-col items-start gap-1 sm:items-end sm:text-right">
+    <div className="flex max-w-80 flex-col items-start gap-1 sm:items-end sm:text-end">
       <Button disabled aria-describedby={fullId}>
         {newContent}
       </Button>
@@ -347,7 +347,7 @@ function TableHeadCell({ className, children }: { className?: string; children: 
     <th
       scope="row"
       data-slot="table-cell"
-      className={cn("table-inset py-2.5 text-left align-middle font-normal", className)}
+      className={cn("table-inset py-2.5 text-start align-middle font-normal", className)}
     >
       {children}
     </th>

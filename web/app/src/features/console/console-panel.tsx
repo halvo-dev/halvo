@@ -1,3 +1,4 @@
+import { useDirection } from "@base-ui/react/direction-provider";
 import type { ServerStatusState } from "@halvo/ws-types";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
@@ -64,6 +65,7 @@ import { ErrorCodeDisclosure, RestartAfterCrashAction } from "@/features/servers
 import { serverKeys } from "@/features/servers/server-queries";
 import { isApiError, type Server } from "@/lib/api";
 import { saveTextFile } from "@/lib/download";
+import { rowTarget } from "@/lib/keyboard";
 import { canPerform } from "@/lib/permissions";
 import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
@@ -247,6 +249,7 @@ export function ConsolePanel({
             {view.selectionText !== "" && (
               <CopyButton
                 value={view.selectionText}
+                // physical: the output reads left-to-right, its lines end at the right.
                 className="absolute right-3 bottom-3 rounded-lg bg-panel text-foreground shadow-md [&>button]:h-8 [&>[role=status]:not(:empty)]:pe-2.5"
               >
                 <Trans>Copy selection</Trans>
@@ -336,6 +339,7 @@ function ConsoleToolbar({
   const toggleRef = useRef<HTMLButtonElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const active = useRef(0);
+  const direction = useDirection();
   const { find } = view;
 
   // Roving tab index: only the active control of the toolbar is a tab stop.
@@ -351,23 +355,8 @@ function ConsoleToolbar({
     const items = toolbarItems(toolbarRef.current);
     const index = event.target instanceof HTMLButtonElement ? items.indexOf(event.target) : -1;
     if (index < 0) return;
-    let next: number;
-    switch (event.key) {
-      case "ArrowRight":
-        next = (index + 1) % items.length;
-        break;
-      case "ArrowLeft":
-        next = (index - 1 + items.length) % items.length;
-        break;
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = items.length - 1;
-        break;
-      default:
-        return;
-    }
+    const next = rowTarget(event.key, index, items.length, direction);
+    if (next === undefined) return;
     event.preventDefault();
     focusItem(items, next);
   }
@@ -431,7 +420,7 @@ function ConsoleToolbar({
         <div className="relative min-w-0 flex-1">
           <SearchIcon
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             ref={findRef}
@@ -445,7 +434,7 @@ function ConsoleToolbar({
             spellCheck={false}
             aria-describedby={`${id}-count`}
             aria-keyshortcuts="Control+F Meta+F"
-            className="h-10 w-full pl-8 text-sm"
+            className="h-10 w-full ps-8 text-sm"
             data-console-find=""
           />
         </div>
@@ -567,7 +556,7 @@ function ConsoleToolbar({
                 label={t`Copy all`}
                 value={view.shownText}
                 // The status hangs under the button, so the toolbar never gets wider.
-                className="relative gap-0 @max-md:hidden [&>button]:size-8 [&>[role=status]]:absolute [&>[role=status]]:top-full [&>[role=status]]:right-0 [&>[role=status]]:z-10 [&>[role=status]]:mt-1.5 [&>[role=status]]:whitespace-nowrap [&>[role=status]:not(:empty)]:rounded-md [&>[role=status]:not(:empty)]:border [&>[role=status]:not(:empty)]:bg-popover [&>[role=status]:not(:empty)]:px-2 [&>[role=status]:not(:empty)]:py-1"
+                className="relative gap-0 @max-md:hidden [&>button]:size-8 [&>[role=status]]:absolute [&>[role=status]]:top-full [&>[role=status]]:end-0 [&>[role=status]]:z-10 [&>[role=status]]:mt-1.5 [&>[role=status]]:whitespace-nowrap [&>[role=status]:not(:empty)]:rounded-md [&>[role=status]:not(:empty)]:border [&>[role=status]:not(:empty)]:bg-popover [&>[role=status]:not(:empty)]:px-2 [&>[role=status]:not(:empty)]:py-1"
               />
               <Button
                 variant="ghost"
@@ -896,7 +885,7 @@ function CrashSummary({
         </div>
       </div>
       {crash.line !== undefined && (
-        <p className="min-w-0 pl-6 text-sm">
+        <p className="min-w-0 ps-6 text-sm">
           <span className="sr-only">
             <Trans>Last error line:</Trans>{" "}
           </span>

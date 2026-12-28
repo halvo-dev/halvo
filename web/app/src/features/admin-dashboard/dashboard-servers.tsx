@@ -406,7 +406,7 @@ function AdminRow({ server, now }: { server: AdminServerListItem; now: number })
         <ServerStateCell {...state} />
       </TableCell>
       <UsageCells usage={usage} pending={history.isLoading} failed={history.isError} />
-      <TableCell className={cn("px-1 text-right @min-[47rem]/servers:pr-4", phoneRow.menu)}>
+      <TableCell className={cn("px-1 text-end @min-[47rem]/servers:pe-4", phoneRow.menu)}>
         <div className="relative z-10 inline-flex">
           <AdminServerRowMenu server={server} />
         </div>
@@ -465,7 +465,7 @@ function ClientRow({ server, now }: { server: Server; now: number }) {
           offline={server.runtime_state === "offline"}
         />
       </TableCell>
-      <TableCell className={cn("px-1 text-right @min-[47rem]/servers:pr-4", phoneRow.menu)}>
+      <TableCell className={cn("px-1 text-end @min-[47rem]/servers:pe-4", phoneRow.menu)}>
         <div className="relative z-10 inline-flex">
           <ServerRowMenu server={server} power={power} label={t`Actions for ${server.name}`} />
         </div>

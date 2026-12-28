@@ -1,19 +1,25 @@
-// The profile of `/account` (SPEC-0009 D25, D33, D46; P-AUTH-09): the username,
-// the names and the email address. A change of the username or the address
-// needs sudo (D9), one of the names does not; `sudo.run` asks once
-// after a `sudo_required` answer. An email change only sends a confirmation
-// link to the new address (`/account/email/confirm#token=…`, D80); the address
-// changes when that link is opened.
+// The profile of `/account` (SPEC-0009 D25, D33, D46; P-AUTH-09): the picture
+// (picture-row.tsx), the username, the names and the email address. A change of
+// the username or the address needs sudo (D9), one of the names does not;
+// `sudo.run` asks once after a `sudo_required` answer. An email change only
+// sends a confirmation link to the new address
+// (`/account/email/confirm#token=…`, D80); the address changes when that link
+// is opened.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
+import {
+  accountQueryKey,
+  accountQueryOptions,
+  storeSaved,
+} from "@/features/account/account-queries";
 import { Badge, QueryFrame, SectionCard } from "@/features/account/account-ui";
+import { PictureRow } from "@/features/account/picture-row";
 import { SudoCancelled, useSudo } from "@/features/auth/sudo";
 import { useFocusKeeper } from "@/lib/action-focus";
 import { type Account, ApiError, api, type Schemas, unwrap } from "@/lib/api";
@@ -32,22 +38,6 @@ const NAMES = ["first_name", "last_name"] as const;
 type Name = (typeof NAMES)[number];
 /** A rough shape check only; the panel validates the address. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+$/u;
-
-/**
- * Puts what one form saved into the cached account. Only its own fields: the
- * answer may be older than what another form of the page saved meanwhile.
- */
-async function storeSaved(queryClient: QueryClient, saved: Partial<Account>) {
-  const query = { queryKey: accountQueryKey, exact: true };
-  const reading = queryClient.isFetching(query) > 0;
-  // An answer from before the save must not undo it here.
-  await queryClient.cancelQueries(query);
-  queryClient.setQueryData<Account>(accountQueryKey, (current) =>
-    current === undefined ? current : { ...current, ...saved },
-  );
-  // The cancelled read may have carried another change: ask again.
-  if (reading) void queryClient.invalidateQueries(query);
-}
 
 export function ProfileSection() {
   const { t } = useLingui();
@@ -82,6 +72,7 @@ export function ProfileSection() {
       >
         {(data) => (
           <div className="flex min-w-0 flex-col gap-6 [&>*+*]:border-t [&>*+*]:pt-6" {...keepFocus}>
+            <PictureRow account={data} fallbackFocus={headingRef} />
             {data.is_managed_externally === true ? (
               <ManagedProfile account={data} />
             ) : (

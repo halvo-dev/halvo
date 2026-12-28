@@ -49,6 +49,8 @@ Everything is invented; names are below `example.com`, addresses in 192.0.2.0/24
 
 The API creates everything it can. The rest comes from `stack/hook.php` inside the panel container: users and keys, eggs, the database host, the move of Delta to `node2`, the states installing, restoring and transferring, and the cleared rate limiter between two cases. Two more steps make the answers repeatable: every activity event gets a second of its own before the history is read, and the free addresses of `node1` are held back while a server asks for a new one, because Pterodactyl would give it a random free one.
 
+A Pelican role with permissions comes from the hook as well: the API accepts `permissions` in a role request and ignores them, whatever the names are (A75/permissions, A73/permissions-kept). The 73 names of the role Everything (A73/permissions) are the ones the role editor of the panel offered; they were read once in a browser, and a role saved there gave the same answer.
+
 ## Redaction
 
 `test/compat/redact` ran on the server that recorded, before any file left it. It replaces keys, passwords, tokens, signed links, private keys, foreign mail addresses, host names and IP addresses by fixed placeholders. `<dialect>/REDACTION.json` lists per file how often each rule matched, never the value.
@@ -57,7 +59,7 @@ Matches per rule in this recording:
 
 | Rule | Pterodactyl | Pelican |
 |---|---|---|
-| `secret-field`: a field or header that carries a secret | 271 in 263 files | 307 in 297 files |
+| `secret-field`: a field or header that carries a secret | 271 in 263 files | 310 in 300 files |
 | `api-key`: a key of either panel inside a text | 11 in 7 files | 12 in 7 files |
 | `jwt`: a signed token inside a text | 3 in 3 files | 3 in 3 files |
 

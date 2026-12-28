@@ -13,6 +13,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
 	"github.com/halvo/halvo/internal/shared/atomicfile"
 	"github.com/halvo/halvo/internal/shared/recovery"
+	"github.com/halvo/halvo/internal/shared/restic"
 )
 
 // UnknownPath is retained evidence discovered during a real backend measurement.
@@ -29,6 +30,8 @@ type Backend interface {
 	ReadRecovery(context.Context, Target, Repository, string) ([]byte, error)
 	RemoveRecovery(context.Context, Target, Repository, string) error
 	DeletePath(context.Context, Target, Repository, string) error
+	// SnapshotDigest reads one snapshot file and returns restic.SnapshotDigest.
+	SnapshotDigest(context.Context, Target, Repository, string) (string, error)
 }
 
 // DiskBackend never follows a repository symlink or deletes unknown content
@@ -185,6 +188,21 @@ func (DiskBackend) DeletePath(_ context.Context, t Target, r Repository, name st
 		return nil
 	}
 	return err
+}
+
+// SnapshotDigest hashes one snapshot file through an anchored root.
+func (DiskBackend) SnapshotDigest(_ context.Context, t Target, r Repository, snapshot string) (string, error) {
+	root, err := diskRoot(t, r)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.Open(snapshotPath(snapshot))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	return restic.SnapshotDigest(f)
 }
 
 // profilePath is SPEC-0006 D118's <root>/.halvo-profile/<name>; the name

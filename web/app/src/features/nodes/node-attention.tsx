@@ -45,7 +45,7 @@ export function NodeAttentionLine({
           </span>
         </span>
       </summary>
-      <div className="flex min-w-0 flex-col items-start gap-2.5 pt-2 pb-1 pl-6">{children}</div>
+      <div className="flex min-w-0 flex-col items-start gap-2.5 pt-2 pb-1 ps-6">{children}</div>
     </details>
   );
 }

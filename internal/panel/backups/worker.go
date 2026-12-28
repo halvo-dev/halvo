@@ -62,6 +62,13 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 		}
 		return river.JobSnooze(busyRetry)
 	}
+	var snooze *river.JobSnoozeError
+	if err != nil && job.Args.Operation == "forget_backup" && job.Attempt >= job.MaxAttempts && !errors.As(err, &snooze) {
+		// No retry is left, so nothing else would end the deletion.
+		finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer stop()
+		err = errors.Join(err, w.Service.markDeletionFailed(finish, job.Args.CommandID))
+	}
 	return err
 }
 
@@ -240,6 +247,9 @@ func (s *Service) Work(ctx context.Context, args JobArgs) error {
 			return err
 		}
 	}
+	if args.Operation == "suspicious_delete" {
+		return s.pruneAfterSuspicious(ctx, r.ID, args.SuspiciousID)
+	}
 	if args.Operation == "prune" || args.Operation == "check" || args.Operation == "sample" {
 		if err := s.followUp(ctx, r.ID, "scan", s.ScanSnapshots(ctx, r.ID)); err != nil {
 			return err
@@ -277,6 +287,9 @@ func (s *Service) beginExclusive(ctx context.Context, r Repository, operation st
 		_, err = tx.Exec(ctx, `UPDATE backups.repositories SET exclusive_op=$2 WHERE id=$1`, r.ID, lease)
 		return err
 	})
+	if !maintenance {
+		s.StopDigestBuild(ctx, err)
+	}
 	return lease, err
 }
 
@@ -394,7 +407,7 @@ func (s *Service) rotateCredential(ctx context.Context, id string, reenroll bool
 			}
 		}
 		if !reenroll {
-			if err := s.lockIdle(ctx, tx, id); err != nil {
+			if err := s.lockFreeTx(ctx, tx, id); err != nil {
 				return err
 			}
 		}
@@ -422,6 +435,7 @@ func (s *Service) rotateCredential(ctx context.Context, id string, reenroll bool
 		_, err = tx.Exec(ctx, `UPDATE backups.targets SET gateway_config_version=gateway_config_version+1 WHERE id=$1`, target)
 		return err
 	})
+	s.StopDigestBuild(ctx, err)
 	if err != nil {
 		return err
 	}
@@ -436,15 +450,15 @@ func (s *Service) deleteSuspicious(ctx context.Context, r Repository, repo Repo,
 	if err != nil {
 		return domainError(err)
 	}
-	if kind == "snapshot" {
-		return s.Runner.Forget(ctx, repo, []string{object})
-	}
-	if s.Backend == nil {
-		return unavailable()
-	}
 	t, err := s.Target(ctx, nil, r.TargetID)
 	if err != nil {
 		return err
+	}
+	if kind == "snapshot" {
+		return s.forgetSnapshot(ctx, t, r, repo, object)
+	}
+	if s.Backend == nil {
+		return unavailable()
 	}
 	return s.Backend.DeletePath(ctx, t, r, object)
 }

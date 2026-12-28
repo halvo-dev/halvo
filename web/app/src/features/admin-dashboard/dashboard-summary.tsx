@@ -103,7 +103,7 @@ export function DashboardSummary({
                 aria-expanded={tableOpen}
                 aria-controls={tableOpen ? tableId : undefined}
                 onClick={() => setTableOpen((open) => !open)}
-                className="inline-flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left hover:text-primary pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
+                className="inline-flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-start hover:text-primary pointer-coarse:-my-2.5 pointer-coarse:min-h-11"
               >
                 <ChevronRightIcon
                   aria-hidden="true"

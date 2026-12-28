@@ -435,7 +435,10 @@ func (s *Service) createTx(ctx context.Context, tx pgx.Tx, sub authz.Subject, v 
 	}
 	var count int64
 	var rotating bool
-	if err := tx.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(deletion_reason='rotation'),false) FROM backups.backups WHERE server_id=$1 AND state IN ('pending','running','uncertain','succeeded') AND deleted_at IS NULL`, server).Scan(&count, &rotating); err != nil {
+	// A rotation whose deletion failed for good (markDeletionFailed) has its
+	// successor already. It takes no slot, or one damaged snapshot would end the
+	// scheduled backups.
+	if err := tx.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(deletion_reason='rotation'),false) FROM backups.backups WHERE server_id=$1 AND state IN ('pending','running','uncertain','succeeded') AND deleted_at IS NULL AND (deletion_reason='rotation' AND deletion_state='failed') IS NOT TRUE`, server).Scan(&count, &rotating); err != nil {
 		return out, err
 	}
 	if v.limit == 0 || count > v.limit || count == v.limit && (!opts.Rotate || rotating) {

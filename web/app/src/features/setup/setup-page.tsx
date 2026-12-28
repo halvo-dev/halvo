@@ -116,7 +116,7 @@ function SetupFrame({ title, children }: { title: string; children: ReactNode })
 /** Steps on the left, the current one on the right behind a hairline; one column on phones. */
 const setupGridClass = "grid min-w-0 gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:gap-7";
 const setupStepClass =
-  "flex min-w-0 flex-col gap-4 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-7";
+  "flex min-w-0 flex-col gap-4 border-t pt-6 md:border-t-0 md:border-s md:pt-0 md:ps-7";
 
 /** One titled part of the setup card; no box of its own, the card is the box. */
 function SetupPart({
@@ -592,7 +592,7 @@ function Command({ children }: { children: string }) {
 }
 
 const stepClass =
-  "relative flex min-h-9 items-center gap-2.5 rounded-md px-2 py-1.5 text-sm before:absolute before:top-[calc(50%+0.625rem)] before:bottom-[calc(-50%+0.625rem)] before:left-[0.9375rem] before:w-px before:bg-border";
+  "relative flex min-h-9 items-center gap-2.5 rounded-md px-2 py-1.5 text-sm before:absolute before:top-[calc(50%+0.625rem)] before:bottom-[calc(-50%+0.625rem)] before:start-[0.9375rem] before:w-px before:bg-border";
 
 function StepList({
   state,

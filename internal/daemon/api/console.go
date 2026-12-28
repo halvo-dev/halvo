@@ -5,6 +5,7 @@ import (
 	"container/list"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"sync"
@@ -27,6 +28,10 @@ type ConsoleBackend interface {
 	Input(context.Context, string, string) error
 }
 
+// consoleEvents is how many activity events of a socket can wait for the disk
+// before the socket waits, too: twice the commands it takes at once.
+const consoleEvents = 16
+
 type Console struct {
 	Verifier *tokens.DataPathVerifier
 	Backend  ConsoleBackend
@@ -41,6 +46,8 @@ type Console struct {
 	// server:console.command with its length only (SPEC-0008 D9, D39).
 	// Nil records nothing.
 	Activity *activity.Recorder
+	// Logger is the default logger if nil.
+	Logger *slog.Logger
 	// InstallLogDir and Installs serve the install stream (SPEC-0014 D60).
 	InstallLogDir     string
 	Installs          *install.Stream
@@ -54,6 +61,13 @@ type Console struct {
 
 func NewConsole(verifier *tokens.DataPathVerifier, backend ConsoleBackend, origin string) *Console {
 	return &Console{Verifier: verifier, Backend: backend, Origin: origin, Now: time.Now, blocks: map[string]int{}, pre: map[string]int{}, ips: map[string]int{}, servers: map[string]int{}}
+}
+
+func (c *Console) logger() *slog.Logger {
+	if c.Logger == nil {
+		return slog.Default()
+	}
+	return c.Logger
 }
 
 func (c *Console) Handler() http.Handler {
@@ -196,6 +210,17 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 	conn.SetReadLimit(16 << 10)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	// The activity of accepted commands is stored in order, next to the loop
+	// below: a slow disk must not stop the console (TASK-0686). No event is
+	// lost; the handler ends after the last one is stored.
+	events, stored := make(chan func(), consoleEvents), make(chan struct{})
+	go func() {
+		defer close(stored)
+		for record := range events {
+			record()
+		}
+	}()
+	defer func() { close(events); <-stored }()
 	incoming := make(chan received, 1)
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -413,23 +438,28 @@ func (c *Console) serve(w http.ResponseWriter, r *http.Request, installMode bool
 					return
 				}
 				code := ""
+				var inputErr error
 				if !claims.HasPerm(tokens.PermConsoleCommand) {
 					code = "forbidden"
 				} else if !commands.Allow(c.Now()) {
 					code = "rate_limited"
 				} else {
 					commandCtx, stop := context.WithTimeout(ctx, 2*time.Second)
-					inputErr := c.Backend.Input(commandCtx, id, m.Line)
+					inputErr = c.Backend.Input(commandCtx, id, m.Line)
 					stop()
 					if inputErr != nil {
 						code = runtime.Code(inputErr)
 					} else {
-						c.Activity.ConsoleCommand(ctx, id, claims.UserID, eventIP(r), len(m.Line))
+						at, user, length := c.Now(), claims.UserID, len(m.Line)
+						events <- func() { c.Activity.ConsoleCommand(ctx, at, id, user, eventIP(r), length) }
 					}
 				}
 				if code != "" {
 					if !ws.ServerErrorCode(code).Valid() {
 						code = "internal"
+					}
+					if code == "internal" { // never with the line: it can hold a password
+						c.logger().Warn("console command failed", "server_id", id, "error", inputErr)
 					}
 					if err = write(ctx, conn, ws.ServerError{Code: ws.ServerErrorCode(code), Message: "Command rejected."}); err != nil {
 						return

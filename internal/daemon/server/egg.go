@@ -565,7 +565,7 @@ func (a *actor) pullOutput(c *store.Command) func(context.Context) (context.Cont
 			return console.WithPullOutput(ctx, console.NewPullOutput(write, nil)), func() {}
 		}
 	}
-	header, redactor := a.logHeader(c), a.redactor()
+	header, redactor := a.logHeader(c), newRedactor(a.spec)
 	logDir, stream, logger := a.manager.options.Egg.InstallLogDir, a.manager.options.Egg.InstallStream, a.manager.options.Logger
 	serverID, commandID := a.record.ID, c.ID
 	return func(ctx context.Context) (context.Context, func()) {
@@ -972,7 +972,7 @@ func (a *actor) startPublish(c *store.Command) error {
 
 // quarantine is the actor's part of D42: open starts in their pre-phases and
 // installs fail network_unavailable (their containers are killed), and a
-// running server is stopped with its stop method and kill deadline.
+// running server is stopped (safetyStop).
 func (a *actor) quarantine() error {
 	a.quarantined = true
 	defer func() { a.quarantined = false }()
@@ -981,8 +981,8 @@ func (a *actor) quarantine() error {
 
 // fence fails the server closed with code: open starts and installs fail
 // (installer and fixup containers are killed) and a running server is
-// stopped with its stop method and kill deadline. Quarantine (D42) and a
-// volume that failed its startup check (D51) use it.
+// stopped (safetyStop). Quarantine (D42) and a volume that failed its startup
+// check (D51) use it.
 func (a *actor) fence(code string) error {
 	for _, c := range a.open("start") {
 		if prePhases[c.Phase] || code == "volume_failed" {
@@ -1006,13 +1006,5 @@ func (a *actor) fence(code string) error {
 			return err
 		}
 	}
-	if a.spec == nil || a.record.State == daemonv1.ServerState_SERVER_STATE_OFFLINE || a.record.State == daemonv1.ServerState_SERVER_STATE_STOPPING {
-		return nil
-	}
-	stop := &store.Command{ID: "internal-stop:fence-" + a.record.ID + "-" + time.Now().UTC().Format("20060102T150405.000000000"), ServerID: a.record.ID, Action: "stop", Phase: "accepted", ReceivedAt: time.Now(), ExecutionDeadline: time.Now().Add(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second + stopGrace)}
-	if err := a.commit([]*store.Command{stop}, nil); err != nil {
-		return err
-	}
-	a.pending = append(a.pending, stop)
-	return a.stop(stop, false)
+	return a.safetyStop("internal-stop:fence-")
 }

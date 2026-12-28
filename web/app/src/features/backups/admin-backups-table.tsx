@@ -101,11 +101,11 @@ export const backupTableStack = {
   head: "@max-3xl/backups:hidden",
   body: "@max-3xl/backups:block",
   row: "@max-3xl/backups:relative @max-3xl/backups:flex @max-3xl/backups:flex-wrap @max-3xl/backups:items-center @max-3xl/backups:gap-x-3 @max-3xl/backups:gap-y-1 @max-3xl/backups:px-4 @max-3xl/backups:py-3",
-  cell: "@max-3xl/backups:block @max-3xl/backups:w-auto @max-3xl/backups:min-w-0 @max-3xl/backups:max-w-full @max-3xl/backups:p-0 pointer-coarse:@max-3xl/backups:p-0 @max-3xl/backups:text-left @max-3xl/backups:text-[13px] @max-3xl/backups:whitespace-normal",
+  cell: "@max-3xl/backups:block @max-3xl/backups:w-auto @max-3xl/backups:min-w-0 @max-3xl/backups:max-w-full @max-3xl/backups:p-0 pointer-coarse:@max-3xl/backups:p-0 @max-3xl/backups:text-start @max-3xl/backups:text-[13px] @max-3xl/backups:whitespace-normal",
   /** The first line; it leaves room for the actions beside it. */
-  name: "@max-3xl/backups:-order-1 @max-3xl/backups:min-h-7 @max-3xl/backups:w-full @max-3xl/backups:pr-24 pointer-coarse:@max-3xl/backups:min-h-8 pointer-coarse:@max-3xl/backups:pr-26",
+  name: "@max-3xl/backups:-order-1 @max-3xl/backups:min-h-7 @max-3xl/backups:w-full @max-3xl/backups:pe-24 pointer-coarse:@max-3xl/backups:min-h-8 pointer-coarse:@max-3xl/backups:pe-26",
   actions:
-    "@max-3xl/backups:absolute @max-3xl/backups:top-1 @max-3xl/backups:right-2 @max-3xl/backups:w-auto",
+    "@max-3xl/backups:absolute @max-3xl/backups:top-1 @max-3xl/backups:end-2 @max-3xl/backups:w-auto",
   /** Columns that only the details show in the stacked layout. */
   away: "@max-3xl/backups:hidden",
 } as const;
@@ -114,7 +114,7 @@ const stack = {
   // Nine columns: a tighter table keeps the row menu inside the frame at 1440 px in German.
   cell: cn(
     backupTableStack.cell,
-    "@3xl/backups:px-2 @3xl/backups:first:pl-4 xl:@3xl/backups:first:pl-5.75",
+    "@3xl/backups:px-2 @3xl/backups:first:ps-4 xl:@3xl/backups:first:ps-5.75",
   ),
 };
 // Between the stacked list and the full table (1024 and 1280 px screens) these
@@ -128,7 +128,7 @@ const detailOnly = {
   extra: "@min-[67rem]/backups:hidden",
   target: "@min-[56rem]/backups:hidden",
 };
-const headClass = "@3xl/backups:px-2 @3xl/backups:first:pl-4 xl:@3xl/backups:first:pl-5.75";
+const headClass = "@3xl/backups:px-2 @3xl/backups:first:ps-4 xl:@3xl/backups:first:ps-5.75";
 
 /**
  * What the listed backups add up to, at the end of the result line: quiet
@@ -348,7 +348,7 @@ function AdminBackupsRow({
           </span>
           {movable && (
             <div
-              className="mt-2 flex flex-col items-start gap-1.5 @max-3xl/backups:-mr-20"
+              className="mt-2 flex flex-col items-start gap-1.5 @max-3xl/backups:-me-20"
               data-node-lost=""
             >
               <span className="block text-xs break-words text-muted-foreground">

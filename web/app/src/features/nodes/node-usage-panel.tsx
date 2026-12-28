@@ -32,6 +32,7 @@ import { isApiError, type Node } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import {
   formatBytes,
+  formatBytesOf,
   formatDateTime,
   getDisplayTimeZone,
   getUnitSystem,
@@ -174,7 +175,7 @@ function UsageRows({ history }: { history: NodeHistory }) {
   const bytes = (value: number) => formatBytes(value, i18n.locale, units);
   const cores = (value: number) => formatNumber(value, i18n.locale, 1);
   const usage = (value: Usage | undefined) =>
-    value === undefined ? undefined : `${bytes(value.used)} / ${bytes(value.total)}`;
+    value === undefined ? undefined : formatBytesOf(value.used, value.total, i18n.locale, units);
   const used = cores(latest?.cpu ?? 0);
   const total = formatNumber(cpus, i18n.locale);
   // One sample per minute: the count is the minutes.
@@ -242,7 +243,7 @@ function UsageRows({ history }: { history: NodeHistory }) {
 /** The value beside its curve; below 42 rem above it. */
 const rowColumns = "@2xl:grid-cols-[16.5rem_minmax(0,1fr)]";
 /** The width of "100 %" beside the plots. */
-const scaleColumn = "w-10 shrink-0 text-right";
+const scaleColumn = "w-10 shrink-0 text-end";
 
 /** The one time axis of the three plots. Decorative: each curve says its times itself. */
 function TimeAxis({ from, to }: { from: number; to: number }) {
@@ -276,7 +277,7 @@ function TimeAxis({ from, to }: { from: number; to: number }) {
  * plot stands under the value. It takes no room, so nothing moves.
  */
 const readoutOnCursor =
-  "[&_[data-history-readout]]:absolute [&_[data-history-readout]]:top-0 [&_[data-history-readout]]:right-0 @2xl:[&_[data-history-readout]]:top-auto @2xl:[&_[data-history-readout]]:bottom-full [&:not(:has([data-history-cursor]))_[data-history-readout]]:sr-only";
+  "[&_[data-history-readout]]:absolute [&_[data-history-readout]]:top-0 [&_[data-history-readout]]:end-0 @2xl:[&_[data-history-readout]]:top-auto @2xl:[&_[data-history-readout]]:bottom-full [&:not(:has([data-history-cursor]))_[data-history-readout]]:sr-only";
 /** Without a single value "no sample" stands where the curve would be. */
 const readoutInPlot =
   "relative [&_[data-history-readout]]:absolute [&_[data-history-readout]]:inset-x-0 [&_[data-history-readout]]:bottom-4 [&_[data-history-readout]]:justify-center [&_[data-history-readout]>span]:bg-card [&_[data-history-readout]>span]:px-2";

@@ -77,7 +77,7 @@ const stack = {
   body: "@max-3xl/ports:block",
   group: "@max-3xl/ports:flex @max-3xl/ports:flex-wrap @max-3xl/ports:gap-x-3",
   row: "@max-3xl/ports:grid @max-3xl/ports:grid-cols-[auto_minmax(0,1fr)_auto] @max-3xl/ports:gap-x-3 @max-3xl/ports:gap-y-2.5 @max-3xl/ports:px-4 @max-3xl/ports:py-3.5",
-  cell: "@max-3xl/ports:block @max-3xl/ports:min-w-0 @max-3xl/ports:p-0 @max-3xl/ports:pointer-coarse:py-0 @max-3xl/ports:text-left @max-3xl/ports:whitespace-normal",
+  cell: "@max-3xl/ports:block @max-3xl/ports:min-w-0 @max-3xl/ports:p-0 @max-3xl/ports:pointer-coarse:py-0 @max-3xl/ports:text-start @max-3xl/ports:whitespace-normal",
   labelled:
     "@max-3xl/ports:col-span-3 @max-3xl/ports:flex @max-3xl/ports:items-baseline @max-3xl/ports:gap-3 @max-3xl/ports:before:w-20 @max-3xl/ports:before:shrink-0 @max-3xl/ports:before:text-xs @max-3xl/ports:before:font-normal @max-3xl/ports:before:text-muted-foreground @max-3xl/ports:before:content-[attr(data-label)]",
 } as const;
@@ -260,7 +260,7 @@ export function PortsTable({
               </TableCaption>
               <TableHeader sticky className={stack.head}>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead scope="col" className="w-0 pr-0">
+                  <TableHead scope="col" className="w-0 pe-0">
                     {editable && (
                       <input
                         type="checkbox"
@@ -312,7 +312,7 @@ export function PortsTable({
                           {", "}
                           <Plural value={group.assigned} one="# assigned" other="# assigned" />
                         </span>
-                        <span className="ml-auto self-center">
+                        <span className="ms-auto self-center">
                           {editable && (
                             <ChangeAddressDialog
                               node={node}
@@ -363,7 +363,7 @@ export function PortsTable({
             <p className="text-sm font-medium">
               <Plural value={count} one="# port selected" other="# ports selected" />
             </p>
-            <div className="ml-auto flex flex-wrap gap-2">
+            <div className="ms-auto flex flex-wrap gap-2">
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -531,7 +531,7 @@ function PortRow({
       <TableCell
         className={cn(
           stack.cell,
-          "w-0 pr-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center",
+          "w-0 pe-0 @max-3xl/ports:w-auto @max-3xl/ports:self-center",
           !editable && "@max-3xl/ports:hidden",
         )}
       >

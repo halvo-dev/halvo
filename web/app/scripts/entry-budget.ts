@@ -4,9 +4,9 @@ import type { Plugin } from "vite";
 
 export const ENTRY_BYTES_LIMIT = 350_000;
 export const LOGIN_SCRIPT_LIMIT = 40;
-// Whole decoded graphs, including each catalog; approximately 15% above
-// the reviewed baselines (en 1,013,886 B; de 1,068,176 B).
-export const LOGIN_BYTES_LIMITS = { en: 1_166_000, de: 1_229_000 } as const;
+// Whole decoded graphs, including each catalog; approximately 5% above
+// the reviewed baselines (en 1,072,034 B; de 1,140,186 B, TASK-0688).
+export const LOGIN_BYTES_LIMITS = { en: 1_126_000, de: 1_197_000 } as const;
 
 interface Chunk {
   fileName: string;
@@ -97,7 +97,7 @@ export function checkEntryBudget(chunks: Chunk[]) {
     }
     for (const chunk of chunks.filter((item) => graph.has(item.fileName))) {
       const heavy = moduleIds(chunk).find((id) =>
-        /\/(?:@xterm|@codemirror|@lezer)\/|\/components\/charts\/|\/features\/console\/fonts\//.test(
+        /\/(?:@xterm|@codemirror|@lezer)\/|\/components\/charts\/|\/features\/console\/fonts\/|\/api-client\/src\/activity\.ts$/.test(
           id,
         ),
       );

@@ -4,6 +4,8 @@
 // may create the values. It creates script URLs and nothing else: the app
 // writes no HTML and no script text (React escapes text; the console writes
 // terminal data). A second policy named "halvo" is refused by the browser.
+// Only while the captcha is reCAPTCHA the CSP also names `default` (below) and
+// `goog#html`, which Google's own script creates.
 
 import { LOCALES } from "@/lib/i18n";
 
@@ -17,9 +19,12 @@ interface TrustedTypesPolicy {
 interface TrustedTypesFactory {
   createPolicy(
     name: string,
-    rules: { createScriptURL: (input: string) => string },
+    rules: { createScriptURL: (input: string) => string | null },
   ): TrustedTypesPolicy;
 }
+
+const trustedTypesFactory = () =>
+  (globalThis as { trustedTypes?: TrustedTypesFactory }).trustedTypes;
 
 export const TRUSTED_TYPES_POLICY = "halvo";
 
@@ -56,7 +61,7 @@ let policy: TrustedTypesPolicy | null | undefined;
 
 function getPolicy(): TrustedTypesPolicy | null {
   if (policy === undefined) {
-    const factory = (globalThis as { trustedTypes?: TrustedTypesFactory }).trustedTypes;
+    const factory = trustedTypesFactory();
     policy =
       factory === undefined
         ? null
@@ -74,6 +79,37 @@ export function trustedScriptURL(url: string | URL): TrustedScriptURLValue {
   const active = getPolicy();
   if (active === null) return checkScriptURL(input);
   return active.createScriptURL(input) as TrustedScriptURLValue;
+}
+
+/**
+ * The one script Google's loader (api.js) adds, as a plain string: a release of
+ * reCAPTCHA on Google's host for static files.
+ */
+const RECAPTCHA_RELEASE =
+  /^https:\/\/www\.gstatic\.com\/recaptcha\/releases\/[\w-]{1,64}\/recaptcha__[a-z_]{2,16}\.js$/;
+
+let recaptchaPolicy = false;
+let recaptchaLoads = false;
+
+/**
+ * Lets Google's loader add its script (SPEC-0009 D101) until the returned
+ * function is called. The browser asks the policy `default` about every plain
+ * string at a sink. It is created here and nowhere else, so a page that never
+ * loads reCAPTCHA has none; the browser cannot remove it again, so before and
+ * after the load it refuses everything, like a page without it. Throws where
+ * the CSP does not name it: reCAPTCHA cannot start there.
+ */
+export function allowRecaptchaScript(): () => void {
+  if (!recaptchaPolicy) {
+    trustedTypesFactory()?.createPolicy("default", {
+      createScriptURL: (input) => (recaptchaLoads && RECAPTCHA_RELEASE.test(input) ? input : null),
+    });
+    recaptchaPolicy = true;
+  }
+  recaptchaLoads = true;
+  return () => {
+    recaptchaLoads = false;
+  };
 }
 
 /**

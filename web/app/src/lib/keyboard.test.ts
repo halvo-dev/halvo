@@ -3,6 +3,7 @@ import {
   isApplePlatform,
   isImeComposing,
   isPaletteShortcut,
+  rowTarget,
   shortcutIsLocal,
 } from "@/lib/keyboard";
 
@@ -99,5 +100,25 @@ describe("shortcutIsLocal", () => {
       host.remove();
       plain.remove();
     }
+  });
+});
+
+// Task: TASK-0676 AC-03
+describe("rowTarget", () => {
+  it.each([
+    ["ArrowRight", "ltr", 2],
+    ["ArrowLeft", "ltr", 0],
+    ["ArrowLeft", "rtl", 2],
+    ["ArrowRight", "rtl", 0],
+    ["Home", "rtl", 0],
+    ["End", "rtl", 3],
+    ["a", "rtl", undefined],
+  ] as const)("%s in a %s row", (key, direction, target) => {
+    expect(rowTarget(key, 1, 4, direction)).toBe(target);
+  });
+
+  it("wraps at both ends", () => {
+    expect(rowTarget("ArrowLeft", 3, 4, "rtl")).toBe(0);
+    expect(rowTarget("ArrowRight", 0, 4, "rtl")).toBe(3);
   });
 });

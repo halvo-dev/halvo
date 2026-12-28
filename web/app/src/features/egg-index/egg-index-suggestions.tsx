@@ -125,7 +125,7 @@ export function EggIndexSuggestions({ installedNames }: { installedNames: readon
           <Trans>All eggs in the index</Trans>
           <ArrowRightIcon
             aria-hidden="true"
-            className="size-3.5 transition-transform group-hover/link:translate-x-0.5 motion-reduce:transition-none"
+            className="size-3.5 transition-transform group-hover/link:translate-x-0.5 rtl:group-hover/link:-translate-x-0.5 motion-reduce:transition-none"
           />
         </Link>
       </div>

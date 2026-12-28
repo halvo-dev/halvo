@@ -50,6 +50,46 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+### A damaged snapshot
+
+A snapshot file in the repository can get damaged, for example by a disk fault. The other backups stay restorable, but the repository frees no space until the damaged snapshot is gone: every cleanup (prune) fails. The panel log then has a line with `"code":"snapshot_damaged"`, the IDs of the snapshots and, where the panel knows them, of their backups:
+
+```sh
+sudo journalctl -u halvo | grep snapshot_damaged
+```
+
+1. Check the storage first. If the target was only unreachable or the disk returns errors, repair that; the snapshot may be readable again.
+2. Delete the backup named in `backup_ids` as usual. If the line names no backup, open **Backups → Suspicious data** and delete the entry with this snapshot ID.
+3. The next cleanup frees the space; after an entry under **Suspicious data** it starts at once. Nothing else in the repository changes.
+
+For backups on a node's own disk, update the daemon of that node as well as the panel. An older daemon reports the deletion as done but leaves the damaged file, and it cannot list the repository. After the update, a snapshot whose backup was already deleted that way appears under **Suspicious data**.
+
+Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too). Two reads have to show that its content does not match its name, or that it does match while restic still cannot use it although it opens the repository with its key. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again. The backup then stays in the list and is marked as **Deletion failed, retrying**. If a rotation chose it, it no longer counts towards the backup limit, and the next scheduled backup rotates the next one.
+
+## What a backup leaves out
+
+A backup contains all files of the server but the ones that an ignore file in the server's root excludes. Halvo looks for these names, in this order:
+
+1. `.halvoignore`
+2. `.pelicanignore`
+3. `.pteroignore`
+
+Only the first one that exists counts, even if it is empty. The others have no effect then and their patterns are not merged, so a server that comes from Pelican or Pterodactyl keeps its exclusions until it gets a `.halvoignore`. Patterns that are entered with the backup itself apply in addition.
+
+The file has one pattern per line, as in `.gitignore`: `#` starts a comment, `!` includes a file again, and a pattern with a `/` in it counts from the server's root. It has at most 1000 lines and 64 KiB, and a pattern at most 512 bytes. If a line is not valid, the backup fails with `backup_ignore_invalid`.
+
+The first name that exists must be a regular file. If it is a directory, a symbolic link, a file with a second hard link or a file larger than 64 KiB, the backup fails with `backup_failed` and saves nothing. Halvo does not go on to the next name, because the backup would then contain other files than you expect. Rename or delete the entry, or put a regular file in its place, and start the backup again.
+
+## SHA-256 of a backup archive
+
+A download of a backup gets the SHA-256 of its archive once a node has built the archive as a file. With `backup_archive_digest` set to `after_backup`, a node setting in the API, the node builds it right after every successful backup, so the SHA-256 is known before anybody downloads. This reads the whole backup once more.
+
+- A node builds one such archive at a time, and only while nobody downloads from it and no deletion, restore, check or prune waits for the repository.
+- Everything that needs the repository for itself goes first and stops a running build: a deletion, also the one that makes room for the next scheduled backup, a restore from a node-local target, a transfer of the server, a new repository credential or recovery key. A restore waits a few seconds for the end of the build; deleting all backups, starting a transfer or changing the credential answers that the repository or the server is busy once, and works on the next try. Checks and prunes wait for the build instead.
+- The panel tries a backup up to three times; after that the SHA-256 comes with the first download.
+- A download that a user starts while the node builds an archive for the same server is streamed: it works, but it cannot be resumed after an interruption, and it has no SHA-256.
+- With `backup_export_max_bytes` set to 0 the node builds no archives at all.
+
 ## Recovery words
 
 Create them once, on the panel host, during the wizard or later:

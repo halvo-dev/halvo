@@ -120,3 +120,61 @@ func TestPinnedResticRepository(t *testing.T) {
 		t.Fatal("missing blob accepted")
 	}
 }
+
+// The pinned restic does not describe a file whose name is right but whose
+// content is no snapshot, and forget leaves it. A good snapshot, and one behind
+// a wrong password, are not taken for it.
+//
+// Task: TASK-0663 AC-01
+func TestPinnedResticUndescribedSnapshot(t *testing.T) {
+	bin, err := filepath.Abs("../../../.cache/binaries/restic")
+	if path := os.Getenv("HALVO_RESTIC_PATH"); path != "" {
+		bin, err = filepath.Abs(path)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Config{BinaryPath: bin, Timeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, ctx := t.TempDir(), t.Context()
+	repo := Repo{Location: filepath.Join(dir, "repo"), Password: secret.New(fixturePassword)}
+	if err := r.Init(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	good, err := r.Backup(ctx, repo, BackupOptions{Paths: []string{file}, AttemptTag: fixtureAttempt}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	garbage := []byte("content that is no snapshot")
+	id, err := SnapshotDigest(bytes.NewReader(garbage))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(repo.Location, "snapshots", id)
+	if err := os.WriteFile(path, garbage, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Forget(ctx, repo, []string{id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("this restic removes it itself: %v", err)
+	}
+	if got, err := r.Undescribed(ctx, repo, id); !got || err != nil {
+		t.Errorf("garbage: %v %v", got, err)
+	}
+	if got, err := r.Undescribed(ctx, repo, good.SnapshotID); got || err != nil {
+		t.Errorf("good snapshot: %v %v", got, err)
+	}
+	wrong := repo
+	wrong.Password = secret.New("wrong-public-password")
+	if got, err := r.Undescribed(ctx, wrong, id); got || err == nil {
+		t.Errorf("wrong password: %v %v", got, err)
+	}
+}
