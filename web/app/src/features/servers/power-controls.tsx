@@ -199,6 +199,13 @@ function useCommandLine(server: Server, sent: SentCommand | undefined): string |
   if (command.status === "succeeded") {
     if (done === undefined || told === done) return undefined;
     if (ours) {
+      // The start time limit ended the command, not the start.
+      if (
+        (sent.action === "start" || sent.action === "restart") &&
+        server.runtime_state === "starting"
+      ) {
+        return t`The server is still starting.`;
+      }
       switch (sent.action) {
         case "start":
           return t`The server is running.`;
@@ -297,7 +304,7 @@ export function PowerControls({
       case "stopping":
         return t`The server is stopping. You can start it again when it is offline.`;
       case "starting":
-        return t`The server is starting. You can restart it when it is running.`;
+        return t`The server is starting. You can restart it when it is running or its startup timeout is over.`;
       case "offline":
         return t`The server is offline; there is nothing to kill.`;
       case "restoring":

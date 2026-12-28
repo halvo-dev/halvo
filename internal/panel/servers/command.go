@@ -101,7 +101,11 @@ func (s *Service) SendConsole(ctx context.Context, subj authz.Subject, serverID,
 		if err := restoreConflict(ctx, tx, cur.ID, false); err != nil {
 			return err
 		}
-		if cur.RuntimeState != "running" || cur.InstallState == InstallPending || cur.InstallState == InstallRunning {
+		online, err := Online(ctx, tx, cur.ID)
+		if err != nil {
+			return dbErr("server online", err)
+		}
+		if !online || cur.InstallState == InstallPending || cur.InstallState == InstallRunning {
 			return problem.New(apierrors.ServerNotRunning, "")
 		}
 		node, err := s.Infra.GetNode(ctx, tx, cur.NodeID)

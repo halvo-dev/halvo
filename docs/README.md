@@ -4,7 +4,8 @@
 |---|---|
 | [decisions/](decisions/README.md) | Decisions as ADRs, one file per decision. **Take precedence over everything else.** |
 | [architecture/](architecture/README.md) | Technical architecture v1 (draft) and threat model, with decisions ADR-0019 to 0030 |
-| [parity/v1-parity-list.md](parity/v1-parity-list.md) | Consolidated parity list for v1 (panel + daemon), with "do not adopt" and known bugs |
+| [parity/v1-parity-list.md](parity/v1-parity-list.md) | What v1 has to match (panel + daemon), what is still being built and what is not in v1, with "do not adopt" and known bugs |
+| [roadmap-after-v1.md](roadmap-after-v1.md) | Order of the work after v1, including the import module and the plugin API |
 | [licenses.md](licenses.md) | Allowed licenses and the licenses of the third-party components chosen so far |
 
 The product documents 01–04 (overview, v1 scope, positioning, guardrails) and the code analyses of Pelican, Pterodactyl and both Wings are maintainer notes. They are not part of the public repository.
