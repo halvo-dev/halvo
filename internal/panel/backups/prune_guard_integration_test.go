@@ -219,7 +219,7 @@ func TestPinnedPruneGuardRefusesNodeForgedIndex(t *testing.T) {
 			// 1. A clean repository passes the guard; the node is frozen meanwhile.
 			frozenStatus := 0
 			probe.during = func() {
-				body := []byte("lock-during-verification")
+				body := []byte("a lock of the node during the verification")
 				frozenStatus, _ = node.do(http.MethodPost, lockPath(body), body)
 			}
 			if err := w.s.Work(ctx, backups.JobArgs{Operation: "prune", RepositoryID: r.ID}); err != nil {
@@ -235,7 +235,7 @@ func TestPinnedPruneGuardRefusesNodeForgedIndex(t *testing.T) {
 				t.Fatal("freeze marker survived the prune")
 			}
 			// Accepted again after the thaw; the node removes its probe lock.
-			thawed := []byte("lock-after-thaw")
+			thawed := []byte("a lock of the node after the end of the freeze")
 			if status, _ := node.do(http.MethodPost, lockPath(thawed), thawed); status != http.StatusOK {
 				t.Fatalf("node upload after thaw: %d", status)
 			}

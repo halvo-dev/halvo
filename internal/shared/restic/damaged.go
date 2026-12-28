@@ -25,8 +25,8 @@ func SnapshotDigest(r io.Reader) (string, error) {
 }
 
 // RemoveDamaged removes the file of a snapshot that restic forget left behind.
-// forget skips a snapshot that it cannot read and succeeds, and prune fails as
-// long as the file is there. The file is only removed when two reads agree on
+// Runner.Forget skips a snapshot that restic cannot read, and prune fails as long
+// as the file is there. The file is only removed when two reads agree on
 // its content, since one bad read may be a fault of the backend, and when that
 // content is not the one its name stands for or, for a file whose content does
 // match its name, when undescribed (Undescribed) says that restic cannot make a
@@ -91,7 +91,7 @@ func damagedSnapshots(list func(func(string) error) error, readable func() ([]Sn
 		return nil, err
 	}
 	snapshots, err := readable()
-	if err != nil {
+	if err != nil && !crashed(err) { // after a crash cat tells which one it was
 		return nil, err
 	}
 	for _, s := range snapshots {
