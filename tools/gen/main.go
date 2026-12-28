@@ -230,6 +230,8 @@ type contractInputs struct {
 	// extends additively (TASK-0128).
 	spec0013       baselineInputs
 	spec0013Daemon io.Reader
+	// compat is the contract of the compatible API (SPEC-0016, TASK-0526).
+	compat compatInputs
 }
 
 var contractFiles = []string{
@@ -266,6 +268,8 @@ var contractFiles = []string{
 	spec0013Baseline + "/openapi/daemon.yaml",
 	// SPEC-0006 D116, D117 (TASK-0415): appended so earlier positions stay stable.
 	"contracts/backup/panel-profile.v1.schema.json", "contracts/backup/panel-profile-content.v1.schema.json",
+	// SPEC-0016 (TASK-0526): the compatible API.
+	compatRoutes, compatErrors, compatPermissions, compatActivity, compatOpenAPI,
 }
 
 func newContractInputs(readers []io.Reader) contractInputs {
@@ -298,6 +302,7 @@ func newContractInputs(readers []io.Reader) contractInputs {
 		eggFeatures:    readers[61],
 		spec0013:       baselineInputs{openAPI: readers[62], errors: readers[63], permissions: readers[64]},
 		spec0013Daemon: readers[65],
+		compat:         compatInputs{routes: readers[68], errors: readers[69], permissions: readers[70], activity: readers[71], openAPI: readers[72]},
 	}
 }
 
@@ -569,6 +574,10 @@ func writeCatalogs(root *os.Root, in contractInputs) error {
 	if err := checkDaemonAdditive(frozen13Data, dataOperations); err != nil {
 		return fmt.Errorf("daemon contract is not additive to SPEC-0013: %w", err)
 	}
+	compat, err := parseCompat(in.compat, compatNative{entries, permissionEntries, operations, dataOperations, activity})
+	if err != nil {
+		return err
+	}
 	egg, err := readEggContract(in.template, in.vectors)
 	if err != nil {
 		return err
@@ -622,6 +631,12 @@ func writeCatalogs(root *os.Root, in contractInputs) error {
 		{"egg/" + eggSchemaFile, func() ([]byte, error) { return renderEggSchema(document) }},
 		{"web/api-client/src/egg.ts", func() ([]byte, error) { return append(renderEggTS(egg), renderJVMTS(jvm)...), nil }},
 		{"datapath/endpoints.go", func() ([]byte, error) { return renderDatapath(dataOperations) }},
+		{"compat/compat.go", renderCompatRuntime},
+		{"compat/types.go", func() ([]byte, error) { return renderCompatTypes(compat) }},
+		{"compat/routes.go", func() ([]byte, error) { return renderCompatRoutes(compat) }},
+		{"compat/errors.go", func() ([]byte, error) { return renderCompatErrors(compat) }},
+		{"compat/permissions.go", func() ([]byte, error) { return renderCompatPermissions(compat) }},
+		{"compat/activity.go", func() ([]byte, error) { return renderCompatActivity(compat) }},
 	}
 	rendered := make([][]byte, len(outputs))
 	for i, output := range outputs {

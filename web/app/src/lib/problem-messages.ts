@@ -134,6 +134,7 @@ const messages: Record<string, MessageDescriptor> = {
   oauth_failed: msg`Signing in with the external account did not work.`,
   operation_canceled: msg`The operation was canceled.`,
   operation_interrupted: msg`The operation was interrupted because the node restarted.`,
+  operation_pending: msg`The operation is still running. Check the result in a moment.`,
   passkey_limit_reached: msg`The account already has the maximum of 20 passkeys. Remove one first.`,
   passkey_suspect: msg`This passkey was blocked because it may have been copied. Use another sign-in method and remove the passkey.`,
   passkey_unavailable: msg`Passkeys work only over HTTPS at the panel's own address.`,

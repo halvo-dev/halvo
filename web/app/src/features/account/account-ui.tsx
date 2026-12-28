@@ -124,7 +124,7 @@ export function SectionRow({
         <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
       </div>
       {actions !== undefined && actions !== false && (
-        <div className={cn("flex shrink-0 items-center gap-1 sm:-my-1", inline && "-my-1 -mr-2")}>
+        <div className={cn("flex shrink-0 items-center gap-1 sm:-my-1", inline && "-my-1 -me-2")}>
           {actions}
         </div>
       )}

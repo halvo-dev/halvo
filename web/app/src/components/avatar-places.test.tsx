@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 import type { ServerActivityEvent } from "@/features/activity/activity-model";
 import type { Schemas } from "@/lib/api";
 import { mockServerActivity } from "@/mocks/activity-webhooks";
-import { makeAccount, makeServer, makeSubuser, makeUser } from "@/mocks/fixtures";
+import {
+  makeAccount,
+  makeDirectoryUser,
+  makeServer,
+  makeSubuser,
+  makeUser,
+} from "@/mocks/fixtures";
 import { json, onGet } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
 import { server as network } from "@/test/msw";
@@ -89,6 +95,29 @@ describe("the other places", () => {
     renderApp(`/admin/users/${USER_ID}`);
     const title = await screen.findByRole("heading", { level: 1, name: "player" });
     expect(pictures(title.parentElement as HTMLElement)).toEqual([PICTURE]);
+  });
+
+  it("shows it in the admin's list of users, and initials for the others", async () => {
+    signIn();
+    network.use(
+      onGet("/api/application/users", () =>
+        json({
+          data: [
+            makeDirectoryUser({ id: USER_ID, username: "mia.lang", avatar_url: PICTURE }),
+            // A panel without pictures does not send the field.
+            makeDirectoryUser({ id: "usr_01jd0000000000000000000003", username: "ben" }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+      onGet("/api/application/roles", () => json({ data: [], next_cursor: null })),
+    );
+    renderApp("/admin/users");
+    const mia = await screen.findByRole("row", { name: /mia\.lang/ });
+    expect(pictures(mia)).toEqual([PICTURE]);
+    const ben = screen.getByRole("row", { name: /ben/ });
+    expect(pictures(ben)).toEqual([]);
+    expect(within(ben).getByText("BE")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("shows it in the subuser list, and initials for the others", async () => {

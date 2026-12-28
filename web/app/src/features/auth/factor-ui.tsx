@@ -213,7 +213,7 @@ export function StepButton({
       size="wrap"
       type="button"
       variant={variant}
-      className={cn("max-w-full", footer === undefined && "text-left", fullWidth && "w-full")}
+      className={cn("max-w-full", footer === undefined && "text-start", fullWidth && "w-full")}
       aria-disabled={pending}
       aria-busy={pending}
       onClick={() => void run()}
@@ -315,7 +315,7 @@ export function RecoveryCodesPanel({
       <Button
         size="wrap"
         type="button"
-        className="max-w-full self-start text-left"
+        className="max-w-full self-start text-start"
         onClick={onDone}
       >
         {doneLabel}

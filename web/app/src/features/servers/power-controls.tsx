@@ -632,7 +632,7 @@ function ServerActionMenu({
             <Button
               variant="ghost"
               size="icon"
-              className={cn("size-10", aside && "max-lg:absolute max-lg:top-0 max-lg:right-0")}
+              className={cn("size-10", aside && "max-lg:absolute max-lg:top-0 max-lg:end-0")}
               data-menu-aside={aside ? "" : undefined}
               aria-label={label}
               title={label}

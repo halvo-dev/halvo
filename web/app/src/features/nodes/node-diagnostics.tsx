@@ -194,7 +194,7 @@ function Bundle({ node, run }: { node: Node; run: DiagnosticsRun | null }) {
           label={t`Include the end of the daemon log`}
         />
         {withLogs && (
-          <div className="flex min-w-0 flex-col gap-2 pl-6.5">
+          <div className="flex min-w-0 flex-col gap-2 ps-6.5">
             <Label
               htmlFor={`${id}-lines`}
             >{t`Log lines (${LOG_LINES.min} to ${LOG_LINES.max})`}</Label>

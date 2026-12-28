@@ -265,7 +265,7 @@ function SummaryStrip({ eggs, more }: { eggs: EggSummary[]; more: boolean }) {
           </div>
         ))}
         {latest !== undefined && (
-          <div data-fact="latest" className="col-span-2 flex min-w-0 flex-col gap-0.5 lg:ml-auto">
+          <div data-fact="latest" className="col-span-2 flex min-w-0 flex-col gap-0.5 lg:ms-auto">
             <dt className="text-xs break-words text-muted-foreground">
               <Trans>Last changed</Trans>
             </dt>
@@ -452,7 +452,7 @@ function EggRow({ egg }: { egg: EggSummary }) {
               </span>
             </span>
           </p>
-          <p className="text-[13px] leading-5 text-muted-foreground @2xl:text-right">
+          <p className="text-[13px] leading-5 text-muted-foreground @2xl:text-end">
             <Trans>
               Changed{" "}
               <time dateTime={egg.updated_at} title={formatDateTime(egg.updated_at, i18n.locale)}>

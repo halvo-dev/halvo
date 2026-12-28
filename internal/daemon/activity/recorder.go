@@ -139,13 +139,14 @@ func (r *Recorder) Files(ctx context.Context, name gen.Name, serverID, userID, i
 	r.append(ctx, ev)
 }
 
-// ConsoleCommand records one accepted WebSocket command line by its byte
-// length only (D9, D39).
-func (r *Recorder) ConsoleCommand(ctx context.Context, serverID, userID, ip string, length int) {
+// ConsoleCommand records one WebSocket command line, accepted at the time at,
+// by its byte length only (D9, D39). The caller gives the time, because it may
+// store the event later (TASK-0686).
+func (r *Recorder) ConsoleCommand(ctx context.Context, at time.Time, serverID, userID, ip string, length int) {
 	if r == nil {
 		return
 	}
-	ev, err := ConsoleCommand(Meta{ServerID: serverID, UserID: userID, IP: ip, OccurredAt: r.now()}, length)
+	ev, err := ConsoleCommand(Meta{ServerID: serverID, UserID: userID, IP: ip, OccurredAt: at}, length)
 	if err != nil {
 		r.refused(gen.ServerConsoleCommand, err)
 		return

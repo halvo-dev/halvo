@@ -138,6 +138,7 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `oauth_failed` | 400 | External login failed |
 | `operation_canceled` | 409 | File operation canceled |
 | `operation_interrupted` | 409 | File operation interrupted |
+| `operation_pending` | 504 | Operation still running |
 | `passkey_limit_reached` | 409 | Passkey limit reached |
 | `passkey_suspect` | 403 | Passkey suspect |
 | `passkey_unavailable` | 409 | Passkeys unavailable |
@@ -235,4 +236,4 @@ Every problem code of the API (`contracts/errors.yaml` through `gen/errors`): th
 | `webhook_limit_reached` | 409 | Webhook limit reached |
 | `webhook_template_invalid` | 422 | Webhook template invalid |
 
-226 codes.
+227 codes.

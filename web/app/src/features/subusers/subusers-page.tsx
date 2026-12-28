@@ -250,7 +250,7 @@ function OwnMembership({ server, subuserId }: { server: Server; subuserId: strin
           <PermissionChips keys={held} />
           <OwnPermissionList held={held} />
         </div>
-        <div className="flex min-w-0 flex-col items-start gap-2 lg:border-l lg:ps-8">
+        <div className="flex min-w-0 flex-col items-start gap-2 lg:border-s lg:ps-8">
           <p className="text-sm text-muted-foreground">
             <Trans>
               Leaving ends your access at once. Only the owner or a subuser with permission can add
@@ -447,7 +447,7 @@ function SubuserRow({
         className={cn(
           stack.cell,
           stack.wide,
-          "text-sm font-normal whitespace-normal text-foreground @max-3xl/rows:pr-12",
+          "text-sm font-normal whitespace-normal text-foreground @max-3xl/rows:pe-12",
         )}
       >
         <div className="flex min-w-0 items-center gap-3">
@@ -476,7 +476,7 @@ function SubuserRow({
         className={cn(
           stack.cell,
           stack.actions,
-          "text-right @max-3xl/rows:absolute @max-3xl/rows:top-2.5 @max-3xl/rows:right-2 @max-3xl/rows:empty:hidden",
+          "text-end @max-3xl/rows:absolute @max-3xl/rows:top-2.5 @max-3xl/rows:end-2 @max-3xl/rows:empty:hidden",
         )}
       >
         {!self && (canUpdate || canDelete) && (

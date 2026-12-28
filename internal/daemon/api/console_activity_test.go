@@ -78,6 +78,7 @@ func TestConsoleCommandAndCrashActivityCarryNoConsoleText(t *testing.T) {
 		if e, ok := read(t, c).(ws.ServerError); !ok || e.Code != ws.ServerErrorCodeServerNotRunning {
 			t.Fatal(e)
 		}
+		synctest.Wait() // the socket stores the command next to its loop
 		// The server then crashes with the secret in its console backlog.
 		h.backend.pipeline.Line("Exception: password=" + plantedPassword + " url=" + plantedURL)
 		recorder.Crashed(context.Background(), h.serverID, 1, activity.ExitExited, h.backend.pipeline.BufferedLines(), "")

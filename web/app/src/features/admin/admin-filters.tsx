@@ -69,7 +69,7 @@ export function FilterBar({
             </Button>
           )}
           {aside !== undefined && (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:ms-auto">
               {aside}
             </div>
           )}
