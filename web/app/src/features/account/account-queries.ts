@@ -1,8 +1,8 @@
 // The account reads of SPEC-0009 (§ Access matrix "Account reads"). None of
 // them ever holds a secret: keys, codes and TOTP secrets come only in the
 // one-time responses of the mutations and stay in component state (T-B07).
-import { queryOptions } from "@tanstack/react-query";
-import { api, unwrap } from "@/lib/api";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type Account, api, unwrap } from "@/lib/api";
 
 export const accountQueryKey = ["account"] as const;
 
@@ -11,6 +11,22 @@ export const accountQueryOptions = queryOptions({
   queryFn: () => unwrap(api.GET("/api/client/account")),
   staleTime: 30_000,
 });
+
+/**
+ * Puts what one form saved into the cached account. Only its own fields: the
+ * answer may be older than what another form of the page saved meanwhile.
+ */
+export async function storeSaved(queryClient: QueryClient, saved: Partial<Account>) {
+  const query = { queryKey: accountQueryKey, exact: true };
+  const reading = queryClient.isFetching(query) > 0;
+  // An answer from before the save must not undo it here.
+  await queryClient.cancelQueries(query);
+  queryClient.setQueryData<Account>(accountQueryKey, (current) =>
+    current === undefined ? current : { ...current, ...saved },
+  );
+  // The cancelled read may have carried another change: ask again.
+  if (reading) void queryClient.invalidateQueries(query);
+}
 
 export const mfaStatusQueryOptions = queryOptions({
   queryKey: [...accountQueryKey, "mfa"] as const,

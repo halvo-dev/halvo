@@ -4247,6 +4247,10 @@ msgstr "Ein Admin kann einen für Sie anlegen."
 msgid "An admin changed the install state in the meantime. Reload and try again."
 msgstr "Ein Admin hat den Installationsstatus inzwischen geändert. Laden Sie neu und versuchen Sie es erneut."
 
+#: src/features/account/picture-row.tsx
+msgid "An admin has turned off uploads of pictures, so nothing was saved."
+msgstr "Ein Admin hat das Hochladen von Bildern ausgeschaltet, deshalb wurde nichts gespeichert."
+
 #: src/features/servers/node-maintenance-banner.tsx
 msgid "An admin is working on the node. Until the maintenance has finished you can look at the server, but not start or stop it, use the console, files or SFTP, or create, restore, download or delete backups. Scheduled tasks do not run. Please try again later."
 msgstr "Ein Admin arbeitet am Knoten. Bis die Wartung abgeschlossen ist, können Sie den Server ansehen, aber nicht starten oder stoppen, die Konsole, Dateien oder SFTP nutzen oder Backups erstellen, wiederherstellen, herunterladen oder löschen. Geplante Aufgaben laufen nicht. Bitte versuchen Sie es später erneut."
@@ -5801,6 +5805,7 @@ msgstr "Wählen Sie eine PNG-Datei."
 msgid "Choose a PNG or WebP file."
 msgstr "Wählen Sie eine PNG- oder WebP-Datei."
 
+#: src/features/account/picture-row.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Choose a PNG, JPEG, WebP or GIF file."
 msgstr "Wählen Sie eine PNG-, JPEG-, WebP- oder GIF-Datei."
@@ -16644,6 +16649,10 @@ msgstr "PNG oder WebP, höchstens {size} und {pixels} × {pixels} Pixel."
 msgid "PNG, at most {size} and {pixels} × {pixels} pixels."
 msgstr "PNG, höchstens {size} und {pixels} × {pixels} Pixel."
 
+#: src/features/account/picture-row.tsx
+msgid "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. Admins and people who share a server with you see it as a circle cut from the middle."
+msgstr "PNG, JPEG, WebP oder GIF, höchstens {size} und 4 Megapixel. Admins und alle, die sich einen Server mit Ihnen teilen, sehen davon einen Kreis aus der Mitte."
+
 #: src/features/icons/picture-field.tsx
 msgid "PNG, JPEG, WebP or GIF, at most {size}. Lists show a square cut from the middle."
 msgstr "PNG, JPEG, WebP oder GIF, höchstens {size}. Listen zeigen einen quadratischen Ausschnitt aus der Mitte."
@@ -16898,6 +16907,11 @@ msgstr "Prozessoren für Java"
 #: src/features/account/profile-section.tsx
 msgid "Profile"
 msgstr "Profil"
+
+#: src/features/account/picture-row.tsx
+#: src/features/admin-users/user-picture-section.tsx
+msgid "Profile picture"
+msgstr "Profilbild"
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Profile pictures"
@@ -17484,9 +17498,15 @@ msgstr "Macvlan-Pool entfernen?"
 msgid "Remove the passkey “{0}”?"
 msgstr "Passkey „{0}“ entfernen?"
 
+#: src/features/account/picture-row.tsx
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Remove the picture"
 msgstr "Bild entfernen"
+
+#: src/features/admin-users/user-picture-section.tsx
+msgid "Remove the picture of {username}?"
+msgstr "Bild von {username} entfernen?"
 
 #: src/features/icons/picture-field.tsx
 msgid "Remove the picture?"
@@ -17525,6 +17545,10 @@ msgstr "Ungenutzte Images von {0} entfernen?"
 msgid "Remove your font?"
 msgstr "Ihre Schriftart entfernen?"
 
+#: src/features/account/picture-row.tsx
+msgid "Remove your picture?"
+msgstr "Ihr Bild entfernen?"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Removed as a subuser"
 msgstr "Als Unterbenutzer entfernt"
@@ -17552,8 +17576,10 @@ msgstr "Altes Volume wird entfernt"
 
 #: src/features/account/console-font-row.tsx
 #: src/features/account/passkeys-section.tsx
+#: src/features/account/picture-row.tsx
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-settings/branding-section.tsx
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/databases/orphaned-databases-page.tsx
 #: src/features/icons/picture-field.tsx
 #: src/features/network/network-page.tsx
@@ -17637,6 +17663,10 @@ msgstr "Ersetzen Sie die vorhandene Datei durch die hochgeladene oder übersprin
 #: src/features/account/console-font-row.tsx
 msgid "Replace the font"
 msgstr "Schriftart ersetzen"
+
+#: src/features/account/picture-row.tsx
+msgid "Replace the picture"
+msgstr "Bild ersetzen"
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "Replace: all current files are replaced"
@@ -22512,6 +22542,7 @@ msgstr "Die Datei ist größer als {editableMax}."
 msgid "The file is larger than {max}. An exported schedule is much smaller."
 msgstr "Die Datei ist größer als {max}. Ein exportierter Zeitplan ist viel kleiner."
 
+#: src/features/account/picture-row.tsx
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "The file is larger than {size}."
@@ -23876,9 +23907,17 @@ msgstr "Das Panel konnte diese Datei nicht als Schriftart lesen und hat nichts g
 msgid "The panel creates the database and a user with a random password on a database host. Only this user can access it."
 msgstr "Das Panel legt die Datenbank und einen Benutzer mit zufälligem Passwort auf einem Datenbank-Host an. Nur dieser Benutzer kann darauf zugreifen."
 
+#: src/features/account/picture-row.tsx
+msgid "The panel deletes the file. Others see your initials again, or the picture of a service that an admin has set up."
+msgstr "Das Panel löscht die Datei. Andere sehen wieder Ihre Initialen oder das Bild eines Dienstes, den ein Admin eingerichtet hat."
+
 #: src/features/account/console-font-row.tsx
 msgid "The panel deletes the file. The console uses the font from the list."
 msgstr "Das Panel löscht die Datei. Die Konsole verwendet die Schriftart aus der Liste."
+
+#: src/features/admin-users/user-picture-section.tsx
+msgid "The panel deletes the file. The removal is recorded in the activity log."
+msgstr "Das Panel löscht die Datei. Das Entfernen wird im Aktivitätsprotokoll festgehalten."
 
 #: src/features/account/api-keys-page.tsx
 msgid "The panel did not accept an address. Check the list."
@@ -23945,6 +23984,10 @@ msgstr "Das Panel hat dieses Host-Verzeichnis nicht angenommen. Prüfen Sie die 
 #: src/features/setup/setup-steps.tsx
 msgid "The panel did not accept this password. Choose a longer one."
 msgstr "Das Panel hat dieses Passwort nicht akzeptiert. Wählen Sie ein längeres."
+
+#: src/features/account/picture-row.tsx
+msgid "The panel did not accept this picture. Each side must have 16 to 4096 pixels and the picture at most 4 megapixels, for example 2000 × 2000. Choose another file or make it smaller."
+msgstr "Das Panel hat dieses Bild nicht angenommen. Jede Seite muss 16 bis 4096 Pixel lang sein, und das Bild darf höchstens 4 Megapixel haben, zum Beispiel 2000 × 2000. Wählen Sie eine andere Datei oder verkleinern Sie das Bild."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept this task."
@@ -24184,6 +24227,8 @@ msgstr "Die Berechtigungen von {0} sind jetzt {1}."
 msgid "The person gets access at once."
 msgstr "Die Person erhält sofort Zugriff."
 
+#: src/features/account/picture-row.tsx
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "The picture could not be removed. Try again."
 msgstr "Das Bild konnte nicht entfernt werden. Versuchen Sie es erneut."
@@ -24192,10 +24237,15 @@ msgstr "Das Bild konnte nicht entfernt werden. Versuchen Sie es erneut."
 msgid "The picture could not be saved. Try again."
 msgstr "Das Bild konnte nicht gespeichert werden. Versuchen Sie es erneut."
 
+#: src/features/account/picture-row.tsx
+msgid "The picture could not be uploaded. Check your connection and try again."
+msgstr "Das Bild konnte nicht hochgeladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
+
 #: src/features/icons/picture-field.tsx
 msgid "The picture of {name} was saved."
 msgstr "Das Bild von {name} wurde gespeichert."
 
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "The picture was removed."
 msgstr "Das Bild wurde entfernt."
@@ -25812,6 +25862,10 @@ msgstr "Der Benutzer hat keinen zweiten Faktor."
 #: src/features/admin-users/user-page.tsx
 msgid "The user has not chosen a password yet. A new mail replaces the link of the previous one."
 msgstr "Der Benutzer hat noch kein Passwort gewählt. Eine neue Mail ersetzt den Link der vorherigen."
+
+#: src/features/admin-users/user-picture-section.tsx
+msgid "The user has uploaded a picture. Remove it if it does not belong here; the user can upload another one."
+msgstr "Der Benutzer hat ein Bild hochgeladen. Entfernen Sie es, wenn es hier nicht hingehört; der Benutzer kann ein anderes hochladen."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user is a root admin. Only a root admin can change this, after confirming their identity."
@@ -27705,6 +27759,7 @@ msgstr "Schriftart hochladen"
 msgid "Upload a logo"
 msgstr "Logo hochladen"
 
+#: src/features/account/picture-row.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Upload a picture"
 msgstr "Bild hochladen"
@@ -27739,6 +27794,7 @@ msgid "Uploading to {serverCount} servers"
 msgstr "Hochladen an {serverCount} Server"
 
 #: src/features/account/console-font-row.tsx
+#: src/features/account/picture-row.tsx
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Uploading…"
@@ -27767,6 +27823,10 @@ msgstr "Uploads beendet: {done} von {total} Dateien hochgeladen, {failed} fehlge
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Uploads finished: {done} of {total} files uploaded."
 msgstr "Uploads beendet: {done} von {total} Dateien hochgeladen."
+
+#: src/features/account/picture-row.tsx
+msgid "Uploads of pictures are turned off on this panel, so nobody sees the one you uploaded. The panel still stores it until you remove it."
+msgstr "Das Hochladen von Bildern ist auf diesem Panel ausgeschaltet, deshalb sieht niemand Ihr hochgeladenes Bild. Das Panel speichert es weiter, bis Sie es entfernen."
 
 #: src/components/upload-tray/leave-guard.tsx
 msgid "Uploads to {names} are still running"
@@ -29462,6 +29522,18 @@ msgstr "Ihr Passwort war richtig. Bestätigen Sie die Anmeldung jetzt mit einem 
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Your password was reset"
 msgstr "Ihr Passwort wurde zurückgesetzt"
+
+#: src/features/account/picture-row.tsx
+msgid "Your picture was removed."
+msgstr "Ihr Bild wurde entfernt."
+
+#: src/features/account/picture-row.tsx
+msgid "Your picture was replaced."
+msgstr "Ihr Bild wurde ersetzt."
+
+#: src/features/account/picture-row.tsx
+msgid "Your picture was uploaded."
+msgstr "Ihr Bild wurde hochgeladen."
 
 #: src/features/account/preferences-page.tsx
 msgid "Your preferences could not be loaded"

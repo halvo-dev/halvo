@@ -4247,6 +4247,10 @@ msgstr "An admin can create one for you."
 msgid "An admin changed the install state in the meantime. Reload and try again."
 msgstr "An admin changed the install state in the meantime. Reload and try again."
 
+#: src/features/account/picture-row.tsx
+msgid "An admin has turned off uploads of pictures, so nothing was saved."
+msgstr "An admin has turned off uploads of pictures, so nothing was saved."
+
 #: src/features/servers/node-maintenance-banner.tsx
 msgid "An admin is working on the node. Until the maintenance has finished you can look at the server, but not start or stop it, use the console, files or SFTP, or create, restore, download or delete backups. Scheduled tasks do not run. Please try again later."
 msgstr "An admin is working on the node. Until the maintenance has finished you can look at the server, but not start or stop it, use the console, files or SFTP, or create, restore, download or delete backups. Scheduled tasks do not run. Please try again later."
@@ -5801,6 +5805,7 @@ msgstr "Choose a PNG file."
 msgid "Choose a PNG or WebP file."
 msgstr "Choose a PNG or WebP file."
 
+#: src/features/account/picture-row.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Choose a PNG, JPEG, WebP or GIF file."
 msgstr "Choose a PNG, JPEG, WebP or GIF file."
@@ -16644,6 +16649,10 @@ msgstr "PNG or WebP, at most {size} and {pixels} × {pixels} pixels."
 msgid "PNG, at most {size} and {pixels} × {pixels} pixels."
 msgstr "PNG, at most {size} and {pixels} × {pixels} pixels."
 
+#: src/features/account/picture-row.tsx
+msgid "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. Admins and people who share a server with you see it as a circle cut from the middle."
+msgstr "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. Admins and people who share a server with you see it as a circle cut from the middle."
+
 #: src/features/icons/picture-field.tsx
 msgid "PNG, JPEG, WebP or GIF, at most {size}. Lists show a square cut from the middle."
 msgstr "PNG, JPEG, WebP or GIF, at most {size}. Lists show a square cut from the middle."
@@ -16898,6 +16907,11 @@ msgstr "Processors seen by Java"
 #: src/features/account/profile-section.tsx
 msgid "Profile"
 msgstr "Profile"
+
+#: src/features/account/picture-row.tsx
+#: src/features/admin-users/user-picture-section.tsx
+msgid "Profile picture"
+msgstr "Profile picture"
 
 #: src/features/admin-settings/settings-pages.tsx
 msgid "Profile pictures"
@@ -17484,9 +17498,15 @@ msgstr "Remove the macvlan pool?"
 msgid "Remove the passkey “{0}”?"
 msgstr "Remove the passkey “{0}”?"
 
+#: src/features/account/picture-row.tsx
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Remove the picture"
 msgstr "Remove the picture"
+
+#: src/features/admin-users/user-picture-section.tsx
+msgid "Remove the picture of {username}?"
+msgstr "Remove the picture of {username}?"
 
 #: src/features/icons/picture-field.tsx
 msgid "Remove the picture?"
@@ -17525,6 +17545,10 @@ msgstr "Remove unused images from {0}?"
 msgid "Remove your font?"
 msgstr "Remove your font?"
 
+#: src/features/account/picture-row.tsx
+msgid "Remove your picture?"
+msgstr "Remove your picture?"
+
 #: src/features/admin-settings/settings-text.ts
 msgid "Removed as a subuser"
 msgstr "Removed as a subuser"
@@ -17552,8 +17576,10 @@ msgstr "Removing the old volume"
 
 #: src/features/account/console-font-row.tsx
 #: src/features/account/passkeys-section.tsx
+#: src/features/account/picture-row.tsx
 #: src/features/account/ssh-keys-page.tsx
 #: src/features/admin-settings/branding-section.tsx
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/databases/orphaned-databases-page.tsx
 #: src/features/icons/picture-field.tsx
 #: src/features/network/network-page.tsx
@@ -17637,6 +17663,10 @@ msgstr "Replace the existing file with the uploaded one, or skip this file."
 #: src/features/account/console-font-row.tsx
 msgid "Replace the font"
 msgstr "Replace the font"
+
+#: src/features/account/picture-row.tsx
+msgid "Replace the picture"
+msgstr "Replace the picture"
 
 #: src/features/backups/admin-backups-dialogs.tsx
 msgid "Replace: all current files are replaced"
@@ -22512,6 +22542,7 @@ msgstr "The file is larger than {editableMax}."
 msgid "The file is larger than {max}. An exported schedule is much smaller."
 msgstr "The file is larger than {max}. An exported schedule is much smaller."
 
+#: src/features/account/picture-row.tsx
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "The file is larger than {size}."
@@ -23876,9 +23907,17 @@ msgstr "The panel could not read this file as a font, so nothing was saved. Choo
 msgid "The panel creates the database and a user with a random password on a database host. Only this user can access it."
 msgstr "The panel creates the database and a user with a random password on a database host. Only this user can access it."
 
+#: src/features/account/picture-row.tsx
+msgid "The panel deletes the file. Others see your initials again, or the picture of a service that an admin has set up."
+msgstr "The panel deletes the file. Others see your initials again, or the picture of a service that an admin has set up."
+
 #: src/features/account/console-font-row.tsx
 msgid "The panel deletes the file. The console uses the font from the list."
 msgstr "The panel deletes the file. The console uses the font from the list."
+
+#: src/features/admin-users/user-picture-section.tsx
+msgid "The panel deletes the file. The removal is recorded in the activity log."
+msgstr "The panel deletes the file. The removal is recorded in the activity log."
 
 #: src/features/account/api-keys-page.tsx
 msgid "The panel did not accept an address. Check the list."
@@ -23945,6 +23984,10 @@ msgstr "The panel did not accept this host directory. Check the rules below the 
 #: src/features/setup/setup-steps.tsx
 msgid "The panel did not accept this password. Choose a longer one."
 msgstr "The panel did not accept this password. Choose a longer one."
+
+#: src/features/account/picture-row.tsx
+msgid "The panel did not accept this picture. Each side must have 16 to 4096 pixels and the picture at most 4 megapixels, for example 2000 × 2000. Choose another file or make it smaller."
+msgstr "The panel did not accept this picture. Each side must have 16 to 4096 pixels and the picture at most 4 megapixels, for example 2000 × 2000. Choose another file or make it smaller."
 
 #: src/features/schedules/schedule-dialog.tsx
 msgid "The panel did not accept this task."
@@ -24184,6 +24227,8 @@ msgstr "The permissions of {0} are now {1}."
 msgid "The person gets access at once."
 msgstr "The person gets access at once."
 
+#: src/features/account/picture-row.tsx
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "The picture could not be removed. Try again."
 msgstr "The picture could not be removed. Try again."
@@ -24192,10 +24237,15 @@ msgstr "The picture could not be removed. Try again."
 msgid "The picture could not be saved. Try again."
 msgstr "The picture could not be saved. Try again."
 
+#: src/features/account/picture-row.tsx
+msgid "The picture could not be uploaded. Check your connection and try again."
+msgstr "The picture could not be uploaded. Check your connection and try again."
+
 #: src/features/icons/picture-field.tsx
 msgid "The picture of {name} was saved."
 msgstr "The picture of {name} was saved."
 
+#: src/features/admin-users/user-picture-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "The picture was removed."
 msgstr "The picture was removed."
@@ -25812,6 +25862,10 @@ msgstr "The user has no second factor."
 #: src/features/admin-users/user-page.tsx
 msgid "The user has not chosen a password yet. A new mail replaces the link of the previous one."
 msgstr "The user has not chosen a password yet. A new mail replaces the link of the previous one."
+
+#: src/features/admin-users/user-picture-section.tsx
+msgid "The user has uploaded a picture. Remove it if it does not belong here; the user can upload another one."
+msgstr "The user has uploaded a picture. Remove it if it does not belong here; the user can upload another one."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user is a root admin. Only a root admin can change this, after confirming their identity."
@@ -27705,6 +27759,7 @@ msgstr "Upload a font"
 msgid "Upload a logo"
 msgstr "Upload a logo"
 
+#: src/features/account/picture-row.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Upload a picture"
 msgstr "Upload a picture"
@@ -27739,6 +27794,7 @@ msgid "Uploading to {serverCount} servers"
 msgstr "Uploading to {serverCount} servers"
 
 #: src/features/account/console-font-row.tsx
+#: src/features/account/picture-row.tsx
 #: src/features/admin-settings/branding-section.tsx
 #: src/features/icons/picture-field.tsx
 msgid "Uploading…"
@@ -27767,6 +27823,10 @@ msgstr "Uploads finished: {done} of {total} files uploaded, {failed} failed."
 #: src/components/upload-tray/upload-tray.tsx
 msgid "Uploads finished: {done} of {total} files uploaded."
 msgstr "Uploads finished: {done} of {total} files uploaded."
+
+#: src/features/account/picture-row.tsx
+msgid "Uploads of pictures are turned off on this panel, so nobody sees the one you uploaded. The panel still stores it until you remove it."
+msgstr "Uploads of pictures are turned off on this panel, so nobody sees the one you uploaded. The panel still stores it until you remove it."
 
 #: src/components/upload-tray/leave-guard.tsx
 msgid "Uploads to {names} are still running"
@@ -29462,6 +29522,18 @@ msgstr "Your password was correct. Now confirm the sign-in with a second factor.
 #: src/features/auth/password-reset-confirm-page.tsx
 msgid "Your password was reset"
 msgstr "Your password was reset"
+
+#: src/features/account/picture-row.tsx
+msgid "Your picture was removed."
+msgstr "Your picture was removed."
+
+#: src/features/account/picture-row.tsx
+msgid "Your picture was replaced."
+msgstr "Your picture was replaced."
+
+#: src/features/account/picture-row.tsx
+msgid "Your picture was uploaded."
+msgstr "Your picture was uploaded."
 
 #: src/features/account/preferences-page.tsx
 msgid "Your preferences could not be loaded"
