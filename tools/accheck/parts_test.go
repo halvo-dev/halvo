@@ -67,6 +67,69 @@ test("after a blank line", () => {});
 	}
 }
 
+// Vitest reports a table over several lines at the line of its title, not
+// at the line of `it`.
+//
+// AC: SPEC-0015 AC-01
+func TestJSTableOverSeveralLines(t *testing.T) {
+	src := `it.each([
+  ["en"],
+  ["de"],
+] as const)(
+  "shows %s",
+  (locale) => {},
+);
+it("next", () => {});
+`
+	decls, _ := scanJS("a.test.ts", src)
+	if len(decls) != 2 || decls[0].Line != 1 || decls[0].TitleLine != 4 || decls[1].Line != 8 || decls[1].TitleLine != 8 {
+		t.Fatalf("decls %v", decls)
+	}
+	table := []Result{
+		{File: "a.test.ts", Line: 4, Test: "shows en", Status: Pass},
+		{File: "a.test.ts", Line: 4, Test: "shows de", Status: Fail},
+	}
+	ix := newIndex(append(table, Result{File: "a.test.ts", Line: 2, Test: "other", Status: Pass}), decls)
+	if got := ix.of(decls[0]); !reflect.DeepEqual(got, table) {
+		t.Errorf("table: got %v, want %v", got, table)
+	}
+	if got := ix.of(decls[1]); len(got) != 0 {
+		t.Errorf("next: got %v, want nothing", got)
+	}
+}
+
+// docs/release/beta.md puts the verdict of the CI run next to the job
+// directories; it is no results file.
+//
+// AC: SPEC-0015 AC-01
+func TestLoadResultsDirSkipsTheVerdict(t *testing.T) {
+	dir := t.TempDir()
+	put := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("ci-verdict/verdict.json", `{"commit":"abc","complete":true}`)
+	put("ac-results-go/go.json", `{"Action":"pass","Package":"p","Test":"TestA"}`+"\n")
+	res, err := LoadResultsDir(dir, func(p string) string { return p })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.List) != 1 || res.List[0].Job != "go" || len(res.Warnings) != 0 {
+		t.Fatalf("results %+v, warnings %q", res.List, res.Warnings)
+	}
+	// Only that name at the top level is special.
+	put("ac-results-go/ci-verdict/verdict.json", `{"commit":"abc"}`)
+	if _, err := LoadResultsDir(dir, func(p string) string { return p }); err == nil {
+		t.Fatal("an unknown JSON file in a job directory was accepted")
+	}
+}
+
 // AC: SPEC-0015 AC-01
 func TestScanBats(t *testing.T) {
 	src := "#!/usr/bin/env bats\n\nsetup() {\n  # AC: SPEC-0001 AC-01\n  true\n}\n\n# AC: SPEC-0001 AC-02\n@test \"one\" {\n  # AC: SPEC-0001 AC-03\n  run true\n}\n\n@test 'two' {\n  skip\n}\n"

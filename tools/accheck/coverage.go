@@ -123,6 +123,11 @@ func (ix *index) of(d *TestDecl) []Result {
 		if rs := ix.jsLine[d.File+"\x00"+strconv.Itoa(d.Line)]; len(rs) > 0 {
 			return rs
 		}
+		if d.TitleLine != d.Line {
+			if rs := ix.jsLine[d.File+"\x00"+strconv.Itoa(d.TitleLine)]; len(rs) > 0 {
+				return rs
+			}
+		}
 		if d.Name != "" {
 			// Title matches are for results without a line (D24 results.tsv).
 			var out []Result

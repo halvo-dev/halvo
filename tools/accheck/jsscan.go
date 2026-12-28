@@ -330,7 +330,7 @@ func scanJS(rel, src string) ([]*TestDecl, []comment) {
 		if !isDeclaration(args) || (nested && !isSubtest(args)) {
 			continue
 		}
-		decls = append(decls, &TestDecl{Kind: "js", File: rel, Line: t.line, End: toks[k].end, Name: jsTitle(args[0]), Dynamic: nested})
+		decls = append(decls, &TestDecl{Kind: "js", File: rel, Line: t.line, TitleLine: toks[j].line, End: toks[k].end, Name: jsTitle(args[0]), Dynamic: nested})
 	}
 	// Top-level tests do not nest: a body ends before the next top-level
 	// declaration, which bounds a misread (a parenthesis in JSX text). A
