@@ -79,7 +79,7 @@ The [roadmap](docs/roadmap-after-v1.md) says which of these are planned for late
 
 ### Importing eggs in the beta
 
-`v1.0.0-beta.1` starts every server without a shell. An egg whose startup command needs one, for example for `&&`, pipes or `$(...)`, cannot run in it, and neither can an install script that installs packages. A sandboxed shell mode for these eggs is still being worked on and cannot be used on `main` yet. The same goes for eggs that inherit from another egg. The import preview lists what it could not translate, so read it before you confirm.
+The beta starts every server without a shell. An egg whose startup command needs one, for example for `&&`, pipes or `$(...)`, cannot run in it, and neither can an install script that installs packages. A sandboxed shell mode for these eggs is still being worked on and cannot be used yet. The same goes for eggs that inherit from another egg. The import preview lists what it could not translate, so read it before you confirm.
 
 ## Install
 
