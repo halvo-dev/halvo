@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -95,9 +96,16 @@ func (n *Notifier) WriteOutbox(ctx context.Context, tx pgx.Tx, rec activity.Reco
 			return nil
 		}
 	}
+	// A mail that cannot be sent costs only itself, never the event or the
+	// change around it: a node whose message caused the change would send it
+	// again and again.
 	cfg, err := LoadConfig(ctx, n.Settings, tx)
 	if err != nil {
-		return err
+		if _, lost := tx.Exec(ctx, "SELECT 1"); lost != nil {
+			return err // an error of the database, which the change shares
+		}
+		n.Outbox.refuse(refusal{template: tmpl, serverID: rec.Event.ServerID, reason: refusedConfiguration})
+		return nil
 	}
 	if !cfg.Configured() {
 		return nil
@@ -119,10 +127,12 @@ func (n *Notifier) WriteOutbox(ctx context.Context, tx pgx.Tx, rec activity.Reco
 	if k := rec.Event.Actor.Kind; (k == genactivity.UserActor || k == genactivity.APIKeyActor) && rec.Event.Actor.ID != "" {
 		m.CauseActorID = rec.Event.Actor.ID
 	}
-	if _, err := n.Outbox.Enqueue(ctx, tx, m); err != nil {
-		return err
+	_, err = n.Outbox.Enqueue(ctx, tx, m)
+	if errors.Is(err, ErrInvalidMessage) {
+		n.Outbox.refuse(refusal{template: tmpl, serverID: rec.Event.ServerID, reason: refusedMessage})
+		return nil // nothing was written
 	}
-	return nil
+	return err
 }
 
 // resolve finds the recipient and the template data of an event: account

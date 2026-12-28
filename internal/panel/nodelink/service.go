@@ -140,6 +140,7 @@ type Handler struct {
 	streamDropLog   streamCommandLog
 	streamNewerLog  logThrottle
 	helloNewerLog   logThrottle
+	malformedLog    logThrottle
 }
 
 var (
@@ -222,6 +223,9 @@ func (h *Handler) Enroll(ctx context.Context, req *daemonv1.EnrollRequest) (*dae
 	if !contractVersion.MatchString(req.GetContractVersion()) || len(req.GetVersion()) > maxVersionBytes {
 		return nil, invalidArgument("unsupported contract_version or version")
 	}
+	var malformed malformedValues
+	malformed.fact("version", &req.Version)
+	malformed.system(req.GetSystem())
 	res, err := h.Infra.Enroll(ctx, infra.EnrollInput{
 		Token: req.GetEnrollmentToken(), PublicKey: req.GetNodePublicKey(), Version: req.GetVersion(),
 		ContractVersion: req.GetContractVersion(), System: systemInfo(req.GetSystem()),
@@ -235,6 +239,7 @@ func (h *Handler) Enroll(ctx context.Context, req *daemonv1.EnrollRequest) (*dae
 	if err != nil {
 		return nil, h.internal(ctx, "enroll", err)
 	}
+	h.logMalformed(ctx, res.NodeID, "Enroll", &malformed)
 	return &daemonv1.EnrollResponse{
 		NodeId: res.NodeID, SigningKeys: h.signingKeys(), PanelOrigin: res.PanelOrigin,
 		EnrollmentEpoch: uint64(res.Epoch), //nolint:gosec // epoch >= 1
@@ -318,6 +323,11 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 	if err := servers.ValidateAppliedPorts(req.GetAppliedPorts()); err != nil {
 		return nil, invalidArgument("invalid applied ports")
 	}
+	var malformed malformedValues
+	defer h.logMalformed(ctx, nodeID, "Hello", &malformed)
+	malformed.fact("version", &req.Version)
+	malformed.system(req.GetSystem())
+	unknownPorts := malformed.containers(req)
 	// Each invalid journal entry is discarded alone so the remaining entries
 	// and the node's liveness can still be recorded (TASK-0110 E2E).
 	var dropped helloCommandDrops
@@ -329,7 +339,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		// A malformed ID can never name an own command or attempt (S-04). Its
 		// entry is discarded before any handler sees it, like on the stream: a
 		// NUL byte would reach PostgreSQL and fail the whole Hello.
-		if !ids.Valid(ids.Command, st.GetCommandId()) || st.GetFenced() && !validAttemptID(st.GetAttemptId()) {
+		if !ids.Valid(ids.Command, st.GetCommandId()) || st.GetFenced() && !backups.ValidAttemptID(st.GetAttemptId()) {
 			dropped.add(st.GetCommandId(), true)
 			continue
 		}
@@ -349,6 +359,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 				continue
 			}
 		}
+		malformed.result(st.GetResult())
 		commands = append(commands, st)
 	}
 	sftp, err := helloSftp(req.GetSftp())
@@ -515,7 +526,7 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 		}
 		// SPEC-0005 D44, D60, D66: the port holds, after the command entries
 		// of the same Hello (never truncated, authoritative per server).
-		if err := h.Servers.ApplyAppliedPorts(ctx, tx, nodeID, req.GetAppliedPorts()); err != nil {
+		if err := h.Servers.ApplyAppliedPorts(ctx, tx, nodeID, req.GetAppliedPorts(), unknownPorts); err != nil {
 			return err
 		}
 		r, err := h.Infra.NodeResources(ctx, tx, nodeID)
@@ -573,12 +584,6 @@ func (h *Handler) Hello(ctx context.Context, req *daemonv1.HelloRequest) (*daemo
 }
 
 var errEpoch = errors.New("nodelink: message of another enrollment epoch")
-
-// validAttemptID reports whether id has the form of an attempt ID: of a backup,
-// a restore or a download, or the command ID of a management operation (D96).
-func validAttemptID(id string) bool {
-	return ids.Valid(ids.BackupAttempt, id) || ids.Valid(ids.Restore, id) || ids.Valid(ids.BackupDownload, id) || ids.Valid(ids.Command, id)
-}
 
 // applyHelloEntry applies one checked Hello command entry in the Hello
 // transaction: node settings, daemon updates and backup operations first,
@@ -1198,6 +1203,9 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch, session int
 		if !ids.Valid(ids.Command, m.CommandResult.GetCommandId()) {
 			return nil, nil
 		}
+		var malformed malformedValues
+		malformed.result(m.CommandResult)
+		h.logMalformed(ctx, nodeID, "CommandResult", &malformed)
 		// Audit follow-up of TASK-0033 (F11): a result whose processing needs
 		// the node row lock (a late resource-update success runs
 		// admission; a delete result releases allocations) takes it first,
@@ -1261,14 +1269,25 @@ func (h *Handler) process(ctx context.Context, nodeID string, epoch, session int
 		h.logUnknownStreamCommand(ctx, nodeID, "DiagnosticsChunk", unknownID)
 		return nil, err
 	case *daemonv1.ConnectRequest_StateChanged:
+		var malformed malformedValues
+		malformed.exitReason(m.StateChanged)
+		h.logMalformed(ctx, nodeID, "ServerStateChanged", &malformed)
 		return h.event(ctx, nodeID, epoch, m.StateChanged)
 	case *daemonv1.ConnectRequest_ResourceReport:
+		var malformed malformedValues
+		malformed.report(m.ResourceReport)
+		h.logMalformed(ctx, nodeID, "ResourceReport", &malformed)
 		return nil, h.resourceReport(ctx, nodeID, epoch, m.ResourceReport)
 	case *daemonv1.ConnectRequest_ActivityBatch:
 		_, err := h.ProcessActivity(ctx, nodeID, epoch, m.ActivityBatch)
 		return nil, err
 	case *daemonv1.ConnectRequest_BackupProgress:
 		if h.Backups == nil {
+			return nil, nil
+		}
+		var malformed malformedValues
+		if !malformed.progress(m.BackupProgress) {
+			h.logMalformed(ctx, nodeID, "BackupProgress", &malformed)
 			return nil, nil
 		}
 		return nil, h.inEpoch(ctx, nodeID, epoch, func(tx pgx.Tx) error { return h.Backups.ApplyProgressTx(ctx, tx, nodeID, epoch, m.BackupProgress) })

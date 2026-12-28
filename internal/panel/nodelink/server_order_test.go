@@ -35,13 +35,19 @@ type orderWorld struct {
 
 func newOrderWorld(t *testing.T) *orderWorld {
 	t.Helper()
+	return newServersWorld(t, 2)
+}
+
+// newServersWorld is an orderWorld with n servers.
+func newServersWorld(t *testing.T, n int) *orderWorld {
+	t.Helper()
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("admin", true)
 	w := &orderWorld{nodeWriteWorld: &nodeWriteWorld{p: p, d: p.EnrollNode("order"), subj: authz.Subject{UserID: root.ID, RootAdmin: true}}, other: p.EnrollNode("other")}
 	w.d.MustHello(t)
 	w.other.MustHello(t)
 	admin := p.Login(root)
-	for range 2 {
+	for range n {
 		srv, create := p.CreateServer(admin, w.d.NodeID, root.ID)
 		w.srvs, w.creates = append(w.srvs, srv), append(w.creates, create)
 	}

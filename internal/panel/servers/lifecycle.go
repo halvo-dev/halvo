@@ -543,13 +543,15 @@ func (s *Service) ApplyStateChange(ctx context.Context, tx pgx.Tx, nodeID string
 	return true, nil
 }
 
-// ValidExitReason reports whether an event's exit reason is absent or a
-// known value (UNSPECIFIED is rejected).
+// ValidExitReason reports whether an event's exit reason is absent or set
+// (UNSPECIFIED is rejected).
 func ValidExitReason(ev *daemonv1.ServerStateChanged) bool {
-	if ev.ExitReason == nil {
-		return true
-	}
-	_, ok := exitReasons[ev.GetExitReason()]
+	return ev.ExitReason == nil || ev.GetExitReason() != daemonv1.ExitReason_EXIT_REASON_UNSPECIFIED
+}
+
+// KnownExitReason reports whether the panel can store the exit reason r.
+func KnownExitReason(r daemonv1.ExitReason) bool {
+	_, ok := exitReasons[r]
 	return ok
 }
 

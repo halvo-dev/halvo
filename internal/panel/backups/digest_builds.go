@@ -346,6 +346,9 @@ func unsignedJTI() string {
 // reportedDigestBuildTx reports whether download is a running build that this
 // node and enrollment was asked for (S-04).
 func reportedDigestBuildTx(ctx context.Context, tx pgx.Tx, node string, epoch int64, download string) (command string, found bool, err error) {
+	if !ids.Valid(ids.BackupDownload, download) {
+		return "", false, nil
+	}
 	err = tx.QueryRow(ctx, `SELECT c.id FROM backups.digest_builds g JOIN backups.operation_commands c ON c.operation='download' AND c.operation_id=g.download_id AND c.attempt_id=g.download_id
  WHERE g.download_id=$1 AND c.node_id=$2 AND c.epoch=$3`, download, node, epoch).Scan(&command)
 	if db.IsNoRows(err) {

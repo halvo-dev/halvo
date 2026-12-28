@@ -212,6 +212,12 @@ func (s *Service) checkSharedAdmissionTx(ctx context.Context, tx pgx.Tx, repo st
 	return nil
 }
 
+// ValidAttemptID reports whether id has the form of an attempt ID: of a backup,
+// a restore or a download, or the command ID of a management operation (D96).
+func ValidAttemptID(id string) bool {
+	return ids.Valid(ids.BackupAttempt, id) || ids.Valid(ids.Restore, id) || ids.Valid(ids.BackupDownload, id) || ids.Valid(ids.Command, id)
+}
+
 // ApplyLeaseEventTx is called inside the node's epoch-checked transaction.
 // seq is from the independent durable OperationEvent sequence (D96).
 func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string, epoch, seq int64, e *daemonv1.LeaseEvent) error {
@@ -219,6 +225,10 @@ func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string,
 		return validation("/lease")
 	}
 	if e == nil || seq < 1 || e.GetEpoch() > math.MaxInt64 || e.GetEpoch() != uint64(epoch) || !e.GetAt().IsValid() {
+		return validation("/lease")
+	}
+	// The event of an implicit management lease has no lease ID.
+	if !ids.Valid(ids.BackupRepository, e.GetRepositoryId()) || !ValidAttemptID(e.GetAttemptId()) || e.GetLeaseId() != "" && !ids.Valid(ids.RepositoryLease, e.GetLeaseId()) {
 		return validation("/lease")
 	}
 	var id, repo, kind, state string

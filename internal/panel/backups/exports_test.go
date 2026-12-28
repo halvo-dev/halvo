@@ -553,7 +553,7 @@ func TestExportEventsAreBoundToTheNode(t *testing.T) {
 	for name, c := range map[string]struct {
 		node, id string
 		epoch    int64
-	}{"another node": {other, id, 1}, "another enrollment": {w.node, id, 2}, "unknown": {w.node, "bdl_unknown", 1}} {
+	}{"another node": {other, id, 1}, "another enrollment": {w.node, id, 2}, "unknown": {w.node, ids.New(ids.BackupDownload), 1}} {
 		if err := db.InTx(t.Context(), w.p.Pool, func(tx pgx.Tx) error {
 			return w.s.ApplyExportProgressTx(t.Context(), tx, c.node, c.epoch, &daemonv1.BackupExportProgress{DownloadId: c.id, Bytes: 7})
 		}); err == nil {
@@ -581,6 +581,48 @@ func TestExportEventsAreBoundToTheNode(t *testing.T) {
 	// The node's own report of an impossible export ends the grant.
 	w.event(t, &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: id, ExportId: strings.Repeat("e", 65), SizeBytes: 1, Sha256: digestTree}}})
 	w.wantState(t, "malformed export", id, "failed", "backup_failed")
+}
+
+// An operation event with a malformed ID is refused and acknowledged, as any
+// other invalid one. An event that is not acknowledged comes again on every
+// stream and holds back the ones after it.
+//
+// Task: TASK-0661 AC-01
+func TestOperationEventWithAMalformedIDIsAcknowledged(t *testing.T) {
+	w := newExportWorld(t)
+	id, first := w.building(t)
+	const nul = "raw-value\x00"
+	lease := func(edit func(*daemonv1.LeaseEvent)) *daemonv1.OperationEvent {
+		p, now := first.GetPrepareBackupDownload(), timestamppb.New(w.p.Clock.Now())
+		e := &daemonv1.LeaseEvent{LeaseId: p.GetLease().GetLeaseId(), AttemptId: id, RepositoryId: p.GetRepository().GetRepositoryId(), Kind: leaseEnded, Epoch: 1, At: now, ProcessEnded: true}
+		edit(e)
+		return &daemonv1.OperationEvent{Event: &daemonv1.OperationEvent_Lease{Lease: e}}
+	}
+	sent, want := uint64(0), int64(0)
+	for _, e := range []*daemonv1.OperationEvent{
+		lease(func(e *daemonv1.LeaseEvent) { e.LeaseId = nul }),
+		lease(func(e *daemonv1.LeaseEvent) { e.RepositoryId = nul }),
+		lease(func(e *daemonv1.LeaseEvent) { e.AttemptId = nul }),
+		{Event: &daemonv1.OperationEvent_ExportProgress{ExportProgress: &daemonv1.BackupExportProgress{DownloadId: nul, Bytes: 1 << 20}}},
+		{Event: &daemonv1.OperationEvent_ExportReady{ExportReady: &daemonv1.BackupExportReady{DownloadId: nul, ExportId: "e1", SizeBytes: 1, Sha256: digestTree}}},
+		{Event: &daemonv1.OperationEvent_Download{Download: &daemonv1.BackupDownloadOutcome{DownloadId: nul, ServerId: w.server}}},
+		{Event: &daemonv1.OperationEvent_Download{Download: &daemonv1.BackupDownloadOutcome{DownloadId: id, ServerId: nul}}},
+	} {
+		w.event(t, e)
+		// The good event after it counts.
+		sent++
+		want++
+		w.progress(t, id, sent)
+		if g := w.grant(t, id); g.ProgressBytes == nil || *g.ProgressBytes != want {
+			t.Fatalf("progress %v after a malformed event, want %d", g.ProgressBytes, want)
+		}
+	}
+	if n := w.openLeases(t, id); n != "1" {
+		t.Error("a malformed event ended the lease")
+	}
+	if logs := w.p.Logs.String(); strings.Contains(logs, "raw-value") || strings.Count(logs, "invalid OperationEvent rejected") != 1 {
+		t.Errorf("want one summary without the value:\n%s", logs)
+	}
 }
 
 // A build whose node enrolled again, or whose lease ended without a report,
