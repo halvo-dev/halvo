@@ -233,3 +233,82 @@ func TestPinnedPruneAfterDeletingDamagedSnapshots(t *testing.T) {
 		t.Fatalf("restored %q", restored.String())
 	}
 }
+
+// restic crashes on a snapshot file of 15 bytes whose name is right. The scan
+// lists it, the prune names it, an admin deletes it, and backups work again.
+//
+// Task: TASK-0679 AC-01
+func TestPinnedDeletionOfAShortSnapshot(t *testing.T) {
+	w := opsWorld(t, 5)
+	ctx := t.Context()
+	w.s.Runner = backups.SharedRunner{BinaryPath: pinned(t, "restic")}
+	r := w.repository(t)
+	if err := w.s.Work(ctx, backups.JobArgs{Operation: "init", RepositoryID: r.ID}); err != nil {
+		t.Fatal(err)
+	}
+	full, err := w.s.FullAccess(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer full.Close()
+	native, err := restic.New(restic.Config{BinaryPath: pinned(t, "restic"), Timeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := restic.Repo{Location: full.Location, Password: full.Password}
+	source := filepath.Join(t.TempDir(), "world.dat")
+	if err := os.WriteFile(source, []byte("world"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backup := func() (restic.Summary, error) {
+		return native.Backup(ctx, repo, restic.BackupOptions{Paths: []string{source}, AttemptTag: "halvo:attempt=world"}, nil)
+	}
+	good, err := backup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.oldBackups(t, r.ID, good.SnapshotID)
+	content := "fifteen bytes.."
+	short, err := restic.SnapshotDigest(strings.NewReader(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(full.Location, "snapshots", short), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup(); err == nil {
+		t.Fatal("this restic backs up beside a short snapshot file")
+	}
+
+	log := w.captureLog(t)
+	if err := w.s.Work(ctx, backups.JobArgs{Operation: "prune", RepositoryID: r.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); !strings.Contains(got, `"code":"snapshot_damaged"`) || !strings.Contains(got, short) || strings.Contains(got, good.SnapshotID) {
+		t.Fatalf("logged %s", got)
+	}
+	if err := w.s.ScanSnapshots(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	w.wantEvidence(t, r.ID, map[string]string{short: "|none|0001-01-01T00:00:00Z"})
+	var suspicious int64
+	if err := w.p.Pool.QueryRow(ctx, `SELECT id FROM backups.suspicious_snapshots WHERE repository_id=$1 AND snapshot_id=$2`, r.ID, short).Scan(&suspicious); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.ReviewSuspicious(ctx, w.subj, suspicious, "delete"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.Work(ctx, backups.JobArgs{Operation: "suspicious_delete", RepositoryID: r.ID, SuspiciousID: suspicious}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := backup(); err != nil {
+		t.Fatalf("backup after the deletion: %v", err)
+	}
+	if err := native.Prune(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	if err := native.Check(ctx, repo, restic.CheckAllData); err != nil {
+		t.Fatal(err)
+	}
+}

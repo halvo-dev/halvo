@@ -134,7 +134,7 @@ func TestEnumerationGoesOnAfterADamagedSnapshot(t *testing.T) {
 	}
 }
 
-// Task: TASK-0663 AC-02
+// Task: TASK-0663 AC-02, TASK-0679 AC-01
 func TestDamagedSnapshotsAreConfirmedOneByOne(t *testing.T) {
 	ids := make([]string, 0, 14)
 	for _, c := range "0123456789abcd" {
@@ -158,7 +158,20 @@ func TestDamagedSnapshotsAreConfirmedOneByOne(t *testing.T) {
 	if err != nil || !slices.Equal(got, ids[2:12]) {
 		t.Fatalf("%v %v", got, err)
 	}
+	// restic crashed on one of them and described none.
+	got, err = damagedSnapshots(list, func() ([]Snapshot, error) { return nil, &Error{ExitCode: exitPanic, crashed: true} }, func(id string) (Snapshot, error) {
+		if id != ids[3] {
+			return Snapshot{ID: id}, nil
+		}
+		return Snapshot{}, ErrSnapshot
+	})
+	if err != nil || !slices.Equal(got, ids[3:4]) {
+		t.Fatalf("after a crash: %v %v", got, err)
+	}
 	fault := errors.New("unreachable")
+	if got, err := damagedSnapshots(list, func() ([]Snapshot, error) { return nil, fault }, func(string) (Snapshot, error) { return Snapshot{}, ErrSnapshot }); !errors.Is(err, fault) || got != nil {
+		t.Fatalf("%v %v", got, err)
+	}
 	if got, err := damagedSnapshots(list, readable, func(string) (Snapshot, error) { return Snapshot{}, fault }); !errors.Is(err, fault) || got != nil {
 		t.Fatalf("%v %v", got, err)
 	}

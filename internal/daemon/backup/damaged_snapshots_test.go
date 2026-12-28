@@ -3,6 +3,7 @@ package backup
 import (
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,26 @@ func TestForgetRemovesADamagedSnapshot(t *testing.T) {
 				t.Errorf("a snapshot nobody asked to delete: %v", err)
 			}
 		})
+	}
+}
+
+// The lock of a backup that crashed or was killed is in the way of both.
+//
+// Task: TASK-0679 AC-01
+func TestExclusiveCommandsClearStaleLocksFirst(t *testing.T) {
+	f := newFixture(t)
+	f.repository(t)
+	for _, tc := range []struct {
+		action any
+		want   []string
+	}{
+		{&daemonv1.ForgetSnapshots{Repository: f.repo, SnapshotIds: []string{strings.Repeat("a", 64)}}, []string{"unlock", "forget"}},
+		{&daemonv1.PruneRepository{Repository: f.repo}, []string{"unlock", "prune"}},
+	} {
+		f.r.exclusive = nil
+		if res := f.run(t, f.command(t, tc.action)).Result(); res.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED || !slices.Equal(f.r.exclusive, tc.want) {
+			t.Errorf("ran %v, want %v: %v", f.r.exclusive, tc.want, res)
+		}
 	}
 }
 

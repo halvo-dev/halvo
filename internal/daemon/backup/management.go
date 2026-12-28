@@ -165,7 +165,10 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 			err = nil
 		}
 	case *daemonv1.Command_PruneRepository:
-		err = r.Prune(ctx, repo)
+		// A backup that crashed or was killed leaves its lock (D28).
+		if err = r.Unlock(ctx, repo); err == nil {
+			err = r.Prune(ctx, repo)
+		}
 	case *daemonv1.Command_UnlockRepository:
 		err = r.Unlock(ctx, repo)
 	case *daemonv1.Command_ForgetSnapshots:
@@ -174,6 +177,9 @@ func (s *Service) management(ctx context.Context, r Runner, repo restic.Repo, c 
 		err = s.removeExports(func(e store.BackupExport) bool {
 			return e.RepositoryID == x.GetRepository().GetRepositoryId() && slices.Contains(x.GetSnapshotIds(), e.SnapshotID)
 		})
+		if err == nil {
+			err = r.Unlock(ctx, repo)
+		}
 		if err == nil {
 			err = r.Forget(ctx, repo, x.GetSnapshotIds())
 		}

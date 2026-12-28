@@ -459,7 +459,8 @@ func (a *actor) resume() error {
 			err = a.create(c)
 		case "start":
 			// SPEC-0014 D1 (review M1): a crash start resumed after a
-			// daemon restart passes the refusals of an accepted start.
+			// daemon restart passes the refusals of an accepted start, with
+			// the panel's current spec (runCrashStarts).
 			if isBootStart(c) && prePhases[c.Phase] {
 				// Interrupted before its container existed: the server waits
 				// again, for the guard and the panel's current spec.
@@ -467,20 +468,8 @@ func (a *actor) resume() error {
 				break
 			}
 			if isCrashStart(c) && c.Phase == "accepted" {
-				if delay := a.crashDelay(time.Now()); delay > 0 {
-					a.crashStartAt = time.Now().Add(delay)
-					break
-				}
-			}
-			if isCrashStart(c) && c.Phase == "accepted" {
-				code, e := a.internalStartRefusal()
-				if e != nil {
-					return e
-				}
-				if code != "" {
-					err = a.finish(c, code)
-					break
-				}
+				a.scheduleCrashStart(time.Now())
+				break
 			}
 			err = a.start(c, true)
 		case "stop":

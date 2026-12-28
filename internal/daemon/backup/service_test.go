@@ -57,6 +57,7 @@ type fakeRunner struct {
 	err        error
 	options    restic.BackupOptions
 	configPath string
+	exclusive  []string // unlock, forget and prune, in order
 	page       restic.SnapshotPage
 	pages      []restic.SnapshotPage
 	cursors    []string
@@ -107,15 +108,22 @@ func (r *fakeRunner) Backup(ctx context.Context, _ restic.Repo, o restic.BackupO
 func (*fakeRunner) Stats(context.Context, restic.Repo, string, restic.StatsMode) (restic.Stats, error) {
 	return restic.Stats{TotalBytes: 7, FileCount: 1, SnapshotCount: 1}, nil
 }
-func (*fakeRunner) Forget(context.Context, restic.Repo, []string) error { return nil }
+func (r *fakeRunner) Forget(context.Context, restic.Repo, []string) error {
+	r.exclusive = append(r.exclusive, "forget")
+	return nil
+}
 func (r *fakeRunner) Prune(ctx context.Context, _ restic.Repo) error {
+	r.exclusive = append(r.exclusive, "prune")
 	if r.block {
 		<-ctx.Done()
 		return ctx.Err()
 	}
 	return nil
 }
-func (*fakeRunner) Unlock(context.Context, restic.Repo) error { return nil }
+func (r *fakeRunner) Unlock(context.Context, restic.Repo) error {
+	r.exclusive = append(r.exclusive, "unlock")
+	return nil
+}
 func (r *fakeRunner) EnumerateUnknown(_ context.Context, _ restic.Repo, _ map[string]bool, cursor string, limit int) (restic.SnapshotPage, error) {
 	r.cursors = append(r.cursors, cursor)
 	r.limits = append(r.limits, limit)
@@ -172,6 +180,8 @@ func (f *fixture) command(t *testing.T, action any) *daemonv1.Command {
 		c.Action = &daemonv1.Command_RemoveKey{RemoveKey: x}
 	case *daemonv1.ForgetSnapshots:
 		c.Action = &daemonv1.Command_ForgetSnapshots{ForgetSnapshots: x}
+	case *daemonv1.PruneRepository:
+		c.Action = &daemonv1.Command_PruneRepository{PruneRepository: x}
 	case *daemonv1.ListSnapshots:
 		c.Action = &daemonv1.Command_ListSnapshots{ListSnapshots: x}
 	case *daemonv1.RemoveRecoveryFile:

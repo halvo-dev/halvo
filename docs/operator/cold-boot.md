@@ -25,6 +25,14 @@ Inside an LXC container the boot ID comes from the kernel of the host, so a rest
 
 A server that was refused for one of these reasons stays stopped until someone starts it. `halvod` does not try again on its own.
 
+## After a crash without a reboot
+
+A server that crashes while the node keeps running is a different case: `halvod` restarts it according to its crash policy. Right before the restart it fetches the server's current settings from the panel, too. A server that was suspended in the meantime stays stopped, also after you unsuspend it, until someone starts it.
+
+This restart does **not** wait for the panel. If the panel does not answer, for example during its own update, the server starts with the settings the node already has. The node cannot know of a suspension made in that time: such a server starts, and the panel stops it as soon as the node is connected again.
+
+`halvod` logs `the panel did not send the settings; the crashed server starts with its stored settings` in that case, and `server not started after its crash` with the reason in `error_code` when a server stays stopped.
+
 ## Keeping servers down
 
 [Maintenance mode](nodes.md#node-maintenance-mode) does **not** keep servers down: servers that ran before the reboot start again on a node in maintenance mode, too. Stop them before you reboot:

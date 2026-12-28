@@ -97,3 +97,56 @@ func TestContentAddressedUploadsMatchTheirID(t *testing.T) {
 		t.Fatalf("usage %+v, want %d used", u, charged)
 	}
 }
+
+// restic crashes on a snapshot, index or lock file shorter than its nonce and
+// its MAC. The gateway refuses what restic cannot have written before the
+// upstream sees it, and charges nothing for it.
+//
+// Task: TASK-0679 AC-02
+func TestUploadsShorterThanResticWritesThem(t *testing.T) {
+	forwarded := 0
+	p, id := newTestProxy(t, 64<<20, 64<<20, 128<<20, transportFunc(func(r *http.Request) (*http.Response, error) {
+		forwarded++
+		_, err := io.Copy(io.Discard, r.Body)
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody}, err
+	}))
+	charged := 0
+	for _, tc := range []struct {
+		kind  string
+		size  int
+		taken bool
+	}{
+		{"snapshots", 0, false},
+		{"snapshots", 15, false},
+		{"snapshots", 16, false},
+		{"snapshots", 63, false},
+		{"snapshots", 64, true},
+		{"index", 0, false},
+		{"index", 15, false},
+		{"index", 32, false},
+		{"index", 33, true},
+		{"locks", 15, false},
+		{"locks", 32, false},
+		{"locks", 33, true},
+		{"data", 15, true},
+		{"keys", 15, true},
+	} {
+		body := bytes.Repeat([]byte("x"), tc.size)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/"+id+"/"+tc.kind+"/"+objectID(body), bytes.NewReader(body))
+		r.SetBasicAuth(id, "fixture")
+		w := httptest.NewRecorder()
+		before := forwarded
+		p.ServeHTTP(w, r)
+		want := http.StatusBadRequest
+		if tc.taken {
+			want = http.StatusOK
+			charged += tc.size
+		}
+		if w.Code != want || (forwarded > before) != tc.taken {
+			t.Errorf("%s of %d bytes: %d, forwarded %v", tc.kind, tc.size, w.Code, forwarded > before)
+		}
+	}
+	if u := p.Usage()[id]; u.InFlight != 0 || u.Used != int64(charged) {
+		t.Errorf("usage %+v, want %d used", u, charged)
+	}
+}

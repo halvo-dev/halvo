@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,5 +177,100 @@ func TestPinnedResticUndescribedSnapshot(t *testing.T) {
 	wrong.Password = secret.New("wrong-public-password")
 	if got, err := r.Undescribed(ctx, wrong, id); got || err == nil {
 		t.Errorf("wrong password: %v %v", got, err)
+	}
+}
+
+// The pinned restic crashes on a snapshot file of less than 16 bytes whose name
+// is right, and no backup works beside it. It is named as damaged, no command
+// for it leaves a lock, and without the file everything works again.
+//
+// Task: TASK-0679 AC-01
+func TestPinnedResticShortSnapshot(t *testing.T) {
+	bin, err := filepath.Abs("../../../.cache/binaries/restic")
+	if path := os.Getenv("HALVO_RESTIC_PATH"); path != "" {
+		bin, err = filepath.Abs(path)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := New(Config{BinaryPath: bin, Timeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, ctx := t.TempDir(), t.Context()
+	repo := Repo{Location: filepath.Join(dir, "repo"), Password: secret.New(fixturePassword)}
+	if err := r.Init(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backup := func() (Summary, error) {
+		return r.Backup(ctx, repo, BackupOptions{Paths: []string{file}, AttemptTag: fixtureAttempt}, nil)
+	}
+	locks := func() int {
+		t.Helper()
+		entries, err := os.ReadDir(filepath.Join(repo.Location, "locks"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(entries)
+	}
+	if _, err := backup(); err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{"", "fifteen bytes.."} {
+		good, err := backup()
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := SnapshotDigest(strings.NewReader(content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(repo.Location, "snapshots", id)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Prune(ctx, repo); !crashed(err) {
+			t.Errorf("prune: %v", err)
+		}
+		if err := r.Check(ctx, repo, CheckStructure); !crashed(err) {
+			t.Errorf("check: %v", err)
+		}
+		if got, err := r.DamagedSnapshots(ctx, repo); err != nil || !slices.Equal(got, []string{id}) {
+			t.Errorf("named %v, %v", got, err)
+		}
+		if err := r.Forget(ctx, repo, []string{good.SnapshotID, id}); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(filepath.Join(repo.Location, "snapshots", good.SnapshotID)); !os.IsNotExist(err) {
+			t.Errorf("the good snapshot was not forgotten: %v", err)
+		}
+		if got, err := r.Undescribed(ctx, repo, id); !got || err != nil {
+			t.Errorf("undescribed: %v %v", got, err)
+		}
+		if n := locks(); n != 0 {
+			t.Errorf("%d locks left", n)
+		}
+		if _, err := backup(); !crashed(err) {
+			t.Errorf("backup beside it: %v", err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := backup(); err != nil {
+			t.Errorf("backup after its removal: %v", err)
+		}
+		if err := r.Unlock(ctx, repo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Prune(ctx, repo); err != nil {
+		t.Error(err)
+	}
+	if err := r.Check(ctx, repo, CheckAllData); err != nil {
+		t.Error(err)
 	}
 }
