@@ -103,9 +103,13 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 			return Failure("validation_failed")
 		}
 	case *daemonv1.StopMethod_Signal:
-		if method.Signal != daemonv1.StopSignal_STOP_SIGNAL_SIGTERM && method.Signal != daemonv1.StopSignal_STOP_SIGNAL_SIGINT {
+		switch method.Signal {
+		case daemonv1.StopSignal_STOP_SIGNAL_SIGTERM, daemonv1.StopSignal_STOP_SIGNAL_SIGINT,
+			daemonv1.StopSignal_STOP_SIGNAL_SIGABRT, daemonv1.StopSignal_STOP_SIGNAL_SIGKILL:
+		default:
 			return Failure("validation_failed")
 		}
+	case *daemonv1.StopMethod_Native: // no parameters
 	default:
 		return Failure("validation_failed")
 	}

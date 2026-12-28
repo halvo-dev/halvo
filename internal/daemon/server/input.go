@@ -214,9 +214,9 @@ func (a *actor) publishInputState() {
 	a.inputFailed = a.record.ObservationFailed
 }
 func (a *actor) consoleInput(ctx context.Context, line string) error {
-	if j, err := a.manager.options.Store.RestoreFence(ctx, a.id); err != nil {
+	if restoring, err := a.manager.options.Store.Restoring(ctx, a.id); err != nil {
 		return err
-	} else if j != nil {
+	} else if restoring {
 		return runtime.Failure("server_restoring")
 	}
 	a.inputMu.Lock()

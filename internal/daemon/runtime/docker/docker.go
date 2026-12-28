@@ -657,13 +657,32 @@ func (r *Runtime) Kill(ctx context.Context, id string) error {
 	_, err := r.client.ContainerKill(ctx, id, client.ContainerKillOptions{Signal: "SIGKILL"})
 	return err
 }
+
+// Signal does not use ContainerStop for the container's own stop signal: that
+// call waits for the exit and sends SIGKILL itself, so its deadline would be
+// lost with the daemon, while the caller's is journaled.
 func (r *Runtime) Signal(ctx context.Context, id string, s daemonv1.StopSignal) error {
 	var signal string
 	switch s {
+	case daemonv1.StopSignal_STOP_SIGNAL_UNSPECIFIED:
+		result, err := r.client.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+		if err != nil {
+			return err
+		}
+		if c := result.Container.Config; c != nil {
+			signal = c.StopSignal
+		}
+		if signal == "" {
+			signal = "SIGTERM"
+		}
 	case daemonv1.StopSignal_STOP_SIGNAL_SIGTERM:
 		signal = "SIGTERM"
 	case daemonv1.StopSignal_STOP_SIGNAL_SIGINT:
 		signal = "SIGINT"
+	case daemonv1.StopSignal_STOP_SIGNAL_SIGABRT:
+		signal = "SIGABRT"
+	case daemonv1.StopSignal_STOP_SIGNAL_SIGKILL:
+		signal = "SIGKILL"
 	default:
 		return runtime.Failure("validation_failed")
 	}

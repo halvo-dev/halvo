@@ -399,8 +399,8 @@ func TestTranslationRows(t *testing.T) {
 			issue("error", "field_invalid", "/scripts/installation/entrypoint", "/install/shell")},
 		{"no script", func(m map[string]any) { obj(m, "scripts", "installation")["script"] = "" },
 			that("install null", func(d format.Definition) bool { return d.Install == nil })},
-		{"defaults", nil, that("1800/30/300/25565", func(d format.Definition) bool {
-			return d.Install.TimeoutSeconds == 1800 && d.StopTimeoutSeconds == 30 && d.StartupTimeoutSeconds == 300 && d.DefaultPort == 25565
+		{"defaults", nil, that("1800/600/300/25565", func(d format.Definition) bool {
+			return d.Install.TimeoutSeconds == 1800 && d.StopTimeoutSeconds == 600 && d.StartupTimeoutSeconds == 300 && d.DefaultPort == 25565
 		})},
 		{"env lowercase renamed", func(m map[string]any) {
 			variable(m, 0)["env_variable"] = "server-jarfile"
