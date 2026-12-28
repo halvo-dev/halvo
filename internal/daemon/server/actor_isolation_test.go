@@ -58,13 +58,13 @@ func TestOverlappingStartsShareDeadline(t *testing.T) {
 						e.rt.emit("Halvo test server ready")
 					}
 					synctest.Sleep(2 * time.Minute)
-					wantCode, wantState := "", daemonv1.ServerState_SERVER_STATE_RUNNING
+					wantState := daemonv1.ServerState_SERVER_STATE_RUNNING
 					if ending == "timeout" {
-						wantCode, wantState = "start_timeout", daemonv1.ServerState_SERVER_STATE_OFFLINE
+						wantState = daemonv1.ServerState_SERVER_STATE_STARTING // TASK-0556: not stopped
 					}
 					for _, c := range starts {
 						got := e.result(t, c)
-						if got.Phase != "done" || got.ErrorCode != wantCode || !got.StartDeadline.Equal(deadline) {
+						if got.Phase != "done" || got.ErrorCode != "" || !got.StartDeadline.Equal(deadline) {
 							t.Errorf("start did not settle with the original deadline: %+v", got)
 						}
 					}

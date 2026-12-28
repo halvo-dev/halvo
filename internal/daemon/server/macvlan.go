@@ -152,8 +152,7 @@ func (a *actor) reattachNetwork(observed *runtime.Container) (*runtime.Container
 
 // networkQuarantine is D6/D8 for one server: open starts in their
 // pre-phases fail network_guard_failed and a running server is stopped
-// with its stop method and kill deadline; the exit reports
-// EXIT_REASON_NETWORK_GUARD_FAILED.
+// (safetyStop); the exit reports EXIT_REASON_NETWORK_GUARD_FAILED.
 func (a *actor) networkQuarantine() error {
 	for _, c := range a.open("start") {
 		if prePhases[c.Phase] {
@@ -170,15 +169,7 @@ func (a *actor) networkQuarantine() error {
 	// Review F12: the exit reports the guard even when a user stop or kill
 	// is already open (exitReason checks guardFailed first).
 	a.guardFailed = true
-	if a.record.State == daemonv1.ServerState_SERVER_STATE_STOPPING {
-		return nil
-	}
-	stop := &store.Command{ID: networkPrefix + a.record.ID + "-" + time.Now().UTC().Format("20060102T150405.000000000"), ServerID: a.record.ID, Action: "stop", Phase: "accepted", ReceivedAt: time.Now(), ExecutionDeadline: time.Now().Add(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second + stopGrace)}
-	if err := a.commit([]*store.Command{stop}, nil); err != nil {
-		return err
-	}
-	a.pending = append(a.pending, stop)
-	return a.stop(stop, false)
+	return a.safetyStop(networkPrefix)
 }
 
 // QuarantineNetwork stops one macvlan server whose guard failed (D6, D8;

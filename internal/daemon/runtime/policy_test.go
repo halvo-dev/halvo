@@ -100,6 +100,7 @@ func TestAttackHostileSpecs(t *testing.T) {
 	}, "control stop": func(s *daemonv1.ServerSpec) {
 		s.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop\nkill"}}
 	}, "startup deadline": func(s *daemonv1.ServerSpec) { s.StartupTimeoutSeconds = 601 }, "stop deadline": func(s *daemonv1.ServerSpec) { s.StopTimeoutSeconds = 0 }, "empty ready": func(s *daemonv1.ServerSpec) { s.Started = &daemonv1.StartedDetection{} }}
+	cases["empty stop"] = func(s *daemonv1.ServerSpec) { s.Stop = &daemonv1.StopMethod{} }
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := proto.Clone(base).(*daemonv1.ServerSpec)
@@ -112,6 +113,29 @@ func TestAttackHostileSpecs(t *testing.T) {
 	for _, line := range []string{"", "stop\n", "a\t", "a\x7f", "\xff"} {
 		if ValidLine(line) {
 			t.Fatalf("accepted %q", line)
+		}
+	}
+}
+
+// Every stop method of the contract is accepted, with every signal of it.
+//
+// Task: TASK-0556 AC-01
+func TestStopMethods(t *testing.T) {
+	policy := testPolicy("halvo/test-server:m1")
+	stops := map[string]*daemonv1.StopMethod{
+		"native":  {Method: &daemonv1.StopMethod_Native{Native: &daemonv1.NativeStop{}}},
+		"command": {Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: "stop"}},
+	}
+	for number, name := range daemonv1.StopSignal_name {
+		if number != 0 {
+			stops[name] = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: daemonv1.StopSignal(number)}}
+		}
+	}
+	for name, stop := range stops {
+		s := validSpec()
+		s.Stop = stop
+		if err := policy.Validate(s); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

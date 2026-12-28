@@ -50,6 +50,20 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+## What a backup leaves out
+
+A backup contains all files of the server but the ones that an ignore file in the server's root excludes. Halvo looks for these names, in this order:
+
+1. `.halvoignore`
+2. `.pelicanignore`
+3. `.pteroignore`
+
+Only the first one that exists counts, even if it is empty. The others have no effect then and their patterns are not merged, so a server that comes from Pelican or Pterodactyl keeps its exclusions until it gets a `.halvoignore`. Patterns that are entered with the backup itself apply in addition.
+
+The file has one pattern per line, as in `.gitignore`: `#` starts a comment, `!` includes a file again, and a pattern with a `/` in it counts from the server's root. It has at most 1000 lines and 64 KiB, and a pattern at most 512 bytes. If a line is not valid, the backup fails with `backup_ignore_invalid`.
+
+The first name that exists must be a regular file. If it is a directory, a symbolic link, a file with a second hard link or a file larger than 64 KiB, the backup fails with `backup_failed` and saves nothing. Halvo does not go on to the next name, because the backup would then contain other files than you expect. Rename or delete the entry, or put a regular file in its place, and start the backup again.
+
 ## SHA-256 of a backup archive
 
 A download of a backup gets the SHA-256 of its archive once a node has built the archive as a file. With `backup_archive_digest` set to `after_backup`, a node setting in the API, the node builds it right after every successful backup, so the SHA-256 is known before anybody downloads. This reads the whole backup once more.

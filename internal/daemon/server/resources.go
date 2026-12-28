@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -179,9 +180,9 @@ func (a *actor) exitReason(code int32) daemonv1.ExitReason {
 	}
 	for _, c := range a.open("stop") {
 		switch {
-		case strings.HasPrefix(c.ID, "internal-stop:disk:"):
+		case strings.HasPrefix(c.ID, diskPrefix):
 			return daemonv1.ExitReason_EXIT_REASON_DISK_QUOTA_EXCEEDED
-		case strings.HasPrefix(c.ID, "internal-stop:reserve:"):
+		case strings.HasPrefix(c.ID, reservePrefix):
 			return daemonv1.ExitReason_EXIT_REASON_DISK_RESERVE_REACHED
 		case strings.HasPrefix(c.ID, networkPrefix):
 			return daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED
@@ -295,7 +296,8 @@ func (a *actor) resumeArgv(observed *runtime.Container) {
 // InternalStop stops a running server with its stop method and kill
 // deadline through a journaled internal stop command (the measurement's
 // internal-stop:disk:<scan>, the reserve monitor's internal-stop:reserve:,
-// the migration's internal-stop:migration:). A stopped server is a no-op.
+// the migration's internal-stop:migration:). The stops of the measurement and
+// of the reserve monitor are safety stops. A stopped server is a no-op.
 func (m *Manager) InternalStop(ctx context.Context, id, prefix string) error {
 	m.mu.Lock()
 	a := m.actors[id]
@@ -308,20 +310,64 @@ func (m *Manager) InternalStop(ctx context.Context, id, prefix string) error {
 	}
 	defer m.releaseActor(a)
 	return a.call(ctx, func() error {
+		if prefix == diskPrefix || prefix == reservePrefix {
+			return a.safetyStop(prefix)
+		}
 		if a.spec == nil || a.record.State == daemonv1.ServerState_SERVER_STATE_OFFLINE || a.record.State == daemonv1.ServerState_SERVER_STATE_STOPPING {
 			return nil
 		}
-		stop := &store.Command{ID: prefix + a.record.ID + "-" + time.Now().UTC().Format("20060102T150405.000000000"), ServerID: a.record.ID, Action: "stop", Phase: "accepted", ReceivedAt: time.Now(), ExecutionDeadline: time.Now().Add(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second + stopGrace)}
-		if err := a.commit([]*store.Command{stop}, nil); err != nil {
-			return err
-		}
-		a.pending = append(a.pending, stop)
-		return a.stop(stop, false)
+		return a.internalStop(prefix, time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second)
 	})
 }
 
+const (
+	diskPrefix    = "internal-stop:disk:"
+	reservePrefix = "internal-stop:reserve:"
+	// safetyStopTimeout bounds how long a server may take to end after a stop
+	// the daemon orders to protect the node (SPEC-0004 D5). The stop timeout of
+	// an egg can be 600 s, and until its end the server goes on writing.
+	safetyStopTimeout = 30 * time.Second
+)
+
+// safetyStop stops the server for the disk quota, the disk reserve or the
+// network guard: with its stop method, but it is killed after 30 s at the
+// latest. A stop that is already running and may take longer ends then, too.
+func (a *actor) safetyStop(prefix string) error {
+	if a.spec == nil || a.record.State == daemonv1.ServerState_SERVER_STATE_OFFLINE {
+		return nil
+	}
+	timeout := min(time.Duration(a.spec.GetStopTimeoutSeconds())*time.Second, safetyStopTimeout)
+	if a.record.State != daemonv1.ServerState_SERVER_STATE_STOPPING {
+		return a.internalStop(prefix, timeout)
+	}
+	latest := time.Now().Add(timeout)
+	var changed []*store.Command
+	for _, c := range a.open("stop") {
+		if c.KillDeadline.After(latest) {
+			c.KillDeadline = latest
+			changed = append(changed, c)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	return a.commit(changed, nil)
+}
+
+// internalStop journals a stop the daemon orders and begins it. timeout is the
+// time until the kill.
+func (a *actor) internalStop(prefix string, timeout time.Duration) error {
+	now := time.Now()
+	stop := &store.Command{ID: prefix + a.record.ID + "-" + now.UTC().Format("20060102T150405.000000000"), ServerID: a.record.ID, Action: "stop", Phase: "accepted", ReceivedAt: now, KillDeadline: now.Add(timeout), ExecutionDeadline: now.Add(timeout + stopGrace)}
+	if err := a.commit([]*store.Command{stop}, nil); err != nil {
+		return err
+	}
+	a.pending = append(a.pending, stop)
+	return a.stop(stop, false)
+}
+
 // Running lists the servers with a running container (measurement and
-// reserve monitor).
+// reserve monitor). A stopping server is one of them: it can still write.
 func (m *Manager) Running() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -330,7 +376,7 @@ func (m *Manager) Running() []string {
 		a.inputMu.Lock()
 		state := a.inputState
 		a.inputMu.Unlock()
-		if state == daemonv1.ServerState_SERVER_STATE_RUNNING || state == daemonv1.ServerState_SERVER_STATE_STARTING {
+		if isUp(state) {
 			out = append(out, id)
 		}
 	}
@@ -345,23 +391,9 @@ func (s MigrationServer) Stop(ctx context.Context, id string) error {
 	return s.M.InternalStop(ctx, id, "internal-stop:migration:")
 }
 
-// Running reports a running or starting container.
+// Running reports a running container.
 func (s MigrationServer) Running(id string) bool {
-	for _, r := range s.M.Running() {
-		if r == id {
-			return true
-		}
-	}
-	m := s.M
-	m.mu.Lock()
-	a := m.actors[id]
-	m.mu.Unlock()
-	if a == nil {
-		return false
-	}
-	a.inputMu.Lock()
-	defer a.inputMu.Unlock()
-	return a.inputState == daemonv1.ServerState_SERVER_STATE_STOPPING
+	return slices.Contains(s.M.Running(), id)
 }
 
 // StopTimeout is the server's stop timeout (30 s without a spec).

@@ -345,7 +345,7 @@ func (m *Manager) Quarantine(context.Context) {
 }
 
 func (m *Manager) newActor(s *store.Server) *actor {
-	a := &actor{id: s.ID, manager: m, record: s, mailbox: make(chan request, 32), stopDone: make(chan stopCompletion, 16), killDone: make(chan exitEvent, 1), retire: make(chan struct{}), inputBucket: console.NewBucket(5, 8, time.Now()), ready: make(chan readyEvent, 1), exit: make(chan exitEvent, 1), pipeline: console.NewLimitedPipeline(nil, m.options.ConsoleLimits),
+	a := &actor{id: s.ID, manager: m, record: s, mailbox: make(chan request, 32), stopDone: make(chan stopCompletion, 16), killDone: make(chan exitEvent, 1), retire: make(chan struct{}), inputBucket: console.NewBucket(5, 8, time.Now()), ready: make(chan string, 1), exit: make(chan exitEvent, 1), pipeline: console.NewLimitedPipeline(nil, m.options.ConsoleLimits),
 		work: map[string]context.CancelFunc{}, workDone: make(chan workResult, 16), ops: make(chan syncOp), quarantineCh: make(chan struct{}, 1), networkCh: make(chan struct{}, 1), startFresh: map[string]bool{}, streamLost: make(chan streamLoss, 1)}
 	a.pipeline.LiveStats(m.ctx, m.liveSource(s.ID))
 	m.actors[s.ID] = a
