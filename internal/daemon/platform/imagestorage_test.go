@@ -523,7 +523,8 @@ func TestAttackScratchStorageOfAMountedSnapshotter(t *testing.T) {
 // shows it.
 //
 // Task: TASK-0642 AC-01
-// AC: SPEC-0002 AC-61, AC-63
+// AC: SPEC-0002 AC-61
+// AC: SPEC-0002 AC-63
 func TestReportedScratchAfterADockerUpgrade(t *testing.T) {
 	n := newPullNode(t, otherFilesystem, overlay2)
 	dir := t.TempDir()
