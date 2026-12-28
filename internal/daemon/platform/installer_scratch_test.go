@@ -136,7 +136,8 @@ func TestAttackInstallerScratchDisks(t *testing.T) {
 // D69, D72: the panel hears of the budget from NodeLink v1.13 on.
 //
 // Task: TASK-0555 AC-04
-// AC: SPEC-0002 AC-61, AC-63
+// AC: SPEC-0002 AC-61
+// AC: SPEC-0002 AC-63
 func TestReportedScratch(t *testing.T) {
 	s := doctor.ScratchState{LimitBytes: 4 << 30}
 	for contract, want := range map[string]bool{"v1.10": false, "v1.12": false, "v1.13": true, "v1.14": true, "v2.0": true, "v0.13": false, "": false, "v1": false} {
