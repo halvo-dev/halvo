@@ -1,45 +1,60 @@
-// One user in the admin area (SPEC-0010 AC-06, D6–D9, D25, D26, D40, D52):
-// profile (username, email, verified mark, password), roles, the account
-// setup mail (SPEC-0008, `admin.users.setup`), suspension, the reset of the
-// second factors (sudo), the root flag (offered only to a root admin; human
-// root session in sudo mode), the data export (TASK-0490, admin.users.export,
-// sudo) and deletion. Every change of another account is
-// checked by the panel against the dominance rule (403 target_not_dominated)
-// and the one root guard (409 last_root_admin). The own account is changed in
-// the account settings (SPEC-0009 personal rules), not here.
-import { Trans, useLingui } from "@lingui/react/macro";
+// One user in the admin area (SPEC-0010 AC-06, D6–D9, D25, D26, D40, D52;
+// TASK-0594). In the order an admin needs it: what the account is, the account
+// form, language and time zone, roles, the setup mail (SPEC-0008), access
+// (reset mail, second factors, root flag), linked accounts, keys, servers, the
+// data export (TASK-0490), and at the end, like on a server's admin page,
+// everything that takes something away: suspending the user or their servers,
+// and deleting them.
+// Every action has its own permission (user-access.ts). Every change of another
+// account is checked by the panel against the dominance rule (403
+// target_not_dominated) and the one root guard (409 last_root_admin). The own
+// account is changed in the account settings (SPEC-0009 personal rules).
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Avatar } from "@/components/avatar";
 import { Fact, Facts } from "@/components/facts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge, SectionCard, SudoConfirmDialog } from "@/features/account/account-ui";
-import { AdminQueryFrame, BackLink, Notice } from "@/features/admin/admin-ui";
+import { AdminQueryFrame, BackLink, Mono, Notice } from "@/features/admin/admin-ui";
 import { roleListQueryOptions } from "@/features/admin-roles/role-queries";
 import { useMailSetup } from "@/features/admin-settings/settings-model";
+import { AccountForm } from "@/features/admin-users/account-form";
 import { ExportUserSection } from "@/features/admin-users/export-user-section";
+import { LinkedAccountsSection } from "@/features/admin-users/linked-accounts";
 import { OwnedServersSection, useOwnedServers } from "@/features/admin-users/owned-servers";
+import { PasswordResetRow } from "@/features/admin-users/password-reset";
+import { PreferencesForm } from "@/features/admin-users/preferences-form";
 import { RoleChecklist } from "@/features/admin-users/role-checklist";
+import { ServersSuspensionRow } from "@/features/admin-users/servers-suspension";
+import { useEdits } from "@/features/admin-users/use-edits";
+import { useUserAccess } from "@/features/admin-users/user-access";
+import { UserKeysSection, useFocusAfterClose } from "@/features/admin-users/user-keys";
 import { UserBadges } from "@/features/admin-users/user-list-pages";
 import { UserPictureSection } from "@/features/admin-users/user-picture-section";
 import {
   type AdminUser,
   type AdminUserUpdate,
   adminUserQueryOptions,
+  readAdminUser,
   userKeys,
 } from "@/features/admin-users/user-queries";
-import { NewPasswordFields, useValidateNewPassword } from "@/features/auth/new-password-fields";
-import { SudoCancelled, useSudo } from "@/features/auth/sudo";
-import { checkboxClass } from "@/features/eggs/form-fields";
-import { ApiError, api, isApiError, unwrap } from "@/lib/api";
+import { ActionRow, ActionStatus } from "@/features/admin-users/user-ui";
+import { PreviewSection } from "@/features/eggs/egg-preview";
+import { pageHeading, useFocusTarget } from "@/lib/action-focus";
+import { api, isApiError, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
 import { formatDateTime } from "@/lib/format";
-import { canPerform } from "@/lib/permissions";
-import { problemMessage } from "@/lib/problem-messages";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 
@@ -93,6 +108,7 @@ function UserMeta({ user }: { user: AdminUser }) {
   return (
     <span className="flex flex-wrap gap-2">
       <UserBadges user={user} />
+      {user.is_managed_externally === true && <Badge>{t`Managed externally`}</Badge>}
       {user.mfa_enabled ? (
         <Badge tone="success">{t`Second factor on`}</Badge>
       ) : (
@@ -108,25 +124,46 @@ function UserDetail({ target }: { target: AdminUser }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [action, setAction] = useState<Action | undefined>(undefined);
-  // What became of an action in "Access"; every other section says it itself.
-  const [status, setStatus] = useState("");
+  // What became of an action, said in the group of the action.
+  const [accessStatus, setAccessStatus] = useState("");
+  const [endStatus, setEndStatus] = useState("");
   // One question for the whole page, whichever of its forms was edited.
   const [profileDirty, setProfileDirty] = useState(false);
+  const [preferencesDirty, setPreferencesDirty] = useState(false);
   const [rolesDirty, setRolesDirty] = useState(false);
-  useUnsavedChangesGuard(profileDirty || rolesDirty);
+  useUnsavedChangesGuard(profileDirty || preferencesDirty || rolesDirty);
   const self = current?.id === target.id;
   const actorRoot = current?.root_admin === true;
-  // SPEC-0010 D53: the actions follow the caller's grants (hidden only; the
-  // panel decides every request, including dominance, D25).
-  const canManage = canPerform(current, "admin.users.manage");
-  const canSetup = canPerform(current, "admin.users.setup");
-  const ownedCount = useOwnedServers(target.id).servers?.length;
+  const access = useUserAccess(target);
+  const canSetup = access.setup && target.setup_pending;
+  const canReset = access.passwordReset && !target.setup_pending;
+  const canChange =
+    access.manage ||
+    access.preferences ||
+    canReset ||
+    access.deleteApiKeys ||
+    access.deleteSshKeys ||
+    access.unlinkIdentity ||
+    access.suspendServers;
+  const owned = useOwnedServers(target.id);
+  // Only a number that is certain.
+  const ownedCount = owned.complete ? owned.servers?.length : undefined;
+  // The reset mail goes away when the panel says that the setup is open: then
+  // the setup mail is the way on.
+  const resendRef = useRef<HTMLButtonElement>(null);
+  useFocusAfterClose(canReset, resendRef, pageHeading);
 
-  function saved(next: AdminUser, message = "") {
+  async function saved(next: AdminUser) {
+    // An answer from before the change must not undo it here.
+    await queryClient.cancelQueries({ queryKey: userKeys.detail(next.id), exact: true });
     queryClient.setQueryData(userKeys.detail(next.id), next);
     void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
     void queryClient.invalidateQueries({ queryKey: ["admin", "roles"] });
-    setStatus(message);
+  }
+
+  /** After a failed save. The page keeps what it has when this fails as well. */
+  async function readAgain() {
+    await readAdminUser(target.id).then(saved, () => undefined);
   }
 
   async function patch(body: AdminUserUpdate): Promise<AdminUser> {
@@ -138,25 +175,65 @@ function UserDetail({ target }: { target: AdminUser }) {
     );
   }
 
+  // Back to the button that asked, or to the heading when it goes away.
+  const opener = useRef<HTMLElement | null>(null);
+  const finalFocus = useFocusTarget(() =>
+    opener.current?.isConnected === true ? opener.current : pageHeading.current,
+  );
+  function ask(next: Action, button: HTMLElement) {
+    opener.current = button;
+    setAction(next);
+  }
+
+  const signedOut = (
+    <Trans>
+      {target.username} is signed out everywhere at once: every session ends, also open consoles,
+      file transfers and SFTP connections.
+    </Trans>
+  );
   const dialogs: Record<
     Action,
-    { title: string; description: string; confirm: string; run: () => Promise<void> }
+    { title: string; description: ReactNode; confirm: string; run: () => Promise<void> }
   > = {
     suspend: {
       title: t`Suspend ${target.username}?`,
-      description: t`The user is signed out everywhere and can no longer sign in or use API keys until you lift the suspension. Their servers keep running.`,
+      description: (
+        <>
+          <p>{signedOut}</p>
+          <p>
+            <Trans>
+              They can no longer sign in or use API keys until you lift the suspension. Nothing is
+              deleted.
+            </Trans>
+          </p>
+          <p>
+            {ownedCount === undefined ? (
+              <Trans>Their servers keep running.</Trans>
+            ) : (
+              <Plural
+                value={ownedCount}
+                _0="The user owns no server."
+                one="Their # server keeps running."
+                other="Their # servers keep running."
+              />
+            )}
+          </p>
+        </>
+      ),
       confirm: t`Suspend user`,
-      run: async () => saved(await patch({ suspended: true }), t`${target.username} is suspended.`),
+      run: async () => {
+        await saved(await patch({ suspended: true }));
+        setEndStatus(t`${target.username} is suspended.`);
+      },
     },
     unsuspend: {
       title: t`Lift the suspension of ${target.username}?`,
       description: t`The user can sign in again.`,
       confirm: t`Lift suspension`,
-      run: async () =>
-        saved(
-          await patch({ suspended: false }),
-          t`The suspension of ${target.username} is lifted.`,
-        ),
+      run: async () => {
+        await saved(await patch({ suspended: false }));
+        setEndStatus(t`The suspension of ${target.username} is lifted.`);
+      },
     },
     mfa: {
       title: t`Reset the second factors of ${target.username}?`,
@@ -168,29 +245,62 @@ function UserDetail({ target }: { target: AdminUser }) {
             params: { path: { user_id: target.id } },
           }),
         );
-        saved(
-          { ...target, mfa_enabled: false },
-          t`The second factors of ${target.username} were removed.`,
+        // The answer is empty, and `target` may be old by now.
+        const key = userKeys.detail(target.id);
+        await queryClient.cancelQueries({ queryKey: key, exact: true });
+        queryClient.setQueryData(key, (user: AdminUser | undefined) =>
+          user === undefined ? user : { ...user, mfa_enabled: false },
         );
+        void queryClient.invalidateQueries({ queryKey: [...userKeys.all, "list"] });
+        setAccessStatus(t`The second factors of ${target.username} were removed.`);
       },
     },
     "grant-root": {
       title: t`Make ${target.username} a root admin?`,
       description: t`A root admin holds every admin permission on every node, independent of roles. The user is signed out everywhere and signs in again with the new rights.`,
       confirm: t`Make root admin`,
-      run: async () =>
-        saved(await setRoot(target.id, true), t`${target.username} is now a root admin.`),
+      run: async () => {
+        await saved(await setRoot(target.id, true));
+        setAccessStatus(t`${target.username} is now a root admin.`);
+      },
     },
     "revoke-root": {
       title: t`Remove root admin from ${target.username}?`,
       description: t`The user keeps only the permissions of their roles. The user is signed out everywhere. The last active root admin cannot lose the flag.`,
       confirm: t`Remove root admin`,
-      run: async () =>
-        saved(await setRoot(target.id, false), t`${target.username} is no longer a root admin.`),
+      run: async () => {
+        await saved(await setRoot(target.id, false));
+        setAccessStatus(t`${target.username} is no longer a root admin.`);
+      },
     },
     delete: {
       title: t`Delete ${target.username}?`,
-      description: t`The account is deleted and signed out everywhere. A user who still owns servers cannot be deleted; transfer or delete their servers first. This cannot be undone.`,
+      description: (
+        <>
+          <p>{signedOut}</p>
+          <p>
+            <Trans>
+              Their API keys, SSH keys, passkeys and linked accounts are deleted, and they lose
+              access to the servers of other users. This cannot be undone.
+            </Trans>
+          </p>
+          <p>
+            {ownedCount === undefined ? (
+              <Trans>
+                A user who still owns servers cannot be deleted; transfer or delete their servers
+                first.
+              </Trans>
+            ) : (
+              <Plural
+                value={ownedCount}
+                _0="The user owns no server."
+                one="The user still owns # server. The panel refuses the deletion until it is transferred or deleted."
+                other="The user still owns # servers. The panel refuses the deletion until they are transferred or deleted."
+              />
+            )}
+          </p>
+        </>
+      ),
       confirm: t`Delete user`,
       run: async () => {
         await unwrap(
@@ -205,20 +315,13 @@ function UserDetail({ target }: { target: AdminUser }) {
     },
   };
   const dialog = action === undefined ? undefined : dialogs[action];
-
-  // What the admin came for (account, roles, access) comes first; the servers
-  // and the export follow, right above the deletion they decide about.
-  const rest = (
-    <>
-      <OwnedServersSection target={target} />
-      <ExportUserSection target={target} />
-    </>
-  );
+  const fullName = [target.first_name, target.last_name].filter(Boolean).join(" ");
 
   return (
     <>
       <SectionCard title={t`Overview`}>
         <Facts>
+          {fullName !== "" && <Fact label={t`Name`}>{fullName}</Fact>}
           <Fact label={t`Email address`}>
             <span className="break-all">{target.email}</span>{" "}
             {target.email_verified ? (
@@ -231,6 +334,28 @@ function UserDetail({ target }: { target: AdminUser }) {
           <Fact label={t`Roles`}>
             {target.roles.length === 0 ? t`None` : target.roles.map((role) => role.name).join(", ")}
           </Fact>
+          {target.external_id != null && (
+            <Fact label={t`External ID`}>
+              <Mono className="text-sm">{target.external_id}</Mono>
+            </Fact>
+          )}
+          {target.is_managed_externally === true && (
+            <Fact label={t`Managed by`}>{t`Another system, not this panel`}</Fact>
+          )}
+          {target.language !== undefined && (
+            <Fact label={t`Language`}>
+              {target.language === "de" ? (
+                <span lang="de">Deutsch</span>
+              ) : (
+                <span lang="en">English</span>
+              )}
+            </Fact>
+          )}
+          {target.timezone !== undefined && (
+            <Fact label={t`Time zone`}>
+              <span translate="no">{target.timezone}</span>
+            </Fact>
+          )}
           {target.suspended && target.suspended_at !== null && (
             <Fact label={t`Suspended since`}>
               {formatDateTime(target.suspended_at, i18n.locale)}
@@ -240,75 +365,61 @@ function UserDetail({ target }: { target: AdminUser }) {
         </Facts>
       </SectionCard>
       {self ? (
-        <>
-          <Notice>
-            <Trans>
-              This is your own account. Change your email address, password and second factors in{" "}
-              <Link to="/account" className="underline underline-offset-3">
-                your account settings
-              </Link>
-              . Nobody can change their own roles, suspension or root flag.
-            </Trans>
-          </Notice>
-          {rest}
-        </>
+        <Notice>
+          <Trans>
+            This is your own account. Change your email address, password and second factors in{" "}
+            <Link to="/account" className="underline underline-offset-3">
+              your account settings
+            </Link>
+            . Nobody can change their own roles, suspension or root flag.
+          </Trans>
+        </Notice>
       ) : target.root_admin && !actorRoot ? (
         // D25: a root target needs a human root actor; every change would be refused.
-        <>
-          <Notice>
-            <Trans>This user is a root admin. Only root admins can change root admins.</Trans>
-          </Notice>
-          {rest}
-        </>
-      ) : !canManage ? (
-        <>
-          {target.setup_pending && canSetup && (
-            <SetupMailSection target={target} canSetPassword={false} />
-          )}
+        <Notice>
+          <Trans>This user is a root admin. Only root admins can change root admins.</Trans>
+        </Notice>
+      ) : (
+        !canChange && (
           <Notice>
             <Trans>You can view this user but not change them.</Trans>
           </Notice>
-          {rest}
-        </>
-      ) : (
-        <>
-          <ProfileForm
-            target={target}
-            actorRoot={actorRoot}
-            onSaved={saved}
-            onDirty={setProfileDirty}
-            patch={patch}
-          />
-          <UserPictureSection target={target} />
-          <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
-          {target.setup_pending && canSetup && <SetupMailSection target={target} canSetPassword />}
-          <SectionCard
-            title={t`Access`}
-            description={
-              <Trans>
-                You can only change users who hold no right that you lack, on any node or server.
-              </Trans>
-            }
-          >
-            <div className="flex flex-col divide-y [&>*]:py-3.5 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
+        )
+      )}
+      {access.manage && (
+        <AccountForm
+          target={target}
+          actorRoot={actorRoot}
+          onSaved={saved}
+          onFailed={readAgain}
+          onDirty={setProfileDirty}
+          patch={patch}
+        />
+      )}
+      {access.manage && <UserPictureSection target={target} />}
+      {access.preferences && (
+        <PreferencesForm target={target} onSaved={saved} onDirty={setPreferencesDirty} />
+      )}
+      {access.manage && (
+        <RolesForm target={target} onSaved={saved} onDirty={setRolesDirty} patch={patch} />
+      )}
+      {canSetup && (
+        <SetupMailSection target={target} canSetPassword={access.manage} buttonRef={resendRef} />
+      )}
+      {(access.manage || canReset) && (
+        <SectionCard
+          title={t`Access`}
+          description={
+            <Trans>
+              You can only change users who hold no right that you lack, on any node or server.
+            </Trans>
+          }
+        >
+          {canReset && <PasswordResetRow target={target} onStatus={setAccessStatus} />}
+          {access.manage && (
+            <>
               <ActionRow
-                text={
-                  target.suspended
-                    ? t`The user is suspended and cannot sign in.`
-                    : t`Suspend the user to stop every sign-in and API key at once.`
-                }
-              >
-                {target.suspended ? (
-                  <Button variant="outline" onClick={() => setAction("unsuspend")}>
-                    <Trans>Lift suspension</Trans>
-                  </Button>
-                ) : (
-                  <Button variant="destructive" onClick={() => setAction("suspend")}>
-                    <Trans>Suspend user</Trans>
-                  </Button>
-                )}
-              </ActionRow>
-              <ActionRow
+                title={t`Second factors`}
                 text={
                   target.mfa_enabled
                     ? t`For a user who lost their second factors. Needs a fresh confirmation of your identity.`
@@ -316,12 +427,16 @@ function UserDetail({ target }: { target: AdminUser }) {
                 }
               >
                 {target.mfa_enabled && (
-                  <Button variant="destructive" onClick={() => setAction("mfa")}>
+                  <Button
+                    variant="destructive"
+                    onClick={(event) => ask("mfa", event.currentTarget)}
+                  >
                     <Trans>Reset second factors</Trans>
                   </Button>
                 )}
               </ActionRow>
               <ActionRow
+                title={t`Root admin`}
                 text={
                   actorRoot
                     ? target.root_admin
@@ -332,23 +447,62 @@ function UserDetail({ target }: { target: AdminUser }) {
               >
                 {actorRoot &&
                   (target.root_admin ? (
-                    <Button variant="outline" onClick={() => setAction("revoke-root")}>
+                    <Button
+                      variant="outline"
+                      onClick={(event) => ask("revoke-root", event.currentTarget)}
+                    >
                       <Trans>Remove root admin</Trans>
                     </Button>
                   ) : (
-                    <Button variant="outline" onClick={() => setAction("grant-root")}>
+                    <Button
+                      variant="outline"
+                      onClick={(event) => ask("grant-root", event.currentTarget)}
+                    >
                       <Trans>Make root admin</Trans>
                     </Button>
                   ))}
               </ActionRow>
-            </div>
-            <p role="status" className="text-sm break-words empty:sr-only">
-              {status}
-            </p>
-          </SectionCard>
-          {rest}
-          <SectionCard title={t`Delete user`}>
+            </>
+          )}
+          <ActionStatus>{accessStatus}</ActionStatus>
+        </SectionCard>
+      )}
+      <LinkedAccountsSection target={target} access={access} />
+      <UserKeysSection target={target} access={access} />
+      <OwnedServersSection target={target} />
+      <ExportUserSection target={target} />
+      {(access.manage || access.suspendServers) && (
+        <PreviewSection title={t`Status and deletion`} className="border-destructive/40">
+          {access.manage && (
             <ActionRow
+              title={target.suspended ? t`User is suspended` : t`Suspend user`}
+              text={
+                target.suspended
+                  ? t`The user is suspended and cannot sign in.`
+                  : t`Suspend the user to stop every sign-in and API key at once.`
+              }
+            >
+              {target.suspended ? (
+                <Button
+                  variant="outline"
+                  onClick={(event) => ask("unsuspend", event.currentTarget)}
+                >
+                  <Trans>Lift suspension</Trans>
+                </Button>
+              ) : (
+                <Button
+                  variant="destructive"
+                  onClick={(event) => ask("suspend", event.currentTarget)}
+                >
+                  <Trans>Suspend user</Trans>
+                </Button>
+              )}
+            </ActionRow>
+          )}
+          {access.suspendServers && <ServersSuspensionRow target={target} />}
+          {access.manage && (
+            <ActionRow
+              title={t`Delete user`}
               text={
                 ownedCount === undefined || ownedCount === 0
                   ? t`Deletes the account. Servers of the user must be gone first.`
@@ -357,12 +511,13 @@ function UserDetail({ target }: { target: AdminUser }) {
                     : t`The user still owns ${ownedCount} servers. Transfer or delete them first (see Owned servers); until then the panel refuses the deletion.`
               }
             >
-              <Button variant="destructive" onClick={() => setAction("delete")}>
+              <Button variant="destructive" onClick={(event) => ask("delete", event.currentTarget)}>
                 <Trans>Delete user</Trans>
               </Button>
             </ActionRow>
-          </SectionCard>
-        </>
+          )}
+          <ActionStatus>{endStatus}</ActionStatus>
+        </PreviewSection>
       )}
       <SudoConfirmDialog
         open={dialog !== undefined}
@@ -374,8 +529,11 @@ function UserDetail({ target }: { target: AdminUser }) {
         confirmLabel={dialog?.confirm ?? ""}
         pendingLabel={t`Working…`}
         destructive={action === "delete" || action === "suspend" || action === "mfa"}
+        finalFocus={finalFocus}
         onConfirm={async () => {
           await dialog?.run();
+          // Its button goes away with the last factor.
+          if (action === "mfa") opener.current = null;
         }}
       />
     </>
@@ -391,240 +549,6 @@ function setRoot(userId: string, rootAdmin: boolean): Promise<AdminUser> {
   );
 }
 
-function ActionRow({ text, children }: { text: string; children?: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-      <p className="min-w-0 flex-1 basis-64 text-sm break-words">{text}</p>
-      {children}
-    </div>
-  );
-}
-
-type ProfileField = "username" | "email" | "password" | "confirm";
-
-function ProfileForm({
-  target,
-  actorRoot,
-  onSaved,
-  onDirty,
-  patch,
-}: {
-  target: AdminUser;
-  actorRoot: boolean;
-  onSaved: (user: AdminUser) => void;
-  onDirty: (dirty: boolean) => void;
-  patch: (body: AdminUserUpdate) => Promise<AdminUser>;
-}) {
-  const { t, i18n } = useLingui();
-  const id = useId();
-  const sudo = useSudo();
-  const validatePassword = useValidateNewPassword();
-  const [username, setUsername] = useState(target.username);
-  const [email, setEmail] = useState(target.email);
-  const [verify, setVerify] = useState(false);
-  const [setPassword, setSetPassword] = useState(false);
-  const [errors, setErrors] = useState<Partial<Record<ProfileField, string>>>({});
-  const [formError, setFormError] = useState<string | undefined>(undefined);
-  const [pending, setPending] = useState(false);
-  const [notice, setNotice] = useState("");
-  const dirty = username !== target.username || email !== target.email || verify || setPassword;
-  useEffect(() => {
-    onDirty(dirty && !pending);
-  }, [dirty, pending, onDirty]);
-  const formRef = useRef<HTMLFormElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
-  const confirmRef = useRef<HTMLInputElement>(null);
-
-  function focusFirst(found: Partial<Record<ProfileField, string>>) {
-    if (found.username !== undefined) document.getElementById(`${id}-username`)?.focus();
-    else if (found.email !== undefined) document.getElementById(`${id}-email`)?.focus();
-    else if (found.password !== undefined) passwordRef.current?.focus();
-    else if (found.confirm !== undefined) confirmRef.current?.focus();
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
-    const data = new FormData(event.currentTarget);
-    const body: AdminUserUpdate = {};
-    const found: Partial<Record<ProfileField, string>> = {};
-    const nextName = username.trim();
-    const nextEmail = email.trim();
-    if (nextName !== target.username) {
-      if (!/^[a-z0-9][a-z0-9_.-]{2,31}$/.test(nextName)) {
-        found.username = t`Use 3 to 32 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit.`;
-      } else body.username = nextName;
-    }
-    if (nextEmail !== target.email) {
-      if (!/^[^\s@]+@[^\s@]+$/.test(nextEmail) || nextEmail.length > 254) {
-        found.email = t`Enter a valid email address.`;
-      } else body.email = nextEmail;
-    }
-    if (verify && actorRoot && !target.email_verified) body.email_verified = true;
-    if (setPassword) {
-      const password = String(data.get("password") ?? "");
-      const problems = validatePassword(password, String(data.get("confirm") ?? ""));
-      Object.assign(found, problems);
-      if (problems.password === undefined && problems.confirm === undefined) {
-        body.password = password;
-      }
-    }
-    setFormError(undefined);
-    setNotice("");
-    setErrors(found);
-    if (Object.keys(found).length > 0) {
-      setFormError(t`Check the marked fields.`);
-      focusFirst(found);
-      return;
-    }
-    if (Object.keys(body).length === 0) {
-      setNotice(t`Nothing to save: nothing was changed.`);
-      return;
-    }
-    setPending(true);
-    try {
-      // A new password and marking an email verified need sudo mode (D25); the
-      // sudo dialog asks after a sudo_required answer and the save runs once more.
-      const next = await sudo.run(() => patch(body));
-      setVerify(false);
-      setSetPassword(false);
-      formRef.current?.reset();
-      setUsername(next.username);
-      setEmail(next.email);
-      onSaved(next);
-      setNotice(t`The account of ${next.username} was saved.`);
-    } catch (error) {
-      if (error instanceof SudoCancelled) {
-        setFormError(t`Not saved: your identity was not confirmed.`);
-        return;
-      }
-      const mapped: Partial<Record<ProfileField, string>> = {};
-      if (error instanceof ApiError) {
-        for (const fieldError of error.fieldErrors) {
-          const head = fieldError.pointer.split("/")[1];
-          if ((head === "username" || head === "email" || head === "password") && !mapped[head]) {
-            mapped[head] = problemMessage(i18n, fieldError.code);
-          }
-        }
-        if (error.code === "conflict") {
-          mapped[body.username !== undefined ? "username" : "email"] =
-            t`This username or email address is already used by another account.`;
-        }
-      }
-      setErrors(mapped);
-      focusFirst(mapped);
-      setFormError(
-        isApiError(error, "conflict")
-          ? t`The account was not saved.`
-          : failureText(i18n, error, t`The account could not be saved. Try again.`),
-      );
-    } finally {
-      setPending(false);
-    }
-  }
-
-  const fieldError = (field: ProfileField) =>
-    errors[field] === undefined || field === "password" || field === "confirm" ? null : (
-      <p id={`${id}-${field}-error`} className="text-sm break-words text-destructive">
-        {errors[field]}
-      </p>
-    );
-
-  return (
-    <SectionCard title={t`Account`}>
-      <form
-        ref={formRef}
-        noValidate
-        aria-label={t`Account`}
-        className="flex min-w-0 flex-col gap-4"
-        onSubmit={(event) => void submit(event)}
-      >
-        <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor={`${id}-username`}>{t`Username`}</Label>
-          <Input
-            id={`${id}-username`}
-            className="h-10"
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="none"
-            value={username}
-            aria-invalid={errors.username !== undefined}
-            aria-describedby={errors.username !== undefined ? `${id}-username-error` : undefined}
-            onChange={(event) => setUsername(event.currentTarget.value)}
-          />
-          {fieldError("username")}
-        </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <Label htmlFor={`${id}-email`}>{t`Email address`}</Label>
-          <Input
-            id={`${id}-email`}
-            type="email"
-            className="h-10"
-            autoComplete="off"
-            spellCheck={false}
-            value={email}
-            aria-invalid={errors.email !== undefined}
-            aria-describedby={errors.email !== undefined ? `${id}-email-error` : undefined}
-            onChange={(event) => setEmail(event.currentTarget.value)}
-          />
-          {fieldError("email")}
-        </div>
-        {actorRoot && !target.email_verified && (
-          <label className="flex min-h-6 w-fit max-w-full cursor-pointer items-start gap-2 text-sm break-words">
-            <input
-              type="checkbox"
-              className={`${checkboxClass} mt-0.5`}
-              checked={verify}
-              onChange={(event) => setVerify(event.currentTarget.checked)}
-            />
-            <span className="min-w-0">
-              <Trans>Mark the email address as confirmed (root admins only)</Trans>
-            </span>
-          </label>
-        )}
-        <label className="flex min-h-6 w-fit max-w-full cursor-pointer items-start gap-2 text-sm break-words">
-          <input
-            type="checkbox"
-            className={`${checkboxClass} mt-0.5`}
-            checked={setPassword}
-            onChange={(event) => setSetPassword(event.currentTarget.checked)}
-          />
-          <span className="min-w-0">
-            <Trans>Set a new password (signs the user out everywhere)</Trans>
-          </span>
-        </label>
-        {setPassword && (
-          <NewPasswordFields
-            errors={{
-              ...(errors.password !== undefined ? { password: errors.password } : {}),
-              ...(errors.confirm !== undefined ? { confirm: errors.confirm } : {}),
-            }}
-            passwordRef={passwordRef}
-            confirmRef={confirmRef}
-          />
-        )}
-        {formError !== undefined && (
-          <p role="alert" className="text-sm break-words text-destructive">
-            {formError}
-          </p>
-        )}
-        <Button
-          type="submit"
-          variant="outline"
-          className="self-start"
-          aria-busy={pending}
-          aria-disabled={pending || undefined}
-        >
-          {pending ? t`Saving…` : t`Save account`}
-        </Button>
-        <p role="status" className="text-sm break-words empty:sr-only">
-          {notice}
-        </p>
-      </form>
-    </SectionCard>
-  );
-}
-
 function RolesForm({
   target,
   onSaved,
@@ -632,23 +556,25 @@ function RolesForm({
   patch,
 }: {
   target: AdminUser;
-  onSaved: (user: AdminUser) => void;
+  onSaved: (user: AdminUser) => Promise<void>;
   onDirty: (dirty: boolean) => void;
   patch: (body: AdminUserUpdate) => Promise<AdminUser>;
 }) {
   const { t, i18n } = useLingui();
   const id = useId();
   const roles = useQuery(roleListQueryOptions);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(
-    new Set(target.roles.map((role) => role.id)),
-  );
   const [error, setError] = useState<string | undefined>(undefined);
   const [pending, setPending] = useState(false);
-  const before = target.roles
-    .map((role) => role.id)
-    .sort()
-    .join();
-  const changed = [...selected].sort().join() !== before;
+  // Every role with whether the user has it; an edit is a tick that was changed.
+  const held: Record<string, boolean> = Object.fromEntries([
+    ...(roles.data ?? []).map((role) => [role.id, false]),
+    ...target.roles.map((role) => [role.id, true]),
+  ]);
+  const ticks = useEdits(held, pending);
+  const selected = new Set(Object.keys(ticks.values).filter((role) => ticks.values[role]));
+  const changed = Object.keys(ticks.edits).some(
+    (role) => ticks.values[role] !== (held[role] ?? false),
+  );
   const [notice, setNotice] = useState("");
   useEffect(() => {
     onDirty(changed && !pending);
@@ -667,11 +593,12 @@ function RolesForm({
       setError(t`A user can hold at most 20 roles.`);
       return;
     }
+    const sent = ticks.edits;
     setPending(true);
     try {
       const next = await patch({ role_ids: [...selected] });
-      setSelected(new Set(next.roles.map((role) => role.id)));
-      onSaved(next);
+      await onSaved(next);
+      ticks.settle(sent);
       setNotice(t`The roles of ${next.username} were saved.`);
     } catch (failure) {
       setError(failureText(i18n, failure, t`The roles could not be saved. Try again.`));
@@ -701,7 +628,11 @@ function RolesForm({
           id={`${id}-roles`}
           roles={roles}
           selected={selected}
-          onChange={setSelected}
+          onChange={(next) => {
+            for (const role of new Set([...selected, ...next])) {
+              if (selected.has(role) !== next.has(role)) ticks.change(role, next.has(role));
+            }
+          }}
           error={error}
           errorId={`${id}-roles-error`}
         />
@@ -737,9 +668,11 @@ function RolesForm({
 function SetupMailSection({
   target,
   canSetPassword,
+  buttonRef,
 }: {
   target: AdminUser;
   canSetPassword: boolean;
+  buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const { t, i18n } = useLingui();
   const mail = useMailSetup();
@@ -787,9 +720,11 @@ function SetupMailSection({
         </div>
       ) : (
         <ActionRow
+          title={t`Setup mail`}
           text={t`The user has not chosen a password yet. A new mail replaces the link of the previous one.`}
         >
           <Button
+            ref={buttonRef}
             variant="outline"
             aria-busy={pending}
             aria-disabled={pending}

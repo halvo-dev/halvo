@@ -125,12 +125,15 @@ export function TimezoneCombobox({
   id,
   value,
   onChange,
+  onClear,
   invalid,
   describedBy,
 }: {
   id: string;
   value: string;
   onChange: (zone: string) => void;
+  /** The text was removed. Without it the chosen zone stays. */
+  onClear?: () => void;
   invalid: boolean;
   describedBy: string | undefined;
 }) {
@@ -154,6 +157,7 @@ export function TimezoneCombobox({
       value={value === "" ? null : value}
       onValueChange={(next) => {
         if (typeof next === "string") onChange(next);
+        else onClear?.();
       }}
       filter={(zone: string, query: string) =>
         matchesZone(searchTexts.get(zone) ?? fold(zone), query)

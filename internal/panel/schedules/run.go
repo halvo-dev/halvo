@@ -539,8 +539,8 @@ func (s *Service) Advance(ctx context.Context, id string) (time.Duration, error)
 		}
 		if run.Started == nil {
 			if run.online {
-				var online bool
-				if err := tx.QueryRow(ctx, `SELECT runtime_state='running' FROM servers.servers WHERE id=$1`, run.server).Scan(&online); err != nil {
+				online, err := servers.Online(ctx, tx, run.server)
+				if err != nil {
 					return err
 				}
 				if !online {

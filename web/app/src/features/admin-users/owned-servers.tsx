@@ -17,7 +17,7 @@ import { OwnerPicker, type PickedUser } from "@/features/admin-servers/owner-pic
 import type { AdminUser } from "@/features/admin-users/user-queries";
 import { type AdminServerListItem, api, unwrap } from "@/lib/api";
 import { failureText } from "@/lib/form-errors";
-import { canPerform } from "@/lib/permissions";
+import { canPerform, holdsEverywhere } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
 /** The servers the user owns, as far as the caller may see them. */
@@ -28,13 +28,23 @@ export function useOwnedServers(userId: string) {
     ...adminServerListQueryOptions("", undefined, userId),
     enabled,
   });
-  return { enabled, query, servers: query.data?.pages.flatMap((page) => page.data) };
+  const servers = query.data?.pages.flatMap((page) => page.data);
+  const everyNode = holdsEverywhere(current, "admin.servers.read");
+  return {
+    enabled,
+    query,
+    servers,
+    /** The panel lists only servers on the caller's nodes: whether these are all nodes. */
+    everyNode,
+    /** Whether `servers` are all servers of the user, so that their number may be named. */
+    complete: everyNode && servers !== undefined && !query.hasNextPage,
+  };
 }
 
 type Result = { server: AdminServerListItem; error?: string };
 
 /** Every server of the owner, fresh from the panel (all pages). */
-async function allOwned(ownerId: string): Promise<AdminServerListItem[]> {
+export async function allOwned(ownerId: string): Promise<AdminServerListItem[]> {
   const out: AdminServerListItem[] = [];
   let cursor: string | undefined;
   do {
@@ -56,7 +66,7 @@ export function OwnedServersSection({ target }: { target: AdminUser }) {
   const id = useId();
   const current = useCurrentUser();
   const queryClient = useQueryClient();
-  const { enabled, query, servers } = useOwnedServers(target.id);
+  const { enabled, query, servers, everyNode } = useOwnedServers(target.id);
   const canTransfer = canPerform(current, "admin.servers.details");
   const [heir, setHeir] = useState<PickedUser | undefined>(undefined);
   const [confirming, setConfirming] = useState(false);
@@ -118,7 +128,9 @@ export function OwnedServersSection({ target }: { target: AdminUser }) {
   } else if (servers === undefined || servers.length === 0) {
     body = (
       <p className="text-sm text-muted-foreground" data-empty="owned-servers">
-        {t`${name} owns no server.`}
+        {everyNode
+          ? t`${name} owns no server.`
+          : t`${name} owns no server on the nodes you can see. There may be others.`}
       </p>
     );
   } else {
@@ -127,11 +139,19 @@ export function OwnedServersSection({ target }: { target: AdminUser }) {
     body = (
       <>
         <p className="text-sm">
-          {more
-            ? t`${name} owns more servers than shown here (${count} so far).`
-            : count === 1
-              ? t`${name} owns 1 server.`
-              : t`${name} owns ${count} servers.`}
+          {!everyNode ? (
+            <Plural
+              value={count}
+              one="# server on the nodes you can see. There may be others."
+              other="# servers on the nodes you can see. There may be others."
+            />
+          ) : more ? (
+            t`${name} owns more servers than shown here (${count} so far).`
+          ) : count === 1 ? (
+            t`${name} owns 1 server.`
+          ) : (
+            t`${name} owns ${count} servers.`
+          )}
         </p>
         <ul aria-label={t`Servers of ${name}`} className="flex min-w-0 flex-col divide-y">
           {servers.map((server) => (

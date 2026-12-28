@@ -583,6 +583,12 @@ func TestDirectDeliveryReconnects(t *testing.T) {
 		}
 		w.listening()
 		missed := w.commands("pending")
+		// PostgreSQL knows the listener before the panel has read the time at
+		// which it began. A delivery shows that it has.
+		w.revoke()
+		if got := w.s.next(t); slices.Contains(missed, got.command) {
+			t.Fatalf("delivered %s, missed %v", got.command, missed)
+		}
 		w.p.Clock.Advance(time.Minute)
 		w.revoke()
 		if got := w.s.next(t); slices.Contains(missed, got.command) || len(missed) != outage {

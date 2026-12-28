@@ -77,7 +77,7 @@ describe("owned servers on the user page (J-13)", () => {
     expect(within(section).getByRole("link", { name: "Survival" })).toBeInTheDocument();
     expect(queries.some((params) => params.get("owner_id") === USER_ID)).toBe(true);
     expect(within(section).getByText("leaver owns 2 servers.")).toBeInTheDocument();
-    const deleteSection = screen.getByRole("region", { name: "Delete user" });
+    const deleteSection = screen.getByRole("region", { name: "Status and deletion" });
     expect(deleteSection).toHaveTextContent(
       "The user still owns 2 servers. Transfer or delete them first",
     );

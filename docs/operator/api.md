@@ -55,7 +55,7 @@ Without a `password` the user gets an email to set one, which needs a configured
 
 ## Send a console command
 
-`POST /api/client/servers/{server_id}/command` writes one line to the console of a running server. It needs an account key of a user with `server.console.command` on the server.
+`POST /api/client/servers/{server_id}/command` writes one line to the console of a server that is **running**, or that stays **starting** after its start is done ([how a start ends](eggs.md#how-long-a-server-may-take-to-start-and-to-stop)). It needs an account key of a user with `server.console.command` on the server.
 
 ```sh
 curl --config api.conf -H 'Content-Type: application/json' -H 'Idempotency-Key: restart-notice-2026-01-10' \
@@ -65,6 +65,7 @@ curl --config api.conf -H 'Content-Type: application/json' -H 'Idempotency-Key: 
 
 - 204 means the line was written to the server. The answer never contains the server's output.
 - A line has at most 1024 bytes and no control characters.
+- 409 `server_not_running` means the line was not written: the server is in another state, its start or restart is not done yet, or it is being installed. A node that still runs the previous release answers the same for a server that stays **starting**.
 - 502 `console_write_uncertain` means the panel cannot tell whether the line arrived. It does not send the line again by itself; check the console before you repeat a command that must not run twice.
 - With an `Idempotency-Key`, a repeated request with the same key and body does not send the line a second time. The panel remembers a key for at least seven days; after that, the same key counts as a new request.
 - The activity log records that a command was sent and how long it was, not its text.

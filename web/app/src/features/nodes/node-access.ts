@@ -5,8 +5,7 @@
 // The contract asks for `admin.nodes.read` to see a node and its ports, for
 // `admin.nodes.manage` to change them, and for the latter on every node to
 // create a node or to issue an enrollment token (infra/http adminAll).
-import type { CurrentUser } from "@/lib/permissions";
-import { canPerform } from "@/lib/permissions";
+import { canPerform, holdsEverywhere } from "@/lib/permissions";
 import { useCurrentUser } from "@/lib/session";
 
 export interface NodeAccess {
@@ -35,17 +34,7 @@ export function useMayManageNode(nodeId: string): boolean {
   return canPerform(useCurrentUser(), "admin.nodes.manage", { nodeId });
 }
 
-function managesEveryNode(user: CurrentUser | undefined): boolean {
-  if (user === undefined) return false;
-  if (user.root_admin || user.adminGrants?.root === true) return true;
-  return (
-    user.adminGrants?.grants.some(
-      (grant) => grant.permission === "admin.nodes.manage" && grant.scope.all,
-    ) ?? false
-  );
-}
-
 /** Whether the viewer may add a node or issue an enrollment token. */
 export function useMayEnrollNodes(): boolean {
-  return managesEveryNode(useCurrentUser());
+  return holdsEverywhere(useCurrentUser(), "admin.nodes.manage");
 }
