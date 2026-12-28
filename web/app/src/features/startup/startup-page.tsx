@@ -664,7 +664,7 @@ function StartupEditor({ source }: { source: Source }) {
           {t`An image of the egg`}
         </label>
         {!useCustom && (
-          <div className="flex min-w-0 flex-col gap-2 pl-6">
+          <div className="flex min-w-0 flex-col gap-2 ps-6">
             <Label htmlFor={imageId}>{t`Image`}</Label>
             <select
               id={imageId}
@@ -694,7 +694,7 @@ function StartupEditor({ source }: { source: Source }) {
           {t`A custom image`}
         </label>
         {useCustom && (
-          <div className="flex flex-col gap-2 pl-6">
+          <div className="flex flex-col gap-2 ps-6">
             <Label htmlFor={customId}>{t`Image reference`}</Label>
             <Input
               id={customId}

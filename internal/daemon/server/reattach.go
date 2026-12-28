@@ -64,7 +64,7 @@ func (a *actor) scanAttachment(ctx context.Context, id string, attachment runtim
 		ready := func() {
 			once.Do(func() {
 				select {
-				case a.ready <- readyEvent{id: id, at: time.Now()}:
+				case a.ready <- id:
 				case <-ctx.Done():
 				}
 			})
@@ -161,7 +161,7 @@ func (a *actor) reattach() error {
 		ready := false
 		_ = a.replay(id, a.lostAt, now, detector, func() { ready = true })
 		if ready {
-			if err = a.becameReady(now); err != nil {
+			if err = a.becameReady(); err != nil {
 				_ = attachment.Close()
 				return err
 			}

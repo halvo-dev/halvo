@@ -132,12 +132,17 @@ func ParsePrefix(prefix string) (string, error) {
 	return normalizeHost(parts[0]) + "/" + strings.Join(parts[1:], "/") + string(sep), nil
 }
 
-// DefaultPrefixes are the default pull prefixes of D46 and their owners.
+// DefaultPrefixes are the default pull prefixes of D46 and their owners. games
+// and steamcmd are listed for the owners whose images eggs still use.
 func DefaultPrefixes() []string {
 	return []string{
 		"ghcr.io/pterodactyl/yolks:", "ghcr.io/pterodactyl/installers:", // GitHub organization pterodactyl
+		"ghcr.io/pterodactyl/games:", "ghcr.io/pterodactyl/steamcmd:",
 		"ghcr.io/parkervcp/yolks:", "ghcr.io/parkervcp/installers:", // GitHub user parkervcp
+		"ghcr.io/parkervcp/games:", "ghcr.io/parkervcp/steamcmd:",
+		"ghcr.io/ptero-eggs/yolks:", "ghcr.io/ptero-eggs/installers:", // GitHub organization ptero-eggs
 		"ghcr.io/pelican-eggs/yolks:", "ghcr.io/pelican-eggs/installers:", // GitHub organization pelican-eggs
+		"ghcr.io/pelican-eggs/games:", "ghcr.io/pelican-eggs/steamcmd:",
 	}
 }
 

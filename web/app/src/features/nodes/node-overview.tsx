@@ -768,7 +768,7 @@ function UnknownContainers({ node }: { node: Node }) {
           <table className="w-full min-w-md border-collapse text-sm">
             <caption className="sr-only">{t`Unknown Halvo containers`}</caption>
             <thead>
-              <tr className="border-b text-left text-muted-foreground">
+              <tr className="border-b text-start text-muted-foreground">
                 <th scope="col" className="px-3 py-2 font-medium">
                   {t`Container`}
                 </th>

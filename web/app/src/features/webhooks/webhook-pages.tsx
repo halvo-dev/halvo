@@ -317,7 +317,7 @@ function AfterCreatingNote() {
     <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
       <Trans>The signing secret is shown once after creating.</Trans>
       <InfoPopover label={t`After creating`}>
-        <ol className="flex list-decimal flex-col gap-2 pl-5">
+        <ol className="flex list-decimal flex-col gap-2 ps-5">
           <li>
             <Trans>
               Halvo shows the signing secret once. Store it with the receiver; it cannot be shown

@@ -244,7 +244,7 @@ function CaptchaChoices() {
       {/* Density rule 5: the three choices are help for the decision, not
           something to read on every visit, so they sit behind a disclosure. */}
       <Disclosure data-captcha-help="" label={<Trans>What the choices mean</Trans>}>
-        <span className="mt-1 flex flex-col gap-2 pl-5.5">
+        <span className="mt-1 flex flex-col gap-2 ps-5.5">
           <span>
             <Trans>
               <strong className="font-medium text-foreground">Off</strong> (default): no check.

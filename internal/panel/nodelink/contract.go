@@ -96,6 +96,7 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0637: the settings for the exports.
 // TASK-0555: the startup mode, the installer's rootfs and the node's budget for
 // a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
+// TASK-0556: the native stop.
 // TASK-0653: the waiting start of the server runtime report.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55},
@@ -114,6 +115,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.ServerSpec":            {33, 36},
 	"halvo.daemon.v1.InstallSpec":           {5},
 	"halvo.daemon.v1.SystemInfo":            {19},
+	"halvo.daemon.v1.StopMethod":            {3},
 	"halvo.daemon.v1.ServerRuntimeReport":   {9},
 }
 
@@ -174,8 +176,14 @@ var v113ClearedValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 
 // v113BuiltValues are the v113Values and v113ClearedValues whose feature
 // exists, as v113Built is for fields: a v1.13 node sends and receives them, no
-// other node does. The task that builds one adds it here.
-var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{}
+// other node does. The task that builds one adds it here. TASK-0556: the stop
+// signals SIGABRT and SIGKILL.
+var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
+	"halvo.daemon.v1.StopSignal": {
+		protoreflect.EnumNumber(daemonv1.StopSignal_STOP_SIGNAL_SIGABRT),
+		protoreflect.EnumNumber(daemonv1.StopSignal_STOP_SIGNAL_SIGKILL),
+	},
+}
 
 // gatedValue reports whether the values in gate hold n of enum for a node on
 // contract.

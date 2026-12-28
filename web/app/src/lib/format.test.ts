@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   formatByteRate,
   formatBytes,
+  formatBytesOf,
   formatDateTime,
   formatListTime,
   formatMiB,
@@ -73,6 +74,14 @@ describe("datetime-local in the account's zone (D16)", () => {
 });
 
 describe("units (SPEC-0014 D40)", () => {
+  // Task: TASK-0676 AC-03
+  it("keeps a size left-to-right in right-to-left text only", () => {
+    expect(formatBytes(6 * 1024 ** 3, "ar")).toMatch(/^\u2066\S+ GiB\u2069$/);
+    const share = formatBytesOf(6 * 1024 ** 3, 20 * 1024 ** 3, "ar");
+    expect(share.startsWith("\u2066") && share.endsWith("\u2069")).toBe(true);
+    expect(formatBytesOf(6 * 1024 ** 3, 20 * 1024 ** 3, "en")).toBe("6 GiB / 20 GiB");
+  });
+
   it("formats binary by default and decimal by the account's choice", () => {
     expect(formatBytes(1_048_576, "en")).toBe("1 MiB");
     expect(formatMiB(2048, "en")).toBe("2 GiB");

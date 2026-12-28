@@ -266,8 +266,12 @@ func TestCorpusLicenses(t *testing.T) {
 // defaultPrefixes are the trusted prefixes of D46.
 var defaultPrefixes = []string{
 	"ghcr.io/pterodactyl/yolks:", "ghcr.io/pterodactyl/installers:",
+	"ghcr.io/pterodactyl/games:", "ghcr.io/pterodactyl/steamcmd:",
 	"ghcr.io/parkervcp/yolks:", "ghcr.io/parkervcp/installers:",
+	"ghcr.io/parkervcp/games:", "ghcr.io/parkervcp/steamcmd:",
+	"ghcr.io/ptero-eggs/yolks:", "ghcr.io/ptero-eggs/installers:",
 	"ghcr.io/pelican-eggs/yolks:", "ghcr.io/pelican-eggs/installers:",
+	"ghcr.io/pelican-eggs/games:", "ghcr.io/pelican-eggs/steamcmd:",
 }
 
 // normalize applies D46: registry lowercase, docker.io and library/

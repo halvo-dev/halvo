@@ -298,7 +298,7 @@ export function KeyList({ keys }: { keys: readonly string[] }) {
         />
         {t`Technical keys (${keys.length})`}
       </summary>
-      <ul className="mt-1 flex flex-col gap-0.5 ps-6 font-mono text-xs text-muted-foreground">
+      <ul className="mt-1 flex flex-col gap-0.5 ps-6 rtl:ps-0 rtl:pe-6 font-mono text-xs text-muted-foreground">
         {keys.map((key) => (
           <li key={key} translate="no" className="break-all select-all">
             {key}

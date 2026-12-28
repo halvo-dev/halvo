@@ -159,7 +159,7 @@ export function TaskSummary({ tasks }: { tasks: readonly ScheduleTask[] }) {
     return <p className="text-sm text-muted-foreground">{t`No tasks: a run does nothing.`}</p>;
   }
   return (
-    <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm">
+    <ol className="flex list-decimal flex-col gap-1 ps-5 text-sm">
       {tasks
         .toSorted((a, b) => a.sequence - b.sequence)
         .map((task) => (
@@ -250,7 +250,7 @@ function EntryList({ label, entries }: { label: string; entries: readonly string
   return (
     <ol
       aria-label={label}
-      className="mt-1 flex list-decimal flex-col gap-0.5 pl-8 marker:text-muted-foreground"
+      className="mt-1 flex list-decimal flex-col gap-0.5 ps-8 marker:text-muted-foreground"
     >
       {lines.map(({ key, text }) => (
         <li key={key} data-entry="">

@@ -350,7 +350,7 @@ export function ServerQuickActions({
           params={{ serverId: server.id }}
           className={cn(
             buttonVariants({ variant: "link", size: "sm" }),
-            "relative z-10 mr-1 -ml-1.5 h-8 gap-1.5 px-1.5 text-sm [&_svg:not([class*='size-'])]:size-4",
+            "relative z-10 me-1 -ms-1.5 h-8 gap-1.5 px-1.5 text-sm [&_svg:not([class*='size-'])]:size-4",
           )}
         >
           <TerminalIcon aria-hidden="true" />
@@ -481,7 +481,7 @@ export function ServerRowMenu({
 /** The outcome of copying from a row menu (`useMenuCopy`), left of the menu button. */
 export function RowCopyStatus({ children }: { children: ReactNode }) {
   return (
-    <span className="absolute top-1/2 right-full z-10 mr-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-right has-[>span:empty]:sr-only">
+    <span className="absolute top-1/2 end-full z-10 me-1 w-max max-w-40 -translate-y-1/2 rounded-md bg-card text-end has-[>span:empty]:sr-only">
       {children}
     </span>
   );

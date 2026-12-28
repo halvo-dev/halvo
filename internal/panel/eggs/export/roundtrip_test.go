@@ -474,7 +474,7 @@ func randomDefinition(r *rand.Rand) format.Definition {
 	// A name of spaces only is kept too, but the importer asks for a better one.
 	d := format.Definition{Format: format.FormatV1, Name: pick(g, "Egg", "E"+g.word()), Author: pick(g, "", "a@example.test", g.word()),
 		Description: pick(g, "", g.word(), g.lines()), Tags: []string{}, Features: []string{}, DefaultPort: 25565,
-		StopTimeoutSeconds: 30, StartupTimeoutSeconds: 300, Started: format.Started{Substrings: []string{}, Regexes: []string{}, StripAnsi: g.chance(30)},
+		StopTimeoutSeconds: importer.DefaultStopTimeout, StartupTimeoutSeconds: 300, Started: format.Started{Substrings: []string{}, Regexes: []string{}, StripAnsi: g.chance(30)},
 		ConfigFiles: []format.ConfigFile{}, Variables: []format.Variable{}, FileDenylist: []string{}}
 	if g.chance(30) {
 		d.Tags = []string{"minecraft", "a-1"}

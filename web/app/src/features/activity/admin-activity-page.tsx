@@ -126,7 +126,7 @@ export function searchTarget(value: string): "server_id" | "actor_id" | "subject
 }
 
 /** A button that opens a popover and stands in the bar like the selects beside it. */
-const triggerClass = `${selectClass} flex items-center text-left data-[active=true]:border-primary`;
+const triggerClass = `${selectClass} flex items-center text-start data-[active=true]:border-primary`;
 const popupClass =
   "flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-4 rounded-xl border border-border-strong bg-popover p-4 text-sm text-popover-foreground shadow-md outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none";
 
@@ -246,7 +246,7 @@ function ActivityFilters({
           {active.map((item) => (
             <li
               key={item.key}
-              className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-card py-1 pr-1 pl-2.5 text-xs"
+              className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-card py-1 pe-1 ps-2.5 text-xs"
             >
               <span className="text-muted-foreground">{item.label}</span>
               <code translate="no" className="min-w-0 font-mono break-all">
