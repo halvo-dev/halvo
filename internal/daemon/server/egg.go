@@ -652,10 +652,15 @@ func (a *actor) startLeader(c *store.Command) bool {
 	return true
 }
 
-// kickStarts continues starts that waited for a leader.
+// kickStarts continues starts that waited for a leader. A crash start whose
+// backoff passed goes through runCrashStarts again.
 func (a *actor) kickStarts() error {
 	for _, c := range a.open("start") {
-		if (c.Phase == "accepted" || c.Phase == "stopped") && a.work[c.ID] == nil && !a.crashStartWaits(c) {
+		if isCrashStart(c) && c.Phase == "accepted" {
+			a.crashStartDue = a.crashStartDue || !a.crashStartWaits(c)
+			continue
+		}
+		if (c.Phase == "accepted" || c.Phase == "stopped") && a.work[c.ID] == nil {
 			if err := a.start(c, false); err != nil {
 				return err
 			}

@@ -231,32 +231,26 @@ func (a *actor) endCrashStarts() (ended []*store.Command) {
 	return ended
 }
 
-// runCrashStarts runs the open crash starts once the mailbox is drained.
-// The refusals of an accepted start apply to them as well
-// (internalStartRefusal). An error while draining keeps the crash start due
-// (review N3), so a surviving actor still runs it.
+// runCrashStarts runs the open crash starts once the mailbox is drained. An
+// error while draining keeps the crash start due (review N3), so a surviving
+// actor still runs it.
 func (a *actor) runCrashStarts() error {
-drain:
-	for {
-		select {
-		case req := <-a.mailbox:
-			if err := a.accept(req); err != nil {
-				a.crashStartDue = true
-				return err
-			}
-		default:
-			break drain
-		}
+	if err := a.drainMailbox(); err != nil {
+		return err
 	}
 	for _, c := range a.open("start") {
-		if !isCrashStart(c) || c.Phase != "accepted" {
-			continue
+		if !isCrashStart(c) || c.Phase != "accepted" || !a.startLeader(c) {
+			continue // behind another start: kickStarts comes back to it
 		}
-		code, err := a.internalStartRefusal()
+		code, err := a.crashStartRefusal()
 		if err != nil {
 			return err
 		}
+		if c.Phase == "done" {
+			continue // canceled while the panel was asked
+		}
 		if code != "" {
+			a.manager.options.Logger.Warn("server not started after its crash", "server_id", a.record.ID, "error_code", code)
 			if err = a.finish(c, code); err != nil {
 				return err
 			}
@@ -267,6 +261,46 @@ drain:
 		}
 	}
 	return nil
+}
+
+// drainMailbox handles the requests that already wait, before a crash start.
+func (a *actor) drainMailbox() error {
+	for {
+		select {
+		case req := <-a.mailbox:
+			if err := a.accept(req); err != nil {
+				a.crashStartDue = true
+				return err
+			}
+		default:
+			return nil
+		}
+	}
+}
+
+// crashStartRefusal decides with the panel's current spec whether a crash start
+// may run: the server can have been suspended since the daemon last read it
+// (TASK-0671). The spec of a server being deleted is never read again.
+//
+// Without an answer the held spec decides, so a server comes back from a crash
+// while the panel is down; a suspended one is stopped once the node is
+// connected again. A refusal of the panel counts as no answer: it also says
+// not_found when its database fails.
+func (a *actor) crashStartRefusal() (string, error) {
+	if code, err := a.internalStartRefusal(); code != "" || err != nil {
+		return code, err
+	}
+	if err := a.pullSpec(a.spec.GetGeneration()); err != nil {
+		if code := runtime.Code(err); code != "runtime_failed" {
+			return code, nil // the daemon itself refuses this spec
+		}
+		a.manager.options.Logger.Warn("the panel did not send the settings; the crashed server starts with its stored settings", "server_id", a.record.ID, "error", err.Error())
+	}
+	// A stop that arrived meanwhile comes first.
+	if err := a.drainMailbox(); err != nil {
+		return "", err
+	}
+	return a.internalStartRefusal()
 }
 
 // internalStartRefusal is the refusal of the daemon's own start (after a crash
