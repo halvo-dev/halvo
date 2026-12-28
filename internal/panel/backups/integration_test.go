@@ -718,10 +718,11 @@ func TestPinnedGatewaysRefuseContentNotMatchingID(t *testing.T) {
 				t.Fatalf("restore through the %s gateway: %v", kind, err)
 			}
 			for _, typ := range []string{"data", "index", "snapshots", "keys", "locks"} {
-				valid := []byte(kind + " " + typ + " object")
+				// Long enough for the proxy not to refuse them by their size.
+				valid := bytes.Repeat([]byte(kind+" "+typ+" object "), 5)
 				id := hashID(valid)
 				path := "/" + g.id + "/" + typ + "/" + id
-				for _, forged := range [][]byte{[]byte("forged " + typ), nil} {
+				for _, forged := range [][]byte{bytes.Repeat([]byte("forged "+typ+" "), 8), nil} {
 					if got := g.request(t, http.MethodPost, path, forged, g.credential); got != http.StatusBadRequest {
 						t.Errorf("%s POST with %d forged bytes = %d", typ, len(forged), got)
 					}
@@ -821,7 +822,7 @@ func TestPinnedGatewaysAdmissionRevocationAndLayout(t *testing.T) {
 			if got, stored := g.fetch(t, path); got != 200 || !bytes.Equal(stored, parallel) {
 				t.Fatalf("parallel POST left status %d, %d bytes", got, len(stored))
 			}
-			lock := []byte("lock")
+			lock := bytes.Repeat([]byte("lock"), 16)
 			lockPath := "/" + g.id + "/locks/" + hashID(lock)
 			if g.request(t, "POST", lockPath, lock, g.credential) != 200 || g.request(t, "DELETE", lockPath, nil, g.credential) != 200 {
 				t.Fatal("lock deletion refused")
@@ -842,7 +843,8 @@ func TestPinnedGatewaysAdmissionRevocationAndLayout(t *testing.T) {
 			if g.proxy.Reload() != nil {
 				t.Fatal("budget reload")
 			}
-			if got := g.request(t, "POST", "/"+g.id+"/index/"+hashID(payload), payload, g.credential); got != 507 {
+			index := bytes.Repeat(payload, 4)
+			if got := g.request(t, "POST", "/"+g.id+"/index/"+hashID(index), index, g.credential); got != 507 {
 				t.Fatalf("hard budget %d", got)
 			}
 			// Permit the attempt's lock, then refuse its new incompressible pack.

@@ -7,11 +7,13 @@ import (
 
 // diagnosticWriter keeps only hashes of unreadable paths. Restic 0.19.1 sends
 // JSON file errors to stderr, while missing top-level sources use a text line.
-// Neither diagnostic text nor repository credentials can leave this type.
+// Neither diagnostic text nor repository credentials can leave this type: of a
+// Go panic it keeps only that there was one.
 type diagnosticWriter struct {
 	line         []byte
 	bytes, lines int
 	items        map[[32]byte]struct{}
+	panicked     bool
 	err          error
 	cancel       func()
 }
@@ -43,6 +45,7 @@ func (d *diagnosticWriter) record() {
 	if len(d.line) == 0 {
 		return
 	}
+	d.panicked = d.panicked || strings.HasPrefix(string(d.line), "panic: ")
 	var event struct {
 		MessageType string `json:"message_type"`
 		Item        string `json:"item"`

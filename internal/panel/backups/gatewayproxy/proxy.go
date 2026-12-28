@@ -486,6 +486,23 @@ func contentID(path string) ([]byte, bool) {
 	return id, err == nil && len(id) == sha256.Size
 }
 
+// smallestObject is the least size that restic 0.19.1 can write an object of
+// this kind with. It encrypts these three as one piece, 16 bytes of nonce, the
+// content and 16 bytes of MAC, and a snapshot has the 32 random bytes of its
+// tree ID in it. restic crashes on a shorter file instead of reporting it, so
+// one such object would stop the repository.
+func smallestObject(path string) int64 {
+	if s := strings.Split(strings.TrimPrefix(path, "/"), "/"); len(s) == 3 {
+		switch s[1] {
+		case "snapshots":
+			return 64
+		case "index", "locks":
+			return 33
+		}
+	}
+	return 0
+}
+
 func fits(used, reserved, length, bound int64) bool {
 	return length >= 0 && used >= 0 && reserved >= 0 && used <= bound && reserved <= bound-used && length <= bound-used-reserved
 }
@@ -544,6 +561,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	want, addressed := contentID(r.URL.Path)
 	if addressed && r.ContentLength == 0 && !bytes.Equal(want, emptyContentID[:]) {
 		// No byte could be withheld from an empty body; refuse it unforwarded.
+		refuseUnread(w, http.StatusBadRequest)
+		return
+	}
+	if r.ContentLength < smallestObject(r.URL.Path) {
 		refuseUnread(w, http.StatusBadRequest)
 		return
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/recovery"
+	"github.com/halvo/halvo/internal/shared/restic"
 	"github.com/halvo/halvo/internal/shared/secret"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -246,6 +247,43 @@ func TestRootNativeManagementLifecycleAndCrashResume(t *testing.T) {
 	success(&daemonv1.PruneRepository{Repository: f.repo})
 	if !success(&daemonv1.SampleRestore{Repository: f.repo, SnapshotId: good, MaxFiles: 64, MaxBytes: 256 << 20}).GetManagement().GetSampleOk() {
 		t.Fatal("the good snapshot is not restorable")
+	}
+
+	// Task: TASK-0679 AC-01: restic crashes on a file this short, in the sandbox
+	// too, and the backup leaves its lock.
+	content := "fifteen bytes.."
+	short, err := restic.SnapshotDigest(strings.NewReader(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, f.repo.RepositoryId, "snapshots", short), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	backup := func() daemonv1.CommandOutcome {
+		t.Helper()
+		c, b := f.attempt(t)
+		out, e := s.Execute(t.Context(), c, b, root)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return out.GetOutcome()
+	}
+	if row := run(wire(&daemonv1.PruneRepository{Repository: f.repo})); row.Result().GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED {
+		t.Fatal("prune beside a short snapshot", row.Result())
+	}
+	if got := backup(); got != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED {
+		t.Fatal("backup beside a short snapshot", got)
+	}
+	clear(seen)
+	for _, info := range success(&daemonv1.ListSnapshots{Repository: f.repo, Limit: 1000}).GetSnapshots().GetSnapshots() {
+		seen[info.GetId()] = info.GetTime() != nil && info.GetTreeId() != ""
+	}
+	if !maps.Equal(seen, map[string]bool{good: true, short: false}) {
+		t.Fatal("listed", seen)
+	}
+	success(&daemonv1.ForgetSnapshots{Repository: f.repo, SnapshotIds: []string{short}})
+	if got := backup(); got != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		t.Fatal("backup after the deletion", got)
 	}
 
 	success(&daemonv1.DeleteRepository{Repository: f.repo})
