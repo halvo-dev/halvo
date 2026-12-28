@@ -266,14 +266,14 @@ function RotationView({
           aria-label={t`Repositories of the rotation`}
           className="rounded-none border-0 bg-transparent shadow-none"
         >
-          <table className="w-full min-w-0 text-left text-sm">
+          <table className="w-full min-w-0 text-start text-sm">
             <caption className="sr-only">{t`Repositories of the rotation`}</caption>
             <thead>
               <tr className="border-b">
-                <th scope="col" className="py-2 pr-3 font-medium whitespace-nowrap">
+                <th scope="col" className="py-2 pe-3 font-medium whitespace-nowrap">
                   {t`Repository`}
                 </th>
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pe-3 font-medium">
                   {t`Step`}
                 </th>
                 <th scope="col" className="py-2 font-medium">
@@ -284,7 +284,7 @@ function RotationView({
             <tbody>
               {repositories.map((repository, index) => (
                 <tr key={repository.repository_id} className="border-b last:border-0">
-                  <td className="py-2 pr-3 align-top">
+                  <td className="py-2 pe-3 align-top">
                     {/* AC-02 (TASK-0298): the ID only as tooltip and in the disclosure below. */}
                     <span
                       title={repository.repository_id}
@@ -293,7 +293,7 @@ function RotationView({
                       {t`Repository ${n(index + 1)}`}
                     </span>
                   </td>
-                  <td className="py-2 pr-3 align-top">
+                  <td className="py-2 pe-3 align-top">
                     {repository.state === "failed" ? (
                       <span className="text-destructive">{stepLabel(repository.state)}</span>
                     ) : (
@@ -314,7 +314,7 @@ function RotationView({
       )}
       {repositories.length > 0 && (
         <Disclosure className="text-sm" data-technical-ids="" label={t`Repository IDs`}>
-          <ol className="mt-2 flex list-decimal flex-col gap-1 pl-5">
+          <ol className="mt-2 flex list-decimal flex-col gap-1 ps-5">
             {repositories.map((repository) => (
               <li key={repository.repository_id}>
                 <code translate="no" className="font-mono text-xs break-all">

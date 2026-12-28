@@ -343,6 +343,7 @@ const (
 	UrnHalvoProblemOauthFailed                 ProblemType = "urn:halvo:problem:oauth_failed"
 	UrnHalvoProblemOperationCanceled           ProblemType = "urn:halvo:problem:operation_canceled"
 	UrnHalvoProblemOperationInterrupted        ProblemType = "urn:halvo:problem:operation_interrupted"
+	UrnHalvoProblemOperationPending            ProblemType = "urn:halvo:problem:operation_pending"
 	UrnHalvoProblemPasskeyLimitReached         ProblemType = "urn:halvo:problem:passkey_limit_reached"
 	UrnHalvoProblemPasskeySuspect              ProblemType = "urn:halvo:problem:passkey_suspect"
 	UrnHalvoProblemPasskeyUnavailable          ProblemType = "urn:halvo:problem:passkey_unavailable"
@@ -703,6 +704,8 @@ func (e ProblemType) Valid() bool {
 	case UrnHalvoProblemOperationCanceled:
 		return true
 	case UrnHalvoProblemOperationInterrupted:
+		return true
+	case UrnHalvoProblemOperationPending:
 		return true
 	case UrnHalvoProblemPasskeyLimitReached:
 		return true

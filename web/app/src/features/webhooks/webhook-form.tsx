@@ -459,7 +459,7 @@ export function WebhookForm({
           {fields}
         </SideSheetBody>
         <SideSheetFooter className="sm:items-center">
-          <div className="min-w-0 sm:mr-auto">{statusLine}</div>
+          <div className="min-w-0 sm:me-auto">{statusLine}</div>
           <SideSheetClose render={<Button type="button" variant="outline" />}>
             <Trans>Cancel</Trans>
           </SideSheetClose>

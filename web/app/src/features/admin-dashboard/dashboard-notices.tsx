@@ -220,11 +220,11 @@ function NoticeRow({
         className={cn("mt-1 size-4 shrink-0", tone === "warning" ? "text-warning" : "text-info")}
       />
       <p className="min-w-0 flex-1 leading-6 break-words text-muted-foreground">
-        <strong className="mr-1.5 font-semibold text-foreground">{notice.title}</strong>{" "}
+        <strong className="me-1.5 font-semibold text-foreground">{notice.title}</strong>{" "}
         {notice.body}
       </p>
       {notice.action !== undefined && (
-        <div className="flex max-[580px]:w-full max-[580px]:pl-7">{notice.action}</div>
+        <div className="flex max-[580px]:w-full max-[580px]:ps-7">{notice.action}</div>
       )}
     </div>
   );

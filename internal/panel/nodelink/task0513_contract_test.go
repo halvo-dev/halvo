@@ -168,8 +168,9 @@ func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
 // Task: TASK-0513 AC-03
 func TestTASK0513EnumValuesOpenOnlyForV113(t *testing.T) {
 	versions := task0513Versions(t)
-	if len(v113BuiltValues) != 0 {
-		t.Fatalf("v113BuiltValues = %v, but no such feature is built", v113BuiltValues)
+	// TASK-0556 built the two stop signals.
+	if len(v113BuiltValues) != 1 || !slices.Equal(v113BuiltValues["halvo.daemon.v1.StopSignal"], []protoreflect.EnumNumber{3, 4}) {
+		t.Fatalf("v113BuiltValues = %v, want only what is built", v113BuiltValues)
 	}
 	before := v113BuiltValues
 	t.Cleanup(func() { v113BuiltValues = before })

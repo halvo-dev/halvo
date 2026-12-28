@@ -48,7 +48,7 @@ function NodeActivity() {
           <Trans>Audit log</Trans>
           <ChevronRightIcon
             aria-hidden="true"
-            className="size-3.5 transition-transform group-hover/link:translate-x-0.5 motion-reduce:transition-none"
+            className="size-3.5 transition-transform group-hover/link:translate-x-0.5 rtl:group-hover/link:-translate-x-0.5 motion-reduce:transition-none"
           />
         </Link>
       }

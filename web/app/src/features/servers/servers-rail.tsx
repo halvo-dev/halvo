@@ -348,7 +348,7 @@ function Tip({ id, children }: { id: string; children: ReactNode }) {
       data-rail="tip"
       data-tip={id}
     >
-      <div className="-mt-1.5 -mr-2 flex items-center justify-between gap-2">
+      <div className="-mt-1.5 -me-2 flex items-center justify-between gap-2">
         <p className="flex items-center gap-2 font-semibold text-foreground">
           <LightbulbIcon aria-hidden="true" className="size-4 shrink-0 text-primary" />
           <Trans>Tip</Trans>

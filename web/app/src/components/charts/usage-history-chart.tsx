@@ -355,7 +355,7 @@ export function UsageHistoryChart({
           // below puts the middle of each label on its grid line.
           <div
             aria-hidden="true"
-            className="-my-2 flex shrink-0 flex-col justify-between text-right text-xs leading-4 text-muted-foreground tabular-nums"
+            className="-my-2 flex shrink-0 flex-col justify-between text-end text-xs leading-4 text-muted-foreground tabular-nums"
             data-history-axis=""
           >
             {AXIS.map((fraction) => (

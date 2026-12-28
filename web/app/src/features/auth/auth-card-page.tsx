@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 /** A standalone text link on the auth pages, with a 24 px target (WCAG 2.5.8), 44 px on touch. */
 export const authLinkClass =
-  "inline-flex min-h-6 items-center self-start text-left text-sm font-medium text-primary underline-offset-3 hover:underline pointer-coarse:min-h-11";
+  "inline-flex min-h-6 items-center self-start text-start text-sm font-medium text-primary underline-offset-3 hover:underline pointer-coarse:min-h-11";
 
 /**
  * The frame of every public auth page: the panorama fills the page, the brand,
@@ -42,7 +42,7 @@ export function AuthCardPage({
   return (
     <main
       className={cn(
-        "flex min-h-svh flex-col items-center px-[4.5vw] pb-8 min-[781px]:items-start min-[781px]:pl-[10vw]",
+        "flex min-h-svh flex-col items-center px-[4.5vw] pb-8 min-[781px]:items-start min-[781px]:ps-[10vw]",
         // 42rem approximates the sign-in card, see `stableTop`.
         stableTop
           ? "pt-[max(20svh,calc(100svh-42rem))] min-[581px]:pt-[max(2rem,calc((100svh-42rem)/2))]"

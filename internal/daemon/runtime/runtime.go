@@ -68,6 +68,9 @@ type Attachment interface {
 
 // Runtime implements idempotent effects. Find returns nil when absent.
 // Logs returns output since the current start, including output during downtime.
+// Signal with STOP_SIGNAL_UNSPECIFIED sends the container's own stop signal (the
+// STOPSIGNAL of its image, SIGTERM without one), the first half of the runtime's
+// own stop. The caller escalates to Kill, for this signal as for every other.
 type Runtime interface {
 	List(context.Context) ([]Container, error)
 	Find(context.Context, string) (*Container, error)

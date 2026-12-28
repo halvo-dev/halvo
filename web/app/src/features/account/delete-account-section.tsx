@@ -189,7 +189,7 @@ function DeleteAccount({ account }: { account: Account }) {
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-4">
-      <ul className="flex list-disc flex-col gap-1 pl-5 text-sm break-words text-muted-foreground">
+      <ul className="flex list-disc flex-col gap-1 ps-5 text-sm break-words text-muted-foreground">
         <li>
           <Trans>You are signed out everywhere.</Trans>
         </li>

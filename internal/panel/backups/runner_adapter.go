@@ -78,6 +78,10 @@ func (r SharedRunner) CatSnapshot(c context.Context, p Repo, id string) (out Sna
 	})
 	return
 }
+func (r SharedRunner) DamagedSnapshots(c context.Context, p Repo) (damaged []string, err error) {
+	err = r.call(func(s *restic.Runner) error { var e error; damaged, e = s.DamagedSnapshots(c, sharedRepo(p)); return e })
+	return
+}
 func (r SharedRunner) VerifySample(c context.Context, p Repo, id string) error {
 	return r.call(func(s *restic.Runner) error {
 		_, e := s.VerifySample(c, sharedRepo(p), id, restic.SampleSelection{MaxFiles: 64, MaxBytes: 256 << 20})

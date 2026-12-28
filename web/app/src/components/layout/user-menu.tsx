@@ -20,7 +20,7 @@ import {
 import { accountQueryKey, accountQueryOptions } from "@/features/account/account-queries";
 import { announceAccountChange } from "@/features/account/applied-preferences";
 import { api, unwrap } from "@/lib/api";
-import { activateLocale, i18n, isLocale, type Locale } from "@/lib/i18n";
+import { activateLocale, chosenLocale, i18n, isLocale, type Locale } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
 
 // A failed save is shown in the shell (the menu has closed by then).
@@ -36,12 +36,16 @@ const subscribeFailure = (listener: () => void) => {
 };
 const getFailure = () => languageSaveFailed;
 
+/** The save of the latest switch; the next one waits for it, so the last choice is stored last. */
+let latestSave: Promise<void> = Promise.resolve();
+
 /**
  * SPEC-0013 D16 (TASK-0125): signed in, the account's language is the one
  * that applies at every load, so a switch here is saved to the account. The
  * UI switches at once; if the save fails, it goes back to the account's
  * language (the one shown before while the account is not loaded yet, and the
- * account's once it is) and the shell says so.
+ * account's once it is) and the shell says so. Of several switches in quick
+ * succession only the last decides what is shown.
  */
 function useSwitchLanguage(): (locale: Locale) => void {
   const queryClient = useQueryClient();
@@ -51,24 +55,28 @@ function useSwitchLanguage(): (locale: Locale) => void {
     // TASK-0187: the menu keeps the shown language until the new catalog is
     // loaded; one that cannot be loaded is retried by the next switch or load.
     void activateLocale(locale, { persist: true }).catch(() => undefined);
-    void unwrap(api.PATCH("/api/client/account", { body: { language: locale } })).then(
-      (updated) => {
-        queryClient.setQueryData(accountQueryKey, updated);
-        announceAccountChange();
-      },
-      () => {
-        const stored = queryClient.getQueryData<{ language: string }>(accountQueryKey)?.language;
-        const back = isLocale(stored) ? stored : isLocale(shown) ? shown : undefined;
-        if (back !== undefined && back !== locale) {
-          void activateLocale(back, { persist: true }).catch(() => undefined);
-        }
-        if (!isLocale(stored)) {
-          // Not loaded yet: the shell applies the account's language once it is.
+    const save = latestSave
+      .then(() => unwrap(api.PATCH("/api/client/account", { body: { language: locale } })))
+      .then(
+        (updated) => {
+          if (save !== latestSave) return;
+          queryClient.setQueryData(accountQueryKey, updated);
+          announceAccountChange();
+        },
+        () => {
+          if (save !== latestSave) return;
+          const stored = queryClient.getQueryData<{ language: string }>(accountQueryKey)?.language;
+          const back = isLocale(stored) ? stored : isLocale(shown) ? shown : undefined;
+          if (back !== undefined && back !== locale) {
+            void activateLocale(back, { persist: true }).catch(() => undefined);
+          }
+          // Not loaded yet, or an earlier switch was saved: the shell applies
+          // the language the account answers with.
           void queryClient.invalidateQueries({ queryKey: accountQueryKey, exact: true });
-        }
-        setLanguageSaveFailed(true);
-      },
-    );
+          setLanguageSaveFailed(true);
+        },
+      );
+    latestSave = save;
   };
 }
 
@@ -121,7 +129,8 @@ function UserMenuContent({
       <LanguageMenuGroup
         value={i18n.locale}
         onChange={(code) => {
-          if (isLocale(code) && code !== i18n.locale) {
+          // The menu still shows the previous language while the chosen one loads.
+          if (isLocale(code) && code !== chosenLocale()) {
             switchLanguage(code);
             onLanguageSwitch?.();
           }

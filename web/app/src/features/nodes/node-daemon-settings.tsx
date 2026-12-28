@@ -302,7 +302,7 @@ function RejectedFields({ settings }: { settings: DaemonSettings }) {
   const text = useDaemonText();
   if (settings.rejected_fields.length === 0) return null;
   return (
-    <ul className="mt-1.5 flex min-w-0 list-disc flex-col gap-1 pl-4.5">
+    <ul className="mt-1.5 flex min-w-0 list-disc flex-col gap-1 ps-4.5">
       {settings.rejected_fields.map(({ field, code }) => (
         <li key={field} className="break-words" data-rejected-field={field}>
           {/* A field of the other node settings has no name here, only its key. */}
@@ -335,7 +335,7 @@ function NotApplied({ settings }: { settings: DaemonSettings }) {
         </Trans>
       </p>
       {fields.length > 0 && (
-        <ul className="mt-1.5 flex min-w-0 list-disc flex-col gap-1 pl-4.5">
+        <ul className="mt-1.5 flex min-w-0 list-disc flex-col gap-1 ps-4.5">
           {fields.map((field) => (
             <li key={field} className="break-words" data-not-applied={field}>
               <span className="font-medium text-foreground">{text.label(field)}</span>

@@ -94,20 +94,25 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 	sort.Strings(selected)
 	var damaged []string
 	for _, snapshot := range selected {
+		// A deleted backup does not know a snapshot that is still here damaged
+		// (storeDamagedSnapshot); storeSuspicious skips a readable one.
 		var known bool
-		if err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2)`, id, snapshot).Scan(&known); err != nil {
+		if err := s.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND deleted_at IS NULL)`, id, snapshot).Scan(&known); err != nil {
 			return err
 		}
 		if known {
 			continue
 		}
 		info, err := s.Runner.CatSnapshot(ctx, repo, snapshot)
-		if errors.Is(err, restic.ErrSnapshot) || err == nil && !describes(info, snapshot) {
+		if errors.Is(err, restic.ErrSnapshot) || err == nil && info.ID != snapshot {
 			damaged = append(damaged, snapshot)
 			continue
 		}
 		if err != nil {
 			return unavailable()
+		}
+		if !storableTags(info.Tags) {
+			info.Tags = nil
 		}
 		if err := s.storeSuspicious(ctx, s.Pool, id, snapshot, info.Time, info.Tags); err != nil {
 			return err
@@ -127,9 +132,10 @@ func (s *Service) scanSnapshots(ctx context.Context, id, runID string) error {
 	return s.readMissingDigests(ctx, repo, id, selected)
 }
 
-// describes reports whether info is usable as evidence for the snapshot.
-func describes(info Snapshot, snapshot string) bool {
-	return info.ID == snapshot && len(info.Tags) <= 32 && !slices.ContainsFunc(info.Tags, func(tag string) bool { return len(tag) > 512 })
+// storableTags bounds the tags kept as evidence. A snapshot with more or longer
+// ones is readable all the same and is kept without them.
+func storableTags(tags []string) bool {
+	return len(tags) <= 32 && !slices.ContainsFunc(tags, func(tag string) bool { return len(tag) > 512 })
 }
 
 // storeDamaged keeps the snapshots that restic could not describe as evidence
@@ -150,7 +156,7 @@ func (s *Service) storeDamaged(ctx context.Context, repo Repo, repository string
 		return unavailable()
 	}
 	for _, snapshot := range listed {
-		if err := s.storeSuspicious(ctx, s.Pool, repository, snapshot, time.Time{}, nil); err != nil {
+		if err := s.storeDamagedSnapshot(ctx, s.Pool, repository, snapshot, s.Clock.Now()); err != nil {
 			return err
 		}
 	}

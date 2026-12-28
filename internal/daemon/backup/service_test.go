@@ -61,6 +61,11 @@ type fakeRunner struct {
 	pages      []restic.SnapshotPage
 	cursors    []string
 	limits     []int
+	garbage    bool // restic cannot describe a snapshot although it lists it
+}
+
+func (r *fakeRunner) Undescribed(context.Context, restic.Repo, string) (bool, error) {
+	return r.garbage, nil
 }
 
 func (r *fakeRunner) Init(context.Context, restic.Repo) error {
@@ -165,6 +170,8 @@ func (f *fixture) command(t *testing.T, action any) *daemonv1.Command {
 		c.Action = &daemonv1.Command_RepositoryStats{RepositoryStats: x}
 	case *daemonv1.RemoveKey:
 		c.Action = &daemonv1.Command_RemoveKey{RemoveKey: x}
+	case *daemonv1.ForgetSnapshots:
+		c.Action = &daemonv1.Command_ForgetSnapshots{ForgetSnapshots: x}
 	case *daemonv1.ListSnapshots:
 		c.Action = &daemonv1.Command_ListSnapshots{ListSnapshots: x}
 	case *daemonv1.RemoveRecoveryFile:

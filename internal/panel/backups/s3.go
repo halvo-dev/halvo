@@ -19,6 +19,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/backups/gatewayproxy"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/shared/recovery"
+	"github.com/halvo/halvo/internal/shared/restic"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
 
@@ -487,6 +488,20 @@ func (b *S3Backend) DeletePath(ctx context.Context, t Target, r Repository, path
 	return err
 }
 
+// SnapshotDigest hashes one snapshot object under this repository.
+func (b *S3Backend) SnapshotDigest(ctx context.Context, t Target, r Repository, snapshot string) (string, error) {
+	c, close, err := b.client(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	defer close()
+	data, _, err := c.request(ctx, http.MethodGet, objectPrefix(t)+r.ID+"/"+snapshotPath(snapshot), nil, nil)
+	if err != nil {
+		return "", err
+	}
+	return restic.SnapshotDigest(bytes.NewReader(data))
+}
+
 func s3Profile(t Target, name string) (string, error) {
 	if t.View.S3 == nil {
 		return "", unavailable()
@@ -572,6 +587,12 @@ func (b TargetBackend) DeletePath(ctx context.Context, t Target, r Repository, p
 		return b.S3.DeletePath(ctx, t, r, path)
 	}
 	return (DiskBackend{}).DeletePath(ctx, t, r, path)
+}
+func (b TargetBackend) SnapshotDigest(ctx context.Context, t Target, r Repository, snapshot string) (string, error) {
+	if t.View.Kind == "gateway_s3" {
+		return b.S3.SnapshotDigest(ctx, t, r, snapshot)
+	}
+	return (DiskBackend{}).SnapshotDigest(ctx, t, r, snapshot)
 }
 func (b TargetBackend) WriteProfile(ctx context.Context, t Target, name string, data []byte) error {
 	if t.View.Kind == "gateway_s3" {

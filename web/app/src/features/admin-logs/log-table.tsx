@@ -165,22 +165,22 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
           )}
         >
           <tr aria-rowindex={1} className={wideGrid} style={{ height: HEADER_HEIGHT }}>
-            <th scope="col" className={cn(headCell, "text-left")}>
+            <th scope="col" className={cn(headCell, "text-start")}>
               {t`Time`}
             </th>
-            <th scope="col" className={cn(headCell, "text-left")}>
+            <th scope="col" className={cn(headCell, "text-start")}>
               {t`Level`}
             </th>
-            <th scope="col" className={cn(headCell, "text-left")}>
+            <th scope="col" className={cn(headCell, "text-start")}>
               {t`Message`}
             </th>
-            <th scope="col" className={cn(headCell, "text-left")}>
+            <th scope="col" className={cn(headCell, "text-start")}>
               {t`Request`}
             </th>
-            <th scope="col" className={cn(headCell, "text-right")}>
+            <th scope="col" className={cn(headCell, "text-end")}>
               {t`Status`}
             </th>
-            <th scope="col" className={cn(headCell, "text-right")}>
+            <th scope="col" className={cn(headCell, "text-end")}>
               {t`Duration`}
             </th>
           </tr>
@@ -240,7 +240,7 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
                       type="button"
                       aria-expanded={isOpen}
                       aria-controls={isOpen ? detailsId : undefined}
-                      className="-mx-1 flex w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-left outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                      className="-mx-1 flex w-full min-w-0 items-center gap-1 rounded-sm px-1 py-0.5 text-start outline-none hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
                       onClick={() => setOpen(isOpen ? undefined : record.index)}
                       data-row-toggle=""
                     >
@@ -252,6 +252,8 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
                         )}
                       />
                       <span
+                        // The daemon and the panel log in English, also in Arabic.
+                        dir="auto"
                         className={cn(
                           "min-w-0 truncate",
                           !record.parsed && "font-mono text-xs",
@@ -277,7 +279,7 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
                   </td>
                   <td
                     className={cn(
-                      "text-right font-mono text-xs tabular-nums",
+                      "text-end rtl:text-start font-mono text-xs tabular-nums",
                       record.status !== undefined && statusTone(record.status) === "bad"
                         ? "font-semibold text-destructive"
                         : record.status !== undefined && statusTone(record.status) === "warn"
@@ -287,7 +289,7 @@ export function LogTable({ records, label }: { records: readonly LogRecord[]; la
                   >
                     {record.status !== undefined && String(record.status)}
                   </td>
-                  <td className="text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                  <td className="text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {record.durationMs !== undefined && ms(record.durationMs)}
                   </td>
                 </tr>
@@ -342,7 +344,7 @@ function LineDetails({
   const scrollBlock =
     "min-w-0 overflow-auto rounded-md border bg-card p-2.5 font-mono text-xs break-all whitespace-pre-wrap outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring";
   return (
-    <div className="flex min-w-0 flex-col gap-3 px-4 py-3 sm:pl-9">
+    <div className="flex min-w-0 flex-col gap-3 px-4 py-3 sm:ps-9">
       {record.message !== "" && (
         <p
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable block must be reachable by keyboard (WCAG 2.1.1).

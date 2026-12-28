@@ -169,6 +169,11 @@ func (transport dockerTransport) RoundTrip(r *http.Request) (*http.Response, err
 	return transport(r)
 }
 
+// listedServer is a server's container in Docker's list.
+func listedServer(container, server string) string {
+	return fmt.Sprintf(`{"Id":%q,"Names":["/halvo-%s"],"Labels":{"halvo.server_id":%q,"halvo.generation":"1"}}`, container, server, server)
+}
+
 func TestListIsolatesHungContainerInspections(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		serverIDs := []string{ids.New(ids.Server), ids.New(ids.Server), ids.New(ids.Server)}
@@ -176,7 +181,7 @@ func TestListIsolatesHungContainerInspections(t *testing.T) {
 			body := ""
 			switch {
 			case strings.HasSuffix(r.URL.Path, "/containers/json"):
-				body = fmt.Sprintf(`[{"Id":"healthy","Labels":{"halvo.server_id":%q,"halvo.generation":"1"}},{"Id":"hung-1","Labels":{"halvo.server_id":%q,"halvo.generation":"1"}},{"Id":"hung-2","Labels":{"halvo.server_id":%q,"halvo.generation":"1"}}]`, serverIDs[0], serverIDs[1], serverIDs[2])
+				body = "[" + listedServer("healthy", serverIDs[0]) + "," + listedServer("hung-1", serverIDs[1]) + "," + listedServer("hung-2", serverIDs[2]) + "]"
 			case strings.HasSuffix(r.URL.Path, "/containers/healthy/json"):
 				body = fmt.Sprintf(`{"Id":"healthy","Config":{"Labels":{"halvo.server_id":%q,"halvo.generation":"1"}},"State":{"Running":false,"ExitCode":0}}`, serverIDs[0])
 			default:
@@ -237,7 +242,7 @@ func TestListBoundsInspectionConcurrency(t *testing.T) {
 		const total = 3*maxInspections - 2
 		var items []string
 		for i := range total {
-			items = append(items, fmt.Sprintf(`{"Id":"hung-%d","Labels":{"halvo.server_id":%q,"halvo.generation":"1"}}`, i, ids.New(ids.Server)))
+			items = append(items, listedServer(fmt.Sprint("hung-", i), ids.New(ids.Server)))
 		}
 		var mu sync.Mutex
 		active, peak := 0, 0

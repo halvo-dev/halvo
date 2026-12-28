@@ -13,7 +13,7 @@ ghcr.io/pelican-eggs/installers:debian	default-prefix
 ghcr.io/pelican-eggs/installers:java_11	default-prefix
 ghcr.io/pelican-eggs/installers:java_21	default-prefix
 ghcr.io/pelican-eggs/installers:java_8	default-prefix
-ghcr.io/pelican-eggs/steamcmd:debian	exception
+ghcr.io/pelican-eggs/steamcmd:debian	default-prefix
 ghcr.io/pelican-eggs/yolks:debian	default-prefix
 ghcr.io/pelican-eggs/yolks:dotnet_10	default-prefix
 ghcr.io/pelican-eggs/yolks:dotnet_7	default-prefix

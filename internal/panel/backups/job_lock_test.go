@@ -38,6 +38,15 @@ func (r *statsRunner) RawStats(_ context.Context, p backups.Repo) (int64, error)
 	return 1, nil
 }
 
+// Forget removes the snapshots, as restic does. One that stays listed counts as
+// damaged.
+func (r *statsRunner) Forget(_ context.Context, _ backups.Repo, snapshots []string) error {
+	for _, id := range snapshots {
+		delete(r.snapshots, id)
+	}
+	return nil
+}
+
 // jobWorld has an initialized gateway repository with one backup.
 func jobWorld(t *testing.T) (w *world, repo, backup string) {
 	t.Helper()
@@ -589,5 +598,51 @@ func TestHelloLocksTheRepositoriesOfItsEntries(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The listing of a node-local repository can set or end its mark. Like every
+// repository job it holds no server, so it writes the repository only once.
+// Task: TASK-0663 AC-02
+// Task: TASK-0669 AC-01
+func TestNodeListingVersusTransferStepLockOrder(t *testing.T) {
+	w := opsWorld(t, 5)
+	repository, _ := w.nodeBackups(t, digestSnapshot)
+	good := &daemonv1.SnapshotInfo{Id: digestSnapshot, Time: timestamppb.New(w.p.Clock.Now()), TreeId: digestTree}
+	for _, tc := range []struct {
+		run  string
+		list []*daemonv1.SnapshotInfo
+		want string
+	}{
+		{"damaged", []*daemonv1.SnapshotInfo{good, {Id: untaggedSnapshot}}, "snapshot_damaged"},
+		{"clean", []*daemonv1.SnapshotInfo{good}, ""},
+	} {
+		t.Run(tc.run, func(t *testing.T) {
+			if err := w.scan(t, repository, tc.run); err == nil {
+				t.Fatal("the scan finished without the node")
+			}
+			w.answerNode(t, repository, "snapshots", done, &daemonv1.SnapshotList{Snapshots: tc.list})
+			pool, ready, release := pausedPool(w.p, 1, containing("FOR UPDATE OF r"))
+			errStep, errScan := raceLocks(t, w.p, ready, release, func() error {
+				ctx := context.Background()
+				return db.InTx(ctx, pool, func(tx pgx.Tx) error {
+					if err := w.p.App.Infra.LockNode(ctx, tx, w.node); err != nil {
+						return err
+					}
+					if _, err := tx.Exec(ctx, holdServer, w.server); err != nil {
+						return err
+					}
+					return w.s.TransferCommittedTx(ctx, tx, w.server)
+				})
+			}, func() error {
+				return w.s.Work(context.Background(), backups.JobArgs{Operation: "scan", RepositoryID: repository, RunID: tc.run})
+			})
+			if errStep != nil || errScan != nil {
+				t.Errorf("transfer step: %v, scan: %v", errStep, errScan)
+			}
+			if got := w.refusal(t, repository); got != tc.want {
+				t.Errorf("the repository is %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

@@ -161,7 +161,7 @@ export function IdentitiesSection() {
                 <Button
                   size="wrap"
                   variant="outline"
-                  className="max-w-full text-left"
+                  className="max-w-full text-start"
                   onClick={() => void link(provider)}
                 >
                   <LinkIcon aria-hidden="true" />

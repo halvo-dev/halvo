@@ -68,7 +68,7 @@ function CapacityRow({
       <dt className="text-sm font-medium">{term}</dt>
       <dd
         className={cn(
-          "min-w-0 text-right text-sm tabular-nums",
+          "min-w-0 text-end text-sm tabular-nums",
           over ? "font-medium text-destructive" : "text-muted-foreground",
         )}
       >
@@ -97,7 +97,7 @@ function Limit({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-baseline justify-between gap-3">
       <dt className="text-sm text-muted-foreground">{term}</dt>
-      <dd className="min-w-0 text-right text-sm break-words tabular-nums">{children}</dd>
+      <dd className="min-w-0 text-end text-sm break-words tabular-nums">{children}</dd>
     </div>
   );
 }

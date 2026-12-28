@@ -101,6 +101,10 @@ export function createBuildKnobHandlers(
       const node = root() ? findNode(params.node_id) : undefined;
       if (node === undefined) return undefined;
       const body = (await request.clone().json()) as NodeUpdate;
+      // A locked field: the handler of panel.ts refuses the whole update.
+      if (node.remote_settings_locked_fields?.some((field) => (body[field] ?? null) !== null)) {
+        return undefined;
+      }
       const next: Partial<NodeSettings> = {};
       for (const field of NUMBERS) {
         const value = body[field];

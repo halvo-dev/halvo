@@ -10,6 +10,69 @@ The preview adds one informational `field_ignored` issue for each converted non-
 
 An object with any non-canonical key is dropped as a whole with `field_invalid`. Duplicate keys in JSON or YAML reject the entire source with `egg_source_invalid`. Native `halvo.egg/v1` definitions require a denylist array.
 
+## What Halvo takes from an image
+
+Halvo uses the files and the environment variables of a Docker image and, for an egg in shell mode, its entrypoint and command. User, working directory, hostname, ports and network always come from Halvo, for servers and for installers. The rest of the image's configuration:
+
+- **Volumes** (`VOLUME`): each volume path of the image is an empty directory in memory of at most 64 MiB. It counts towards the server's memory, programs in it cannot be run, and its content is gone after a stop. Files that the image has there are not visible. Only the server's own directory `/home/container` is kept, so an egg for a database must put its data there, as the usual ones do.
+- **Health checks** (`HEALTHCHECK`) do not run.
+- **Stop signal** (`STOPSIGNAL`): Halvo stops a server as its egg says, and uses the image's signal only for an egg that asks for it ([Stop](#how-long-a-server-may-take-to-start-and-to-stop)). Docker uses it when it stops a container itself, for `docker stop` and when Docker shuts down.
+
+Halvo refuses an image with `image_not_allowed` if it has one of these:
+
+- a label that begins with `halvo.`, because Halvo finds its own containers by these labels;
+- a volume path inside a directory that Halvo mounts, for example `/home/container/world`, or `/mnt/server/data` in the image of an installer: files there would look like server files, but would be gone after a stop and missing in every backup;
+- a volume path that is not a usable directory: `/`, a relative path, or `/proc`, `/sys`, `/dev` and paths below them;
+- more than 64 volume paths.
+
+The daemon log names the label or the path (`image refused`, field `reason`). Use another image, or change this one where it is built: a `Dockerfile` that is based on it cannot remove a label or a `VOLUME`.
+
+`docker image inspect --format '{{json .Config.Volumes}}' <image>` shows the volume paths of an image. `docker ps` shows the ID of the image for containers of Halvo and not its name, because each container is created from exactly the image that was checked. `docker image inspect --format '{{.RepoDigests}}' <ID>` shows the name.
+
+### Volumes that earlier versions left behind
+
+Up to the update that brought these rules, Docker created an anonymous volume for each volume path of an image. It was outside the server's disk limit, and it stayed on the node when the container was removed. Halvo does not delete these volumes, because it cannot tell whose they are and a program may have written data to them. Only nodes that ran such images have them; mostly these are images of databases.
+
+A server that was created or started before the update has its old container until its next start. Start those servers once, then list the anonymous volumes that no container uses:
+
+```sh
+sudo docker volume ls --filter dangling=true --filter label=com.docker.volume.anonymous
+```
+
+Look into a volume before you remove it. `docker system df -v` shows the sizes.
+
+```sh
+sudo ls -la "$(sudo docker volume inspect --format '{{.Mountpoint}}' <name>)"
+sudo docker volume rm <name>
+```
+
+Other software that uses Docker on the same host can have anonymous volumes, too. If the node runs only Halvo and you need none of the data, `sudo docker volume prune` removes all anonymous volumes that no container uses, after a confirmation.
+
+## Image names
+
+A node resolves the name of an image before it looks at its list of allowed prefixes, so a prefix always means the registry that the image really comes from:
+
+| In the egg | Resolved |
+|---|---|
+| `ghcr.io/ptero-eggs/yolks:java_21` | unchanged |
+| `itzg/minecraft-server:java21` | `docker.io/itzg/minecraft-server:java21` |
+| `eclipse-temurin:21-jre` | `docker.io/library/eclipse-temurin:21-jre` |
+| `index.docker.io/…`, `registry-1.docker.io/…` | `docker.io/…` |
+
+An image needs a tag or a digest. Without `--allowed-image-prefix` a node pulls from `yolks:`, `installers:`, `games:` and `steamcmd:` of `ghcr.io/pterodactyl`, `ghcr.io/parkervcp` and `ghcr.io/pelican-eggs`, and from `yolks:` and `installers:` of `ghcr.io/ptero-eggs`. Docker Hub is not in this list. To allow an image from there, give the node the whole prefix, for example `docker.io/itzg/minecraft-server:`. The option replaces the default list, so repeat the prefixes that you still need ([Configuration](configuration.md#daemon-flags)).
+
+## How long a server may take to start and to stop
+
+**Start.** A server is **starting** until a line of its console matches the started detection of the egg. If none does within the start timeout, the server keeps running and stays **starting**. The console then shows `[halvo] no started line after <n> s` once, and a matching line that comes later still makes the server **running**. A server that stays **starting** for good has a started detection that does not fit its console output: correct it in the egg. The start fails with `start_timeout` only if the container does not run by then, for example because Docker hangs.
+
+**Stop.** The egg says how a server is stopped: with a console command, with a signal, or with the stop signal of the image (`STOPSIGNAL`, or SIGTERM without one). If the server still runs after the stop timeout, Halvo kills it, and it may lose what it has not saved. A restart of `halvod` during the stop does not start the time again.
+
+If Halvo itself stops a server to protect the node, it waits for the stop timeout but at most 30 seconds. It does so when the server is above its disk limit, when the disk of the node is almost full and the server has no disk limit, and when the network rules of the node are not in place. If the server is already stopping at that moment, it also has at most 30 seconds left.
+
+An egg that you import gets a stop timeout of 600 seconds. Eggs that you imported before the update that brought this keep their 30 seconds until you import or update them again, or change **Stop timeout (seconds)** (**Stopp-Zeitlimit (Sekunden)**) in the egg. That is worth it for servers with a large world.
+
+A schedule allows for these times. A power task fails with `schedule_step_timeout` only after the stop timeout (stop, restart) plus the start timeout (start, restart) plus 5 minutes, and never before 10 minutes. All tasks of a run together have one hour, not counting their delays.
+
 ## Halvo's egg catalog
 
 The source **Halvo index** (**Halvo-Index**) under **Egg index sources** (**Quellen des Egg-Index**) is the default source: Halvo's own signed egg catalog. It lists Halvo's bundled eggs and curated community eggs, all as `halvo.egg/v1`. Every egg still goes through the normal import preview before anything is installed.

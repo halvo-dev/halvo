@@ -385,7 +385,7 @@ export function SettingsForm({
                   "@container/settings min-w-0",
                   index > 0 && "border-t",
                   index === 1 && "@4xl/settings:border-t-0",
-                  index % 2 === 0 && "@4xl/settings:border-r",
+                  index % 2 === 0 && "@4xl/settings:border-e",
                 )}
               >
                 {field(key)}
@@ -748,7 +748,7 @@ function SettingField({
             type="button"
             variant="ghost"
             size="wrap"
-            className="keeps-label -ml-2.5 max-w-[calc(100%+0.625rem)] text-left text-muted-foreground hover:text-foreground"
+            className="keeps-label -ms-2.5 max-w-[calc(100%+0.625rem)] text-start text-muted-foreground hover:text-foreground"
             // The visible text starts the accessible name (WCAG 2.5.3); the field's
             // name follows, because a form can hold several secrets. The
             // password's button names it already.

@@ -874,6 +874,11 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* Browsers centre a head whose row says no more than `start`, their default. */
+  th {
+    text-align: start;
+  }
+
   /* Identifiers, addresses and logs do not hyphenate. */
   code,
   kbd,
@@ -921,6 +926,7 @@
       .lucide-arrow-right,
       .lucide-arrow-left,
       .lucide-panel-left,
+      .lucide-undo-2,
       .lucide-log-in,
       .lucide-log-out
     ) {

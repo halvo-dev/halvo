@@ -81,7 +81,7 @@ export function SuggestInput({
               <Input
                 className={cn(
                   "font-mono read-only:bg-muted dark:read-only:bg-muted",
-                  offered && "pr-10",
+                  offered && "pe-10 rtl:ps-10 rtl:pe-3",
                   className,
                 )}
               />
@@ -99,7 +99,7 @@ export function SuggestInput({
           {offered && (
             <Autocomplete.Trigger
               aria-label={triggerLabel}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+              className="absolute inset-y-0 end-0 flex w-10 items-center justify-center rounded-e-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
             >
               <ChevronDownIcon aria-hidden="true" className="size-4" />
             </Autocomplete.Trigger>
@@ -127,7 +127,7 @@ export function SuggestInput({
                         <span className="text-xs text-muted-foreground">{item.note}</span>
                       )}
                       {item.warning !== undefined && (
-                        <span className="ml-auto text-xs font-medium">{item.warning}</span>
+                        <span className="ms-auto text-xs font-medium">{item.warning}</span>
                       )}
                     </Autocomplete.Item>
                   )}

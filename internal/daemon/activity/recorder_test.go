@@ -220,7 +220,7 @@ func TestCancelledCallerContextStillRecords(t *testing.T) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(errors.New("client went away"))
 	r.Files(ctx, gen.ServerFileDelete, testServer, testUser, "", []string{"world"})
-	r.ConsoleCommand(ctx, testServer, testUser, "", 4)
+	r.ConsoleCommand(ctx, time.Now(), testServer, testUser, "", 4)
 	if events := sink.all(); len(events) != 2 || events[0].GetEvent() != string(gen.ServerFileDelete) {
 		t.Fatalf("events lost to a canceled caller context: %v %s", events, logs)
 	}
@@ -231,7 +231,8 @@ func TestCancelledCallerContextStillRecords(t *testing.T) {
 func TestConsoleAndCrashCarryMetadataOnly(t *testing.T) {
 	r, sink, _, logs := newRecorder(t)
 	const secretLine = "say hunter2-not-a-variable https://example.com/hook?token=abc123"
-	r.ConsoleCommand(context.Background(), testServer, testUser, "2001:db8::1", len(secretLine))
+	at := time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC) // of the command, not of the recorder
+	r.ConsoleCommand(context.Background(), at, testServer, testUser, "2001:db8::1", len(secretLine))
 	r.Crashed(context.Background(), testServer, 137, ExitOOMKilled, 412, "")
 	events := sink.all()
 	if len(events) != 2 {
@@ -244,7 +245,7 @@ func TestConsoleAndCrashCarryMetadataOnly(t *testing.T) {
 	if keys := sortedKeys(crash); !slices.Equal(keys, []string{"buffered_line_count", "exit_code", "exit_reason"}) || crash["exit_code"] != int64(137) || crash["exit_reason"] != "oom_killed" || crash["buffered_line_count"] != int64(412) {
 		t.Fatalf("crash properties: %v", crash)
 	}
-	if events[1].GetUserId() != "" || events[0].GetIp() != "2001:db8::1" {
+	if events[1].GetUserId() != "" || events[0].GetIp() != "2001:db8::1" || !events[0].GetOccurredAt().AsTime().Equal(at) {
 		t.Fatal("wrong envelope")
 	}
 	for _, ev := range events {
@@ -327,7 +328,7 @@ func TestSinkFailureIsLoggedWithoutContent(t *testing.T) {
 	var nilRecorder *Recorder
 	nilRecorder.Files(context.Background(), gen.ServerFileWrite, testServer, testUser, "", []string{"a"})
 	nilRecorder.SFTP(gen.ServerSftpWrite, testServer, testUser, "", "a")
-	nilRecorder.ConsoleCommand(context.Background(), testServer, testUser, "", 1)
+	nilRecorder.ConsoleCommand(context.Background(), time.Now(), testServer, testUser, "", 1)
 	nilRecorder.Crashed(context.Background(), testServer, 1, ExitExited, 0, "")
 	nilRecorder.Close(context.Background())
 }

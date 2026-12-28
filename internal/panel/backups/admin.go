@@ -192,13 +192,13 @@ func (s *Service) ReviewSuspicious(ctx context.Context, subj authz.Subject, id i
 	if !action.Valid() {
 		return validation("/action")
 	}
-	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		var repo string
 		if err := tx.QueryRow(ctx, `SELECT repository_id FROM backups.suspicious_snapshots WHERE id=$1 UNION ALL SELECT repository_id FROM backups.suspicious_paths WHERE id=$1`, id).Scan(&repo); err != nil {
 			return domainError(err)
 		}
 		if string(action) == "delete" {
-			if err := s.lockIdle(ctx, tx, repo); err != nil {
+			if err := s.lockFreeTx(ctx, tx, repo); err != nil {
 				return err
 			}
 		}
@@ -230,6 +230,8 @@ func (s *Service) ReviewSuspicious(ctx context.Context, subj authz.Subject, id i
 		}
 		return s.recordAdmin(ctx, tx, subj, server, genactivity.AdminBackupReviewSuspicious, p, subjects...)
 	})
+	s.StopDigestBuild(ctx, err)
+	return err
 }
 
 // RecoveryStatus retains global counts/fingerprints on every rotation page.

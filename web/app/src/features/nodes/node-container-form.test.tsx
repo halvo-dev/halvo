@@ -1,6 +1,7 @@
 // TASK-0592 AC-01: the container defaults of a node. The bounds, the DNS rules,
 // both forms with their own request, and the answers of an older daemon.
-import { screen, waitFor, within } from "@testing-library/react";
+// TASK-0682 AC-01: the fields the node keeps at its own values.
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseDnsServers } from "@/features/nodes/node-container-model";
 import type { Node, NodeSettings, Schemas } from "@/lib/api";
@@ -28,8 +29,9 @@ const NULLS = {
 function serve(
   settings: Partial<NodeSettings> = {},
   answer?: () => ReturnType<typeof problem>,
+  facts: Partial<Node> = {},
 ): Schemas["NodeSettingsUpdate"][] {
-  const node: Node = makeResourceNode({ settings: { ...SETTINGS, ...settings } });
+  const node: Node = makeResourceNode({ settings: { ...SETTINGS, ...settings }, ...facts });
   const bodies: Schemas["NodeSettingsUpdate"][] = [];
   serveAdminServers([makeResourceServer()]);
   network.use(
@@ -233,5 +235,156 @@ describe("container defaults of a node (TASK-0592 AC-01)", () => {
     expect(form.getByLabelText("DNS servers")).toHaveAttribute("readonly");
     expect(form.getByRole("switch", { name: "Run programs from /tmp" })).toBeDisabled();
     expect(form.queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
+  });
+});
+
+const LOCKED = "Locked by the node's configuration.";
+const CONTAINER_LOCKS = [
+  "pids",
+  "tmpfs_size_mib",
+  "tmpfs_exec",
+  "chown_on_start",
+  "dns_servers",
+  "console_lines_per_second",
+  "console_backlog_lines",
+] as const;
+
+describe("fields the node keeps at its own values (TASK-0682 AC-01)", () => {
+  // Task: TASK-0682 AC-01
+  it("shows a locked field read-only with the note and saves the others", async () => {
+    signIn();
+    // SPEC-0017 D9: a single field can be locked without --no-remote-settings.
+    const bodies = serve({ pids: 900, dns_servers: ["9.9.9.9"] }, undefined, {
+      remote_settings_disabled: false,
+      remote_settings_locked_fields: ["pids", "tmpfs_exec", "dns_servers", "console_backlog_lines"],
+    });
+    const { user } = renderApp(PAGE);
+    const form = await section();
+    const pids = form.getByLabelText("Process limit per server");
+    const exec = form.getByRole("switch", { name: "Run programs from /tmp" });
+    const dns = form.getByLabelText("DNS servers");
+    const kept = form.getByLabelText("Console lines kept");
+    for (const input of [pids, dns, kept]) expect(input).toHaveAttribute("readonly");
+    expect(exec).toBeDisabled();
+    for (const control of [pids, exec, dns, kept]) {
+      expect(control).toHaveAccessibleDescription(expect.stringContaining(LOCKED));
+    }
+    expect(pids).toHaveValue(900);
+
+    const size = form.getByLabelText("Size of /tmp (MiB)");
+    const chown = form.getByRole("switch", { name: "Repair file ownership at every start" });
+    const lines = form.getByLabelText("Console lines per second");
+    for (const input of [size, lines]) expect(input).not.toHaveAttribute("readonly");
+    expect(chown).toBeEnabled();
+    for (const control of [size, chown, lines]) {
+      expect(control).not.toHaveAccessibleDescription(expect.stringContaining(LOCKED));
+    }
+    expect(form.getAllByText(LOCKED)).toHaveLength(4);
+
+    await user.clear(size);
+    await user.type(size, "256");
+    await user.click(chown);
+    await user.click(form.getByRole("button", { name: "Save container defaults" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({ ...NULLS, tmpfs_size_mib: 256, chown_on_start: true });
+    await user.clear(lines);
+    await user.type(lines, "4000");
+    await user.click(form.getByRole("button", { name: "Save console limits" }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toEqual({ ...NULLS, console_lines_per_second: 4000 });
+  });
+
+  // Task: TASK-0682 AC-01
+  it("offers no save for a group without a field to change", async () => {
+    signIn();
+    serve({}, undefined, {
+      remote_settings_disabled: true,
+      remote_settings_locked_fields: [...CONTAINER_LOCKS],
+    });
+    renderApp(PAGE);
+    const form = await section();
+    expect(form.getAllByText(LOCKED)).toHaveLength(CONTAINER_LOCKS.length);
+    for (const input of form.getAllByRole("spinbutton")) expect(input).toHaveAttribute("readonly");
+    expect(form.getByLabelText("DNS servers")).toHaveAttribute("readonly");
+    for (const toggle of form.getAllByRole("switch")) expect(toggle).toBeDisabled();
+    expect(form.queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
+  });
+
+  // Task: TASK-0682 AC-01
+  it.each([
+    ["nothing", {}],
+    ["no locked field", { remote_settings_disabled: false, remote_settings_locked_fields: [] }],
+    [
+      "locks of other settings only",
+      { remote_settings_disabled: true, remote_settings_locked_fields: ["memory_reserve_mib"] },
+    ],
+  ] satisfies [string, Partial<Node>][])(
+    "stays editable for a node that reports %s",
+    async (_, facts) => {
+      signIn();
+      serve({}, undefined, facts);
+      renderApp(PAGE);
+      const form = await section();
+      for (const input of form.getAllByRole("spinbutton")) {
+        expect(input).not.toHaveAttribute("readonly");
+      }
+      expect(form.getByLabelText("DNS servers")).not.toHaveAttribute("readonly");
+      for (const toggle of form.getAllByRole("switch")) expect(toggle).toBeEnabled();
+      expect(form.queryByText(LOCKED)).not.toBeInTheDocument();
+      expect(form.getAllByRole("button", { name: /^Save/ })).toHaveLength(2);
+    },
+  );
+
+  // Task: TASK-0682 AC-01
+  it.each(["tmpfs_size_mib", "chown_on_start", "dns_servers"])(
+    "still offers the save when only %s is open",
+    async (open) => {
+      signIn();
+      serve({}, undefined, {
+        remote_settings_locked_fields: CONTAINER_LOCKS.filter((field) => field !== open),
+      });
+      renderApp(PAGE);
+      const form = await section();
+      expect(form.getAllByText(LOCKED)).toHaveLength(CONTAINER_LOCKS.length - 1);
+      expect(form.getByRole("button", { name: "Save container defaults" })).toBeEnabled();
+      expect(form.queryByRole("button", { name: "Save console limits" })).not.toBeInTheDocument();
+    },
+  );
+
+  // Task: TASK-0682 AC-01
+  it("drops what was typed into a field that the node locks meanwhile", async () => {
+    signIn();
+    const bodies = serve({ pids: 900 });
+    const { user, queryClient } = renderApp(PAGE);
+    const form = await section();
+    const pids = form.getByLabelText("Process limit per server");
+    await user.clear(pids);
+    await user.type(pids, "0");
+    await user.click(form.getByRole("switch", { name: "Run programs from /tmp" }));
+    await user.type(form.getByLabelText("DNS servers"), "nonsense");
+    const size = form.getByLabelText("Size of /tmp (MiB)");
+    await user.clear(size);
+    await user.type(size, "256");
+
+    network.use(
+      onGet("/api/application/nodes/{node_id}", () =>
+        json(
+          makeResourceNode({
+            settings: { ...SETTINGS, pids: 900 },
+            remote_settings_disabled: false,
+            remote_settings_locked_fields: ["pids", "tmpfs_exec", "dns_servers"],
+          }),
+        ),
+      ),
+    );
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(pids).toHaveAttribute("readonly"));
+    expect(pids).toHaveValue(900);
+    expect(form.getByRole("switch", { name: "Run programs from /tmp" })).not.toBeChecked();
+    expect(form.getByLabelText("DNS servers")).toHaveValue("");
+    expect(size).toHaveValue(256);
+    await user.click(form.getByRole("button", { name: "Save container defaults" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({ ...NULLS, tmpfs_size_mib: 256 });
   });
 });
