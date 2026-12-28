@@ -19,7 +19,7 @@ import { useCurrentUser } from "@/lib/session";
 
 /** The operator guide's section on separate host names (docs/operator/tls-and-domains.md). */
 export const SEPARATE_HOST_NAMES_URL =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/tls-and-domains.md#panel-and-nodes-on-different-host-names";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/tls-and-domains.md#panel-and-nodes-on-different-host-names";
 
 /** The panel's addresses a node's host is compared with; see `panelUrlsFrom`. */
 export type PanelUrls = readonly (string | null | undefined)[];

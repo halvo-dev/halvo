@@ -54,9 +54,9 @@ type HelpLink struct{ LabelKey, URL string }
 // HelpLinks are the static help links (D14); their labels are keys of the
 // SPA's catalog.
 var HelpLinks = []HelpLink{
-	{LabelKey: "dashboard.help.documentation", URL: "https://github.com/halvo/halvo#readme"},
-	{LabelKey: "dashboard.help.issues", URL: "https://github.com/halvo/halvo/issues"},
-	{LabelKey: "dashboard.help.security", URL: "https://github.com/halvo/halvo/security/policy"},
+	{LabelKey: "dashboard.help.documentation", URL: "https://github.com/halvo-dev/halvo#readme"},
+	{LabelKey: "dashboard.help.issues", URL: "https://github.com/halvo-dev/halvo/issues"},
+	{LabelKey: "dashboard.help.security", URL: "https://github.com/halvo-dev/halvo/security/policy"},
 }
 
 // Admin is the admin dashboard; nil pointers are absent widgets.
