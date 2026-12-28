@@ -393,6 +393,11 @@ func (s *Service) nodeWork(ctx context.Context, r Repository, op, runID string) 
 		return err
 	}
 	if op == "prune" {
+		// Not in the transaction below, which can reach a server after a restore
+		// and so must not hold the repository. A retry of the job clears it, too.
+		if err := clearRefusal(ctx, s.Pool, r.ID); err != nil {
+			return err
+		}
 		return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error { return s.AfterBackupTx(ctx, tx, r.ID) })
 	}
 	return nil

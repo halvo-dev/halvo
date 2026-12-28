@@ -50,6 +50,22 @@ The key must be readable by `halvo` (`0640 root:halvo`). Open the `listen` port 
 
 Unknown files that appear in a repository are never deleted automatically; **Backups → Suspicious data** (**Verdächtige Daten**) lists them for a decision, and the **Backups** section of a node's page links to that node's entries (**Suspicious data of this node**).
 
+### A damaged snapshot
+
+A snapshot file in the repository can get damaged, for example by a disk fault. The other backups stay restorable, but the repository frees no space until the damaged snapshot is gone: every cleanup (prune) fails. The panel log then has a line with `"code":"snapshot_damaged"`, the IDs of the snapshots and, where the panel knows them, of their backups:
+
+```sh
+sudo journalctl -u halvo | grep snapshot_damaged
+```
+
+1. Check the storage first. If the target was only unreachable or the disk returns errors, repair that; the snapshot may be readable again.
+2. Delete the backup named in `backup_ids` as usual. If the line names no backup, open **Backups → Suspicious data** and delete the entry with this snapshot ID.
+3. The next cleanup frees the space; after an entry under **Suspicious data** it starts at once. Nothing else in the repository changes.
+
+For backups on a node's own disk, update the daemon of that node as well as the panel. An older daemon reports the deletion as done but leaves the damaged file, and it cannot list the repository. After the update, a snapshot whose backup was already deleted that way appears under **Suspicious data**.
+
+Halvo removes the damaged file only when somebody deletes that backup or entry (a rotation counts too). Two reads have to show that its content does not match its name, or that it does match while restic still cannot use it although it opens the repository with its key. If a read fails, or the storage refuses the removal, for example because of an object lock, the deletion fails and is tried again. The backup then stays in the list and is marked as **Deletion failed, retrying**. If a rotation chose it, it no longer counts towards the backup limit, and the next scheduled backup rotates the next one.
+
 ## What a backup leaves out
 
 A backup contains all files of the server but the ones that an ignore file in the server's root excludes. Halvo looks for these names, in this order:

@@ -2,6 +2,7 @@ package backups
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,18 @@ func (s *Service) recordMaintenanceTx(ctx context.Context, q db.DBTX, repository
 // as a nil slice, which would be NULL in the column. An entry without a time,
 // such as one that could not be read, is completed once a listing has the time.
 func (s *Service) storeSuspicious(ctx context.Context, q db.DBTX, repository, snapshot string, at time.Time, tags []string) error {
+	return s.storeEvidence(ctx, q, repository, snapshot, at, tags, nil)
+}
+
+// storeDamagedSnapshot is storeSuspicious for a snapshot that cannot be read:
+// its ID is all there is. A backup that was deleted before the listing does not
+// know it any more. Its deletion left the file behind, as a release without
+// RemoveDamaged did, and only this entry can still delete it.
+func (s *Service) storeDamagedSnapshot(ctx context.Context, q db.DBTX, repository, snapshot string, listed time.Time) error {
+	return s.storeEvidence(ctx, q, repository, snapshot, time.Time{}, nil, &listed)
+}
+
+func (s *Service) storeEvidence(ctx context.Context, q db.DBTX, repository, snapshot string, at time.Time, tags []string, deletedBefore *time.Time) error {
 	if tags == nil {
 		tags = []string{}
 	}
@@ -47,7 +60,7 @@ func (s *Service) storeSuspicious(ctx context.Context, q db.DBTX, repository, sn
 			attempt = &value
 		}
 	}
-	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attempt, s.Clock.Now(), time.Time{})
+	_, err := q.Exec(ctx, `INSERT INTO backups.suspicious_snapshots(repository_id,snapshot_id,time,tags,attempt_tag,first_seen_at) SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS(SELECT 1 FROM backups.backups WHERE repository_id=$1 AND snapshot_id=$2 AND (deleted_at<=$8) IS NOT TRUE) ON CONFLICT(repository_id,snapshot_id) DO UPDATE SET time=excluded.time,tags=excluded.tags,attempt_tag=excluded.attempt_tag WHERE suspicious_snapshots.time=$7 AND excluded.time<>$7`, repository, snapshot, at, tags, attempt, s.Clock.Now(), time.Time{}, deletedBefore)
 	return err
 }
 
@@ -63,7 +76,8 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 	if err != nil {
 		return err
 	}
-	res, err := s.nodeEffect(ctx, r, "scan/"+runID+"/"+cursor, "snapshots", func(c *daemonv1.Command) error {
+	effect := "scan/" + runID + "/" + cursor
+	res, err := s.nodeEffect(ctx, r, effect, "snapshots", func(c *daemonv1.Command) error {
 		c.Action = &daemonv1.Command_ListSnapshots{ListSnapshots: &daemonv1.ListSnapshots{Repository: access, Cursor: cursor, Limit: 1000}}
 		return nil
 	})
@@ -73,6 +87,13 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 	list := res.GetSnapshots()
 	if list == nil {
 		return unavailable()
+	}
+	// The node names a damaged snapshot by its ID alone.
+	var damaged []string
+	for _, info := range list.Snapshots {
+		if info.Time.AsTime().IsZero() && info.TreeId == "" && len(info.Tags) == 0 {
+			damaged = append(damaged, info.Id)
+		}
 	}
 	next := ""
 	if list.Truncated {
@@ -85,10 +106,24 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 		if err := storeListedDigestsTx(ctx, tx, r.ID, list.Snapshots); err != nil {
 			return err
 		}
+		// A backup deleted after the node was asked may still be in the answer.
+		var asked time.Time
+		if err := tx.QueryRow(ctx, `SELECT max(created_at) FROM backups.management_commands WHERE repository_id=$1 AND effect=$2`, r.ID, effect).Scan(&asked); err != nil {
+			return err
+		}
 		for _, info := range list.Snapshots {
-			if err := s.storeSuspicious(ctx, tx, r.ID, info.Id, info.Time.AsTime(), info.Tags); err != nil {
+			var err error
+			if slices.Contains(damaged, info.Id) {
+				err = s.storeDamagedSnapshot(ctx, tx, r.ID, info.Id, asked)
+			} else {
+				err = s.storeSuspicious(ctx, tx, r.ID, info.Id, info.Time.AsTime(), info.Tags)
+			}
+			if err != nil {
 				return err
 			}
+		}
+		if err := s.settleListingTx(ctx, tx, r.ID, cursor == "" || list.CursorReset, next == "", len(damaged) == 0); err != nil {
+			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO backups.snapshot_cursors(repository_id,cursor,updated_at) VALUES($1,$2,$3) ON CONFLICT(repository_id) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`, r.ID, next, s.Clock.Now())
 		return err
@@ -96,10 +131,40 @@ func (s *Service) nodeScanSnapshots(ctx context.Context, r Repository, runID str
 	if err != nil {
 		return err
 	}
+	s.logDamaged(ctx, r.ID, damaged[:min(len(damaged), 10)])
 	if next != "" {
 		return errNodePending
 	}
 	return nil
+}
+
+// cleanListing marks, as a maintenance result, whether the pages of the current
+// pass over a node's snapshots had no damaged one so far.
+const cleanListing = "clean_listing"
+
+// settleListingTx keeps the damaged-snapshot reason in line with what the node
+// lists: it gives no reason for a failed prune, and with a damaged snapshot every
+// prune fails. A pass that saw every snapshot and none damaged ends the reason,
+// and so does a prune that works. It writes the repository row at most once
+// (recordMaintenanceTx has the reason).
+func (s *Service) settleListingTx(ctx context.Context, tx pgx.Tx, repository string, first, last, clean bool) error {
+	damaged := !clean
+	if clean && !first {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.maintenance_results WHERE repository_id=$1 AND operation=$2 AND ok)`, repository, cleanListing).Scan(&clean); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO backups.maintenance_results(repository_id,operation,checked_at,ok) VALUES($1,$2,$3,$4) ON CONFLICT(repository_id,operation) DO UPDATE SET checked_at=excluded.checked_at,ok=excluded.ok,event_seq=excluded.event_seq`, repository, cleanListing, s.Clock.Now(), clean); err != nil {
+		return err
+	}
+	if damaged {
+		return s.flagRefusal(ctx, tx, repository, IntegritySnapshotDamaged)
+	}
+	if !clean || !last {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE backups.repositories SET integrity_refused_at=NULL,integrity_refusal=NULL WHERE id=$1 AND integrity_refusal=$2`, repository, IntegritySnapshotDamaged)
+	return err
 }
 
 func (s *Service) nodeDeleteSuspicious(ctx context.Context, r Repository, id int64, runID string) error {
@@ -118,5 +183,21 @@ func (s *Service) nodeDeleteSuspicious(ctx context.Context, r Repository, id int
 		c.Action = &daemonv1.Command_ForgetSnapshots{ForgetSnapshots: &daemonv1.ForgetSnapshots{Repository: access, SnapshotIds: []string{snapshot}}}
 		return nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return s.pruneAfterSuspicious(ctx, r.ID, id)
+}
+
+// pruneAfterSuspicious frees the space of a deleted suspicious snapshot, which
+// no backup and so no forget evidence stands for (pruneIfDueTx). A suspicious
+// path needs no prune.
+func (s *Service) pruneAfterSuspicious(ctx context.Context, repository string, id int64) error {
+	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		var snapshot bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM backups.suspicious_snapshots WHERE id=$1 AND repository_id=$2)`, id, repository).Scan(&snapshot); err != nil || !snapshot {
+			return err
+		}
+		return s.enqueue(ctx, tx, JobArgs{Operation: "prune", RepositoryID: repository})
+	})
 }

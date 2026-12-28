@@ -6,11 +6,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 )
 
-// SnapshotPage is persisted by the caller before its next bounded batch.
+// SnapshotPage is persisted by the caller before its next bounded batch. A
+// snapshot that restic cannot describe is in it by its ID alone, without a
+// tree and with the zero time.
 type SnapshotPage struct {
 	Snapshots   []Snapshot
 	NextCursor  string
@@ -63,6 +66,7 @@ func enumerateUnknown(ctx context.Context, known map[string]bool, cursor string,
 		}
 	}
 	last := ""
+	var damaged []string
 	for i := start; i < len(ids); i++ {
 		id := ids[i]
 		last = id
@@ -73,6 +77,10 @@ func enumerateUnknown(ctx context.Context, known map[string]bool, cursor string,
 			return page, e
 		}
 		s, e := cat(id)
+		if errors.Is(e, ErrSnapshot) {
+			damaged = append(damaged, id)
+			s, e = Snapshot{ID: id}, nil
+		}
 		if e != nil {
 			return page, e
 		}
@@ -81,6 +89,21 @@ func enumerateUnknown(ctx context.Context, known map[string]bool, cursor string,
 			page.Truncated = i+1 < len(ids)
 			break
 		}
+	}
+	if len(damaged) > 0 {
+		// The fault may be the backend's: the repository has to answer once
+		// more. A snapshot that is gone by then was only forgotten meanwhile.
+		gone := make(map[string]bool, len(damaged))
+		for _, id := range damaged {
+			gone[id] = true
+		}
+		if err = list(func(id string) error {
+			delete(gone, id)
+			return ctx.Err()
+		}); err != nil {
+			return SnapshotPage{}, err
+		}
+		page.Snapshots = slices.DeleteFunc(page.Snapshots, func(s Snapshot) bool { return gone[s.ID] })
 	}
 	if page.Truncated {
 		b, _ := json.Marshal(snapshotCursor{last, setHash})

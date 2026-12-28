@@ -211,6 +211,43 @@ func TestRootNativeManagementLifecycleAndCrashResume(t *testing.T) {
 	success(&daemonv1.ForgetSnapshots{Repository: f.repo, SnapshotIds: []string{remaining}})
 	success(&daemonv1.UnlockRepository{Repository: f.repo})
 	success(&daemonv1.PruneRepository{Repository: f.repo})
+
+	// Task: TASK-0663 AC-01, AC-03: a damaged snapshot is in the listing by its
+	// ID alone and keeps prune from working until the panel forgets it.
+	var pair []string
+	for range 2 {
+		c, b := f.attempt(t)
+		out, e := s.Execute(t.Context(), c, b, root)
+		if e != nil || out.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+			t.Fatal(out, e)
+		}
+		pair = append(pair, out.GetBackup().GetSnapshotId())
+	}
+	good, damaged := pair[0], pair[1]
+	file := filepath.Join(dir, f.repo.RepositoryId, "snapshots", damaged)
+	if err = os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(file, []byte("damaged"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, info := range success(&daemonv1.ListSnapshots{Repository: f.repo, Limit: 1000}).GetSnapshots().GetSnapshots() {
+		seen[info.GetId()] = info.GetTime() != nil && info.GetTreeId() != ""
+	}
+	if !maps.Equal(seen, map[string]bool{good: true, damaged: false}) {
+		t.Fatal("listed", seen)
+	}
+	if row := run(wire(&daemonv1.PruneRepository{Repository: f.repo})); row.Result().GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED {
+		t.Fatal("prune with a damaged snapshot", row.Result())
+	}
+	success(&daemonv1.UnlockRepository{Repository: f.repo})
+	success(&daemonv1.ForgetSnapshots{Repository: f.repo, SnapshotIds: []string{damaged}})
+	success(&daemonv1.PruneRepository{Repository: f.repo})
+	if !success(&daemonv1.SampleRestore{Repository: f.repo, SnapshotId: good, MaxFiles: 64, MaxBytes: 256 << 20}).GetManagement().GetSampleOk() {
+		t.Fatal("the good snapshot is not restorable")
+	}
+
 	success(&daemonv1.DeleteRepository{Repository: f.repo})
 	success(&daemonv1.DeleteRepository{Repository: f.repo})
 	if _, err = os.Stat(filepath.Join(dir, f.repo.RepositoryId)); !os.IsNotExist(err) {

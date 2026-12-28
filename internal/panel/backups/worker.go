@@ -62,6 +62,13 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 		}
 		return river.JobSnooze(busyRetry)
 	}
+	var snooze *river.JobSnoozeError
+	if err != nil && job.Args.Operation == "forget_backup" && job.Attempt >= job.MaxAttempts && !errors.As(err, &snooze) {
+		// No retry is left, so nothing else would end the deletion.
+		finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer stop()
+		err = errors.Join(err, w.Service.markDeletionFailed(finish, job.Args.CommandID))
+	}
 	return err
 }
 
@@ -239,6 +246,9 @@ func (s *Service) Work(ctx context.Context, args JobArgs) error {
 		}); err != nil {
 			return err
 		}
+	}
+	if args.Operation == "suspicious_delete" {
+		return s.pruneAfterSuspicious(ctx, r.ID, args.SuspiciousID)
 	}
 	if args.Operation == "prune" || args.Operation == "check" || args.Operation == "sample" {
 		if err := s.followUp(ctx, r.ID, "scan", s.ScanSnapshots(ctx, r.ID)); err != nil {
@@ -440,15 +450,15 @@ func (s *Service) deleteSuspicious(ctx context.Context, r Repository, repo Repo,
 	if err != nil {
 		return domainError(err)
 	}
-	if kind == "snapshot" {
-		return s.Runner.Forget(ctx, repo, []string{object})
-	}
-	if s.Backend == nil {
-		return unavailable()
-	}
 	t, err := s.Target(ctx, nil, r.TargetID)
 	if err != nil {
 		return err
+	}
+	if kind == "snapshot" {
+		return s.forgetSnapshot(ctx, t, r, repo, object)
+	}
+	if s.Backend == nil {
+		return unavailable()
 	}
 	return s.Backend.DeletePath(ctx, t, r, object)
 }

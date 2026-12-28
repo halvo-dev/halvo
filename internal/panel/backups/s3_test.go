@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -169,4 +171,54 @@ func (r *s3EndpointResolver) LookupNetIP(_ context.Context, _ string, host strin
 		return nil, fmt.Errorf("unconfigured test authority")
 	}
 	return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+}
+
+// The digest of a snapshot comes from exactly its object, and only from a whole
+// body: a short one, a refusal and a missing object are errors, so that nothing
+// is taken for damaged because of them.
+//
+// Task: TASK-0663 AC-01
+func TestS3SnapshotDigestNeedsTheWholeObject(t *testing.T) {
+	repo, snapshot := Repository{ID: ids.New(ids.BackupRepository)}, strings.Repeat("a", 64)
+	want := "/bucket/prefix/" + repo.ID + "/snapshots/" + snapshot
+	const content, digest = "content", "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73"
+	for _, tc := range []struct {
+		name   string
+		status int
+		length int // announced length of the body
+		body   string
+		digest string
+	}{
+		{"whole", http.StatusOK, len(content), content, digest},
+		{"short", http.StatusOK, len(content) + 1, content, ""},
+		{"forbidden", http.StatusForbidden, len(content), content, ""},
+		{"missing", http.StatusNotFound, len(content), content, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A real connection, since the client of net/http finds a short body.
+			srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != want || r.URL.RawQuery != "" {
+					t.Errorf("%s %s", r.Method, r.URL)
+				}
+				rw.Header().Set("Content-Length", strconv.Itoa(tc.length))
+				rw.WriteHeader(tc.status)
+				_, _ = io.WriteString(rw, tc.body)
+			}))
+			defer srv.Close()
+			doer := s3Doer(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Host != "s3.example.test" {
+					t.Errorf("host %s", r.URL.Host)
+				}
+				r = r.Clone(r.Context())
+				r.URL.Scheme, r.URL.Host = "http", srv.Listener.Addr().String()
+				return srv.Client().Do(r)
+			})
+			b := &S3Backend{Clock: clock.System{}, Secret: func(Target) (secret.Secret, error) { return secret.New("fixture"), nil }, Open: func(context.Context, Target) (HTTPDoer, func(), error) { return doer, func() {}, nil }}
+			target := Target{View: openapi.BackupTarget{Kind: openapi.GatewayS3, S3: &openapi.BackupTargetS3{Endpoint: "https://s3.example.test", Region: "test", Bucket: "bucket", Prefix: "prefix", PathStyle: true}}}
+			got, err := TargetBackend{S3: b}.SnapshotDigest(t.Context(), target, repo, snapshot)
+			if got != tc.digest || (err == nil) != (tc.digest != "") {
+				t.Fatalf("%q %v", got, err)
+			}
+		})
+	}
 }
