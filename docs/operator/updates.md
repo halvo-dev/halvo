@@ -91,6 +91,8 @@ sudo halvo update rollback --restore-database  # also restore the run's dump: dr
 sudo halvo update resolve                      # mark a rollback_failed run as resolved after a manual repair
 ```
 
+With `--restore-database` the panel is older than its nodes. The nodes go on with it by themselves, except those with `halvod` 1.0.0-beta.1 or 1.0.0-beta.2: they can stay without a connection until you update `halvod` or enroll the node again ([Reconnect the nodes](disaster-recovery.md#reconnect-the-nodes)). Access that you took away since the update is back; take it away again first ([What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back)).
+
 If the automatic rollback itself fails, the run is `rollback_failed`: maintenance mode **stays on**, and the update page and `halvo doctor` (check `update`) print the manual steps. Repair, then run `halvo update resolve`.
 
 ### A failed stability watch
@@ -105,7 +107,7 @@ sudo halvo update resolve                      # keep the new version: check `jo
 sudo halvo update rollback --restore-database  # go back: restores the pre-update dump and drops every change made since the update started
 ```
 
-`halvo update rollback` without `--restore-database` refuses here and names the dump's age. If the new version keeps crashing, look at `journalctl -u halvo.service` before you decide; a release with a fix can be installed after `halvo update resolve`.
+The second command also concerns the nodes and the access that you took away since the update; see [Rollback](#rollback). `halvo update rollback` without `--restore-database` refuses here and names the dump's age. If the new version keeps crashing, look at `journalctl -u halvo.service` before you decide; a release with a fix can be installed after `halvo update resolve`.
 
 A version older than the installed one is installed only through `halvo update rollback`; `install.sh` never downgrades.
 
