@@ -10641,7 +10641,14 @@ export interface components {
             user_mountable: boolean;
             /** @description The mount is applied at the server's next start. */
             enabled: boolean;
+            /** @description Why the node left this enabled mount out when the server last started; absent when it did not, or when nothing is known about it. Only the code, never a detail of the node or a host path. A changed mount keeps it until the next start. A node below NodeLink v1.13 reports it only for the starts that the panel ordered, not for those after a crash or a reboot of the node. */
+            skipped_reason?: components["schemas"]["MountSkippedReason"];
         };
+        /**
+         * @description SPEC-0011 D16, D32–D34; SPEC-0017 D6: mount_invalid: the source or the target broke a rule of the node; mount_not_allowed: the target is below /home/container and the node does not allow that; mount_shares_filesystem: a writable mount on a filesystem that Halvo uses.
+         * @enum {string}
+         */
+        MountSkippedReason: "mount_invalid" | "mount_not_allowed" | "mount_shares_filesystem";
         ServerMountList: {
             /** @description Sorted by name; an instance has at most 256 mounts. */
             data: components["schemas"]["ServerMount"][];

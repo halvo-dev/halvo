@@ -4791,6 +4791,10 @@ msgstr "As of <0>{when}</0>"
 msgid "As set for this panel"
 msgstr "As set for this panel"
 
+#: src/features/mounts/server-mounts.tsx
+msgid "Ask an admin if the server needs it."
+msgstr "Ask an admin if the server needs it."
+
 #: src/features/servers/servers-rail.tsx
 msgid "Ask the owner of a server for more rights if an action you need is missing."
 msgstr "Ask the owner of a server for more rights if an action you need is missing."
@@ -8235,8 +8239,8 @@ msgid "Did your browser warn about the certificate?"
 msgstr "Did your browser warn about the certificate?"
 
 #: src/features/mounts/server-mounts.tsx
-msgid "Directories of the node that an admin shares with servers. They appear below /mnt/ in the server."
-msgstr "Directories of the node that an admin shares with servers. They appear below /mnt/ in the server."
+msgid "Directories of the node that an admin shares with servers. Each one appears in the server at the path below its name."
+msgstr "Directories of the node that an admin shares with servers. Each one appears in the server at the path below its name."
 
 #: src/features/nodes/node-daemon-text.ts
 #: src/features/nodes/node-redactions.ts
@@ -11129,8 +11133,8 @@ msgid "Host default"
 msgstr "Host default"
 
 #: src/features/mounts/mount-pages.tsx
-msgid "Host directories that servers see below /mnt/, for example shared maps or plugins."
-msgstr "Host directories that servers see below /mnt/, for example shared maps or plugins."
+msgid "Host directories that servers see in their container, for example shared maps or plugins."
+msgstr "Host directories that servers see in their container, for example shared maps or plugins."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Host directory"
@@ -23357,6 +23361,10 @@ msgstr "The host could not be deleted. Try again."
 msgid "The host could not be saved. Check your connection and try again."
 msgstr "The host could not be saved. Check your connection and try again."
 
+#: src/features/mounts/server-mounts.tsx
+msgid "The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details."
+msgstr "The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "The host is removed from the panel. Nothing on the database server changes."
 msgstr "The host is removed from the panel. Nothing on the database server changes."
@@ -23809,9 +23817,13 @@ msgstr "The mount could not be saved. Try again."
 msgid "The mount is removed from every server. Running servers keep it until their next start. The host directory and its files stay on the nodes."
 msgstr "The mount is removed from every server. Running servers keep it until their next start. The host directory and its files stay on the nodes."
 
+#: src/features/mounts/server-mounts.tsx
+msgid "The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only."
+msgstr "The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only."
+
 #: src/lib/problem-messages.ts
-msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts, the container path must be below /mnt/, and mounts of one server must not overlap."
-msgstr "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts, the container path must be below /mnt/, and mounts of one server must not overlap."
+msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
+msgstr "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
 
 #: src/features/mounts/mount-pages.tsx
 msgid "The mount was saved. Servers apply it at their next start."
@@ -24830,6 +24842,10 @@ msgstr "The password is not correct."
 msgid "The passwords do not match."
 msgstr "The passwords do not match."
 
+#: src/features/mounts/server-mounts.tsx
+msgid "The path is among the files of the server. The operator of the node does not allow that."
+msgstr "The path is among the files of the server. The operator of the node does not allow that."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "The path may have at most 4096 bytes."
 msgstr "The path may have at most 4096 bytes."
@@ -25708,6 +25724,10 @@ msgstr "The server is waiting for its operator to sign in to Hytale. Only the ow
 #: src/features/resources/server-resources.tsx
 msgid "The server keeps its previous values."
 msgstr "The server keeps its previous values."
+
+#: src/features/mounts/server-mounts.tsx
+msgid "The server last started without this mount"
+msgstr "The server last started without this mount"
 
 #: src/features/servers/server-list.tsx
 msgid "The server list is back after the update"

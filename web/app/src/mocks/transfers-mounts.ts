@@ -32,6 +32,8 @@ export interface TransferMountMockState {
   mounts: Mount[];
   /** Enabled mount IDs per server. */
   serverMounts: Record<string, string[]>;
+  /** Mounts that the last start left out, by server and mount (TASK-0677). */
+  skippedMounts?: Record<string, Record<string, NonNullable<ServerMount["skipped_reason"]>>>;
 }
 
 const NODE_1 = "node_01jd0000000000000000000001";
@@ -200,6 +202,10 @@ export function initialTransfersMounts(seed: boolean): TransferMountMockState {
       },
     ],
     serverMounts: { [LOBBY]: [MOUNT_PLUGINS], [SURVIVAL]: [MOUNT_MAPS] },
+    skippedMounts: {
+      [LOBBY]: { [MOUNT_PLUGINS]: "mount_shares_filesystem" },
+      [SURVIVAL]: { [MOUNT_MAPS]: "mount_invalid" },
+    },
   };
 }
 
@@ -375,15 +381,20 @@ export function createTransferMountHandlers(
     (mount.egg_ids.length === 0 ||
       (subject.egg_id !== undefined && mount.egg_ids.includes(subject.egg_id)));
   const enabledOf = (serverId: string) => state().serverMounts[serverId] ?? [];
-  const asServerMount = (mount: Mount, serverId: string): ServerMount => ({
-    mount_id: mount.id,
-    name: mount.name,
-    description: mount.description,
-    target_path: mount.target_path,
-    read_only: mount.read_only,
-    user_mountable: mount.user_mountable,
-    enabled: enabledOf(serverId).includes(mount.id),
-  });
+  const asServerMount = (mount: Mount, serverId: string): ServerMount => {
+    const enabled = enabledOf(serverId).includes(mount.id);
+    const skipped = enabled ? state().skippedMounts?.[serverId]?.[mount.id] : undefined;
+    return {
+      mount_id: mount.id,
+      name: mount.name,
+      description: mount.description,
+      target_path: mount.target_path,
+      read_only: mount.read_only,
+      user_mountable: mount.user_mountable,
+      enabled,
+      ...(skipped !== undefined && { skipped_reason: skipped }),
+    };
+  };
   const byName = (a: Mount, b: Mount) => a.name.localeCompare(b.name);
   const overlaps = (paths: string[]) =>
     paths.some((a, i) =>
