@@ -105,8 +105,12 @@ func FuzzSFTPRequests(f *testing.F) {
 	write := append(append(append(id(2), str("1")...), make([]byte, 8)...), str("data")...)
 	f.Add(append(frame(3, open), frame(6, write)...))
 	f.Add(frame(3, append(append(id(1), str("/../../etc/passwd")...), 0, 0, 0, 1, 0, 0, 0, 0)))
-	f.Add(frame(11, append(id(1), str("/")...)))                                               // opendir
-	f.Add(frame(20, append(append(id(1), str("/a")...), str("/b")...)))                        // symlink
+	f.Add(frame(11, append(id(1), str("/")...)))                                          // opendir
+	f.Add(frame(20, append(append(id(1), str("/a")...), str("/b")...)))                   // symlink
+	for _, to := range []string{"/", "0130.123", "/0130-0", "../..", "/etc/passwd", ""} { // links to the root, denied names, out of the root (D56)
+		f.Add(append(frame(20, append(append(id(1), str(to)...), str("/l")...)), frame(19, append(id(2), str("/l")...))...))
+	}
+	f.Add(frame(20, append(append(id(1), str("/")...), str("/0130-0")...)))                    // a link at the denied name
 	f.Add(frame(200, append(append(id(1), str("posix-rename@openssh.com")...), str("/a")...))) // extended
 	f.Add(frame(9, append(append(id(1), str("/f")...), 0, 0, 0, 0x4, 0, 0, 0x01, 0xff)))       // setstat perms
 	f.Add(frame(14, append(append(id(1), str("/d")...), 0, 0, 0, 0)))                          // mkdir
@@ -184,6 +188,20 @@ func FuzzSFTPRequests(f *testing.F) {
 		}
 		if _, err := os.Lstat(filepath.Join(h.dir, "0130-0")); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("a request created the denied directory:", err)
+		}
+		made, err := os.ReadDir(h.dir)
+		must(t, err)
+		for _, e := range made {
+			if e.Type()&os.ModeSymlink == 0 {
+				continue
+			}
+			text, err := os.Readlink(filepath.Join(h.dir, e.Name()))
+			must(t, err)
+			to := filepath.Clean(text)
+			first, _, _ := strings.Cut(to, "/")
+			if filepath.IsAbs(to) || to == ".." || strings.HasPrefix(to, "../") || to == "." || first == "0130.123" || first == "0130-0" {
+				t.Fatalf("a request made the link %q -> %q", e.Name(), text)
+			}
 		}
 	})
 }

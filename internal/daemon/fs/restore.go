@@ -10,6 +10,7 @@ import (
 	iofs "io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -172,6 +173,7 @@ type RestoreStaging struct {
 	entries          map[string]restoreEntry
 	nameBytes, bytes int64
 	discarded        bool
+	omittable        bool // links wait for OmitLeavingSymlinks
 }
 
 func (s *RestoreStaging) Record() TempRecord { return s.record }
@@ -604,11 +606,134 @@ func (s *RestoreStaging) writeFileContent(ctx context.Context, src io.Reader, f,
 }
 
 func (s *RestoreStaging) Symlink(ctx context.Context, target, name string) error {
-	return s.link(ctx, target, name, false)
+	return s.link(ctx, target, name, linkSymbolic)
 }
+
+// SymlinkOmittable is Symlink for a relative link that OmitLeavingSymlinks may
+// leave out: whether it leaves the root depends on links that come later.
+// Nothing is ever written through a staged link, and VerifyTree refuses a tree
+// with one that leaves the root.
+//
+// A container can give a link any text up to the limit of its file system. One
+// that this tree cannot have (a backslash, no UTF-8, a component or a whole
+// target that is too long) is left out at once: skipped is true and its name
+// stays reserved, as with SkipAbsoluteSymlink. A target over MaxLinkBytes is
+// ErrLimitExceeded; no file system of Linux holds one.
+func (s *RestoreStaging) SymlinkOmittable(ctx context.Context, target, name string) (skipped bool, err error) {
+	if len(target) <= s.lim.MaxLinkBytes {
+		err = restoreTarget(target, name, s.lim)
+		skipped = errors.Is(err, ErrInvalidPath) || errors.Is(err, ErrLimitExceeded)
+	}
+	if !skipped {
+		err = s.link(ctx, target, name, linkOmittable)
+		var journal *RestoreCheckpointError
+		skipped = errors.Is(err, errLinkTooLong) && !errors.As(err, &journal)
+	}
+	if skipped {
+		err = s.SkipAbsoluteSymlink(ctx, name)
+	}
+	return skipped && err == nil, err
+}
+
+// errLinkTooLong is a target that the file system does not hold: XFS ends at
+// 1024 bytes, ext4 and Btrfs at 4095.
+var errLinkTooLong = errors.New("link target too long for the file system")
+
 func (s *RestoreStaging) Link(ctx context.Context, existing, name string) error {
-	return s.link(ctx, existing, name, true)
+	return s.link(ctx, existing, name, linkHard)
 }
+
+// OmitLeavingSymlinks removes every staged link that leaves the root, by its
+// text or through other links, or is too long to follow, and returns their names in order. A link leaves
+// it wherever another one does that it leads through, so the answer does not
+// depend on the order in which they were staged, and the links that stay do
+// not lead through one that is removed. The names stay reserved. progress is
+// called for every link.
+func (s *RestoreStaging) OmitLeavingSymlinks(ctx context.Context, progress func()) (omitted []string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.discarded {
+		return nil, ErrIdentityUnproven
+	}
+	if !s.omittable {
+		return nil, nil
+	}
+	ctx, finish, err := s.root.restoreOperationDuration(ctx, s.owner, s.lim.MaxDuration)
+	if err != nil {
+		return nil, failure("restore-link", ".", err)
+	}
+	defer finish(&err)
+	if err = s.root.restoreWritable(s.record); err != nil {
+		return nil, err
+	}
+	stage, err := s.root.openStaging(s.record)
+	if err != nil {
+		return nil, failure("restore-link", ".", err)
+	}
+	defer func() { _ = stage.Close() }()
+	roots := []*os.File{stage}
+	for name, entry := range s.entries {
+		if entry.kind != unix.S_IFLNK {
+			continue
+		}
+		progress()
+		target, found, e := restoreLookup(roots, name, s.lim, false)
+		if e == nil && !found {
+			e = ErrIdentityUnproven
+		}
+		if e == nil {
+			e = restoreResolve(ctx, roots, target, name, s.lim)
+		}
+		switch {
+		case errors.Is(e, ErrOutsideRoot), errors.Is(e, ErrLimitExceeded): // or too long to follow
+			omitted = append(omitted, name)
+		case e != nil:
+			return nil, failure("restore-link", name, e)
+		}
+	}
+	slices.Sort(omitted)
+	for _, name := range omitted {
+		progress()
+		if err = s.removeLink(stage, name); err != nil {
+			return nil, failure("restore-link", name, err)
+		}
+	}
+	s.omittable = false
+	return omitted, nil
+}
+
+// removeLink removes a staged link; its name stays reserved.
+func (s *RestoreStaging) removeLink(stage *os.File, name string) error {
+	parent, err := openAt(int(stage.Fd()), path.Dir(name), unix.O_RDONLY|unix.O_DIRECTORY, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = parent.Close() }()
+	var st unix.Stat_t
+	if err = unix.Fstatat(int(parent.Fd()), path.Base(name), &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if identityOf(st) != s.entries[name].id || st.Mode&unix.S_IFMT != unix.S_IFLNK {
+		return ErrIdentityUnproven
+	}
+	if err = unix.Unlinkat(int(parent.Fd()), path.Base(name), 0); err != nil {
+		return err
+	}
+	s.entries[name] = restoreEntry{}
+	if err = s.keepParentTime(parent, name); err != nil {
+		return err
+	}
+	return parent.Sync()
+}
+
+// linkKind is what link creates.
+type linkKind int
+
+const (
+	linkSymbolic  linkKind = iota // refused when it leaves the root
+	linkOmittable                 // symbolic, decided by OmitLeavingSymlinks
+	linkHard
+)
 
 // SkipAbsoluteSymlink reserves an omitted member's name without materializing
 // it. Duplicate headers cannot replace an omitted entry with different content.
@@ -623,16 +748,16 @@ func (s *RestoreStaging) SkipAbsoluteSymlink(ctx context.Context, name string) e
 	if s.discarded {
 		return ErrIdentityUnproven
 	}
-	if err = s.root.restoreWritable(s.record); err != nil {
+	if err := s.root.restoreWritable(s.record); err != nil {
 		return err
 	}
-	if err = restorePath(name, s.lim); err != nil {
+	if err := restorePath(name, s.lim); err != nil {
 		return err
 	}
 	if _, ok := s.entries[name]; ok {
 		return ErrExists
 	}
-	if err = s.admitName(name); err != nil {
+	if err := s.admitName(name); err != nil {
 		return err
 	}
 	s.entries[name] = restoreEntry{}
@@ -640,7 +765,9 @@ func (s *RestoreStaging) SkipAbsoluteSymlink(ctx context.Context, name string) e
 	return nil
 }
 
-func (s *RestoreStaging) link(ctx context.Context, target, name string, hard bool) (err error) {
+// link creates a hard or symbolic link.
+func (s *RestoreStaging) link(ctx context.Context, target, name string, kind linkKind) (err error) {
+	hard := kind == linkHard
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.discarded {
@@ -651,9 +778,15 @@ func (s *RestoreStaging) link(ctx context.Context, target, name string, hard boo
 		return failure("restore-link", name, err)
 	}
 	defer finish(&err)
-	if hard {
+	switch kind {
+	case linkHard:
 		err = restorePath(target, s.lim)
-	} else {
+	case linkOmittable:
+		// SymlinkOmittable checked the text; where it leads is decided later.
+		if err = restoreLinkSyntax(target, name, s.lim); errors.Is(err, ErrOutsideRoot) && target[0] != '/' {
+			err = nil
+		}
+	default:
 		err = restoreLinkSyntax(target, name, s.lim)
 		if err == nil {
 			var stage *os.File
@@ -729,6 +862,9 @@ func (s *RestoreStaging) link(ctx context.Context, target, name string, hard boo
 		}
 		defer token.release()
 		err = unix.Symlinkat(target, int(parent.Fd()), base)
+		if kind == linkOmittable && errors.Is(err, unix.ENAMETOOLONG) {
+			return errLinkTooLong // name is no longer than MaxNameBytes
+		}
 		if err == nil {
 			err = unix.Fchownat(int(parent.Fd()), base, s.root.cfg.Options.Owner.UID, s.root.cfg.Options.Owner.GID, unix.AT_SYMLINK_NOFOLLOW)
 		}
@@ -745,6 +881,7 @@ func (s *RestoreStaging) link(ctx context.Context, target, name string, hard boo
 		return ErrIdentityUnproven
 	}
 	s.remember(name, st)
+	s.omittable = s.omittable || kind == linkOmittable
 	s.root.remember(st, block, true)
 	s.root.rememberDirectory(int(parent.Fd()), block)
 	if err = s.keepParentTime(parent, name); err == nil {

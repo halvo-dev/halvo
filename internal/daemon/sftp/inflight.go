@@ -11,6 +11,8 @@ const (
 	readResponseBytes = 32<<10 + 13
 	maxResponseBytes  = 60 << 10
 	requestOverhead   = 4096
+	// A NAME packet with the text of a link (at most 4096 bytes) twice.
+	readlinkResponseBytes = 2*4096 + 256
 )
 
 type flightUsage struct {
@@ -337,6 +339,8 @@ func responseLimit(typ byte, length int64) int64 {
 		return readResponseBytes
 	case 12:
 		return maxResponseBytes
+	case 19:
+		return readlinkResponseBytes
 	case 6, 7, 8, 9, 10, 17:
 		return 256
 	default:

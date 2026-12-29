@@ -24,9 +24,11 @@ import (
 type RestoreLimits struct {
 	fs.RestoreLimits
 	RootPrefix string
-	// AbortAbsoluteSymlinks selects fail-fast policy. By default absolute
-	// symlinks are omitted and counted in Result.Skipped; relative escapes,
-	// malformed targets and every other unsafe entry still abort the restore.
+	// AbortAbsoluteSymlinks selects fail-fast policy. By default symlinks that
+	// leave the root, absolute or relative, and those with a malformed target
+	// are omitted and counted in Result.Skipped and
+	// Result.SkippedAbsoluteSymlinks, wherever the links they lead through are
+	// in the archive; every other unsafe entry still aborts the restore.
 	AbortAbsoluteSymlinks bool
 }
 
@@ -64,6 +66,13 @@ func extractRestore(g *guard, staging *fs.RestoreStaging, raw io.Reader, lim Res
 	tr := tar.NewReader(raw)
 	result := Result{}
 	last := time.Now()
+	skip := func(name string) {
+		result.Skipped++
+		result.SkippedAbsoluteSymlinks++
+		if len(result.SkippedAbsoluteSymlinkNames) < 16 {
+			result.SkippedAbsoluteSymlinkNames = append(result.SkippedAbsoluteSymlinkNames, restoreSampleName(name))
+		}
+	}
 	progress := func(force bool) {
 		if report != nil && (force || time.Since(last) >= time.Second) {
 			last = time.Now()
@@ -76,6 +85,16 @@ func extractRestore(g *guard, staging *fs.RestoreStaging, raw io.Reader, lim Res
 		}
 		h, e := tr.Next()
 		if errors.Is(e, io.EOF) {
+			omitted, e := staging.OmitLeavingSymlinks(g.ctx, g.touch)
+			if e != nil {
+				if err = g.err(); err != nil {
+					return result, err
+				}
+				return result, e
+			}
+			for _, name := range omitted {
+				skip(name)
+			}
 			progress(true)
 			return result, nil
 		}
@@ -125,17 +144,18 @@ func extractRestore(g *guard, staging *fs.RestoreStaging, raw io.Reader, lim Res
 			if len(h.Linkname) > l.MaxLinkBytes {
 				return result, ErrLimit
 			}
-			if strings.HasPrefix(h.Linkname, "/") && !lim.AbortAbsoluteSymlinks {
-				e = staging.SkipAbsoluteSymlink(g.ctx, name)
-				if e == nil {
-					result.Skipped++
-					result.SkippedAbsoluteSymlinks++
-					if len(result.SkippedAbsoluteSymlinkNames) < 16 {
-						result.SkippedAbsoluteSymlinkNames = append(result.SkippedAbsoluteSymlinkNames, restoreSampleName(name))
-					}
-				}
-			} else {
+			switch {
+			case lim.AbortAbsoluteSymlinks:
 				e = staging.Symlink(g.ctx, h.Linkname, name)
+			case strings.HasPrefix(h.Linkname, "/"):
+				if e = staging.SkipAbsoluteSymlink(g.ctx, name); e == nil {
+					skip(name)
+				}
+			default: // one that leaves is counted at the end, when every link is known
+				var skipped bool
+				if skipped, e = staging.SymlinkOmittable(g.ctx, h.Linkname, name); skipped {
+					skip(name)
+				}
 			}
 		case tar.TypeLink:
 			var target string
