@@ -41,6 +41,24 @@ func renameExclusive(fromFD int, from string, toFD int, to string) error {
 	return err
 }
 
+// ownLink sets the owner of the symbolic link name, through a descriptor of
+// the link itself: an entry swapped in after its creation is left alone.
+func ownLink(parent *os.File, name string, owner Owner) (unix.Stat_t, error) {
+	var st unix.Stat_t
+	f, err := openAt(int(parent.Fd()), name, unix.O_PATH|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return st, err
+	}
+	defer func() { _ = f.Close() }()
+	if err = unix.Fstat(int(f.Fd()), &st); err != nil {
+		return st, err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFLNK {
+		return st, ErrIO
+	}
+	return st, unix.Fchownat(int(f.Fd()), "", owner.UID, owner.GID, unix.AT_EMPTY_PATH)
+}
+
 func modificationTime(st unix.Stat_t) time.Time { return time.Unix(st.Mtim.Sec, st.Mtim.Nsec) }
 
 func nodeStatAt(fd int, name string) (unix.Stat_t, error) {

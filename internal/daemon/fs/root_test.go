@@ -147,7 +147,7 @@ func TestNegativeOperations(t *testing.T) {
 	wantError(t, r.Remove(ctx, "missing"), ErrNotFound)
 	wantError(t, r.RemoveAll(ctx, "missing"), ErrNotFound)
 	wantError(t, r.Chmod(ctx, "missing", 0600), ErrNotFound)
-	wantError(t, r.Symlink(ctx, "file", "link"), ErrSymlinkRefused)
+	wantError(t, r.Symlink(ctx, "missing", "link"), ErrLinkTarget)
 	wantError(t, r.WriteFile(ctx, "dir", strings.NewReader(""), 0, 0644), ErrNotRegular)
 	wantError(t, r.WriteFile(ctx, "file", nil, 0, 0644), ErrInvalidArgument)
 	// -1 is SizeUnknown (SPEC-0003 D5); every other negative bound is invalid.

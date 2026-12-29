@@ -128,7 +128,10 @@ func deny(d *Denylist, name string, dir bool) error {
 // *remaining entries or a depth beyond the limit is ErrLimitExceeded: with
 // an active denylist an unchecked subtree is refused, never moved or
 // removed.
-func (r *Root) deniedBelow(ctx context.Context, dir *os.File, cursors []*denyCursor, depth int, remaining *int) error {
+//
+// move is the rename of dir (nil: dir is not moved); then every link below
+// dir must keep the rule of denyLinkTarget under its new name (movedLink).
+func (r *Root) deniedBelow(ctx context.Context, dir *os.File, cursors []*denyCursor, move *dirMove, depth int, remaining *int) error {
 	if depth > r.cfg.Limits.Depth {
 		return ErrLimitExceeded
 	}
@@ -158,6 +161,11 @@ func (r *Root) deniedBelow(ctx context.Context, dir *os.File, cursors []*denyCur
 				}
 				children[i] = next
 			}
+			if move != nil && st.Mode&unix.S_IFMT == unix.S_IFLNK {
+				if err := r.movedLink(dir, e.Name(), children, *move); err != nil {
+					return err
+				}
+			}
 			if !isDir {
 				continue
 			}
@@ -165,7 +173,7 @@ func (r *Root) deniedBelow(ctx context.Context, dir *os.File, cursors []*denyCur
 			if err != nil {
 				return err
 			}
-			err = r.deniedBelow(ctx, sub, children, depth+1, remaining)
+			err = r.deniedBelow(ctx, sub, children, move.child(e.Name()), depth+1, remaining)
 			_ = sub.Close()
 			if err != nil {
 				return err
@@ -179,8 +187,9 @@ func (r *Root) deniedBelow(ctx context.Context, dir *os.File, cursors []*denyCur
 
 // denyTree refuses an operation on the directory base below parent when any
 // descendant is denied under any of names (the directory's in-root names,
-// each already checked itself); d nil checks nothing.
-func (r *Root) denyTree(ctx context.Context, d *Denylist, parent *os.File, base string, names ...string) error {
+// each already checked itself); d nil checks nothing. A rename passes move, a
+// removal nil.
+func (r *Root) denyTree(ctx context.Context, d *Denylist, parent *os.File, base string, move *dirMove, names ...string) error {
 	if d == nil {
 		return nil
 	}
@@ -196,11 +205,12 @@ func (r *Root) denyTree(ctx context.Context, d *Denylist, parent *os.File, base 
 	}
 	defer func() { _ = dir.Close() }()
 	remaining := r.cfg.Limits.WalkEntries
-	return r.deniedBelow(ctx, dir, cursors, 0, &remaining)
+	return r.deniedBelow(ctx, dir, cursors, move, 0, &remaining)
 }
 
 // denyStaged checks a staging tree about to be published at dest: dest
-// itself and every entry under its published name.
+// itself and every entry under its published name. It never holds a link:
+// archive extraction skips link entries (SPEC-0003 D10).
 func (r *Root) denyStaged(ctx context.Context, staging *os.File, dest string) error {
 	list, err := r.activeDenylist(ctx)
 	if err != nil || list == nil {
@@ -214,5 +224,5 @@ func (r *Root) denyStaged(ctx context.Context, staging *os.File, dest string) er
 		return ErrDenied // over budget: fail closed
 	}
 	remaining := r.cfg.Limits.WalkEntries
-	return r.deniedBelow(ctx, staging, []*denyCursor{cursor}, 0, &remaining)
+	return r.deniedBelow(ctx, staging, []*denyCursor{cursor}, nil, 0, &remaining)
 }

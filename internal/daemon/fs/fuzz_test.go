@@ -14,7 +14,7 @@ import (
 )
 
 func FuzzPathResolution(f *testing.F) {
-	for _, seed := range []string{"file", "../outside", "/etc/passwd", "a/../../outside", "\x00", "inside", "loop", "é", "e\u0301", "．．/outside", strings.Repeat("x", 4097)} {
+	for _, seed := range []string{"file", "../outside", "/etc/passwd", "a/../../outside", "\x00", "inside", "loop", "é", "e\u0301", "．．/outside", strings.Repeat("x", 4097), "/f.txt", "../f.txt", "sub/../../f.txt", "/", "loop/x"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, name string) {
@@ -43,6 +43,18 @@ func FuzzPathResolution(f *testing.F) {
 		}
 		_ = r.Chmod(context.Background(), name, 0600)
 		_ = r.Remove(context.Background(), name)
+		// The name as the target of a link (SPEC-0003 D56).
+		must(t, os.Mkdir(filepath.Join(dir, "\x01dir"), 0o700))
+		must(t, os.WriteFile(filepath.Join(dir, "f.txt"), nil, 0o600))
+		if r.Symlink(context.Background(), name, "\x01dir/l") == nil {
+			if _, err = os.Stat(filepath.Join(dir, "\x01dir/l")); err != nil {
+				t.Fatalf("a link to %q reaches nothing: %v", name, err)
+			}
+			if text, err := r.Readlink(context.Background(), "\x01dir/l"); err != nil || text == "" {
+				t.Fatal(text, err)
+			}
+		}
+		checkLinks(t, dir, "inside", "loop")
 		assertSnapshot(t, outside, before)
 	})
 }
@@ -118,9 +130,13 @@ func FuzzOperations(f *testing.F) {
 				_, _ = r.ReadDir(ctx, target, 0, 8)
 			case 9:
 				_, _ = r.Stat(ctx, target)
+				_ = r.Symlink(ctx, "/"+target, "made")
+				_ = r.Symlink(ctx, "/dir", target)
+				_, _ = r.Readlink(ctx, target)
 			}
 		}
 		stop()
+		checkLinks(t, dir, "link", "park", "live")
 		usage, err := r.DiskUsage(ctx)
 		if err != nil && !errors.Is(err, ErrLimitExceeded) {
 			t.Fatal(err)

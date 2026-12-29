@@ -12,6 +12,7 @@ import {
   expectNoHorizontalScroll,
   waitForAnimations,
 } from "./axe";
+import { clickMenuItem } from "./helpers";
 
 const FIXED_NOW = new Date("2026-11-23T10:00:00Z");
 const LIST = "/admin/servers?mock=servers-many";
@@ -74,7 +75,7 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
     await expectNoAxeViolationsWithOpenMenu(page);
     await shot(page, `menu-1440-${scheme}`);
-    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await clickMenuItem(page, "Edit");
     const sheet = page.getByRole("dialog", { name: /^Edit / });
     await expect(sheet.getByLabel("Name", { exact: true })).toBeVisible();
     await waitForAnimations(page);
@@ -91,7 +92,7 @@ test("edits a name from the list, keeps the focus and updates the row", async ({
   const name = ((await menu.getAttribute("aria-label")) ?? "").replace("Actions for ", "");
   await menu.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await clickMenuItem(page, "Edit");
   // The title follows the saved name.
   const sheet = page.getByRole("dialog", { name: /^Edit / });
   await expect(sheet).toHaveAccessibleName(`Edit ${name}`);

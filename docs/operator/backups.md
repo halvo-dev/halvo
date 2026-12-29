@@ -156,7 +156,7 @@ Test restores before you need them: after the first backup, after every `recover
 
 Restore a recent backup into a test server on the same node (admins can restore into another server on that node or create a new server from a backup). Start it and check that the world, configs and plugins are there.
 
-Check the restore result: a restore can **succeed and still skip entries**. Absolute symlinks (links whose target starts with `/`) cannot be restored safely and are skipped; the restore result shows how many (`skipped_absolute_symlinks`) and up to 16 example paths (`skipped_sample`), and the panel shows a warning. In v1 this is visible only when you restore, not when the backup is taken (SPEC-0015 D28(4)). If a server relies on absolute symlinks, replace them with relative ones before you depend on its backups.
+Check the restore result: a restore can **succeed and still skip entries**. Symlinks that lead out of the server's directory cannot be restored safely and are skipped: absolute ones (their target starts with `/`) and relative ones with too many `..`, for example after a folder with a link was moved. Symlinks whose target is not a valid path here (with a backslash, not in UTF-8, or too long) are skipped as well. The restore result shows how many (`skipped_absolute_symlinks`) and up to 16 example paths (`skipped_sample`), and the panel shows a warning. In v1 this is visible only when you restore, not when the backup is taken (SPEC-0015 D28(4)). If a server relies on such symlinks, replace them with relative ones that stay inside its directory before you depend on its backups.
 
 ### Drill 2: offline recovery without the panel
 
