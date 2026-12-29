@@ -16,11 +16,13 @@ ON CONFLICT (asset) DO UPDATE SET png = excluded.png, sha256 = excluded.sha256,
 DELETE FROM platform.branding WHERE asset = $1;
 
 -- name: GetAdminUser :one
--- One user as admins see it (D8); never a credential column.
-SELECT id, username, email, email_verified, root_admin, suspended_at, setup_pending,
-       (password_hash IS NOT NULL)::boolean AS has_password, created_at,
-       external_id, is_managed_externally, first_name, last_name
-FROM auth.users WHERE id = sqlc.narg(id) OR external_id = sqlc.narg(external_id);
+-- One user as admins see it (D8); never a credential column. The language and
+-- the time zone are NULL until the user or an admin chose one (TASK-0693).
+SELECT u.id, u.username, u.email, u.email_verified, u.root_admin, u.suspended_at, u.setup_pending,
+       (u.password_hash IS NOT NULL)::boolean AS has_password, u.created_at,
+       u.external_id, u.is_managed_externally, u.first_name, u.last_name, p.language, p.timezone
+FROM auth.users u LEFT JOIN auth.account_preferences p ON p.user_id = u.id
+WHERE u.id = sqlc.narg(id) OR u.external_id = sqlc.narg(external_id);
 
 -- name: ListAdminUsers :many
 -- One keyset page of the user directory with the D8 filters: prefix match
