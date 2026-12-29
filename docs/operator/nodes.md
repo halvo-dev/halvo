@@ -192,6 +192,12 @@ Docker cannot change the MTU of a network that exists, so `halvod` removes its n
 - A host route over the subnets of the network, for example of a VPN that sends all traffic through its tunnel (OpenVPN `redirect-gateway def1`), keeps `halvod` from creating the network again, so it leaves the present one alone and servers go on with it. `halvod doctor` names the route. Take the VPN down at a quiet time with all servers of the node stopped; within 10 minutes `halvod` recreates the network, and the VPN can start again.
 - `halvod` changes only a network that it created itself, and only for its MTU. For any other difference it refuses to start servers and leaves the network alone.
 
+## Upload limit
+
+The same section has **Upload limit per file** (**Upload-Limit je Datei**): the largest file, in MiB, that a user can upload in the file manager. The default 0 sets no limit; the disk limit of the server and the reserve of the node always count. The node refuses a larger file before it reads or reserves anything, also for administrators and API clients, and also when someone saves a file in the editor. The browser refuses it before it sends anything. A change applies to the next upload.
+
+The limit does not count for SFTP and scp, for files that are pulled from a URL (`--pull-max-bytes` limits those) and for unpacking an archive. Users can bring in a large world by SFTP.
+
 ## Behind a reverse proxy
 
 Browsers connect to a node directly for the console and the files. If a reverse proxy or a CDN stands in front of the node's data path (port `8443` by default), the node sees the address of the proxy as the client, and the limits per address then count all visitors as one. A root admin sets three values for the node under **Proxies and browser access** (**Proxys und Browserzugriff**). They have no flag, apply to the next request and need no restart:

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,7 +15,9 @@ import (
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/infra/nodemaint"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/hook"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -74,6 +77,9 @@ type FilesToken struct {
 	Access    string
 	Perms     []string
 	BaseURL   string
+	// UploadLimitMiB is the node's limit for one uploaded file, 0 without one
+	// or when the node does not apply the stored value (TASK-0578).
+	UploadLimitMiB int32
 }
 
 // filesPerms evaluates D18 and D25 for access on res: server.files.read is
@@ -291,6 +297,12 @@ func (s *Service) IssueFilesToken(ctx context.Context, subj authz.Subject, serve
 	if srv.Provisioning != ProvisioningReady {
 		return FilesToken{}, problem.New(apierrors.ServerNotReady, "The server is not provisioned.")
 	}
+	var limit int32
+	if access == AccessWrite {
+		if limit, err = s.uploadLimit(ctx, node); err != nil {
+			return FilesToken{}, err
+		}
+	}
 	s.Hooks.Run(ctx, hook.TokenChecked)
 	var perms []string
 	tok, claims, err := s.signLocked(ctx, subj, srv.ID, func(row lockedServer, c lockedCheck) (tokens.DataPathRequest, error) {
@@ -327,7 +339,26 @@ func (s *Service) IssueFilesToken(ctx context.Context, subj authz.Subject, serve
 	if err != nil {
 		return FilesToken{}, err
 	}
-	return FilesToken{Token: tok, ExpiresAt: claims.ExpiresAt, Access: access, Perms: claims.Perms, BaseURL: FilesBaseURL(node.PublicURL, srv.ID)}, nil
+	return FilesToken{Token: tok, ExpiresAt: claims.ExpiresAt, Access: access, Perms: claims.Perms, BaseURL: FilesBaseURL(node.PublicURL, srv.ID), UploadLimitMiB: limit}, nil
+}
+
+// uploadLimit is the upload limit the node applies in MiB, 0 for none. It only
+// saves the browser an upload that the daemon would refuse. A node below v1.12
+// does not know the setting, one that reports it as unsupported ignores it, and
+// one that locks it has a value of its own.
+func (s *Service) uploadLimit(ctx context.Context, node infra.Node) (int32, error) {
+	if !node.SupportsUploadSFTP() {
+		return 0, nil
+	}
+	if fields, _ := s.Infra.UnsupportedNodeSettings(node); slices.Contains(fields, nodesettings.UploadLimitField) {
+		return 0, nil
+	}
+	rt, err := s.Infra.NodeRuntimeOf(ctx, s.Pool, node.ID)
+	if err != nil || slices.Contains(rt.LockedFields, nodesettings.UploadLimitField) {
+		return 0, err
+	}
+	stored, err := nodesettings.ReadUploadSFTP(ctx, s.Pool, node.ID)
+	return stored.UploadLimitMiB, err
 }
 
 // FilesBaseURL is <public_url>/api/servers/{id}/fs.

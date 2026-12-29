@@ -4,10 +4,10 @@
 #
 #   docker run --rm -v "$PWD":/out golang:1.27 sh /out/generate.sh
 #
-# Info-ZIP zip, GNU tar (GNU and POSIX/PAX formats, gzip, bzip2) and Go's
-# archive/zip each pack the same tree; every archive must extract to it.
+# Info-ZIP zip, GNU tar (GNU and POSIX/PAX formats, gzip, bzip2, xz, zstd) and
+# Go's archive/zip each pack the same tree; every archive must extract to it.
 set -eu
-apt-get update -qq >/dev/null && apt-get install -y -qq zip bzip2 >/dev/null
+apt-get update -qq >/dev/null && apt-get install -y -qq zip bzip2 xz-utils zstd >/dev/null
 work=$(mktemp -d)
 cd "$work"
 mkdir -p tree/top/bin tree/top/empty tree/top/deep/a/b/c/d/e/f
@@ -27,6 +27,8 @@ tar --format=gnu --owner=0 --group=0 --numeric-owner -cf ../tree-gnu.tar top
 tar --format=pax --owner=0 --group=0 --numeric-owner -cf ../tree-pax.tar top
 gzip -9 -n -c ../tree-gnu.tar > ../tree-gnu.tar.gz
 bzip2 -9 -c ../tree-pax.tar > ../tree-pax.tar.bz2
+xz -9e -c ../tree-gnu.tar > ../tree-gnu.tar.xz # declares the full 64 MiB dictionary
+zstd -19 -q -c ../tree-gnu.tar > ../tree-gnu.tar.zst
 cd ..
 mkdir gozip && cat > gozip/main.go <<'GO'
 package main
@@ -86,6 +88,6 @@ func main() {
 }
 GO
 (cd gozip && go mod init gozip >/dev/null 2>&1 && go run . "$work/tree" "$work/tree-go.zip")
-cp tree-infozip.zip tree-go.zip tree-gnu.tar tree-pax.tar tree-gnu.tar.gz tree-pax.tar.bz2 /out/
+cp tree-infozip.zip tree-go.zip tree-gnu.tar tree-pax.tar tree-gnu.tar.gz tree-pax.tar.bz2 tree-gnu.tar.xz tree-gnu.tar.zst /out/
 zip -v 2>/dev/null | sed -n 2p
 tar --version | head -1

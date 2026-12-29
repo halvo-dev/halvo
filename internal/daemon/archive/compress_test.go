@@ -242,7 +242,7 @@ func TestCompressFileGrew(t *testing.T) {
 		t.Fatalf("grown file: %v", err)
 	}
 	c.members[0].size = 20 // the file is now shorter than accounted
-	if err := c.writeTarGzip(&buf); !errors.Is(err, ErrInvalid) {
+	if err := c.writeTar(&buf, FormatTarGzip); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("shrunk file: %v", err)
 	}
 }
