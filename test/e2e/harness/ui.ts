@@ -342,16 +342,24 @@ export async function choose(field: Locator, option: RegExp): Promise<void> {
   await expect(field).toBeVisible();
   const tag = await field.evaluate((el) => el.tagName.toLowerCase());
   if (tag === "select") {
-    const values = await field
-      .locator("option")
-      .evaluateAll((options) =>
-        options.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? "" })),
-      );
-    const match = values.find((o) => option.test(o.text) || option.test(o.value));
-    if (match === undefined) {
-      throw new Error(`no option matching ${option} in the select`);
-    }
-    await field.selectOption(match.value);
+    // The options may come from the API after the select is on the page.
+    let value: string | undefined;
+    await expect
+      .poll(
+        async () => {
+          const values = await field.locator("option").evaluateAll((options) =>
+            options.map((o) => ({
+              value: (o as HTMLOptionElement).value,
+              text: o.textContent ?? "",
+            })),
+          );
+          value = values.find((o) => option.test(o.text) || option.test(o.value))?.value;
+          return value !== undefined;
+        },
+        { message: `no option matching ${option} in the select` },
+      )
+      .toBe(true);
+    await field.selectOption(value ?? "");
     return;
   }
   await field.click();
