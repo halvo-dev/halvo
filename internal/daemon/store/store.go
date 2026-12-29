@@ -320,6 +320,11 @@ type Server struct {
 	// platform. Docker records only the latter, so nothing else connects the
 	// image with the server (TASK-0581). A record of an older daemon has none.
 	PulledDigests map[string]string `json:",omitempty"`
+	// SpecStale: the panel was restored from an older dump since Spec came from
+	// it (PanelRestored). An older halvod ignores it.
+	SpecStale bool `json:",omitempty"`
+	// restores is Store.restores when Spec came from the panel.
+	restores uint64
 }
 
 // Crash is a server's last crash (SPEC-0014 D37): its time, exit code, OOM
@@ -377,6 +382,8 @@ type Store struct {
 	Wake  chan struct{}
 
 	fences fences // write_fences in memory, for Restoring
+
+	restores uint64 // of the panel, noticed since open (PanelRestored)
 }
 
 // open opens the store and creates what is missing in it. A new store gets the
@@ -649,6 +656,9 @@ func (s *Store) commitWith(ctx context.Context, server *Server, commands []*Comm
 		if count >= ServerLimit {
 			return runtime.Failure("node_full")
 		}
+		if len(server.Spec) > 0 && server.restores < s.restores {
+			server.SpecStale, server.restores = true, s.restores
+		}
 		b, e := json.Marshal(server)
 		if e != nil {
 			return e
@@ -717,14 +727,14 @@ func (s *Store) Command(ctx context.Context, id string) (*Command, error) {
 func (s *Store) Servers(ctx context.Context) ([]*Server, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return readServers(ctx, s.db)
+	return s.readServers(ctx, s.db)
 }
 
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-func readServers(ctx context.Context, db queryer) ([]*Server, error) {
+func (s *Store) readServers(ctx context.Context, db queryer) ([]*Server, error) {
 	rows, err := db.QueryContext(ctx, "SELECT data FROM servers ORDER BY id")
 	if err != nil {
 		return nil, err
@@ -740,6 +750,7 @@ func readServers(ctx context.Context, db queryer) ([]*Server, error) {
 		if err = json.Unmarshal(b, &server); err != nil {
 			return nil, err
 		}
+		server.restores = s.restores // SpecStale counts all of them
 		out = append(out, &server)
 	}
 	return out, rows.Err()
@@ -785,7 +796,7 @@ func (s *Store) Snapshot(ctx context.Context) (servers []*Server, commands []*Co
 	if err = tx.QueryRowContext(ctx, "SELECT seq FROM meta WHERE id=1").Scan(&seq); err != nil {
 		return nil, nil, 0, err
 	}
-	servers, err = readServers(ctx, tx)
+	servers, err = s.readServers(ctx, tx)
 	if err != nil {
 		return nil, nil, 0, err
 	}
