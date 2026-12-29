@@ -41,7 +41,7 @@ export function RefreshEggButton({
           }),
         );
         queryClient.setQueryData(eggKeys.preview(preview.id), preview);
-        await navigate({ to: "/admin/eggs/import", search: { preview: preview.id } });
+        await navigate({ to: "/admin/eggs/import", search: { preview: preview.id, egg: eggId } });
       },
       {
         onError: (failure) => setError(errorText(failure)),

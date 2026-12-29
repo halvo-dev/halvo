@@ -451,7 +451,10 @@ function useIssueTitle(): (issue: EggImportIssue) => string {
       case "parser_unsupported":
         return t`A file format is not supported`;
       case "edit_unsupported":
-        return t`A change to a config file is not supported`;
+        // A note means the change is applied, unlike in the panel the egg comes from.
+        return severity === "info"
+          ? t`A condition in a config file now takes effect`
+          : t`A change to a config file is not supported`;
       case "rule_untranslatable":
         return t`A validation rule could not be translated`;
       case "rule_conflict":
