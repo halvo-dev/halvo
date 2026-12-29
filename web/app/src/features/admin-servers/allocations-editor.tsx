@@ -177,7 +177,7 @@ export function AllocationsEditor({
 
   return (
     <PreviewSection
-      // The German UI calls them "Ports" here (audit §3.5); the msgid is shared.
+      // Not "Ports" in any language: the server's own ports have that name on the same page.
       title={t({ message: "Allocations", context: "admin server section" })}
       className="overflow-visible"
     >
