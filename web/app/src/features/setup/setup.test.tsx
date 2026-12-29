@@ -10,6 +10,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { handoverTarget, normalizeSetupCode, setupCodeValid } from "@/features/setup/setup-model";
 import type { SetupState } from "@/lib/api";
+import { LOCALES } from "@/lib/i18n";
 import { makeImportPreview } from "@/mocks/fixtures";
 import { json, onGet, onPost, onPut, problem, type RequestBody } from "@/mocks/http";
 import {
@@ -74,6 +75,25 @@ describe("setup model", () => {
 });
 
 describe("setup wizard", () => {
+  // Task: TASK-0672 AC-01
+  it("suggests the shown language as the default and stores the chosen one", async () => {
+    const sent: StepBody[] = [];
+    network.use(
+      onGet("/api/setup/state", () => json(makeSetupState("language"))),
+      onPut("/api/setup/steps/{step}", async ({ request }) => {
+        sent.push(await request.json());
+        return json(makeSetupState("instance"));
+      }),
+    );
+    const { user } = renderApp("/setup", { locale: "de" });
+    const german = await screen.findByRole("radio", { name: "Deutsch" });
+    expect(german).toBeChecked();
+    const offered = screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).value);
+    expect(offered).toEqual(Object.keys(LOCALES));
+    await user.click(screen.getByRole("button", { name: "Weiter" }));
+    await waitFor(() => expect(sent).toEqual([{ action: "complete", language: "de" }]));
+  });
+
   // AC: SPEC-0012 AC-08
   it("shows the code form without a setup session, with the certificate warning", async () => {
     network.use(onGet("/api/setup/state", () => json(makeAnonymousSetupState())));

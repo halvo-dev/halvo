@@ -617,7 +617,7 @@ function SettingField({
           if (!locked) onDraft(event.currentTarget.value);
         }}
       >
-        {offeredValues(entry).map((value) => (
+        {offeredValues(entry, String(shownValue(entry, setting, undefined))).map((value) => (
           <option key={value} value={value}>
             {settingText.enumLabel(entry.key, value)}
           </option>

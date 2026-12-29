@@ -419,8 +419,11 @@ type AdminStartupInput struct {
 	StartupCommandSet bool
 	StartupCommand    *string
 	SkipInstall       *bool
-	// NetworkMode is SPEC-0013 D1, D3 (TASK-0123); nil keeps the mode.
+	// NetworkMode is SPEC-0013 D1, D3 and SPEC-0017 D3, D4; nil keeps the
+	// mode. NetworkName is the Docker network of the mode custom, alone for a
+	// server that already is in this mode.
 	NetworkMode *string
+	NetworkName *string
 }
 
 // AdminStartupResult is StartupUpdateResult (D53): no variable value.
@@ -432,6 +435,7 @@ type AdminStartupResult struct {
 	StartupLabel       string
 	ReinstallCommandID *string
 	NetworkMode        string
+	NetworkName        *string
 	StartupCommand     *string
 	SkipInstall        bool
 }
@@ -458,10 +462,21 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 	// desired allocation set and the node's macvlan addresses, so it holds
 	// the node row (LockNode, S-11) and locks the allocations before the
 	// server row (lock order, allocations.go).
-	modeChange := in.NetworkMode != nil && *in.NetworkMode != ref.NetworkMode
+	want, err := requestedSwitch(ref, in)
+	if err != nil {
+		return AdminStartupResult{}, err
+	}
+	modeChange, nameChange := want.Mode != ref.NetworkMode, want.Name != deref(ref.NetworkName)
+	networkChange := modeChange || nameChange
+	// S-01: the mode that the server gets has its own permission.
+	if networkChange && needsNetworkConsent(want.Mode) {
+		if err := s.adminTargetNodeCheck(ctx, subj, permissions.AdminServersAllocations, ref.NodeID); err != nil {
+			return AdminStartupResult{}, err
+		}
+	}
 	err = db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		lockNode := s.Infra.LockNodeShare
-		if modeChange {
+		if networkChange {
 			lockNode = s.Infra.LockNode
 		}
 		if err := lockNode(ctx, tx, ref.NodeID); err != nil {
@@ -482,7 +497,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 			}
 			newDef = e.Definition
 		}
-		if modeChange {
+		if networkChange {
 			if _, err := s.lockServerAllocations(ctx, tx, serverID); err != nil {
 				return err
 			}
@@ -491,7 +506,11 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		if err != nil {
 			return err
 		}
-		if err := s.recheckAdmin(ctx, tx, subj, cur, permissions.AdminServersStartup); err != nil {
+		need := []permissions.Permission{permissions.AdminServersStartup}
+		if networkChange && needsNetworkConsent(want.Mode) {
+			need = append(need, permissions.AdminServersAllocations)
+		}
+		if err := s.recheckAdmin(ctx, tx, subj, cur, need...); err != nil {
 			return err
 		}
 		if err := restoreConflict(ctx, tx, cur.ID, false); err != nil {
@@ -500,10 +519,11 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		switch {
 		case cur.DeletionState != nil:
 			return errDeleting
-		case cur.ConfigGeneration != in.ExpectedGeneration, cur.EggID != ref.EggID, cur.NodeID != ref.NodeID, cur.NetworkMode != ref.NetworkMode:
+		case cur.ConfigGeneration != in.ExpectedGeneration, cur.EggID != ref.EggID, cur.NodeID != ref.NodeID,
+			cur.NetworkMode != ref.NetworkMode, !eqPtr(cur.NetworkName, ref.NetworkName):
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
-		case modeChange && !offlineForEggChange(cur):
-			return problem.New(apierrors.ServerMustBeOffline, "The network mode can only be changed while the server is offline.")
+		case networkChange && !offlineForEggChange(cur):
+			return problem.New(apierrors.ServerMustBeOffline, "The network can only be changed while the server is offline.")
 		case eggChanged && !offlineForEggChange(cur):
 			return problem.New(apierrors.ServerMustBeOffline, "The egg can only be changed while the server is offline.")
 		case eggChanged && installOpen(cur):
@@ -559,10 +579,16 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		if err != nil {
 			return err
 		}
-		if modeChange {
-			// SPEC-0013 D3, D32(3): the old allocations are released and the
-			// new mode's one allocation becomes the primary.
-			if next, err = s.switchNetworkMode(ctx, tx, next, *in.NetworkMode); err != nil {
+		if networkChange {
+			node, err := s.Infra.GetNode(ctx, tx, cur.NodeID)
+			if err != nil {
+				return err
+			}
+			network, err := s.resolveNetwork(ctx, tx, node, want.Mode, want.Name)
+			if err != nil {
+				return err
+			}
+			if next, err = s.switchNetworkMode(ctx, tx, next, network); err != nil {
 				return err
 			}
 		}
@@ -616,7 +642,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		}
 		next.Generation, next.ConfigGeneration = gen.Generation, gen.ConfigGeneration
 		out = AdminStartupResult{Generation: gen.ConfigGeneration, EggID: next.EggID, CustomImage: next.CustomImage, StartupLabel: next.StartupLabel,
-			NetworkMode: next.NetworkMode, StartupCommand: next.StartupCommand, SkipInstall: next.SkipInstall}
+			NetworkMode: next.NetworkMode, NetworkName: next.NetworkName, StartupCommand: next.StartupCommand, SkipInstall: next.SkipInstall}
 		if next.CustomImage == nil {
 			label := next.ImageLabel
 			out.ImageLabel = &label
@@ -634,7 +660,7 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		changedFields := activity.Changed(activity.Field("egg_id", eggChanged), activity.Field("image_label", next.ImageLabel != cur.ImageLabel),
 			activity.Field("custom_image", !eqPtr(next.CustomImage, cur.CustomImage)), activity.Field("startup_label", next.StartupLabel != cur.StartupLabel),
 			activity.Field("variables", len(changed) > 0), activity.Field("mounts", pruned > 0),
-			activity.Field("network_mode", modeChange), // SPEC-0013 D30(1)
+			activity.Field("network_mode", modeChange), activity.Field("network_name", nameChange), // SPEC-0013 D30(1)
 			activity.Field("startup_command", lineChanged), activity.Field("skip_install", skipChanged))
 		if len(changedFields) > 0 {
 			p, err := activity.Properties(genactivity.AdminServerStartupProperties{Changed: changedFields})
@@ -653,6 +679,22 @@ func (s *Service) UpdateAdminStartup(ctx context.Context, subj authz.Subject, se
 		return s.runBeforeCommit(ctx, tx)
 	})
 	return out, err
+}
+
+// requestedSwitch is the network that ref gets with in (SPEC-0017 D4): custom
+// needs a name, which no other mode has.
+func requestedSwitch(ref Server, in AdminStartupInput) (infra.DefaultNetwork, error) {
+	want := infra.DefaultNetwork{Mode: ref.NetworkMode, Name: deref(ref.NetworkName)}
+	if in.NetworkMode != nil {
+		want = infra.DefaultNetwork{Mode: *in.NetworkMode}
+	}
+	if in.NetworkName != nil {
+		want.Name = *in.NetworkName
+	}
+	if (want.Mode == NetworkCustom) != (want.Name != "") {
+		return want, problem.Validation(problem.Field("/network_name", apierrors.ValidationFailed))
+	}
+	return want, nil
 }
 
 // offlineForEggChange: the egg changes only while no container can run —

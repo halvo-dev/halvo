@@ -608,12 +608,16 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 		}
 		return Transfer{}, transferstate.ErrTransferring
 	}
+	network, err := s.networkForTransfer(ctx, tx, subj, pre, node)
+	if err != nil {
+		return Transfer{}, err
+	}
 	sel := in.Allocations
 	var allocs []infra.Allocation
-	if pre.NetworkMode == NetworkMacvlan {
-		// SPEC-0013 D3, D32(3): one free address of the target pool as a
+	if network.pool != nil {
+		// SPEC-0013 D3, D32(3): one free address of the target network as a
 		// pending kind=macvlan allocation, under the target node row.
-		if allocs, err = s.admitMacvlanTarget(ctx, tx, pre, in.TargetNodeID, sel, batchID != nil, now); err != nil {
+		if allocs, err = s.admitOwnAddress(ctx, tx, pre, in.TargetNodeID, network, sel, batchID != nil); err != nil {
 			return Transfer{}, err
 		}
 	} else {
@@ -662,10 +666,13 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 		requireLifecycleSupport(node, DefaultLifecycle(), life) != nil {
 		return Transfer{}, errTargetUnavailable
 	}
+	if err := s.checkTransferMounts(ctx, tx, srv, in.TargetNodeID); err != nil {
+		return Transfer{}, err
+	}
 	// Review L6: the caller was authorized on the node it read without a
 	// lock; a server that moved since then is a retry. The same holds for a
 	// network-mode switch since the unlocked read (SPEC-0013 D32(3)).
-	if srv.NodeID != sourceNode || srv.NetworkMode != pre.NetworkMode {
+	if srv.NodeID != sourceNode || srv.NetworkMode != pre.NetworkMode || !eqPtr(srv.NetworkName, pre.NetworkName) {
 		return Transfer{}, problem.New(apierrors.Conflict, "The server moved to another node; retry.")
 	}
 	if _, active, err := activeTransfer(ctx, tx, srv.ID, false); err != nil {
@@ -719,11 +726,7 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if n >= MaxServersPerNode {
 		return Transfer{}, problem.New(apierrors.NodeFull, "The node already has the maximum number of servers.")
 	}
-	ports := len(allocs)
-	if srv.NetworkMode == NetworkMacvlan {
-		ports = 0 // SPEC-0013 D31(1): a pool address publishes no host port
-	}
-	if err := s.Infra.CheckCapacity(ctx, tx, in.TargetNodeID, ports); err != nil {
+	if err := s.Infra.CheckCapacity(ctx, tx, in.TargetNodeID, portCount(allocs)); err != nil {
 		return Transfer{}, err
 	}
 	t := Transfer{
@@ -1154,38 +1157,74 @@ func (s *Service) CancelBatch(ctx context.Context, subj authz.Subject, batchID s
 	return loadBatch(ctx, s.Pool, batchID)
 }
 
-// admitMacvlanTarget takes the target address of a macvlan server's
-// transfer (SPEC-0013 D3, D32(3)): only automatic selection (an explicit
-// selection is 422 at /allocations); auto.ip, if set on a single transfer,
-// must be a free usable address of the target pool's ip_range (else 409
-// allocation_unavailable), the port fields are ignored, and a batch takes
-// the lowest free address. The target needs a pool (409
-// macvlan_unavailable). The caller holds the target node row (LockNode);
-// the new row is held for the transfer by the caller (HoldTransfer).
-func (s *Service) admitMacvlanTarget(ctx context.Context, tx pgx.Tx, srv Server, target string, sel AllocationSelection, batch bool, now time.Time) ([]infra.Allocation, error) {
+// networkForTransfer resolves the network of srv on the node target (SPEC-0013
+// D3, SPEC-0017 D3, D4). It runs there in the mode it has: host and custom need
+// admin.servers.allocations on the target and the consent of its operator, and
+// custom a network of the same name and driver. The caller holds the target
+// node row (LockNode).
+func (s *Service) networkForTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subject, srv Server, target infra.Node) (networkChoice, error) {
+	if err := s.checkNetworkPermission(ctx, tx, subj, target.ID, srv.NetworkMode); err != nil {
+		return networkChoice{}, err
+	}
+	c, err := s.resolveNetwork(ctx, tx, target, srv.NetworkMode, deref(srv.NetworkName))
+	if err != nil || c.Mode != NetworkCustom {
+		return c, err
+	}
+	source, err := s.Infra.GetNode(ctx, tx, srv.NodeID)
+	if err != nil {
+		return c, err
+	}
+	consent, err := s.Infra.Consent(ctx, tx, source)
+	if err != nil {
+		return c, err
+	}
+	if n, ok := consent.Network(c.Name); !ok || n.Driver != c.driver {
+		return c, errCustomDriver
+	}
+	return c, nil
+}
+
+// checkTransferMounts refuses the move of srv to a node that does not accept
+// the targets of its mounts there (SPEC-0017 D6): the daemon would start the
+// server without them, and one below v1.13 refuses the whole transfer.
+func (s *Service) checkTransferMounts(ctx context.Context, tx pgx.Tx, srv Server, target string) error {
+	mounts, err := s.effectiveMounts(ctx, tx, srv.ID, target, srv.EggID)
+	if err != nil || len(mounts) == 0 {
+		return err
+	}
+	targets, err := s.mountTargetsOf(ctx, tx, target)
+	if err != nil {
+		return err
+	}
+	for _, m := range mounts {
+		if inDataDir(m.TargetPath) {
+			if err := targets.check(m); err != nil {
+				return err
+			}
+		} else if !targets.accept(m.TargetPath) {
+			return errTargetUnavailable
+		}
+	}
+	return nil
+}
+
+// admitOwnAddress takes the target address of the transfer of a server with
+// its own address (SPEC-0013 D3, D32(3); SPEC-0017 D4): only automatic selection
+// (an explicit selection is 422 at /allocations); auto.ip, if set on a single
+// transfer, must be a free usable address of the target network's ip_range
+// (else 409 allocation_unavailable), the port fields are ignored, and a batch
+// takes the lowest free address. The caller holds the target node row
+// (LockNode); the new row is held for the transfer by the caller
+// (HoldTransfer).
+func (s *Service) admitOwnAddress(ctx context.Context, tx pgx.Tx, srv Server, target string, c networkChoice, sel AllocationSelection, batch bool) ([]infra.Allocation, error) {
 	if sel.Auto == nil {
 		return nil, problem.Validation(problem.Field("/allocations", apierrors.ValidationFailed))
-	}
-	pool, err := s.Infra.MacvlanPoolOf(ctx, tx, target)
-	if err != nil {
-		return nil, err
-	}
-	if pool == nil {
-		return nil, errMacvlanUnavailable
-	}
-	used, err := s.Infra.MacvlanAddresses(ctx, tx, target)
-	if err != nil {
-		return nil, err
 	}
 	want := sel.Auto.IP
 	if batch {
 		want = nil
 	}
-	ip, ok := infra.PickMacvlanAddress(*pool, used, want)
-	if !ok {
-		return nil, errPoolFull
-	}
-	a, err := s.Infra.InsertMacvlan(ctx, tx, target, ip, srv.ContainerPort, now)
+	a, err := s.takeAddress(ctx, tx, target, c, want, srv.ContainerPort)
 	if err != nil {
 		return nil, err
 	}

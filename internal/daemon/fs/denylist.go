@@ -298,6 +298,25 @@ func (c *denyCursor) child(name string, dir bool) (*denyCursor, bool) {
 	return next, next.decide(dir)
 }
 
+// sameBelow reports whether the list decides every path below c's directory
+// as it does below o's: the patterns that are still being matched are the
+// same. It compares states, not results, so it can be false although no path
+// is decided differently.
+func (c *denyCursor) sameBelow(o *denyCursor) bool {
+	for i := range c.d.patterns {
+		p := &c.d.patterns[i]
+		if p.never {
+			continue
+		}
+		for k := p.offset; k < p.offset+len(p.segs); k++ { // without the accepting state
+			if c.state[k] != o.state[k] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // decide applies last-match-wins to the patterns in their accepting state.
 func (c *denyCursor) decide(dir bool) bool {
 	for i := len(c.d.patterns) - 1; i >= 0; i-- {

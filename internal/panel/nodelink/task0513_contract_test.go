@@ -54,14 +54,15 @@ func TestTASK0513ServerFieldsAreStripped(t *testing.T) {
 
 // S-15: a server in host or custom mode never reaches a node that would start
 // it on another network or without its isolation. Bridge and macvlan pass as
-// before.
+// before. A v1.13 node gets all modes and decides itself: it refuses a mode
+// its operator does not allow and a custom server without a name.
 //
 // Task: TASK-0513 AC-01 AC-03
 func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 	for _, version := range task0513Versions(t) {
 		for name, c := range map[string]struct {
 			network *daemonv1.ServerNetwork
-			ok      bool
+			older   bool // a node below v1.13 receives it
 		}{
 			"bridge":           {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_BRIDGE}, true},
 			"macvlan":          {&daemonv1.ServerNetwork{Mode: daemonv1.NetworkMode_NETWORK_MODE_MACVLAN, AddressV4: "10.0.0.5", Gateway: "10.0.0.1"}, true},
@@ -76,8 +77,9 @@ func TestTASK0513NetworkModesAreRefused(t *testing.T) {
 				"GetServerResponse": &daemonv1.GetServerResponse{Server: spec},
 			} {
 				got, ok := ForContract(msg, version)
-				if ok != c.ok || ok && !proto.Equal(got, msg) {
-					t.Errorf("%s in %s: a %s node receives %v, %v; want sent %v", name, shape, version, got, ok, c.ok)
+				want := c.older || version == infra.DeleteFilesContractVersion
+				if ok != want || ok && !proto.Equal(got, msg) {
+					t.Errorf("%s in %s: a %s node receives %v, %v; want sent %v", name, shape, version, got, ok, want)
 				}
 			}
 		}
@@ -103,6 +105,10 @@ func TestTASK0513ReportsOfOlderNodes(t *testing.T) {
 	conflict := exit(daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT.Enum())
 	guard := exit(daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED.Enum())
 	for _, version := range task0513Versions(t) {
+		want := want
+		if version == infra.DeleteFilesContractVersion {
+			want = sent
+		}
 		if got, ok := ForContract(sent, version); !ok || !proto.Equal(got, want) {
 			t.Errorf("runtime report of a %s node = %v, %v; want %v", version, got, ok, want)
 		}
@@ -167,8 +173,10 @@ func TestTASK0513SequencedEventsAreNeverRefused(t *testing.T) {
 // Task: TASK-0513 AC-03
 func TestTASK0513EnumValuesOpenOnlyForV113(t *testing.T) {
 	versions := task0513Versions(t)
-	// TASK-0556 built the two stop signals.
-	if len(v113BuiltValues) != 1 || !slices.Equal(v113BuiltValues["halvo.daemon.v1.StopSignal"], []protoreflect.EnumNumber{3, 4}) {
+	// TASK-0535 built the network modes host and custom, TASK-0556 the two stop
+	// signals.
+	modes, signals := v113BuiltValues["halvo.daemon.v1.NetworkMode"], v113BuiltValues["halvo.daemon.v1.StopSignal"]
+	if both := []protoreflect.EnumNumber{3, 4}; len(v113BuiltValues) != 2 || !slices.Equal(modes, both) || !slices.Equal(signals, both) {
 		t.Fatalf("v113BuiltValues = %v, want only what is built", v113BuiltValues)
 	}
 	before := v113BuiltValues

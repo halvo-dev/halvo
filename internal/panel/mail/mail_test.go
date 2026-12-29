@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/mail"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
@@ -75,7 +77,7 @@ func TestEnqueue(t *testing.T) {
 	for name, m := range map[string]mail.Message{
 		"unknown template": {Template: "phish", RecipientAddress: u.Email},
 		"auth template":    {Template: "password_reset", RecipientUserID: u.ID, RecipientAddress: u.Email},
-		"locale":           {Template: "test", RecipientAddress: u.Email, Locale: "fr"},
+		"locale":           {Template: "test", RecipientAddress: u.Email, Locale: "xx"},
 		"address":          {Template: "test", RecipientAddress: "a b@example.test"},
 		"NUL":              {Template: "test", RecipientAddress: u.Email, Data: map[string]any{"x": "a\x00"}},
 		"too deep":         {Template: "test", RecipientAddress: u.Email, Data: deep},
@@ -198,5 +200,39 @@ func TestEnqueueAuth(t *testing.T) {
 	err = db.InTx(ctx, p.Pool, func(tx pgx.Tx) error { _, err := p.App.Mail.EnqueueAuth(ctx, tx, msg, secret.Secret{}); return err })
 	if !errors.Is(err, mail.ErrInvalidMessage) {
 		t.Fatalf("empty token: %v", err)
+	}
+}
+
+// A mail in every language of Halvo is queued, and its row renders: in
+// English where the language has no templates.
+//
+// Task: TASK-0672 AC-02
+func TestEnqueueInEveryLocale(t *testing.T) {
+	p, u := setup(t)
+	ctx := context.Background()
+	r := renderer(t)
+	render := func(locale string) mail.Rendered {
+		t.Helper()
+		d, err := r.Data("subuser_added", locale, data(t, map[string]any{"server_name": "Lobby", "permission_count": 3}), secret.New(""))
+		if err != nil {
+			t.Fatal(locale, err)
+		}
+		out, err := r.Render("subuser_added", locale, d)
+		if err != nil {
+			t.Fatal(locale, err)
+		}
+		return out
+	}
+	english := render("en")
+	for _, l := range i18n.Locales {
+		id := enqueue(t, p, mail.Message{Template: "subuser_added", RecipientUserID: u.ID, RecipientAddress: u.Email, Locale: l,
+			Data: map[string]any{"server_name": "Lobby", "permission_count": 3}})
+		var stored string
+		if err := p.Pool.QueryRow(ctx, `SELECT locale FROM mail.outbox WHERE id = $1`, id).Scan(&stored); err != nil || stored != l {
+			t.Fatalf("%s: stored %q, %v", l, stored, err)
+		}
+		if translated := slices.Contains(i18n.Supported, l); (render(stored) == english) != (!translated || l == "en") {
+			t.Errorf("%s: translated %t, but the mail is %+v", l, translated, render(stored))
+		}
 	}
 }

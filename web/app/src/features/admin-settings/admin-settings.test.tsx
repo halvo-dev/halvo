@@ -10,7 +10,7 @@ import { SettingsDraftScope, SettingsForm } from "@/features/admin-settings/sett
 import { ACTIVITY_KEYS, CAPTCHA_KEYS } from "@/features/admin-settings/settings-model";
 import { SudoProvider } from "@/features/auth/sudo";
 import type { Schemas } from "@/lib/api";
-import { activateLocale, i18n } from "@/lib/i18n";
+import { activateLocale, i18n, LOCALES } from "@/lib/i18n";
 import { problemMessage } from "@/lib/problem-messages";
 import { makeServer, makeUser } from "@/mocks/fixtures";
 import { json, onGet, onPatch, onPost, problem, type RequestBody } from "@/mocks/http";
@@ -270,6 +270,28 @@ describe("/admin/settings captcha (SPEC-0009 D15, D49, D59; TASK-0154)", () => {
 });
 
 describe("/admin/settings (D20, P-BASE-04)", () => {
+  // Task: TASK-0672 AC-01
+  it("offers the translated languages and the stored one, by their names", async () => {
+    signIn();
+    const patches = serveSettings(
+      makeSettings({ "app.default_locale": { value: "pt-BR", source: "database" } }),
+    );
+    const { user } = renderApp("/admin/settings#appearance");
+    const select = await screen.findByLabelText("Default language");
+    expect(select).toHaveDisplayValue("Português (Brasil)");
+    const names = () =>
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+    expect(names()).toEqual([...Object.values(LOCALES), "Português (Brasil)"]);
+    await user.selectOptions(select, "Deutsch");
+    // The stored one stays, so the choice can be taken back.
+    expect(names()).toContain("Português (Brasil)");
+    await user.click(saveButton());
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(patches).toEqual([{ "app.default_locale": "de" }]);
+  });
+
   // AC: SPEC-0008 AC-14
   it("builds the fields from the catalog and shows locks, sources and values as text", async () => {
     signIn();
