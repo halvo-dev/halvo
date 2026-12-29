@@ -317,6 +317,8 @@ type Root struct {
 	// configured; nil otherwise.
 	tmp    *os.File
 	logger *slog.Logger
+	// onRemove runs between the denylist check and a removal (tests).
+	onRemove func()
 }
 
 // New opens a trusted, operator-provided server root once. Tenant input must
@@ -1546,7 +1548,11 @@ func (r *Root) remove(ctx context.Context, name string, recursive bool) error {
 	if err != nil {
 		return failure("remove", name, err)
 	}
+	var guard *denyCursor
 	if list != nil {
+		if guard = list.cursorOf(path.Dir(name)); guard == nil {
+			return failure("remove", name, ErrDenied) // over budget: fail closed
+		}
 		// SPEC-0014 D15: the entry, and for a recursive removal every
 		// descendant, checked before anything is removed.
 		var st unix.Stat_t
@@ -1568,12 +1574,19 @@ func (r *Root) remove(ctx context.Context, name string, recursive bool) error {
 		return failure("remove", name, err)
 	}
 	defer token.release()
+	if r.onRemove != nil {
+		r.onRemove()
+	}
 	remaining := r.cfg.Limits.RemoveEntries
-	return failure("remove", name, r.removeAt(ctx.Err, parent, base, recursive, strings.Count(name, "/")+1, &remaining))
+	return failure("remove", name, r.removeAt(ctx.Err, parent, base, guard, recursive, strings.Count(name, "/")+1, &remaining))
 }
 
 // removeAt removes name below parent; stop is checked before every visit.
-func (r *Root) removeAt(stop func() error, parent *os.File, name string, recursive bool, depth int, remaining *int) error {
+// guard is the denylist state of parent (nil: nothing is denied). The callers
+// have checked the whole tree already, but the container can move a denied
+// entry into it afterwards, so every entry is checked again under the name and
+// the kind it is removed as; a denied one ends the removal with ErrDenied.
+func (r *Root) removeAt(stop func() error, parent *os.File, name string, guard *denyCursor, recursive bool, depth int, remaining *int) error {
 	if err := stop(); err != nil {
 		return err
 	}
@@ -1586,7 +1599,12 @@ func (r *Root) removeAt(stop func() error, parent *os.File, name string, recursi
 	if err != nil {
 		return err
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+	isDir := st.Mode&unix.S_IFMT == unix.S_IFDIR
+	below, denied := guard.child(name, isDir)
+	if denied {
+		return ErrDenied
+	}
+	if !isDir {
 		err = unix.Unlinkat(int(parent.Fd()), name, 0)
 		if err == nil {
 			r.forget(st)
@@ -1611,7 +1629,7 @@ func (r *Root) removeAt(stop func() error, parent *os.File, name string, recursi
 			return err
 		}
 		for _, e := range entries {
-			if err := r.removeAt(stop, dir, e.Name(), true, depth+1, remaining); err != nil {
+			if err := r.removeAt(stop, dir, e.Name(), below, true, depth+1, remaining); err != nil {
 				return err
 			}
 		}
