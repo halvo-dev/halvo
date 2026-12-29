@@ -9,7 +9,7 @@ import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } fr
 
 const ADD = /^(Add a node|Knoten hinzufügen)$/;
 const DOCS =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/tls-and-domains.md#panel-and-nodes-on-different-host-names";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/tls-and-domains.md#panel-and-nodes-on-different-host-names";
 
 async function openAddDialog(page: Page) {
   await page.goto("/admin/nodes?mock=nodes-3");

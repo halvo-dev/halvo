@@ -16,7 +16,7 @@ import { useCurrentUser } from "@/lib/session";
 
 /** The operator guide's maintenance mode section (docs/operator/nodes.md). */
 const NODE_MAINTENANCE_URL =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/nodes.md#node-maintenance-mode";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/nodes.md#node-maintenance-mode";
 
 const ACTIVITY_ITEMS = 5;
 

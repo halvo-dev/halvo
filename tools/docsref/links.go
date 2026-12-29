@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/netip"
@@ -191,6 +193,108 @@ func checkLinks(root, dir string) ([]string, error) {
 		}
 	}
 	return findings, nil
+}
+
+// productDirs hold the code that links to the guide on GitHub: the panel's
+// pages, the programs and what the operator installs.
+var productDirs = []string{"cmd", "contracts", "deploy", "internal", "packaging", "web/app"}
+
+// repositoryLink is a link to a file of the repository on its main branch.
+// The path and the anchor end where a string, a Markdown link or a sentence
+// does; a template ("#${anchor}") stays in and names no heading, so a link
+// must be written out to pass.
+var repositoryLink = regexp.MustCompile(`https?://github\.com/halvo-dev/halvo/(?:blob|tree)/main/([^\s"'` + "`" + `<>()\[\]\\#?]*)(?:\?[^\s"'` + "`" + `<>()\[\]\\#]*)?(#[^\s"'` + "`" + `<>()\[\]\\]*)?`)
+
+// checkProductLinks checks every link of the product to a file of this
+// repository (TASK-0707 AC-02): the file exists and a #fragment names a
+// heading of it. It reads the tree only and calls no network.
+func checkProductLinks(root string) ([]string, error) {
+	fsys, closeRoot, err := repoFS(root)
+	if err != nil {
+		return nil, err
+	}
+	defer closeRoot()
+	var findings []string
+	for _, dir := range productDirs {
+		if _, err := fs.Stat(fsys, dir); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if n := d.Name(); n == "node_modules" || n == "dist" || n == "testdata" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			b, err := fs.ReadFile(fsys, p)
+			if err != nil {
+				return err
+			}
+			for _, m := range repositoryLink.FindAllSubmatchIndex(b, -1) {
+				file := string(b[m[2]:m[3]])
+				frag := ""
+				if m[4] >= 0 {
+					frag = string(b[m[4]+1 : m[5]])
+				} else {
+					file = strings.TrimRight(file, ".,;:")
+				}
+				frag = strings.TrimRight(frag, ".,;:")
+				problem, err := repositoryTarget(fsys, file, frag)
+				if err != nil {
+					return err
+				}
+				if problem != "" {
+					line := 1 + bytes.Count(b[:m[0]], []byte("\n"))
+					findings = append(findings, fmt.Sprintf("%s:%d: link %q: %s", p, line, b[m[0]:m[1]], problem))
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return findings, nil
+}
+
+// repositoryTarget says what is wrong with a link to file#frag, or "".
+func repositoryTarget(fsys fs.FS, file, frag string) (string, error) {
+	file = strings.TrimSuffix(file, "/")
+	if file == "" {
+		file = "."
+	}
+	if !fs.ValidPath(file) {
+		return "no path of the repository", nil
+	}
+	info, err := fs.Stat(fsys, file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "target does not exist", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case frag == "":
+		return "", nil
+	case info.IsDir():
+		return "anchor on a directory", nil
+	case !strings.HasSuffix(file, ".md"):
+		return "anchor on a non-Markdown file", nil
+	}
+	b, err := fs.ReadFile(fsys, file)
+	if err != nil {
+		return "", err
+	}
+	if !parseMarkdown(string(b)).anchors[frag] {
+		return "no heading with anchor #" + frag + " in " + file, nil
+	}
+	return "", nil
 }
 
 func markdownFiles(fsys fs.FS, dir string) ([]string, error) {

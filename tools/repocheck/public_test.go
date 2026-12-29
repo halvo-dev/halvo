@@ -213,6 +213,61 @@ func TestPublicCheck(t *testing.T) {
 	}
 }
 
+// No file sends anyone to the repository under the owner of the module path;
+// the module path itself passes. The addresses are put together here, so this
+// file passes its own check.
+//
+// Task: TASK-0707 AC-01
+func TestPublicCheckRepositoryOwner(t *testing.T) {
+	const gh, module = "github.com", "github.com" + "/halvo/halvo"
+	refused := map[string]string{
+		"link":              `const URL = "https://` + module + `";`,
+		"page":              `href="https://` + module + `/blob/main/docs/operator/nodes.md#x"`,
+		"www, http":         "see http://www." + module + "/issues",
+		"owner page":        "[us](https://" + gh + "/halvo)",
+		"other repository":  "https://" + gh + "/halvo/website",
+		"clone address":     "git clone git@" + gh + ":halvo/halvo.git",
+		"ssh address":       "ssh://git@" + module + ".git",
+		"raw file":          "curl raw.githubusercontent.com" + "/halvo/halvo/main/install.sh",
+		"API":               "https://api." + gh + "/repos/halvo/halvo/releases",
+		"page, no scheme":   "open " + module + "/issues in the browser",
+		"user agent, URL":   `curl -H "User-Agent: halvo-egg (https://` + module + `)"`,
+		"user agent, plain": `curl -H "User-Agent: halvo-egg (` + module + `)"`,
+	}
+	files, want := map[string]string{}, 0
+	for name, line := range refused {
+		for _, file := range []string{"docs/" + name + ".md", "web/" + name + ".ts", "internal/x/testdata/eggs/" + name + ".json"} {
+			files[file] = "ok\n" + line + "\n"
+			want++
+		}
+	}
+	t.Setenv(notes.EnvDir, "")
+	code, _, errs := run(t, publicFixture(t, files), "", "public")
+	if code != 1 || strings.Count(errs, "is not the repository") != want {
+		t.Errorf("exit %d, want %d problems\n%s", code, want, errs)
+	}
+	for file := range files {
+		if !strings.Contains(errs, file+":2: ") {
+			t.Errorf("%s: %q passes", file, files[file])
+		}
+	}
+	passes := []string{
+		"module " + module,
+		`import "` + module + `/internal/panel/eggs"`,
+		`path: ` + module + `/gen/errors`,
+		`option go_package = "` + module + `/gen/proto/halvo/daemon/v1;daemonv1";`,
+		"-X " + module + "/internal/shared/version.Version=v1",
+		"https://" + gh + "/halvo-dev/halvo/issues",
+		"https://" + gh + "/halvo-dev",
+		`"User-Agent: halvo-egg (https://` + gh + `/halvo-dev/halvo)"`,
+		"https://api." + gh + "/repos/owner/halvo/releases",
+	}
+	dir := publicFixture(t, map[string]string{"docs/a.md": strings.Join(passes, "\n") + "\n"})
+	if code, _, errs := run(t, dir, "", "public"); code != 0 {
+		t.Errorf("exit %d\n%s", code, errs)
+	}
+}
+
 // Without the private host list (the public tree) the host check is skipped
 // with one line; links are still checked against private-paths.txt.
 //
