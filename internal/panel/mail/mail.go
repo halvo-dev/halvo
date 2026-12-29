@@ -54,7 +54,8 @@ var AuthTemplates = map[string]time.Duration{
 	"email_change_confirm": 24 * time.Hour,
 }
 
-// Locales of the built-in templates (D13; SPEC-0013 D15).
+// Locales of the built-in templates (D13; SPEC-0013 D15). A message can have
+// any of i18n.Locales; Render uses English for the others.
 var Locales = i18n.Supported
 
 // MaxDataBytes bounds the canonical template data (outbox CHECK).
@@ -189,7 +190,7 @@ func (o *Outbox) params(m Message) (store.InsertOutboxParams, error) {
 	if m.Locale == "" {
 		m.Locale = "en"
 	}
-	if !slices.Contains(Locales, m.Locale) {
+	if !slices.Contains(i18n.Locales, m.Locale) {
 		return store.InsertOutboxParams{}, fmt.Errorf("%w: unknown locale", ErrInvalidMessage)
 	}
 	addr := m.RecipientAddress

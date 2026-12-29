@@ -46,7 +46,7 @@ import {
 import { type Account, api, type Schemas, unwrap } from "@/lib/api";
 import { attempt } from "@/lib/attempt";
 import { failureText, pointerErrors } from "@/lib/form-errors";
-import { activateLocale, isCommunityReviewed, isLocale, type Locale } from "@/lib/i18n";
+import { activateLocale, isCommunityReviewed, isLocale, type Locale, localeName } from "@/lib/i18n";
 import { useCurrentUser } from "@/lib/session";
 import { useUnsavedChangesGuard } from "@/lib/unsaved";
 import { cn } from "@/lib/utils";
@@ -234,6 +234,11 @@ function PreferencesForm({ account }: { account: Account }) {
   const fontChanges = useRef(0);
   const device = browserTimeZone();
   const changed = changedFields(draft, saved);
+  // The API stores every language of Halvo; one without translations is only
+  // listed for the account that has it.
+  const choices = languages.some(({ code }) => code === saved.language)
+    ? languages
+    : [...languages, { code: saved.language, name: localeName(saved.language) }];
   useUnsavedChangesGuard(changed.length > 0);
 
   const controlId = (key: keyof Draft) => `${id}-${key}`;
@@ -816,11 +821,11 @@ function PreferencesForm({ account }: { account: Account }) {
                   </Trans>
                 }
               >
-                {languages.length <= FEW_LANGUAGES
+                {choices.length <= FEW_LANGUAGES
                   ? radioRow(
                       "language",
                       t`Language`,
-                      languages.map((language) => ({
+                      choices.map((language) => ({
                         value: language.code as Locale,
                         label: <LanguageName language={language} />,
                       })),
@@ -828,7 +833,7 @@ function PreferencesForm({ account }: { account: Account }) {
                   : selectRow(
                       "language",
                       t`Language`,
-                      languages.map(({ code, name }) => ({
+                      choices.map(({ code, name }) => ({
                         value: code as Locale,
                         label: isCommunityReviewed(code) ? t`${name} (community-reviewed)` : name,
                         lang: code,

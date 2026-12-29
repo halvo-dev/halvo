@@ -221,7 +221,7 @@ func TestAccountHTTP(t *testing.T) {
 		{map[string]any{"display_name": "x"}, "/display_name"},
 		{map[string]any{"timezone": "Mars/Olympus"}, "/timezone"},
 		{map[string]any{"timezone": 5}, "/timezone"},
-		{map[string]any{"language": "fr"}, "/language"},
+		{map[string]any{"language": "xx"}, "/language"},
 		{map[string]any{"security_notices": "yes"}, "/security_notices"},
 		{map[string]any{"username": "Not Valid"}, "/username"},
 		{map[string]any{"preferences": map[string]any{"console_font_size": 9}}, "/preferences/console_font_size"},

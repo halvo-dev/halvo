@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminServerListItem, Schemas } from "@/lib/api";
+import { LOCALES } from "@/lib/i18n";
 import { makeAdminServerListItem, makeUser } from "@/mocks/fixtures";
 import { json, onDelete, onGet, onPatch, onPost, onPut, problem } from "@/mocks/http";
 import { renderApp, signIn } from "@/test/app";
@@ -937,6 +938,20 @@ describe("language and time zone of a user (TASK-0594 AC-01)", () => {
       await within(section).findByText("Language and time zone of player were saved."),
     ).toBeVisible();
     expect(bodies).toEqual([{ language: "en" }]);
+  });
+
+  // Task: TASK-0672 AC-01
+  it("shows a stored language without translations by its name", async () => {
+    serve({ user: makeAdminUser({ language: "fr", timezone: "Europe/Paris" }) });
+    renderApp(PAGE);
+    const language = within(await region("Language and time zone")).getByLabelText("Language");
+    expect(language).toHaveValue("fr");
+    expect(
+      within(language)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([...Object.values(LOCALES), "Français"]);
+    expect(within(await region("Overview")).getByText("Français")).toHaveAttribute("lang", "fr");
   });
 
   it("starts empty while the panel does not report the values", async () => {

@@ -5694,7 +5694,7 @@ export interface components {
         AdminUserPreferencesUpdate: {
             timezone?: components["schemas"]["ScheduleTimezone"];
             /** @enum {string} */
-            language?: "en" | "de";
+            language?: "en" | "de" | "ar" | "be" | "bg" | "cs" | "da" | "el" | "es" | "fi" | "fr" | "hu" | "id" | "it" | "ja" | "ko" | "lt" | "nl" | "no" | "pl" | "pt" | "pt-BR" | "ro" | "ru" | "sk" | "sr" | "sv" | "tr" | "uk" | "vi" | "zh-CN" | "zh-TW";
         };
         AdminUserServerSuspension: {
             suspended: boolean;
@@ -9015,7 +9015,7 @@ export interface components {
                 "app.avatars.upload"?: boolean | null;
                 "app.debug"?: boolean | null;
                 "app.default_console_font"?: ("system" | "jetbrains_mono" | "fira_code" | "source_code_pro" | "ibm_plex_mono") | null;
-                "app.default_locale"?: ("en" | "de") | null;
+                "app.default_locale"?: ("en" | "de" | "ar" | "be" | "bg" | "cs" | "da" | "el" | "es" | "fi" | "fr" | "hu" | "id" | "it" | "ja" | "ko" | "lt" | "nl" | "no" | "pl" | "pt" | "pt-BR" | "ro" | "ru" | "sk" | "sr" | "sv" | "tr" | "uk" | "vi" | "zh-CN" | "zh-TW") | null;
                 "app.default_navigation"?: ("sidebar" | "top") | null;
                 "app.name"?: string | null;
                 /** @description SPEC-0012 D56: HTTPS origin used by node commands, mail links, WebAuthn and setup handover. No credentials, path, query or fragment; cannot be cleared. HALVO_PUBLIC_URL overrides and locks it. Root-only in sudo mode; committed changes apply without a panel restart. */
@@ -9801,7 +9801,7 @@ export interface components {
             has_password: boolean;
             timezone: string;
             /** @enum {string} */
-            language: "en" | "de";
+            language: "en" | "de" | "ar" | "be" | "bg" | "cs" | "da" | "el" | "es" | "fi" | "fr" | "hu" | "id" | "it" | "ja" | "ko" | "lt" | "nl" | "no" | "pl" | "pt" | "pt-BR" | "ro" | "ru" | "sk" | "sr" | "sv" | "tr" | "uk" | "vi" | "zh-CN" | "zh-TW";
             preferences: components["schemas"]["AccountPreferences"];
             /** @description The per-user security notice mails (factor added or removed, email change; D77); passkey_suspect and recovery_code_used mails are always sent. */
             security_notices: boolean;
@@ -9861,7 +9861,7 @@ export interface components {
             /** @description An IANA zone, validated with time.LoadLocation. */
             timezone?: string;
             /** @enum {string} */
-            language?: "en" | "de";
+            language?: "en" | "de" | "ar" | "be" | "bg" | "cs" | "da" | "el" | "es" | "fi" | "fr" | "hu" | "id" | "it" | "ja" | "ko" | "lt" | "nl" | "no" | "pl" | "pt" | "pt-BR" | "ro" | "ru" | "sk" | "sr" | "sv" | "tr" | "uk" | "vi" | "zh-CN" | "zh-TW";
             preferences?: components["schemas"]["AccountPreferencesUpdate"];
             security_notices?: boolean;
         };
@@ -10223,7 +10223,7 @@ export interface components {
             has_uploaded_avatar?: boolean;
             timezone?: components["schemas"]["ScheduleTimezone"];
             /** @enum {string} */
-            language?: "en" | "de";
+            language?: "en" | "de" | "ar" | "be" | "bg" | "cs" | "da" | "el" | "es" | "fi" | "fr" | "hu" | "id" | "it" | "ja" | "ko" | "lt" | "nl" | "no" | "pl" | "pt" | "pt-BR" | "ro" | "ru" | "sk" | "sr" | "sv" | "tr" | "uk" | "vi" | "zh-CN" | "zh-TW";
             /** @description Unique across users, compared exactly. Null clears it. */
             external_id?: string | null;
             /** @description Defaults to false. When true, the user cannot edit their username, email or names from the account profile. */
@@ -10879,7 +10879,7 @@ export interface components {
             /** @enum {string} */
             action: "complete" | "skip";
             /** @enum {string} */
-            language?: "en" | "de";
+            language?: "en" | "de" | "ar" | "be" | "bg" | "cs" | "da" | "el" | "es" | "fi" | "fr" | "hu" | "id" | "it" | "ja" | "ko" | "lt" | "nl" | "no" | "pl" | "pt" | "pt-BR" | "ro" | "ru" | "sk" | "sr" | "sv" | "tr" | "uk" | "vi" | "zh-CN" | "zh-TW";
             /** @description app.name (SPEC-0010 D18). */
             name?: string;
             /** @description The panel's public domain for ACME (D21); null keeps the self-signed certificate. */

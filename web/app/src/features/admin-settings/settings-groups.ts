@@ -6,6 +6,7 @@
 // in catalog order.
 import { type SettingKey, settingsCatalog } from "@halvo/api-client";
 import type { CatalogEntry } from "@/features/admin-settings/settings-model";
+import { isLocale } from "@/lib/i18n";
 
 export type SettingsSection =
   | "general"
@@ -100,9 +101,16 @@ function isHidden(key: string): boolean {
   return NOT_SHOWN_YET.some((prefix) => key.startsWith(prefix));
 }
 
-/** The choices of an enum setting that the form offers: a kind without its keys is no choice. */
-export function offeredValues(entry: CatalogEntry): readonly string[] {
+/**
+ * The choices of an enum setting that the form offers: a kind without its keys
+ * is no choice, and neither is a language without translations, unless it is
+ * the `stored` one.
+ */
+export function offeredValues(entry: CatalogEntry, stored?: string): readonly string[] {
   const values = entry.values ?? [];
+  if (entry.key === "app.default_locale") {
+    return values.filter((value) => isLocale(value) || value === stored);
+  }
   return entry.key === "auth.captcha" && isHidden("auth.recaptcha.site_key")
     ? values.filter((value) => value !== "recaptcha")
     : values;

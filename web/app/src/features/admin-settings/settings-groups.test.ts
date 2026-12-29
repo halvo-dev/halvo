@@ -17,6 +17,7 @@ import {
   shownAreas,
 } from "@/features/admin-settings/settings-groups";
 import { catalogEntry } from "@/features/admin-settings/settings-model";
+import { LOCALES } from "@/lib/i18n";
 
 /** Named one by one, so that a new key below a hidden prefix is not hidden unnoticed. */
 const NOT_SHOWN_YET: readonly SettingKey[] = [
@@ -115,6 +116,21 @@ describe("settings sections", () => {
     const values = (key: SettingKey) => offeredValues(catalogEntry(key));
     expect(values("auth.captcha")).toEqual(["off", "pow", "turnstile", "recaptcha"]);
     expect(values("auth.mfa_required")).toEqual(["none", "admins", "all"]);
+  });
+
+  // Task: TASK-0672 AC-01
+  it("offer the translated languages and the stored one as the default language", () => {
+    const entry = catalogEntry("app.default_locale");
+    expect(entry.values).toHaveLength(32);
+    const translated = Object.keys(LOCALES);
+    expect(offeredValues(entry)).toEqual(translated);
+    expect(offeredValues(entry, "de")).toEqual(translated);
+    // Stored through the API, or its translation is gone: the field still shows it.
+    const other = entry.values?.find((value) => !translated.includes(value));
+    if (other !== undefined) {
+      expect(offeredValues(entry, other)).toHaveLength(translated.length + 1);
+      expect(offeredValues(entry, other)).toContain(other);
+    }
   });
 
   // Task: TASK-0305 AC-01
