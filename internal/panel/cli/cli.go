@@ -247,8 +247,9 @@ func runMigrate(ctx context.Context, args []string, std IO, logger *slog.Logger)
 	if err := migrations.CheckNotNewer(ctx, pool); err != nil {
 		return err
 	}
+	dump := ""
 	if cfg.BackupDir != "" {
-		if err := backupBeforeMigrate(ctx, pool, cfg, logger); err != nil {
+		if dump, err = backupBeforeMigrate(ctx, pool, cfg, std.Clock.Now(), logger); err != nil {
 			return err
 		}
 	}
@@ -257,6 +258,16 @@ func runMigrate(ctx context.Context, args []string, std IO, logger *slog.Logger)
 	}
 	if err := keys.Bootstrap(ctx, pool, cfg.MasterKeyFile, std.Clock, logger); err != nil {
 		return err
+	}
+	if dump != "" {
+		// Old dumps that stay are no reason to keep the panel down.
+		removed, err := pruneDumps(cfg.BackupDir, dump, migrations.Latest())
+		if err != nil {
+			logger.Warn("old database backups not removed", "directory", cfg.BackupDir, "error", err)
+		}
+		if removed > 0 {
+			logger.Info("old database backups removed", "directory", cfg.BackupDir, "count", removed)
+		}
 	}
 	logger.Info("migrate done")
 	return nil
