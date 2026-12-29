@@ -246,9 +246,46 @@ All customers of Cloudflare share these networks. Somebody who knows the address
 
 Users can let the node download a file into a server from a URL.
 
-- **https only**: plain `http://` URLs are refused with 422 `pull_target_forbidden`, as are private, loopback and link-local targets and the node's own ports. TLS is verified, redirects stay on https and are checked again (SPEC-0014 D76; Wings allows http, Halvo deliberately does not).
+- **Public https targets only** by default: plain `http://` URLs are refused with 422 `pull_target_forbidden`, as are private, loopback and link-local targets and the node's own ports. TLS is verified, and every redirect is checked again (SPEC-0014 D76, D78).
 - Limits: `--pull-timeout` (default 1 h), 60 s without bytes, and the smaller of the server's free quota and `--pull-max-bytes` (default 10 GiB).
 - Off for the whole instance with the setting `files.pull_enabled`, or on one node with `--no-remote-download`; then pulls answer 409 `pull_disabled`.
+
+### A mirror in your own network
+
+Three flags of `halvod run` open more, for the whole node. Set them in `halvod.env` and restart `halvod`:
+
+```bash
+HALVOD_PULL_PRIVATE_ALLOWLIST="10.0.0.5 443,mirror.lan 443,192.168.20.0/24 8443"
+HALVOD_PULL_PLAIN_HTTP=off
+HALVOD_PULL_MAX_REDIRECTS=5
+```
+
+- `--pull-private-allowlist` lists the private targets that pulls may reach, each as `HOST PORT`. Repeat a host for a second port. The value needs quotes in `halvod.env`, because it has spaces. A host is an address, a prefix (IPv4 from `/8`, IPv6 from `/48`) or a DNS name without a wildcard; up to 32 hosts with up to 16 ports each. Addresses must be private: RFC 1918, RFC 6598 (carrier-grade NAT, Tailscale) or IPv6 `fc00::/7`. `none` is an empty list; an empty value counts as not set.
+- An entry with an address or a prefix counts for URLs that contain the address. For a URL with a name, list that name. All its addresses must then be private.
+- `--pull-plain-http` allows `http://`: `private` only if every target on the way, redirects included, is in the list; `all` also for public targets. Anybody on the way can change a file that comes over `http://`. A redirect from `https://` to `http://` is always refused.
+- `--pull-max-redirects` is the number of redirects a pull follows, from 0 to 10.
+
+**Every tenant of the node reaches what you list.** List single addresses and ports instead of whole networks, and nothing that trusts its network instead of asking for a password.
+
+Some addresses stay refused whatever the list says:
+
+- loopback, link-local and metadata addresses,
+- every address on an interface of the node, on every port,
+- the addresses that the name of the panel has on the node,
+- the protected addresses of the node settings,
+- the networks of Docker with all containers. With a macvlan pool, this is the whole subnet of the pool, so a mirror cannot be in it.
+
+The node looks up the address of the panel at the start of such a pull, and its interfaces and Docker networks again before every hop. If the panel or Docker does not answer, the pull ends with `pull_disabled`. If the panel is behind a CDN, other sites on the same addresses of the CDN are refused too while the list or `http://` is in use.
+
+**The node does not know every address that leads to it or to the panel.** It cannot refuse these:
+
+- its own public address, if it is behind NAT or a load balancer,
+- further addresses of the panel, for example a private one while the name of the panel has the public one,
+- other addresses that no interface has, for example one that a router forwards to the node.
+
+A private one of these is reachable only if the list covers it, so list single addresses and ports instead of broad ranges. A public one is reachable over `https://` like any other public address, and with `HALVOD_PULL_PLAIN_HTTP=all` over `http://` too, so use `private` if your mirror is in the list.
+
+**Every tenant can find out which of the listed targets answer.** A pull from a target that answers ends differently from one that does not. A range with a port is therefore a way to search that range for this port.
 
 ## Moving or removing a node
 

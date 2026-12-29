@@ -54,6 +54,9 @@ type PolicyDialer struct {
 	// shared. Only newPinnedPeer sets either; DialPolicy cannot.
 	peer   bool
 	shared map[netip.Addr]bool
+	// pull holds the rules of a remote pull (SPEC-0014 D78). Only
+	// newPullDialer sets it; DialPolicy cannot.
+	pull *pullRules
 }
 
 var _ Dialer = (*PolicyDialer)(nil)
@@ -133,7 +136,7 @@ func (d *PolicyDialer) compileDeny(p DialPolicy) error {
 // immutable; an OS lookup that ignores cancellation holds the sole lookup slot
 // until it finishes, so later callers wait only within their own dial context.
 func (d *PolicyDialer) withInterfaces(ctx context.Context) (*PolicyDialer, error) {
-	if len(d.wildcard) == 0 {
+	if len(d.wildcard) == 0 && d.pull == nil {
 		return d, nil
 	}
 	select {
@@ -162,10 +165,20 @@ func (d *PolicyDialer) withInterfaces(ctx context.Context) (*PolicyDialer, error
 	}
 	view := *d
 	view.deny = maps.Clone(d.deny)
+	if d.pull != nil {
+		rules, err := d.pull.forConnection(ctx)
+		if err != nil {
+			return nil, err
+		}
+		view.pull = rules
+	}
 	for _, address := range local.addresses {
 		prefix, err := netip.ParsePrefix(address.String())
 		if err != nil {
 			return nil, fmt.Errorf("%w: invalid local interface address", ErrBlockedAddress)
+		}
+		if view.pull != nil {
+			view.pull.local[prefix.Addr().Unmap()] = true
 		}
 		for port := range d.wildcard {
 			view.deny[netip.AddrPortFrom(prefix.Addr().Unmap(), port)] = true
@@ -177,6 +190,9 @@ func (d *PolicyDialer) withInterfaces(ctx context.Context) (*PolicyDialer, error
 func (d *PolicyDialer) checkTuple(ap netip.AddrPort) error {
 	if d.deny[ap] || d.wildcard[ap.Port()] && ap.Addr().IsLoopback() || ap.Port() == 0 || len(d.ports) != 0 && !d.ports[ap.Port()] {
 		return fmt.Errorf("%w: protected or unlisted port/address tuple", ErrBlockedAddress)
+	}
+	if d.pull != nil {
+		return d.pull.check(ap, d.privateOnly)
 	}
 	return d.check(ap.Addr())
 }
@@ -233,6 +249,7 @@ func (d *PolicyDialer) DialContext(ctx context.Context, network, address string)
 		addrs = []netip.Addr{a}
 	} else {
 		resolved = true
+		d = d.forName(host)
 		addrs, err = d.resolver.LookupNetIP(ctx, "ip", strings.ToLower(host))
 		if err != nil {
 			return nil, fmt.Errorf("safehttp: resolve: %w", err)

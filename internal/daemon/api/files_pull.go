@@ -32,8 +32,8 @@ type pullBody struct {
 
 // createPull starts a pull from a URL (SPEC-0014 D13, D39, D76): refused
 // with pull_disabled under --no-remote-download or the instance setting
-// (NodeSettings.pull_disabled); plain http only to the test origins of a
-// halvo_e2e build. The connection, every redirect and the response headers
+// (NodeSettings.pull_disabled); plain http only with the node's setting (D78)
+// or to the test origins of a halvo_e2e build. The connection, every redirect and the response headers
 // are checked before the answer (422 pull_target_forbidden, 413
 // pull_too_large, 409 file_exists, 403 file_denied, 429
 // pull_limit_reached); the body streams in the background. Records
@@ -68,8 +68,9 @@ func (f *Files) createPull(req *request) {
 		return
 	}
 	u.Fragment, u.RawFragment = "", ""
-	if u.Scheme == "http" && !f.PullHTTP {
-		// D76: production pulls are https only (TLS verified).
+	if u.Scheme == "http" && (f.PullHTTP == nil || !f.PullHTTP(req.ctx)) {
+		// D76: pulls are https only (TLS verified) unless the node's setting
+		// allows more (D78).
 		f.problem(req.w, req.r, apierrors.PullTargetForbidden, nil, false)
 		return
 	}
