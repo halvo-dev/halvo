@@ -13,7 +13,6 @@ import (
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -269,31 +268,27 @@ func (a *actor) open(action string) []*store.Command {
 	return out
 }
 
+// loadSpec pulls the spec if the held one is older than generation.
 func (a *actor) loadSpec(generation uint64) error {
 	if a.spec != nil && a.spec.GetGeneration() >= generation {
 		return a.manager.options.Policy.Validate(a.spec)
 	}
-	ctx, cancel := context.WithTimeout(a.ctx(), 2*time.Second)
-	defer cancel()
-	s, err := a.manager.options.GetSpec(ctx, a.record.ID)
-	if err != nil {
-		return err
-	}
-	if err = a.manager.options.Policy.Validate(s); err != nil {
-		return err
-	}
-	if s.GetServerId() != a.record.ID || s.GetGeneration() < generation {
-		return runtime.Failure("validation_failed")
-	}
-	b, err := proto.Marshal(s)
-	if err != nil {
-		return err
-	}
-	a.spec = s
-	a.record.Spec = b
-	a.adopted()
-	return nil
+	return a.pullSpec(generation)
 }
+
+// loadCommandSpec is loadSpec for a command from the panel. If the panel was
+// restored since the server got its spec, the generation of the held one says
+// nothing, and the server asks once. A command without a generation (a stop)
+// does not wait for that.
+func (a *actor) loadCommandSpec(generation uint64) error {
+	if generation > 0 && a.specStale() {
+		return a.pullSpec(generation)
+	}
+	return a.loadSpec(generation)
+}
+
+// specStale reports whether the panel was restored since the server got its spec.
+func (a *actor) specStale() bool { return a.manager.options.Store.SpecStale(a.record) }
 
 // adopted hands the adopted spec's file denylist to the fs roots
 // (SPEC-0014 D36).
@@ -731,7 +726,7 @@ func (a *actor) accept(req request) error {
 		return reject(req, runtime.Failure("not_found"))
 	}
 	if action != "create" && action != "kill" && !a.deleting {
-		specErr = a.loadSpec(generation)
+		specErr = a.loadCommandSpec(generation)
 	}
 	now := time.Now()
 	startTimeout, stopTimeout := 30*time.Second, 30*time.Second

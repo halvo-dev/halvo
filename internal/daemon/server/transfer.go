@@ -375,7 +375,8 @@ func (a *actor) register(c *store.Command, specBytes []byte) error {
 	}
 	a.spec = spec
 	a.adopted()
-	a.record = &store.Server{ID: a.record.ID, Spec: specBytes, VolumeReady: true, DataDir: true, AppliedDisk: resources.DiskLimit(spec)}
+	a.record = &store.Server{ID: a.record.ID, VolumeReady: true, DataDir: true, AppliedDisk: resources.DiskLimit(spec)}
+	a.record.Adopt(specBytes, a.manager.options.Store.Restores())
 	if err := a.commit(nil, a.event(daemonv1.ServerState_SERVER_STATE_OFFLINE, nil)); err != nil {
 		return err
 	}

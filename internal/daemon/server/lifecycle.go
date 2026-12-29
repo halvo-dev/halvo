@@ -117,8 +117,11 @@ func (a *actor) restartStart(c *store.Command) error {
 	return a.start(c, false)
 }
 
-// pullSpec reads the spec from the panel even when the held one is current.
+// pullSpec reads the spec from the panel even when the held one is current. After
+// a restore of the panel its answer counts whatever the generation: the held one,
+// and those of the commands from before, are numbers that it gives again.
 func (a *actor) pullSpec(generation uint64) error {
+	restores, stale := a.manager.options.Store.Restores(), a.specStale()
 	ctx, cancel := context.WithTimeout(a.ctx(), 2*time.Second)
 	defer cancel()
 	s, err := a.manager.options.GetSpec(ctx, a.record.ID)
@@ -128,15 +131,23 @@ func (a *actor) pullSpec(generation uint64) error {
 	if err = a.manager.options.Policy.Validate(s); err != nil {
 		return err
 	}
-	if s.GetServerId() != a.record.ID || s.GetGeneration() < generation {
+	if s.GetServerId() != a.record.ID || s.GetGeneration() < generation && !stale {
 		return runtime.Failure("validation_failed")
 	}
 	b, err := proto.Marshal(s)
 	if err != nil {
 		return err
 	}
+	if stale {
+		for _, c := range a.pending {
+			c.Generation = min(c.Generation, s.GetGeneration())
+		}
+		if a.manager.options.ForgetDenylist != nil {
+			a.manager.options.ForgetDenylist(a.record.ID)
+		}
+	}
 	a.spec = s
-	a.record.Spec = b
+	a.record.Adopt(b, restores)
 	a.adopted()
 	return nil
 }
