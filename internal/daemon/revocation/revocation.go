@@ -59,7 +59,8 @@ type Session struct {
 	AuthVersion     uint64
 	GrantGeneration uint64
 	// IgnoreStale keeps the session open when the state is not fresh (the
-	// console keeps the M1 behavior, D27 (4)); revocations still close it.
+	// console keeps the M1 behavior, D27 (4)); revocations still close it, and
+	// so does a log that starts again (Restart).
 	IgnoreStale bool
 	Close       func(reason error)
 }
@@ -74,6 +75,8 @@ type Store interface {
 	Watermark(ctx context.Context) (store.Watermark, error)
 	ApplyRevocations(ctx context.Context, entries []store.RevocationEntry, head uint64, done *store.Command, now time.Time) (uint64, uint64, error)
 	ApplyRevocationCommands(ctx context.Context, commands []*store.Command, now time.Time) ([]*store.Command, uint64, uint64, error)
+	RestartRevocations(ctx context.Context) error
+	FinishRevocationRestart(ctx context.Context) error
 }
 
 // Authority is the node's revocation state and session registry.
@@ -93,6 +96,9 @@ type Authority struct {
 	servers map[string]uint64
 	cursor  uint64
 	maxSeen uint64
+	// restarted: the log started again, and the versions of the panel are not
+	// applied yet. Nobody gets in then, also no console (durable, Restart).
+	restarted bool
 
 	helloApplied   bool
 	connected      bool
@@ -117,7 +123,7 @@ func New(ctx context.Context, s Store, logger *slog.Logger) (*Authority, error) 
 	if err != nil {
 		return nil, err
 	}
-	a := &Authority{store: s, logger: logger, users: w.Users, servers: w.Servers, cursor: w.Cursor, maxSeen: w.MaxSeen, sessions: map[*entry]struct{}{}}
+	a := &Authority{store: s, logger: logger, users: w.Users, servers: w.Servers, cursor: w.Cursor, maxSeen: w.MaxSeen, restarted: w.Restarted, sessions: map[*entry]struct{}{}}
 	if a.cursor < a.maxSeen {
 		a.gapSince = time.Now()
 	}
@@ -129,6 +135,15 @@ func (a *Authority) Cursor() uint64 {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.cursor
+}
+
+// Ahead reports whether the node has entries that are not in a revocation log
+// with this head. Then the panel was restored from an older dump: an entry
+// reaches a node only after the panel has committed it.
+func (a *Authority) Ahead(head uint64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return max(a.cursor, a.maxSeen) > head
 }
 
 // Watermark returns the applied versions of a user and a server.
@@ -176,7 +191,7 @@ func (a *Authority) checkLocked(s Session, now time.Time) error {
 	if a.revokedLocked(s) {
 		return ErrRevoked
 	}
-	if !s.IgnoreStale && !a.freshLocked(now) {
+	if a.restarted || !s.IgnoreStale && !a.freshLocked(now) {
 		return ErrStale
 	}
 	return nil
@@ -333,6 +348,62 @@ func (a *Authority) ApplyCommands(ctx context.Context, commands []*store.Command
 	}
 	a.raise(entries, cursor, maxSeen, now)
 	return records, nil
+}
+
+// Restart forgets the revocation log of a panel that was restored from an older
+// dump (store.RestartRevocations). Every session ends, also a console: its
+// versions are from the time after the dump, and the panel can use the same
+// numbers again to revoke it. Until CaughtUp nobody gets in, also after a restart
+// of halvod: the node has no versions, so it could not refuse what was revoked.
+//
+// A token from after the dump can have a higher version than the one with which
+// the restored panel revokes again. Only versions are compared (D47), so the node
+// accepts such a token until it expires (tokens.DataPathLifetime).
+func (a *Authority) Restart(ctx context.Context) error {
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+	if err := a.store.RestartRevocations(ctx); err != nil {
+		return err
+	}
+	var closing []*entry
+	a.mu.Lock()
+	clear(a.users)
+	clear(a.servers)
+	a.cursor, a.maxSeen, a.helloApplied, a.restarted = 0, 0, false, true
+	a.updateGapLocked(time.Now())
+	for e := range a.sessions {
+		if !e.closed {
+			e.closed = true
+			closing = append(closing, e)
+		}
+	}
+	a.mu.Unlock()
+	for _, e := range closing {
+		if e.s.Close != nil {
+			e.s.Close(ErrStale)
+		}
+	}
+	return nil
+}
+
+// CaughtUp records that the log of the panel is applied up to its head, or its
+// snapshot in full. It ends what Restart, or a new enrollment, began.
+func (a *Authority) CaughtUp(ctx context.Context) error {
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+	a.mu.Lock()
+	restarted := a.restarted
+	a.mu.Unlock()
+	if !restarted {
+		return nil
+	}
+	if err := a.store.FinishRevocationRestart(ctx); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.restarted = false
+	a.mu.Unlock()
+	return nil
 }
 
 func (a *Authority) raise(entries []store.RevocationEntry, cursor, maxSeen uint64, now time.Time) {

@@ -94,7 +94,9 @@ func TestHelloCarriesSftpAndCursorAndCatchesUpBeforeFresh(t *testing.T) {
 			if req.Sftp != nil {
 				t.Error("sftp reported while disabled")
 			}
-			return original(req)
+			res, err := original(req)
+			res.RevocationHead = 6 // the log of a panel never gets shorter by itself
+			return res, err
 		}
 		ctx, cancel = context.WithCancel(context.Background())
 		go func() { done <- h.client.session(ctx) }()
