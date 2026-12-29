@@ -23,7 +23,7 @@ import (
 // 18): allocation and core holders are server data.
 type NodeResources interface {
 	NodeView(ctx context.Context, nodeID string) (servers.NodeView, error)
-	UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP) ([]openapi.UnappliedNodeSetting, error)
+	UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP, bridgeMTU int32) ([]openapi.UnappliedNodeSetting, error)
 	UnappliedBackupExports(ctx context.Context, node infra.Node, settings nodesettings.BackupExports) ([]openapi.UnappliedNodeSetting, error)
 	DeployableNodes(ctx context.Context, scope authz.NodeScope, f servers.DeployableFilter) ([]infra.Node, error)
 	UpdateNodeSettings(ctx context.Context, subj authz.Subject, nodeID string, upd servers.SettingsUpdate) (servers.NodeView, error)
@@ -131,12 +131,11 @@ func withView(out *openapi.Node, v servers.NodeView) {
 		OverAllowed: a.OverAllowed}
 }
 
-// withContainer adds the container defaults (TASK-0534). An absent
-// bridge_mtu is Docker's default.
+// withContainer adds the container defaults (TASK-0534, TASK-0675).
 func withContainer(out *openapi.NodeSettings, c nodesettings.Container) {
-	tmpfs, pids, lines, backlog := int(c.TmpfsSizeMiB), int(c.Pids), int(c.ConsoleLines), int(c.ConsoleBacklogLines)
+	tmpfs, pids, mtu, lines, backlog := int(c.TmpfsSizeMiB), int(c.Pids), int(c.BridgeMTU), int(c.ConsoleLines), int(c.ConsoleBacklogLines)
 	out.TmpfsSizeMib, out.TmpfsExec, out.Pids, out.DnsServers = &tmpfs, &c.TmpfsExec, &pids, &c.DNSServers
-	out.ChownOnStart, out.ConsoleLinesPerSecond, out.ConsoleBacklogLines = &c.ChownOnStart, &lines, &backlog
+	out.BridgeMtu, out.ChownOnStart, out.ConsoleLinesPerSecond, out.ConsoleBacklogLines = &mtu, &c.ChownOnStart, &lines, &backlog
 }
 
 func intPtr(v *int64) *int {
@@ -164,7 +163,7 @@ func (h *Handlers) node(ctx context.Context, n infra.Node) (openapi.Node, error)
 	if n.ContractVersion != nil && n.LastSeenAt != nil {
 		outdated := !n.Current()
 		out.Settings.NodeOutdated = &outdated
-		fields, err := h.resources.UnappliedNodeSettings(ctx, n, v.UploadSFTP)
+		fields, err := h.resources.UnappliedNodeSettings(ctx, n, v.UploadSFTP, v.Container.BridgeMTU)
 		if err != nil {
 			return openapi.Node{}, err
 		}
@@ -256,7 +255,8 @@ func optInt32(f *jsonbody.Fields, obj jsonbody.Object, name string, lo, hi int64
 }
 
 // parseContainer reads the container defaults (TASK-0534); absent or null
-// keeps a value. The address rules of dns_servers are checked on saving.
+// keeps a value. The address rules of dns_servers and the lowest MTU are
+// checked on saving.
 func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.ContainerUpdate {
 	var u nodesettings.ContainerUpdate
 	for _, v := range []struct {
@@ -266,6 +266,7 @@ func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Contai
 	}{
 		{nodesettings.TmpfsSizeField, &u.TmpfsSizeMiB, 1, nodesettings.MaxTmpfsSizeMiB},
 		{nodesettings.PidsField, &u.Pids, 1, nodesettings.MaxPids},
+		{nodesettings.BridgeMTUField, &u.BridgeMTU, 0, nodesettings.MaxBridgeMTU},
 		{nodesettings.ConsoleLinesField, &u.ConsoleLines, 1, nodesettings.MaxConsoleLines},
 		{nodesettings.ConsoleBacklogField, &u.ConsoleBacklogLines, 1, nodesettings.MaxConsoleBacklog},
 	} {
@@ -284,9 +285,6 @@ func parseContainer(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Contai
 				f.Add("/"+v.name, apierrors.ValidationFailed)
 			}
 		}
-	}
-	if obj[nodesettings.BridgeMTUField] != nil {
-		f.Add("/"+nodesettings.BridgeMTUField, apierrors.ValidationFailed)
 	}
 	if raw := obj[nodesettings.DNSServersField]; raw != nil {
 		list, ok := raw.([]any)

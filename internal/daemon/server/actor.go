@@ -1001,6 +1001,12 @@ func (a *actor) startApply(c *store.Command) error {
 		if err = a.hook("macvlan:guarded", c); err != nil {
 			return err
 		}
+	} else {
+		end, err := a.beginStart()
+		if err != nil {
+			return a.startRefused(c, fresh, runtime.Code(err))
+		}
+		defer end()
 	}
 	// D62: compute the cpuset, create and start under the placement lock.
 	unlock := a.manager.options.Resources.Placement.Lock()

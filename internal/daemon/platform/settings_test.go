@@ -127,12 +127,22 @@ func TestNodeContainerKnobSettings(t *testing.T) {
 	mtu := proto.CloneOf(base)
 	mtu.SettingsRevision++
 	mtu.BridgeMtu = 1400
-	if revision, err := c.Apply(ctx, mtu); revision != 0 || !errors.Is(err, network.ErrUnavailable) || c.guard.Require() == nil {
-		t.Fatalf("applied MTU to an incompatible bridge: %d, %v", revision, err)
+	// Task: TASK-0675 AC-02. An MTU that the bridge does not have yet holds back
+	// neither the settings nor a start, and neither does the way back.
+	apply := func(what string, want network.BridgeStatus) {
+		t.Helper()
+		revision, err := c.Apply(ctx, mtu)
+		if got, _ := c.guard.Bridge(); revision != mtu.SettingsRevision || err != nil || c.guard.Require() != nil || got != want {
+			t.Fatalf("%s: %d, %v, starts: %v, state %+v", what, revision, err, c.guard.Require(), got)
+		}
 	}
-	if stored, err := db.NodeSettings(ctx); err != nil || stored.GetBridgeMtu() != 1400 {
-		t.Fatalf("desired MTU was not persisted: %v, %v", stored, err)
+	apply("another MTU", network.BridgeStatus{State: network.BridgeWaiting, Want: 1400})
+	if stored, err := db.NodeSettings(ctx); err != nil || stored.GetBridgeMtu() != 1400 || c.applied != mtu.SettingsRevision {
+		t.Fatalf("the MTU was not persisted: %v, %v, applied %d", stored, err, c.applied)
 	}
+	mtu.SettingsRevision++
+	mtu.BridgeMtu = 0
+	apply("Docker's default", network.BridgeStatus{})
 }
 
 // Task: TASK-0560 AC-01. Every accepted snapshot reaches the pipelines in use;

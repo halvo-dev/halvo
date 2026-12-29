@@ -216,6 +216,10 @@ func Run(ctx context.Context, c config.Config) error {
 			}
 			_ = persistStateFile(c.StateDir, "container-access.status", code)
 		},
+		OnBridge: func(s network.BridgeStatus) {
+			_ = persistBridgeStatus(c.StateDir, s)
+			remote.report()
+		},
 		OnResolved: func(addrs []netip.Addr) { writePanelAddrs(c.StateDir, addrs) }}
 	if known := readPanelAddrs(c.StateDir); len(known) > 0 {
 		guard.Config.PanelAddrs, guard.PanelKnown = known, true
@@ -378,7 +382,7 @@ func Run(ctx context.Context, c config.Config) error {
 	host := newHostCollector(c, probePath, rt.SwapAccountingSupported(), nodeState.signal, logger)
 	remote.report, remote.hello = nodeState.signal, client.Reconnect
 	if speaksRuntimeReports(contractVersion) {
-		client.NodeRuntime, client.NodeRuntimeChanged = remote.nodeRuntime(db.NodeSettings, host.nodeRuntime(nodeState.report)), nodeState.changed
+		client.NodeRuntime, client.NodeRuntimeChanged = withBridgeMTU(guard.Bridge, remote.nodeRuntime(db.NodeSettings, host.nodeRuntime(nodeState.report))), nodeState.changed
 		client.ServerRuntime, client.ServerRuntimeChanged = manager.ServerRuntime, manager.ServerRuntimeChanged()
 	}
 	// SPEC-0004: node checks (the doctor's code), the node settings of Hello

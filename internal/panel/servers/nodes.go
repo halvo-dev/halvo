@@ -235,7 +235,8 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			if err != nil {
 				return err
 			}
-			container, err := nodesettings.SetContainerTx(ctx, tx, nodeID, upd.Container, node.LastSeenAt != nil && node.Current(), unsupported)
+			container, err := nodesettings.SetContainerTx(ctx, tx, nodeID, upd.Container, nodesettings.ContainerSupport{
+				Defaults: node.LastSeenAt != nil && node.Current(), BridgeMTU: node.SupportsBridgeMTU(), Unsupported: unsupported})
 			if err != nil {
 				return err
 			}

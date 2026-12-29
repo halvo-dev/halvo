@@ -160,6 +160,22 @@ The panel accepts nodes on its own contract version and the previous minor one, 
 
 The panel pushes node settings (overallocation, reserved cores, memory reserve, backup limits, the macvlan pool). `--no-remote-settings` (`HALVOD_NO_REMOTE_SETTINGS=true`) keeps these operator-tunable fields at the node's local values; the panel then answers changes to them with 409 `remote_settings_disabled`, and `halvod doctor` lists the locked fields (`remote_settings`). Security-relevant settings (database host protection, protected addresses, SFTP read-only) are always applied.
 
+### MTU of the server network
+
+The servers of a node share the Docker network `halvo`. It has Docker's default MTU, 1500 bytes unless Docker is configured otherwise. A node whose own connection carries less, for example through a VPN or a tunnel, needs a smaller one. Set it on the page of the node in **Settings**, **Container defaults**, **MTU of the server network** (**Einstellungen**, **Container-Standardwerte**, **MTU des Servernetzwerks**): 1280 to 65535. Leave the field empty for Docker's default.
+
+A value needs a daemon with NodeLink v1.13. For an older one the panel refuses it with 503 `feature_unavailable` and accepts only Docker's default. If you go back to an older daemon later, the panel keeps the value, no longer sends it and shows it as not applied. The network then keeps the MTU it has, and servers start as usual.
+
+Docker cannot change the MTU of a network that exists, so `halvod` removes its network and creates it again with the new value:
+
+- It does this by itself as soon as no server on the node uses the network, and otherwise leaves the network as it is. Running servers are not interrupted, and servers start as usual, with the former MTU until then.
+- Check with `sudo halvod doctor`: the check `bridge_mtu` appears while the network has another MTU than the settings, and says what to do.
+- To have the new value sooner, stop all servers of the node at a quiet time. `halvod` recreates the network within 10 seconds; then start the servers again.
+- A server start or an install at that very moment waits. This takes less than a second; if Docker hangs, it ends with `network_unavailable` after 30 seconds, and you start it again.
+- If Docker refuses the new value, `halvod` creates the network with the former one, or with Docker's default, and tries again every 10 minutes. `halvod doctor` names the reason.
+- A host route over the subnets of the network, for example of a VPN that sends all traffic through its tunnel (OpenVPN `redirect-gateway def1`), keeps `halvod` from creating the network again, so it leaves the present one alone and servers go on with it. `halvod doctor` names the route. Take the VPN down at a quiet time with all servers of the node stopped; within 10 minutes `halvod` recreates the network, and the VPN can start again.
+- `halvod` changes only a network that it created itself, and only for its MTU. For any other difference it refuses to start servers and leaves the network alone.
+
 ## Behind a reverse proxy
 
 Browsers connect to a node directly for the console and the files. If a reverse proxy or a CDN stands in front of the node's data path (port `8443` by default), the node sees the address of the proxy as the client, and the limits per address then count all visitors as one. A root admin sets three values for the node under **Proxies and browser access** (**Proxys und Browserzugriff**). They have no flag, apply to the next request and need no restart:

@@ -973,6 +973,13 @@ msgstr "{0} to {1}, default 8. Connections that have not logged in yet, per IPv4
 
 #. placeholder {0}: n(min)
 #. placeholder {1}: n(max)
+#. placeholder {2}: n(1500)
+#: src/features/nodes/node-container-form.tsx
+msgid "{0} to {1}. Empty uses Docker's default, normally {2}. A smaller value helps when the node's own connection carries less, for example through a VPN or a tunnel."
+msgstr "{0} to {1}. Empty uses Docker's default, normally {2}. A smaller value helps when the node's own connection carries less, for example through a VPN or a tunnel."
+
+#. placeholder {0}: n(min)
+#. placeholder {1}: n(max)
 #: src/features/nodes/node-settings-form.tsx
 msgid "{0} to {1}. Physical cores that dedicated servers can never take."
 msgstr "{0} to {1}. Physical cores that dedicated servers can never take."
@@ -4666,6 +4673,10 @@ msgid "Applied at the next start"
 msgstr "Applied at the next start"
 
 #: src/features/nodes/node-container-form.tsx
+msgid "Applies to all servers of this node. Running servers are not interrupted: the node recreates its network for the new value only when no server uses it."
+msgstr "Applies to all servers of this node. Running servers are not interrupted: the node recreates its network for the new value only when no server uses it."
+
+#: src/features/nodes/node-container-form.tsx
 msgid "Applies to all servers of this node. The node's daemon must support these limits; otherwise only the default values can be saved."
 msgstr "Applies to all servers of this node. The node's daemon must support these limits; otherwise only the default values can be saved."
 
@@ -7659,6 +7670,7 @@ msgstr "default"
 #: src/features/account/preferences-page.tsx
 #: src/features/backups/backup-targets-page.tsx
 #: src/features/eggs/egg-preview.tsx
+#: src/features/nodes/node-container-form.tsx
 #: src/features/nodes/node-daemon-text.ts
 msgid "Default"
 msgstr "Default"
@@ -9086,6 +9098,12 @@ msgstr "Enter a value; this variable is required."
 #: src/features/webhooks/webhook-ui.tsx
 msgid "Enter a value."
 msgstr "Enter a value."
+
+#. placeholder {0}: n(min)
+#. placeholder {1}: n(max)
+#: src/features/nodes/node-container-form.tsx
+msgid "Enter a whole number from {0} to {1}, or leave the field empty for Docker's default."
+msgstr "Enter a whole number from {0} to {1}, or leave the field empty for Docker's default."
 
 #. placeholder {0}: n(min)
 #. placeholder {1}: n(max)
@@ -11130,6 +11148,10 @@ msgstr "How to connect it"
 msgid "How to fix this"
 msgstr "How to fix this"
 
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "How to have it sooner"
+msgstr "How to have it sooner"
+
 #: src/features/updates/node-self-update.tsx
 msgid "How to update a node by hand"
 msgstr "How to update a node by hand"
@@ -11274,6 +11296,10 @@ msgstr "If the reports stop, the node shows as offline and its servers cannot be
 #: src/features/resources/server-resources.tsx
 msgid "If the server is slow without being throttled, the node is busy."
 msgstr "If the server is slow without being throttled, the node is busy."
+
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "If the value still waits after that, run <0>halvod doctor</0> on the node. It names the reason."
+msgstr "If the value still waits after that, run <0>halvod doctor</0> on the node. It names the reason."
 
 #. placeholder {0}: target.timezone
 #: src/features/admin-users/preferences-form.tsx
@@ -13782,6 +13808,10 @@ msgstr "Moving to your domain"
 #: src/features/files/file-browser.tsx
 msgid "Moving…"
 msgstr "Moving…"
+
+#: src/features/nodes/node-container-form.tsx
+msgid "MTU of the server network"
+msgstr "MTU of the server network"
 
 #: src/features/auth/first-factor-setup-page.tsx
 msgid "My passkey"
@@ -18716,6 +18746,10 @@ msgstr "Save mount"
 msgid "Save mounts"
 msgstr "Save mounts"
 
+#: src/features/nodes/node-container-form.tsx
+msgid "Save MTU"
+msgstr "Save MTU"
+
 #: src/features/account/profile-section.tsx
 msgid "Save name"
 msgstr "Save name"
@@ -19504,6 +19538,10 @@ msgstr "Server name"
 #: src/features/servers/server-list-toolbar.tsx
 msgid "Server names; for your own servers also the server ID or an address such as 203.0.113.7:25570."
 msgstr "Server names; for your own servers also the server ID or an address such as 203.0.113.7:25570."
+
+#: src/features/nodes/node-settings.tsx
+msgid "Server network"
+msgstr "Server network"
 
 #: src/features/files/editor-page.tsx
 #: src/features/files/files-page.tsx
@@ -23824,6 +23862,10 @@ msgstr "The node downloads the file into {folder}. You can start downloads, but 
 msgid "The node found no image that it could remove."
 msgstr "The node found no image that it could remove."
 
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "The node gets the value when it is connected again"
+msgstr "The node gets the value when it is connected again"
+
 #. placeholder {0}: servers.length
 #: src/features/nodes/node-bulk-power.tsx
 msgid "The node has {0} servers. Players on them are disconnected if a server stops."
@@ -27349,6 +27391,10 @@ msgstr "To {target}"
 msgid "to {to}"
 msgstr "to {to}"
 
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "To have the new value sooner, stop all servers of this node at a quiet time and start them again after 10 seconds."
+msgstr "To have the new value sooner, stop all servers of this node at a quiet time and start them again after 10 seconds."
+
 #: src/features/servers/deploy-fields.tsx
 msgid "To port"
 msgstr "To port"
@@ -28037,6 +28083,14 @@ msgstr "Until the node answers again, this server cannot be started, stopped or 
 #: src/components/incident-callout.tsx
 msgid "Until the node answers again, this server cannot be started, stopped or reached. Please let the operator of this panel know."
 msgstr "Until the node answers again, this server cannot be started, stopped or reached. Please let the operator of this panel know."
+
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "Until then, the servers keep Docker's default MTU."
+msgstr "Until then, the servers keep Docker's default MTU."
+
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "Until then, the servers keep the MTU {mtu}."
+msgstr "Until then, the servers keep the MTU {mtu}."
 
 #: src/features/files/draft-notice.tsx
 msgid "Until you save, this browser keeps a copy of the new file for up to {DRAFT_MAX_AGE_DAYS} days."
@@ -28839,6 +28893,10 @@ msgstr "Waiting to start"
 #: src/features/databases/database-ui.tsx
 msgid "Waiting to start…"
 msgstr "Waiting to start…"
+
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "Waits for the network to be recreated"
+msgstr "Waits for the network to be recreated"
 
 #: src/features/admin-health/health-model.ts
 #: src/features/admin-logs/log-table.tsx
@@ -29731,6 +29789,10 @@ msgstr "you do not have this permission"
 #: src/features/subusers/subusers-page.tsx
 msgid "You do not have this permission yourself, so you cannot grant or remove it."
 msgstr "You do not have this permission yourself, so you cannot grant or remove it."
+
+#: src/features/nodes/node-bridge-mtu.tsx
+msgid "You do not have to do anything: the node recreates the network by itself as soon as no server uses it. Until then, servers run and start as usual."
+msgstr "You do not have to do anything: the node recreates the network by itself as soon as no server uses it. Until then, servers run and start as usual."
 
 #: src/features/servers/server-list.tsx
 msgid "You do not own any server."

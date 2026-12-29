@@ -29,6 +29,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/infra/store"
+	"github.com/halvo/halvo/internal/panel/nodesettings"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -168,6 +169,13 @@ func (n Node) SupportsDeleteFiles() bool {
 // minor with the daemon settings (TASK-0539).
 func (n Node) SupportsDaemonSettings() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DaemonSettingsContractVersion)
+}
+
+// SupportsBridgeMTU reports whether the current enrollment negotiated a minor
+// whose daemons bring the network of the servers to the MTU of the settings
+// (TASK-0675).
+func (n Node) SupportsBridgeMTU() bool {
+	return n.LastSeenAt != nil && n.knowsContract(nodesettings.BridgeMTUContractVersion)
 }
 
 // SupportsBackupExports reports whether the node said in the last Hello of its

@@ -103,22 +103,29 @@ func patchNodeSettings(p *paneltest.Panel, path, cookie, field string, value any
 	return p.Do(paneltest.Request{Method: http.MethodPatch, Path: path, Cookie: cookie, Body: body})
 }
 
-// The panel still refuses every bridge_mtu, the new 0 (Docker's default)
-// included, with the refusal of TASK-0534, until a later task implements the
-// setting.
+// The bounds of bridge_mtu: 0 is Docker's default and always accepted, a value
+// outside the bounds is refused for the field, and any other value needs a node
+// that can apply it.
 //
-// Task: TASK-0512 AC-03
-func TestTASK0512BridgeMTUIsStillRefused(t *testing.T) {
+// Task: TASK-0512 AC-03, TASK-0675 AC-01
+func TestTASK0512BridgeMTUBounds(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	cookie := p.Login(p.CreateUser("root", true))
 	path := "/api/application/nodes/" + p.EnrollNode("node").NodeID
 	if got := patchNodeSettings(p, path, cookie, "", nil); got.Status != http.StatusOK {
 		t.Fatalf("without bridge_mtu: %d %s, want 200", got.Status, got.Body)
 	}
-	for _, mtu := range []int{0, 1, 1279, 1280, 65535} {
-		got := patchNodeSettings(p, path, cookie, "bridge_mtu", mtu)
-		if !refusesField(got, "/bridge_mtu") {
+	if got := patchNodeSettings(p, path, cookie, "bridge_mtu", 0); got.Status != http.StatusOK {
+		t.Errorf("bridge_mtu 0: %d %s, want 200", got.Status, got.Body)
+	}
+	for _, mtu := range []int{-1, 1, 1279, 65536} {
+		if got := patchNodeSettings(p, path, cookie, "bridge_mtu", mtu); !refusesField(got, "/bridge_mtu") {
 			t.Errorf("bridge_mtu %d: %d %s, want 422 validation_failed for the field", mtu, got.Status, got.Body)
+		}
+	}
+	for _, mtu := range []int{1280, 65535} {
+		if got := patchNodeSettings(p, path, cookie, "bridge_mtu", mtu); got.Status != http.StatusServiceUnavailable || got.Code() != string(apierrors.FeatureUnavailable) {
+			t.Errorf("bridge_mtu %d: %d %s, want 503 feature_unavailable", mtu, got.Status, got.Body)
 		}
 	}
 }

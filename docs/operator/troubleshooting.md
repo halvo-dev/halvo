@@ -67,6 +67,8 @@ These codes are not API errors: `install.sh`, `node.sh`, `halvo uninstall` and `
 | `mount_shares_filesystem` | A writable mount lies on the same filesystem as the servers, backups or state directory. | Move the mount root to its own filesystem ([Mounts](mounts-and-macvlan.md#turning-mounts-on-for-a-node)). |
 | `pull_target_forbidden` | A pull from a URL was refused: not `https://`, or a private, loopback or link-local address. | Use a public `https://` URL ([Nodes](nodes.md#pulling-files-from-a-url)). |
 | `pull_disabled` | Pulls are off (`files.pull_enabled` or the node's `--no-remote-download`). | Turn them on if you want them. |
+| `network_unavailable` | The Docker network `halvo` or its firewall table is not as it must be, so the node starts no server. | Usually nothing: `halvod` checks every 10 seconds and repairs what it can. If the error stays, `sudo halvod doctor` (check `bridge_network`) and `journalctl -u halvod.service` name the reason. |
+| `halvod doctor` warns about `bridge_mtu` (no error code) | The MTU in the settings of the node is not in force yet, because servers use the network. They run and start as before. | Nothing: `halvod` recreates the network by itself as soon as no server on the node uses it. To have it sooner, stop all servers of the node at a quiet time and start them again after 10 seconds ([Nodes](nodes.md#mtu-of-the-server-network)). If the check says that `halvod` could not change it, remove the cause that it names. |
 | `remote_settings_disabled` | The node runs with `--no-remote-settings`; that field is managed on the node. | Change it in `halvod.env`, or remove the flag. |
 
 ### Node data directory permissions

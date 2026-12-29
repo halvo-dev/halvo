@@ -98,6 +98,9 @@ func Doctor(ctx context.Context, c config.Config, w io.Writer) int {
 	if status, err := os.ReadFile(filepath.Join(c.StateDir, "container-access.status")); err == nil && (string(status) == "container_access_protected" || string(status) == "network_unavailable") {
 		checks = append(checks, doctor.Check{ID: "container_access", Status: doctor.Warning, Detail: string(status), Fix: "correct the DNS servers and the database host access in the node settings and save them again"})
 	}
+	if check, ok := bridgeCheck(c.StateDir); ok {
+		checks = append(checks, check)
+	}
 	// SPEC-0002 D69: as the running daemon found it out.
 	scratch, err := os.ReadFile(filepath.Join(c.StateDir, doctor.ScratchStateFile))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

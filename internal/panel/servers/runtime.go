@@ -276,7 +276,7 @@ func addRuntimeSpec(ctx context.Context, dbtx interface {
 
 // UnappliedNodeSettings intersects the node's capabilities with the desired
 // snapshot for this enrollment. Nil means the connection has not reported.
-func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP) ([]openapi.UnappliedNodeSetting, error) {
+func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node, uploadSFTP nodesettings.UploadSFTP, bridgeMTU int32) ([]openapi.UnappliedNodeSetting, error) {
 	unsupported, known := s.Infra.UnsupportedNodeSettings(node)
 	var fields []openapi.UnappliedNodeSetting
 	if known {
@@ -288,6 +288,14 @@ func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node, up
 			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(field), Reason: openapi.UnappliedNodeOutdated})
 		case slices.Contains(unsupported, field):
 			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedNodeSettingField(field), Reason: openapi.UnappliedFeatureUnavailable})
+		}
+	}
+	if bridgeMTU != 0 {
+		switch {
+		case !node.SupportsBridgeMTU():
+			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedBridgeMtu, Reason: openapi.UnappliedNodeOutdated})
+		case slices.Contains(unsupported, nodesettings.BridgeMTUField):
+			fields = append(fields, openapi.UnappliedNodeSetting{Field: openapi.UnappliedBridgeMtu, Reason: openapi.UnappliedFeatureUnavailable})
 		}
 	}
 	if len(unsupported) == 0 || s.NodeSettingsSnapshot == nil {
@@ -310,7 +318,6 @@ func (s *Service) UnappliedNodeSettings(ctx context.Context, node infra.Node, up
 		{"tmpfs_exec", desired.GetTmpfsExec()},
 		{"pids", desired.GetPids() != 0 && desired.GetPids() != 512},
 		{"dns_servers", len(desired.GetDnsServers()) != 0},
-		{"bridge_mtu", desired.GetBridgeMtu() != 0},
 		{"chown_on_start", desired.GetChownOnStart()},
 		{"console_lines_per_second", desired.GetConsoleLinesPerSecond() != 0 && desired.GetConsoleLinesPerSecond() != 2000},
 		{"console_backlog_lines", desired.GetConsoleBacklogLines() != 0 && desired.GetConsoleBacklogLines() != 500},

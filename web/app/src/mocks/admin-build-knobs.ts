@@ -9,7 +9,9 @@ import {
   CONTAINER_DEFAULTS,
   CONTAINER_LIMITS,
   type ContainerNumberField,
+  numberText,
   parseDnsServers,
+  parseNumber,
 } from "@/features/nodes/node-container-model";
 import type { AdminServer, Node, NodeSettings, Schemas, Server } from "@/lib/api";
 import type { CoreOpsContext } from "@/mocks/core-ops";
@@ -109,8 +111,7 @@ export function createBuildKnobHandlers(
       for (const field of NUMBERS) {
         const value = body[field];
         if (value === undefined || value === null) continue;
-        const { min, max } = CONTAINER_LIMITS[field];
-        if (!Number.isInteger(value) || value < min || value > max) return refused(`/${field}`);
+        if (parseNumber(field, numberText(field, value)) === undefined) return refused(`/${field}`);
         next[field] = value;
       }
       if (typeof body.tmpfs_exec === "boolean") next.tmpfs_exec = body.tmpfs_exec;

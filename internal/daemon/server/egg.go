@@ -76,6 +76,9 @@ type Images interface {
 type Network interface {
 	Require() error
 	Gateway() (netip.Addr, error)
+	// BeginStart waits for a network that is being recreated and keeps it as it
+	// is until end (TASK-0675).
+	BeginStart(ctx context.Context) (end func(), err error)
 }
 
 // EggOptions are the SPEC-0002 dependencies of the manager. A nil member
@@ -367,6 +370,15 @@ func restartBound(c *store.Command) time.Time {
 		bound = c.StartDeadline
 	}
 	return bound
+}
+
+// beginStart lets a container on the bridge start. It can wait, so it comes before
+// the placement lock and before the time that Docker has for the start.
+func (a *actor) beginStart() (end func(), err error) {
+	if n := a.manager.options.Egg.Network; n != nil {
+		return n.BeginStart(a.ctx())
+	}
+	return func() {}, nil
 }
 
 // launch builds the container launch: the resolved image, the rendered argv

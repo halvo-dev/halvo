@@ -85,13 +85,15 @@ func freeAddresses(t *testing.T, n int) []string {
 
 // The whole daemon with NodeLink v1.13: it starts with the listeners of its last
 // settings, moves them with the answer to its Hello, tells the panel the new
-// ports with the next one and reports what became of the settings.
+// ports with the next one and reports what became of the settings. The MTU of the
+// halvo network waits, here because the test has no firewall to verify: the
+// report has the one in force, and the doctor can read what is waiting.
 //
 // The store it finds is that of an earlier enrollment with a higher number: the
 // panel was restored from a dump before it. halvod doctor and halvod maintenance
 // beside the daemon leave its store alone, also after another enrollment.
 //
-// Task: TASK-0582 AC-01, AC-02; TASK-0715 AC-01, AC-02
+// Task: TASK-0582 AC-01, AC-02; TASK-0675 AC-02; TASK-0715 AC-01, AC-02
 func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 	savedContract, savedBackups := contractVersion, newBackups
 	t.Cleanup(func() { contractVersion, newBackups = savedContract, savedBackups })
@@ -122,7 +124,7 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 	moved := daemonsettings.Settings{Listen: &addresses[2], SFTPListen: new(""), LogMaxFile: new(int64(5)),
 		TrustedProxies: &[]string{"127.0.0.0/8"}, ExtraOrigins: &[]string{"https://games.example.com"}}
 	settings := func(revision uint64, s daemonsettings.Settings) *daemonv1.NodeSettings {
-		return &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 1024, Daemon: s.Proto()}
+		return &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 1024, BridgeMtu: 1400, Daemon: s.Proto()}
 	}
 	panel := &settingsPanel{settings: []*daemonv1.NodeSettings{settings(2, moved)}, hellos: make(chan *daemonv1.HelloRequest, 16), reports: make(chan *daemonv1.NodeRuntimeReport, 64)}
 	rpc := connect.NewServer()
@@ -242,7 +244,7 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 			for _, row := range r.GetDaemonSettings() {
 				rows[row.GetKey()] = row.GetValue()
 			}
-			if rows["listen"] != addresses[2] || rows["sftp_listen"] != "" || rows["log_max_file"] != "5" {
+			if rows["listen"] != addresses[2] || rows["sftp_listen"] != "" || rows["log_max_file"] != "5" || rows["bridge_mtu"] != "0" {
 				t.Fatalf("in force %v", rows)
 			}
 			reported = true
@@ -281,6 +283,9 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 		if open(address) == nil {
 			t.Errorf("%s is still open", address)
 		}
+	}
+	if check, ok := bridgeCheck(dirs["state"]); !ok || !strings.Contains(check.Detail, "want the MTU 1400") {
+		t.Errorf("the doctor: %+v", check)
 	}
 	after, err := readRemoteState(dirs["state"])
 	if err != nil || after.Previous != nil || after.Revision != 2 {

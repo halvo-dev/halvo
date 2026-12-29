@@ -453,6 +453,11 @@ func (a *actor) startInstaller(c *store.Command, st *runtime.TaskState) error {
 	if err != nil {
 		return err
 	}
+	end, err := a.beginStart()
+	if err != nil {
+		return a.failInstall(c, runtime.Code(err), err)
+	}
+	defer end()
 	ctx, cancel := context.WithTimeout(a.ctx(), 10*time.Second)
 	err = tasks.StartTask(ctx, st.ID)
 	cancel()

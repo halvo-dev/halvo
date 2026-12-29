@@ -1,10 +1,12 @@
 // TASK-0592 AC-01 (F2-ER-08, F2-ER-09, F2-ER-10, F2-ER-12, F2-ER-14): the
-// container defaults of a node (NodeSettings, TASK-0508). Two groups with one
+// container defaults of a node (NodeSettings, TASK-0508). Three groups with one
 // request each: a daemon can know the container defaults and still refuse the
 // console limits, and a refused update saves nothing. The node applies them
 // from NodeLink v1.11; the panel answers a non-default value for an older node
-// with 503 feature_unavailable. `bridge_mtu` is not offered: the panel refuses
-// it for now. A field the node keeps at its own value is read-only (TASK-0682).
+// with 503 feature_unavailable. The MTU of the server network (TASK-0675) is a
+// group of its own because it is in force only once the node has recreated its
+// network (node-bridge-mtu.tsx). A field the node keeps at its own value is
+// read-only (TASK-0682).
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -13,16 +15,20 @@ import { Input } from "@/components/ui/input";
 import { textareaClass } from "@/features/eggs/form-fields";
 import { LockedNote, lockedFieldsOf } from "@/features/nodes/locked-fields";
 import { useMayManageNode } from "@/features/nodes/node-access";
+import { BridgeMtuNotice } from "@/features/nodes/node-bridge-mtu";
 import {
   CONTAINER_DEFAULTS,
   CONTAINER_LIMITS,
   type ContainerNumberField,
   type ContainerSwitchField,
   DNS_SERVERS_MAX,
+  numberText,
   parseDnsServers,
+  parseNumber,
   unappliedReason,
 } from "@/features/nodes/node-container-model";
 import { useNodeDraft } from "@/features/nodes/node-drafts";
+import { daemonSettingsQuery } from "@/features/nodes/node-ops-queries";
 import { nodeKeys } from "@/features/nodes/node-queries";
 import {
   FieldRow,
@@ -36,17 +42,49 @@ import { failureText } from "@/lib/form-errors";
 import { inputUnits } from "@/lib/format";
 import { problemMessage } from "@/lib/problem-messages";
 
-export type ContainerGroup = "containers" | "console";
+export type ContainerGroup = "containers" | "network" | "console";
 type Field = ContainerNumberField | ContainerSwitchField | "dns_servers";
 type Errors = Partial<Record<Field, string>>;
 
 const NUMBERS: Record<ContainerGroup, readonly ContainerNumberField[]> = {
   containers: ["pids", "tmpfs_size_mib"],
+  network: ["bridge_mtu"],
   console: ["console_lines_per_second", "console_backlog_lines"],
 };
 const SWITCHES: Record<ContainerGroup, readonly ContainerSwitchField[]> = {
   containers: ["tmpfs_exec", "chown_on_start"],
+  network: [],
   console: [],
+};
+
+const FOOTER: Record<ContainerGroup, { label: ReactNode; note: ReactNode }> = {
+  containers: {
+    label: <Trans>Save container defaults</Trans>,
+    note: (
+      <Trans>
+        Applies to every server without its own value at its next start. The node needs daemon
+        protocol version 1.11; for an older node, only the default values can be saved.
+      </Trans>
+    ),
+  },
+  network: {
+    label: <Trans>Save MTU</Trans>,
+    note: (
+      <Trans>
+        Applies to all servers of this node. Running servers are not interrupted: the node recreates
+        its network for the new value only when no server uses it.
+      </Trans>
+    ),
+  },
+  console: {
+    label: <Trans>Save console limits</Trans>,
+    note: (
+      <Trans>
+        Applies to all servers of this node. The node's daemon must support these limits; otherwise
+        only the default values can be saved.
+      </Trans>
+    ),
+  },
 };
 
 interface Draft {
@@ -58,11 +96,12 @@ interface Draft {
 
 function draftOf(settings: NodeSettings | undefined): Draft {
   const number = (field: ContainerNumberField) =>
-    String(settings?.[field] ?? CONTAINER_DEFAULTS[field]);
+    numberText(field, settings?.[field] ?? CONTAINER_DEFAULTS[field]);
   return {
     numbers: {
       pids: number("pids"),
       tmpfs_size_mib: number("tmpfs_size_mib"),
+      bridge_mtu: number("bridge_mtu"),
       console_lines_per_second: number("console_lines_per_second"),
       console_backlog_lines: number("console_backlog_lines"),
     },
@@ -129,6 +168,8 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
         return t`Process limit per server`;
       case "tmpfs_size_mib":
         return t`Size of /tmp (${mib})`;
+      case "bridge_mtu":
+        return t`MTU of the server network`;
       case "console_lines_per_second":
         return t`Console lines per second`;
       case "console_backlog_lines":
@@ -144,6 +185,8 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
         return t`${n(min)} to ${n(max)}, default ${n(standard)}. Processes and threads one server may run; a server can have its own limit.`;
       case "tmpfs_size_mib":
         return t`${n(min)} to ${n(max)}, default ${n(standard)}. Temporary files in memory; a server can have its own size.`;
+      case "bridge_mtu":
+        return t`${n(min)} to ${n(max)}. Empty uses Docker's default, normally ${n(1500)}. A smaller value helps when the node's own connection carries less, for example through a VPN or a tunnel.`;
       case "console_lines_per_second":
         return t`${n(min)} to ${n(max)}, default ${n(standard)}. Output beyond this rate is dropped; short bursts may be twice as fast.`;
       case "console_backlog_lines":
@@ -164,6 +207,9 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
 
   function rangeError(field: ContainerNumberField): string {
     const { min, max } = CONTAINER_LIMITS[field];
+    if (field === "bridge_mtu") {
+      return t`Enter a whole number from ${n(min)} to ${n(max)}, or leave the field empty for Docker's default.`;
+    }
     return t`Enter a whole number from ${n(min)} to ${n(max)}.`;
   }
 
@@ -226,10 +272,12 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
     const changes: Partial<Schemas["NodeSettingsUpdate"]> = {};
     for (const field of numbers) {
       const raw = draft.numbers[field].trim();
-      if (raw === stored.numbers[field]) continue;
-      const { min, max } = CONTAINER_LIMITS[field];
-      const value = Number(raw);
-      if (!/^\d+$/.test(raw) || value < min || value > max) next[field] = rangeError(field);
+      // Text that is no number reads as "", which would be Docker's default MTU.
+      const control = formRef.current?.elements.namedItem(field);
+      const unreadable = control instanceof HTMLInputElement && control.validity.badInput;
+      if (raw === stored.numbers[field] && !unreadable) continue;
+      const value = unreadable ? undefined : parseNumber(field, raw);
+      if (value === undefined) next[field] = rangeError(field);
       else changes[field] = value;
     }
     for (const field of switches) {
@@ -268,6 +316,9 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
         );
         queryClient.setQueryData([...nodeKeys.detail(node.id), "resources"], updated);
         void queryClient.invalidateQueries({ queryKey: nodeKeys.list() });
+        if (group === "network") {
+          void queryClient.invalidateQueries({ queryKey: daemonSettingsQuery(node.id).queryKey });
+        }
         setInput(draftOf(updated.settings));
         setStatus(t`The settings were saved.`);
       },
@@ -323,6 +374,7 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
             max={CONTAINER_LIMITS[field].max}
             step={1}
             value={draft.numbers[field]}
+            placeholder={field === "bridge_mtu" ? t`Default` : undefined}
             onChange={(event) => {
               const value = event.currentTarget.value;
               setInput((current) => ({
@@ -338,6 +390,7 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
           />
           {unappliedNote(field)}
           {lockedNote(field)}
+          {field === "bridge_mtu" && !locked.has(field) && <BridgeMtuNotice node={node} />}
         </FieldRow>
       ))}
       {switches.map((field) => (
@@ -402,29 +455,10 @@ export function NodeContainerForm({ node, group }: { node: Node; group: Containe
       )}
       {editable && (
         <SaveFooter
-          label={
-            group === "containers" ? (
-              <Trans>Save container defaults</Trans>
-            ) : (
-              <Trans>Save console limits</Trans>
-            )
-          }
+          label={FOOTER[group].label}
           pending={pending}
           error={formError}
-          note={
-            group === "containers" ? (
-              <Trans>
-                Applies to every server without its own value at its next start. The node needs
-                daemon protocol version 1.11; for an older node, only the default values can be
-                saved.
-              </Trans>
-            ) : (
-              <Trans>
-                Applies to all servers of this node. The node's daemon must support these limits;
-                otherwise only the default values can be saved.
-              </Trans>
-            )
-          }
+          note={FOOTER[group].note}
         >
           <p role="status" className="text-sm empty:sr-only">
             {status}
