@@ -155,6 +155,24 @@ func (s *Service) variableValues(ctx context.Context, dbtx db.DBTX, srv Server, 
 var stopSignals = map[string]daemonv1.StopSignal{
 	"SIGTERM": daemonv1.StopSignal_STOP_SIGNAL_SIGTERM,
 	"SIGINT":  daemonv1.StopSignal_STOP_SIGNAL_SIGINT,
+	"SIGABRT": daemonv1.StopSignal_STOP_SIGNAL_SIGABRT,
+	"SIGKILL": daemonv1.StopSignal_STOP_SIGNAL_SIGKILL,
+}
+
+// stopMethod returns the stop of a spec. A stop this panel does not know is
+// an error: a server must never run with a stop that means nothing.
+func stopMethod(s format.Stop) (*daemonv1.StopMethod, error) {
+	switch {
+	case s.Kind == format.StopSignal && s.Signal != nil:
+		if signal, ok := stopSignals[*s.Signal]; ok {
+			return &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: signal}}, nil
+		}
+	case s.Kind == format.StopCommand && s.Command != nil:
+		return &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: *s.Command}}, nil
+	case s.Kind == format.StopNative:
+		return &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Native{Native: &daemonv1.NativeStop{}}}, nil
+	}
+	return nil, fmt.Errorf("servers: the egg has an unknown stop of kind %q", s.Kind)
 }
 
 // configParsers maps the egg format's parsers to NodeLink. Both supported
@@ -204,11 +222,9 @@ func BuildSpec(srv Server, def format.Definition, values map[string]string) (*da
 		ContainerPort:     uint32(srv.ContainerPort), //nolint:gosec // 1024..65535 (check constraint)
 		RedactedVariables: []string{},
 	}
-	switch def.Stop.Kind {
-	case "signal":
-		spec.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_Signal{Signal: stopSignals[*def.Stop.Signal]}}
-	default:
-		spec.Stop = &daemonv1.StopMethod{Method: &daemonv1.StopMethod_StdinCommand{StdinCommand: *def.Stop.Command}}
+	var err error
+	if spec.Stop, err = stopMethod(def.Stop); err != nil {
+		return nil, err
 	}
 	for _, v := range def.Variables {
 		spec.Environment[v.EnvName] = values[v.EnvName]
@@ -217,9 +233,10 @@ func BuildSpec(srv Server, def format.Definition, values map[string]string) (*da
 		}
 	}
 	for _, f := range def.ConfigFiles {
-		cf := &daemonv1.ConfigFile{Path: f.Path, Parser: configParsers[f.Parser], Create: f.Create}
+		cf := &daemonv1.ConfigFile{Path: f.Path, PathTemplate: f.PathTemplate, Parser: configParsers[f.Parser], Create: f.Create}
 		for _, e := range f.Edits {
-			cf.Edits = append(cf.Edits, &daemonv1.ConfigEdit{Key: e.Key, Value: e.Value, Type: valueTypes[e.Type], WhenCurrentEquals: e.WhenCurrentEquals})
+			cf.Edits = append(cf.Edits, &daemonv1.ConfigEdit{Key: e.Key, Value: e.Value, Type: valueTypes[e.Type],
+				WhenCurrentEquals: e.WhenCurrentEquals, WhenCurrentMatches: e.WhenCurrentMatches})
 		}
 		spec.ConfigFiles = append(spec.ConfigFiles, cf)
 	}

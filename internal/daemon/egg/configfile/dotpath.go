@@ -474,7 +474,7 @@ func applyTree[N any](ctx context.Context, t tree[N], snapshot, working N, edits
 		}
 		segments, key, err := concrete(p.path, arrays)
 		if err != nil {
-			if p.edit.When != nil {
+			if p.edit.conditional() {
 				continue // nothing to compare with
 			}
 			return fail("invalid path")
@@ -482,27 +482,23 @@ func applyTree[N any](ctx context.Context, t tree[N], snapshot, working N, edits
 		if decided[key] {
 			continue
 		}
-		if p.edit.When != nil {
+		if p.edit.conditional() {
 			v, ok := lookup(t, snapshot, segments)
 			if !ok {
 				continue
 			}
-			if p.regex != nil {
-				result, matched, err := p.regex.replace(v)
-				if err != nil {
-					return keyFail(p.edit.Key, err)
-				}
-				if !matched {
-					continue
-				}
-				if result == v {
-					decided[key] = true // the scalar keeps its type and style
-					continue
-				}
-				p.edit.Value = result
-			} else if v != *p.edit.When {
+			value, applies, err := p.edit.evaluate(p.regex, v)
+			if err != nil {
+				return keyFail(p.edit.Key, err)
+			}
+			if !applies {
 				continue
 			}
+			if p.regex != nil && value == v {
+				decided[key] = true // the scalar keeps its type and style
+				continue
+			}
+			p.edit.Value = value
 		}
 		decided[key] = true
 		// The result holds every written value; stop before the tree grows

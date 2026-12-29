@@ -207,7 +207,7 @@ func applyINI(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		}
 		return nil
 	}
-	chosen := winners(edits, func(e Edit) string { return e.Key }, func(key string) (string, bool) {
+	chosen, err := winners(ctx, edits, func(e Edit) string { return e.Key }, func(key string) (string, bool) {
 		s, k, err := splitINIKey(key)
 		if err != nil {
 			return "", false
@@ -215,6 +215,9 @@ func applyINI(ctx context.Context, content []byte, edits []Edit) ([]byte, error)
 		v, ok := snapshot[sk{s, k}]
 		return v, ok
 	})
+	if err != nil {
+		return nil, err
+	}
 	for _, edit := range chosen {
 		if err := ctx.Err(); err != nil {
 			return nil, err

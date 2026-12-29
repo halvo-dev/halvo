@@ -268,10 +268,13 @@ func applyProperties(ctx context.Context, content []byte, edits []Edit) ([]byte,
 	if newline == "" {
 		newline = "\n"
 	}
-	chosen := winners(edits, func(e Edit) string { return e.Key }, func(k string) (string, bool) {
+	chosen, err := winners(ctx, edits, func(e Edit) string { return e.Key }, func(k string) (string, bool) {
 		v, ok := snapshot[k]
 		return v, ok
 	})
+	if err != nil {
+		return nil, err
+	}
 	for _, edit := range chosen {
 		if err := ctx.Err(); err != nil {
 			return nil, err

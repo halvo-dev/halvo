@@ -16,25 +16,25 @@ import (
 // Every other edit writes the raw value.
 // Task: TASK-0562 AC-01
 func TestRegexEditKeepsVariablesLiteral(t *testing.T) {
-	regex, equal := "regex:^(?P<name>old)(-x)$", "old-x"
+	regex, equal := "^(?P<name>old)(-x)$", "old-x"
 	for _, secret := range []string{"pa$1word", "a$$b", "a${name}b", "end$", "$name", "$$1", "plain"} {
 		for _, c := range []struct {
 			name, value, want string
 			parser            daemonv1.ConfigParser
-			when              *string
+			matches, when     *string
 		}{
-			{"json regex", "${1}:{{var.SECRET}}:$2", "old:" + secret + ":-x", daemonv1.ConfigParser_CONFIG_PARSER_JSON, &regex},
-			{"yaml regex", "${name}:{{var.SECRET}}:$2", "old:" + secret + ":-x", daemonv1.ConfigParser_CONFIG_PARSER_YAML, &regex},
-			{"json condition", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_JSON, &equal},
-			{"yaml condition", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_YAML, &equal},
-			{"json", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_JSON, nil},
-			{"yaml", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_YAML, nil},
+			{"json regex", "${1}:{{var.SECRET}}:$2", "old:" + secret + ":-x", daemonv1.ConfigParser_CONFIG_PARSER_JSON, &regex, nil},
+			{"yaml regex", "${name}:{{var.SECRET}}:$2", "old:" + secret + ":-x", daemonv1.ConfigParser_CONFIG_PARSER_YAML, &regex, nil},
+			{"json condition", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_JSON, nil, &equal},
+			{"yaml condition", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_YAML, nil, &equal},
+			{"json", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_JSON, nil, nil},
+			{"yaml", "$1:{{var.SECRET}}", "$1:" + secret, daemonv1.ConfigParser_CONFIG_PARSER_YAML, nil, nil},
 		} {
 			t.Run(c.name+" "+secret, func(t *testing.T) {
 				a := &actor{manager: &Manager{}, spec: &daemonv1.ServerSpec{
 					Environment: map[string]string{"SECRET": secret},
 					ConfigFiles: []*daemonv1.ConfigFile{{Path: "config", Parser: c.parser, Edits: []*daemonv1.ConfigEdit{
-						{Key: "l[0].key", Value: c.value, Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING, WhenCurrentEquals: c.when},
+						{Key: "l[0].key", Value: c.value, Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING, WhenCurrentEquals: c.when, WhenCurrentMatches: c.matches},
 					}}},
 				}}
 				targets, err := a.targets("172.30.0.1")
@@ -67,7 +67,7 @@ func TestRegexEditKeepsVariablesLiteral(t *testing.T) {
 // template leaves open next to a placeholder (S-05).
 // Task: TASK-0562 AC-01
 func TestRegexEditReferencesAreDecidedBeforeSubstitution(t *testing.T) {
-	regex := "regex:^(?P<name>old)(-x)$"
+	regex := "^(?P<name>old)(-x)$"
 	for _, c := range []struct{ template, variable, want string }{
 		{"cost ${{var.S}}", "$1", "cost $$1"},
 		{"cost ${{var.S}}", "5", "cost $5"},
@@ -86,7 +86,7 @@ func TestRegexEditReferencesAreDecidedBeforeSubstitution(t *testing.T) {
 			a := &actor{manager: &Manager{}, spec: &daemonv1.ServerSpec{
 				Environment: map[string]string{"S": c.variable},
 				ConfigFiles: []*daemonv1.ConfigFile{{Path: "config", Parser: daemonv1.ConfigParser_CONFIG_PARSER_JSON, Edits: []*daemonv1.ConfigEdit{
-					{Key: "key", Value: c.template, Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING, WhenCurrentEquals: &regex},
+					{Key: "key", Value: c.template, Type: daemonv1.ConfigValueType_CONFIG_VALUE_TYPE_STRING, WhenCurrentMatches: &regex},
 				}}},
 			}}
 			targets, err := a.targets("172.30.0.1")
