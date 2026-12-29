@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -203,7 +204,20 @@ func (w *world) restore() {
 	for table, columns := range tables {
 		fmt.Fprintf(&all, "INSERT INTO %s (%s) OVERRIDING SYSTEM VALUE SELECT %s FROM %s;", table, columns, columns, copyOf(table))
 	}
-	w.exec(all.String() + "COMMIT")
+	all.WriteString("COMMIT")
+	// The panel still runs, and a write of it can hold a table that the restore
+	// waits for. PostgreSQL ends one of the two then. It is mostly the restore:
+	// nothing of it is done, and the write is over.
+	for tries := 1; ; tries++ {
+		_, err := w.p.Pool.Exec(w.t.Context(), all.String())
+		var failed *pgconn.PgError
+		switch {
+		case err == nil:
+			return
+		case tries == 5 || !errors.As(err, &failed) || failed.Code != "40P01":
+			w.t.Fatalf("restore, try %d: %v", tries, err)
+		}
+	}
 }
 
 func joined(tables map[string]string) string {
