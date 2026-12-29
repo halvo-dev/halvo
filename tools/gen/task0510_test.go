@@ -288,7 +288,7 @@ func TestAttackTASK0510ExportCarriesNoSecretsOrInstanceData(t *testing.T) {
 			}
 		}
 	}
-	for _, rule := range []string{"Never exported (AC-06)", "server variable values", "the panel's URL or instance identity", "include_hidden_defaults"} {
+	for _, rule := range []string{"Never exported", "server variable values", "the panel's URL or instance identity", "include_hidden_defaults"} {
 		if !strings.Contains(lookup(export, "description").Value, rule) {
 			t.Errorf("exportEgg description lacks %q", rule)
 		}

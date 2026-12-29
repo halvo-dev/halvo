@@ -42,8 +42,7 @@
 # only refusal is 404 download_session_invalid (no oracle), and gen/datapath
 # lists them in SessionEndpoints, not in Endpoints. The install output stream
 # GET /api/servers/{server_id}/install/stream is a WebSocket of scope
-# install.read (contracts/ws/README.md). Every new operation answers 501
-# not_implemented until its owner task (TASK-0133) implements it.
+# install.read (contracts/ws/README.md).
 openapi: 3.1.0
 info:
   title: Halvo Daemon File API
@@ -120,13 +119,13 @@ paths:
       description: >-
         Content-Length is required (missing or chunked → 400 bad_request) and
         is the reservation passed to fs; Content-Type is
-        application/octet-stream. mode=create never replaces (409
-        file_exists) and needs files.create; mode=replace needs files.update
-        and, with If-Match, answers 412 file_changed without writing when the
-        file changed (D35). A short body answers 400 bad_request; the old
-        destination stays unchanged on every failure. TASK-0509 (FS-05):
-        a Content-Length above the effective node upload_limit_mib answers
-        413 file_too_large before reserving space or reading the body.
+        application/octet-stream. mode=create never replaces (409 file_exists)
+        and needs files.create; mode=replace needs files.update and, with
+        If-Match, answers 412 file_changed without writing when the file
+        changed (D35). A short body answers 400 bad_request; the old
+        destination stays unchanged on every failure. A Content-Length above
+        the effective node upload_limit_mib answers 413 file_too_large before
+        reserving space or reading the body.
       x-halvo-scope: files.write
       x-halvo-data-perms-by-param:
         param: mode
@@ -372,17 +371,17 @@ paths:
       description: >-
         zip, tar, tar.gz and tar.bz2, detected by magic bytes (D9). With mode
         new (default) the destination must not exist (409 file_exists) and the
-        extraction is published atomically (D10). TASK-0576 and TASK-0577
-        implement the SPEC-0003 D58 to D60 additions; until then the daemon
+        extraction is published atomically (D10). A daemon without the
+        additions of SPEC-0003 D58 to D60 (mode merge and the further formats)
         refuses them. With mode merge the destination is an existing directory
         (else not_found, file_type_unsupported or file_denied) and the staged
         tree is published entry by entry. Missing entries are created, and
         existing regular files are replaced atomically. Conflicts and denied
         targets are skipped and counted in skipped_by_reason. A stopped merge
-        keeps what it published (partial). Further formats are tar.xz,
-        tar.zst, 7z and rar. A gzip, bzip2, xz or zstd stream without a tar
-        inside is decompressed to one file inside destination, named after the
-        archive without its last extension when that is .gz, .bz2, .xz or .zst
+        keeps what it published (partial). Further formats are tar.xz, tar.zst,
+        7z and rar. A gzip, bzip2, xz or zstd stream without a tar inside is
+        decompressed to one file inside destination, named after the archive
+        without its last extension when that is .gz, .bz2, .xz or .zst
         (case-insensitive), otherwise the archive name plus .out. The gzip
         header name is ignored, and the output name passes the fs name rules
         and the denylist.
@@ -484,16 +483,14 @@ paths:
         - dataPathToken: []
       summary: Copy a regular file next to itself
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D10, D15); until then it
-        answers 501 not_implemented after verification without reading the
-        body. Copies the regular file at path in its directory as "<name>
-        copy<.ext>", then "<name> copy 2<.ext>" and so on (at most 50 tries,
-        then 409 name_exhausted) through fs.CopyFile: no link is followed, a
-        directory, symlink or special file is 409 file_type_unsupported, the
-        space is reserved before writing (S-06) and the copy is published
-        atomically. A source or target the egg's file denylist covers is 403
-        file_denied (unless the token carries dlb: true, D36). Records
-        server:file.copy (D64).
+        SPEC-0014 (D10, D15). Copies the regular file at path in its directory
+        as "<name> copy<.ext>", then "<name> copy 2<.ext>" and so on (at most
+        50 tries, then 409 name_exhausted) through fs.CopyFile: no link is
+        followed, a directory, symlink or special file is 409
+        file_type_unsupported, the space is reserved before writing (S-06) and
+        the copy is published atomically. A source or target the egg's file
+        denylist covers is 403 file_denied (unless the token carries dlb: true,
+        D36). Records server:file.copy (D64).
       x-halvo-scope: files.write
       x-halvo-data-perms: [files.create]
       x-halvo-route-class: rest
@@ -523,16 +520,14 @@ paths:
         - dataPathToken: []
       summary: Search file and directory names below a directory
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D11, D15); until then it
-        answers 501 not_implemented after verification. Matches names only,
-        never contents: query is a case-insensitive substring, or a glob when
-        it contains * or ?. Walks root without following links, at most 16
-        levels deep, at most 200 000 visited entries and 5 s, skipping the
-        directory names of --search-skip (default node_modules, .git, cache,
-        logs); at most 500 results, and truncated is true when any of these
-        bounds stopped the walk. Paths the egg's file denylist covers are left
-        out (D15); a root the denylist covers is 403 file_denied. Not recorded
-        (D64).
+        SPEC-0014 (D11, D15). Matches names only, never contents: query is a
+        case-insensitive substring, or a glob when it contains * or ?. Walks
+        root without following links, at most 16 levels deep, at most 200 000
+        visited entries and 5 s, skipping the directory names of --search-skip
+        (default node_modules, .git, cache, logs); at most 500 results, and
+        truncated is true when any of these bounds stopped the walk. Paths the
+        egg's file denylist covers are left out (D15); a root the denylist
+        covers is 403 file_denied. Not recorded (D64).
       x-halvo-scope: files.read
       x-halvo-data-perms: []
       x-halvo-route-class: rest
@@ -558,9 +553,7 @@ paths:
         - dataPathToken: []
       summary: Pull a file from a URL into a directory (file operation)
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D13, D15, D39); until
-        then it answers 501 not_implemented after verification without
-        reading the body. The daemon fetches url through safehttp
+        SPEC-0014 (D13, D15, D39). The daemon fetches url through safehttp
         (NewPolicyClient with the public dial policy and the deny tuples, TLS
         verified, every redirect re-checked by the same policy; private,
         loopback, link-local and metadata targets are 422
@@ -569,24 +562,24 @@ paths:
         directory under the disk reservation (S-06, in windows of
         ReservationChunkBytes; a Content-Length above the maximum is 413
         pull_too_large before the body) and is renamed into place; cancel or
-        failure removes the temporary file, so no partial file remains. At
-        most min(free quota, --pull-max-bytes, default 10 GiB) bytes (413
+        failure removes the temporary file, so no partial file remains. At most
+        min(free quota, --pull-max-bytes, default 10 GiB) bytes (413
         pull_too_large), an overall deadline of --pull-timeout (default 1 h)
-        and 60 s without a byte (504 pull_timeout). At most 3 pulls per
-        server run at once, checked atomically (429 pull_limit_reached).
-        The file name is filename, else the Content-Disposition name (with
-        use_header_name), else the last URL path segment; it is always
-        reduced to its base name and checked with the fs name rules; an
-        existing file is 409 file_exists. Pulls are refused with 409
-        pull_disabled when the node runs with --no-remote-download or the
-        instance setting files.pull_enabled is false (delivered to every node
-        as NodeLink NodeSettings.pull_disabled). A directory or file name the egg's file
+        and 60 s without a byte (504 pull_timeout). At most 3 pulls per server
+        run at once, checked atomically (429 pull_limit_reached). The file name
+        is filename, else the Content-Disposition name (with use_header_name),
+        else the last URL path segment; it is always reduced to its base name
+        and checked with the fs name rules; an existing file is 409
+        file_exists. Pulls are refused with 409 pull_disabled when the node
+        runs with --no-remote-download or the instance setting
+        files.pull_enabled is false (delivered to every node as NodeLink
+        NodeSettings.pull_disabled). A directory or file name the egg's file
         denylist covers is 403 file_denied. Progress goes out as the console
         WebSocket message pull_progress; with foreground the answer waits at
-        most 30 s and returns the operation in its state then. Cancel
-        through cancelOperation (files.archive, SPEC-0003 D25). Records
-        server:file.pull with the URL's host and path, never its query or
-        user info (D64, S-13).
+        most 30 s and returns the operation in its state then. Cancel through
+        cancelOperation (files.archive, SPEC-0003 D25). Records
+        server:file.pull with the URL's host and path, never its query or user
+        info (D64, S-13).
       x-halvo-scope: files.write
       x-halvo-data-perms: [files.create]
       x-halvo-route-class: rest
@@ -615,22 +608,20 @@ paths:
       security: []
       summary: Exchange a single-use download token for a download session (form POST)
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D34, D61); until then it
-        answers 501 not_implemented after verification. A browser form POST
-        so the token never appears in a URL: the encoded body is at most
-        32 KiB with exactly the fields token (a fresh single-use files.read
-        token with files.read_content, TTL 60 s, decoded at most 4 KiB) and
-        path, read before verification within the pre-auth limits of
-        downloadFile. The exchange consumes the token's jti (a second
-        exchange of the same token is 401 token_invalid) and creates a
-        download session bound to the user, the server, path, the file's
+        SPEC-0014 (D34, D61). A browser form POST so the token never appears in
+        a URL: the encoded body is at most 32 KiB with exactly the fields token
+        (a fresh single-use files.read token with files.read_content, TTL 60 s,
+        decoded at most 4 KiB) and path, read before verification within the
+        pre-auth limits of downloadFile. The exchange consumes the token's jti
+        (a second exchange of the same token is 401 token_invalid) and creates
+        a download session bound to the user, the server, path, the file's
         identity (device and inode), the jti, auth_version and the grant
         generation, with a lifetime of at most 10 minutes and registered with
         the revocation registry (S-03). The 303 answer sets the cookie
         __Secure-halvo_dl (Secure, HttpOnly, SameSite=Lax, no Domain, Path =
         the session's URL) and redirects to getDownloadSession. A path the
-        egg's file denylist covers is 403 file_denied. Not recorded (D64):
-        the session records server:file.download at its first byte.
+        egg's file denylist covers is 403 file_denied. Not recorded (D64): the
+        session records server:file.download at its first byte.
       x-halvo-scope: files.read
       x-halvo-data-perms: [files.read_content]
       x-halvo-route-class: rest
@@ -660,21 +651,20 @@ paths:
         - downloadSession: []
       summary: Download the session's file, in full or one byte range
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D34, D61); until then it
-        answers 501 not_implemented. Authorized only by the session cookie
+        SPEC-0014 (D34, D61). Authorized only by the session cookie
         __Secure-halvo_dl, never by a token: read-only, bound to the user,
         server, path, file identity and jti of the exchange (which checked
-        files.read_content). The cookie is verified before any server state
-        is read; without a valid session every answer is 404
-        download_session_invalid. Every refusal (no or another user's
-        cookie, another session, a changed file identity, expiry after at
-        most 10 minutes, a revocation, the server's deletion) answers the
-        same 404 download_session_invalid without a reason (no oracle). One bytes= range answers 206 with
-        Content-Range; several ranges answer 200 with the full body; an
-        unsatisfiable range answers 416 with Content-Range bytes */<size>;
-        If-Range with the current ETag keeps the range, any other value
-        answers 200 with the full body. Records server:file.download once per
-        session at its first byte, never per Range request (SPEC-0008 D60).
+        files.read_content). The cookie is verified before any server state is
+        read; without a valid session every answer is 404
+        download_session_invalid. Every refusal (no or another user's cookie,
+        another session, a changed file identity, expiry after at most 10
+        minutes, a revocation, the server's deletion) answers the same 404
+        download_session_invalid without a reason (no oracle). One bytes= range
+        answers 206 with Content-Range; several ranges answer 200 with the full
+        body; an unsatisfiable range answers 416 with Content-Range bytes
+        */<size>; If-Range with the current ETag keeps the range, any other
+        value answers 200 with the full body. Records server:file.download once
+        per session at its first byte, never per Range request (SPEC-0008 D60).
       x-halvo-scope: files.read
       x-halvo-data-perms: []
       x-halvo-route-class: transfer
@@ -731,9 +721,8 @@ paths:
         - downloadSession: []
       summary: Read the headers of the session's file
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D34, D61); until then it
-        answers 501 not_implemented. The headers of getDownloadSession without
-        a body, under the same cookie binding and the same uniform 404
+        SPEC-0014 (D34, D61). The headers of getDownloadSession without a body,
+        under the same cookie binding and the same uniform 404
         download_session_invalid (the cookie is verified before any server
         state, the server's deletion included); not recorded.
       x-halvo-scope: files.read
@@ -764,22 +753,20 @@ paths:
       security: []
       summary: Download several entries as one tar.gz stream (form POST)
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D14, D47, D62); until
-        then it answers 501 not_implemented after verification. A browser form
-        POST: the encoded body is at most 32 KiB with exactly the fields token
-        (a fresh single-use files.read token with files.read_content, decoded
-        at most 4 KiB), root once and paths 1 to 100 times (each relative to
-        root, pairwise not overlapping), read before verification within the
-        pre-auth limits of downloadFile; the token's jti is consumed. The
-        answer streams a tar.gz built by archive.StreamEntries over the
-        selected entries (no temporary file, links not followed, special
-        files skipped and counted in the member HALVO-SKIPPED.txt; entries
-        the egg's file denylist covers are left out and counted there too).
-        At most 1 per server and 2 per node at once (429 rate_limited), an
-        overall deadline of 1 h, at most 100 000 entries and 64 GiB
-        uncompressed; a bound ends the stream with the member
-        HALVO-TRUNCATED.txt. Records server:file.download with file_count and
-        paths (D64).
+        SPEC-0014 (D14, D47, D62). A browser form POST: the encoded body is at
+        most 32 KiB with exactly the fields token (a fresh single-use
+        files.read token with files.read_content, decoded at most 4 KiB), root
+        once and paths 1 to 100 times (each relative to root, pairwise not
+        overlapping), read before verification within the pre-auth limits of
+        downloadFile; the token's jti is consumed. The answer streams a tar.gz
+        built by archive.StreamEntries over the selected entries (no temporary
+        file, links not followed, special files skipped and counted in the
+        member HALVO-SKIPPED.txt; entries the egg's file denylist covers are
+        left out and counted there too). At most 1 per server and 2 per node at
+        once (429 rate_limited), an overall deadline of 1 h, at most 100 000
+        entries and 64 GiB uncompressed; a bound ends the stream with the
+        member HALVO-TRUNCATED.txt. Records server:file.download with
+        file_count and paths (D64).
       x-halvo-scope: files.read
       x-halvo-data-perms: [files.read_content]
       x-halvo-route-class: transfer
@@ -814,13 +801,11 @@ paths:
         - dataPathToken: []
       summary: Read the tail of the server console log
       description: >-
-        TASK-0508 F2-API-02 (Pelican Wings router/router_server.go).
         Accepts only the console.read token from createConsoleLogToken (S-02).
-        Returns up to tail retained lines in chronological order, with a
-        total output ceiling of 1 MiB, or an empty array when nothing is
-        retained. Older lines can be absent after throttling or eviction.
-        The 100-line maximum matches Wings getServerLogs. Until implemented,
-        a verified request returns 501.
+        Returns up to tail retained lines in chronological order, with a total
+        output ceiling of 1 MiB, or an empty array when nothing is retained.
+        Older lines can be absent after throttling or eviction. The 100-line
+        maximum matches Wings getServerLogs.
       x-halvo-scope: console.read
       x-halvo-data-perms: []
       x-halvo-route-class: rest
@@ -861,17 +846,16 @@ paths:
         - dataPathToken: []
       summary: Read the server's full install log (admins)
       description: >-
-        TASK-0133 implements this SPEC-0014 operation (D19, D48, D60); until
-        then it answers 501 not_implemented after verification. Token scope:
-        exactly install.read (S-02), a data-path token without perms that the
-        panel issues through createInstallLogToken to a holder of
-        admin.servers.install_log on the server's node. The full log of the
-        last install with hidden variable values redacted (SPEC-0002 D41), at
-        most 16 MiB; one bytes= range answers 206 with Content-Range, several
-        ranges 200 with the full body. ETag identifies the install the log
-        belongs to (a new install or reinstall changes it); If-Range with
-        another value answers 200 with the full log, so a resumed read never
-        splices two logs. No log is 404 install_log_missing. Not recorded.
+        SPEC-0014 (D19, D48, D60). Token scope: exactly install.read (S-02), a
+        data-path token without perms that the panel issues through
+        createInstallLogToken to a holder of admin.servers.install_log on the
+        server's node. The full log of the last install with hidden variable
+        values redacted (SPEC-0002 D41), at most 16 MiB; one bytes= range
+        answers 206 with Content-Range, several ranges 200 with the full body.
+        ETag identifies the install the log belongs to (a new install or
+        reinstall changes it); If-Range with another value answers 200 with the
+        full log, so a resumed read never splices two logs. No log is 404
+        install_log_missing. Not recorded.
       x-halvo-scope: install.read
       x-halvo-data-perms: []
       x-halvo-route-class: transfer
@@ -915,7 +899,7 @@ paths:
       tags: ["backups"]
       security: []
       summary: "Stream a prepared backup as gzip tar"
-      description: "D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support on this route; a resumable grant (SPEC-0006 D124) is answered with 303 to getBackupDownloadSession instead of the stream. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory (TASK-0055). Origin null remains refused until TASK-0055 implements form navigation."
+      description: "D57/D82: token is a form field, never in the URL; exact backup.download scope, server, backup, jti and prepared grant must match. No Range support on this route; a resumable grant (SPEC-0006 D124) is answered with 303 to getBackupDownloadSession instead of the stream. Cache-Control no-store; sanitized RFC 6266 filename. No extra data-permission bit is required: the exact-scope grant is issued only after server.backups.download authorization and expires within 10 min; av/gg revocation and the 60 s authorization lease remain mandatory. Origin null is accepted, because a form navigation sends it."
       x-halvo-scope: "backup.download"
       x-halvo-data-perms: []
       x-halvo-route-class: "transfer"
@@ -958,7 +942,7 @@ paths:
                 type: "string"
                 format: "binary"
         "303":
-          description: SPEC-0006 D124 (TASK-0511, implemented by TASK-0551); the grant is resumable and a download session was created. Location is its URL and the answer sets the __Secure-halvo_dl cookie (Secure, HttpOnly, SameSite=Lax, no Domain, Path = the session's URL; SPEC-0014 D61). Set-Cookie is deliberately not a generated header, so its value stays a secret.Secret (S-13). The token's jti is consumed as for the stream.
+          description: SPEC-0006 D124; the grant is resumable and a download session was created. Location is its URL and the answer sets the __Secure-halvo_dl cookie (Secure, HttpOnly, SameSite=Lax, no Domain, Path = the session's URL; SPEC-0014 D61). Set-Cookie is deliberately not a generated header, so its value stays a secret.Secret (S-13). The token's jti is consumed as for the stream.
           headers:
             Location:
               $ref: "#/components/headers/BackupDownloadSessionLocation"
@@ -972,20 +956,20 @@ paths:
         - downloadSession: []
       summary: Download the session's backup export, in full or one byte range
       description: >-
-        SPEC-0006 D124 (TASK-0551). Authorized only by the session cookie
-        __Secure-halvo_dl of downloadBackup, never by a token.
-        The session is bound to the user, server, backup, export and the jti of
-        the exchange, accepts new requests for 10 minutes after it and is
-        revocable (S-03). Every refusal (no or another user's cookie, another
-        session or backup, a rebuilt export, expiry, a revocation, the
-        server's deletion) answers the same 404 download_session_invalid
-        without a reason, before any server state is read. One bytes= range
-        answers 206 with Content-Range; several ranges answer 200 with the
-        full body; an unsatisfiable range answers 416 with Content-Range bytes
-        */<size>; If-Range with the current ETag keeps the range, any other
-        value answers 200 with the full body. The session records no activity
-        event: the panel records server:backup.download once per grant, never
-        per session or Range request.
+        SPEC-0006 D124. Authorized only by the session cookie __Secure-halvo_dl
+        of downloadBackup, never by a token. The session is bound to the user,
+        server, backup, export and the jti of the exchange, accepts new
+        requests for 10 minutes after it and is revocable (S-03). Every refusal
+        (no or another user's cookie, another session or backup, a rebuilt
+        export, expiry, a revocation, the server's deletion) answers the same
+        404 download_session_invalid without a reason, before any server state
+        is read. One bytes= range answers 206 with Content-Range; several
+        ranges answer 200 with the full body; an unsatisfiable range answers
+        416 with Content-Range bytes */<size>; If-Range with the current ETag
+        keeps the range, any other value answers 200 with the full body. The
+        session records no activity event: the panel records
+        server:backup.download once per grant, never per session or Range
+        request.
       x-halvo-scope: backup.download
       x-halvo-data-perms: []
       x-halvo-route-class: transfer
@@ -1050,9 +1034,9 @@ paths:
         - downloadSession: []
       summary: Read the headers of the session's backup export
       description: >-
-        SPEC-0006 D124 (TASK-0551). The headers of
-        getBackupDownloadSession without a body, under the same cookie binding,
-        the same range rules and the same uniform 404; not recorded.
+        SPEC-0006 D124. The headers of getBackupDownloadSession without a body,
+        under the same cookie binding, the same range rules and the same
+        uniform 404; not recorded.
       x-halvo-scope: backup.download
       x-halvo-data-perms: []
       x-halvo-route-class: rest
@@ -1108,7 +1092,7 @@ paths:
         - linkToken: []
       summary: Download the file of a link
       description: >-
-        SPEC-0016 D27 (TASK-0615). Streams the one file the link was made for,
+        SPEC-0016 D27. Streams the one file the link was made for,
         as downloadFile does; no Range. The token opens this route once and
         within 15 minutes. It is used up by the first request that passes the
         checks of the token, the state of the server and the download limits,
@@ -1150,7 +1134,7 @@ paths:
         - linkToken: []
       summary: Upload files with a link
       description: >-
-        SPEC-0016 D27 (TASK-0615). One request with 1 to 100 parts named files
+        SPEC-0016 D27. One request with 1 to 100 parts named files
         (multipart/form-data, each with a file name; up to 100 other parts are
         ignored and hold at most 64 KiB each). The token follows the rules of
         linkDownloadFile. The link was made for one directory; directory names
@@ -1196,7 +1180,7 @@ paths:
         - linkToken: []
       summary: Download the backup of a link
       description: >-
-        SPEC-0016 D27 (TASK-0615). Streams the backup as gzip tar, as
+        SPEC-0016 D27. Streams the backup as gzip tar, as
         downloadBackup does without a resumable export; no Range. The token
         follows the rules of linkDownloadFile and expires with the prepared
         download it opens; the limit of running backup downloads counts only
@@ -1236,58 +1220,56 @@ paths:
         - dataPathToken: []
       summary: Receive a server transfer stream (node to node)
       description: >-
-        TASK-0107 implements this SPEC-0011 operation (D3–D5, D11, D26, D28,
-        D30, D35(3), D44, D47); until then it answers 501 not_implemented
-        without reading a byte. Node to node only: the source node calls the
-        target's data path through safehttp.PinnedPeer (the target's pinned
-        TLS key, D28, D40); no browser calls it, so a request with any Origin
-        is refused (cross_origin_rejected) and no CORS header is sent.
-        Token scope: exactly transfer (S-02) — a panel-signed data-path
-        token with aud = this node, srv = the claimed server and jti = the
-        PrepareTransferIn.token_jti of the current attempt, issued per
-        attempt with tokens.DataPathLifetime (10 min) and checked at request
-        start only; the attempt deadline (D10) bounds the stream. Exactly
-        one request per attempt (D47(2)): the target accepts the stream only
-        for a transfer it claimed, only with that jti (token_invalid
-        otherwise) and only once per attempt (409 conflict); there is no
-        second request and no token renewal. Body framing: the data section,
-        then the repository section exactly when the claim took the
-        node-local repository, nothing after the last section. Each section
-        is a 24-byte section header (big-endian: [0:8] magic "HALVOSEC",
-        [8] version 1, [9] kind 1 = data or 2 = repository, [10:16]
-        reserved zero, [16:24] the exact bytes of the section's tree that
-        the source measured through fs right before the section, D30, as an
-        unsigned 64-bit big-endian integer) followed by exactly one
-        archive.StreamTree gzip member (the tar and its 64-byte trailer with
-        entry count, tar length and SHA-256), which delimits the section.
-        Size range: 0–9223372036854775807 (the int64 range of the fs and
-        archive APIs); a larger value is 422 validation_failed before any
+        SPEC-0011 (D3–D5, D11, D26, D28, D30, D35(3), D44, D47). Node to node
+        only: the source node calls the target's data path through
+        safehttp.PinnedPeer (the target's pinned TLS key, D28, D40); no browser
+        calls it, so a request with any Origin is refused
+        (cross_origin_rejected) and no CORS header is sent. Token scope:
+        exactly transfer (S-02) — a panel-signed data-path token with aud =
+        this node, srv = the claimed server and jti = the
+        PrepareTransferIn.token_jti of the current attempt, issued per attempt
+        with tokens.DataPathLifetime (10 min) and checked at request start
+        only; the attempt deadline (D10) bounds the stream. Exactly one request
+        per attempt (D47(2)): the target accepts the stream only for a transfer
+        it claimed, only with that jti (token_invalid otherwise) and only once
+        per attempt (409 conflict); there is no second request and no token
+        renewal. Body framing: the data section, then the repository section
+        exactly when the claim took the node-local repository, nothing after
+        the last section. Each section is a 24-byte section header (big-endian:
+        [0:8] magic "HALVOSEC", [8] version 1, [9] kind 1 = data or 2 =
+        repository, [10:16] reserved zero, [16:24] the exact bytes of the
+        section's tree that the source measured through fs right before the
+        section, D30, as an unsigned 64-bit big-endian integer) followed by
+        exactly one archive.StreamTree gzip member (the tar and its 64-byte
+        trailer with entry count, tar length and SHA-256), which delimits the
+        section. Size range: 0–9223372036854775807 (the int64 range of the fs
+        and archive APIs); a larger value is 422 validation_failed before any
         admission, conversion, allowance arithmetic or extraction. Section
         maxima: the data size is at most the server's disk limit and the
         claim's admitted bytes, the repository size at most the node's
-        backup_local_max_bytes and its admitted repository bytes. Per
-        section, before reading its member, the target re-admits the
-        declared size in that section's own storage domain (S-06, D47(3)):
-        data against the server's data quota on the claimed data staging
-        tree, the repository against the node's backup repository budget
-        (backup_local_max_bytes) on a separate repository staging directory
-        for --backups-dir; a size above its maximum or a refusal is 507
-        transfer_target_insufficient and fails the transfer without
-        retries. Per section the decompressed tar, headers and PAX records
-        included, is bounded by its declared size plus at most 64 KiB of
-        header allowance per entry (D44), computed with checked arithmetic
-        that saturates at 9223372036854775807 and never wraps; exceeding it
-        is archive_limit_exceeded. Extraction uses archive.ExtractStream with
-        SPEC-0006's restore limits (archive_limit_exceeded,
-        archive_entry_unsafe, archive_invalid). Refused with 422
-        validation_failed: a wrong magic or version, any kind other than 1
-        or 2, non-zero reserved bytes, a section out of order (repository
-        before data) or repeated, a missing section (no repository although
-        the claim took it) or an extra one (a repository the claim did not
-        take), and any byte after the last section's member. A trailer mismatch, or a repository that fails
-        restic check with PrepareTransferIn.repository (D26, D47(1)), is 422
-        transfer_verification_failed and discards both staging trees. 204
-        means every section was extracted and verified.
+        backup_local_max_bytes and its admitted repository bytes. Per section,
+        before reading its member, the target re-admits the declared size in
+        that section's own storage domain (S-06, D47(3)): data against the
+        server's data quota on the claimed data staging tree, the repository
+        against the node's backup repository budget (backup_local_max_bytes) on
+        a separate repository staging directory for --backups-dir; a size above
+        its maximum or a refusal is 507 transfer_target_insufficient and fails
+        the transfer without retries. Per section the decompressed tar, headers
+        and PAX records included, is bounded by its declared size plus at most
+        64 KiB of header allowance per entry (D44), computed with checked
+        arithmetic that saturates at 9223372036854775807 and never wraps;
+        exceeding it is archive_limit_exceeded. Extraction uses
+        archive.ExtractStream with SPEC-0006's restore limits
+        (archive_limit_exceeded, archive_entry_unsafe, archive_invalid).
+        Refused with 422 validation_failed: a wrong magic or version, any kind
+        other than 1 or 2, non-zero reserved bytes, a section out of order
+        (repository before data) or repeated, a missing section (no repository
+        although the claim took it) or an extra one (a repository the claim did
+        not take), and any byte after the last section's member. A trailer
+        mismatch, or a repository that fails restic check with
+        PrepareTransferIn.repository (D26, D47(1)), is 422
+        transfer_verification_failed and discards both staging trees. 204 means
+        every section was extracted and verified.
       x-halvo-scope: transfer
       x-halvo-data-perms: []
       x-halvo-route-class: transfer
@@ -1330,7 +1312,7 @@ components:
       name: __Secure-halvo_dl
     linkToken:
       description: >-
-        SPEC-0016 D27 (TASK-0615): a link token, halvo_link_ with 256 random
+        SPEC-0016 D27: a link token, halvo_link_ with 256 random
         bits and a checksum. The panel makes it for one user, server and
         operation and one path or backup, and sends its state to the node
         (NodeLink GrantLinkToken); both keep only its SHA-256. Accepted once,
@@ -1754,7 +1736,7 @@ components:
           type: string
           format: uri-reference
         code:
-          description: Stable extension member from contracts/errors.yaml.
+          description: Stable extension member from the error catalog.
           type: string
           enum: [allocation_conflict, allocation_in_use, allocation_limit_reached, allocation_unavailable, archive_entry_unsafe, archive_invalid, archive_limit_exceeded, authorization_unavailable, auto_allocation_unavailable, avatar_invalid, backup_busy, backup_failed, backup_ignore_invalid, backup_interrupted, backup_limit_reached, backup_locked, backup_not_ready, backup_repository_busy, backup_storage_limit, backup_target_in_use, backup_target_unavailable, backup_timeout, backup_too_large, backup_wrong_node, bad_request, command_expired, command_lost, config_patch_failed, config_patch_timeout, conflict, console_write_uncertain, container_access_protected, cpu_cores_unavailable, cron_invalid, cross_origin_rejected, database_busy, database_cleanup_failed, database_host_changed, database_host_in_use, database_host_unavailable, database_host_unreachable, database_host_unsupported, database_limit_reached, disk_allocation_exceeded, disk_reserve_exceeded, disk_usage_above_limit, disk_usage_unknown, egg_fetch_failed, egg_import_invalid, egg_in_use, egg_source_invalid, egg_update_incompatible, enrollment_token_invalid, event_buffer_full, feature_unavailable, file_changed, file_exists, file_limit_exceeded, file_operation_timeout, file_too_large, file_type_unsupported, fixup_timeout, forbidden, host_requirement_failed, idempotency_key_reused, image_not_allowed, image_pull_failed, image_pull_timeout, image_too_large, image_unavailable, install_failed, install_state_overridden, install_timeout, internal, invalid_credentials, mail_not_configured, mail_send_failed, message_too_large, network_unavailable, node_auth_failed, node_capacity_exceeded, node_full, node_offline, not_found, not_implemented, operation_canceled, operation_interrupted, process_exited, provision_timeout, quota_exceeded, quota_repair_limit_exceeded, rate_limited, recovery_rotation_running, resource_update_timeout, restore_incomplete, restore_space_insufficient, restore_timeout, restore_verification_failed, runtime_failed, schedule_authority_lost, schedule_limit_reached, schedule_running, schedule_step_timeout, schedule_task_limit_reached, server_busy, server_delete_timeout, server_deleting, server_installing, server_must_be_offline, server_not_ready, server_not_running, server_restoring, server_suspended, session_revoked, setting_invalid, setting_locked, start_canceled, start_timeout, storage_failed, storage_migration_required, storage_migration_timeout, subuser_limit_reached, template_invalid, token_expired, token_invalid, unauthorized, user_not_setup_pending, validation_failed, volume_failed, webhook_endpoint_refused, webhook_header_protected, webhook_header_unknown, webhook_limit_reached, webhook_template_invalid, mfa_required, mfa_invalid, mfa_locked, sudo_required, captcha_failed, passkey_unavailable, passkey_suspect, oauth_failed, identity_last_login_method, api_key_ip_denied, api_key_limit_reached, ssh_key_invalid, ssh_key_exists, account_owns_servers, last_root_admin, email_change_limited, api_key_not_allowed, challenge_invalid, root_session_required, identity_provider_in_use, account_suspended, recovery_ticket_invalid, passkey_limit_reached, ssh_key_limit_reached, username_change_limited, mfa_last_factor, role_in_use, role_permission_not_held, role_limit_reached, target_not_dominated, logs_not_found, branding_invalid, server_transferring, transfer_committing, transfer_target_conflict, transfer_target_stale_data, transfer_target_insufficient, transfer_target_unavailable, transfer_verification_failed, transfer_exists, mount_invalid, mount_not_allowed, mount_shares_filesystem, maintenance, release_keys_missing, release_signature_invalid, update_index_expired, update_preflight_failed, update_in_progress, update_unsupported_platform, update_panel_first, setup_code_invalid, setup_completed, setup_not_initialized, schema_too_new, update_index_from_future, update_index_rollback, release_mismatch, release_not_in_index, update_state_failed, setup_step_done, macvlan_unavailable, network_guard_failed, force_outgoing_ip_macvlan, file_denied, name_exhausted, pull_disabled, pull_limit_reached, pull_target_forbidden, pull_too_large, pull_timeout, no_deployable_node, remote_settings_disabled, crash_locked, install_log_missing, download_session_invalid, node_maintenance, public_url_root_login_required, node_capability_missing, icon_invalid, icon_fetch_failed, transfer_shared_unavailable, storage_pool_capacity_exceeded, integration_not_configured, integration_disabled, preview_stale, integration_failed, daemon_address_unavailable, daemon_port_in_use, daemon_timezone_unknown, daemon_setting_out_of_range, network_mode_unavailable, operation_pending]
           x-go-type: apierrors.Code
@@ -1777,7 +1759,7 @@ components:
           type: string
           maxLength: 1024
         code:
-          description: A code from contracts/errors.yaml.
+          description: A code from the error catalog.
           type: string
           x-go-type: apierrors.Code
           x-go-type-import:
@@ -1798,7 +1780,7 @@ components:
       type: [string, 'null']
       format: date-time
     ItemError:
-      description: A code from contracts/errors.yaml for one batch item, or null on success.
+      description: A code from the error catalog for one batch item, or null on success.
       type: [string, 'null']
       maxLength: 64
     EntryType:
@@ -1966,7 +1948,7 @@ components:
           format: int64
           minimum: 0
         kept_entries:
-          description: SPEC-0014 D77 (TASK-0511, implemented by TASK-0578); denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
+          description: SPEC-0014 D77; denied entries kept, without their ancestor directories. Absent from a daemon that refuses the whole removal.
           type: integer
           format: int64
           minimum: 0
@@ -2000,7 +1982,7 @@ components:
           pattern: '^0?[0-7]{3}$'
     ArchiveFormat:
       type: string
-      description: tar.bz2 and tar.xz are SPEC-0003 D59 (TASK-0511); a daemon that does not write them yet refuses them with 422 validation_failed (/format).
+      description: tar.bz2 and tar.xz are SPEC-0003 D59; a daemon that does not write them yet refuses them with 422 validation_failed (/format).
       enum: [zip, tar.gz, tar.bz2, tar.xz]
       x-enum-varnames: [ArchiveFormatZip, ArchiveFormatTarGz, ArchiveFormatTarBz2, ArchiveFormatTarXz]
     ArchiveRequest:
@@ -2029,7 +2011,7 @@ components:
           description: With mode new, a directory that must not exist (409 file_exists). With mode merge, an existing directory, neither a link (file_type_unsupported), nor missing (not_found), nor denied (file_denied).
           $ref: '#/components/schemas/Path'
         mode:
-          description: SPEC-0003 D58 (TASK-0511); absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed.
+          description: SPEC-0003 D58; absent means new. A daemon that does not merge yet refuses merge with 422 validation_failed.
           $ref: '#/components/schemas/ExtractionMode'
     ExtractionMode:
       description: SPEC-0003 D58. new publishes atomically into a new directory; merge publishes entry by entry into an existing one and is not atomic.
@@ -2113,7 +2095,7 @@ components:
           format: int64
           minimum: 0
         error_type:
-          description: A code from contracts/errors.yaml for failed and canceled operations (also while cleaning), else null.
+          description: A code from the error catalog for failed and canceled operations (also while cleaning), else null.
           $ref: '#/components/schemas/ItemError'
         created_at:
           type: string

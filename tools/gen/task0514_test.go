@@ -225,7 +225,7 @@ func TestTASK0514PanelRules(t *testing.T) {
 			"discord, github, facebook, x and bitbucket refuse issuer, discovery_url, allowed_algs, azp_required, ca_pem and allow_private_network = true",
 			"facebook and x also refuse link_by_email = true and create_users = true", "bitbucket allows both and uses only an address that is primary and confirmed there"}},
 		{"createIdentityProvider", operation("/api/application/identity-providers", "post"), []string{
-			"a panel without the implementation refuses them with 422 validation_failed at /kind and stores nothing"}},
+			"the kinds facebook, x and bitbucket. Which fields a kind refuses: IdentityProvider."}},
 		{"getCaptchaChallenge", operation("/api/client/auth/captcha", "get"), []string{
 			"While it is selected, and only then, the login, password reset and account setup pages load Google's script",
 			"sends Google its IP address and browser data", "the token and the secret key, never the visitor's address", "With off, pow or turnstile nothing contacts Google."}},
@@ -254,7 +254,7 @@ func TestTASK0514PanelRules(t *testing.T) {
 		{"deleteAdminUserAvatar", operation("/api/application/users/{user_id}/avatar", "delete"), []string{"403 target_not_dominated", "records nothing"}},
 		{"getAvatar v", lookup(operation("/api/client/avatars/{avatar_id}", "get"), "parameters").Content[1], []string{
 			"It is random or a counter and never derived from the email address, its hash or the picture's address at a third party."}},
-		{"AvatarUrl", lookup(schemas, "AvatarUrl"), []string{"never an address of an outside service", "when the user has none or the caller may not see it", "never the user ID", "Absent before TASK-0548."}},
+		{"AvatarUrl", lookup(schemas, "AvatarUrl"), []string{"never an address of an outside service", "when the user has none or the caller may not see it", "never the user ID", "Absent from a panel without account pictures."}},
 		{"Subuser.avatar_url", property("Subuser", "avatar_url"), []string{"null until that user has signed in after being added to the server, whatever the provider"}},
 		{"AvatarID", lookup(lookup(lookup(document, "components"), "parameters"), "AvatarID"), []string{"not the user ID", "with or without an upload"}},
 		{"ServerActivityActor.avatar_url", property("ServerActivityActor", "avatar_url"), []string{"the owner and of current subusers; null for everybody else",
@@ -304,9 +304,6 @@ func TestTASK0514OperationsAndCatalogs(t *testing.T) {
 		response, _ := stringValue(lookup(lookup(lookup(lookup(success, "content"), "application/json"), "schema"), "$ref"))
 		if success == nil || strings.TrimPrefix(response, componentPrefix) != entry.Response {
 			t.Errorf("%s: %d response = %q, want %q", entry.ID, entry.Status, response, entry.Response)
-		}
-		if description, _ := stringValue(lookup(op, "description")); !strings.Contains(description, "Until implemented, returns 501.") {
-			t.Errorf("%s does not say that it is not implemented", entry.ID)
 		}
 		class, _ := permissions.OperationClass(entry.ID)
 		want := slices.Concat(entry.Errors, task0512CommonErrors)

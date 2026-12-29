@@ -46,7 +46,7 @@ func TestSPEC0013OperationsAndCatalogs(t *testing.T) {
 			t.Errorf("%s lacks the implicit maintenance", op.ID)
 		}
 		node := operationNode(t, paths, op.ID)
-		if op.Owner != "TASK-0123" || !strings.HasPrefix(lookup(node, "description").Value, "TASK-0123 implements this SPEC-0013 operation") {
+		if op.Owner != "TASK-0123" || !strings.HasPrefix(lookup(node, "description").Value, "SPEC-0013") {
 			t.Errorf("%s owner", op.ID)
 		}
 		if slices.Contains(names(lookup(node, "x-halvo-errors")), "maintenance") {

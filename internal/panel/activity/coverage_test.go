@@ -34,19 +34,6 @@ var noCodePath = map[genactivity.Name]string{
 	genactivity.ServerFilePull: "TASK-0133 (SPEC-0014 D13, D64)",
 }
 
-// codeElsewhere lists the events that another package records than their
-// emitted_by names: the node operations of TASK-0581 are part of panel/infra,
-// like the other node events, and a switch of an outside service is a setting
-// (TASK-0548). Their assertion must be there. The list goes once the catalog
-// names that package.
-var codeElsewhere = map[genactivity.Name]string{
-	genactivity.AdminIntegrationDisable:      "panel/settings",
-	genactivity.AdminIntegrationEnable:       "panel/settings",
-	genactivity.AdminNodeDiagnosticsCreate:   "panel/infra",
-	genactivity.AdminNodeDiagnosticsDownload: "panel/infra",
-	genactivity.AdminNodeImagePrune:          "panel/infra",
-}
-
 func TestTASK0508ActivityOperations(t *testing.T) {
 	for operation, event := range map[string]genactivity.Name{
 		"sendServerCommand":       genactivity.ServerConsoleCommand,
@@ -364,9 +351,6 @@ func TestCatalogCoverage(t *testing.T) {
 		d, _ := genactivity.Describe(name)
 		emitters[d.EmittedBy] = true
 	}
-	for _, emitter := range codeElsewhere {
-		emitters[emitter] = true
-	}
 	for emitter := range emitters {
 		switch {
 		case emitter == "daemon":
@@ -382,12 +366,6 @@ func TestCatalogCoverage(t *testing.T) {
 	missing := 0
 	for _, name := range genactivity.All() {
 		d, _ := genactivity.Describe(name)
-		if emitter, ok := codeElsewhere[name]; ok {
-			if emitter == d.EmittedBy {
-				t.Errorf("%s is emitted by %s; remove it from codeElsewhere", name, emitter)
-			}
-			d.EmittedBy = emitter
-		}
 		asserted := covered[d.EmittedBy][name]
 		_, deferred := noCodePath[name]
 		switch {

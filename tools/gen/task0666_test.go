@@ -60,7 +60,7 @@ func TestTASK0666AvatarFields(t *testing.T) {
 	for schema, fields := range uploads {
 		for _, field := range fields {
 			requireTask0509Value(t, lookup(lookup(lookup(schemas, schema), "properties"), field), "type", "boolean")
-			requireTask0511Absent(t, schemas, schema, field, "Absent before TASK-0548.")
+			requireTask0511Absent(t, schemas, schema, field, "Absent from a panel without account pictures.")
 		}
 	}
 	for i := 0; i < len(schemas.Content); i += 2 {
