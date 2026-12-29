@@ -44,6 +44,8 @@ func TestRecipientLocale(t *testing.T) {
 	en := p.CreateUser("chose-en", false)
 	setLanguage(t, p, de, "de")
 	setLanguage(t, p, en, "en")
+	fr := p.CreateUser("chose-fr", false)
+	setLanguage(t, p, fr, "fr")
 	setDefaultLocale(t, p, "de")
 
 	locale := func(prefs mail.AccountPrefs, userID, acceptLanguage string) string {
@@ -66,6 +68,8 @@ func TestRecipientLocale(t *testing.T) {
 		{"stored de", p.App.Auth, de.ID, "en", "de"},
 		{"stored en beats the default", p.App.Auth, en.ID, "", "en"},
 		{"stored en beats accept-language", p.App.Auth, en.ID, "de", "en"},
+		// Task: TASK-0672 AC-02
+		{"stored fr has no templates: English, not the default", p.App.Auth, fr.ID, "de", "en"},
 		{"no recipient account: the default", p.App.Auth, "", "", "de"},
 		{"no recipient account: accept-language first", p.App.Auth, "", "en-US", "en"},
 		{"unsupported accept-language: the default", p.App.Auth, "", "fr", "de"},

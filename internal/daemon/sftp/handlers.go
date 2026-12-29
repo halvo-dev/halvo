@@ -34,8 +34,14 @@ var (
 	errUnsupported = &statusError{code: sftp.ErrSSHFxOpUnsupported, msg: "operation unsupported"}
 	errDenied      = &statusError{code: sftp.ErrSSHFxPermissionDenied, msg: "path denied by the file denylist"}
 	errBeingWriten = failure("file is being written")
+	errResizing    = failure("the size of another file of this server is being changed")
 	errExists      = failure("file exists")
 	errTooMany     = failure("too many open handles")
+	// SSH_FX_QUOTA_EXCEEDED (15) of draft-ietf-secsh-filexfer-13, which v3
+	// clients such as OpenSSH and WinSCP know by number; pkg/sftp has no
+	// constant for it. The free-space reserve of the node is no quota of
+	// the server and stays a plain failure.
+	errQuota = &statusError{code: sftp.ErrSSHFxFailure + 11, msg: "quota exceeded"}
 )
 
 // fsStatus maps an fs error to a fixed status (§ 5.7): no host path, fs
@@ -56,7 +62,7 @@ func fsStatus(err error) error {
 	case errors.Is(err, fs.ErrBusy):
 		return failure("server_busy") // SPEC-0004 D61, D76: repair-gate wait expired.
 	case errors.Is(err, fs.ErrQuotaExceeded):
-		return failure("quota exceeded")
+		return errQuota
 	case errors.Is(err, fs.ErrNoSpace):
 		return failure("disk reserve exceeded")
 	case errors.Is(err, fs.ErrExists):
@@ -385,6 +391,14 @@ func (h *handlers) Fileread(r *sftp.Request) (io.ReaderAt, error) {
 // mode all of them are refused before the filesystem is touched (SPEC-0010
 // D29), and each runs inside the read-only gate.
 func (h *handlers) Filecmd(r *sftp.Request) error {
+	if r.Method == "Setstat" {
+		return h.setstat(r)
+	}
+	return h.gated(r.Method, func(root *fs.Root) error { return h.change(root, r) })
+}
+
+// gated runs one mutation inside the read-only gate.
+func (h *handlers) gated(method string, f func(*fs.Root) error) error {
 	release, err := h.ss.srv.admitWrite(nil)
 	if err != nil {
 		return err
@@ -392,37 +406,21 @@ func (h *handlers) Filecmd(r *sftp.Request) error {
 	defer release()
 	h.ss.srv.testHook("Filecmd") // inside the gate: a panic must release it
 	if hook := h.ss.srv.inGate; hook != nil {
-		hook(r.Method)
+		hook(method)
 	}
 	root, err := h.root()
 	if err != nil {
 		return err
 	}
+	return f(root)
+}
+
+// change is one mutation of the namespace, inside the read-only gate.
+func (h *handlers) change(root *fs.Root, r *sftp.Request) error {
 	perms := h.ss.currentPerms()
 	p := rel(r.Filepath)
 	srv := h.ss.srv
 	switch r.Method {
-	case "Setstat":
-		if err := h.need(perms.Update); err != nil {
-			return err
-		}
-		attrs := r.Attributes()
-		if attrs == nil {
-			return failure("malformed attributes") // found by FuzzSFTPRequests
-		}
-		flags := r.AttrFlags()
-		if flags.Size || flags.UidGid || flags.Acmodtime || len(attrs.Extended) > 0 || !flags.Permissions {
-			return errUnsupported
-		}
-		mode := attrs.Mode &^ 0o170000
-		if mode&^0o777 != 0 {
-			return errUnsupported // setuid, setgid and sticky cannot be set
-		}
-		if w := srv.writerFor(h.ss.info.ServerID, p); w != nil {
-			w.setPendingMode(iofs.FileMode(mode))
-			return nil
-		}
-		return fsStatus(root.Chmod(h.ss.ctx, p, iofs.FileMode(mode)))
 	case "Rename":
 		if err := h.need(perms.Update); err != nil {
 			return err

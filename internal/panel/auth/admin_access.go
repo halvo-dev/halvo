@@ -12,6 +12,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/auth/store"
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -44,9 +45,6 @@ import (
 var ErrLastLoginMethodOfUser = problem.New(apierrors.IdentityLastLoginMethod,
 	"This is the user's last way to sign in. The user needs a password, a passkey or another linked account first.")
 
-// languages are the values of auth.account_preferences.language.
-var languages = []string{"en", "de"}
-
 // AdminPreferences are the preferences an admin may set for another user; nil
 // fields keep their value.
 type AdminPreferences struct {
@@ -61,7 +59,7 @@ func (p AdminPreferences) validate() error {
 	if p.Timezone != nil && !ValidTimezone(*p.Timezone) {
 		fields = append(fields, problem.Field("/timezone", apierrors.ValidationFailed))
 	}
-	if p.Language != nil && !slices.Contains(languages, *p.Language) {
+	if p.Language != nil && !slices.Contains(i18n.Locales, *p.Language) {
 		fields = append(fields, problem.Field("/language", apierrors.ValidationFailed))
 	}
 	if len(fields) > 0 {

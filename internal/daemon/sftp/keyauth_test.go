@@ -554,8 +554,9 @@ func TestGrantMustMatchCredential(t *testing.T) {
 	})
 }
 
-// SPEC-0009 D23: in key-only mode the panel refuses the password; the key
-// still logs in. The daemon always offers both methods.
+// SPEC-0009 D23: for an account in key-only mode the panel refuses the
+// password; the key still logs in. The daemon offers both methods, because it
+// does not know the account's mode (a key-only node: access_test.go).
 func TestKeyOnlyMode(t *testing.T) {
 	k := keys(t)
 	synctest.Test(t, func(t *testing.T) {

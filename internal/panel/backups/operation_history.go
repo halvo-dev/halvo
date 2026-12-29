@@ -2,6 +2,7 @@ package backups
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -35,6 +36,33 @@ const (
 	commandPruneBatch   = 1000
 	commandPruneBatches = 10
 )
+
+// historyBudget is how long one sweep removes old rows. River ends the job of a
+// sweep after a minute, and the next one starts a minute after this one.
+const historyBudget = 20 * time.Second
+
+// PruneHistory removes old commands and leases. It is the last step of a sweep:
+// nothing waits for it, and on a large panel it can take longer than the rest.
+// Every batch is a transaction of its own, so what is gone stays gone when the
+// time is over, and the next sweep goes on.
+func (s *Service) PruneHistory(ctx context.Context) error {
+	limited, cancel := context.WithTimeout(ctx, historyBudget)
+	defer cancel()
+	// The leases come after the commands that name them. None of the steps
+	// needs the success of another.
+	steps := []error{s.pruneOperationCommands(limited), s.pruneManagementCommands(limited), s.pruneLeases(limited)}
+	if err := errors.Join(steps...); err != nil {
+		s.Logger.WarnContext(ctx, "Old backup commands and leases were not all removed, the next sweep goes on", "error", err)
+	}
+	var failures error
+	for _, err := range steps {
+		// Out of time is no reason to repeat the whole sweep.
+		if ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) {
+			failures = errors.Join(failures, err)
+		}
+	}
+	return failures
+}
 
 // pruneOperationCommands removes the commands settled for commandRetention.
 // Each batch is a transaction of its own and never waits for a row that a

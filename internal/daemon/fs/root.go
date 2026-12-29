@@ -782,6 +782,47 @@ func (r *Root) Chmod(ctx context.Context, name string, mode iofs.FileMode) error
 	return r.writeFailure("chmod", name, f.Chmod(mode.Perm()))
 }
 
+// Chtimes sets the access and modification time of a regular file or a
+// directory (SPEC-0003 D57). It changes the entry by name on the checked
+// parent without following a link, so an entry swapped in after the check
+// can only be another entry of the same directory, never a link's target.
+// That entry then gets the times although the denylist was asked for the old
+// one: a process in the container that swaps names inside one directory can
+// have the times of any of its own files changed, which it can do anyway.
+func (r *Root) Chtimes(ctx context.Context, name string, atime, mtime time.Time) error {
+	ctx, done, err := r.enterWrite(ctx)
+	if err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	defer done()
+	if err = validate(name, false, r.cfg.Limits); err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	parent, base, err := r.parent(name)
+	if err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	defer func() { _ = parent.Close() }()
+	st, err := inspectAt(parent, base)
+	if err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	if err = r.denied(ctx, name, st.Mode&unix.S_IFMT == unix.S_IFDIR); err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	_, block, err := space(int(r.dir.Fd()))
+	if err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	token, err := r.reserve(ctx, 2*block, false)
+	if err != nil {
+		return r.writeFailure("chtimes", name, err)
+	}
+	defer token.release()
+	times := []unix.Timespec{timespecOf(atime), timespecOf(mtime)}
+	return r.writeFailure("chtimes", name, unix.UtimesNanoAt(int(parent.Fd()), base, times, unix.AT_SYMLINK_NOFOLLOW))
+}
+
 func (r *Root) Rename(ctx context.Context, oldName, newName string) error {
 	ctx, done, err := r.enterWrite(ctx)
 	if err != nil {
@@ -1022,6 +1063,38 @@ func (r *Root) Create(ctx context.Context, name string, source io.Reader, reserv
 	return r.write(ctx, nil, name, source, reservation, mode, true)
 }
 
+// CheckSpace reports whether a new file of size bytes fits into the quota and
+// above the free-space reserve right now, by the rule of WriteFile: both the
+// old file and its new copy count. It only compares and never reserves, not
+// even for a moment: other servers on the same disk do not notice it. The
+// write itself is admitted again. It lets a caller refuse a request before
+// its first byte.
+func (r *Root) CheckSpace(ctx context.Context, size int64) error {
+	ctx, done, err := r.enterWrite(ctx)
+	if err != nil {
+		return r.writeFailure("write", ".", err)
+	}
+	defer done()
+	if size < 0 {
+		return r.writeFailure("write", ".", ErrInvalidArgument)
+	}
+	_, block, err := space(int(r.dir.Fd()))
+	if err != nil {
+		return r.writeFailure("write", ".", err)
+	}
+	charge, err := add(size, block-1)
+	if err == nil {
+		charge, err = add(charge/block*block, 2*block)
+	}
+	if err != nil {
+		return r.writeFailure("write", ".", err)
+	}
+	if err = r.compareAmounts(ctx, charge, charge); err != nil {
+		return r.writeFailureSized("write", ".", err, size)
+	}
+	return nil
+}
+
 // write streams source into a private temporary file and publishes it at
 // name, relative to the root or (staging != nil) to a verified staging
 // directory of the recovery area.
@@ -1235,6 +1308,14 @@ func (r *Root) write(ctx context.Context, staging *TempRecord, name string, sour
 	}
 	if err = f.Chmod(mode.Perm()); err != nil {
 		return r.writeFailure("write", name, err)
+	}
+	if pt, ok := source.(PublishTimer); ok {
+		if atime, mtime, set := pt.PublishTimes(); set {
+			times := []unix.Timespec{timespecOf(atime), timespecOf(mtime)}
+			if err = unix.UtimesNanoAt(int(tdir.Fd()), temp, times, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+				return r.writeFailure("write", name, err)
+			}
+		}
 	}
 	if copying {
 		err = unix.UtimesNanoAt(int(tdir.Fd()), temp, copyTimes(copied.metadata), unix.AT_SYMLINK_NOFOLLOW)
