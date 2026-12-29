@@ -438,7 +438,7 @@ func TestRestartTakesTheVersionsOfARestoredPanel(t *testing.T) {
 		if err := a.Check(now); !errors.Is(err, ErrStale) {
 			t.Fatal("before the log of the panel is applied:", err)
 		}
-		if err := a.Apply(ctx, []store.RevocationEntry{{UserID: user, AuthVersion: 2}, {ServerID: srv, GrantGeneration: 1}}, 1, nil); err != nil {
+		if err := errors.Join(a.Apply(ctx, []store.RevocationEntry{{UserID: user, AuthVersion: 2}, {ServerID: srv, GrantGeneration: 1}}, 1, nil), a.CaughtUp(ctx)); err != nil {
 			t.Fatal(err)
 		}
 		a.HelloApplied()
@@ -464,4 +464,70 @@ func TestRestartTakesTheVersionsOfARestoredPanel(t *testing.T) {
 			t.Fatal("a gap of the log before counts")
 		}
 	})
+}
+
+// Between Restart and the versions of the panel the node cannot tell a revoked
+// credential from a good one, so it refuses both, also for a console, which
+// stays open without a connection otherwise. This outlives a restart of halvod
+// (TASK-0713).
+func TestNobodyGetsInBeforeTheVersionsOfARestoredPanel(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	s := openStore(t, dir)
+	a := newAuthority(t, s)
+	user, srv := ids.New(ids.User), ids.New(ids.Server)
+	if err := a.Apply(ctx, []store.RevocationEntry{userEntry(1, user, 4)}, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	a.HelloApplied()
+	revoked := Session{UserID: user, ServerID: srv, AuthVersion: 3, GrantGeneration: 1, IgnoreStale: true}
+	good := revoked
+	good.AuthVersion = 4
+	want := func(when string, a *Authority, ofRevoked, ofGood error) {
+		t.Helper()
+		if r, g := a.Check(revoked), a.Check(good); !errors.Is(r, ofRevoked) || !errors.Is(g, ofGood) {
+			t.Errorf("%s: revoked %v, good %v; want %v and %v", when, r, g, ofRevoked, ofGood)
+		}
+	}
+	want("before", a, ErrRevoked, nil)
+	if err := a.Restart(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want("after the restart of the log", a, ErrStale, ErrStale)
+	// The first page of a snapshot is not all of it.
+	if err := a.Apply(ctx, []store.RevocationEntry{{ServerID: srv, GrantGeneration: 1}}, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	want("after a page", a, ErrStale, ErrStale)
+	a = newAuthority(t, s)
+	want("after a restart of halvod", a, ErrStale, ErrStale)
+	if err := errors.Join(a.Apply(ctx, []store.RevocationEntry{{UserID: user, AuthVersion: 4}}, 1, nil), a.CaughtUp(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	want("with the versions, before the connection stands", a, ErrRevoked, nil)
+	want("after another restart, without the panel", newAuthority(t, s), ErrRevoked, nil)
+}
+
+// A panel on which nothing was ever revoked has an empty log. A console goes on
+// there after a restart of halvod without the panel, also when that panel was
+// restored before (TASK-0713).
+func TestConsoleOfAPanelWithoutRevocations(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t, t.TempDir())
+	console := Session{UserID: ids.New(ids.User), ServerID: ids.New(ids.Server), AuthVersion: 1, GrantGeneration: 1, IgnoreStale: true}
+	a := newAuthority(t, s)
+	for _, when := range []string{"a new node", "a restored panel"} {
+		if err := errors.Join(a.Apply(ctx, nil, 0, nil), a.CaughtUp(ctx)); err != nil {
+			t.Fatal(err)
+		}
+		a.HelloApplied()
+		if err := a.Check(console); err != nil {
+			t.Errorf("%s: %v", when, err)
+		}
+		if err := newAuthority(t, s).Check(console); err != nil {
+			t.Errorf("%s, after a restart of halvod: %v", when, err)
+		}
+		if err := a.Restart(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

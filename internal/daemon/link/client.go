@@ -421,6 +421,9 @@ func (c *Client) session(ctx context.Context) (err error) {
 		if err = c.catchUp(ctx, request.GetRevocationCursor(), hello, restored); err != nil {
 			return err
 		}
+		if err = c.Revocations.CaughtUp(ctx); err != nil {
+			return connect.NewError(connect.CodeUnavailable, "revocation state not applied").WithCause(err)
+		}
 		c.contact()
 		c.Revocations.HelloApplied()
 		defer func() { c.Revocations.Disconnected(c.lastContactAt()) }()

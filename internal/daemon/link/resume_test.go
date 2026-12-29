@@ -3,6 +3,7 @@ package link
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -163,8 +164,10 @@ func TestRevocationsGoOnAfterThePanelWentBack(t *testing.T) {
 						return nil, connect.NewError(connect.CodeUnimplemented, "x")
 					}
 					snapshots++
-					if a.Fresh() || a.Check(revocation.Session{UserID: user, ServerID: srv, AuthVersion: 9, GrantGeneration: 9}) == nil {
-						t.Error("a credential is accepted before the versions of the panel are there")
+					for _, console := range []bool{false, true} {
+						if a.Fresh() || a.Check(revocation.Session{UserID: user, ServerID: srv, AuthVersion: 9, GrantGeneration: 9, IgnoreStale: console}) == nil {
+							t.Errorf("a credential is accepted before the versions of the panel are there (console %t)", console)
+						}
 					}
 					return &daemonv1.GetRevocationSnapshotResponse{Users: []*daemonv1.UserVersion{{UserId: user, AuthVersion: 3}}, Servers: []*daemonv1.ServerVersion{{ServerId: srv, GrantGeneration: 2}}, Head: tc.head}, nil
 				}
@@ -189,4 +192,66 @@ func TestRevocationsGoOnAfterThePanelWentBack(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The snapshot of a restored panel fails, and halvod is started again before the
+// next one. No console gets in until the versions of the panel are there. The
+// second session finds no trace of the restore in its numbers any more; it takes
+// the log from the beginning (TASK-0713, S-03).
+func TestConsoleWaitsForTheVersionsOfARestoredPanel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newLinkHarness(t)
+		defer h.close()
+		a := withAuthority(t, h)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		user, srv := ids.New(ids.User), ids.New(ids.Server)
+		if err := errors.Join(h.store.Commit(ctx, nil, nil, &daemonv1.ServerStateChanged{ServerId: srv, State: daemonv1.ServerState_SERVER_STATE_RUNNING}), h.store.Ack(ctx, 1, 1),
+			a.Apply(ctx, []store.RevocationEntry{{Seq: 5, UserID: user, AuthVersion: 5}}, 5, nil)); err != nil {
+			t.Fatal(err)
+		}
+		original := h.hello
+		var cursors []uint64
+		h.hello = func(req *daemonv1.HelloRequest) (*daemonv1.HelloResponse, error) {
+			res, err := original(req)
+			cursors = append(cursors, req.GetRevocationCursor())
+			res.RevocationHead = 3
+			if len(cursors) > 1 {
+				res.Revocations = []*daemonv1.RevocationEntry{userRevocation(3, user, 4)}
+			}
+			return res, err
+		}
+		h.rpc = func(string, proto.Message) (proto.Message, error) {
+			return nil, connect.NewError(connect.CodeUnavailable, "the panel stops")
+		}
+		revoked := revocation.Session{UserID: user, ServerID: srv, AuthVersion: 3, GrantGeneration: 1, IgnoreStale: true}
+		good := revoked
+		good.AuthVersion = 4
+		if err := h.client.session(ctx); connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatal("the session with the failed snapshot:", err)
+		}
+		if a.Check(revoked) == nil || a.Check(good) == nil {
+			t.Error("a console is accepted without the versions of the panel")
+		}
+		again, err := revocation.New(ctx, h.store, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer again.Close()
+		h.client.Revocations = again
+		if again.Check(revoked) == nil || again.Check(good) == nil {
+			t.Error("a console is accepted without the versions of the panel after a restart of halvod")
+		}
+		done := make(chan error, 1)
+		go func() { done <- h.client.session(ctx) }()
+		<-h.peers
+		synctest.Wait()
+		if r, g := again.Check(revoked), again.Check(good); !errors.Is(r, revocation.ErrRevoked) || g != nil || !slices.Equal(cursors, []uint64{5, 0}) {
+			t.Errorf("with the versions: revoked %v, good %v, cursors %v", r, g, cursors)
+		}
+		cancel()
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	})
 }
