@@ -8,6 +8,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { msw } from "msw/vite";
 import { defineConfig } from "vite";
+import { catalogSplit } from "./scripts/catalog-split.ts";
 import { entryBudget } from "./scripts/entry-budget.ts";
 
 /**
@@ -76,6 +77,7 @@ export default defineConfig(({ mode }) => ({
     // pushed past 10 s (TASK-0300). Dev and production builds still split.
     tanstackRouter({ target: "react", autoCodeSplitting: process.env.VITEST === undefined }),
     react(),
+    catalogSplit(),
     // Native Lingui macro transform; must run before the React Compiler (Lingui docs).
     lingui({ macroTransform: true }),
     babel({ presets: [reactCompilerPreset(compilerOptions)] }),
@@ -93,6 +95,11 @@ export default defineConfig(({ mode }) => ({
       preserveEntrySignatures: false,
       output: {
         strictExecutionOrder: true,
+        // TASK-0690: the two halves of a catalog differ only in the query of their module.
+        chunkFileNames: ({ facadeModuleId }) =>
+          facadeModuleId?.endsWith("?signed-in")
+            ? "assets/messages-signed-in-[hash].js"
+            : "assets/[name]-[hash].js",
         codeSplitting: {
           // Avoid a request for tiny shared helpers/icons. The bounded
           // duplication keeps large route libraries and catalogs separate.

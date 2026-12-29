@@ -8,7 +8,7 @@ import {
   setServerForbiddenHandler,
   setUnauthorizedHandler,
 } from "@/lib/api";
-import { LOCALES, type Locale, loadCatalog } from "@/lib/i18n";
+import { activateSignedInTexts, LOCALES, type Locale, loadCatalog } from "@/lib/i18n";
 import { clearMaintenance } from "@/lib/maintenance";
 import { FakeFitAddon, FakeTerminal } from "@/test/fake-terminal";
 import { FakeWebSocket } from "@/test/fake-websocket";
@@ -19,6 +19,7 @@ vi.mock("@xterm/addon-fit", () => ({ FitAddon: FakeFitAddon }));
 
 // The app loads catalogs on demand (TASK-0187); tests load them all up front,
 // so activateLocale switches in the same tick as before (no await needed).
+await activateSignedInTexts();
 await Promise.all(Object.keys(LOCALES).map((locale) => loadCatalog(locale as Locale)));
 
 // Route loads and code-split chunks can take several seconds on a busy machine (for

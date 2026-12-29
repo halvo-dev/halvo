@@ -4,6 +4,7 @@ import { accountQueryOptions } from "@/features/account/account-queries";
 import { applyAccountRegion, loadShell } from "@/features/account/applied-preferences";
 import { SudoProvider } from "@/features/auth/sudo";
 import { isApiError } from "@/lib/api";
+import { activateSignedInTexts, preloadSignedInTexts } from "@/lib/i18n";
 import { sessionQueryOptions } from "@/lib/session";
 
 export const Route = createFileRoute("/_app")({
@@ -22,6 +23,9 @@ export const Route = createFileRoute("/_app")({
       }
       throw error;
     }
+    // TASK-0690: the sign-in page has loaded only its own texts. The others load
+    // alongside the account; no page below renders before they are there.
+    preloadSignedInTexts();
     // SPEC-0009 D25 (TASK-0180, TASK-0600): the shell's navigation, content
     // width and button style come from the account, so it is loaded before the
     // first render (no jump). Only after the session is known, so a signed-out
@@ -33,6 +37,7 @@ export const Route = createFileRoute("/_app")({
     // first page does not show the detected language first.
     const account = context.queryClient.getQueryData(accountQueryOptions.queryKey);
     if (account !== undefined) await applyAccountRegion(account);
+    await activateSignedInTexts();
   },
   component: () => (
     <SudoProvider>
