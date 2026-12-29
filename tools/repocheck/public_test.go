@@ -34,6 +34,45 @@ func run(t *testing.T, dir, stdin string, args ...string) (int, string, string) 
 	return code, stdout.String(), stderr.String()
 }
 
+// Task: TASK-0723 AC-01, AC-02
+func TestTasksSpecFile(t *testing.T) {
+	t.Setenv(notes.EnvDir, "")
+	withSpec := func(id, spec string) string {
+		return strings.NewReplacer("TASK-0042", id, "spec: SPEC-0001", "spec: "+spec).Replace(fixtureTask)
+	}
+	for _, base := range []string{"", notes.DefaultDir + "/"} {
+		dir := t.TempDir()
+		write(t, dir, base+"specs/SPEC-0001-x.md", "# X\n")
+		write(t, dir, "docs/architecture/01-x.md", "# X\n")
+		// A spec file of the notes, a document of the repository, and no file.
+		write(t, dir, base+"tasks/TASK-0001-spec.md", withSpec("TASK-0001", "specs/SPEC-0001-x.md # comment"))
+		write(t, dir, base+"tasks/TASK-0002-docs.md", withSpec("TASK-0002", "docs/architecture/01-x.md"))
+		write(t, dir, base+"tasks/TASK-0003-none.md", withSpec("TASK-0003", "none (post-v1)"))
+		write(t, dir, base+"tasks/TASK-0004-empty.md", withSpec("TASK-0004", ""))
+		if code, out, errs := run(t, dir, "", "tasks"); code != 0 || out != "" || errs != "" {
+			t.Fatalf("%q existing specs: exit %d %q %q", base, code, out, errs)
+		}
+
+		write(t, dir, base+"tasks/TASK-0005-gone.md", withSpec("TASK-0005", "specs/SPEC-0001-y.md"))
+		write(t, dir, base+"tasks/TASK-0006-ending.md", withSpec("TASK-0006", "specs/SPEC-0001-x"))
+		write(t, dir, base+"tasks/TASK-0007-folder.md", withSpec("TASK-0007", "specs/"))
+		write(t, dir, base+"tasks/TASK-0008-name.md", withSpec("TASK-0008", "SPEC-0001-x.md"))
+		code, _, errs := run(t, dir, "", "tasks")
+		want := "TASK-0005-gone.md: spec names a file that does not exist: specs/SPEC-0001-y.md\n" +
+			"TASK-0006-ending.md: spec names a file that does not exist: specs/SPEC-0001-x\n" +
+			"TASK-0007-folder.md: spec names a file that does not exist: specs/\n" +
+			"TASK-0008-name.md: spec names a file that does not exist: SPEC-0001-x.md\n" +
+			"repocheck tasks: 4 problem(s)\n"
+		if code != 1 || errs != want {
+			t.Fatalf("%q missing specs: exit %d\n%s\nwant\n%s", base, code, errs, want)
+		}
+		// The scope of a pull request does not depend on the spec of any task.
+		if code, _, errs := run(t, dir, "docs/a.md\n", "scope", "-title", "TASK-0001: X"); code != 0 {
+			t.Fatalf("%q scope: exit %d %q", base, code, errs)
+		}
+	}
+}
+
 // Task: TASK-0324 AC-01
 func TestTasksAndScopeInternalNotes(t *testing.T) {
 	t.Setenv(notes.EnvDir, "")
