@@ -447,13 +447,18 @@ func holders(target string) []string {
 	var found []string
 	own, _ := os.Readlink("/proc/self/ns/mnt")
 	seen := map[string]bool{own: true}
+	proc, err := os.OpenRoot("/proc")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	defer func() { _ = proc.Close() }()
 	entries, _ := os.ReadDir("/proc")
 	for _, e := range entries {
 		pid := e.Name()
 		if _, err := strconv.Atoi(pid); err != nil {
 			continue
 		}
-		command, _ := os.ReadFile(filepath.Join("/proc", pid, "comm"))
+		command, _ := proc.ReadFile(filepath.Join(pid, "comm"))
 		name := strings.TrimSpace(string(command)) + "(" + pid + ")"
 		for _, link := range openIn(pid, target) {
 			found = append(found, name+" "+link)
@@ -463,7 +468,7 @@ func holders(target string) []string {
 			continue
 		}
 		seen[namespace] = true
-		if mounts, _ := os.ReadFile(filepath.Join("/proc", pid, "mountinfo")); strings.Contains(string(mounts), " "+target+" ") {
+		if mounts, _ := proc.ReadFile(filepath.Join(pid, "mountinfo")); strings.Contains(string(mounts), " "+target+" ") {
 			found = append(found, "mount namespace of "+name)
 		}
 	}
