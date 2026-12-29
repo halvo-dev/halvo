@@ -8008,10 +8008,13 @@ type ActivitySummaryServer struct {
 
 // AdminBackup defines model for AdminBackup.
 type AdminBackup struct {
-	Attempts      int64                `json:"attempts"`
-	BytesAdded    *int64               `json:"bytes_added"`
-	CreatedAt     time.Time            `json:"created_at"`
-	DeletionState *BackupDeletionState `json:"deletion_state"`
+	Attempts   int64  `json:"attempts"`
+	BytesAdded *int64 `json:"bytes_added"`
+
+	// CountsTowardLimit SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel.
+	CountsTowardLimit *bool                `json:"counts_toward_limit,omitempty"`
+	CreatedAt         time.Time            `json:"created_at"`
+	DeletionState     *BackupDeletionState `json:"deletion_state"`
 
 	// ErrorType RFC 9457 Problem type URI from the error catalog; null without an error.
 	ErrorType        *string            `json:"error_type"`
@@ -8735,9 +8738,12 @@ type Backup struct {
 	BytesAdded      *int64     `json:"bytes_added"`
 
 	// ContentDigest SPEC-0006 D125; the SHA-256 ID of the snapshot's root tree. Absent until the node reported it. Metadata only: a restore never relies on it.
-	ContentDigest *string              `json:"content_digest,omitempty"`
-	CreatedAt     time.Time            `json:"created_at"`
-	DeletionState *BackupDeletionState `json:"deletion_state"`
+	ContentDigest *string `json:"content_digest,omitempty"`
+
+	// CountsTowardLimit SPEC-0006 D89: whether the backup takes a slot of its server's backup_limit, by the rule createBackup counts with. False for a failed backup, for one whose server is gone and for a rotated backup whose deletion failed. Absent from an older panel.
+	CountsTowardLimit *bool                `json:"counts_toward_limit,omitempty"`
+	CreatedAt         time.Time            `json:"created_at"`
+	DeletionState     *BackupDeletionState `json:"deletion_state"`
 
 	// Entries Files plus directories in the snapshot, as counted by the node at backup time (SPEC-0006 D111). Absent/null for older outcomes or before the backup succeeded.
 	Entries *int64 `json:"entries,omitempty"`
