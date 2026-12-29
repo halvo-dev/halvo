@@ -470,6 +470,15 @@ func (s *Service) GetAllocation(ctx context.Context, dbtx db.DBTX, id string) (A
 	return fromAlloc(r), nil
 }
 
+// GetAllocations reads allocations by ID; one that does not exist is left out.
+func (s *Service) GetAllocations(ctx context.Context, allocIDs []string) ([]Allocation, error) {
+	rows, err := store.New(s.pool).GetAllocations(ctx, allocIDs)
+	if err != nil {
+		return nil, fmt.Errorf("infra: get allocations: %w", err)
+	}
+	return convert(rows, func(r store.GetAllocationsRow) allocRow { return allocRow(r) }), nil
+}
+
 // LockAllocations locks the given allocations FOR UPDATE in ID order and
 // returns the existing ones by ID.
 func (s *Service) LockAllocations(ctx context.Context, tx pgx.Tx, allocIDs []string) (map[string]Allocation, error) {

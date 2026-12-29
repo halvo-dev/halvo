@@ -165,6 +165,7 @@ type mountedServer struct {
 	EggID      string
 	EnabledBy  string
 	Deleting   bool
+	Forced     bool // removed from the panel, its node has not confirmed
 	Transfers  bool
 	Generation int64
 	// Nodes is where the server may run next: its node, or the source and the
@@ -190,7 +191,8 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 	if _, err := pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		return nil, dbErr("lock mount servers", err)
 	}
-	rows, err = tx.Query(ctx, `SELECT s.id, coalesce(s.egg_id, ''), sm.enabled_by, s.deletion_state IS NOT NULL, t.nodes IS NOT NULL, s.generation,
+	rows, err = tx.Query(ctx, `SELECT s.id, coalesce(s.egg_id, ''), sm.enabled_by, s.deletion_state IS NOT NULL,
+ s.deletion_state IS NOT DISTINCT FROM 'forced', t.nodes IS NOT NULL, s.generation,
  coalesce(t.nodes, ARRAY[s.node_id])
  FROM servers.servers s JOIN servers.server_mounts sm ON sm.server_id = s.id
  LEFT JOIN LATERAL (SELECT ARRAY[t.source_node_id, t.target_node_id] AS nodes FROM servers.transfers t
@@ -203,7 +205,7 @@ func lockMountServers(ctx context.Context, tx pgx.Tx, mountID string) ([]mounted
 	var out []mountedServer
 	for rows.Next() {
 		var m mountedServer
-		if err := rows.Scan(&m.ID, &m.EggID, &m.EnabledBy, &m.Deleting, &m.Transfers, &m.Generation, &m.Nodes); err != nil {
+		if err := rows.Scan(&m.ID, &m.EggID, &m.EnabledBy, &m.Deleting, &m.Forced, &m.Transfers, &m.Generation, &m.Nodes); err != nil {
 			return nil, dbErr("mount servers", err)
 		}
 		out = append(out, m)
