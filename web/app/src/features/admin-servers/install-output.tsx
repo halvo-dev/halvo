@@ -86,6 +86,7 @@ export function InstallOutput({ server }: { server: Server }) {
   >({ kind: "idle" });
 
   async function download() {
+    if (downloadState.kind === "pending") return;
     setDownloadState({ kind: "pending" });
     try {
       await downloadFullLog(server.id, server.name);
@@ -134,7 +135,7 @@ export function InstallOutput({ server }: { server: Server }) {
         <Button
           variant="outline"
           aria-busy={downloadState.kind === "pending"}
-          disabled={downloadState.kind === "pending"}
+          aria-disabled={downloadState.kind === "pending"}
           onClick={() => void download()}
         >
           <DownloadIcon aria-hidden="true" />

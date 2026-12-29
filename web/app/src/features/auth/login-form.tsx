@@ -198,7 +198,7 @@ export function LoginForm({
         <Trans>Stay signed in on this device for up to 30 days</Trans>
       </Label>
       <CaptchaCheck captcha={captcha} />
-      <Button type="submit" className="w-full" disabled={pending} aria-busy={pending}>
+      <Button type="submit" className="w-full" aria-disabled={pending} aria-busy={pending}>
         {pending ? <Trans>Signing in…</Trans> : <Trans>Sign in</Trans>}
       </Button>
     </form>

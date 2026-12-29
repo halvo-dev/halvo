@@ -486,7 +486,7 @@ function ResourceForm({ admin, onDone }: { admin: AdminServer; onDone: () => Pro
         <SideSheetClose render={<Button type="button" variant="outline" />}>
           <Trans>Cancel</Trans>
         </SideSheetClose>
-        <Button type="submit" aria-busy={pending} disabled={pending}>
+        <Button type="submit" aria-busy={pending} aria-disabled={pending}>
           {pending ? <Trans>Sending…</Trans> : <Trans>Apply</Trans>}
         </Button>
       </SideSheetFooter>

@@ -72,7 +72,7 @@ func (s *Service) ListAdminBackups(ctx context.Context, subj authz.Subject, f op
  'id',b.id,'server_id',b.server_id,'name',b.name,'state',b.state,'error_type',CASE WHEN b.error_code IS NULL THEN NULL ELSE 'urn:halvo:problem:'||b.error_code END,
  'locked',b.locked,'scheduled',b.scheduled,'ignored',b.ignored,'bytes_added',b.bytes_added,'total_bytes',b.total_bytes,'files',b.files,'snapshot_id',b.snapshot_id,
  'incomplete',b.incomplete,'unreadable_files',b.unreadable_files,'attempts',b.attempts,'target_kind',t.kind,'created_at',b.created_at,'started_at',b.started_at,'finished_at',b.finished_at,
- 'deletion_state',b.deletion_state,'counts_toward_limit',`+takesSlot+`,'repository_id',r.id,'origin_server_id',r.origin_server_id,'origin_server_name',r.origin_server_name,'orphaned',r.server_id IS NULL,'node_id',r.node_id)
+ 'deletion_state',b.deletion_state,'repository_id',r.id,'origin_server_id',r.origin_server_id,'origin_server_name',r.origin_server_name,'orphaned',r.server_id IS NULL,'node_id',r.node_id)
  FROM backups.backups b JOIN backups.repositories r ON r.id=b.repository_id JOIN backups.targets t ON t.id=r.target_id
  WHERE b.deleted_at IS NULL AND ($1::text='' OR b.id<$1) AND ($2::text IS NULL OR r.origin_server_id=$2) AND ($3::text IS NULL OR r.node_id=$3)
  AND ($4::text IS NULL OR r.target_id=$4) AND ($5::text IS NULL OR b.state=$5) AND ($6::boolean IS NULL OR (r.server_id IS NULL)=$6)

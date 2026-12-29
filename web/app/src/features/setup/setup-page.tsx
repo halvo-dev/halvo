@@ -178,9 +178,15 @@ export function SetupPage() {
   }, [refusedLink]);
   const handoverSettled = !handingOver || handover.isSuccess || handover.isError;
   const state = useQuery({ ...setupStateQueryOptions, enabled: handoverSettled });
-  // Why the wizard went back to the code form (the setup session ended), kept
-  // here because the wizard that received the refusal is gone by then.
+  // Why the wizard shows another step or the code form than a moment ago, kept
+  // here because what received the refusal is gone by then.
   const [staleNotice, setStaleNotice] = useState<string | undefined>(undefined);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // On a phone the pressed button can be a screen below the notice. (jsdom
+    // has no scrollIntoView.)
+    if (staleNotice !== undefined) noticeRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [staleNotice]);
   // WCAG 2.4.3: swapping the code form and the wizard is no navigation, so the
   // page moves focus itself to what replaced the focused control.
   const view =
@@ -210,9 +216,10 @@ export function SetupPage() {
   const notices = (
     <>
       {/* Always there for screen readers; empty, it takes no gap. */}
-      <div aria-live="polite" className="empty:-mb-6">
+      <div ref={noticeRef} aria-live="polite" className="scroll-my-4 empty:-mb-6">
         {staleNotice !== undefined && (
-          <Alert data-notice="setup-stale">
+          // Not an alert of its own: the region around it says the text, once.
+          <Alert role="note" data-notice="setup-stale">
             <ShieldAlertIcon aria-hidden="true" />
             <AlertDescription className="break-words">{staleNotice}</AlertDescription>
           </Alert>
@@ -524,7 +531,7 @@ function CodeForm({ focusOnMount, onStarted }: { focusOnMount: boolean; onStarte
               {failure}
             </p>
           )}
-          <Button type="submit" className="self-start" aria-busy={pending} disabled={pending}>
+          <Button type="submit" className="self-start" aria-busy={pending} aria-disabled={pending}>
             {pending ? t`Checking…` : t`Start the setup`}
           </Button>
         </form>
@@ -832,7 +839,7 @@ function Wizard({
           </h2>
         </div>
         {props === undefined ? (
-          <FinishStep state={state} />
+          <FinishStep state={state} onNotice={onNotice} />
         ) : current === "language" ? (
           <LanguageStep {...props} />
         ) : current === "instance" ? (
@@ -861,7 +868,13 @@ function Wizard({
 }
 
 /** Step 10 (D20(10), D49(3)): completing closes every setup route and its session. */
-function FinishStep({ state }: { state: SetupState }) {
+function FinishStep({
+  state,
+  onNotice,
+}: {
+  state: SetupState;
+  onNotice: (notice: string | undefined) => void;
+}) {
   const { t, i18n } = useLingui();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -873,13 +886,15 @@ function FinishStep({ state }: { state: SetupState }) {
     if (pending) return;
     setPending(true);
     setFailure(undefined);
+    onNotice(undefined);
     try {
       await unwrap(api.POST("/api/setup/complete"));
       queryClient.removeQueries({ queryKey: ["setup"] });
       await navigate({ to: "/admin" });
     } catch (error) {
       if (isApiError(error, "conflict")) {
-        setFailure(t`A required step is not done yet. The setup shows it again.`);
+        // Above the step: it is still there when the missing step replaces this one.
+        onNotice(t`A required step is not done yet. The setup shows it again.`);
         // Not awaited: the reason is on the page, so the next try may start.
         void queryClient.invalidateQueries({ queryKey: setupKeys.state });
       } else if (isApiError(error, "token_invalid") || isApiError(error, "setup_completed")) {

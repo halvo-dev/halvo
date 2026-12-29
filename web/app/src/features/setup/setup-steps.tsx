@@ -144,7 +144,7 @@ function SkipButton({
       type="button"
       variant="outline"
       aria-busy={pending}
-      disabled={pending}
+      aria-disabled={pending}
       onClick={onSkip}
     >
       <Trans>Skip for now</Trans>
@@ -227,7 +227,7 @@ export function LanguageStep(props: StepProps) {
         type="submit"
         className="self-start"
         aria-busy={action.pending}
-        disabled={action.pending}
+        aria-disabled={action.pending}
       >
         {action.pending ? t`Saving…` : t`Continue`}
       </Button>
@@ -261,6 +261,7 @@ export function InstanceStep({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (action.pending) return;
     const local = new Map<string, string>();
     const trimmed = name.trim();
     const host = domain.trim().toLowerCase();
@@ -326,7 +327,7 @@ export function InstanceStep({
           type="submit"
           className="self-start"
           aria-busy={action.pending}
-          disabled={action.pending}
+          aria-disabled={action.pending}
         >
           {action.pending ? t`Saving…` : t`Continue`}
         </Button>
@@ -352,6 +353,7 @@ export function AdminStep(props: StepProps) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (action.pending) return;
     // S-13: the password is read from the input once and never kept in state.
     const password = passwordRef.current?.value ?? "";
     const confirm = confirmRef.current?.value ?? "";
@@ -447,7 +449,7 @@ export function AdminStep(props: StepProps) {
         type="submit"
         className="self-start"
         aria-busy={action.pending}
-        disabled={action.pending}
+        aria-disabled={action.pending}
       >
         {action.pending ? t`Creating the account…` : t`Create the admin account`}
       </Button>
@@ -532,7 +534,7 @@ function MarkStep({
         <Button
           size="wrap"
           aria-busy={action.pending}
-          disabled={action.pending}
+          aria-disabled={action.pending}
           onClick={() => void action.run({ action: "complete" })}
         >
           {action.pending ? t`Saving…` : doneLabel}
@@ -653,8 +655,9 @@ function TerminalStep({
         <Button
           size="wrap"
           aria-busy={action.pending}
-          disabled={action.pending}
+          aria-disabled={action.pending}
           onClick={() => {
+            if (action.pending) return;
             if (!confirmed) {
               setMissing(true);
               document.getElementById(id)?.focus();
@@ -796,6 +799,7 @@ function LocalNode({ props }: { props: StepProps }) {
   }
 
   async function issueToken(node: Node) {
+    if (issuing !== undefined) return;
     setIssuing(node.id);
     setIssueError(undefined);
     try {
@@ -873,7 +877,8 @@ function LocalNode({ props }: { props: StepProps }) {
               <Button
                 size="wrap"
                 variant="outline"
-                disabled={issuing !== undefined}
+                aria-busy={issuing === node.id}
+                aria-disabled={issuing !== undefined}
                 onClick={() => void issueToken(node)}
               >
                 <KeyRoundIcon aria-hidden="true" />
@@ -939,7 +944,8 @@ function LocalNode({ props }: { props: StepProps }) {
         <Button
           size="wrap"
           aria-busy={action.pending}
-          disabled={!ready || action.pending}
+          disabled={!ready}
+          aria-disabled={action.pending}
           aria-describedby={ready ? undefined : `${id}-wait`}
           onClick={() =>
             void action.run(
