@@ -318,7 +318,7 @@ func TestAttackAdminUserAccessInput(t *testing.T) {
 		status       int
 	}{
 		{http.MethodPatch, "/preferences", `{}`, http.StatusUnprocessableEntity},
-		{http.MethodPatch, "/preferences", `{"language":"fr"}`, http.StatusUnprocessableEntity},
+		{http.MethodPatch, "/preferences", `{"language":"xx"}`, http.StatusUnprocessableEntity},
 		{http.MethodPatch, "/preferences", `{"language":null}`, http.StatusUnprocessableEntity},
 		{http.MethodPatch, "/preferences", `{"timezone":"Mars/Olympus"}`, http.StatusUnprocessableEntity},
 		{http.MethodPatch, "/preferences", `{"timezone":7}`, http.StatusUnprocessableEntity},

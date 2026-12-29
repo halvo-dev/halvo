@@ -47,7 +47,7 @@ import {
   unwrap,
 } from "@/lib/api";
 import { failureText, pointerErrors } from "@/lib/form-errors";
-import { activateLocale, LOCALES, type Locale } from "@/lib/i18n";
+import { activateLocale, isLocale, LOCALES, type Locale } from "@/lib/i18n";
 
 export interface StepProps {
   step: SetupStep;
@@ -184,7 +184,7 @@ function AdminLink({ to, children }: { to: string; children: ReactNode }) {
 export function LanguageStep(props: StepProps) {
   const { t, i18n } = useLingui();
   const action = useStepAction(props);
-  const [language, setLanguage] = useState<Locale>(i18n.locale === "de" ? "de" : "en");
+  const [language, setLanguage] = useState<Locale>(isLocale(i18n.locale) ? i18n.locale : "en");
   return (
     <form
       className="flex min-w-0 flex-col gap-4"

@@ -22,6 +22,9 @@ func (w *world) sweep(t *testing.T) {
 	if err := w.s.SweepOperations(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if err := w.s.PruneHistory(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // settledCommands copies a command n times in a final state, settled at an age.
@@ -258,7 +261,7 @@ func TestHistoryRacesReport(t *testing.T) {
 	}
 	limited, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := w.s.SweepOperations(limited); err != nil {
+	if err := w.s.PruneHistory(limited); err != nil {
 		t.Fatalf("the sweep waited for a held command: %v", err)
 	}
 	if w.commandCount(t, "other") != "0" || w.commandCount(t, cmd.CommandId) != "1" {

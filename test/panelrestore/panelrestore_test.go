@@ -111,6 +111,26 @@ func (w *world) settled() {
 	})
 }
 
+// stopQuiet stops the node when it has nothing left to tell the panel. After
+// settled, one more event can come: the node stores the one of a revocation
+// after its revocation cursor, and a command can arrive twice.
+func (w *world) stopQuiet() {
+	w.t.Helper()
+	for range 20 {
+		w.node.stop()
+		last, acked, err := w.node.store.Cursor(w.t.Context())
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		if last == acked {
+			return
+		}
+		w.node.connect()
+		w.settled()
+	}
+	w.t.Fatal("the node always has one more event")
+}
+
 // answered waits until the node has answered every command of the panel.
 func (w *world) answered() {
 	w.t.Helper()
@@ -469,7 +489,7 @@ func TestNoRestore(t *testing.T) {
 	closed := make(chan error, 1)
 	again := func(when string) {
 		t.Helper()
-		w.node.stop()
+		w.stopQuiet()
 		specs, last := w.node.count(specRPC), w.node.lastEvent()
 		w.node.connect()
 		w.settled()
@@ -491,6 +511,7 @@ func TestNoRestore(t *testing.T) {
 	again("empty log")
 	w.newPassword(w.owner)
 	w.newPassword(w.other)
+	w.answered()
 	w.settled()
 	s := w.session(w.owner)
 	s.Close = func(reason error) { closed <- reason }

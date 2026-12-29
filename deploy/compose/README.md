@@ -45,7 +45,12 @@ Every start runs `halvo migrate --backup-dir /var/lib/halvo/backups/db`
 first: it writes a `pg_dump -Fc` of the database (`halvo-<schema
 version>-<time>.dump`) before migrating and refuses a database whose schema
 is newer than the image (`schema_too_new`), so an older image never runs on
-a newer schema.
+a newer schema. A second dump within the same second gets the name
+`halvo-<schema version>-<time>_2.dump`.
+
+After a successful start it keeps the newest 10 dumps, and the newest one of
+each of the last three older schema versions, which a rollback may need. It
+removes the other dumps, but no file with another name.
 
 ## Rollback
 

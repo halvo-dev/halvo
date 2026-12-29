@@ -50,6 +50,10 @@ type world struct {
 	// (daemonOnly).
 	daemonPkg int
 
+	// owner is the owner URL in the credentials directory and database the
+	// name in update.env.
+	owner, database string
+
 	mu         sync.Mutex
 	files      map[string][]byte
 	now        time.Time
@@ -79,7 +83,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	w := &world{t: t, dir: dir, key: releasetest.NewKey(t), files: map[string][]byte{}, now: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC),
+	w := &world{t: t, dir: dir, owner: ownerURL, database: "halvo", key: releasetest.NewKey(t), files: map[string][]byte{}, now: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC),
 		version: 92, healthy: true, uid: os.Getuid(), gid: os.Getgid()}
 	w.requests = filepath.Join(dir, "update-requests")
 	w.helperDir = filepath.Join(dir, "halvo-update")
@@ -193,7 +197,7 @@ func (w *world) env() helper.Env {
 		},
 		Fetch: func(helper.Config) (helper.Doer, helper.Doer, error) { return w.srv.Client(), w.srv.Client(), nil },
 		DB: func(_ context.Context, owner secret.Secret, name string) (helper.Facts, error) {
-			if owner.Reveal() != ownerURL || name != "halvo" {
+			if owner.Reveal() != w.owner || name != w.database {
 				return helper.Facts{}, errors.New("wrong owner URL or database")
 			}
 			w.mu.Lock()
@@ -301,7 +305,7 @@ func (f *fakeRunner) Run(_ context.Context, c helper.Command) (string, error) {
 			}
 		}
 		owner, err := os.ReadFile(filepath.Join(dir, helper.CredOwnerURL))
-		if err != nil || string(owner) != ownerURL {
+		if err != nil || string(owner) != w.owner {
 			w.t.Errorf("owner credential %q %v", owner, err)
 		}
 		if fi, err := os.Stat(filepath.Join(dir, helper.CredMasterKey)); err != nil || fi.Mode().Perm() != 0o400 {

@@ -1,24 +1,23 @@
 import { i18n, type Messages } from "@lingui/core";
-import type { Schemas } from "@/lib/api";
 import localeNames from "@/locales/locales.json";
 
-/** A language the account can store (contract); only such a one can be chosen. */
-export type Locale = NonNullable<Schemas["AccountUpdate"]["language"]>;
-
-/** Every language of Halvo (ADR-0046 §8) as a BCP 47 tag, the form `Intl` takes. */
-export type KnownLocale = keyof typeof localeNames;
+/**
+ * A language of Halvo (ADR-0046 §8) as a BCP 47 tag, the form `Intl` takes. The
+ * contract has the same list; the type check of i18n.test.ts compares the two.
+ */
+export type Locale = keyof typeof localeNames;
 
 const STORAGE_KEY = "halvo.locale";
 
-const ALL = Object.keys(localeNames) as KnownLocale[];
+const ALL = Object.keys(localeNames) as Locale[];
 
 /** The languages with a team that keeps them complete; the community reviews the others. */
-const MAINTAINED: ReadonlySet<KnownLocale> = new Set(["en", "de"]);
+const MAINTAINED: ReadonlySet<Locale> = new Set(["en", "de"]);
 
-const RIGHT_TO_LEFT: ReadonlySet<KnownLocale> = new Set(["ar"]);
+const RIGHT_TO_LEFT: ReadonlySet<Locale> = new Set(["ar"]);
 
 /** The name of a locale's directory: pt-BR is in pt_BR, everywhere else it is pt-BR. */
-export function localeDirectory(locale: KnownLocale): string {
+export function localeDirectory(locale: Locale): string {
   return locale.replaceAll("-", "_");
 }
 
@@ -30,33 +29,23 @@ export function localeDirectory(locale: KnownLocale): string {
  */
 const CATALOGS = import.meta.glob<{ messages: Messages }>("../locales/*/messages.po");
 
-const catalogOf = (locale: KnownLocale) =>
-  CATALOGS[`../locales/${localeDirectory(locale)}/messages.po`];
+const catalogOf = (locale: Locale) => CATALOGS[`../locales/${localeDirectory(locale)}/messages.po`];
 
 /**
- * What the account can store (contract). A language it cannot store would be
- * gone at the next sign-in, so it is not offered. The type check fails here
- * when the contract allows more.
- */
-const ACCOUNT_LANGUAGES = { en: true, de: true } satisfies Record<Locale, true>;
-
-/** The languages a person can choose: translated, and the account can store them. */
-export function offeredLocales(
-  translated: (locale: KnownLocale) => boolean,
-  storable: object = ACCOUNT_LANGUAGES,
-): KnownLocale[] {
-  return ALL.filter((locale) => translated(locale) && Object.hasOwn(storable, locale));
-}
-
-const OFFERED = offeredLocales((locale) => catalogOf(locale) !== undefined);
-
-/**
- * The offered languages with their names. A name is in its own language and is
- * not translated.
+ * The languages a person can choose, those with translations, and their names.
+ * A name is in its own language and is not translated.
  */
 export const LOCALES = Object.fromEntries(
-  OFFERED.map((locale) => [locale, localeNames[locale]]),
-) as Record<Locale, string>;
+  ALL.filter((locale) => catalogOf(locale) !== undefined).map((locale) => [
+    locale,
+    localeNames[locale],
+  ]),
+) as Partial<Record<Locale, string>>;
+
+/** The name of any language of Halvo, translated or not; other values stay as they are. */
+export function localeName(value: string): string {
+  return isKnownLocale(value) ? localeNames[value] : value;
+}
 
 /** Whether the community, not a team of Halvo, reviews the translation. */
 export function isCommunityReviewed(locale: string): boolean {
@@ -64,15 +53,15 @@ export function isCommunityReviewed(locale: string): boolean {
 }
 
 /** The catalog loads started so far; a failed one is dropped so a later call retries. */
-const loading = new Map<KnownLocale, Promise<void>>();
+const loading = new Map<Locale, Promise<void>>();
 /** The catalogs whose load has finished (their activation happens in the same tick). */
-const loaded = new Set<KnownLocale>();
+const loaded = new Set<Locale>();
 
 /**
  * Loads the catalog of `locale` once (concurrent calls share the load); does
  * not activate it. A language without translations reads English.
  */
-export function loadCatalog(locale: KnownLocale): Promise<void> {
+export function loadCatalog(locale: Locale): Promise<void> {
   let pending = loading.get(locale);
   if (pending === undefined) {
     const load = catalogOf(locale) ?? catalogOf("en");
@@ -92,7 +81,7 @@ export function loadCatalog(locale: KnownLocale): Promise<void> {
   return pending;
 }
 
-export function isKnownLocale(value: string | null | undefined): value is KnownLocale {
+export function isKnownLocale(value: string | null | undefined): value is Locale {
   return value !== null && value !== undefined && Object.hasOwn(localeNames, value);
 }
 
@@ -102,7 +91,7 @@ export function isLocale(value: string | null | undefined): value is Locale {
 }
 
 /** The locales a BCP 47 tag stands for, the closest first ("de-AT" is "de"). */
-export function localesOfTag(tag: string): KnownLocale[] {
+export function localesOfTag(tag: string): Locale[] {
   const [language = "", ...rest] = tag.toLowerCase().split(/[-_]/);
   if (language === "pt" && rest.includes("br")) return ["pt-BR", "pt"];
   if (language === "zh") {
@@ -152,9 +141,9 @@ export function detectLocale(): Locale {
  * build's pseudo-locale en-XA stands in for English, SPEC-0013 D18). Unset in
  * every shipped bundle.
  */
-let catalogAlias: ((locale: KnownLocale) => string) | undefined;
+let catalogAlias: ((locale: Locale) => string) | undefined;
 
-export function setCatalogAlias(alias: ((locale: KnownLocale) => string) | undefined): void {
+export function setCatalogAlias(alias: ((locale: Locale) => string) | undefined): void {
   catalogAlias = alias;
 }
 
@@ -167,7 +156,7 @@ export function directionOf(tag: string): "ltr" | "rtl" {
 let activation = 0;
 
 /** The language whose catalog the latest request still loads. */
-let awaited: KnownLocale | undefined;
+let awaited: Locale | undefined;
 
 /** The language chosen last: the one still loading, else the one shown. */
 export function chosenLocale(): string {
@@ -182,7 +171,7 @@ export function chosenLocale(): string {
  * earlier catalog arrives after it. Rejects when the catalog cannot be
  * loaded; the shown language is then unchanged.
  */
-export async function activateLocale(locale: KnownLocale, { persist = false } = {}): Promise<void> {
+export async function activateLocale(locale: Locale, { persist = false } = {}): Promise<void> {
   const request = ++activation;
   awaited = undefined;
   if (!loaded.has(locale)) {

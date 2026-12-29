@@ -268,7 +268,8 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 	f.Only("", obj, "name", "node_id", "egg", "owner_id", "limits", "egg_id", "container_port", "image_label",
 		"startup_label", "variables", "skip_install", "cpu", "jvm", "confirm_unlimited_cpu_contention",
 		"allocations", "allocation_limit", "force_outgoing_ip", "description", "external_id", "backup_limit", "from_backup_id", "database_limit",
-		"deploy", "start_on_completion", "container_settings", "startup_command", "oom_killer", "crash_overrides", "timezone", "autostart")
+		"deploy", "start_on_completion", "container_settings", "startup_command", "oom_killer", "crash_overrides", "timezone", "autostart",
+		"network_mode", "network_name")
 	if _, present := obj["start_on_completion"]; present {
 		in.StartOnCompletion = boolMember(&f, "", obj, "start_on_completion")
 	}
@@ -388,6 +389,17 @@ func ParseServerCreate(obj jsonbody.Object) (servers.CreateInput, error) {
 		}
 	}
 	in.StartupCommand = parseStartupCommand(&f, obj)
+	// Without a mode the server gets the default network of its node.
+	mode, network := parseNetwork(&f, obj)
+	if (mode != nil && *mode == servers.NetworkCustom) != (network != nil) {
+		f.Add("/network_name", apierrors.ValidationFailed)
+	}
+	if mode != nil {
+		in.NetworkMode = *mode
+	}
+	if network != nil {
+		in.NetworkName = *network
+	}
 	in.OOMKiller, in.Autostart = optionalBool(&f, "", obj, "oom_killer"), optionalBool(&f, "", obj, "autostart")
 	in.Timezone = parseTimezone(&f, obj).Value
 	if _, present := obj["crash_overrides"]; present {
@@ -613,8 +625,9 @@ type AdminServerJSON struct {
 	AllocationLimit *int                       `json:"allocation_limit"`
 	ForceOutgoingIP bool                       `json:"force_outgoing_ip"`
 	Generation      int                        `json:"generation"`
-	// SPEC-0013 D1 (TASK-0123).
+	// SPEC-0013 D1 (TASK-0123); network_name is null outside the mode custom.
 	NetworkMode *openapi.NetworkMode `json:"network_mode,omitempty"`
+	NetworkName *string              `json:"network_name"`
 	// SPEC-0005 (TASK-0048): always sent, also as null.
 	ExternalID  *string                 `json:"external_id"`
 	CustomImage *string                 `json:"custom_image"`
@@ -652,7 +665,8 @@ func AdminJSON(v servers.AdminView) AdminServerJSON {
 	jvm := JVMJSON(v.Server.JVM)
 	out := AdminServerJSON{Server: JSON(v.Server), Variables: []openapi.AdminServerVariable{}, JVM: &jvm,
 		Allocations: []openapi.ServerAllocation{}, ForceOutgoingIP: v.Server.ForceOutgoingIP, Generation: int(v.Server.ConfigGeneration),
-		ExternalID: v.Server.ExternalID, CustomImage: v.Server.CustomImage, NetworkMode: networkModeJSON(v.Server.NetworkMode)}
+		ExternalID: v.Server.ExternalID, CustomImage: v.Server.CustomImage, NetworkMode: networkModeJSON(v.Server.NetworkMode),
+		NetworkName: v.Server.NetworkName}
 	life, w := v.Server.Lifecycle, int(v.Server.IOWeight)
 	out.ContainerSettings = containerJSON(v.Server.Container)
 	out.StartupCommand, out.SkipInstall = v.Server.StartupCommand, v.Server.SkipInstall
@@ -709,9 +723,9 @@ func (h *Handlers) ReinstallServer(w http.ResponseWriter, r *http.Request, serve
 
 // networkModeJSON is Server.network_mode (SPEC-0013 D1): bridge unless set.
 func networkModeJSON(mode string) *openapi.NetworkMode {
-	m := openapi.NetworkModeBridge
-	if mode == string(openapi.NetworkModeMacvlan) {
-		m = openapi.NetworkModeMacvlan
+	m := openapi.NetworkMode(mode)
+	if !m.Valid() {
+		m = openapi.NetworkModeBridge
 	}
 	return &m
 }
