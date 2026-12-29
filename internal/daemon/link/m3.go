@@ -26,12 +26,37 @@ const (
 	LeaseBatch = 1000
 )
 
+// restored reports whether the panel was restored from an older dump since the
+// last session (TASK-0713): it has fewer events of this node than it confirmed,
+// or a shorter revocation log than the node applied. The revocation log of the
+// node then starts again. This comes before the events go back: if halvod ends
+// in between, the next session finds the same and does it again.
+func (c *Client) restored(ctx context.Context, hello *daemonv1.HelloResponse) (bool, error) {
+	_, confirmed, err := c.Store.Cursor(ctx)
+	if err != nil {
+		return false, ackError(err)
+	}
+	head := hello.GetRevocationHead()
+	if hello.GetAckedEventSeq() >= confirmed && (c.Revocations == nil || !c.Revocations.Ahead(head)) {
+		return false, nil
+	}
+	c.logger().Warn("the panel was restored from an older database; events and revocations go on from there, and the open file, SFTP and console sessions end",
+		"acked_event_seq", hello.GetAckedEventSeq(), "confirmed_event_seq", confirmed, "revocation_head", head)
+	if c.Revocations != nil {
+		if err = c.Revocations.Restart(ctx); err != nil {
+			return false, connect.NewError(connect.CodeUnavailable, "revocation state not applied").WithCause(err)
+		}
+	}
+	return true, nil
+}
+
 // catchUp applies the revocations of a HelloResponse (D42, § 6.4): the
 // entries cursor < seq ≤ head, ascending, and then head as the processed
-// cursor; or, when the gap cannot be served, a paged snapshot. Only then is
-// the state fresh again. Malformed batches end the session (retried).
-func (c *Client) catchUp(ctx context.Context, cursor uint64, hello *daemonv1.HelloResponse) error {
-	if hello.GetSnapshotRequired() {
+// cursor; or, when the gap cannot be served or the panel was restored, a paged
+// snapshot. Only then is the state fresh again. Malformed batches end the
+// session (retried).
+func (c *Client) catchUp(ctx context.Context, cursor uint64, hello *daemonv1.HelloResponse, restored bool) error {
+	if restored || hello.GetSnapshotRequired() {
 		return c.snapshot(ctx)
 	}
 	head := hello.GetRevocationHead()

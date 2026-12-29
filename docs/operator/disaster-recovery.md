@@ -135,13 +135,16 @@ Nodes connect to the panel on their own and retry while it is away. A node recon
 sudo halvo node list
 ```
 
-A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
+A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. A node that finds the database older than what it knows also logs `the panel was restored from an older database; events and revocations go on from there`, and the open file, SFTP and console sessions on it end; users open them again. The line is missing when nothing on the node had changed since the dump, and sometimes when the node cannot tell. If only events of backups were lost, the line says so, and no session ends. For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
 
 | The node logs | Cause | Fix |
 |---|---|---|
 | `panel link disconnected` with `connection refused` or a timeout | the URL does not reach the new host | DNS, address, firewall port 443 |
 | the old and the new certificate fingerprint with a re-pin command | the panel serves another certificate than the node pinned (for example the bundle was not restored) | restore `/var/lib/halvo/tls` from the bundle (step 4), or re-pin the node ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)) |
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
+| `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
+| `halvod stopped` with `epoch moved backwards` | the node runs `halvod` 1.0.0-beta.1 and was enrolled more than once after the dump; the restored panel counts the enrollments from there | update `halvod` on the node, and it starts with the enrollment it has; or re-enroll it again until it starts, every time raises the number by one |
+| `halvod stopped` with `node.json and node.key are from an earlier enrollment` | these two files are older than the state of the node, for example from a backup; nothing was changed | put the current files back, or re-enroll the node (below). If these are the current files, `halvod` has run with older ones in between that it did not know ([Data directory](nodes.md#data-directory)), and only a new enrollment helps |
 
 Re-enrolling a node keeps its servers and their files:
 
@@ -155,7 +158,7 @@ sudo systemctl restart halvod
 sudo shred -u /root/halvo-token
 ```
 
-`halvo node token` prints `enrollment_token:`, `expires_at:` (one hour) and a ready `command:` line. `halvod enroll --force` prints nothing when it succeeds. The still-running daemon then logs `panel link failed permanently` once, because its old key is no longer valid; after the restart it logs `panel link connected`. Leave out `--fingerprint` for a panel with a publicly trusted certificate ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)).
+`halvo node token` prints `enrollment_token:`, `expires_at:` (one hour) and a ready `command:` line. `halvod enroll --force` prints nothing when it succeeds. The still-running daemon then logs `panel link failed permanently` once, because its old key is no longer valid; after the restart it logs `panel link connected`. One new enrollment is enough, however often the node was enrolled before. Until the node has the revocations of the panel, it lets nobody into files, SFTP and consoles. Leave out `--fingerprint` for a panel with a publicly trusted certificate ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)).
 
 ## Verify the restored panel
 
@@ -182,7 +185,7 @@ Everything after the dump is lost to the panel:
 
 - **Servers created after the dump** still exist on their node, but the panel does not know them. `halvod doctor` lists their containers under `orphan_containers`; Halvo never touches them. Copy what you need out of their directories, then remove them.
 - **Backups taken after the dump** stay in their repositories, but the panel has no record of them and does not list or delete them. The recovery words still open them offline ([Drill 2](backups.md#drill-2-offline-recovery-without-the-panel)).
-- **Users, settings and other changes after the dump** are gone; make them again.
+- **Users, settings and other changes after the dump** are gone; make them again. Begin with those that took access away: a password that was changed after the dump is the old one again, and a subuser who was removed has access again. Access to a node that was already open can last up to 10 minutes after that. If that matters, stop `halvod` on the node for a good 10 minutes (`sudo systemctl stop halvod`); its servers go on meanwhile.
 - **Activity and audit entries after the dump** are gone.
 
 ## Without a dump or without the master key

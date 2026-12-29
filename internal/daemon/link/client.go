@@ -402,7 +402,11 @@ func (c *Client) session(ctx context.Context) (err error) {
 			return connect.NewError(connect.CodeUnauthenticated, "node_auth_failed")
 		}
 	}
-	if err = c.Store.Ack(ctx, c.state.Epoch, hello.GetAckedEventSeq()); err != nil {
+	restored, err := c.restored(ctx, hello)
+	if err != nil {
+		return err
+	}
+	if _, err = c.Store.Resume(ctx, c.state.Epoch, hello.GetAckedEventSeq()); err != nil {
 		return ackError(err)
 	}
 	if c.HelloSettings != nil {
@@ -414,8 +418,11 @@ func (c *Client) session(ctx context.Context) (err error) {
 		c.Settings(ctx, hello.GetNodeSettings())
 	}
 	if c.Revocations != nil {
-		if err = c.catchUp(ctx, request.GetRevocationCursor(), hello); err != nil {
+		if err = c.catchUp(ctx, request.GetRevocationCursor(), hello, restored); err != nil {
 			return err
+		}
+		if err = c.Revocations.CaughtUp(ctx); err != nil {
+			return connect.NewError(connect.CodeUnavailable, "revocation state not applied").WithCause(err)
 		}
 		c.contact()
 		c.Revocations.HelloApplied()
@@ -686,8 +693,19 @@ func (c *Client) session(ctx context.Context) (err error) {
 				if msg.OperationEventAck == nil {
 					return connect.NewError(connect.CodeInvalidArgument, "invalid operation ack")
 				}
-				if err = c.Store.AckOperation(ctx, msg.OperationEventAck.GetEpoch(), msg.OperationEventAck.GetSeq()); err != nil {
-					return ackError(err)
+				back, e := c.Store.ResumeOperations(ctx, msg.OperationEventAck.GetEpoch(), msg.OperationEventAck.GetSeq())
+				if e != nil {
+					return ackError(e)
+				}
+				if back {
+					c.logger().Warn("the panel was restored from an older database; the events of the operations go on from its last one", "acked_seq", msg.OperationEventAck.GetSeq())
+					lastOperation = msg.OperationEventAck.GetSeq()
+					if err = flush(); err != nil {
+						if rotated(ctx) {
+							return nil
+						}
+						return err
+					}
 				}
 			case *daemonv1.ConnectResponse_ActivityAck:
 				if err = activity.ack(ctx, msg.ActivityAck); err != nil {

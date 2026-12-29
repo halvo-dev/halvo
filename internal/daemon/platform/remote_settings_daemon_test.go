@@ -197,6 +197,7 @@ type remoteTest struct {
 	t               *testing.T
 	net             *testNet
 	dir             string
+	key             []byte // of the enrollment
 	reports, hellos atomic.Int32
 	revision        uint64
 	logs            testLog
@@ -227,7 +228,7 @@ func (h *remoteTest) start(c config.Config, contract, node string, epoch uint64)
 	if h.remoteSettings != nil {
 		h.close()
 	}
-	r := newRemoteSettings(c, contract, node, epoch, slog.New(slog.NewTextHandler(&h.logs, nil)))
+	r := newRemoteSettings(c, contract, node, store.Enrollment{Epoch: epoch, Key: h.key}, slog.New(slog.NewTextHandler(&h.logs, nil)))
 	r.data.listen, r.sftp.listen = h.net.listen, h.net.listen
 	r.host = remoteHost{
 		hasAddress: func(netip.Addr) (bool, error) { return true, nil },
@@ -1321,7 +1322,7 @@ func TestFirstStartNeedsItsListeners(t *testing.T) {
 	h := newRemoteTest(t)
 	h.net.refuse(":2022", syscall.EADDRINUSE)
 	h.close()
-	r := newRemoteSettings(h.local, "v1.13", "node_b", 1, slog.New(slog.DiscardHandler))
+	r := newRemoteSettings(h.local, "v1.13", "node_b", store.Enrollment{Epoch: 1}, slog.New(slog.DiscardHandler))
 	r.data.listen, r.sftp.listen = h.net.listen, h.net.listen
 	if err := r.open(t.Context()); !errors.Is(err, syscall.EADDRINUSE) || !strings.Contains(err.Error(), "SFTP listener") {
 		t.Errorf("a start without a free port: %v", err)
@@ -1538,7 +1539,7 @@ func TestStartWithoutStoringItsState(t *testing.T) {
 	h.link()
 	h.close()
 	h.net.refuse(":9443", syscall.EADDRINUSE)
-	r := newRemoteSettings(h.local, "v1.13", "node_a", 1, h.logger)
+	r := newRemoteSettings(h.local, "v1.13", "node_a", store.Enrollment{Epoch: 1}, h.logger)
 	r.data.listen, r.sftp.listen = h.net.listen, h.net.listen
 	defer h.blockState()()
 	if err := r.open(t.Context()); err != nil {
@@ -1717,17 +1718,25 @@ func TestALocalValueWinsOverAStoredOne(t *testing.T) {
 	h.wantOpen("the same block", ":2022", ":7443")
 }
 
-// The block belongs to one enrollment (S-04).
+// The block belongs to one enrollment (S-04). A restored panel can give the
+// number of one again.
 //
-// Task: TASK-0582
+// Task: TASK-0582, TASK-0715 AC-03
 func TestStoredSettingsOfAnotherNodeAreDropped(t *testing.T) {
 	h := newRemoteTest(t)
 	for _, tc := range []struct {
 		node  string
 		epoch uint64
-	}{{"node_b", 1}, {"node_a", 2}} {
+		key   string
+	}{{"node_b", 1, "first"}, {"node_a", 2, "first"}, {"node_a", 1, "second"}} {
+		h.key = nil // an older halvod stores the block without the key
 		h.start(h.local, "v1.13", "node_a", 1)
 		h.want("change", h.deliver(`{"listen":":9443","log_max_file":5}`), statusApplied)
+		h.key = []byte("first")
+		h.start(h.local, "v1.13", "node_a", 1)
+		h.wantOpen("the same enrollment", ":2022", ":9443")
+		h.want("another change", h.deliver(`{"listen":":9444","log_max_file":5}`), statusApplied)
+		h.key = []byte(tc.key)
 		h.start(h.local, "v1.13", tc.node, tc.epoch)
 		h.wantOpen("another enrollment", ":2022", ":8443")
 		if h.config().LogMaxFile != 3 || h.state.outcome() != nil {

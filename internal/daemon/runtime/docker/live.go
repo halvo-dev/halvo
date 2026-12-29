@@ -3,6 +3,8 @@ package docker
 import (
 	"strconv"
 	"strings"
+
+	"github.com/moby/moby/api/types/container"
 )
 
 // ContainerValues are the daemon's settings that a new server container gets.
@@ -19,6 +21,17 @@ func (r *Runtime) values() ContainerValues {
 		return r.config.Values()
 	}
 	return ContainerValues{LogMaxSize: r.config.LogMaxSize, LogMaxFile: r.config.LogMaxFile, Timezone: r.config.Timezone}
+}
+
+// logConfig gives a container Docker's log driver "local". The driver compresses
+// all files but the newest unless it is told not to, and Docker does not start a
+// container that has compression and only one file.
+func logConfig(v ContainerValues) container.LogConfig {
+	options := map[string]string{"max-size": v.LogMaxSize, "max-file": strconv.Itoa(v.LogMaxFile)}
+	if v.LogMaxFile == 1 {
+		options["compress"] = "false"
+	}
+	return container.LogConfig{Type: "local", Config: options}
 }
 
 // logBytes is what a container may use for its log with the options it was

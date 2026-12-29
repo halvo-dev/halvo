@@ -3,6 +3,7 @@
 package platform
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -25,6 +26,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/backup"
 	"github.com/halvo/halvo/internal/daemon/enroll"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
+	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
 	"github.com/halvo/halvo/internal/shared/httpserver"
 	"github.com/halvo/halvo/internal/shared/ids"
@@ -66,30 +68,6 @@ func (p *settingsPanel) Connect(ctx context.Context, s daemonv1connect.NodeLinkC
 	}
 }
 
-// emptyDocker is a Docker without containers and networks.
-func emptyDocker(t *testing.T, root string) *httptest.Server {
-	t.Helper()
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Api-Version", "1.52")
-		switch path := r.URL.Path; {
-		case strings.HasSuffix(path, "/_ping"):
-			_, _ = w.Write([]byte("OK"))
-		case strings.HasSuffix(path, "/info"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"CgroupVersion": "2", "DockerRootDir": root, "ServerVersion": "29.4.3", "SecurityOptions": []string{"name=seccomp,profile=builtin"}})
-		case strings.HasSuffix(path, "/version"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"Version": "29.4.3", "ApiVersion": "1.52", "MinAPIVersion": "1.44"})
-		case strings.HasSuffix(path, "/containers/json"), strings.HasSuffix(path, "/images/json"), strings.HasSuffix(path, "/networks"):
-			_, _ = w.Write([]byte("[]"))
-		default:
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"message":"not here"}`))
-		}
-	}))
-	t.Cleanup(s.Close)
-	return s
-}
-
 // freeAddresses are loopback addresses nobody listens on.
 func freeAddresses(t *testing.T, n int) []string {
 	t.Helper()
@@ -109,7 +87,11 @@ func freeAddresses(t *testing.T, n int) []string {
 // settings, moves them with the answer to its Hello, tells the panel the new
 // ports with the next one and reports what became of the settings.
 //
-// Task: TASK-0582 AC-01, AC-02
+// The store it finds is that of an earlier enrollment with a higher number: the
+// panel was restored from a dump before it. halvod doctor and halvod maintenance
+// beside the daemon leave its store alone, also after another enrollment.
+//
+// Task: TASK-0582 AC-01, AC-02; TASK-0715 AC-01, AC-02
 func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 	savedContract, savedBackups := contractVersion, newBackups
 	t.Cleanup(func() { contractVersion, newBackups = savedContract, savedBackups })
@@ -168,6 +150,13 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	earlier, err := store.Open(t.Context(), dirs["state"], 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(earlier.Commit(t.Context(), nil, nil, &daemonv1.ServerStateChanged{}), earlier.Close()); err != nil {
+		t.Fatal(err)
+	}
 	c, err := config.ParseEnv([]string{"run", "--dev", "--listen=127.0.0.1:1", "--state-dir", dirs["state"], "--servers-dir", dirs["servers"], "--backups-dir", filepath.Join(root, "backups"), "--install-log-dir", filepath.Join(root, "logs"), "--docker-root-dir", dirs["docker"],
 		"--release-url=https://127.0.0.1:1"}, // no advisory list from the internet
 
@@ -194,6 +183,9 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 			got := fmt.Sprintf("%d %d", r.GetSystem().GetApiPort(), r.GetSftp().GetPort())
 			if want := fmt.Sprintf("%d %d", listenPort(listen), listenPort(sftp)); got != want {
 				t.Fatalf("%s: ports %s, want %s", what, got, want)
+			}
+			if r.GetEnrollmentEpoch() != 1 || r.GetLastEventSeq() != 0 {
+				t.Fatalf("%s: Hello of enrollment %d with event %d", what, r.GetEnrollmentEpoch(), r.GetLastEventSeq())
 			}
 		case err := <-done:
 			t.Fatalf("%s: the daemon ended: %v", what, err)
@@ -256,6 +248,29 @@ func TestRunAppliesTheDaemonSettingsOfThePanel(t *testing.T) {
 			reported = true
 		case <-deadline:
 			t.Fatal("no report")
+		}
+	}
+	before := storeRows(t, dirs["state"])
+	enrollNode(t, dirs["state"], 2)
+	for _, args := range [][]string{{"doctor", "--probe", "--json"}, {"maintenance", "cleanup", "--dev", "--listen=127.0.0.1:1"}} {
+		c, err := config.Parse(append(args, "--state-dir", dirs["state"], "--servers-dir", dirs["servers"]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		if args[0] == "doctor" {
+			Doctor(ctx, c, &out)
+			if strings.Contains(out.String(), "store cannot be opened") {
+				t.Error("doctor did not open the store:", &out)
+			}
+		} else if code := Maintenance(ctx, c, &out); code != 0 {
+			t.Errorf("maintenance ended with %d: %s", code, &out)
+		}
+		after := storeRows(t, dirs["state"])
+		for _, table := range []string{"meta", "events", "operation_meta", "operation_events", "revocation_meta", "revocation_seen", "revocation_restart", "watermark_users", "watermark_servers"} {
+			if after[table] != before[table] {
+				t.Errorf("%s: %s was %q and is %q", args[0], table, before[table], after[table])
+			}
 		}
 	}
 	cancel()

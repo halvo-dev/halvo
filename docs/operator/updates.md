@@ -91,6 +91,8 @@ sudo halvo update rollback --restore-database  # also restore the run's dump: dr
 sudo halvo update resolve                      # mark a rollback_failed run as resolved after a manual repair
 ```
 
+With `--restore-database` the panel is older than its nodes. The nodes go on with it by themselves, except those with `halvod` 1.0.0-beta.1: they can stay without a connection until you update `halvod` or enroll the node again ([Reconnect the nodes](disaster-recovery.md#reconnect-the-nodes)). Access that you took away since the update is back; take it away again first ([What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back)).
+
 If the automatic rollback itself fails, the run is `rollback_failed`: maintenance mode **stays on**, and the update page and `halvo doctor` (check `update`) print the manual steps. Repair, then run `halvo update resolve`.
 
 ### A failed stability watch
@@ -105,7 +107,7 @@ sudo halvo update resolve                      # keep the new version: check `jo
 sudo halvo update rollback --restore-database  # go back: restores the pre-update dump and drops every change made since the update started
 ```
 
-`halvo update rollback` without `--restore-database` refuses here and names the dump's age. If the new version keeps crashing, look at `journalctl -u halvo.service` before you decide; a release with a fix can be installed after `halvo update resolve`.
+The second command also concerns the nodes and the access that you took away since the update; see [Rollback](#rollback). `halvo update rollback` without `--restore-database` refuses here and names the dump's age. If the new version keeps crashing, look at `journalctl -u halvo.service` before you decide; a release with a fix can be installed after `halvo update resolve`.
 
 A version older than the installed one is installed only through `halvo update rollback`; `install.sh` never downgrades.
 
@@ -158,5 +160,18 @@ docker compose pull && docker compose up -d
 ```
 
 Every start runs `halvo migrate --backup-dir /var/lib/halvo/backups/db`, which writes a `pg_dump -Fc` (`halvo-<schema version>-<time>.dump`) before migrating and refuses a database whose schema is newer than the image (`schema_too_new`), so an older image never runs on a newer schema.
+
+### `migrate` fails with `pg_dump failed`
+
+With the panel image 1.0.0-beta.1, every `docker compose up -d` after the first one stops at the `migrate` service. Its log (`docker compose logs migrate`) ends with `migrate: pg_dump failed` and `events_id_seq` or `permission denied for table events_p…`: the login that writes the dump may not read the activity log. No data is lost; the panel only does not start. Let the login read it, once, and start again:
+
+```sh
+docker compose exec postgres psql -U postgres -d halvo -c "GRANT pg_read_all_data TO halvo_owner WITH INHERIT TRUE"
+docker compose up -d
+```
+
+`halvo_owner` is the login of `migrate` only; the panel does not use it. The grant can stay, also for later updates.
+
+### Roll back
 
 To roll back, set the previous `HALVO_IMAGE` and run `docker compose up -d`; that is usually enough because migrations are expand-only. If `migrate` refuses with `schema_too_new`, or the update broke the data, restore the dump the failed update wrote, as shown step by step in [`deploy/compose/README.md`](../../deploy/compose/README.md#rollback).

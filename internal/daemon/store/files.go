@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS watermark_users (user_id TEXT PRIMARY KEY,auth_versio
 CREATE TABLE IF NOT EXISTS watermark_servers (server_id TEXT PRIMARY KEY,grant_generation INTEGER NOT NULL,changed INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS revocation_meta (id INTEGER PRIMARY KEY CHECK(id=1),cursor INTEGER NOT NULL,max_seen INTEGER NOT NULL,epoch INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS revocation_seen (seq INTEGER PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS revocation_restart (id INTEGER PRIMARY KEY CHECK(id=1));
 CREATE TABLE IF NOT EXISTS revocation_commands (id TEXT PRIMARY KEY,data BLOB NOT NULL,completed INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS layouts (server_id TEXT PRIMARY KEY,state TEXT NOT NULL,staging TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS download_jtis (jti TEXT PRIMARY KEY,retain_until INTEGER NOT NULL);`
@@ -34,32 +35,46 @@ func (s *Store) initializeFiles(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, filesSchema); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO revocation_meta VALUES (1,0,0,?)", s.epoch); err != nil {
-		return err
-	}
-	var epoch uint64
-	if err := s.db.QueryRowContext(ctx, "SELECT epoch FROM revocation_meta WHERE id=1").Scan(&epoch); err != nil {
-		return err
-	}
-	if epoch == s.epoch {
-		return nil
-	}
-	// A new enrollment talks to a (possibly) different revocation log: its
-	// cursor and versions start over; the next Hello catches up from 0.
+	return s.add(ctx, "SELECT NOT EXISTS(SELECT 1 FROM revocation_meta)", "INSERT OR IGNORE INTO revocation_meta SELECT 1,0,0,epoch FROM meta")
+}
+
+// RestartRevocations drops the cursor and the versions of the revocation log,
+// as a new enrollment does. A panel that was restored from an older dump goes on
+// from there with both: a version that the node has from the time after the dump
+// would refuse every new credential, and a cursor from there would skip the next
+// entries of the panel (TASK-0713). Until FinishRevocationRestart the watermark
+// says that the versions are missing; this has a table of its own, because an
+// older halvod writes revocation_meta without naming its columns.
+func (s *Store) RestartRevocations(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, q := range []string{"DELETE FROM revocation_seen", "DELETE FROM watermark_users", "DELETE FROM watermark_servers"} {
-		if _, err = tx.ExecContext(ctx, q); err != nil {
-			return err
-		}
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE revocation_meta SET cursor=0,max_seen=0,epoch=? WHERE id=1", s.epoch); err != nil {
+	if err = restartRevocations(ctx, tx, s.epoch); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+// FinishRevocationRestart records that the versions of the panel are applied.
+func (s *Store) FinishRevocationRestart(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.ExecContext(ctx, "DELETE FROM revocation_restart")
+	return err
+}
+
+func restartRevocations(ctx context.Context, tx *sql.Tx, epoch uint64) error {
+	for _, q := range []string{"DELETE FROM revocation_seen", "DELETE FROM watermark_users", "DELETE FROM watermark_servers", "INSERT OR IGNORE INTO revocation_restart VALUES (1)"} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE revocation_meta SET cursor=0,max_seen=0,epoch=? WHERE id=1", epoch)
+	return err
 }
 
 // --- Recovery-area manifest (fs.TempManifest, D38, D44) ---
@@ -399,6 +414,9 @@ type Watermark struct {
 	// MaxSeen is the highest seq applied; Seen are applied seqs above Cursor.
 	MaxSeen uint64
 	Seen    []uint64
+	// Restarted: the log started again, and the versions of the panel are not
+	// applied yet (RestartRevocations).
+	Restarted bool
 }
 
 // Watermark loads the revocation state.
@@ -411,7 +429,7 @@ func (s *Store) Watermark(ctx context.Context) (Watermark, error) {
 		return w, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err = tx.QueryRowContext(ctx, "SELECT cursor,max_seen FROM revocation_meta WHERE id=1").Scan(&w.Cursor, &w.MaxSeen); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT cursor,max_seen,EXISTS(SELECT 1 FROM revocation_restart) FROM revocation_meta WHERE id=1").Scan(&w.Cursor, &w.MaxSeen, &w.Restarted); err != nil {
 		return w, err
 	}
 	for _, q := range []struct {

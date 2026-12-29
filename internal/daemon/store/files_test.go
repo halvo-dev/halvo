@@ -75,7 +75,7 @@ func TestRevocationStateResetsOnANewEpoch(t *testing.T) {
 	}
 	_ = s.Close()
 	s = openTest(t, dir, 2)
-	if w, _ = s.Watermark(ctx); w.Cursor != 0 || w.MaxSeen != 0 || len(w.Seen) != 0 || len(w.Users) != 0 {
+	if w, _ = s.Watermark(ctx); w.Cursor != 0 || w.MaxSeen != 0 || len(w.Seen) != 0 || len(w.Users) != 0 || !w.Restarted {
 		t.Fatal("not reset", w)
 	}
 }

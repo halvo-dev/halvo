@@ -23,6 +23,7 @@
 // the binaries), every HALVO_*/HALVOD_* literal, halvod flag and problem
 // code is in them (coverage), every SPEC-0015 D7 page exists and is linked
 // from the index, relative links and anchors in docs/operator/** resolve,
+// so do the links of the product to files of this repository on GitHub,
 // and the hand-written pages hold no real hostname, public address, token
 // or private key. go test ./tools/docsref/... tests the tool on fixtures
 // only, so a product change never fails go test for a task that cannot
@@ -154,7 +155,7 @@ func check(ctx context.Context, root string, render renderer) ([]string, error) 
 	var findings []string
 	links := func(r string) ([]string, error) { return checkLinks(r, OperatorDir) }
 	hygiene := func(r string) ([]string, error) { return checkHygiene(r, OperatorDir) }
-	for _, c := range []func(string) ([]string, error){checkTopics, checkCoverage, links, hygiene} {
+	for _, c := range []func(string) ([]string, error){checkTopics, checkCoverage, links, checkProductLinks, hygiene} {
 		f, err := c(root)
 		if err != nil {
 			return nil, err

@@ -55,7 +55,8 @@ const (
 // events of one server get strictly increasing occurred_at, at least 1 µs
 // apart, so the panel's identity dedup after a restore can never fold two
 // distinct events (TASK-0068 re-check R1). Rows idle beyond the panel's
-// MaxNodeLag are pruned at open; older times are adjusted by the panel.
+// MaxNodeLag are pruned when the daemon opens the store; older times are
+// adjusted by the panel.
 // activity_aggregates are the open SFTP aggregates, group-committed by the
 // recorder (at most activity.GroupCommitDelay or GroupCommitOps operations
 // per transaction), so a disconnect never loses an operation that took
@@ -74,38 +75,7 @@ func (s *Store) initializeActivity(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, activitySchema); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO activity_state VALUES (1,?,0,0,0,0,0,0)", s.epoch); err != nil {
-		return err
-	}
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM activity_clock WHERE last<?", time.Now().Add(-clockRetention).UnixMicro()); err != nil {
-		return err
-	}
-	var epoch uint64
-	if err := s.db.QueryRowContext(ctx, "SELECT epoch FROM activity_state WHERE id=1").Scan(&epoch); err != nil {
-		return err
-	}
-	if epoch > s.epoch {
-		return errors.New("store: activity epoch moved backwards")
-	}
-	if epoch == s.epoch {
-		return nil
-	}
-	// A new enrollment epoch starts a new sequence space (D37): the panel
-	// starts a new inbox row at 0.
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, q := range []string{"DELETE FROM activity_buffer", "DELETE FROM activity_servers", "DELETE FROM activity_aggregates"} {
-		if _, err = tx.ExecContext(ctx, q); err != nil {
-			return err
-		}
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE activity_state SET epoch=?,seq=0,ack=0,dropped=0,unreported=0,count=0,bytes=0 WHERE id=1", s.epoch); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.add(ctx, "SELECT NOT EXISTS(SELECT 1 FROM activity_state)", "INSERT OR IGNORE INTO activity_state SELECT 1,epoch,0,0,0,0,0,0 FROM meta")
 }
 
 // ActivityCursor is the durable state of the activity sequence space.

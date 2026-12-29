@@ -76,12 +76,14 @@ history. There is no new operator setting or service to configure.
 
 | Path | Owner and mode | Contents |
 |---|---|---|
-| `/var/lib/halvod` | `root 0700` | the state root: `daemon.db`, the node identity (`node.json`, `node.key`), install scripts, node-local backups (`backups/`), install logs, the self-update state, the ACME cache (SPEC-0012 D53) |
+| `/var/lib/halvod` | `root 0700` | the state root: `daemon.db` with `store-enrollment.json`, the node identity (`node.json`, `node.key`), install scripts, node-local backups (`backups/`), install logs, the self-update state, the ACME cache (SPEC-0012 D53) |
 | `/var/lib/halvod/servers` | created by `halvod` | one directory per server (`--servers-dir`, `HALVOD_SERVERS_DIR`) |
 | `/etc/halvo/halvod.env` | `root 0600` | the daemon settings ([Configuration](configuration.md)) |
 | `/etc/halvo/halvod-tls/` | `root 0700` | the self-signed data-path certificate, if `node.sh` made one |
 
 The panel keeps its own `/var/lib/halvo`, so one host can run the panel and a node. `halvod` never changes the mode or owner of a directory it did not create. It refuses a group- or world-writable state or servers directory, or a parent it would create one in, and names it; fix it with `chown root` and `chmod go-w`. Any of these directories may be a [symlink to another disk](configuration.md#directories-behind-a-symlink).
+
+**The state of `daemon.db` belongs to one enrollment of the node**, and `store-enrollment.json` says to which one. After a [new enrollment](disaster-recovery.md#reconnect-the-nodes) the next start of `halvod` drops what the panel had not confirmed yet and takes the revocations from the panel again; servers and files stay. With `node.json` and `node.key` of an earlier enrollment, for example from a backup, `halvod` does not start and changes nothing: put the current files back, or enroll the node again. This does not hold for an enrollment with which only `halvod` 1.0.0-beta.1 has run: the file never names it. With the files of such an enrollment `halvod` starts and drops this state as after a new enrollment, and later it refuses the current files. Then only a new enrollment helps. If you copy the state root, copy it as a whole, never `daemon.db` alone, and let only one machine run with it. `halvod` also refuses to start while another one runs with the same directory. `halvod doctor` and `halvod maintenance` may run beside it.
 
 The servers directory must be on a **case-sensitive** filesystem (server files may differ only in case); `node.sh` refuses a case-insensitive one. A separate filesystem for `/var/lib/docker` is recommended, not required (`halvod doctor` check `docker_data_root`). With Docker's containerd image store, images and container layers are in the directory of containerd instead, usually `/var/lib/containerd`, and the recommendation is for that one as well. `halvod` finds out which one it is and checks the free space there before it pulls an image (`halvod doctor` check `image_storage`).
 

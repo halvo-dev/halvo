@@ -3,7 +3,8 @@
 // calls (S-13), no HTTP transport in the SPA outside the generated client
 // (webfetch, parity D3-01), that a pull request only touches the paths its task file
 // allows and adds only the dependencies it lists, and that no public file
-// links to a private path or names an internal host (public, TASK-0324).
+// links to a private path, names an internal host (public, TASK-0324) or
+// links to the repository under the wrong owner (public, TASK-0707).
 //
 // Task files are internal notes: tasks and scope read the task directory at the root,
 // else under $HALVO_INTERNAL_DIR (default internal-notes). Without either
