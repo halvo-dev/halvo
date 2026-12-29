@@ -43,22 +43,29 @@ describe("search and filter state in the URL", () => {
     expect(await screen.findByRole("link", { name: "Lobby" })).toBeInTheDocument();
   });
 
+  // The tab also asks for the list without a filter, for the range card, and
+  // either request can come first. Each answer has a port of its own, so the
+  // row in the table names the request that the visible list comes from.
+  // Task: TASK-0741 AC-01
   it("reads the node allocation filter from the URL", async () => {
     signIn();
-    const queries: string[] = [];
+    const asked = new Map<string, URLSearchParams>();
     network.use(
       onGet("/api/application/nodes/{node_id}", () => json(makeResourceNode())),
       onGet("/api/application/nodes/{node_id}/allocations", ({ request }) => {
-        queries.push(new URL(request.url).search);
-        return json({ data: [makeAllocation()], next_cursor: null });
+        const port = 30_000 + asked.size;
+        asked.set(`203.0.113.5:${port}`, new URL(request.url).searchParams);
+        return json({ data: [makeAllocation({ port })], next_cursor: null });
       }),
     );
     renderApp(`/admin/nodes/${NODE_ID}/allocations?assigned=free&port=25565`);
-    await screen.findByRole("table", { name: "Ports of node-1" });
+    const table = await screen.findByRole("table", { name: "Ports of node-1" });
     expect(screen.getByLabelText("Show")).toHaveValue("free");
     expect(screen.getByLabelText("Port")).toHaveValue("25565");
-    expect(queries[0]).toContain("assigned=false");
-    expect(queries[0]).toContain("port=25565");
+    const row = await within(table).findByRole("rowheader", { name: /^203\.0\.113\.5:3\d+$/ });
+    const shown = asked.get(row.textContent ?? "");
+    expect(shown?.get("assigned")).toBe("false");
+    expect(shown?.get("port")).toBe("25565");
   });
 });
 
