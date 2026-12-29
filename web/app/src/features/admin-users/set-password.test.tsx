@@ -120,6 +120,42 @@ describe("new password for a user (TASK-0616 AC-05)", () => {
     await waitFor(() => expect(save).toHaveFocus());
   });
 
+  // Task: TASK-0754 AC-02
+  it("takes Enter again as soon as it says that nothing was saved", async () => {
+    const saves = serve(() => problem("sudo_required"));
+    let reads = 0;
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    network.use(
+      onGet("/api/application/users/{user_id}", async () => {
+        reads += 1;
+        if (reads > 1) await slow;
+        return json(target);
+      }),
+    );
+    const { user, form, password, confirm } = await openForm();
+    await user.type(password, NEW);
+    await user.type(confirm, `${NEW}{Enter}`);
+    await sudoDialog();
+    await user.keyboard("{Escape}");
+
+    // The user is read again and the form takes no save yet: it says nothing else.
+    await waitFor(() => expect(reads).toBe(2));
+    expect(within(form).getByRole("button", { name: "Saving…" })).toBeVisible();
+    expect(within(form).queryByRole("alert")).toBeNull();
+
+    answer();
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "Not saved: your identity was not confirmed.",
+    );
+    confirm.focus();
+    await user.keyboard("{Enter}");
+    expect(await sudoDialog()).toBeVisible();
+    expect(saves).toHaveLength(2);
+  });
+
   it("shows the rule the panel refused the password for at the field", async () => {
     serve((_, attempt) =>
       attempt === 1

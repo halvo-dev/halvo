@@ -226,9 +226,11 @@ export function AccountForm({
         setNotice(t`The account of ${next.username} was saved.`);
       },
       {
-        onError: (error) => {
+        onError: async (error) => {
+          // Read first: the form takes no save until then, and whoever reads
+          // the failure may press Enter at once.
+          await onFailed();
           showFailure(error, body);
-          return onFailed();
         },
         onSettled: () => setPending(false),
       },
