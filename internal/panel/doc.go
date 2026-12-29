@@ -13,6 +13,10 @@
 // transaction takes its row locks in this order, so two transactions on the
 // same node cannot wait for each other in a cycle.
 //
+// A change of a node tag by its name (servers.RenameNodeTag and
+// ChangeUnusedNodeTag) takes the advisory lock infra.node_tags.names before
+// every row lock.
+//
 //  1. infra.nodes (the node row: infra.Service.LockNode, i.e. FOR NO KEY
 //     UPDATE, which is also the mode of the UPDATE of Hello and Enroll, or
 //     FOR SHARE for message processing, GetServer and the command sweep; a

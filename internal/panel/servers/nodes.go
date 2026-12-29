@@ -34,13 +34,16 @@ type CoreView struct {
 // Allocation is NodeAllocation (admission's view: max of desired, running
 // and pending per server, D54).
 type Allocation struct {
-	DiskAllocatedBytes   int64
-	DiskAllowedBytes     *int64
-	DiskUsedBytes        *int64
-	MemoryAllocatedMiB   int64
-	MemoryAllowedMiB     *int64
-	MemoryReserveMiB     int32
-	MemoryTotalMiB       *int64
+	DiskAllocatedBytes int64
+	DiskAllowedBytes   *int64
+	DiskUsedBytes      *int64
+	MemoryAllocatedMiB int64
+	MemoryAllowedMiB   *int64
+	MemoryReserveMiB   int32
+	MemoryTotalMiB     *int64
+	// CPUAllocatedPercent is the sum of the CPU limits of the servers with
+	// shared cores and a limit.
+	CPUAllocatedPercent  int64
 	UnlimitedDiskServers int
 	OverAllowed          bool
 }
@@ -150,6 +153,7 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	}
 	a := Allocation{MemoryAllocatedMiB: sumMemory(claims), DiskAllocatedBytes: sumDisk(claims) << 20, MemoryReserveMiB: r.Settings.MemoryReserveMiB}
 	for _, c := range claims {
+		a.CPUAllocatedPercent += c.sharedCPU
 		if c.unlimitedD {
 			a.UnlimitedDiskServers++
 		}
@@ -203,6 +207,10 @@ type SettingsUpdate struct {
 	// DefaultNetwork is SPEC-0017 D5; nil keeps it. It is panel data: only a
 	// new server reads it.
 	DefaultNetwork *infra.DefaultNetwork
+	// Daemon changes the daemon settings (SPEC-0017 D9) in the same
+	// transaction, so that a refused request changes nothing; nil keeps them.
+	// The rules of UpdateNodeDaemonSettings apply (TASK-0529).
+	Daemon *nodesettings.DaemonUpdate
 }
 
 // tunableChanges returns the operator-tunable fields (SPEC-0014 D59) that upd
@@ -234,10 +242,11 @@ func tunableChanges(upd SettingsUpdate, r infra.Resources, macvlan *infra.Macvla
 // onlyMaintenance reports whether upd changes nothing but panel-only
 // fields: the maintenance mode (SPEC-0014 D70), the tags (D20), the
 // operator's fields (TASK-0536), the crash defaults and the default network
-// (SPEC-0017 D2, D5), so nothing is revalidated or pushed to the node.
+// (SPEC-0017 D2, D5), so nothing is revalidated or pushed to the node. The
+// daemon settings have their own checks and their own push.
 func (upd SettingsUpdate) onlyMaintenance() bool {
 	rest := upd
-	rest.MaintenanceMode, rest.Tags, rest.Profile, rest.CrashDefaults, rest.DefaultNetwork = nil, nil, infra.NodeProfileUpdate{}, nil, nil
+	rest.MaintenanceMode, rest.Tags, rest.Profile, rest.CrashDefaults, rest.DefaultNetwork, rest.Daemon = nil, nil, infra.NodeProfileUpdate{}, nil, nil, nil
 	return upd != (SettingsUpdate{}) && rest == (SettingsUpdate{})
 }
 
@@ -250,6 +259,7 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 	if err := s.adminNodeCheck(ctx, subj, permissions.AdminNodesManage, nodeID); err != nil {
 		return NodeView{}, err
 	}
+	var daemon daemonChange
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
 			return err
@@ -453,6 +463,11 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 				return err
 			}
 		}
+		if upd.Daemon != nil {
+			if daemon, err = s.changeDaemonSettings(ctx, tx, subj, nodeID, *upd.Daemon); err != nil {
+				return err
+			}
+		}
 		if fn := s.beforeCommit.Load(); fn != nil && *fn != nil {
 			return (*fn)(ctx, tx)
 		}
@@ -461,7 +476,10 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 	if err != nil {
 		return NodeView{}, err
 	}
-	if s.PushNodeSettings != nil && !upd.onlyMaintenance() {
+	if daemon.moved {
+		s.Infra.NodeAddressChanged()
+	}
+	if s.PushNodeSettings != nil && (!upd.onlyMaintenance() || len(daemon.fields) > 0) {
 		s.PushNodeSettings(ctx, nodeID)
 	}
 	return s.NodeView(ctx, nodeID)

@@ -106,6 +106,20 @@ func (q *Queries) DeletePreview(ctx context.Context, id string) error {
 	return err
 }
 
+const discardPreview = `-- name: DiscardPreview :exec
+DELETE FROM eggs.import_previews WHERE id = $1 AND created_by = $2
+`
+
+type DiscardPreviewParams struct {
+	ID        string
+	CreatedBy string
+}
+
+func (q *Queries) DiscardPreview(ctx context.Context, arg DiscardPreviewParams) error {
+	_, err := q.db.Exec(ctx, discardPreview, arg.ID, arg.CreatedBy)
+	return err
+}
+
 const eggBySourceUUID = `-- name: EggBySourceUUID :one
 SELECT id, version FROM eggs.eggs
 WHERE source_uuid = $1::text OR export_uuid = $1::text
@@ -380,6 +394,57 @@ func (q *Queries) GetEggIcon(ctx context.Context, eggID string) (GetEggIconRow, 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getEggs = `-- name: GetEggs :many
+SELECT id, version, definition, source_format, source_uuid, source_update_url, source_sha256, source_imported_at,
+       created_at, updated_at
+FROM eggs.eggs WHERE id = ANY ($1::text[])
+`
+
+type GetEggsRow struct {
+	ID               string
+	Version          int64
+	Definition       []byte
+	SourceFormat     *string
+	SourceUuid       *string
+	SourceUpdateUrl  *string
+	SourceSha256     *string
+	SourceImportedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+// One statement for a page of eggs (TASK-0529).
+func (q *Queries) GetEggs(ctx context.Context, ids []string) ([]GetEggsRow, error) {
+	rows, err := q.db.Query(ctx, getEggs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetEggsRow{}
+	for rows.Next() {
+		var i GetEggsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Version,
+			&i.Definition,
+			&i.SourceFormat,
+			&i.SourceUuid,
+			&i.SourceUpdateUrl,
+			&i.SourceSha256,
+			&i.SourceImportedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getPreview = `-- name: GetPreview :one

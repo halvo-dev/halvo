@@ -240,6 +240,11 @@ SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_stat
        hold_container_id, hold_generation, kind, show_port, is_locked
 FROM infra.allocations WHERE id = $1;
 
+-- name: GetAllocations :many
+SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
+       hold_container_id, hold_generation, kind, show_port, is_locked
+FROM infra.allocations WHERE id = ANY (sqlc.arg(ids)::text[]);
+
 -- name: LockAllocations :many
 -- Row locks in ID order (D37).
 SELECT id, node_id, ip, port, alias, server_id, notes, hold_server_id, hold_state, hold_command_id,
