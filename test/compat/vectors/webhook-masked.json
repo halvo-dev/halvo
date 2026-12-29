@@ -44,7 +44,7 @@
       "operation": "update",
       "answer": "path and headers",
       "request": {"endpoint": "https://other.example.com/new", "headers": {"Authorization": "[hidden]", "X-Team": "[hidden]"}},
-      "native": {"endpoint": "https://other.example.com/new", "headers": {"Authorization": {"keep": true}, "X-Team": {"keep": true}}}
+      "problems": ["headers.Authorization", "headers.X-Team"]
     },
     {
       "name": "one new value, one removed and one more header",

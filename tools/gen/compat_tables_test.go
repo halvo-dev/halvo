@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -258,11 +260,25 @@ type compatWebhookState struct {
 // compatEncodedMask is the character of a masked endpoint, percent-encoded.
 var compatEncodedMask = regexp.MustCompile(`(?i)%e2%80%a6`)
 
+// compatOrigin is scheme, host and port of an endpoint.
+func compatOrigin(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+}
+
 // compatWebhookNative reads a request by the rule in the contract. It is the
 // reference for the vectors, not the code of the panel.
 func compatWebhookNative(endpoint compat.Optional[compat.Secret], headers compat.Optional[map[string]compat.Secret], shown *compat.ApplicationWebhook) (map[string]any, []string) {
 	native, problems := map[string]any{}, []string{}
 	plain := func(url string) string { return compatEncodedMask.ReplaceAllString(url, "…") }
+	newOrigin := false // TASK-0687 (S-13): no stored header value goes to another receiver
 	if value, ok := endpoint.Get(); ok {
 		switch url := value.Reveal(); {
 		case shown != nil && plain(url) == shown.Endpoint:
@@ -270,9 +286,15 @@ func compatWebhookNative(endpoint compat.Optional[compat.Secret], headers compat
 			problems = append(problems, "endpoint")
 		default:
 			native["endpoint"] = url
+			newOrigin = shown != nil && compatOrigin(url) != compatOrigin(shown.Endpoint)
 		}
 	}
 	if !headers.Set {
+		if newOrigin {
+			for _, name := range slices.Sorted(maps.Keys(shown.Headers)) {
+				problems = append(problems, "headers."+name)
+			}
+		}
 		return native, problems
 	}
 	spellings := map[string]int{}
@@ -293,7 +315,7 @@ func compatWebhookNative(endpoint compat.Optional[compat.Secret], headers compat
 			}
 		}
 		value := headers.Value[name].Reveal()
-		if spellings[strings.ToLower(name)] > 1 || value == compat.Hidden && known == "" {
+		if spellings[strings.ToLower(name)] > 1 || value == compat.Hidden && (known == "" || newOrigin) {
 			problems = append(problems, "headers."+name)
 			continue
 		}
