@@ -5,3 +5,4 @@
 # The pre-1.0 dev-build integration merges are no start points: test-build
 # users reinstall (see README.md).
 v1.0.0-beta.1 52aa34bd439bc2dd52754869adbd0b14a4ab59b9
+v1.0.0-beta.2 6268e040b5e7b81081f5cf6a1fe64a848fe574b1
