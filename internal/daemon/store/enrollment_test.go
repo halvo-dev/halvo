@@ -245,6 +245,39 @@ func TestTheResetIsInterrupted(t *testing.T) {
 	}
 }
 
+// daemon.db is lost, for example removed because it was damaged. The versions
+// that revoked a credential are gone with it, so the store says so until the
+// panel has sent them again, whatever the enrollment is.
+//
+// Task: TASK-0715 AC-01
+func TestALostStoreHasNoVersions(t *testing.T) {
+	t.Parallel()
+	for name, e := range map[string]Enrollment{
+		"the same enrollment": {7, []byte("a")},
+		"a higher number":     {8, []byte("b")},
+		"a lower number":      {5, []byte("b")},
+		"the same number":     {7, []byte("b")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			s := enrolled(t, dir, "a", 7)
+			use(t, s)
+			_ = s.Close()
+			if err := os.Remove(filepath.Join(dir, "daemon.db")); err != nil {
+				t.Fatal(err)
+			}
+			for _, start := range []string{"the first start", "the second start"} {
+				s = enrolled(t, dir, string(e.Key), e.Epoch)
+				if w, err := s.Watermark(t.Context()); err != nil || !w.Restarted || len(w.Users)+len(w.Servers) != 0 {
+					t.Errorf("%s: %+v, %v", start, w, err)
+				}
+				_ = s.Close()
+			}
+		})
+	}
+}
+
 // The store is from before one of its tables. Whoever adds it, the daemon or a
 // command, gives it the number of the store: with another one the next start
 // would take the store for that of another enrollment.

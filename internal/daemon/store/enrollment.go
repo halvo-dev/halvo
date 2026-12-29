@@ -88,7 +88,7 @@ func (o owner) next(e Enrollment) owner {
 }
 
 // OpenEnrolled opens the store for the daemon of enrollment e, and nobody else:
-// if the store belonged to another enrollment, its queues, cursors and
+// if the store is new or belonged to another enrollment, its queues, cursors and
 // revocations start again. Until Close no other halvod can do the same.
 func OpenEnrolled(ctx context.Context, dir string, e Enrollment, logger *slog.Logger) (_ *Store, err error) {
 	if e.Epoch == 0 || len(e.Key) == 0 {
@@ -118,10 +118,11 @@ func OpenEnrolled(ctx context.Context, dir string, e Enrollment, logger *slog.Lo
 	if slices.Contains(o.Earlier, e.Fingerprint()) {
 		return nil, ErrEarlierEnrollment
 	}
-	s, err := open(ctx, dir, e.Epoch)
+	s, err := open(ctx, dir, 0) // with 0 a new store starts again below, too: the old one can be lost, and the versions with it
 	if err != nil {
 		return nil, err
 	}
+	s.epoch = e.Epoch
 	defer func() {
 		if err != nil {
 			_ = s.db.Close()
