@@ -161,7 +161,7 @@ Every start runs `halvo migrate --backup-dir /var/lib/halvo/backups/db`, which w
 
 ### `migrate` fails with `pg_dump failed`
 
-With the panel images 1.0.0-beta.1 and 1.0.0-beta.2, every `docker compose up -d` after the first one stops at the `migrate` service, also when you update to one of them. Its log (`docker compose logs migrate`) ends with `migrate: pg_dump failed` and `events_id_seq` or `permission denied for table events_p…`: the login that writes the dump may not read the activity log. No data is lost; the panel only does not start. Let the login read it, once, and start again:
+With the panel image 1.0.0-beta.1, every `docker compose up -d` after the first one stops at the `migrate` service. Its log (`docker compose logs migrate`) ends with `migrate: pg_dump failed` and `events_id_seq` or `permission denied for table events_p…`: the login that writes the dump may not read the activity log. No data is lost; the panel only does not start. Let the login read it, once, and start again:
 
 ```sh
 docker compose exec postgres psql -U postgres -d halvo -c "GRANT pg_read_all_data TO halvo_owner WITH INHERIT TRUE"

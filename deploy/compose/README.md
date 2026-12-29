@@ -73,7 +73,7 @@ docker compose exec -T postgres psql -U halvo_owner -d halvo -c 'REVOKE halvo_ac
 docker compose up -d
 ```
 
-The steps of 1.0.0-beta.1 and 1.0.0-beta.2 ran the `REVOKE` as `postgres`. After
+The steps of 1.0.0-beta.1 ran the `REVOKE` as `postgres`. After
 them `migrate` fails with `permission denied to grant role
 "halvo_activity_owner"`. Give the right back once, then follow the steps above
 if you still need the rollback, or run `docker compose up -d`:

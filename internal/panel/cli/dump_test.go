@@ -231,7 +231,7 @@ func TestMigrateDumpFailureChangesNoMembership(t *testing.T) {
 	}
 }
 
-// An operator who got past the error of 1.0.0-beta.1 and beta.2 with
+// An operator who got past the error of 1.0.0-beta.1 with
 // pg_read_all_data can update, and keeps that grant.
 // Task: TASK-0711 AC-03
 func TestMigrateDumpsWithPgReadAllData(t *testing.T) {
