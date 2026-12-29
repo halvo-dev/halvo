@@ -146,6 +146,13 @@ func (a *Authority) Ahead(head uint64) bool {
 	return max(a.cursor, a.maxSeen) > head
 }
 
+// Versions reports whether the node has a version of any user or server.
+func (a *Authority) Versions() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.users)+len(a.servers) > 0
+}
+
 // Watermark returns the applied versions of a user and a server.
 func (a *Authority) Watermark(userID, serverID string) (authVersion, grantGeneration uint64) {
 	a.mu.Lock()
