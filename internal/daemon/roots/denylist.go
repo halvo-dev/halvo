@@ -83,6 +83,16 @@ func (d *Denylists) Set(serverID string, generation uint64, patterns []string) {
 	e.patterns, e.generation, e.set = slices.Clone(patterns), generation, true
 }
 
+// TakeNext lets the next list of serverID count whatever its generation is: a
+// panel that was restored from a dump gives the generations from after it again
+// (TASK-0717). The current list stays in force until then, and open roots keep
+// their source.
+func (d *Denylists) TakeNext(serverID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.entry(serverID).set = false
+}
+
 // Forget drops serverID's list after its deletion.
 func (d *Denylists) Forget(serverID string) {
 	d.mu.Lock()

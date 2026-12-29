@@ -22,6 +22,7 @@ import (
 // entries by catch-up.
 type revocationQueue struct {
 	authority *revocation.Authority
+	taken     *taken
 	send      func(*daemonv1.ConnectRequest)
 	log       *slog.Logger
 	reconnect func()
@@ -99,6 +100,14 @@ func (q *revocationQueue) apply(batch []*daemonv1.Command) {
 	for _, r := range applied {
 		q.log.Info("revocation applied", "command_id", r.ID)
 		q.send(revocation.Result(r))
+	}
+	// One event for the whole batch, at once: a restore can follow right away.
+	err = q.taken.now(ctx)
+	if err == nil {
+		err = q.taken.tell(ctx)
+	}
+	if err != nil {
+		q.log.Error("event after the revocations not stored", "error", err.Error())
 	}
 }
 

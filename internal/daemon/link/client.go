@@ -103,6 +103,8 @@ type Client struct {
 	// servers (TASK-0581); nil refuses them like any unknown command.
 	Operations *NodeOperations
 
+	taken *taken
+
 	sessionMu     sync.Mutex
 	cancelSession context.CancelCauseFunc
 	lastContact   time.Time // guarded by sessionMu
@@ -161,7 +163,7 @@ func New(state enroll.State, key secret.Secret, dev bool, store *store.Store) (*
 		return nil, err
 	}
 	options := httpserver.StreamOptions()
-	return &Client{safe: safe, signer: signer, state: state, Store: store, unary: daemonv1connect.NewNodeLinkClient(connect.NewClient(connecthttp.NewTransport(safe.Unary(), safe.BaseURL(), options...))), stream: daemonv1connect.NewNodeLinkClient(connect.NewClient(connecthttp.NewTransport(safe.Stream(), safe.BaseURL(), options...))), Jitter: func(d time.Duration) time.Duration {
+	return &Client{safe: safe, signer: signer, state: state, Store: store, taken: &taken{store: store}, unary: daemonv1connect.NewNodeLinkClient(connect.NewClient(connecthttp.NewTransport(safe.Unary(), safe.BaseURL(), options...))), stream: daemonv1connect.NewNodeLinkClient(connect.NewClient(connecthttp.NewTransport(safe.Stream(), safe.BaseURL(), options...))), Jitter: func(d time.Duration) time.Duration {
 		var random [8]byte
 		_, _ = rand.Read(random[:])
 		if d <= 0 {
@@ -197,6 +199,9 @@ func (c *Client) GetSpec(ctx context.Context, id string) (*daemonv1.ServerSpec, 
 	}
 	if res == nil || res.GetServer() == nil || res.GetServer().GetServerId() != id {
 		return nil, runtime.Failure("validation_failed")
+	}
+	if err = c.taken.now(ctx); err != nil {
+		return nil, err
 	}
 	if c.Settings != nil {
 		c.Settings(ctx, runtime.SupportedNodeSettings(res.GetNodeSettings()))
@@ -350,6 +355,11 @@ func (c *Client) session(ctx context.Context) (err error) {
 	c.sessionMu.Lock()
 	c.cancelSession = cancelSession
 	c.sessionMu.Unlock()
+	// Before the Hello: a GetServer answer that arrives meanwhile can be newer.
+	settings, err := c.Store.NodeSettings(ctx)
+	if err != nil {
+		return connect.NewError(connect.CodeUnavailable, "node settings not read").WithCause(err)
+	}
 	request, err := c.Backend.HelloSnapshot(ctx)
 	if err != nil {
 		return err
@@ -402,7 +412,10 @@ func (c *Client) session(ctx context.Context) (err error) {
 			return connect.NewError(connect.CodeUnauthenticated, "node_auth_failed")
 		}
 	}
-	restored, err := c.restored(ctx, hello)
+	restored, err := c.restored(ctx, hello, settings.GetSettingsRevision())
+	if err == nil && !restored {
+		restored, err = c.forgetVersions(ctx, request)
+	}
 	if err != nil {
 		return err
 	}
@@ -504,7 +517,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 	defer func() { cancel(); dispatch.wg.Wait() }()
 	// RevokeSessions has its own path: never queued behind power commands,
 	// never refused, applied in coalesced batches (review B1).
-	revocations := &revocationQueue{authority: c.Revocations, send: dispatch.send, log: c.logger(), reconnect: c.Reconnect, wake: make(chan struct{}, 1)}
+	revocations := &revocationQueue{authority: c.Revocations, taken: c.taken, send: dispatch.send, log: c.logger(), reconnect: c.Reconnect, wake: make(chan struct{}, 1)}
 	revocationsDone := make(chan struct{})
 	go func() { defer close(revocationsDone); revocations.run(ctx) }()
 	defer func() { cancel(); <-revocationsDone }()
@@ -588,6 +601,10 @@ func (c *Client) session(ctx context.Context) (err error) {
 		}
 		return nil
 	}
+	c.taken.at(last)
+	if err = c.taken.tell(ctx); err != nil {
+		return err
+	}
 	if err = flush(); err != nil {
 		return err
 	}
@@ -632,7 +649,12 @@ func (c *Client) session(ctx context.Context) (err error) {
 				}
 			}
 		case <-heartbeat.C:
-			if err = flush(); err != nil {
+			// A spec: the start that asked for it has mostly sent its own event.
+			err = c.taken.tell(ctx)
+			if err == nil {
+				err = flush()
+			}
+			if err != nil {
 				if rotated(ctx) {
 					return nil
 				}

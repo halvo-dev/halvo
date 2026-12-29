@@ -46,7 +46,14 @@ type testBackend struct {
 	seq          uint64
 }
 
+// aServer is the server of a node whose test does not say which it has. A node
+// without one has observations that are empty and not nil.
+var aServer = &daemonv1.ServerObservation{ServerId: ids.New(ids.Server), ObservedGeneration: 1, State: daemonv1.ServerState_SERVER_STATE_RUNNING}
+
 func (b testBackend) HelloSnapshot(context.Context) (*daemonv1.HelloRequest, error) {
+	if b.observations == nil {
+		b.observations = []*daemonv1.ServerObservation{aServer}
+	}
 	return &daemonv1.HelloRequest{Servers: b.observations, Commands: b.commands, LastEventSeq: b.seq}, nil
 }
 func (b testBackend) Reports(context.Context) ([]*daemonv1.ConnectRequest, error) { return nil, nil }

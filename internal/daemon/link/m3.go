@@ -28,24 +28,33 @@ const (
 
 // restored reports whether the panel was restored from an older dump since the
 // last session (TASK-0713): it has fewer events of this node than it confirmed,
-// or a shorter revocation log than the node applied. The revocation log of the
-// node then starts again. This comes before the events go back: if halvod ends
-// in between, the next session finds the same and does it again.
-func (c *Client) restored(ctx context.Context, hello *daemonv1.HelloResponse) (bool, error) {
+// a shorter revocation log than the node applied, or an older revision of the
+// node settings than settings, which the node had before the Hello. The panel
+// never lowers one of the three. The revocation log of the node then starts
+// again, every server asks for its spec once, and the node settings of the panel
+// count (TASK-0717).
+// All of it is one transaction, and it comes before the events go back: if it
+// fails or halvod ends before it, the next session finds the same and does it
+// again.
+func (c *Client) restored(ctx context.Context, hello *daemonv1.HelloResponse, settings uint64) (bool, error) {
 	_, confirmed, err := c.Store.Cursor(ctx)
 	if err != nil {
 		return false, ackError(err)
 	}
 	head := hello.GetRevocationHead()
-	if hello.GetAckedEventSeq() >= confirmed && (c.Revocations == nil || !c.Revocations.Ahead(head)) {
+	revision := hello.GetNodeSettings().GetSettingsRevision()
+	if hello.GetAckedEventSeq() >= confirmed && (c.Revocations == nil || !c.Revocations.Ahead(head)) && (revision == 0 || revision >= settings) {
 		return false, nil
 	}
 	c.logger().Warn("the panel was restored from an older database; events and revocations go on from there, and the open file, SFTP and console sessions end",
-		"acked_event_seq", hello.GetAckedEventSeq(), "confirmed_event_seq", confirmed, "revocation_head", head)
+		"acked_event_seq", hello.GetAckedEventSeq(), "confirmed_event_seq", confirmed, "revocation_head", head,
+		"received_settings_revision", revision, "stored_settings_revision", settings)
+	save := c.Store.PanelRestored
 	if c.Revocations != nil {
-		if err = c.Revocations.Restart(ctx); err != nil {
-			return false, connect.NewError(connect.CodeUnavailable, "revocation state not applied").WithCause(err)
-		}
+		save = c.Revocations.PanelRestored
+	}
+	if err = save(ctx); err != nil {
+		return false, connect.NewError(connect.CodeUnavailable, "restore of the panel not stored").WithCause(err)
 	}
 	return true, nil
 }

@@ -23,7 +23,7 @@ func (a *actor) acceptBackup(req request, generation uint64) error {
 	if !a.record.VolumeReady || !a.record.DataDir {
 		return reject(req, runtime.Failure("backup_wrong_node"))
 	}
-	if err := a.loadSpec(generation); err != nil {
+	if err := a.loadCommandSpec(generation); err != nil {
 		return reject(req, err)
 	}
 	description, e := backup.Description(req.command.GetBackupServer().GetDescription())

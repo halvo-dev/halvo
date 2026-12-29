@@ -79,6 +79,9 @@ type Options struct {
 	// (SPEC-0014 D36: SyncServer, create, the stored spec at daemon start),
 	// so the server's fs roots enforce the current list. Nil drops it.
 	Denylist func(serverID string, generation uint64, patterns []string)
+	// TakeNextDenylist comes before Denylist when a server takes a spec after a
+	// restore of the panel: the list counts then, also with a lower generation.
+	TakeNextDenylist func(serverID string)
 	// BootIDFile holds the kernel's boot ID, which tells a restart of the
 	// host from one of the daemon (TASK-0557); "" is the kernel's own file.
 	BootIDFile string

@@ -135,7 +135,15 @@ Nodes connect to the panel on their own and retry while it is away. A node recon
 sudo halvo node list
 ```
 
-A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. A node that finds the database older than what it knows also logs `the panel was restored from an older database; events and revocations go on from there`, and the open file, SFTP and console sessions on it end; users open them again. The line is missing when nothing on the node had changed since the dump, and sometimes when the node cannot tell. If only events of backups were lost, the line says so, and no session ends. For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
+A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. A node that finds the database older than what it knows also logs `the panel was restored from an older database; events and revocations go on from there`, and the open file, SFTP and console sessions on it end; users open them again. The line is missing when the node had not connected and nothing on it had changed since the dump. If only events of backups were lost, the line says so, and no session ends.
+
+After that line the node no longer relies on the settings that it has for its servers. Each server asks the panel once, at its next start, restart, installation, update or backup, and then runs with the settings of the restored database (limits, ports, variables, suspension). A server that is running keeps its settings until then; one that is suspended in the restored database is stopped at once. After a crash while the panel is away, the server starts again with the settings that the node has, and asks at the next start.
+
+The settings of the node itself, such as SFTP read-only and the memory reserve, are those of the restored database as soon as the node is connected again. Until then it keeps the ones it has.
+
+A node with `halvod` 1.0.0-beta.1 does not do this: **Start** can keep the settings from after the dump. Use **Restart** once for each of its servers, also after an update of `halvod`. If a start fails with `server_suspended` although the server is not suspended, update `halvod` on the node and re-enroll it (below), or suspend and unsuspend the server until it starts.
+
+For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
 
 | The node logs | Cause | Fix |
 |---|---|---|
@@ -144,6 +152,7 @@ A node retries at most every 30 seconds, so every node must show `online` within
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
 | `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
 | `halvod stopped` with `epoch moved backwards` | the node runs `halvod` 1.0.0-beta.1 and was enrolled more than once after the dump; the restored panel counts the enrollments from there | update `halvod` on the node, and it starts with the enrollment it has; or re-enroll it again until it starts, every time raises the number by one |
+| `halvod stopped` with `invalid_argument: invalid message`, again and again | the node runs `halvod` 1.0.0-beta.1, and the clock of the panel host was ahead before the restore, so the settings of the node look newer than those of the panel | check the clock of the panel host, then update `halvod` on the node; a new enrollment does not help |
 | `halvod stopped` with `node.json and node.key are from an earlier enrollment` | these two files are older than the state of the node, for example from a backup; nothing was changed | put the current files back, or re-enroll the node (below). If these are the current files, `halvod` has run with older ones in between that it did not know ([Data directory](nodes.md#data-directory)), and only a new enrollment helps |
 
 Re-enrolling a node keeps its servers and their files:
@@ -186,6 +195,7 @@ Everything after the dump is lost to the panel:
 - **Servers created after the dump** still exist on their node, but the panel does not know them. `halvod doctor` lists their containers under `orphan_containers`; Halvo never touches them. Copy what you need out of their directories, then remove them.
 - **Backups taken after the dump** stay in their repositories, but the panel has no record of them and does not list or delete them. The recovery words still open them offline ([Drill 2](backups.md#drill-2-offline-recovery-without-the-panel)).
 - **Users, settings and other changes after the dump** are gone; make them again. Begin with those that took access away: a password that was changed after the dump is the old one again, and a subuser who was removed has access again. Access to a node that was already open can last up to 10 minutes after that. If that matters, stop `halvod` on the node for a good 10 minutes (`sudo systemctl stop halvod`); its servers go on meanwhile.
+- **Settings of a node** that were changed after the dump are those of the dump again, also where the node has newer ones. An older version of the panel does not know every setting. The node uses the default for each one it does not know, for example for the limits of backup exports and remote pulls and for the MTU of the server network.
 - **Activity and audit entries after the dump** are gone.
 
 ## Without a dump or without the master key

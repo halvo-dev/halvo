@@ -83,8 +83,14 @@ func (s *Store) Projects(ctx context.Context) (map[string]uint32, error) {
 
 // NodeSettings returns the last received settings, or nil.
 func (s *Store) NodeSettings(ctx context.Context) (*daemonv1.NodeSettings, error) {
+	return readNodeSettings(ctx, s.db)
+}
+
+func readNodeSettings(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (*daemonv1.NodeSettings, error) {
 	var b []byte
-	err := s.db.QueryRowContext(ctx, "SELECT data FROM node_settings WHERE id=1").Scan(&b)
+	err := q.QueryRowContext(ctx, "SELECT data FROM node_settings WHERE id=1").Scan(&b)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -109,11 +115,17 @@ func (s *Store) SetNodeSettings(ctx context.Context, settings *daemonv1.NodeSett
 	if settings.GetSettingsRevision() < previous.GetSettingsRevision() {
 		return nil
 	}
+	return writeNodeSettings(ctx, s.db, settings)
+}
+
+func writeNodeSettings(ctx context.Context, q interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, settings *daemonv1.NodeSettings) error {
 	b, err := proto.Marshal(settings)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO node_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", b)
+	_, err = q.ExecContext(ctx, "INSERT INTO node_settings VALUES (1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", b)
 	return err
 }
 

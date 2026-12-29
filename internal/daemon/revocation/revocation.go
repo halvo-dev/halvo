@@ -76,6 +76,7 @@ type Store interface {
 	ApplyRevocations(ctx context.Context, entries []store.RevocationEntry, head uint64, done *store.Command, now time.Time) (uint64, uint64, error)
 	ApplyRevocationCommands(ctx context.Context, commands []*store.Command, now time.Time) ([]*store.Command, uint64, uint64, error)
 	RestartRevocations(ctx context.Context) error
+	PanelRestored(ctx context.Context) error
 	FinishRevocationRestart(ctx context.Context) error
 }
 
@@ -144,6 +145,13 @@ func (a *Authority) Ahead(head uint64) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return max(a.cursor, a.maxSeen) > head
+}
+
+// Versions reports whether the node has a version of any user or server.
+func (a *Authority) Versions() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return len(a.users)+len(a.servers) > 0
 }
 
 // Watermark returns the applied versions of a user and a server.
@@ -360,9 +368,19 @@ func (a *Authority) ApplyCommands(ctx context.Context, commands []*store.Command
 // the restored panel revokes again. Only versions are compared (D47), so the node
 // accepts such a token until it expires (tokens.DataPathLifetime).
 func (a *Authority) Restart(ctx context.Context) error {
+	return a.restart(ctx, a.store.RestartRevocations)
+}
+
+// PanelRestored is Restart together with everything else that a node stores when
+// its panel was restored (store.PanelRestored).
+func (a *Authority) PanelRestored(ctx context.Context) error {
+	return a.restart(ctx, a.store.PanelRestored)
+}
+
+func (a *Authority) restart(ctx context.Context, durable func(context.Context) error) error {
 	a.applyMu.Lock()
 	defer a.applyMu.Unlock()
-	if err := a.store.RestartRevocations(ctx); err != nil {
+	if err := durable(ctx); err != nil {
 		return err
 	}
 	var closing []*entry
