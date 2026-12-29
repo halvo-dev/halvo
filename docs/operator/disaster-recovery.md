@@ -135,7 +135,13 @@ Nodes connect to the panel on their own and retry while it is away. A node recon
 sudo halvo node list
 ```
 
-A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. A node that finds the database older than what it knows also logs `the panel was restored from an older database; events and revocations go on from there`, and the open file, SFTP and console sessions on it end; users open them again. The line is missing when nothing on the node had changed since the dump, and sometimes when the node cannot tell. If only events of backups were lost, the line says so, and no session ends. For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
+A node retries at most every 30 seconds, so every node must show `online` within a minute or two; the node logs `panel link connected`. A node that finds the database older than what it knows also logs `the panel was restored from an older database; events and revocations go on from there`, and the open file, SFTP and console sessions on it end; users open them again. The line is missing when the node had not connected and nothing on it had changed since the dump. If only events of backups were lost, the line says so, and no session ends.
+
+After that line the node no longer relies on the settings that it has for its servers. Each server asks the panel once, at its next start, restart, installation, update or backup, and then runs with the settings of the restored database (limits, ports, variables, suspension). A server that is running keeps its settings until then; one that is suspended in the restored database is stopped at once. After a crash while the panel is away, the server starts again with the settings that the node has, and asks at the next start.
+
+A node with `halvod` 1.0.0-beta.1 or 1.0.0-beta.2 does not do this: **Start** can keep the settings from after the dump. Use **Restart** once for each of its servers, also after an update of `halvod`. If a start fails with `server_suspended` although the server is not suspended, update `halvod` on the node and re-enroll it (below), or suspend and unsuspend the server until it starts.
+
+For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
 
 | The node logs | Cause | Fix |
 |---|---|---|
