@@ -254,6 +254,8 @@ message ServerObservation {
 // TASK-0677 amends the reserved v1.13 additively: ServerRuntimeReport 10. From
 // a node below v1.13 the panel strips it and reads StartOutcome.skipped_mounts
 // instead, which covers only the starts that the panel ordered.
+// TASK-0691 amends the reserved v1.13 additively: NodeSettings 35. For a node
+// below v1.13 the panel strips it; such a node keeps the fixed limit of 4 MiB.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -2045,6 +2047,13 @@ message NodeSettings {
   // SPEC-0017 D9 (TASK-0512, v1.13): the panel-editable daemon settings. Unset
   // is the same as an empty block: every row has its local value or default.
   DaemonSettings daemon = 34;
+  // TASK-0691 (v1.13): the largest file readContent returns, the instance
+  // setting files.editor_max_bytes. The panel derives it for every node and
+  // bumps settings_revision in the transaction that changes the setting, as
+  // with pull_disabled. 1–16777216 bytes; absent: 4 MiB. The daemon never reads
+  // more than 16 MiB. It is not a setting of the node, so it is never a locked
+  // field.
+  optional uint32 editor_max_bytes = 35;
 }
 
 // SPEC-0017 D9 (TASK-0512, v1.13): the remote rows of the daemon settings

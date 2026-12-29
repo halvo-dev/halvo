@@ -6689,6 +6689,8 @@ export interface components {
         FilesToken: {
             /** @description Effective per-file HTTP upload cap for browser preflight. Zero adds no per-node cap. The daemon enforces the current limit. */
             upload_limit_mib?: number;
+            /** @description The largest file in bytes that readContent returns on this node, the setting files.editor_max_bytes. An editor uses it as its limit for opening and saving; the daemon enforces it only for readContent, because writeContent also takes uploads. Absent for a node below NodeLink v1.13, which keeps 4 MiB. */
+            editor_max_bytes?: number;
             token: string;
             /** Format: date-time */
             expires_at: string;

@@ -95,6 +95,8 @@ type filesTokenJSON struct {
 	BaseURL   string    `json:"base_url"`
 
 	UploadLimitMiB *int `json:"upload_limit_mib"`
+	// EditorMaxBytes is nil when the answer has none.
+	EditorMaxBytes *int64 `json:"editor_max_bytes"`
 }
 
 func (w *filesWorld) filesToken(cookie, access string) paneltest.Response {
@@ -209,6 +211,46 @@ func TestFilesToken(t *testing.T) {
 	if logs := w.p.Logs.String(); strings.Contains(logs, body.Token) || strings.Contains(logs, nextPassword) {
 		t.Fatal("a token or password reached the log (S-13)")
 	}
+}
+
+// Both tokens name the editor limit of the server's node: the setting for a
+// v1.13 node, nothing for an older one, which keeps its 4 MiB.
+//
+// Task: TASK-0691 AC-01 AC-03
+func TestFilesTokenEditorLimit(t *testing.T) {
+	node, link := infra.SupportedContractVersions, nodelink.SupportedContractVersions
+	infra.SupportedContractVersions = append([]string{infra.EditorLimitContractVersion}, node...)
+	nodelink.SupportedContractVersions = infra.SupportedContractVersions
+	t.Cleanup(func() { infra.SupportedContractVersions, nodelink.SupportedContractVersions = node, link })
+	w := newFilesWorld(t)
+	want := func(when string, limit int64) {
+		t.Helper()
+		for access, scope := range map[string]tokens.Scope{"read": tokens.ScopeFilesRead, "write": tokens.ScopeFilesWrite} {
+			_, body := w.claims(t, w.filesToken(w.cookie, access), scope)
+			if got := body.EditorMaxBytes; (got == nil) != (limit == 0) || got != nil && *got != limit {
+				t.Errorf("%s, %s token: editor_max_bytes %v, want %d", when, access, got, limit)
+			}
+		}
+	}
+	for _, contract := range []string{"v1.10", "v1.11", "v1.12"} {
+		w.d.Contract = contract
+		w.d.MustHello(t)
+		want(contract, 0)
+	}
+	w.d.Contract = infra.EditorLimitContractVersion
+	w.d.MustHello(t)
+	want("the default", 4<<20)
+	for _, limit := range []int64{1, 16 << 20} {
+		res := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: w.admin,
+			Body: map[string]any{"values": map[string]any{"files.editor_max_bytes": limit}}})
+		if res.Status != http.StatusOK {
+			t.Fatalf("settings: %d %s", res.Status, res.Body)
+		}
+		want("after a change", limit)
+	}
+	w.d.Contract = "v1.12"
+	w.d.MustHello(t)
+	want("after a rollback of the node", 0)
 }
 
 // SPEC-0003 AC-34 (D18, § Error cases): 404 without visibility, 403 without
