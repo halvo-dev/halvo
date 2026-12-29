@@ -172,6 +172,9 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_PANEL` | `--panel` | – | enroll | panel authority |
 | `HALVOD_PROJECT_ID_RANGE` | `--project-id-range` | `1000000-1999999` | run, doctor, uninstall | project quota IDs A-B (B is reserved for the probe) |
 | `HALVOD_PULL_MAX_BYTES` | `--pull-max-bytes` | `10GiB` | run, doctor, uninstall | largest file one pull from a URL may write (1 MiB–1 TiB; the server's free quota bounds it too) |
+| `HALVOD_PULL_MAX_REDIRECTS` | `--pull-max-redirects` | `5` | run, doctor, uninstall | redirects one pull from a URL follows (0–10) |
+| `HALVOD_PULL_PLAIN_HTTP` | `--pull-plain-http` | `off` | run, doctor, uninstall | whether pulls may use http://: off, private (only targets of --pull-private-allowlist) or all |
+| `HALVOD_PULL_PRIVATE_ALLOWLIST` | `--pull-private-allowlist` | – | run, doctor, uninstall | private target that pulls from a URL may reach, as "HOST PORT" with an address, a prefix or a DNS name; repeatable; none is an empty list that the panel cannot change; default: the list of the panel |
 | `HALVOD_PULL_TIMEOUT` | `--pull-timeout` | `1h0m0s` | run, doctor, uninstall | overall deadline of one pull from a URL (1m–24h) |
 | `HALVOD_REGISTRY_AUTH_FILE` | `--registry-auth-file` | – | run, doctor, uninstall | Docker-format registry credentials (path or credential:&lt;name&gt;); default credential:registry-auth if present |
 | `HALVOD_RELEASE_URL` | `--release-url` | `https://get.halvo.dev` | run, doctor, uninstall | release source of the self-update (https; the panel never supplies it) |
