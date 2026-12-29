@@ -91,7 +91,7 @@ sudo halvo update rollback --restore-database  # also restore the run's dump: dr
 sudo halvo update resolve                      # mark a rollback_failed run as resolved after a manual repair
 ```
 
-With `--restore-database` the panel is older than its nodes. The nodes go on with it by themselves, except those with `halvod` 1.0.0-beta.1 or 1.0.0-beta.2: they can stay without a connection until you update `halvod` or enroll the node again ([Reconnect the nodes](disaster-recovery.md#reconnect-the-nodes)). Access that you took away since the update is back; take it away again first ([What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back)).
+With `--restore-database` the panel is older than its nodes. The nodes go on with it by themselves, except those with `halvod` 1.0.0-beta.1: they can stay without a connection until you update `halvod` or enroll the node again ([Reconnect the nodes](disaster-recovery.md#reconnect-the-nodes)). Access that you took away since the update is back; take it away again first ([What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back)).
 
 If the automatic rollback itself fails, the run is `rollback_failed`: maintenance mode **stays on**, and the update page and `halvo doctor` (check `update`) print the manual steps. Repair, then run `halvo update resolve`.
 

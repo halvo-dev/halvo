@@ -142,7 +142,7 @@ A node retries at most every 30 seconds, so every node must show `online` within
 | `panel link disconnected` with `connection refused` or a timeout | the URL does not reach the new host | DNS, address, firewall port 443 |
 | the old and the new certificate fingerprint with a re-pin command | the panel serves another certificate than the node pinned (for example the bundle was not restored) | restore `/var/lib/halvo/tls` from the bundle (step 4), or re-pin the node ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)) |
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
-| `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
+| `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
 | `halvod stopped` with `epoch moved backwards` | the node was enrolled more than once after the dump, and the restored panel counts the enrollments from there | re-enroll it again until it starts; every time raises the number by one |
 
 Re-enrolling a node keeps its servers and their files:
