@@ -481,7 +481,7 @@ func (s *Store) add(ctx context.Context, missing, insert string, args ...any) er
 func (s *Store) Close() error {
 	err := s.db.Close()
 	if s.lock != nil {
-		err = errors.Join(err, s.lock.Close())
+		err = errors.Join(err, unlockDir(s.lock))
 	}
 	return err
 }

@@ -13,6 +13,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/shared/tokens"
+	"golang.org/x/sys/unix"
 )
 
 func enrolled(t *testing.T, dir, key string, epoch uint64) *Store {
@@ -459,6 +460,31 @@ func TestACommandOpensTheStoreWithoutWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Close gives the state directory back even while a child process that is just
+// being started still has a copy of the lock.
+//
+// Task: TASK-0715 AC-02
+func TestCloseReleasesTheStateDirectory(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := enrolled(t, dir, "a", 7)
+	child, err := unix.Dup(int(s.lock.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(child) }()
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = OpenEnrolled(t.Context(), dir, Enrollment{7, []byte("a")}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
