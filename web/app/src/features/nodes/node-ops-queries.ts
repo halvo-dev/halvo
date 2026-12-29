@@ -8,6 +8,7 @@
 // the old state, would overwrite the answer, and polling would end on it.
 import { queryOptions } from "@tanstack/react-query";
 import { useState } from "react";
+import { notInForce } from "@/features/nodes/node-daemon-model";
 import { NODE_POLL_MS, nodeKeys } from "@/features/nodes/node-queries";
 import { ApiError, api, isApiError, type Schemas, unwrap } from "@/lib/api";
 
@@ -109,6 +110,18 @@ export function diagnosticsDownloadHref(nodeId: string): string {
   return `/api/application/nodes/${encodeURIComponent(nodeId)}/diagnostics/download`;
 }
 
+/**
+ * Whether the answer is final. The node answers for a change first and reports
+ * the values in force after it, so an applied change can still come with the
+ * former ones.
+ */
+function daemonSettled(settings: DaemonSettings | undefined): boolean {
+  if (settings?.status === "applied") {
+    return notInForce(settings.configured, settings.effective ?? []).length === 0;
+  }
+  return settings?.status !== "pending";
+}
+
 export function daemonSettingsQuery(nodeId: string) {
   return queryOptions({
     queryKey: [...nodeKeys.detail(nodeId), "daemon-settings"] as const,
@@ -118,7 +131,7 @@ export function daemonSettingsQuery(nodeId: string) {
           params: { path: { node_id: nodeId } },
         }),
       ),
-    refetchInterval: (query) => (query.state.data?.status === "pending" ? NODE_POLL_MS : false),
+    refetchInterval: (query) => (daemonSettled(query.state.data) ? false : NODE_POLL_MS),
     retry: false,
   });
 }

@@ -142,6 +142,25 @@ describe("the state of a change", () => {
     expect(document.querySelector("[data-in-force=installer_memory_mib]")).toBeNull();
   });
 
+  // The node answers for a change before it reports the values in force.
+  // Task: TASK-0596 AC-01
+  it("asks on after the answer until the node reports the new value", async () => {
+    signIn();
+    const configured = { ...NONE, installer_memory_mib: 2048 };
+    const state = serve(makeSettings({ configured, status: "pending" }));
+    renderApp(PAGE);
+    await section();
+    const reported = () => document.querySelector("[data-daemon-value=installer_memory_mib]");
+    state.settings = { ...state.settings, status: "applied" };
+    await waitFor(() => expect(stateOf()).toHaveTextContent("In force"));
+    expect(reported()).toHaveTextContent("1024");
+    state.settings = {
+      ...state.settings,
+      effective: [row("installer_memory_mib", "2048m", { source: "remote" })],
+    };
+    await waitFor(() => expect(reported()).toHaveTextContent("2048"));
+  });
+
   // Task: TASK-0596 AC-01
   it("names every refused field with its reason, above and at the field", async () => {
     signIn();
