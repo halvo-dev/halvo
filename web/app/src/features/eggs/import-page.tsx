@@ -18,6 +18,12 @@ import { BackLink } from "@/features/admin/admin-ui";
 import { EggEditor, type SubmitOutcome, useEditorErrors } from "@/features/eggs/egg-editor";
 import { diffVariables } from "@/features/eggs/egg-model";
 import {
+  type ImportSource,
+  missingParts,
+  ParentSection,
+  parentRequired,
+} from "@/features/eggs/egg-parent";
+import {
   EggDefinitionView,
   Fact,
   Facts,
@@ -37,7 +43,6 @@ import {
   type EggImportPreview,
   type EggRecord,
   isApiError,
-  type Schemas,
   unwrap,
 } from "@/lib/api";
 import { headingFocusClass } from "@/lib/focus";
@@ -52,10 +57,22 @@ const FILE_EXTENSIONS = [".json", ".yaml", ".yml"];
 const fileInputClass =
   "h-10 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none file:me-3 file:h-6 file:rounded-md file:border-0 file:bg-muted file:px-2 file:text-sm file:font-medium file:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30";
 
-export function ImportPage({ previewId }: { previewId: string | undefined }) {
+export function ImportPage({
+  previewId,
+  eggId,
+}: {
+  previewId: string | undefined;
+  /** The egg that is updated from its source, also with a parent (TASK-0673). */
+  eggId?: string | undefined;
+}) {
   const { t } = useLingui();
   const user = useCurrentUser();
   const [draft, setDraft] = useState(EMPTY_DRAFT);
+  // What each preview of this visit was made from: an egg that needs a parent
+  // is imported from it once more.
+  const [sources, setSources] = useState<Readonly<Record<string, ImportSource>>>({});
+  const keep = (id: string, source: ImportSource) =>
+    setSources((current) => ({ ...current, [id]: source }));
   return (
     <>
       <BackLink to="/admin/eggs">
@@ -82,9 +99,15 @@ export function ImportPage({ previewId }: { previewId: string | undefined }) {
           </AlertDescription>
         </Alert>
       ) : previewId === undefined ? (
-        <ImportSourceForm draft={draft} onDraft={setDraft} />
+        <ImportSourceForm draft={draft} onDraft={setDraft} onImported={keep} />
       ) : (
-        <ImportPreviewView key={previewId} importId={previewId} />
+        <ImportPreviewView
+          key={previewId}
+          importId={previewId}
+          eggId={eggId}
+          source={sources[previewId]}
+          onImported={keep}
+        />
       )}
     </>
   );
@@ -105,9 +128,11 @@ const EMPTY_DRAFT: ImportDraft = { kind: "file", content: "", url: "", file: und
 function ImportSourceForm({
   draft,
   onDraft,
+  onImported,
 }: {
   draft: ImportDraft;
   onDraft: (draft: ImportDraft) => void;
+  onImported: (previewId: string, source: ImportSource) => void;
 }) {
   const { kind, content, url, file } = draft;
   const { t, i18n } = useLingui();
@@ -135,9 +160,7 @@ function ImportSourceForm({
     { value: "url", label: t`Fetch from a URL` },
   ];
 
-  async function sourceBody(): Promise<
-    { body: Schemas["EggImportRequest"]; error?: never } | { error: string }
-  > {
+  async function sourceBody(): Promise<{ body: ImportSource; error?: never } | { error: string }> {
     if (kind === "url") {
       const trimmed = url.trim();
       if (!/^https:\/\/\S+$/.test(trimmed) || trimmed.length > 2048) {
@@ -178,6 +201,7 @@ function ImportSourceForm({
     try {
       const preview = await unwrap(api.POST("/api/application/egg-imports", { body: source.body }));
       queryClient.setQueryData(eggKeys.preview(preview.id), preview);
+      onImported(preview.id, source.body);
       await navigate({
         to: "/admin/eggs/import",
         search: { preview: preview.id },
@@ -365,7 +389,13 @@ function ExpiredPreview() {
   );
 }
 
-function ImportPreviewView({ importId }: { importId: string }) {
+interface PreviewOrigin {
+  eggId: string | undefined;
+  source: ImportSource | undefined;
+  onImported: (previewId: string, source: ImportSource) => void;
+}
+
+function ImportPreviewView({ importId, ...origin }: { importId: string } & PreviewOrigin) {
   const { t, i18n } = useLingui();
   const query = useQuery(importPreviewQueryOptions(importId));
   const [expired, setExpired] = useState(false);
@@ -397,16 +427,38 @@ function ImportPreviewView({ importId }: { importId: string }) {
     );
   }
   if (expired || Date.parse(query.data.expires_at) <= Date.now()) return <ExpiredPreview />;
-  return <PreviewReview preview={query.data} onExpired={() => setExpired(true)} />;
+  return <PreviewReview preview={query.data} onExpired={() => setExpired(true)} {...origin} />;
+}
+
+/**
+ * The egg that a confirmed preview changes. The panel finds it by the source's
+ * UUID or for a refresh. The same source with a parent is a new import, and a
+ * Pterodactyl egg has no UUID: then the page names the egg it came from.
+ */
+function useTarget(preview: EggImportPreview, eggId: string | undefined) {
+  const query = useQuery({ ...eggQueryOptions(eggId ?? ""), enabled: eggId !== undefined });
+  const match = preview.match;
+  const deleted = isApiError(query.error, "not_found");
+  const named = eggId !== undefined && match?.egg_id !== eggId && !deleted;
+  return {
+    /** `version` is unknown while the egg loads. */
+    target: named ? { egg_id: eggId, version: query.data?.version } : match,
+    named,
+    updateUrl: query.data?.source?.update_url ?? undefined,
+    loading: query.isLoading,
+  };
 }
 
 function PreviewReview({
   preview,
   onExpired,
+  eggId,
+  source: imported,
+  onImported,
 }: {
   preview: EggImportPreview;
   onExpired: () => void;
-}) {
+} & PreviewOrigin) {
   const { t, i18n } = useLingui();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -414,12 +466,22 @@ function PreviewReview({
   const reasonId = useId();
   const shellId = useId();
   const [mode, setMode] = useState<"review" | "edit">("review");
-  const [acknowledged, setAcknowledged] = useState(false);
+  // The version whose changes were reviewed; another one is reviewed again.
+  const [reviewed, setReviewed] = useState<number | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<ReactNode>(undefined);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const editHeadingRef = useRef<HTMLHeadingElement>(null);
-  const match = preview.match;
+  const { target, named, updateUrl, loading } = useTarget(preview, eggId);
+  const acknowledged = reviewed !== undefined && reviewed === target?.version;
+  const source: ImportSource | undefined =
+    imported ??
+    (updateUrl !== undefined ? { source_kind: "url", content: null, url: updateUrl } : undefined);
+  const missing = missingParts(preview, imported);
+  const parent = useQuery({
+    ...eggQueryOptions(imported?.parent_egg_id ?? ""),
+    enabled: imported?.parent_egg_id != null,
+  });
 
   useEffect(() => {
     // Same path, new search: the router does not move focus, so the review heading takes it.
@@ -433,7 +495,7 @@ function PreviewReview({
   const expires = formatDateTime(preview.expires_at, i18n.locale);
 
   async function confirm(edited: EggDefinition | null): Promise<SubmitOutcome> {
-    if (match !== null && !acknowledged) {
+    if (target !== null && !acknowledged) {
       return { ok: false, formError: t`Confirm that you reviewed the changes to the egg first.` };
     }
     try {
@@ -441,8 +503,8 @@ function PreviewReview({
         api.POST("/api/application/egg-imports/{import_id}/confirm", {
           params: { path: { import_id: preview.id } },
           body: {
-            target_egg_id: null,
-            expected_version: match?.version ?? null,
+            target_egg_id: named ? (target?.egg_id ?? null) : null,
+            expected_version: target?.version ?? null,
             definition: edited,
           },
         }),
@@ -480,6 +542,15 @@ function PreviewReview({
     }
   }
 
+  async function importedWithParent(next: EggImportPreview, body: ImportSource) {
+    queryClient.setQueryData(eggKeys.preview(next.id), next);
+    onImported(next.id, body);
+    await navigate({
+      to: "/admin/eggs/import",
+      search: { preview: next.id, ...(eggId !== undefined ? { egg: eggId } : {}) },
+    });
+  }
+
   async function confirmPreviewed() {
     if (pending) return;
     setPending(true);
@@ -492,11 +563,13 @@ function PreviewReview({
   const blocked =
     definition === null
       ? t`The import produced no complete definition, so there is nothing to save. Fix the source and import it again.`
-      : errorCount > 0
-        ? t`The import has errors. Choose “Edit before saving” to fix them in the editor.`
-        : match !== null && !acknowledged
-          ? t`Confirm that you reviewed the changes to the existing egg.`
-          : undefined;
+      : parentRequired(missing)
+        ? t`The egg needs its parent. Choose it above, or add what is missing under “Edit before saving”.`
+        : errorCount > 0
+          ? t`The import has errors. Choose “Edit before saving” to fix them in the editor.`
+          : target !== null && !acknowledged
+            ? t`Confirm that you reviewed the changes to the existing egg.`
+            : undefined;
 
   const describedBy = [
     blocked !== undefined ? reasonId : "",
@@ -506,12 +579,12 @@ function PreviewReview({
     .join(" ");
 
   const diff =
-    match !== null && definition !== null ? (
+    target !== null && definition !== null ? (
       <MatchDiff
-        eggId={match.egg_id}
+        eggId={target.egg_id}
         after={definition}
         acknowledged={acknowledged}
-        onAcknowledge={setAcknowledged}
+        onAcknowledge={(value) => setReviewed(value ? target.version : undefined)}
       />
     ) : null;
 
@@ -538,8 +611,8 @@ function PreviewReview({
           initial={definition}
           initialErrors={initialErrors}
           // The review showed the mode of the preview; another one is asked for again.
-          confirmStartupChange={match !== null}
-          submitLabel={match !== null ? t`Confirm and update egg` : t`Confirm and save egg`}
+          confirmStartupChange={target !== null}
+          submitLabel={target !== null ? t`Confirm and update egg` : t`Confirm and save egg`}
           pendingLabel={t`Saving…`}
           onSubmit={(edited) => confirm(edited)}
           secondaryAction={
@@ -579,12 +652,28 @@ function PreviewReview({
           </Fact>
           <Fact label={t`Preview expires`}>{expires}</Fact>
           <Fact label={t`Result`}>
-            {match !== null
-              ? t`Updates an existing egg (version ${match.version})`
-              : t`Creates a new egg`}
+            {target === null
+              ? t`Creates a new egg`
+              : target.version === undefined
+                ? t`Updates an existing egg`
+                : t`Updates an existing egg (version ${target.version})`}
           </Fact>
+          {parent.data !== undefined && (
+            <Fact label={t`Parent egg`}>{parent.data.definition.name}</Fact>
+          )}
         </Facts>
       </PreviewSection>
+
+      {missing !== undefined && (
+        <ParentSection
+          preview={preview}
+          missing={missing}
+          source={source}
+          loading={loading}
+          exclude={target?.egg_id}
+          onImported={importedWithParent}
+        />
+      )}
 
       {definition !== null && isShellMode(definition) && <ShellModeCallout context="preview" />}
 
@@ -625,7 +714,7 @@ function PreviewReview({
             >
               {pending ? (
                 <Trans>Saving…</Trans>
-              ) : match !== null ? (
+              ) : target !== null ? (
                 <Trans>Update egg</Trans>
               ) : (
                 <Trans>Save egg</Trans>

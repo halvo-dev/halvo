@@ -156,7 +156,9 @@ describe("bulk update (TASK-0595)", () => {
     expect(document.querySelector("[data-bulk-bar]")).toBeNull();
 
     await user.click(within(results).getByRole("button", { name: "Review update: Fabric" }));
-    await waitFor(() => expect(router.state.location.search).toEqual({ preview: preview.id }));
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ preview: preview.id, egg: id(3) }),
+    );
   });
 
   // Task: TASK-0595 AC-02
