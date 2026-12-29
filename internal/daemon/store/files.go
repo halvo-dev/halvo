@@ -42,7 +42,8 @@ func (s *Store) initializeFiles(ctx context.Context) error {
 // as a new enrollment does. A panel that was restored from an older dump goes on
 // from there with both: a version that the node has from the time after the dump
 // would refuse every new credential, and a cursor from there would skip the next
-// entries of the panel (TASK-0713). Until FinishRevocationRestart the watermark
+// entries of the panel (TASK-0713). The links go with them: without the versions
+// nobody can tell which of them had been revoked. Until FinishRevocationRestart the watermark
 // says that the versions are missing; this has a table of its own, because an
 // older halvod writes revocation_meta without naming its columns.
 func (s *Store) RestartRevocations(ctx context.Context) error {
@@ -68,7 +69,7 @@ func (s *Store) FinishRevocationRestart(ctx context.Context) error {
 }
 
 func restartRevocations(ctx context.Context, tx *sql.Tx, epoch uint64) error {
-	for _, q := range []string{"DELETE FROM revocation_seen", "DELETE FROM watermark_users", "DELETE FROM watermark_servers", "INSERT OR IGNORE INTO revocation_restart VALUES (1)"} {
+	for _, q := range []string{"DELETE FROM revocation_seen", "DELETE FROM watermark_users", "DELETE FROM watermark_servers", "DELETE FROM link_tokens", "INSERT OR IGNORE INTO revocation_restart VALUES (1)"} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
 		}

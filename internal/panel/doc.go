@@ -268,9 +268,10 @@
 //     so a re-enrollment (node row, LockNode) waits for it or the
 //     transaction sees the new epoch and fails with node_auth_failed;
 //  1. servers.servers (FOR SHARE for issuing: files, console and install
-//     tokens, SFTP grants; FOR UPDATE for a backup download, for the
-//     memberships of an account deletion and in authz.RevokeServer before its
-//     grant_generation bump);
+//     tokens, SFTP grants; FOR NO KEY UPDATE for a link token, which counts
+//     those of the server, after its node FOR SHARE; FOR UPDATE for a backup
+//     download, for the memberships of an account deletion and in
+//     authz.RevokeServer before its grant_generation bump);
 //  2. auth.users (FOR SHARE for issuing; FOR NO KEY UPDATE for a sign-in, which
 //     writes last_sign_in_at; FOR UPDATE for the password change and the
 //     account deletion);
@@ -285,6 +286,13 @@
 // attempt outside any transaction; the job in authz.RevocationQueue makes the
 // others. Two attempts for one command may overlap: they take no row lock
 // besides the single-statement update that marks the command sent.
+//
+// A link token takes the advisory lock of its owner's share after all of these,
+// and its holder waits for nobody.
+// linktokens.link_tokens has no place in this order, because no transaction
+// that holds another row waits for one of its rows: the triggers on auth.users
+// and servers.servers, the answer of a node and the prune skip locked rows, and
+// a new row is inserted without a foreign key.
 //
 // Against the node-ordered transactions: a transaction that inserts a server
 // row, or updates one a second time, takes FOR KEY SHARE on the owner's user

@@ -30,6 +30,8 @@ for (const locale of ["en-US", "de-DE"]) {
         if (request.resourceType() === "script") scripts.push(request.url());
       });
       page.on("response", (response) => {
+        // TASK-0690: the texts of the signed-in pages follow in the background.
+        if (response.url().includes("/messages-signed-in-")) return;
         if (response.request().resourceType() === "script") {
           decodedScripts.push(response.body().then((body) => body.byteLength));
         }

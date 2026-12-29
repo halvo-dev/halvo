@@ -331,6 +331,57 @@ describe("setup wizard", () => {
     await waitFor(() => expect(router.state.location.pathname).not.toBe("/setup"));
   });
 
+  // Task: TASK-0757 AC-01
+  it("finishes on a second Enter while the state is still being read again after a refusal", async () => {
+    let reads = 0;
+    let attempts = 0;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let refused = () => {};
+    const refusal = new Promise<void>((resolve) => {
+      refused = resolve;
+    });
+    network.use(
+      onGet("/api/setup/state", async () => {
+        reads += 1;
+        if (reads > 1) await held;
+        return json(makeSetupState(reads > 1 ? "eggs" : null));
+      }),
+      onPost("/api/setup/complete", async () => {
+        attempts += 1;
+        if (attempts > 1) return new Response(null, { status: 204 });
+        await refusal;
+        return problem("conflict");
+      }),
+      onGet("/api/client/auth/session", () => problem("unauthorized")),
+    );
+    const { user, router } = renderApp("/setup");
+    const button = await screen.findByRole("button", { name: "Finish the setup" });
+    button.focus();
+    await user.keyboard("{Enter}");
+    // A disabled button would lose the focus in a browser, and Enter with it.
+    const waiting = await screen.findByRole("button", { name: "Finishing…" });
+    expect(waiting).toHaveAttribute("aria-disabled", "true");
+    expect(waiting).toBeEnabled();
+    await user.keyboard("{Enter}");
+    expect(attempts).toBe(1);
+
+    refused();
+    expect(await screen.findByText(/A required step is not done yet/)).toBeVisible();
+    await waitFor(() => expect(reads).toBe(2));
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(attempts).toBe(2));
+    await waitFor(() => expect(router.state.location.pathname).not.toBe("/setup"));
+
+    // The late answer does not bring the setup back.
+    answer();
+    await waitFor(() => expect(screen.queryByText("Eggs")).toBeNull());
+    expect(router.state.location.pathname).not.toBe("/setup");
+  });
+
   // AC: SPEC-0012 AC-08
   it("says when the setup is already complete, and when it needs HTTPS or a code first", async () => {
     network.use(onGet("/api/setup/state", () => problem("setup_completed")));

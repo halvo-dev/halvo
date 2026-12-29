@@ -447,6 +447,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/links/servers/{server_id}/files/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the file of a link
+         * @description SPEC-0016 D27 (TASK-0615). Streams the one file the link was made for, as downloadFile does; no Range. The token opens this route once and within 15 minutes. It is used up by the first request that passes the checks of the token, the state of the server and the download limits, also when that request fails afterwards. An unknown, used or expired token, one made for another server or operation, and one whose user lost access since (S-03) answer the same 401 token_invalid without a reason; session_revoked is for a user who loses access while the request runs. A query with a missing, repeated or malformed token answers 400 bad_request before any lookup. HEAD answers 405 and uses up nothing. The Origin header is ignored, because the link is the only credential and no cookie is read; only a panel origin may read the answer in a browser. Every answer carries Referrer-Policy no-referrer and Cache-Control no-store, and the query is never logged. Records server:file.download.
+         */
+        get: operations["linkDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/links/servers/{server_id}/files/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload files with a link
+         * @description SPEC-0016 D27 (TASK-0615). One request with 1 to 100 parts named files (multipart/form-data, each with a file name; up to 100 other parts are ignored and hold at most 64 KiB each). The token follows the rules of linkDownloadFile. The link was made for one directory; directory names it or a directory below it, and any other one is refused with token_invalid before the token is used up. Missing directories are created. Of a file name only the last segment counts. An existing file is replaced only when the user of the link may update files; otherwise the answer is 409 file_exists. Content-Length is required (missing or chunked: 400 bad_request); a request above the effective node upload_limit_mib answers 413 file_too_large before the body is read. The parts are written one after another through the checks of writeContent (quota, disk reserve, file denylist). The first failure ends the request; files written before it stay, and the failed one leaves nothing behind. Records server:file.write with the written paths.
+         */
+        post: operations["linkUploadFiles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/links/servers/{server_id}/backups/{backup_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the backup of a link
+         * @description SPEC-0016 D27 (TASK-0615). Streams the backup as gzip tar, as downloadBackup does without a resumable export; no Range. The token follows the rules of linkDownloadFile and expires with the prepared download it opens; the limit of running backup downloads counts only after the token is used up (429 rate_limited). A prepared download does not survive a restart of the node (404 not_found). The panel recorded server:backup.download when it made the link.
+         */
+        get: operations["linkDownloadBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transfers/{transfer_id}/stream": {
         parameters: {
             query?: never;
@@ -535,6 +595,13 @@ export interface components {
             entries: components["schemas"]["Entry"][];
             truncated: boolean;
             usage: components["schemas"]["Usage"];
+        };
+        LinkUploadForm: {
+            files: string[];
+        };
+        LinkUpload: {
+            /** @description The written files, in the order of the request. */
+            files: components["schemas"]["Entry"][];
         };
         DownloadForm: {
             token: string;
@@ -751,6 +818,8 @@ export interface components {
         Range: string;
         /** @description The ETag the range belongs to; any other value answers the full body. */
         IfRange: string;
+        /** @description The directory to upload into, relative to the server's root or with one leading slash; the directory of the link when it is missing. */
+        LinkDirectory: string;
         WriteMode: "create" | "replace";
         /** @description The ETag of the version being replaced; only with mode=replace (D35). */
         IfMatch: string;
@@ -1576,6 +1645,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    linkDownloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file as an attachment. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    linkUploadFiles: {
+        parameters: {
+            query?: {
+                /** @description The directory to upload into, relative to the server's root or with one leading slash; the directory of the link when it is missing. */
+                directory?: components["parameters"]["LinkDirectory"];
+            };
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["LinkUploadForm"];
+            };
+        };
+        responses: {
+            /** @description Every file was written. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkUpload"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    linkDownloadBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: components["parameters"]["ServerID"];
+                backup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Gzipped tar stream; no Range. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
             };
             default: components["responses"]["Problem"];
         };

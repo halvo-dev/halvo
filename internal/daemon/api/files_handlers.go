@@ -521,6 +521,12 @@ func (f *Files) downloadFile(req *request) {
 		return
 	}
 	defer release()
+	f.sendFile(req, p)
+}
+
+// sendFile streams the file p as an attachment. The caller checked p and holds
+// a download slot.
+func (f *Files) sendFile(req *request, p string) {
 	root, releaseRoot, ok := f.acquire(req)
 	if !ok {
 		return

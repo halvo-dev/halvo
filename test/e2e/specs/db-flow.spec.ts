@@ -543,7 +543,8 @@ test("D72 fail closed: a daemon restarted without the panel holds no grant until
     const r = await fromBridge();
     return r.exitCode === 1 && CANNOT_CONNECT.includes(clientError(r.stderr) ?? 0);
   };
-  // No panel, so no Hello and no push: nothing can re-grant during the wait.
+  // No panel, so no Hello and no push: nothing can re-grant during the wait. A
+  // client that connected just before the cut gets no answer: the next one tells.
   await expect
     .poll(cutOff, {
       message: "the restarted daemon without a panel cuts the bridge off from the host",

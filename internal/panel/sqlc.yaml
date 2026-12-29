@@ -87,3 +87,9 @@ sql:
       go:
         <<: *gen
         out: profile/avatars/store
+  - <<: *module
+    queries: linktokens/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: linktokens/store

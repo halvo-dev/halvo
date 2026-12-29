@@ -4384,6 +4384,10 @@ msgstr "an automatic restart was scheduled"
 msgid "An egg describes how a game server is installed and started. Import one first."
 msgstr "An egg describes how a game server is installed and started. Import one first."
 
+#: src/features/admin-users/preferences-form.tsx
+msgid "An empty field means that nothing was chosen yet. It stays that way if you leave it empty."
+msgstr "An empty field means that nothing was chosen yet. It stays that way if you leave it empty."
+
 #: src/features/eggs/egg-preview.tsx
 msgid "An entry exists twice"
 msgstr "An entry exists twice"
@@ -12320,10 +12324,6 @@ msgstr "Leave the field empty to keep it."
 msgid "Leave this server"
 msgstr "Leave this server"
 
-#: src/features/admin-users/preferences-form.tsx
-msgid "Leave unchanged"
-msgstr "Leave unchanged"
-
 #: src/features/webhooks/secret-panel.tsx
 msgid "Leave without storing the signing secret? It cannot be shown again."
 msgstr "Leave without storing the signing secret? It cannot be shown again."
@@ -15293,6 +15293,11 @@ msgstr "Not bound"
 #: src/features/updates/update-model.ts
 msgid "Not checked yet"
 msgstr "Not checked yet"
+
+#: src/features/admin-users/preferences-form.tsx
+#: src/features/admin-users/user-page.tsx
+msgid "Not chosen"
+msgstr "Not chosen"
 
 #: src/features/account/profile-section.tsx
 msgid "Not confirmed"
@@ -24489,10 +24494,6 @@ msgstr "The panel does not know this time zone. Choose another one from the list
 #: src/lib/problem-messages.ts
 msgid "The panel does not send webhooks to this URL. Use a public https address; private and local addresses are allowed only for global webhooks when the settings permit it."
 msgstr "The panel does not send webhooks to this URL. Use a public https address; private and local addresses are allowed only for global webhooks when the settings permit it."
-
-#: src/features/admin-users/preferences-form.tsx
-msgid "The panel does not show the current values. What you leave empty stays as it is."
-msgstr "The panel does not show the current values. What you leave empty stays as it is."
 
 #: src/features/icons/picture-field.tsx
 msgid "The panel downloads the official picture once, from Steam, Microsoft or GitHub, and keeps its own copy."

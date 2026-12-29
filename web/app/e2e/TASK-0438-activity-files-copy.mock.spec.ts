@@ -6,7 +6,7 @@
 // screenshots for the task's Results.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
-import { recordCspViolations, unexpectedCspViolations } from "./helpers";
+import { clickMenuItem, recordCspViolations, unexpectedCspViolations } from "./helpers";
 
 const LOBBY = "srv_01jd0000000000000000000001";
 const FILES = `/servers/${LOBBY}/files?path=.&mock=servers`;
@@ -105,7 +105,7 @@ test.describe("files toolbar", () => {
 
     // New → Folder opens the dialog; Escape brings the focus back to "New".
     await create.click();
-    await page.getByRole("menuitem", { name: "Folder" }).click();
+    await clickMenuItem(page, "Folder");
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Folder name")).toBeFocused();
     await page.keyboard.press("Escape");

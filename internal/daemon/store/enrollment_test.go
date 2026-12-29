@@ -144,6 +144,33 @@ func TestTheStoreStartsAgainWithEveryEnrollment(t *testing.T) {
 	}
 }
 
+// A link of an earlier enrollment opens nothing, also if the new one has the
+// same number.
+//
+// Task: TASK-0615, TASK-0715 AC-03
+func TestALinkEndsWithItsEnrollment(t *testing.T) {
+	t.Parallel()
+	for name, epoch := range map[string]uint64{"a lower number": 6, "the same number": 7, "a higher number": 8} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir, now := t.TempDir(), time.Now()
+			s := enrolled(t, dir, "a", 7)
+			link, _ := newLink(t, addServer(t, s), now.Add(time.Hour))
+			if err := s.AddLinkToken(t.Context(), link, now); err != nil {
+				t.Fatal(err)
+			}
+			_ = s.Close()
+			s = enrolled(t, dir, "b", epoch)
+			if got, err := s.LinkToken(t.Context(), link.Hash, now); err != nil || got != nil {
+				t.Errorf("the link is still known: %v, %v", got, err)
+			}
+			if ok, err := s.RedeemLinkToken(t.Context(), link, now); err != nil || ok {
+				t.Errorf("the link was redeemed: %v, %v", ok, err)
+			}
+		})
+	}
+}
+
 // node.json and node.key of an earlier enrollment, for example from a backup of
 // the node, do not take the store. The present files go on with it as if nothing
 // had been, and a new enrollment helps as well.

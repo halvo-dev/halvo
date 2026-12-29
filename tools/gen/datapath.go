@@ -36,6 +36,9 @@ const (
 	consoleLogPath      = "/api/servers/{server_id}/console/log"
 	consoleLogOperation = "getConsoleLog"
 	consoleReadScope    = "console.read"
+	// SPEC-0016 D27 (TASK-0615): the link endpoints, the only routes with a
+	// token in the URL.
+	linkPathRoot = "/api/links/servers/{server_id}/"
 )
 
 // dataScopes is the data-path scope enum with the permissions each scope may
@@ -120,7 +123,36 @@ var (
 	sessionRefusedCodes = []string{"authorization_unavailable", "forbidden", "not_found", "server_deleting", "session_revoked", "token_expired", "token_invalid", "unauthorized"}
 )
 
-var daemonBodyTypes = []string{"application/json", "application/octet-stream", "application/x-www-form-urlencoded"}
+// SPEC-0016 D27 (TASK-0615): the link endpoints are the only routes with their
+// credential in the query, a link token that opens one of them once and
+// nothing else. linkTokenOperations is the closed list. They answer every
+// refused token with the one code token_invalid (no oracle; session_revoked
+// ends a request that already runs) and declare no
+// permission: the panel checked it when it made the link, and the versions in
+// the link's state stand for it (S-03). gen/datapath lists them in
+// LinkEndpoints.
+const (
+	linkTokenScheme = "linkToken"
+	linkTokenQuery  = "token"
+)
+
+type linkTokenRoute struct{ ID, Method, Path, Scope string }
+
+var linkTokenOperations = []linkTokenRoute{
+	{"linkDownloadFile", "GET", linkPathRoot + "files/download", "files.read"},
+	{"linkUploadFiles", "POST", linkPathRoot + "files/upload", "files.write"},
+	{"linkDownloadBackup", "GET", linkPathRoot + "backups/{backup_id}/download", "backup.download"},
+}
+
+var (
+	linkDaemonCodes  = []string{"authorization_unavailable", "bad_request", "internal", "not_found", "rate_limited", "server_not_ready", "session_revoked", "token_invalid"}
+	linkRefusedCodes = []string{"cross_origin_rejected", "download_session_invalid", "forbidden", "token_expired", "unauthorized"}
+)
+
+// multipartBody is the body of linkUploadFiles only.
+const multipartBody = "multipart/form-data"
+
+var daemonBodyTypes = []string{"application/json", "application/octet-stream", "application/x-www-form-urlencoded", multipartBody}
 
 // dataOperation is one validated File API operation with its Halvo metadata.
 type dataOperation struct {
@@ -133,6 +165,7 @@ type dataOperation struct {
 	RouteClass          string // "transfer" or "rest"
 	CredentialFormField string // the form field holding the token; empty for bearer operations
 	CredentialCookie    string // the session cookie (SPEC-0014 D61); empty for token operations
+	CredentialQuery     string // the query parameter of a link token (SPEC-0016 D27); empty otherwise
 	Errors              []string
 }
 
@@ -164,7 +197,7 @@ func checkDaemonAdditive(base, current []dataOperation) error {
 			return fmt.Errorf("removed daemon operation %s", old.ID)
 		}
 		op := current[i]
-		if op.Method != old.Method || op.Path != old.Path || op.Scope != old.Scope || op.RouteClass != old.RouteClass || op.CredentialFormField != old.CredentialFormField || op.CredentialCookie != old.CredentialCookie || !slices.Equal(op.Perms, old.Perms) || !reflect.DeepEqual(op.ByParam, old.ByParam) {
+		if op.Method != old.Method || op.Path != old.Path || op.Scope != old.Scope || op.RouteClass != old.RouteClass || op.CredentialFormField != old.CredentialFormField || op.CredentialCookie != old.CredentialCookie || op.CredentialQuery != old.CredentialQuery || !slices.Equal(op.Perms, old.Perms) || !reflect.DeepEqual(op.ByParam, old.ByParam) {
 			return fmt.Errorf("changed security or route of %s", old.ID)
 		}
 		for _, code := range old.Errors {
@@ -195,7 +228,7 @@ func validateDaemonOperations(document *yaml.Node, errorCodes map[string]bool) (
 	seenIDs := map[string]bool{}
 	for i := 0; i < len(paths.Content); i += 2 {
 		path, item := paths.Content[i].Value, paths.Content[i+1]
-		if path != backupDownloadPath && path != backupSessionPath && path != transferStreamPath && path != installLogPath && path != consoleLogPath && (!strings.HasPrefix(path, daemonPathRoot) || len(path) == len(daemonPathRoot)) {
+		if path != backupDownloadPath && path != backupSessionPath && path != transferStreamPath && path != installLogPath && path != consoleLogPath && !isLinkPath(path) && (!strings.HasPrefix(path, daemonPathRoot) || len(path) == len(daemonPathRoot)) {
 			return nil, fmt.Errorf("path %q is outside %s", path, daemonPathRoot)
 		}
 		if item.Kind != yaml.MappingNode {
@@ -300,7 +333,7 @@ func validateDaemonOperation(path, method string, node, components *yaml.Node, e
 		return fail(fmt.Errorf("scope console.read is exactly GET %s (%s)", consoleLogPath, consoleLogOperation))
 	}
 
-	tokenInBody, cookie, err := daemonSecurity(node, components)
+	tokenInBody, cookie, query, err := daemonSecurity(node, components)
 	if err != nil {
 		return fail(err)
 	}
@@ -310,12 +343,19 @@ func validateDaemonOperation(path, method string, node, components *yaml.Node, e
 	if err := checkSessionCookieException(op, cookie); err != nil {
 		return fail(err)
 	}
+	if err := checkLinkTokenException(op, query); err != nil {
+		return fail(err)
+	}
 	op.CredentialFormField = tokenInBody
 	op.CredentialCookie = cookie
+	op.CredentialQuery = query
 
 	bodyType, err := daemonBodyType(node)
 	if err != nil {
 		return fail(err)
+	}
+	if (bodyType == multipartBody) != (query != "" && op.Method == "POST") {
+		return fail(fmt.Errorf("a %s body is exactly the body of a link upload", multipartBody))
 	}
 	class, ok := stringValue(lookup(node, "x-halvo-route-class"))
 	if !ok || (class != "transfer" && class != "rest") {
@@ -325,7 +365,7 @@ func validateDaemonOperation(path, method string, node, components *yaml.Node, e
 	if err != nil {
 		return fail(err)
 	}
-	streams := bodyType == "application/octet-stream" || streamResponse
+	streams := bodyType == "application/octet-stream" || bodyType == multipartBody || streamResponse
 	if streams != (class == "transfer") {
 		return fail(fmt.Errorf("x-halvo-route-class %s does not match: octet-stream bodies use transfer, every other operation rest (D40)", class))
 	}
@@ -353,6 +393,17 @@ func validateDaemonOperation(path, method string, node, components *yaml.Node, e
 			}
 		}
 		required = slices.Clone(sessionDaemonCodes)
+	}
+	if query != "" {
+		if len(op.Perms) > 0 || op.ByParam != nil {
+			return fail(fmt.Errorf("a link route declares no data-path permissions (the panel checked them)"))
+		}
+		for _, code := range linkRefusedCodes {
+			if slices.Contains(op.Errors, code) {
+				return fail(fmt.Errorf("a link route answers token_invalid, never %s (SPEC-0016 D27)", code))
+			}
+		}
+		required = slices.Clone(linkDaemonCodes)
 	}
 	if (parameters != nil && len(parameters.Content) > 0) || bodyType != "" {
 		required = append(required, "validation_failed")
@@ -499,40 +550,41 @@ func queryEnum(param string, node, components *yaml.Node) ([]string, error) {
 	return nil, fmt.Errorf("parameter %s is not declared", param)
 }
 
-// daemonSecurity accepts exactly three forms: `security: [{dataPathToken: []}]`
+// daemonSecurity accepts exactly four forms: `security: [{dataPathToken: []}]`
 // (bearer token), `security: []` together with x-halvo-token-in-body
-// naming a required string field of the operation's form body, and
-// `security: [{downloadSession: []}]` (the SPEC-0014 D61 session cookie). It
-// returns the form field for the second form and the cookie name for the
-// third.
-func daemonSecurity(node, components *yaml.Node) (field, cookie string, err error) {
+// naming a required string field of the operation's form body,
+// `security: [{downloadSession: []}]` (the SPEC-0014 D61 session cookie) and
+// `security: [{linkToken: []}]` (the SPEC-0016 D27 link token). It returns the
+// form field for the second form, the cookie name for the third and the query
+// parameter for the fourth.
+func daemonSecurity(node, components *yaml.Node) (field, cookie, query string, err error) {
 	security := lookup(node, "security")
 	if security == nil || security.Kind != yaml.SequenceNode {
-		return "", "", fmt.Errorf("security must be declared explicitly as a list")
+		return "", "", "", fmt.Errorf("security must be declared explicitly as a list")
 	}
 	inBody := lookup(node, "x-halvo-token-in-body")
 	if len(security.Content) == 0 {
 		field, ok := stringValue(inBody)
 		if !ok || field == "" {
-			return "", "", fmt.Errorf("security: [] needs x-halvo-token-in-body naming the form field of the token")
+			return "", "", "", fmt.Errorf("security: [] needs x-halvo-token-in-body naming the form field of the token")
 		}
 		if err := checkFormTokenField(field, node, components); err != nil {
-			return "", "", fmt.Errorf("x-halvo-token-in-body: %w", err)
+			return "", "", "", fmt.Errorf("x-halvo-token-in-body: %w", err)
 		}
-		return field, "", nil
+		return field, "", "", nil
 	}
 	if inBody != nil {
-		return "", "", fmt.Errorf("x-halvo-token-in-body is only allowed with security: []")
+		return "", "", "", fmt.Errorf("x-halvo-token-in-body is only allowed with security: []")
 	}
 	requirement := security.Content[0]
-	const forms = "security must be [{dataPathToken: []}], [{downloadSession: []}] or [] with x-halvo-token-in-body"
+	const forms = "security must be [{dataPathToken: []}], [{downloadSession: []}], [{linkToken: []}] or [] with x-halvo-token-in-body"
 	if len(security.Content) != 1 || requirement.Kind != yaml.MappingNode || len(requirement.Content) != 2 {
-		return "", "", errors.New(forms)
+		return "", "", "", errors.New(forms)
 	}
 	schemeName := requirement.Content[0].Value
 	scopes := requirement.Content[1]
-	if (schemeName != "dataPathToken" && schemeName != sessionCookieScheme) || scopes.Kind != yaml.SequenceNode || len(scopes.Content) != 0 {
-		return "", "", errors.New(forms)
+	if !slices.Contains([]string{"dataPathToken", sessionCookieScheme, linkTokenScheme}, schemeName) || scopes.Kind != yaml.SequenceNode || len(scopes.Content) != 0 {
+		return "", "", "", errors.New(forms)
 	}
 	scheme := lookup(lookup(components, "securitySchemes"), schemeName)
 	kind, _ := stringValue(lookup(scheme, "type"))
@@ -540,15 +592,23 @@ func daemonSecurity(node, components *yaml.Node) (field, cookie string, err erro
 		in, _ := stringValue(lookup(scheme, "in"))
 		name, _ := stringValue(lookup(scheme, "name"))
 		if kind != "apiKey" || in != "cookie" || name != sessionCookieName {
-			return "", "", fmt.Errorf("security scheme %s must be the %s cookie", sessionCookieScheme, sessionCookieName)
+			return "", "", "", fmt.Errorf("security scheme %s must be the %s cookie", sessionCookieScheme, sessionCookieName)
 		}
-		return "", sessionCookieName, nil
+		return "", sessionCookieName, "", nil
+	}
+	if schemeName == linkTokenScheme {
+		in, _ := stringValue(lookup(scheme, "in"))
+		name, _ := stringValue(lookup(scheme, "name"))
+		if kind != "apiKey" || in != "query" || name != linkTokenQuery {
+			return "", "", "", fmt.Errorf("security scheme %s must be the query parameter %s", linkTokenScheme, linkTokenQuery)
+		}
+		return "", "", linkTokenQuery, nil
 	}
 	name, _ := stringValue(lookup(scheme, "scheme"))
 	if kind != "http" || name != "bearer" {
-		return "", "", fmt.Errorf("security scheme dataPathToken must be HTTP bearer")
+		return "", "", "", fmt.Errorf("security scheme dataPathToken must be HTTP bearer")
 	}
-	return "", "", nil
+	return "", "", "", nil
 }
 
 // checkSessionCookieException limits the session cookie to exactly the
@@ -564,6 +624,25 @@ func checkSessionCookieException(op dataOperation, cookie string) error {
 		return fmt.Errorf("%s must be authorized by the %s cookie (security: [{%s: []}]) at its exact path", op.ID, sessionCookieName, sessionCookieScheme)
 	case cookie == "" && (op.Path == sessionPath || op.Path == backupSessionPath):
 		return fmt.Errorf("%s is reserved for the download-session reads", op.Path)
+	}
+	return nil
+}
+
+func isLinkPath(path string) bool {
+	return slices.ContainsFunc(linkTokenOperations, func(l linkTokenRoute) bool { return l.Path == path })
+}
+
+// checkLinkTokenException limits the link token to exactly the operations of
+// linkTokenOperations with their method, path and scope, and requires each of
+// them to use it (SPEC-0016 D27): a token in a URL opens nothing else.
+func checkLinkTokenException(op dataOperation, query string) error {
+	listed := slices.ContainsFunc(linkTokenOperations, func(l linkTokenRoute) bool { return l.ID == op.ID })
+	exact := slices.Contains(linkTokenOperations, linkTokenRoute{op.ID, op.Method, op.Path, op.Scope})
+	switch {
+	case query != "" && !exact:
+		return fmt.Errorf("a link token is allowed only for the link routes at their exact methods, paths and scopes")
+	case query == "" && (listed || isLinkPath(op.Path)):
+		return fmt.Errorf("%s must be authorized by a link token (security: [{%s: []}])", op.ID, linkTokenScheme)
 	}
 	return nil
 }
@@ -784,6 +863,9 @@ type Endpoint struct {
 	// CredentialCookie names the session cookie of a download-session read
 	// (SPEC-0014 D61); empty for every token endpoint.
 	CredentialCookie string
+	// CredentialQuery names the query parameter of the link token of a link
+	// endpoint (SPEC-0016 D27); empty for every other endpoint.
+	CredentialQuery string
 	// Errors is every code the endpoint can return (x-halvo-errors), sorted.
 	Errors []apierrors.Code
 }
@@ -807,11 +889,14 @@ type Endpoint struct {
 		if op.CredentialCookie != "" {
 			session = " CredentialCookie: " + strconv.Quote(op.CredentialCookie) + ","
 		}
+		if op.CredentialQuery != "" {
+			session = " CredentialQuery: " + strconv.Quote(op.CredentialQuery) + ","
+		}
 		w.line("RouteClass: %s, CredentialFormField: %q,%s Errors: []apierrors.Code{%s}},", class, op.CredentialFormField, session, goConstants(op.Errors, func(code string) string { return "apierrors." + identifier(code) }))
 	}
 	w.line("// Endpoints returns a fresh copy of every File API endpoint (the browser\n// data path of a server), sorted by operation ID.\nfunc Endpoints() []Endpoint {\nreturn []Endpoint{")
 	for _, op := range operations {
-		if op.Scope != transferScope && op.CredentialCookie == "" {
+		if op.Scope != transferScope && op.CredentialCookie == "" && op.CredentialQuery == "" {
 			endpoint(op)
 		}
 	}
@@ -826,6 +911,13 @@ type Endpoint struct {
 	w.line("// SessionEndpoints returns a fresh copy of the download-session reads\n// (SPEC-0014 D34, D61; SPEC-0006 D124): authorized by the CredentialCookie, never by a\n// token, so they are not part of Endpoints and its token S-02 table; every\n// refusal is 404 download_session_invalid.\nfunc SessionEndpoints() []Endpoint {\nreturn []Endpoint{")
 	for _, op := range operations {
 		if op.CredentialCookie != "" {
+			endpoint(op)
+		}
+	}
+	w.line("}\n}\n")
+	w.line("// LinkEndpoints returns a fresh copy of the link endpoints (SPEC-0016 D27):\n// authorized by a single-use link token in the query parameter CredentialQuery,\n// never by a data-path token, so they are not part of Endpoints and its token\n// S-02 table; every refused token is 401 token_invalid.\nfunc LinkEndpoints() []Endpoint {\nreturn []Endpoint{")
+	for _, op := range operations {
+		if op.CredentialQuery != "" {
 			endpoint(op)
 		}
 	}

@@ -5,7 +5,7 @@
 // database hosts are table rows with an expansion and a row menu.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll } from "./axe";
-import { pressButton } from "./helpers";
+import { clickMenuItem, pressButton } from "./helpers";
 
 const SERVER = "/servers/srv_01jd0000000000000000000001";
 const SCHEDULES = `${SERVER}/schedules`;
@@ -48,7 +48,7 @@ const states: PageState[] = [
       await page.goto(`${SCHEDULES}?mock=servers`);
       // TASK-0303: edit sits in the row menu.
       await page.getByRole("button", { name: "More actions for Nightly restart" }).click();
-      await page.getByRole("menuitem", { name: "Edit" }).click();
+      await clickMenuItem(page, "Edit");
       const dialog = page.getByRole("dialog");
       await expect(dialog.locator("[data-preview=runs] time")).toHaveCount(5);
     },
@@ -168,7 +168,7 @@ test.describe("reflow at 320 CSS px with long German text", () => {
     await page.goto(`${SCHEDULES}?mock=servers`);
     // TASK-0303: edit sits in the row menu.
     await page.getByRole("button", { name: "Weitere Aktionen für Nightly restart" }).click();
-    await page.getByRole("menuitem", { name: "Bearbeiten" }).click();
+    await clickMenuItem(page, "Bearbeiten");
     await expect(page.getByRole("dialog").locator("[data-preview=runs] time")).toHaveCount(5);
     await expectNoHorizontalScroll(page);
     await page.goto(`${DATABASES}?mock=servers`);

@@ -95,6 +95,9 @@ type Endpoint struct {
 	// CredentialCookie names the session cookie of a download-session read
 	// (SPEC-0014 D61); empty for every token endpoint.
 	CredentialCookie string
+	// CredentialQuery names the query parameter of the link token of a link
+	// endpoint (SPEC-0016 D27); empty for every other endpoint.
+	CredentialQuery string
 	// Errors is every code the endpoint can return (x-halvo-errors), sorted.
 	Errors []apierrors.Code
 }
@@ -203,6 +206,24 @@ func SessionEndpoints() []Endpoint {
 		{OperationID: "headDownloadSession", Method: "HEAD", Path: "/api/servers/{server_id}/fs/download-sessions/{session_id}", Scope: ScopeFilesRead,
 			Perms:      []Perm{},
 			RouteClass: RouteREST, CredentialFormField: "", CredentialCookie: "__Secure-halvo_dl", Errors: []apierrors.Code{apierrors.BadRequest, apierrors.CrossOriginRejected, apierrors.DownloadSessionInvalid, apierrors.Internal, apierrors.NotImplemented, apierrors.RateLimited, apierrors.ServerNotReady, apierrors.StorageFailed, apierrors.ValidationFailed}},
+	}
+}
+
+// LinkEndpoints returns a fresh copy of the link endpoints (SPEC-0016 D27):
+// authorized by a single-use link token in the query parameter CredentialQuery,
+// never by a data-path token, so they are not part of Endpoints and its token
+// S-02 table; every refused token is 401 token_invalid.
+func LinkEndpoints() []Endpoint {
+	return []Endpoint{
+		{OperationID: "linkDownloadBackup", Method: "GET", Path: "/api/links/servers/{server_id}/backups/{backup_id}/download", Scope: ScopeBackupDownload,
+			Perms:      []Perm{},
+			RouteClass: RouteTransfer, CredentialFormField: "", CredentialQuery: "token", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.Internal, apierrors.NotFound, apierrors.RateLimited, apierrors.ServerNotReady, apierrors.SessionRevoked, apierrors.TokenInvalid, apierrors.ValidationFailed}},
+		{OperationID: "linkDownloadFile", Method: "GET", Path: "/api/links/servers/{server_id}/files/download", Scope: ScopeFilesRead,
+			Perms:      []Perm{},
+			RouteClass: RouteTransfer, CredentialFormField: "", CredentialQuery: "token", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.FileDenied, apierrors.FileTypeUnsupported, apierrors.Internal, apierrors.NotFound, apierrors.RateLimited, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
+		{OperationID: "linkUploadFiles", Method: "POST", Path: "/api/links/servers/{server_id}/files/upload", Scope: ScopeFilesWrite,
+			Perms:      []Perm{},
+			RouteClass: RouteTransfer, CredentialFormField: "", CredentialQuery: "token", Errors: []apierrors.Code{apierrors.AuthorizationUnavailable, apierrors.BadRequest, apierrors.DiskReserveExceeded, apierrors.DiskUsageUnknown, apierrors.FileDenied, apierrors.FileExists, apierrors.FileOperationTimeout, apierrors.FileTooLarge, apierrors.FileTypeUnsupported, apierrors.Internal, apierrors.NotFound, apierrors.QuotaExceeded, apierrors.RateLimited, apierrors.ServerBusy, apierrors.ServerDeleting, apierrors.ServerNotReady, apierrors.ServerRestoring, apierrors.ServerTransferring, apierrors.SessionRevoked, apierrors.StorageFailed, apierrors.StorageMigrationRequired, apierrors.TokenInvalid, apierrors.ValidationFailed}},
 	}
 }
 
