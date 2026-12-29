@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestAttackDenylistSurvivesReopen (review H1): the list belongs to the
@@ -68,6 +69,7 @@ func TestAttackDenylistPending(t *testing.T) {
 		"remove":    r.Remove(ctx, "d/f"),
 		"removeall": r.RemoveAll(ctx, "d"),
 		"chmod":     r.Chmod(ctx, "d/f", 0o644),
+		"chtimes":   r.Chtimes(ctx, "d/f", time.Unix(1, 0), time.Unix(1, 0)),
 		"check":     r.CheckDenied(ctx, "d/f", false),
 	} {
 		if !errors.Is(err, ErrDenylistPending) || !errors.Is(err, ErrDenied) {

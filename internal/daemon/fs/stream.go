@@ -72,3 +72,12 @@ func progressContext(parent context.Context, idle time.Duration) (context.Contex
 type PublishModer interface {
 	PublishMode() (mode iofs.FileMode, ok bool)
 }
+
+// PublishTimer is PublishModer for the access and modification time (SFTP
+// setstat of a path that is being written, SPEC-0003 D46, D57): fs sets
+// them on the private temporary file after the last byte and before the
+// rename, so a file that appears at the path meanwhile never gets them.
+// ok = false keeps the times of the write.
+type PublishTimer interface {
+	PublishTimes() (atime, mtime time.Time, ok bool)
+}

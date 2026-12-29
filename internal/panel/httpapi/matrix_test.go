@@ -1411,6 +1411,14 @@ func TestNoContractStubsLeft(t *testing.T) {
 			}
 			return nil
 		}
+		// TASK-0535: the start of a server on the host network or a network of
+		// the operator on such a node; not a stub.
+		if filepath.ToSlash(path) == "../servers/network.go" {
+			if count := strings.Count(string(data), "apierrors.FeatureUnavailable"); count != 1 {
+				t.Errorf("%s has %d capability refusals, want exactly one", path, count)
+			}
+			return nil
+		}
 		if strings.Contains(string(data), "apierrors.FeatureUnavailable") {
 			t.Errorf("%s still uses feature_unavailable", path)
 		}

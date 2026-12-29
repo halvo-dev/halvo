@@ -113,7 +113,7 @@ func TestMountCRUD(t *testing.T) {
 	}
 	wantCode(t, "empty update", do(http.MethodPatch, "/"+m.ID, map[string]any{}), http.StatusUnprocessableEntity, "validation_failed")
 	wantCode(t, "rename to taken", do(http.MethodPatch, "/"+m.ID, map[string]any{"name": "configs"}), http.StatusConflict, "conflict")
-	wantCode(t, "update target", do(http.MethodPatch, "/"+m.ID, map[string]any{"target_path": "/home/container/maps"}),
+	wantCode(t, "update target", do(http.MethodPatch, "/"+m.ID, map[string]any{"target_path": "/home/container"}),
 		http.StatusUnprocessableEntity, "mount_invalid")
 	wantCode(t, "get", do(http.MethodGet, "/"+m.ID, nil), http.StatusOK, "")
 
@@ -161,7 +161,7 @@ func TestMountPathValidation(t *testing.T) {
 	for _, target := range []string{"/mnt/a", "/mnt/.cache", "/mnt/café", "/mnt/shared data", "/mnt/" + strings.Repeat("x", 255)} {
 		wantCode(t, "target "+target, create("/srv/halvo/mounts/a", target), http.StatusCreated, "")
 	}
-	for _, target := range []string{"/mnt", "/mnt/", "/home/container/a", "/home/container", "/", "/tmp/a", "/etc/a", "/mnt/../etc",
+	for _, target := range []string{"/mnt/", "/home/container", "/home", "/etc", "/proc/a", "//proc", "/etc/passwd", "/", "/tmp/a", "/mnt/../etc",
 		"/mnt/./a", "/mnt//a", "/mnt/a/", "mnt/a", "/mnt/a\u0085", "/mnt/a\nb", "/mnt/" + strings.Repeat("é", 128)} {
 		res := create("/srv/halvo/mounts/a", target)
 		wantCode(t, "target "+target, res, http.StatusUnprocessableEntity, "mount_invalid")

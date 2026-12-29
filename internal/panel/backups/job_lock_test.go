@@ -372,8 +372,10 @@ func TestSweepVersusBackupResultLockOrder(t *testing.T) {
 	if sweep != nil || stored != nil {
 		t.Errorf("sweep: %v, result: %v", sweep, stored)
 	}
-	if got := visits(); got != "2" {
-		t.Errorf("%s visits, want one of the target and one of the repository", got)
+	// The visit of the target ends a transaction of the sweep. The result may get
+	// the repository before the next one, which then passes it by.
+	if got := visits(); got == "0" {
+		t.Error("the sweep did not visit the target")
 	}
 
 	// The other way round the sweep passes the repository by.

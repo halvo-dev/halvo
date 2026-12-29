@@ -15,7 +15,8 @@
 // Authorizer before its credential is checked (D28). In the node's read-only
 // mode (NodeSettings.sftp_read_only, SPEC-0010 D29, D46; readonly.go) every
 // write request is refused with permission denied, open sessions and write
-// handles included.
+// handles included. The node settings also hold two connection limits and the
+// key-only mode, in which no password reaches the panel (access.go).
 //
 // Every OPEN and OPENDIR drains the session's request pipeline (see framer):
 // pkg/sftp v1.13.12 would otherwise race on a freshly published handle. On
@@ -67,12 +68,12 @@ type Limits struct {
 	HandshakeTimeout time.Duration // handshake + auth + admission, 10 s
 	MaxAuthAttempts  int           // 3
 
-	PreAuthPerIP   int // 8 per client IP (IPv6 /64)
-	PreAuthPerNet  int // 64 per IPv4 /24 and IPv6 /48
-	PreAuthPerNode int // 256; the oldest is closed at the cap
+	PreAuthPerIP   int // 8 per client IP (IPv6 /64); Access may replace it
+	PreAuthPerNet  int // 64 per IPv4 /24 and IPv6 /48, at least the one per IP
+	PreAuthPerNode int // 256; at the cap the address with the most loses its oldest
 
-	SessionsPerUserServer int // 4
-	SessionsPerIP         int // 32
+	SessionsPerUserServer int // 4; Access may replace it
+	SessionsPerIP         int // 32, at least the one per user and server
 	SessionsPerNode       int // 512
 
 	MaxHandles     int           // 64 open handles per session
@@ -328,6 +329,9 @@ type Server struct {
 	slotsUS    map[string]int // sessions per (user, server)
 	slotsIP    map[string]int // sessions per client IP (/64)
 	writers    map[string]*writeStream
+	held       map[string]chan struct{} // paths with a setstat under way (holdPath)
+	resizing   map[string]struct{}      // servers with a setstat size under way
+	access     Access                   // of the node settings (SetAccess)
 
 	budgets  *budgets
 	inflight *inflightBudget
@@ -373,7 +377,7 @@ func New(cfg Config, a Authenticator, r Roots, u UsageSource, z Authorizer) (*Se
 		cfg: cfg, lim: lim, auth: a, roots: r, usage: u, authz: z, logger: logger,
 		preauth: map[*preauthConn]struct{}{}, perIP: map[string]int{}, perNet: map[string]int{},
 		sessions: map[string]*session{}, slotsUS: map[string]int{}, slotsIP: map[string]int{},
-		writers:  map[string]*writeStream{},
+		writers: map[string]*writeStream{}, held: map[string]chan struct{}{}, resizing: map[string]struct{}{},
 		budgets:  newBudgets(lim.SessionBuffer, lim.NodeBuffer, lim.BufferFairShare),
 		inflight: newInflightBudget(lim),
 	}, nil

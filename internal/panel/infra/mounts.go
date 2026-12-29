@@ -114,10 +114,26 @@ func ValidMountSourcePath(p string) bool {
 	return true
 }
 
-// ValidMountTargetPath reports whether p follows the source rules and lies
-// below /mnt/, never /mnt itself (D32).
+// MountDataDir is the data directory of a server in its container. A target
+// below it needs the consent of the node's operator (NodeConsent).
+const MountDataDir = "/home/container"
+
+// Forbidden mount targets (SPEC-0017 D6): deniedMountTrees with everything
+// below them, deniedMountTargets themselves. The files in /etc are the
+// daemon's own mounts; the directories that contain a path of the daemon are
+// in deniedMountTargets, / is no valid path at all.
+var (
+	deniedMountTrees = []string{"/proc", "/sys", "/dev", "/tmp",
+		"/etc/passwd", "/etc/group", "/etc/machine-id", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
+	deniedMountTargets = []string{"/etc", "/home", MountDataDir}
+)
+
+// ValidMountTargetPath reports whether p follows the source rules and is no
+// forbidden target. The source rules refuse a path with an empty, . or ..
+// segment or a trailing slash, so no other spelling of a forbidden path passes.
 func ValidMountTargetPath(p string) bool {
-	return ValidMountSourcePath(p) && strings.HasPrefix(p, "/mnt/")
+	return ValidMountSourcePath(p) && !slices.Contains(deniedMountTargets, p) &&
+		!slices.ContainsFunc(deniedMountTrees, func(d string) bool { return p == d || strings.HasPrefix(p, d+"/") })
 }
 
 // TargetsOverlap reports whether a equals, contains or lies inside b
@@ -184,7 +200,7 @@ func validateMount(in MountInput) error {
 			names = append(names, strings.TrimPrefix(f.Pointer, "/"))
 		}
 		return problem.New(apierrors.MountInvalid, strings.Join(names, " and ")+" breaks the path rules: absolute, normalized UTF-8, "+
-			"every segment at most 255 bytes, at most 4096 bytes, no control character; a target lies below /mnt/.")
+			"every segment at most 255 bytes, at most 4096 bytes, no control character; a target is neither a system path of the container nor "+MountDataDir+" itself.")
 	}
 	return nil
 }

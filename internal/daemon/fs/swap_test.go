@@ -13,11 +13,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type snapshotEntry struct {
-	Mode iofs.FileMode
-	Data string
+	Mode    iofs.FileMode
+	ModTime int64
+	Data    string
 }
 
 func outsideTree(t testing.TB) string {
@@ -50,7 +52,7 @@ func snapshot(t testing.TB, dir string) map[string]snapshotEntry {
 		if err != nil {
 			return err
 		}
-		record := snapshotEntry{Mode: info.Mode()}
+		record := snapshotEntry{Mode: info.Mode(), ModTime: info.ModTime().UnixNano()}
 		if info.Mode().IsRegular() {
 			b, err := root.ReadFile(name)
 			if err != nil {
@@ -154,6 +156,8 @@ func TestAttackDirectorySwap(t *testing.T) {
 			}
 		}
 		observe(r.Chmod(ctx, "live/marker", 0600))
+		observe(r.Chtimes(ctx, "live/marker", time.Unix(1, 0), time.Unix(1, 0)))
+		observe(r.Chtimes(ctx, "live", time.Unix(1, 0), time.Unix(1, 0))) // the swapped name itself
 		observe(r.WriteFile(ctx, "live/created", strings.NewReader("inside"), 6, 0600))
 		observe(r.WriteFile(ctx, "live/moved", strings.NewReader("inside"), 6, 0600))
 		observe(r.Mkdir(ctx, "live/sub", 0700))

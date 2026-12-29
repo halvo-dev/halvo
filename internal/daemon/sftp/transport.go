@@ -53,34 +53,43 @@ type preauthConn struct {
 }
 
 // admitPreauth takes the pre-auth slots of c: per IP and per network the
-// connection is refused at the cap; per node the oldest is closed.
+// connection is refused at the cap; per node evicteeLocked is closed.
 func (s *Server) admitPreauth(c net.Conn) (*preauthConn, bool) {
 	ip, network := ipKeys(remoteAddr(c))
 	p := &preauthConn{conn: c, ip: ip, net: network}
 	s.mu.Lock()
 	s.preauthSeq++
 	p.seq = s.preauthSeq
-	if s.perIP[ip] >= s.lim.PreAuthPerIP || s.perNet[network] >= s.lim.PreAuthPerNet {
+	if s.preauthFullLocked(ip, network) {
 		s.mu.Unlock()
 		return nil, false
 	}
-	var oldest *preauthConn
+	var evicted *preauthConn
 	if len(s.preauth) >= s.lim.PreAuthPerNode {
-		for q := range s.preauth {
-			if oldest == nil || q.seq < oldest.seq {
-				oldest = q
-			}
-		}
-		s.releasePreauthLocked(oldest)
+		evicted = s.evicteeLocked()
+		s.releasePreauthLocked(evicted)
 	}
 	s.preauth[p] = struct{}{}
 	s.perIP[ip]++
 	s.perNet[network]++
 	s.mu.Unlock()
-	if oldest != nil {
-		_ = oldest.conn.Close()
+	if evicted != nil {
+		_ = evicted.conn.Close()
 	}
 	return p, true
+}
+
+// evicteeLocked is the connection that makes room on a full node: the oldest
+// one of the address (IPv6: the /64) that holds the most. An address that
+// fills the node evicts itself, not the one connection of somebody else.
+func (s *Server) evicteeLocked() *preauthConn {
+	var out *preauthConn
+	for q := range s.preauth {
+		if out == nil || s.perIP[q.ip] > s.perIP[out.ip] || s.perIP[q.ip] == s.perIP[out.ip] && q.seq < out.seq {
+			out = q
+		}
+	}
+	return out
 }
 
 func (s *Server) releasePreauthLocked(p *preauthConn) {

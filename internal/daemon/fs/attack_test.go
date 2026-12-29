@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -24,7 +25,7 @@ func TestAttackPaths(t *testing.T) {
 	labels := []string{"traversal", "nested-traversal", "absolute", "nul", "embedded-nul", "overlong", "deep", "empty-component", "dot", "parent", "backslash", "invalid-utf8", "empty"}
 	for i, name := range bad {
 		t.Run(labels[i], func(t *testing.T) {
-			checks := []error{r.WriteFile(ctx, name, strings.NewReader("attack"), 6, 0600), r.Create(ctx, name, strings.NewReader("attack"), 6, 0600), r.Mkdir(ctx, name, 0700), r.MkdirAll(ctx, name, 0700), r.Rename(ctx, name, "dest"), r.Rename(ctx, "source", name), r.Remove(ctx, name), r.RemoveAll(ctx, name), r.Chmod(ctx, name, 0777), r.Symlink(ctx, "target", name)}
+			checks := []error{r.WriteFile(ctx, name, strings.NewReader("attack"), 6, 0600), r.Create(ctx, name, strings.NewReader("attack"), 6, 0600), r.Mkdir(ctx, name, 0700), r.MkdirAll(ctx, name, 0700), r.Rename(ctx, name, "dest"), r.Rename(ctx, "source", name), r.Remove(ctx, name), r.RemoveAll(ctx, name), r.Chmod(ctx, name, 0777), r.Chtimes(ctx, name, time.Unix(1, 0), time.Unix(1, 0)), r.Symlink(ctx, "target", name)}
 			_, err := r.Stat(ctx, name)
 			checks = append(checks, err)
 			_, err = r.Open(ctx, name, 0)
@@ -46,7 +47,7 @@ func TestAttackPaths(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	for _, op := range []func() error{func() error { return r.Remove(ctx, ".") }, func() error { return r.RemoveAll(ctx, ".") }, func() error { return r.Rename(ctx, ".", "dest") }, func() error { return r.Rename(ctx, "source", ".") }, func() error { return r.Chmod(ctx, ".", 0777) }} {
+	for _, op := range []func() error{func() error { return r.Remove(ctx, ".") }, func() error { return r.RemoveAll(ctx, ".") }, func() error { return r.Rename(ctx, ".", "dest") }, func() error { return r.Rename(ctx, "source", ".") }, func() error { return r.Chmod(ctx, ".", 0777) }, func() error { return r.Chtimes(ctx, ".", time.Unix(1, 0), time.Unix(1, 0)) }} {
 		wantError(t, op(), ErrInvalidPath)
 	}
 }
@@ -66,6 +67,7 @@ func TestAttackSymlinks(t *testing.T) {
 		wantError(t, err, ErrSymlinkRefused)
 		wantError(t, r.WriteFile(ctx, name, strings.NewReader("bad"), 3, 0600), ErrSymlinkRefused)
 		wantError(t, r.Chmod(ctx, name, 0777), ErrSymlinkRefused)
+		wantError(t, r.Chtimes(ctx, name, time.Unix(1, 0), time.Unix(1, 0)), ErrSymlinkRefused)
 	}
 	_, err := r.ReadDir(ctx, "parent", 0, 1)
 	wantError(t, err, ErrSymlinkRefused)
@@ -105,7 +107,7 @@ func TestAttackHardlink(t *testing.T) {
 	wantError(t, err, ErrHardlinkRefused)
 	_, err = r.Stat(ctx, "link")
 	wantError(t, err, ErrHardlinkRefused)
-	for _, err := range []error{r.WriteFile(ctx, "link", strings.NewReader("bad"), 3, 0600), r.Create(ctx, "link", strings.NewReader("bad"), 3, 0600), r.Chmod(ctx, "link", 0777), r.Rename(ctx, "link", "renamed")} {
+	for _, err := range []error{r.WriteFile(ctx, "link", strings.NewReader("bad"), 3, 0600), r.Create(ctx, "link", strings.NewReader("bad"), 3, 0600), r.Chmod(ctx, "link", 0777), r.Chtimes(ctx, "link", time.Unix(1, 0), time.Unix(1, 0)), r.Rename(ctx, "link", "renamed")} {
 		wantError(t, err, ErrHardlinkRefused)
 	}
 	usage, err := r.DiskUsage(ctx)
@@ -213,7 +215,7 @@ func TestAttackSpecialFilesAndChmod(t *testing.T) {
 			_ = f.Close()
 		}
 		return err
-	}, func() error { _, err := r.Stat(ctx, "fifo"); return err }, func() error { return r.WriteFile(ctx, "fifo", strings.NewReader("bad"), 3, 0600) }, func() error { return r.Chmod(ctx, "fifo", 0777) }} {
+	}, func() error { _, err := r.Stat(ctx, "fifo"); return err }, func() error { return r.WriteFile(ctx, "fifo", strings.NewReader("bad"), 3, 0600) }, func() error { return r.Chmod(ctx, "fifo", 0777) }, func() error { return r.Chtimes(ctx, "fifo", time.Unix(1, 0), time.Unix(1, 0)) }} {
 		wantError(t, call(), ErrNotRegular)
 	}
 	must(t, r.Create(ctx, "file", strings.NewReader(""), 0, 0600))

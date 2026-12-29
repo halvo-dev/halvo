@@ -287,7 +287,8 @@ func TestLifecycleSettingsAreForAdmins(t *testing.T) {
 	srv := w.ownedServer(nil)
 	before := fmt.Sprint(w.adminServer(srv))
 	for name, value := range map[string]any{"crash_policy": crash(false, true, 60, 2), "crash_overrides": map[string]any{"enabled": false},
-		"oom_killer": false, "timezone": "UTC", "autostart": false, "startup_command": "./x", "skip_install": true} {
+		"oom_killer": false, "timezone": "UTC", "autostart": false, "startup_command": "./x", "skip_install": true,
+		"network_mode": "host", "network_name": "games"} {
 		body := map[string]any{name: value}
 		wantStatus(t, "admin details, "+name, w.do(w.ownerSession, http.MethodPatch, w.adminPath(srv, "/details"), body), http.StatusForbidden, "forbidden")
 		wantStatus(t, "admin startup, "+name, w.do(w.ownerSession, http.MethodPatch, w.adminPath(srv, "/startup"), body), http.StatusForbidden, "forbidden")
@@ -296,6 +297,7 @@ func TestLifecycleSettingsAreForAdmins(t *testing.T) {
 		}
 	}
 	wantStatus(t, "crash defaults", w.do(w.ownerSession, http.MethodPatch, "/api/application/nodes/"+w.d.NodeID, map[string]any{"crash_defaults": crash(false, false, 60, 2)}), http.StatusForbidden, "forbidden")
+	wantStatus(t, "default network", defaultNetwork(w.p, w.ownerSession, w.d.NodeID, "bridge", nil), http.StatusForbidden, "forbidden")
 	if got := fmt.Sprint(w.adminServer(srv)); got != before {
 		t.Errorf("changed:\n%s\n%s", before, got)
 	}

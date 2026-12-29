@@ -158,7 +158,19 @@ The panel accepts nodes on its own contract version and the previous minor one, 
 
 ## Remote settings
 
-The panel pushes node settings (overallocation, reserved cores, memory reserve, backup limits, the macvlan pool). `--no-remote-settings` (`HALVOD_NO_REMOTE_SETTINGS=true`) keeps these operator-tunable fields at the node's local values; the panel then answers changes to them with 409 `remote_settings_disabled`, and `halvod doctor` lists the locked fields (`remote_settings`). Security-relevant settings (database host protection, protected addresses, SFTP read-only) are always applied.
+The panel pushes node settings (overallocation, reserved cores, memory reserve, backup limits, the macvlan pool). `--no-remote-settings` (`HALVOD_NO_REMOTE_SETTINGS=true`) keeps these operator-tunable fields at the node's local values; the panel then answers changes to them with 409 `remote_settings_disabled`, and `halvod doctor` lists the locked fields (`remote_settings`). Security-relevant settings (database host protection, protected addresses, SFTP read-only, the SFTP limits and key-only login below) are always applied, also with this switch.
+
+## SFTP limits and key-only login
+
+On the node's page, **Settings** (**Einstellungen**) has the section **SFTP and uploads** (**SFTP und Uploads**). A node applies a change at once, without a restart, and keeps it across restarts.
+
+- **SFTP sessions per user and server** (**SFTP-Sitzungen je Benutzer und Server**): 1 to 128, default 4. How many SFTP connections one user can keep open to one server. Transfer programs open one per parallel transfer; raise the value if users see refused connections. One user can reach the limit from a single address; without a higher value here an address holds at most 32 sessions on the node. A node holds at most 512 sessions, so at the highest value one user can take a quarter of them with a single server.
+- **SFTP logins in progress per IP address** (**Laufende SFTP-Anmeldungen je IP-Adresse**): 1 to 256, default 8. Connections that have not logged in yet, per IPv4 address or IPv6 /64. Raise it if many users share one address, for example behind the NAT of an office. A node holds at most 256 such connections; when it is full, a new one closes the oldest of the address that holds the most.
+- **SFTP with SSH keys only** (**SFTP nur mit SSH-Schlüsseln**): the node refuses password logins for every account, administrators included, and does not send a password to the panel. Users need an SSH key in their account.
+
+A lower limit or key-only login applies to new connections. Open sessions stay open, also those that began with a password. To end them, suspend the server, change the user's password or restart `halvod`.
+
+SFTP clients can set permissions, modification times (`sftp put -p`, "preserve timestamp" in WinSCP and FileZilla) and the size of files. Owners cannot be changed. A write that exceeds the disk limit of the server ends with status 15, `quota exceeded`; a node without free space above its reserve answers `disk reserve exceeded`. Changing the size writes a new copy of the file, so making a file smaller also needs free disk limit for the part that stays; a server changes the size of one file at a time.
 
 ### MTU of the server network
 
