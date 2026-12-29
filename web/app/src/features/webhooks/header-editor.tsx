@@ -1,6 +1,7 @@
 // Custom headers of a webhook (D25, D42, D46 (8), D48). Stored values are never
 // sent to the browser: an existing header shows only its name and whether a
-// value is stored, and can be kept, replaced or removed. New values live only
+// value is stored, and can be kept, replaced or removed; an endpoint with a
+// new origin keeps none (TASK-0687). New values live only
 // in the form state until they are saved. Values are typed in plain inputs
 // with autocomplete off, so no password manager offers to store them.
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -13,6 +14,7 @@ import { checkboxClass, selectClass } from "@/features/eggs/form-fields";
 import {
   type HeaderProblem,
   type HeaderRow,
+  headersForOrigin,
   WEBHOOK_LIMITS,
   type WebhookScope,
 } from "@/features/webhooks/webhook-model";
@@ -24,6 +26,7 @@ const maskClass = "[-webkit-text-security:disc]";
 export function HeaderEditor({
   scope,
   rows,
+  newOrigin,
   onChange,
   problems,
   tooMany,
@@ -32,6 +35,8 @@ export function HeaderEditor({
 }: {
   scope: WebhookScope;
   rows: HeaderRow[];
+  /** The draft's endpoint has another scheme, host or port than the stored one. */
+  newOrigin: boolean;
   onChange: (rows: HeaderRow[]) => void;
   /** Shown per row after a save attempt. */
   problems: ReadonlyMap<string, HeaderProblem>;
@@ -47,7 +52,8 @@ export function HeaderEditor({
   // Values are masked like a password (shoulder-surfing) without type=password,
   // which would invite password managers to store them.
   const [showValues, setShowValues] = useState(false);
-  const typing = rows.some(
+  const shown = headersForOrigin(rows, newOrigin);
+  const typing = shown.some(
     (row) => row.kind === "new" || (row.kind === "existing" && row.mode === "replace"),
   );
   const global = scope.kind === "global";
@@ -78,6 +84,14 @@ export function HeaderEditor({
           </Trans>
         )}
       </p>
+      <p role="status" className="text-sm break-words empty:sr-only" data-note="headers-new-origin">
+        {newOrigin && rows.some((row) => row.kind === "existing") && (
+          <Trans>
+            The new endpoint has a different scheme, host or port. Stored header values are not sent
+            there: enter each value again or remove the header.
+          </Trans>
+        )}
+      </p>
       {typing && (
         <div className="flex items-center gap-2">
           <input
@@ -96,7 +110,7 @@ export function HeaderEditor({
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border" aria-label={t`Custom headers`}>
-          {rows.map((row) => {
+          {shown.map((row) => {
             const problem = problems.get(row.key);
             const rowErrorId = `${id}-${row.key}-error`;
             const message = problem !== undefined ? problemText(problem, global) : undefined;
@@ -113,9 +127,11 @@ export function HeaderEditor({
                       <code translate="no" className="font-mono text-sm break-all">
                         {row.name}
                       </code>
-                      <span className="text-sm text-muted-foreground">
-                        {t`A value is stored (not shown).`}
-                      </span>
+                      {!newOrigin && (
+                        <span className="text-sm text-muted-foreground">
+                          {t`A value is stored (not shown).`}
+                        </span>
+                      )}
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
                       <Label htmlFor={`${id}-${row.key}-mode`}>{t`Value of ${row.name}`}</Label>
@@ -130,7 +146,7 @@ export function HeaderEditor({
                           }
                         }}
                       >
-                        <option value="keep">{t`Keep`}</option>
+                        {!newOrigin && <option value="keep">{t`Keep`}</option>}
                         <option value="replace">{t`Replace`}</option>
                         <option value="remove">{t`Remove the header`}</option>
                       </select>
@@ -148,7 +164,7 @@ export function HeaderEditor({
                           maxLength={WEBHOOK_LIMITS.headerValueBytes}
                           value={row.value}
                           onChange={(event) =>
-                            update(row.key, { value: event.currentTarget.value })
+                            update(row.key, { mode: "replace", value: event.currentTarget.value })
                           }
                           aria-invalid={problem !== undefined}
                           aria-describedby={problem !== undefined ? rowErrorId : undefined}

@@ -503,6 +503,51 @@ describe("a webhook's page (D24–D27, D42, D48, D50)", () => {
     expect(captured.updated).toEqual([]);
   });
 
+  // Task: TASK-0687 AC-02
+  it("empties the stored header values for a new origin, says why and brings them back", async () => {
+    signIn(player);
+    serveServer();
+    const captured = serveWebhooks([structuredClone(stored)]);
+    const { user } = renderApp(page);
+    await openEditSheet(user);
+    const endpoint = screen.getByLabelText("New endpoint URL (optional)");
+    const mode = () => screen.getByLabelText<HTMLSelectElement>("Value of X-Api-Key");
+    const why = /Stored header values are not sent there/;
+
+    // Another path of the same host keeps them.
+    await user.type(endpoint, "https://discord.com/api/webhooks/2/y");
+    expect(mode()).toHaveValue("keep");
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
+
+    await user.clear(endpoint);
+    await user.type(endpoint, "https://hooks.example.com/x");
+    expect(screen.getByText(why)).toHaveAttribute("role", "status");
+    expect(mode()).toHaveValue("replace");
+    expect(within(mode()).queryByRole("option", { name: "Keep" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("New value of X-Api-Key")).toHaveValue("");
+    expect(screen.queryByText("A value is stored (not shown).")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByLabelText("New value of X-Api-Key")).toHaveAccessibleDescription(
+      "Enter a value.",
+    );
+    expect(captured.updated).toEqual([]);
+
+    // The old host again: nothing was lost.
+    await user.clear(endpoint);
+    expect(mode()).toHaveValue("keep");
+    expect(screen.queryByText(why)).not.toBeInTheDocument();
+
+    await user.type(endpoint, "https://hooks.example.com/x");
+    await user.type(screen.getByLabelText("New value of X-Api-Key"), "own-key");
+    await user.selectOptions(screen.getByLabelText("Value of X-Team"), "remove");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(captured.updated).toHaveLength(1));
+    expect(captured.updated[0]).toEqual({
+      endpoint: "https://hooks.example.com/x",
+      headers: { "X-Api-Key": { value: "own-key" }, "X-Team": null },
+    });
+  });
+
   // AC: SPEC-0008 AC-14
   it("treats a malformed webhook ID in the URL as not found without a request (N7)", async () => {
     signIn(player);

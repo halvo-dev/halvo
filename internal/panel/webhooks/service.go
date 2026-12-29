@@ -723,7 +723,8 @@ func optionalUser(id string) *string {
 }
 
 // Update applies a WebhookUpdate (D48): absent fields stay, headers are
-// merged by keep/value/null; the merged webhook is validated as a whole.
+// merged by keep/value/null; the merged webhook is validated as a whole. A
+// new origin of the endpoint keeps no header value (refuseKeptHeaders).
 // Reactivating a deactivated webhook clears its reason and failure count
 // and makes the caller its responsible creator (D46 (4)).
 func (s *Service) Update(ctx context.Context, sub authz.Subject, sc Scope, id string, obj jsonbody.Object, m Meta) (Webhook, error) {
@@ -774,6 +775,11 @@ func (s *Service) Update(ctx context.Context, sub authz.Subject, sc Scope, id st
 					return fmt.Errorf("webhooks: seal endpoint: %w", err)
 				}
 				next.EndpointDisplay, changed = ep.Display(), append(changed, "endpoint")
+			}
+			if !sameOrigin(old.Reveal(), ep) {
+				if err := refuseKeptHeaders(cur, in.headerPatch); err != nil {
+					return err
+				}
 			}
 		}
 		if in.templateSet {
@@ -847,6 +853,40 @@ func eqPtr(a, b *string) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// sameOrigin reports whether the stored endpoint has the scheme, host and
+// port of ep. One that no longer parses counts as another origin.
+func sameOrigin(stored string, ep Endpoint) bool {
+	old, err := ParseEndpoint(stored, true, true)
+	return err == nil && old.Origin() == ep.Origin()
+}
+
+// refuseKeptHeaders is the rule for a new origin (TASK-0687, S-13): header
+// values are write-only, so whoever edits the webhook must not have a stored
+// one sent to a receiver of their choice. Every stored header, named with
+// keep or not named at all, has to be sent again or deleted.
+func refuseKeptHeaders(cur row, patch map[string]headerAction) error {
+	stored, err := parseStoredHeaders(cur.Headers)
+	if err != nil {
+		return err
+	}
+	var kept []problem.FieldError
+	for _, h := range stored {
+		name, action := h.Name, headerAction{keep: true}
+		for n, a := range patch {
+			if strings.EqualFold(n, h.Name) {
+				name, action = n, a
+			}
+		}
+		if action.keep {
+			kept = append(kept, problem.Field(jsonbody.Pointer("/headers", name), apierrors.ValidationFailed))
+		}
+	}
+	if len(kept) > 0 {
+		return problem.Validation(kept...)
+	}
+	return nil
 }
 
 // mergeHeaders applies a D48 patch to the stored set: keep needs an existing

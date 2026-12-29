@@ -23660,6 +23660,10 @@ msgstr "The network mode can be changed only while the server is offline. Stop i
 msgid "The network protection of the server could not be verified, so the server was stopped. An admin finds the details in the daemon log."
 msgstr "The network protection of the server could not be verified, so the server was stopped. An admin finds the details in the daemon log."
 
+#: src/features/webhooks/header-editor.tsx
+msgid "The new endpoint has a different scheme, host or port. Stored header values are not sent there: enter each value again or remove the header."
+msgstr "The new endpoint has a different scheme, host or port. Stored header values are not sent there: enter each value again or remove the header."
+
 #: src/features/account/account-page.tsx
 msgid "The new password must be different from the current one."
 msgstr "The new password must be different from the current one."

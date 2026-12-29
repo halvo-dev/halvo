@@ -11,8 +11,10 @@ import {
   type HeaderRow,
   headerPatch,
   headerProblems,
+  headersForOrigin,
   isProtectedHeader,
   isValidHeaderValue,
+  originChanged,
   placeholdersIn,
   relativeAge,
   subscribableEvents,
@@ -76,6 +78,48 @@ describe("subscribable events (D21, D49)", () => {
     expect(global).not.toContain("halvo:webhook.test");
     expect(global.some((name) => name.startsWith("admin:"))).toBe(true);
     expect(global.some((name) => name.startsWith("auth:"))).toBe(true);
+  });
+});
+
+describe("a new origin keeps no stored header value (S-13)", () => {
+  // Task: TASK-0687 AC-02
+  it("compares scheme, host and port with the masked endpoint, not path or query", () => {
+    const stored = "https://hooks.example.com/…";
+    for (const same of [
+      "",
+      "https://",
+      "hooks.example.com",
+      "https://hooks.example.com",
+      " https://hooks.example.com/other?key=1 ",
+      "https://HOOKS.example.com:443/hook",
+    ]) {
+      expect(originChanged(stored, same), same).toBe(false);
+    }
+    for (const other of [
+      "https://other.example.com/hook",
+      "https://hooks.example.com.evil.example/hook",
+      "https://hooks.example.com:8443/hook",
+      "http://hooks.example.com/hook",
+    ]) {
+      expect(originChanged(stored, other), other).toBe(true);
+    }
+    expect(
+      originChanged("https://hooks.example.com:8443/…", "https://hooks.example.com:8443/x"),
+    ).toBe(false);
+  });
+
+  // Task: TASK-0687 AC-02
+  it("asks for the value of every kept header and leaves the other rows alone", () => {
+    const rows: HeaderRow[] = [
+      { key: "1", kind: "existing", name: "X-Keep", mode: "keep", value: "" },
+      { key: "2", kind: "existing", name: "X-Replace", mode: "replace", value: "new" },
+      { key: "3", kind: "existing", name: "X-Remove", mode: "remove", value: "" },
+      { key: "4", kind: "new", name: "X-New", value: "fresh" },
+    ];
+    expect(headersForOrigin(rows, false)).toEqual(rows);
+    const moved = headersForOrigin(rows, true);
+    expect(moved).toEqual([{ ...rows[0], mode: "replace" }, ...rows.slice(1)]);
+    expect([...headerProblems(moved, SERVER).rows]).toEqual([["1", "value_missing"]]);
   });
 });
 

@@ -133,6 +133,19 @@ export function endpointProblem(
   return undefined;
 }
 
+/**
+ * Whether a newly typed endpoint has another scheme, host or port than the
+ * stored one, of which only the masked form is known. The panel then keeps no
+ * stored header value (TASK-0687). False while the URL is empty or incomplete.
+ */
+export function originChanged(endpointDisplay: string, endpoint: string): boolean {
+  try {
+    return new URL(endpoint.trim()).origin !== new URL(endpointDisplay).origin;
+  } catch {
+    return false;
+  }
+}
+
 /** The events a webhook of the scope may subscribe to (D21, D49; `subscribable` in TASK-0071). */
 export function subscribableEvents(scope: WebhookScope): ActivityName[] {
   return activityCatalog
@@ -193,6 +206,17 @@ export type HeaderRow =
       value: string;
     }
   | { key: string; kind: "new"; name: string; value: string };
+
+/**
+ * The rows as they apply to the endpoint of the draft: a new origin keeps no
+ * stored value, so every kept header needs its value again. The draft itself
+ * does not change, so the old endpoint brings the kept headers back.
+ */
+export function headersForOrigin(rows: readonly HeaderRow[], newOrigin: boolean): HeaderRow[] {
+  return rows.map((row) =>
+    newOrigin && row.kind === "existing" && row.mode === "keep" ? { ...row, mode: "replace" } : row,
+  );
+}
 
 export type HeaderProblem =
   | "name_invalid"
