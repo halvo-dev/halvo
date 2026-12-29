@@ -141,7 +141,7 @@ After that line the node no longer relies on the settings that it has for its se
 
 The settings of the node itself, such as SFTP read-only and the memory reserve, are those of the restored database as soon as the node is connected again. Until then it keeps the ones it has.
 
-A node with `halvod` 1.0.0-beta.1 or 1.0.0-beta.2 does not do this: **Start** can keep the settings from after the dump. Use **Restart** once for each of its servers, also after an update of `halvod`. If a start fails with `server_suspended` although the server is not suspended, update `halvod` on the node and re-enroll it (below), or suspend and unsuspend the server until it starts.
+A node with `halvod` 1.0.0-beta.1 does not do this: **Start** can keep the settings from after the dump. Use **Restart** once for each of its servers, also after an update of `halvod`. If a start fails with `server_suspended` although the server is not suspended, update `halvod` on the node and re-enroll it (below), or suspend and unsuspend the server until it starts.
 
 For a node that stays offline, read its log on the node (`sudo journalctl -u halvod -n 50`):
 
@@ -150,9 +150,9 @@ For a node that stays offline, read its log on the node (`sudo journalctl -u hal
 | `panel link disconnected` with `connection refused` or a timeout | the URL does not reach the new host | DNS, address, firewall port 443 |
 | the old and the new certificate fingerprint with a re-pin command | the panel serves another certificate than the node pinned (for example the bundle was not restored) | restore `/var/lib/halvo/tls` from the bundle (step 4), or re-pin the node ([Nodes and a self-signed panel certificate](tls-and-domains.md#nodes-and-a-self-signed-panel-certificate)) |
 | `panel link failed permanently` with `unauthenticated: node authentication failed` | the node was re-enrolled after the dump; the restored database holds its previous key | re-enroll it with a new token (below) |
-| `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
-| `halvod stopped` with `epoch moved backwards` | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2 and was enrolled more than once after the dump; the restored panel counts the enrollments from there | update `halvod` on the node, and it starts with the enrollment it has; or re-enroll it again until it starts, every time raises the number by one |
-| `halvod stopped` with `invalid_argument: invalid message`, again and again | the node runs `halvod` 1.0.0-beta.1 or 1.0.0-beta.2, and the clock of the panel host was ahead before the restore, so the settings of the node look newer than those of the panel | check the clock of the panel host, then update `halvod` on the node; a new enrollment does not help |
+| `panel link disconnected` with `event sequence gap`, again and again | the node runs `halvod` 1.0.0-beta.1, which cannot go on with a restored database | update `halvod` on the node, or re-enroll the node (below) |
+| `halvod stopped` with `epoch moved backwards` | the node runs `halvod` 1.0.0-beta.1 and was enrolled more than once after the dump; the restored panel counts the enrollments from there | update `halvod` on the node, and it starts with the enrollment it has; or re-enroll it again until it starts, every time raises the number by one |
+| `halvod stopped` with `invalid_argument: invalid message`, again and again | the node runs `halvod` 1.0.0-beta.1, and the clock of the panel host was ahead before the restore, so the settings of the node look newer than those of the panel | check the clock of the panel host, then update `halvod` on the node; a new enrollment does not help |
 | `halvod stopped` with `node.json and node.key are from an earlier enrollment` | these two files are older than the state of the node, for example from a backup; nothing was changed | put the current files back, or re-enroll the node (below). If these are the current files, `halvod` has run with older ones in between that it did not know ([Data directory](nodes.md#data-directory)), and only a new enrollment helps |
 
 Re-enrolling a node keeps its servers and their files:

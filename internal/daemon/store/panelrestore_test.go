@@ -241,7 +241,7 @@ func TestSettingsCountAgain(t *testing.T) {
 
 // A delivery that leaves the node without settings in force has revision 0. The
 // panel refuses that answer and every Hello with it, so it goes out as a failure,
-// also one that halvod up to 1.0.0-beta.2 has stored.
+// also one that halvod 1.0.0-beta.1 has stored.
 //
 // Task: TASK-0717
 func TestStoredAnswerWithoutARevision(t *testing.T) {
