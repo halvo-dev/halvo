@@ -329,7 +329,7 @@ func TestUpload(t *testing.T) {
 		"JPEG":                       {icontest.JPEG(t, icontest.Solid(64, 64, icontest.Red)), 64},
 		"GIF":                        {icontest.GIF(t, 48, 48, image.Rect(0, 0, 48, 48)), 48},
 		"WebP":                       {icontest.WebP(32, 32), 32},
-		"too large a side is scaled": {icontest.PNG(t, icontest.Solid(1024, 1024, icontest.Red)), 512},
+		"too large a side is scaled": {icontest.PNG(t, icontest.Solid(1024, 64, icontest.Red)), 512}, // few pixels: the race detector makes the decoding slow
 		"PNG with a script behind":   {append(icontest.PNG(t, icontest.Solid(40, 40, icontest.Red)), script...), 40},
 	} {
 		address := w.upload("owner", c.body)
