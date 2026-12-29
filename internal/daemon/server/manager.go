@@ -639,7 +639,7 @@ func boundedStatuses(commands []*store.Command) ([]*daemonv1.CommandStatus, *dae
 	// Apply the same priority before both the entry and byte budgets. A
 	// recent management page cannot crowd out older settlement evidence.
 	priorities := map[string]int{}
-	latestUpdate := map[string]bool{}
+	latest := map[[2]string]bool{}
 	for _, c := range commands {
 		switch {
 		case c.Phase != "done":
@@ -650,17 +650,17 @@ func boundedStatuses(commands []*store.Command) ([]*daemonv1.CommandStatus, *dae
 			// SPEC-0012 D16: a daemon update result settles its run from
 			// Hello after the restart; it is never crowded out.
 			priorities[c.ID] = 2
-		case c.Action == "update" && !latestUpdate[c.ServerID]:
+		case store.LatestInHello(c.Action) && !latest[[2]string{c.ServerID, c.Action}]:
 			priorities[c.ID] = 1
-			latestUpdate[c.ServerID] = true
+			latest[[2]string{c.ServerID, c.Action}] = true
 		}
 	}
 	commands = append([]*store.Command(nil), commands...)
 	sort.SliceStable(commands, func(i, j int) bool { return priorities[commands[i].ID] > priorities[commands[j].ID] })
 	truncation := &daemonv1.HelloTruncation{}
 	statuses := make([]*daemonv1.CommandStatus, 0, min(HelloCommandLimit, len(commands)))
-	// keep marks the latest UpdateResources result per server (SPEC-0004
-	// D74), dropped by the size bound only when nothing else is left.
+	// keep marks the latest update and installation per server (SPEC-0004 D74,
+	// TASK-0720), dropped by the size bound only when nothing else is left.
 	var keep []int
 	tails := 0
 	for _, c := range commands {
@@ -717,7 +717,7 @@ func boundedStatuses(commands []*store.Command) ([]*daemonv1.CommandStatus, *dae
 	// bounded by its encoded size, not only argv and tails (cpusets and
 	// applied resources of retained outcomes count too). The oldest finished
 	// entries are left out (flagged); open commands never are, the latest
-	// update result per server only last.
+	// update and installation per server only last.
 	size := 0
 	sizes := make([]int, len(statuses))
 	for i, st := range statuses {

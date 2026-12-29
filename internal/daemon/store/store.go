@@ -805,6 +805,10 @@ func readCommands(ctx context.Context, db queryer, since time.Time, limit int) (
 	return out, rows.Err()
 }
 
+// LatestInHello reports whether Hello repeats the latest result of the action for
+// each server for 7 days. A reinstallation is an installation.
+func LatestInHello(action string) bool { return action == "update" || action == "install" }
+
 // Snapshot binds Hello's observations, command results and event position to
 // one SQLite snapshot, including while other actors commit transitions.
 func (s *Store) Snapshot(ctx context.Context) (servers []*Server, commands []*Command, seq uint64, err error) {
@@ -826,27 +830,31 @@ func (s *Store) Snapshot(ctx context.Context) (servers []*Server, commands []*Co
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	// SPEC-0004 D74: the latest UpdateResources result per server stays in
-	// Hello for the journal retention of 7 days, beyond the one-hour window.
+	// The latest UpdateResources result (SPEC-0004 D74) and the latest
+	// installation of each server stay in Hello for the journal retention of 7
+	// days, beyond the one-hour window: a panel that was away for longer, or was
+	// restored, has none of them (TASK-0720).
 	older, err := readCommands(ctx, tx, time.Now().Add(-7*24*time.Hour), 100000)
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	type kind struct{ server, action string }
 	listed := map[string]bool{}
-	latest := map[string]bool{}
+	latest := map[kind]bool{}
 	for _, c := range commands {
 		listed[c.ID] = true
-		if c.Action == "update" {
-			latest[c.ServerID] = true
-		}
+		latest[kind{c.ServerID, c.Action}] = true
 	}
 	for _, c := range older {
-		// SPEC-0011 D35(2): transfer results stay 7 days as well.
-		if c.Action != "backup" && c.Action != "update" && !strings.HasPrefix(c.Action, "transfer-") || c.Phase != "done" || listed[c.ID] || (c.Action == "update" && latest[c.ServerID]) {
+		if c.Phase != "done" || listed[c.ID] {
 			continue
 		}
-		if c.Action == "update" {
-			latest[c.ServerID] = true
+		switch {
+		case c.Action == "backup", strings.HasPrefix(c.Action, "transfer-"): // SPEC-0011 D35(2)
+		case LatestInHello(c.Action) && !latest[kind{c.ServerID, c.Action}]:
+			latest[kind{c.ServerID, c.Action}] = true
+		default:
+			continue
 		}
 		commands = append(commands, c)
 	}
