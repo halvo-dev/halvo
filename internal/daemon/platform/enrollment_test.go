@@ -291,3 +291,44 @@ func TestARevokedConsoleAfterALostStore(t *testing.T) {
 		})
 	}
 }
+
+// A second halvod with the state directory of a running one ends, and leaves
+// there what the first one has written: its process ID, by which the doctor
+// finds it, and the account files of the containers.
+//
+// Task: TASK-0715 AC-02
+func TestASecondHalvodLeavesTheStateDirectoryAlone(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir, serversDir := filepath.Join(root, "state"), filepath.Join(root, "servers")
+	for _, dir := range []string{stateDir, serversDir, filepath.Join(stateDir, "etc")} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := openStore(t.Context(), stateDir, enrollNode(t, stateDir, 2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	of := map[string]string{limitsState: "1", "etc/passwd": "of the first"}
+	for name, content := range of {
+		if err := os.WriteFile(filepath.Join(stateDir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := config.Parse([]string{"run", "--dev", "--listen=127.0.0.1:1", "--state-dir", stateDir, "--servers-dir", serversDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(t.Context(), c); !errors.Is(err, store.ErrInUse) {
+		t.Fatal("the second halvod ends with", err)
+	}
+	for name, content := range of {
+		if b, err := os.ReadFile(filepath.Join(stateDir, name)); err != nil || string(b) != content { //nolint:gosec // a file of this test
+			t.Errorf("%s is now %q, %v", name, b, err)
+		}
+	}
+}
