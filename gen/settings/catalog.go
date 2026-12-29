@@ -190,7 +190,7 @@ func Describe(key Key) (Definition, bool) {
 	case AppDefaultConsoleFont:
 		return Definition{Key: key, Type: "enum", Default: "system", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_DEFAULT_CONSOLE_FONT", Values: []string{"system", "jetbrains_mono", "fira_code", "source_code_pro", "ibm_plex_mono"}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case AppDefaultLocale:
-		return Definition{Key: key, Type: "enum", Default: "en", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_DEFAULT_LOCALE", Values: []string{"en", "de"}, RootOnly: false, Format: "", MaxItems: 0}, true
+		return Definition{Key: key, Type: "enum", Default: "en", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_DEFAULT_LOCALE", Values: []string{"en", "de", "ar", "be", "bg", "cs", "da", "el", "es", "fi", "fr", "hu", "id", "it", "ja", "ko", "lt", "nl", "no", "pl", "pt", "pt-BR", "ro", "ru", "sk", "sr", "sv", "tr", "uk", "vi", "zh-CN", "zh-TW"}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case AppDefaultNavigation:
 		return Definition{Key: key, Type: "enum", Default: "sidebar", Min: 0, Max: 0, MaxLen: 0, Secret: false, Env: "HALVO_APP_DEFAULT_NAVIGATION", Values: []string{"sidebar", "top"}, RootOnly: false, Format: "", MaxItems: 0}, true
 	case AppName:

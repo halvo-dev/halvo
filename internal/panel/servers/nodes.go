@@ -66,6 +66,12 @@ type NodeView struct {
 	MaintenanceMode bool
 	// CrashDefaults is NodeSettings.crash_defaults (SPEC-0017 D2).
 	CrashDefaults CrashPolicy
+	// DefaultNetwork is NodeSettings.default_network (SPEC-0017 D5).
+	DefaultNetwork infra.DefaultNetwork
+	// Consent is what the operator of the node allows (SPEC-0017 D3, D4, D6).
+	Consent infra.NodeConsent
+	// ReducedIsolation is Node.reduced_isolation (SPEC-0017 D3).
+	ReducedIsolation bool
 }
 
 // NodeView reads the resource view of a node (admins only; the caller
@@ -105,7 +111,20 @@ func (s *Service) nodeView(ctx context.Context, dbtx db.DBTX, nodeID string) (No
 	if v.CrashDefaults, err = s.Infra.CrashDefaults(ctx, dbtx, nodeID); err != nil {
 		return NodeView{}, err
 	}
+	if v.DefaultNetwork, err = s.Infra.DefaultNetworkOf(ctx, dbtx, nodeID); err != nil {
+		return NodeView{}, err
+	}
+	node, err := s.Infra.GetNode(ctx, dbtx, nodeID)
+	if err != nil {
+		return NodeView{}, err
+	}
+	if v.Consent, err = s.Infra.Consent(ctx, dbtx, node); err != nil {
+		return NodeView{}, err
+	}
 	q := store.New(dbtx)
+	if v.ReducedIsolation, err = q.NodeHasHostServer(ctx, nodeID); err != nil {
+		return NodeView{}, dbErr("host servers of node", err)
+	}
 	if r.Cores != nil {
 		rows, err := q.NodeCores(ctx, nodeID)
 		if err != nil {
@@ -181,6 +200,9 @@ type SettingsUpdate struct {
 	// CrashDefaults is SPEC-0017 D2; nil keeps them. They are panel data: only
 	// the servers that follow them get a new spec.
 	CrashDefaults *CrashPolicy
+	// DefaultNetwork is SPEC-0017 D5; nil keeps it. It is panel data: only a
+	// new server reads it.
+	DefaultNetwork *infra.DefaultNetwork
 }
 
 // tunableChanges returns the operator-tunable fields (SPEC-0014 D59) that upd
@@ -211,11 +233,11 @@ func tunableChanges(upd SettingsUpdate, r infra.Resources, macvlan *infra.Macvla
 
 // onlyMaintenance reports whether upd changes nothing but panel-only
 // fields: the maintenance mode (SPEC-0014 D70), the tags (D20), the
-// operator's fields (TASK-0536) and the crash defaults (SPEC-0017 D2), so
-// nothing is revalidated or pushed to the node.
+// operator's fields (TASK-0536), the crash defaults and the default network
+// (SPEC-0017 D2, D5), so nothing is revalidated or pushed to the node.
 func (upd SettingsUpdate) onlyMaintenance() bool {
 	rest := upd
-	rest.MaintenanceMode, rest.Tags, rest.Profile, rest.CrashDefaults = nil, nil, infra.NodeProfileUpdate{}, nil
+	rest.MaintenanceMode, rest.Tags, rest.Profile, rest.CrashDefaults, rest.DefaultNetwork = nil, nil, infra.NodeProfileUpdate{}, nil, nil
 	return upd != (SettingsUpdate{}) && rest == (SettingsUpdate{})
 }
 
@@ -230,6 +252,11 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 	}
 	err := db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		if err := s.Infra.LockNode(ctx, tx, nodeID); err != nil {
+			return err
+		}
+		// Before any write: the change of this setting needs its own permission.
+		networkChanged, err := s.checkDefaultNetwork(ctx, tx, subj, nodeID, upd.DefaultNetwork)
+		if err != nil {
 			return err
 		}
 		// An egg update takes its servers in ID order and no node row, so both
@@ -391,6 +418,13 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 			}
 			moreChanged = append(moreChanged, crash...)
 		}
+		// After the macvlan pool, which the same request can set.
+		if networkChanged {
+			if err := s.setDefaultNetwork(ctx, tx, nodeID, *upd.DefaultNetwork); err != nil {
+				return err
+			}
+			moreChanged = append(moreChanged, "default_network")
+		}
 		// SPEC-0008 D5 (emitted_by panel/infra: the node's settings are
 		// served here under the node lock): the changed setting names.
 		old := r.Settings
@@ -431,6 +465,33 @@ func (s *Service) UpdateNodeSettings(ctx context.Context, subj authz.Subject, no
 		s.PushNodeSettings(ctx, nodeID)
 	}
 	return s.NodeView(ctx, nodeID)
+}
+
+// checkDefaultNetwork reports whether next changes the default network of the
+// node, and refuses the change to host or custom, or of the network of custom,
+// without admin.servers.allocations (S-01). The caller holds the node row.
+func (s *Service) checkDefaultNetwork(ctx context.Context, tx pgx.Tx, subj authz.Subject, nodeID string, next *infra.DefaultNetwork) (bool, error) {
+	if next == nil {
+		return false, nil
+	}
+	cur, err := s.Infra.DefaultNetworkOf(ctx, tx, nodeID)
+	if err != nil || cur == *next {
+		return false, err
+	}
+	return true, s.checkNetworkPermission(ctx, tx, subj, nodeID, next.Mode)
+}
+
+// setDefaultNetwork stores the default network that checkDefaultNetwork passed,
+// if a server of the node can run in it.
+func (s *Service) setDefaultNetwork(ctx context.Context, tx pgx.Tx, nodeID string, next infra.DefaultNetwork) error {
+	node, err := s.Infra.GetNode(ctx, tx, nodeID)
+	if err != nil {
+		return err
+	}
+	if _, err := s.resolveNetwork(ctx, tx, node, next.Mode, next.Name); err != nil {
+		return err
+	}
+	return s.Infra.SetDefaultNetwork(ctx, tx, nodeID, next)
 }
 
 // setCrashDefaults stores the crash defaults of the node and requests the spec

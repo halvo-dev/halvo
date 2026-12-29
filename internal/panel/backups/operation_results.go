@@ -738,10 +738,7 @@ func (s *Service) sweepOperationHistory(ctx context.Context) error {
 		return err
 	}
 	_, err = s.Pool.Exec(ctx, `DELETE FROM backups.backups b WHERE b.deleted_at IS NOT NULL AND b.created_at<=$1 AND NOT EXISTS(SELECT 1 FROM backups.restores r WHERE r.backup_id=b.id OR r.pre_backup_id=b.id) AND NOT EXISTS(SELECT 1 FROM backups.comparisons c WHERE c.backup_id=b.id) AND NOT EXISTS(SELECT 1 FROM backups.downloads d WHERE d.backup_id=b.id)`, s.Clock.Now().Add(-period))
-	if err != nil {
-		return err
-	}
-	return s.pruneOperationCommands(ctx)
+	return err
 }
 
 func (s *Service) failOperationTx(ctx context.Context, tx pgx.Tx, c operationCommand, code string, mayHaveWritten bool) error {

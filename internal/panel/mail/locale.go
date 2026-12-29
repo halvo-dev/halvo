@@ -12,10 +12,10 @@ import (
 // RecipientLocale is the language a mail to userID is rendered in
 // (SPEC-0013 D16; SPEC-0009 D25, D81, D96): the recipient's stored
 // account language (auth.Service.StoredLanguage, the auth-owned mail
-// state of 00075), then the request's Accept-Language when the recipient
-// is the requester ("" otherwise: a queued mail never uses the language
-// of whoever caused it), then the instance's app.default_locale, then
-// "en". The fallbacks apply to an account without a stored choice, a mail
+// state of 00075), in English when that has no mail templates, then the
+// request's Accept-Language when the recipient is the requester (""
+// otherwise: a queued mail never uses the language of whoever caused it),
+// then the instance's app.default_locale, then "en". The fallbacks apply to an account without a stored choice, a mail
 // without a recipient account, or when prefs is nil (a CLI command
 // without the auth service).
 //
@@ -28,8 +28,12 @@ func RecipientLocale(ctx context.Context, q db.DBTX, prefs AccountPrefs, st Sett
 		if err != nil {
 			return "", fmt.Errorf("mail: recipient language: %w", err)
 		}
-		if l, ok := i18n.Normalize(l); stored && ok {
-			return l, nil
+		if _, known := i18n.Match(l); stored && known {
+			// A language without mail templates reads English, not the
+			// instance's default: whoever chose French need not know German.
+			// The row holds the language of the text, so a panel that is
+			// rolled back never finds one it cannot render.
+			return i18n.Resolve(l), nil
 		}
 	}
 	if l := i18n.FromAcceptLanguage(acceptLanguage); l != "" || st == nil {

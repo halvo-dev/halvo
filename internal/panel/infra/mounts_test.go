@@ -1,6 +1,7 @@
 package infra
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,11 +24,11 @@ func TestMountPathRules(t *testing.T) {
 		{"/mnt/" + seg255, true, true},
 		{"/mnt/" + strings.Repeat("a", 128) + "/" + strings.Repeat("b", 128), true, true},
 		{"/mnt/" + strings.Repeat("é", 127), true, true}, // 254 bytes
-		{"/srv/halvo/mounts/maps", true, false},
-		{"/etc", true, false}, // only stored; the daemon refuses forbidden roots (D16, D33)
-		{"/home/container/data", true, false},
+		{"/srv/halvo/mounts/maps", true, true},
+		{"/etc", true, false},                // only stored; the daemon refuses forbidden roots (D16, D33)
+		{"/home/container/data", true, true}, // the node decides (NodeConsent)
 		{"/tmp/x", true, false},
-		{"/mnt", true, false},
+		{"/mnt", true, true},
 		{"/mnt/", false, false},
 		{"/", false, false},
 		{"", false, false},
@@ -57,6 +58,41 @@ func TestMountPathRules(t *testing.T) {
 	long := "/mnt" + strings.Repeat("/"+strings.Repeat("a", 254), 16) // 4084 bytes
 	if !ValidMountTargetPath(long) {
 		t.Errorf("a %d-byte target was refused", len(long))
+	}
+}
+
+// Every forbidden target of SPEC-0017 D6, with what is below it and in every
+// spelling that a kernel or a cleaner of paths would read as the same path. A
+// path that only looks similar stays free.
+//
+// Task: TASK-0535 AC-02, negative case 1
+func TestForbiddenMountTargets(t *testing.T) {
+	trees := []string{"/proc", "/sys", "/dev", "/tmp", "/etc/passwd", "/etc/group", "/etc/machine-id", "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
+	exact := []string{"/etc", "/home", "/home/container"}
+	for _, p := range slices.Concat(trees, exact) {
+		for _, path := range []string{p, p + "/", "/" + p, p + "//", p + "/.", "/." + p, "/mnt/.." + p, "/mnt/../" + p, p + "/x/..", strings.Replace(p, "/", "//", 1), p[1:], p + "\x00"} {
+			if ValidMountTargetPath(path) {
+				t.Errorf("%q is accepted", path)
+			}
+		}
+	}
+	for _, p := range trees {
+		for _, below := range []string{"/x", "/self/root", "/x/y"} {
+			if ValidMountTargetPath(p + below) {
+				t.Errorf("%q is accepted", p+below)
+			}
+		}
+	}
+	for _, p := range []string{"/", "//", "/.", "/..", ""} {
+		if ValidMountTargetPath(p) {
+			t.Errorf("%q is accepted", p)
+		}
+	}
+	for _, p := range []string{"/data", "/data/maps", "/mnt/x", "/opt/tools", "/process", "/system", "/device", "/tmpfs", "/etc/ssl", "/etc/passwd2",
+		"/etcetera", "/home/other", "/home/container2", "/home/container/plugins", "/var/tmp", "/proc.d"} {
+		if !ValidMountTargetPath(p) {
+			t.Errorf("%q is refused", p)
+		}
 	}
 }
 

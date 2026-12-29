@@ -373,7 +373,7 @@ func TestAdminSetPreferences(t *testing.T) {
 		"an unknown time zone":   {Timezone: ptrTo("Mars/Olympus")},
 		"a path as time zone":    {Timezone: ptrTo("../../etc/passwd")},
 		"the server's time zone": {Timezone: ptrTo("Local")},
-		"an unknown language":    {Language: ptrTo("fr")},
+		"an unknown language":    {Language: ptrTo("xx")},
 		"one bad of two":         {Timezone: ptrTo("Europe/Paris"), Language: ptrTo("")},
 	} {
 		if err := set(in); problemCode(err) != apierrors.ValidationFailed {

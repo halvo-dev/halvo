@@ -1,5 +1,7 @@
 // SPEC-0013 D16 (TASK-0125 AC 2): the language before the session is known.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { settingsCatalog } from "@halvo/api-client";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { Schemas } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import {
   activateLocale,
@@ -7,11 +9,12 @@ import {
   directionOf,
   i18n,
   isCommunityReviewed,
-  type KnownLocale,
+  isLocale,
   LOCALES,
+  type Locale,
   localeDirectory,
+  localeName,
   localesOfTag,
-  offeredLocales,
 } from "@/lib/i18n";
 import localeNames from "@/locales/locales.json";
 
@@ -179,7 +182,7 @@ describe("activateLocale (lazy catalogs)", () => {
 
 // Task: TASK-0602 AC-01
 describe("the languages of Halvo", () => {
-  const all = Object.keys(localeNames) as KnownLocale[];
+  const all = Object.keys(localeNames) as Locale[];
   const catalogs = Object.keys(import.meta.glob("../locales/*/messages.po")).map(
     (path) => path.split("/")[2],
   );
@@ -217,15 +220,29 @@ describe("the languages of Halvo", () => {
     for (const name of catalogs) expect(directories).toContain(name);
   });
 
-  it("offers a language once it is translated and the account can store it", () => {
-    const storable = { en: true, de: true, fr: true };
-    expect(offeredLocales(() => false, storable)).toEqual([]);
-    expect(offeredLocales((locale) => ["en", "fr", "ja"].includes(locale), storable)).toEqual([
-      "en",
-      "fr",
-    ]);
-    expect(offeredLocales(() => true)).toEqual(["en", "de"]);
-    expect(Object.keys(LOCALES)).toEqual(["en", "de"]);
+  // Task: TASK-0672 AC-03
+  it("are the ones that the account, the setup and the settings store", () => {
+    expectTypeOf<Schemas["Account"]["language"]>().toEqualTypeOf<Locale>();
+    expectTypeOf<NonNullable<Schemas["AccountUpdate"]["language"]>>().toEqualTypeOf<Locale>();
+    expectTypeOf<NonNullable<Schemas["SetupStepUpdate"]["language"]>>().toEqualTypeOf<Locale>();
+    expect(settingsCatalog.find(({ key }) => key === "app.default_locale")).toHaveProperty(
+      "values",
+      all,
+    );
+  });
+
+  // Task: TASK-0672 AC-01
+  it("offers exactly the languages that are translated", () => {
+    expect(Object.keys(LOCALES)).toEqual(
+      all.filter((locale) => catalogs.includes(localeDirectory(locale))),
+    );
+    expect(all.filter(isLocale)).toEqual(Object.keys(LOCALES));
+    expect(isLocale("xx")).toBe(false);
+  });
+
+  it("names every language in the language itself", () => {
+    expect(localeName("fr")).toBe("Français");
+    expect(localeName("xx")).toBe("xx");
   });
 
   it("marks every language but English and German as community-reviewed", () => {
@@ -250,7 +267,7 @@ describe("the languages of Halvo", () => {
   });
 
   it("formats dates and numbers in the language", async () => {
-    const shown = async (locale: KnownLocale) => {
+    const shown = async (locale: Locale) => {
       await activateLocale(locale);
       return [
         formatBytes(1.5 * 1024 ** 3, i18n.locale),

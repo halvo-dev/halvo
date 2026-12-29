@@ -32,6 +32,12 @@ import (
 // so packets and responses are counted; request IDs, which a client may
 // reuse, are not relied on. The cost is one pipeline drain per OPEN; bulk
 // reads and writes on open handles are not affected.
+//
+// The end of the input waits in the same way (TASK-0683): it reaches
+// pkg/sftp only after every packet was answered. pkg/sftp stops its response
+// goroutine once its input has ended and the handlers are done, whether or
+// not their responses were written, so the last ones could be dropped, or
+// written after the exit status and the end of the channel.
 type framer struct {
 	ss  *session
 	ch  ssh.Channel
@@ -43,7 +49,7 @@ type framer struct {
 	responses     uint64        // responses pkg/sftp wrote
 	openAt        uint64        // packet number of the pending OPEN/OPENDIR
 	openDone      chan struct{} // closed once that packet was answered
-	drainAt       uint64        // responses needed before an OPEN is delivered
+	drainAt       uint64        // responses needed before an OPEN or the end of the input is delivered
 	drained       chan struct{} // closed once they were written
 	resp          [5]byte       // length and type of the response being written
 	respLen       int
@@ -174,27 +180,15 @@ func (f *framer) Read(p []byte) (int, error) {
 			}
 		}
 		if err := f.next(); err != nil {
+			// An incomplete packet was not delivered, so it is not waited for.
+			f.waitAnswered()
 			return 0, err
 		}
 		// Test hook on the request server's read loop (TASK-0336).
 		f.ss.srv.testHook("frame")
 		open := f.buf[4] == 3 || f.buf[4] == 11 // SSH_FXP_OPEN, SSH_FXP_OPENDIR
-		if open {
-			// Every earlier packet must be answered first.
-			f.mu.Lock()
-			var drained chan struct{}
-			if f.responses < f.packets {
-				f.drainAt, f.drained = f.packets, make(chan struct{})
-				drained = f.drained
-			}
-			f.mu.Unlock()
-			if drained != nil {
-				select {
-				case <-drained:
-				case <-f.ss.ctx.Done():
-					return 0, io.EOF
-				}
-			}
+		if open && !f.waitAnswered() {
+			return 0, io.EOF
 		}
 		f.mu.Lock()
 		f.packets++
@@ -209,6 +203,27 @@ func (f *framer) Read(p []byte) (int, error) {
 		hook(n)
 	}
 	return n, nil
+}
+
+// waitAnswered waits until every packet delivered to pkg/sftp has its whole
+// response written, and reports false if the session ended first. It needs no
+// limit of its own: a response that the client does not read closes the
+// session after BufferStall (Write), and the idle timeout runs on.
+func (f *framer) waitAnswered() bool {
+	f.mu.Lock()
+	if f.responses >= f.packets {
+		f.mu.Unlock()
+		return true
+	}
+	drained := make(chan struct{})
+	f.drainAt, f.drained = f.packets, drained
+	f.mu.Unlock()
+	select {
+	case <-drained:
+		return true
+	case <-f.ss.ctx.Done():
+		return false
+	}
 }
 
 // next reads one complete, bounded packet into buf.

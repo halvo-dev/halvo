@@ -160,7 +160,7 @@ func TestTASK0509PanelShapes(t *testing.T) {
 	}
 	for _, name := range []string{"AdminUser", "AdminUserPreferencesUpdate"} {
 		language := lookup(lookup(lookup(schemas, name), "properties"), "language")
-		if got := names(lookup(language, "enum")); !slices.Equal(got, []string{"en", "de"}) {
+		if got := names(lookup(language, "enum")); !slices.Equal(got, halvoLanguages) {
 			t.Errorf("%s language = %v", name, got)
 		}
 	}

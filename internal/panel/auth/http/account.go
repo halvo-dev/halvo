@@ -12,6 +12,7 @@ import (
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/panel/auth"
 	"github.com/halvo/halvo/internal/panel/authz"
+	"github.com/halvo/halvo/internal/panel/i18n"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/profile"
@@ -24,12 +25,12 @@ import (
 // 422 with a pointer); tokens and passwords are secret.Secret from the
 // parser on (S-13).
 
-// Enumerations of AccountPreferences (the contract's closed lists).
+// Enumerations of AccountPreferences (the contract's closed lists). The
+// languages are i18n.Locales.
 var (
 	navigations      = []string{"sidebar", "top", "mixed"}
 	consoleFonts     = []string{"system", "jetbrains_mono", "fira_code", "source_code_pro", "ibm_plex_mono"}
 	unitValues       = []string{"binary", "decimal"}
-	languages        = []string{"en", "de"}
 	contentWidths    = []string{"default", "narrow", "wide", "full"}
 	dashboardLayouts = []string{"grid", "table"}
 	buttonStyles     = []string{"icon", "icon_button"}
@@ -67,7 +68,7 @@ func ParseAccountUpdate(obj jsonbody.Object) (auth.AccountUpdate, error) {
 		}
 		in.Timezone = &v
 	}
-	in.Language = enumMember(&f, "", obj, "language", languages)
+	in.Language = enumMember(&f, "", obj, "language", i18n.Locales)
 	in.SecurityNotices = boolMember(&f, "", obj, "security_notices")
 	if _, ok := obj["preferences"]; ok {
 		if p, ok := f.Object("", obj, "preferences"); ok {

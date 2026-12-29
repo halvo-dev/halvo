@@ -9,14 +9,13 @@ import (
 	"github.com/halvo/halvo/internal/panel/paneltest"
 )
 
-// The request fields TASK-0513 adds are refused, each with the field named and
-// nothing stored, until their owner tasks read them (TASK-0535, TASK-0557 to
-// TASK-0559). An admin must never believe that a server is locked, isolated or
-// started in a way the panel does not apply. TASK-0513 adds no operation, so
-// it has no 501 stub.
+// The network fields of TASK-0513, which TASK-0535 reads, take only the modes of
+// the contract and a name only with the mode custom. Every other value is
+// refused with the field named and nothing stored: an admin must never believe
+// that a server is isolated in a way the panel does not apply.
 //
 // Task: TASK-0513 AC-03
-func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
+func TestTASK0513InvalidNetworkFieldsAreRefused(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	cookie := p.Login(p.CreateUser("root", true))
 	node := "/api/application/nodes/" + p.EnrollNode("node").NodeID
@@ -42,15 +41,15 @@ func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
 		fields             []field
 	}{
 		{"create", http.MethodPost, "/api/application/servers", create, []field{
-			{"/network_mode", []any{"bridge", "macvlan", "host", "custom"}},
-			{"/network_name", []any{"games"}},
+			{"/network_mode", []any{"Host", "none", "container:x", "", 1}},
+			{"/network_name", []any{"games", 1}},
 		}},
 		{"startup", http.MethodPatch, server + "/startup", startup, []field{
-			{"/network_mode", []any{"host", "custom", "Host", "none", "container:x"}},
-			{"/network_name", []any{"games"}},
+			{"/network_mode", []any{"Host", "none", "container:x", "", 1}},
+			{"/network_name", []any{"games", 1}},
 		}},
 		{"node settings", http.MethodPatch, node, settings, []field{
-			{"/default_network", []any{map[string]any{"mode": "bridge"}, map[string]any{"mode": "host"}, nil}},
+			{"/default_network", []any{"host", 1, []any{}}},
 		}},
 	} {
 		before, nodeBefore, serverBefore := p.Snapshot(), get(node), get(server)
@@ -69,9 +68,10 @@ func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
 		}
 	}
 
-	// Without the new field the same requests pass; startup comes first, because
+	// With a valid value the same requests pass; startup comes first, because
 	// a change of the details raises the generation.
-	startup["network_mode"] = "bridge"
+	startup["network_mode"], create["network_mode"] = "bridge", "bridge"
+	settings["default_network"] = map[string]any{"mode": "bridge"}
 	for _, r := range []paneltest.Request{
 		{Method: http.MethodPatch, Path: server + "/startup", Body: startup},
 		{Method: http.MethodPatch, Path: server + "/details", Body: map[string]any{"name": "renamed", "crash_policy": map[string]any{"enabled": false, "clean_exit_is_crash": true}}},
@@ -80,7 +80,7 @@ func TestTASK0513NewRequestFieldsAreRefused(t *testing.T) {
 	} {
 		r.Cookie = cookie
 		if got := p.Do(r); got.Status != http.StatusOK && got.Status != http.StatusCreated {
-			t.Errorf("%s %s without a new field: %d %s", r.Method, r.Path, got.Status, got.Body)
+			t.Errorf("%s %s with a valid value: %d %s", r.Method, r.Path, got.Status, got.Body)
 		}
 	}
 }

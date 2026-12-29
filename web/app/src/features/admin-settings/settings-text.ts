@@ -7,6 +7,7 @@ import type {
   SettingKey,
   ValueProblem,
 } from "@/features/admin-settings/settings-model";
+import { localeName } from "@/lib/i18n";
 
 export interface SettingText {
   label: string;
@@ -345,10 +346,7 @@ export function useSettingText() {
         if (value === "binary") return t`Binary (MiB, GiB)`;
         if (value === "decimal") return t`Decimal (MB, GB)`;
       }
-      if (key === "app.default_locale") {
-        if (value === "en") return "English";
-        if (value === "de") return "Deutsch";
-      }
+      if (key === "app.default_locale") return localeName(value);
       if (key === "update.channel") {
         if (value === "stable") return t`Stable`;
         if (value === "beta") return t`Beta`;

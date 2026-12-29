@@ -93,7 +93,7 @@ sudo halvo update resolve                      # mark a rollback_failed run as r
 
 With `--restore-database` the panel is older than its nodes. The nodes go on with it by themselves, except those with `halvod` 1.0.0-beta.1: they can stay without a connection until you update `halvod` or enroll the node again ([Reconnect the nodes](disaster-recovery.md#reconnect-the-nodes)). Access that you took away since the update is back; take it away again first ([What a restore does not bring back](disaster-recovery.md#what-a-restore-does-not-bring-back)).
 
-If the automatic rollback itself fails, the run is `rollback_failed`: maintenance mode **stays on**, and the update page and `halvo doctor` (check `update`) print the manual steps. Repair, then run `halvo update resolve`.
+If the automatic rollback itself fails, the run is `rollback_failed`: maintenance mode **stays on**, and the update page and `halvo doctor` (check `update`) show the failed run. The commands for a repair by hand, with the names of this install, are at the end of the helper's log: `sudo journalctl -u halvo-update.service` (`halvo update rollback` prints them in your terminal). Run them in a root shell; the last one is `halvo update resolve`.
 
 ### Back to a release without reCAPTCHA
 
@@ -167,6 +167,8 @@ docker compose pull && docker compose up -d
 ```
 
 Every start runs `halvo migrate --backup-dir /var/lib/halvo/backups/db`, which writes a `pg_dump -Fc` (`halvo-<schema version>-<time>.dump`) before migrating and refuses a database whose schema is newer than the image (`schema_too_new`), so an older image never runs on a newer schema.
+
+After a successful start, `migrate` keeps the newest 10 dumps and removes older ones. The newest dump of each of the last three older schema versions stays in any case, so the one a rollback needs is still there after many starts. That makes at most 13 dumps; a full copy of the database each, so plan the disk space. When the dump or the migration fails, nothing is removed, and files with other names are never touched: copy a dump you want to keep to another name or place. The image versions up to 1.0.0-beta.2 remove nothing.
 
 ### `migrate` fails with `pg_dump failed`
 

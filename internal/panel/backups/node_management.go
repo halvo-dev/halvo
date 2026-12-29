@@ -270,6 +270,9 @@ func (s *Service) ApplyManagementResultTx(ctx context.Context, tx pgx.Tx, node s
 		return true, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT state FROM backups.management_commands WHERE command_id=$1 AND node_id=$2 AND epoch=$3 FOR UPDATE`, res.GetCommandId(), node, epoch).Scan(&state); err != nil {
+		if db.IsNoRows(err) {
+			return true, nil // removed meanwhile (pruneManagementCommands)
+		}
 		return true, err
 	}
 	if state == "succeeded" || state == "failed" {
