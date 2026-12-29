@@ -380,7 +380,7 @@ type Store struct {
 }
 
 // open opens the store and creates what is missing in it. A new store gets the
-// number epoch; an existing one keeps its own.
+// number epoch; an existing one keeps its own, also in a table that is new to it.
 func open(ctx context.Context, dir string, epoch uint64) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err

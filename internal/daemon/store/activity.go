@@ -75,7 +75,7 @@ func (s *Store) initializeActivity(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, activitySchema); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO activity_state VALUES (1,?,0,0,0,0,0,0)", s.epoch)
+	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO activity_state SELECT 1,epoch,0,0,0,0,0,0 FROM meta")
 	return err
 }
 

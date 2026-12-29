@@ -35,7 +35,7 @@ func (s *Store) initializeFiles(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, filesSchema); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO revocation_meta VALUES (1,0,0,?)", s.epoch)
+	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO revocation_meta SELECT 1,0,0,epoch FROM meta")
 	return err
 }
 

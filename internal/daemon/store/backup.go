@@ -79,7 +79,7 @@ func (s *Store) initializeBackups(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, backupSchema+backupExportsSchema); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO operation_meta VALUES (1,?,0,0)", s.epoch)
+	_, err := s.db.ExecContext(ctx, "INSERT OR IGNORE INTO operation_meta SELECT 1,epoch,0,0 FROM meta")
 	return err
 }
 

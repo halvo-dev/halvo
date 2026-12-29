@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -241,6 +242,48 @@ func TestTheResetIsInterrupted(t *testing.T) {
 				t.Fatal("the enrollment before:", err)
 			}
 		})
+	}
+}
+
+// The store is from before one of its tables. Whoever adds it, the daemon or a
+// command, gives it the number of the store: with another one the next start
+// would take the store for that of another enrollment.
+//
+// Task: TASK-0715 AC-02
+func TestAMissingTableGetsTheNumberOfTheStore(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"operation_meta", "activity_state", "revocation_meta"} {
+		for _, command := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, command %t", table, command), func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				s := enrolled(t, dir, "a", 7)
+				use(t, s)
+				if _, err := s.db.ExecContext(t.Context(), "DROP TABLE "+table); err != nil {
+					t.Fatal(err)
+				}
+				_ = s.Close()
+				if command {
+					beside, err := OpenBeside(t.Context(), dir)
+					if err != nil {
+						t.Fatal(err)
+					}
+					_ = beside.Close()
+				}
+				s = enrolled(t, dir, "a", 7)
+				numbers, err := s.epochs(t.Context())
+				if err != nil || !allEqual(numbers, 7) {
+					t.Error("the numbers are", numbers, err)
+				}
+				seq, _, err := s.Cursor(t.Context())
+				if err != nil || seq != 4 {
+					t.Error("the store started again: event", seq, err)
+				}
+				if w, err := s.Watermark(t.Context()); err != nil || w.Restarted {
+					t.Errorf("the store started again: %+v, %v", w, err)
+				}
+			})
+		}
 	}
 }
 
