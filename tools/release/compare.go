@@ -124,8 +124,8 @@ func compareImageArtifact(draft string, a release.Artifact, local string) error 
 // checkImageContent is verify's image check without a rebuild: the image
 // runs its program with the expected config; that program is the tarball's
 // (bins), its backup executables are the pinned ones (backupDir), its notice
-// files the tagged source's (src); the source of every Debian package in the
-// daemon image is in the release; and no file is setuid or setgid.
+// files the tagged source's (src); the release has the sources of its Debian
+// packages; and no file is setuid or setgid.
 // (release:sign compared the whole file system with a local rebuild before
 // Jonas signed the archive's SHA-256.)
 func checkImageContent(p string, a release.Artifact, src, bins, backupDir string) error {
@@ -147,14 +147,12 @@ func checkImageContent(p string, a release.Artifact, src, bins, backupDir string
 			return fmt.Errorf("%s: %s differs from the release's %s", a.Name, f.Dst, filepath.Base(f.Src))
 		}
 	}
-	if img.Name == daemonImage.Name {
-		lock, err := readSourceLock(src)
-		if err != nil {
-			return err
-		}
-		if err := checkImageSources(v, lock); err != nil {
-			return fmt.Errorf("%s: %w", a.Name, err)
-		}
+	sources, err := readImageSources(src)
+	if err != nil {
+		return err
+	}
+	if err := checkImageSources(v, sources); err != nil {
+		return fmt.Errorf("%s: %w", a.Name, err)
 	}
 	for p, e := range v.Files {
 		if e.Mode&0o6000 != 0 {

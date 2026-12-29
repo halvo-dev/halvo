@@ -586,8 +586,21 @@ package's Debian copyright file ships in `/usr/share/doc/<package>/copyright`.
 | `libldap2` | `2.6.10+dfsg-1` | `openldap 2.6.10+dfsg-1` | `OLDAP-2.8` |
 | `libsasl2-2` | `2.1.28+dfsg1-9` | `cyrus-sasl2 2.1.28+dfsg1-9` | Cyrus SASL (BSD-style with attribution) |
 
-Source of the LGPL libraries (also in `/usr/share/doc/halvo/third-party-sources.txt`
-in the image): glibc 2.41-12+deb13u4
+Every release carries the unmodified Debian source packages of the parts under
+a copyleft license, as `halvo-sources_<version>.tar`
+([The source packages](release.md#the-source-packages)): glibc and keyutils
+(LGPL), and from the distroless base `base-files` and `netbase` (GPL) and
+`ca-certificates` (MPL-2.0, its scripts GPL). The archive leaves out the other
+sources, because the licenses in the table, for example those of PostgreSQL,
+OpenSSL and krb5, only ask for the copyright notice, which is in the image. Of
+`e2fsprogs`, `lz4` and `xxhash` the image has only the library, not the
+programs under the GPL.
+`packaging/image/permissive-sources.txt` names these sources, and the release
+build fails for a package that is neither there nor in the archive. A test
+compares that file with the table above.
+
+At Debian the source of the LGPL libraries is (also in
+`/usr/share/doc/halvo/third-party-sources.txt` in the image): glibc 2.41-12+deb13u4
 <https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u4/>, keyutils
 1.6.3-6 <https://snapshot.debian.org/package/keyutils/1.6.3-6/>. Every other
 source package is at `https://snapshot.debian.org/package/<source>/<version>/`.
@@ -643,7 +656,7 @@ processes and links none of the libraries.
 | `/usr/lib/halvo/restic` | `0.19.1` | not from Debian | `BSD-2-Clause`; the release binary of the `halvod` package ([Components](#components-chosen-so-far)), its license text ships as `/usr/share/doc/halvod/restic-license.txt` |
 
 Every release carries the unmodified Debian source packages of all of them, and
-of the packages in the distroless base, as `halvod-sources_<version>.tar`
+of the packages in the distroless base, as `halvo-sources_<version>.tar`
 ([The source packages](release.md#the-source-packages)); the build fails if one
 is missing or has another version. `/usr/share/doc/halvod/third-party-sources.txt`
 in the image names that archive and the source package of every GPL and LGPL

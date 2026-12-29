@@ -38,7 +38,7 @@ metadata) for each architecture `A` (`amd64`, `arm64`):
 | `halvo-panel_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the panel image (syft, in `release.yml`; [how it is checked](#the-image-sbom)) |
 | `halvod_V_linux_A.tar` | `image` | the image of the node daemon ([The node daemon in a container](operator/docker-daemon.md), SPEC-0017 D14), built and checked like the panel image |
 | `halvod_V_linux_A.spdx.json` | `sbom` | SPDX 2.3 of the daemon image (syft), checked like the one of the panel image |
-| `halvod-sources_V.tar` | `sbom` | the Debian source packages of the daemon image, one file for all architectures ([below](#the-source-packages)). It is no SBOM: clients refuse a manifest with a kind they do not know, so a new kind needs clients that know it first |
+| `halvo-sources_V.tar` | `sbom` | the Debian source packages of both images, one file for all architectures ([below](#the-source-packages)). It is no SBOM: clients refuse a manifest with a kind they do not know, so a new kind needs clients that know it first |
 | `install.sh`, `node.sh` | `script` | the install scripts (D7), once TASK-0117 adds them |
 
 There is **no APT repository** (D31): no `Packages`, `Release` or
@@ -126,25 +126,31 @@ signature and the provenance `release.yml` attests, not on this one.
 
 ## The source packages
 
-The daemon image contains programs and libraries from Debian, some of them
-under the GPL and the LGPL. `halvod-sources_V.tar` holds the unmodified source
-package of every Debian package in the image, whatever its license: of those
-whose files the Dockerfile copies (`packages.txt`) and of those in the
-distroless base. `packaging/image-halvod/source-packages.txt` lists every file
-with its size, its SHA-256 and its place at
-[snapshot.debian.org](https://snapshot.debian.org/).
+The images contain programs and libraries from Debian, some of them under the
+GPL and the LGPL. `halvo-sources_V.tar` holds their unmodified source packages:
+
+- of the daemon image the one of every Debian package, whatever its license: of
+  those whose files the Dockerfile copies (`packages.txt`) and of those in the
+  distroless base, which the panel image has, too;
+- of the panel image also those of the copied packages under a copyleft license.
+  `packaging/image/permissive-sources.txt` names the other sources, with their
+  licenses.
+
+`packaging/image-halvod/source-packages.txt` lists every file with its size, its
+SHA-256 and its place at [snapshot.debian.org](https://snapshot.debian.org/).
 
 `release build` downloads the files, about 44 MB, into `.cache/source-packages`
 and writes the archive. It depends only on the source tree and the commit time, so the
 rebuild compares it byte for byte like a package. A release fails if
 
-- a package of `packages.txt` has no source package in the list, or not in the
-  version its binary was built from (a rebuild by Debian, `+b1`, has the source
-  of the version without it);
+- a package of `packages.txt` of either image has no source package in the
+  list, or not in the version its binary was built from (a rebuild by Debian,
+  `+b1`, has the source of the version without it); in the panel image a source
+  in `permissive-sources.txt` is no failure;
 - a file has another size or SHA-256 than the list, or the `.dsc` of a source
   package names another package, version or set of files;
-- the dpkg entry of a package in the built image names a source package that is
-  not in the list, or the list has one that the image does not need (`release
+- the dpkg entry of a package in a built image names a source package that is
+  not in the list, or the list has one that neither image needs (`release
   image`, the rebuild and `release:verify`).
 
 `release:verify` takes the files from the archive itself and checks them
@@ -869,6 +875,10 @@ Debian. Pick a new `debian:trixie-slim` digest and a time stamp of
 update `packages.txt` and `third-party-sources.txt` in the same directory and
 the table in `docs/licenses.md`, as above. The snapshot never changes, so a
 rebuild of an old tag still finds the same packages.
+
+If the panel image gets a package with a source under another permissive
+license, add it to `packaging/image/permissive-sources.txt` and to the table in
+`docs/licenses.md`.
 
 After any of these changes, also after a new distroless digest, write the list
 of the [source packages](#the-source-packages) again (needs Docker):

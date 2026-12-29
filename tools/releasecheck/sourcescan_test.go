@@ -36,7 +36,8 @@ func sourceMembers() []sourceMember {
 		{"netbase_6.5.dsc", []byte("Source: netbase\n"), tar.TypeReg},
 		{"netbase_6.5.tar.xz", xzFile, tar.TypeReg},
 		{"README.txt", []byte("Source code\n"), tar.TypeReg},
-		{"packages.txt", []byte("netbase 6.5 netbase 6.5\n"), tar.TypeReg},
+		{"packages-halvod.txt", []byte("netbase 6.5 netbase 6.5\n"), tar.TypeReg},
+		{"packages-halvo-panel.txt", []byte("netbase 6.5 netbase 6.5\n"), tar.TypeReg},
 		{"source-packages.txt", []byte("the list\n"), tar.TypeReg},
 	}
 }
@@ -76,7 +77,7 @@ func sourceArchive(t *testing.T, root string, members []sourceMember) []byte {
 //
 // Task: TASK-0684 AC-01
 func TestSourceArchiveSecretScan(t *testing.T) {
-	const root = "halvod-sources_1.0.0-beta.3"
+	const root = "halvo-sources_1.0.0-beta.3"
 	pins, err := parsePins(sourceList())
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +134,7 @@ func TestSourceArchiveSecretScan(t *testing.T) {
 //
 // Task: TASK-0684 AC-01
 func TestSourceArchiveHiddenData(t *testing.T) {
-	const root = "halvod-sources_1.0.0-beta.3"
+	const root = "halvo-sources_1.0.0-beta.3"
 	pins, err := parsePins(sourceList())
 	if err != nil {
 		t.Fatal(err)
@@ -204,7 +205,7 @@ func TestPinnedSourceLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names := slices.Collect(maps.Keys(got)); !slices.Equal(names, []string{"halvod-sources_1.0.0.tar"}) || len(got[names[0]]) == 0 {
+	if names := slices.Collect(maps.Keys(got)); !slices.Equal(names, []string{"halvo-sources_1.0.0.tar"}) || len(got[names[0]]) == 0 {
 		t.Fatalf("pinned archives %q", names)
 	}
 	line, _, _ := strings.Cut(sourceList(), "\n")

@@ -357,6 +357,7 @@ func fakeBackupBinaries(t *testing.T, arches []string) (string, map[string]binar
 	}
 	for _, a := range arches {
 		writeFile(t, filepath.Join(dir, "linux_"+a, "rclone.NOTICE.0"), "rclone notices\n")
+		writeFile(t, filepath.Join(dir, "linux_"+a, "rest-server.NOTICE.0"), "rest-server license\n")
 	}
 	return dir, pins
 }

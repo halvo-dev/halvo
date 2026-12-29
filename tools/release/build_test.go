@@ -38,8 +38,8 @@ func TestBuildReleaseLayout(t *testing.T) {
 		release.KindSBOM: {
 			"halvo-packages_1.2.0_linux_amd64.spdx.json", "halvo-packages_1.2.0_linux_arm64.spdx.json",
 			"halvo-panel_1.2.0_linux_amd64.spdx.json", "halvo-panel_1.2.0_linux_arm64.spdx.json",
-			"halvo_1.2.0_linux_amd64.spdx.json", "halvo_1.2.0_linux_arm64.spdx.json",
-			"halvod-sources_1.2.0.tar", "halvod_1.2.0_linux_amd64.spdx.json", "halvod_1.2.0_linux_arm64.spdx.json",
+			"halvo-sources_1.2.0.tar", "halvo_1.2.0_linux_amd64.spdx.json", "halvo_1.2.0_linux_arm64.spdx.json",
+			"halvod_1.2.0_linux_amd64.spdx.json", "halvod_1.2.0_linux_arm64.spdx.json",
 		},
 		release.KindImage: {
 			"halvo-panel_1.2.0_linux_amd64.tar", "halvo-panel_1.2.0_linux_arm64.tar",

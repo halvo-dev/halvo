@@ -29,7 +29,7 @@ var (
 	reTarball = regexp.MustCompile(`^halvo_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.tar\.gz$`)
 	reSBOM    = regexp.MustCompile(`^(?:halvo|halvo-packages|` + reImages + `)_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.spdx\.json$`)
 	reImage   = regexp.MustCompile(`^(?:` + reImages + `)_` + reVer + `_linux_(?P<arch>[a-z0-9]+)\.tar$`)
-	reSources = regexp.MustCompile(`^` + daemonImage.Name + `-sources_` + reVer + `\.tar$`)
+	reSources = regexp.MustCompile(`^halvo-sources_` + reVer + `\.tar$`)
 	reDeb     = regexp.MustCompile(`^(?:halvo|halvod)_` + reVer + `_(?P<distro>[a-z0-9]+)_(?P<arch>[a-z0-9]+)\.deb$`)
 )
 

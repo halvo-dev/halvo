@@ -138,6 +138,7 @@ func unlistedPackage(t *testing.T) imageFile {
 // The build of a release stops at an image with a Debian package whose source
 // is not in the release.
 // Task: TASK-0684 AC-01
+// Task: TASK-0706 AC-01
 func TestBuildImagesNeedsTheSources(t *testing.T) {
 	parallelFixtureTest(t)
 	const version = "2.0.0"
@@ -147,10 +148,10 @@ func TestBuildImagesNeedsTheSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var extra []imageFile
+	with := ""
 	o.buildImage = func(ctx context.Context, o buildOptions, img imageSpec, files []imageFile, arch, dst string) error {
-		if img.Name == daemonImage.Name {
-			files = append(files, extra...)
+		if img.Name == with {
+			files = append(files, unlistedPackage(t))
 		}
 		return fixtureImage(t, true)(ctx, o, img, files, arch, dst)
 	}
@@ -160,8 +161,10 @@ func TestBuildImagesNeedsTheSources(t *testing.T) {
 	if err := build(); err != nil {
 		t.Fatal(err)
 	}
-	extra = []imageFile{unlistedPackage(t)}
-	mustContain(t, build(), "no source package unlisted 1")
+	for _, img := range releaseImages {
+		with = img.Name
+		mustContain(t, build(), img.Title+": "+sourceLockName+" has no source package unlisted 1")
+	}
 }
 
 // One image never passes as the other: the name in the archive must be the

@@ -8,7 +8,13 @@ source-version); each package's Debian copyright file is in
 /usr/share/doc/<package>/copyright. The libraries are dynamically linked and
 can be replaced.
 
-The corresponding source of the LGPL-licensed libraries:
+The Debian source packages of the packages under a copyleft license, those of
+the base image included, are published with every release of Halvo, next to the
+image archive: halvo-sources_<version>.tar at
+https://github.com/halvo-dev/halvo/releases ("halvo version" prints the
+version).
+
+The LGPL-licensed libraries, with their source at Debian:
 
   libc6 (glibc 2.41-12+deb13u4, LGPL-2.1-or-later)
     https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u4/
