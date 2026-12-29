@@ -20,6 +20,8 @@ import { TemplateEditor } from "@/features/webhooks/template-editor";
 import {
   endpointProblem,
   headerProblems,
+  headersForOrigin,
+  originChanged,
   suggestType,
   templateProblem,
   WEBHOOK_LIMITS,
@@ -126,7 +128,8 @@ export function WebhookForm({
 
   const set = (patch: Partial<WebhookDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const suggested = draft.endpoint.trim() !== "" ? suggestType(draft.endpoint.trim()) : undefined;
-  const headerCheck = headerProblems(draft.headers, scope);
+  const newOrigin = editing && originChanged(webhook.endpoint_display, draft.endpoint);
+  const headerCheck = headerProblems(headersForOrigin(draft.headers, newOrigin), scope);
   const fieldDomId = (field: Field) => `${id}-${field}`;
   const errorDomId = (field: Field) => `${id}-${field}-error`;
 
@@ -421,6 +424,7 @@ export function WebhookForm({
             <HeaderEditor
               scope={scope}
               rows={draft.headers}
+              newOrigin={newOrigin}
               onChange={(headers) => set({ headers })}
               problems={showHeaderProblems ? headerCheck.rows : new Map()}
               tooMany={headerCheck.tooMany}
