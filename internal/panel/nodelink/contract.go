@@ -93,6 +93,8 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // outcomes and the text of a bundle.
 // TASK-0551: resumable backup downloads (supports_backup_exports,
 // resumable_export, export_progress and export_ready) and DropBackupExport.
+// TASK-0535: what the operator of a node allows (the consent fields 14 to 16
+// of the runtime report) and the network name of a server in custom mode.
 // TASK-0637: the settings for the exports.
 // TASK-0555: the startup mode, the installer's rootfs and the node's budget for
 // a writable one (SPEC-0002 D72); the daemon refuses an unknown enum value.
@@ -106,13 +108,14 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.SnapshotInfo":          {5},
 	"halvo.daemon.v1.NodeSettings":          {32, 33, 34},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
-	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13},
+	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
 	"halvo.daemon.v1.HelloRequest":          {17},
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
 	"halvo.daemon.v1.OperationEvent":        {5, 6},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
 	"halvo.daemon.v1.ServerSpec":            {33, 35, 36},
+	"halvo.daemon.v1.ServerNetwork":         {4},
 	"halvo.daemon.v1.InstallSpec":           {5},
 	"halvo.daemon.v1.SystemInfo":            {19},
 	"halvo.daemon.v1.StopMethod":            {3},
@@ -176,9 +179,14 @@ var v113ClearedValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
 
 // v113BuiltValues are the v113Values and v113ClearedValues whose feature
 // exists, as v113Built is for fields: a v1.13 node sends and receives them, no
-// other node does. The task that builds one adds it here. TASK-0556: the stop
-// signals SIGABRT and SIGKILL.
+// other node does. The task that builds one adds it here. TASK-0535: the
+// network modes host and custom; the daemon still checks the consent of its
+// operator at every start. TASK-0556: the stop signals SIGABRT and SIGKILL.
 var v113BuiltValues = map[protoreflect.FullName][]protoreflect.EnumNumber{
+	"halvo.daemon.v1.NetworkMode": {
+		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_HOST),
+		protoreflect.EnumNumber(daemonv1.NetworkMode_NETWORK_MODE_CUSTOM),
+	},
 	"halvo.daemon.v1.StopSignal": {
 		protoreflect.EnumNumber(daemonv1.StopSignal_STOP_SIGNAL_SIGABRT),
 		protoreflect.EnumNumber(daemonv1.StopSignal_STOP_SIGNAL_SIGKILL),

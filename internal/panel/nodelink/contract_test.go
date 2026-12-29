@@ -666,6 +666,14 @@ func v113Shapes() map[protoreflect.FullName]bool {
 			}
 		}
 	}
+	for _, gate := range []map[protoreflect.FullName][]protoreflect.EnumNumber{v113Values, v113ClearedValues} {
+		for enum, numbers := range gate {
+			values := daemonv1.File_halvo_daemon_v1_node_link_proto.Enums().ByName(enum.Name()).Values()
+			for _, n := range numbers {
+				out[values.ByNumber(n).FullName()] = true
+			}
+		}
+	}
 	return out
 }
 
@@ -677,7 +685,11 @@ func TestTASK0511GateIsComplete(t *testing.T) {
 	file := daemonv1.File_halvo_daemon_v1_node_link_proto
 	shapes := v113Shapes()
 	for name := range shapes {
-		fd := file.Messages().ByName(name.Parent().Name()).Fields().ByName(name.Name())
+		message := file.Messages().ByName(name.Parent().Name())
+		if message == nil {
+			continue // an enum value, listed from the gates themselves
+		}
+		fd := message.Fields().ByName(name.Name())
 		_, refused := v113Fields[name.Parent()][fd.Number()]
 		if dropped := slices.Contains(v113Dropped[name.Parent()], fd.Number()); refused == dropped {
 			t.Errorf("%s: refused %v, dropped %v; want exactly one", name, refused, dropped)
@@ -710,8 +722,10 @@ func newShape(m protoreflect.Message, shapes map[protoreflect.FullName]bool) str
 	check := func(fd protoreflect.FieldDescriptor, v protoreflect.Value) {
 		if fd.Message() != nil {
 			found = newShape(v.Message(), shapes)
-		} else if fd.Enum() != nil && slices.Contains(v113NewValues(fd.Enum()), v.Enum()) {
-			found = fmt.Sprintf("%s = %d", fd.FullName(), v.Enum())
+		} else if fd.Enum() != nil {
+			if value := fd.Enum().Values().ByNumber(v.Enum()); value != nil && shapes[value.FullName()] {
+				found = fmt.Sprintf("%s = %s", fd.FullName(), value.Name())
+			}
 		}
 	}
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
