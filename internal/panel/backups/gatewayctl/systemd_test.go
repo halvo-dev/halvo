@@ -352,7 +352,12 @@ rm -f /srv/halvo-backups/disk/strict-` + disk)
 	// R3: a flood of 5000 requests (valid, invalid, garbage), a symlink, a
 	// stray file and a non-empty directory: the spool empties, the path
 	// unit keeps watching, the result store stays bounded and the poison is
-	// quarantined without being read.
+	// quarantined without being read. The swaps of N1 above can leave a
+	// directory of their own there, so only what the flood adds counts.
+	held, err := strconv.Atoi(b.exec("ls /var/lib/halvo/gateway-spool/quarantine | wc -l"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	b.exec(`printf precious > /root/victim
 setpriv --reuid=halvo --regid=halvo --init-groups -- sh -c '
 cd /var/lib/halvo/gateway-spool/tmp
@@ -378,8 +383,8 @@ printf x > /var/lib/halvo/gateway-spool/requests/stray'`)
 	b.exec("sleep 3")
 	out := b.exec("systemctl is-active halvo-gateway.path; cat /root/victim; echo; ls /var/lib/halvo/gateway-spool/quarantine | wc -l; ls /run/halvo-gateway/results | wc -l")
 	lines := strings.Split(out, "\n")
-	if len(lines) != 4 || lines[0] != "active" || lines[1] != "precious" || lines[2] != "1" {
-		t.Fatalf("after the flood: %q", out)
+	if len(lines) != 4 || lines[0] != "active" || lines[1] != "precious" || lines[2] != strconv.Itoa(held+1) {
+		t.Fatalf("after the flood: %q, quarantined before it: %d", out, held)
 	}
 	if n, err := strconv.Atoi(lines[3]); err != nil || n == 0 || n > 4096 {
 		t.Fatalf("%s results kept", lines[3])
