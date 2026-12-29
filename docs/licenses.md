@@ -411,6 +411,26 @@ requirements. The `LICENSE` file was read in the Go module cache on
 |---|---|---|---|---|
 | `github.com/pelletier/go-toml/v2` | `v2.4.3` | `h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=` (go.mod `h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=`) | MIT | `LICENSE` in the module ("The MIT License (MIT)", "Copyright (c) 2021 - 2023 Thomas Pelletier") |
 
+## Versions pinned by TASK-0576 (SPEC-0003)
+
+The archive formats of SPEC-0003 D59 use three production modules, approved
+by Jonas on 2026-12-16 (SPEC-0003 Q12). Checked on **2026-12-27**: the
+release times come from the Go module proxy's `.info`, and all three are
+outside the 14-day cooldown of ADR-0039. The license files were read in the
+Go module cache. Only `internal/daemon/archive` imports them.
+
+| Module | Version | Released (UTC) | Module hash | License | Evidence | Use |
+|---|---|---|---|---|---|---|
+| `github.com/ulikunitz/xz` | `v0.5.18` | 2026-11-29 | `h1:N5hrSL8tezzRkkJpxFtrPuyyHI18rRDtjN/lbDhuKT0=` | `BSD-3-Clause` | `LICENSE` in the module | xz reader and writer (tar.xz, `.xz`) |
+| `github.com/klauspost/compress` | `v1.20.5` | 2026-11-19 | `h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=` | `BSD-3-Clause AND Apache-2.0 AND MIT` | `LICENSE` in the module (one file for all parts) | zstd reader (tar.zst, `.zst`), package `zstd`; was v1.20.3, indirect through testcontainers |
+| `github.com/dsnet/compress` | `v0.0.1` | 2019-03-06 | `h1:PlZu0n3Tuv04TzpfPbrnI0HW/YwodEXDS+oPKahKF0Q=` | `BSD-3-Clause` | `LICENSE.md` in the module | bzip2 writer (creating tar.bz2), package `bzip2` |
+
+`github.com/dsnet/compress` has been dormant since 2019. Halvo uses only its
+writer, over the tenant's own file bytes; bzip2 is read with the standard
+library. Its unpruned `go.mod` adds the `go.mod` hashes (no source, never
+compiled) of `github.com/dsnet/golib`, `github.com/klauspost/cpuid` v1.2.0
+and of old versions of the other two modules to `go.sum`.
+
 ## Versions pinned by TASK-0113 (SPEC-0012)
 
 Release tooling only: nothing below is linked into `halvo` or `halvod`. Checked
@@ -490,7 +510,7 @@ package (D46(1); `tools/release check` enforces it).
 | `github.com/smarty/assertions` | `v1.15.0` | 2023-06-21 | `MIT` | module graph only (never compiled) |
 | `github.com/smartystreets/goconvey` | `v1.8.1` | 2023-06-28 | `MIT` | module graph only (never compiled) |
 | `github.com/spf13/cast` | `v1.10.0` | 2025-09-08 | `MIT` | linked into tools/release |
-| `github.com/ulikunitz/xz` | `v0.5.17` | 2026-09-19 | `BSD-2-Clause` | linked into tools/release |
+| `github.com/ulikunitz/xz` | `v0.5.18` | 2026-11-29 | `BSD-3-Clause` | linked into tools/release; since TASK-0576 also in the root module, which sets the version |
 | `github.com/xanzy/ssh-agent` | `v0.3.3` | 2022-09-20 | `Apache-2.0` | linked into tools/release |
 | `gitlab.com/digitalxero/go-conventional-commit` | `v1.0.7` | 2020-11-11 | `MIT` | linked into tools/release |
 | `go.digitalxero.dev/go-msi` | `v0.5.5` | 2026-11-01 | `MIT` | module graph only (never compiled) |

@@ -6,13 +6,18 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ulikunitz/xz"
 
 	"github.com/halvo/halvo/internal/daemon/fs"
 )
@@ -150,5 +155,174 @@ func FuzzExtractTar(f *testing.F) {
 			return
 		}
 		fuzzExtract(t, e, data)
+	})
+}
+
+// repairXZ recomputes the checksums of the stream header and of the first
+// block header, so that mutations of them reach the decoder.
+func repairXZ(data []byte) []byte {
+	if len(data) < 13 || !bytes.HasPrefix(data, xzMagic) {
+		return data
+	}
+	out := bytes.Clone(data)
+	binary.LittleEndian.PutUint32(out[8:], crc32.ChecksumIEEE(out[6:8]))
+	if size := (int(out[12]) + 1) * 4; size >= 8 && 12+size <= len(out) {
+		header := out[12 : 12+size]
+		binary.LittleEndian.PutUint32(header[size-4:], crc32.ChecksumIEEE(header[:size-4]))
+	}
+	return out
+}
+
+// FuzzExtractXz (SPEC-0003 AC-54, S-07, S-12): tar.xz and single xz files.
+// Whatever the decoder reads to the end, the block counter has followed: it
+// neither refuses a valid archive nor loses count.
+// AC: SPEC-0003 AC-54
+func FuzzExtractXz(f *testing.F) {
+	// A small tree: the recorded one has a dictionary of 64 MiB, which leaves a
+	// few runs per second (TestXzAndZstdTreesExtract reads it).
+	f.Add(xzed(f, makeTar(f, regular("d/a", "one"), regular("b", "two"))))
+	small := xzed(f, []byte("one file"))
+	f.Add(small)
+	f.Add(append(append(bytes.Clone(small), make([]byte, 8)...), small...))
+	f.Add(xzed(f, makeTar(f, tarEntry{hdr: tar.Header{Name: "../evil"}, data: "x"})))
+	f.Add(xzBlocksOf(f, []byte(strings.Repeat("block ", 99)), 100, xz.CRC32))
+	f.Add(emptyXZStream(3))
+	f.Add(withXZDictionary(f, small, xzDictionary64+1))
+	e := fuzzEnv(f)
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			return
+		}
+		data = repairXZ(data)
+		if r, err := (xz.ReaderConfig{DictCap: maxXZDictionary}).NewReader(bytes.NewReader(data)); err == nil {
+			if n, err := io.CopyN(io.Discard, r, 4<<20); errors.Is(err, io.EOF) {
+				blocks := newXZBlocks(bytes.NewReader(data), len(data))
+				if got, err := io.Copy(io.Discard, blocks); err != nil || got != int64(len(data)) {
+					t.Fatalf("the decoder reads %d bytes, the block counter stops after %d of %d: %v", n, got, len(data), err)
+				}
+			}
+		}
+		fuzzExtract(t, e, data)
+	})
+}
+
+// FuzzExtractZstd (SPEC-0003 AC-54, S-07, S-12): tar.zst and single zstd
+// files.
+// AC: SPEC-0003 AC-54
+func FuzzExtractZstd(f *testing.F) {
+	f.Add(zstded(f, makeTar(f, regular("d/a", "one"), regular("b", "two"))))
+	f.Add(zstded(f, []byte("one file")))
+	f.Add(zstded(f, makeTar(f, tarEntry{hdr: tar.Header{Name: "../evil"}, data: "x"})))
+	f.Add(zstdFrame("raw", 0x00, 17<<3))
+	f.Add(zstdFrame("raw", 0x00, 18<<3))
+	f.Add(append([]byte{0x28, 0xb5, 0x2f, 0xfd, 0x20, 0, 1, 0, 0, 0x50, 0x2a, 0x4d, 0x18, 4, 0, 0, 0}, "skip"...))
+	e := fuzzEnv(f)
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			return
+		}
+		fuzzExtract(t, e, data)
+	})
+}
+
+// FuzzDecompressFile (SPEC-0003 AC-54, S-12): the archive's own name decides
+// where a single file goes; no name leads out of the destination, and the
+// content survives.
+// AC: SPEC-0003 AC-54
+func FuzzDecompressFile(f *testing.F) {
+	format := uint8(0)
+	for _, name := range []string{"dump.sql.gz", "x.BZ2", ".xz", "...zst", "a.out", "\xc3\xa4.gz", "-rf.gz"} {
+		f.Add(name, format, []byte("content"))
+		format++ // the target takes it modulo the number of formats
+	}
+	e := fuzzEnv(f)
+	f.Fuzz(func(t *testing.T, name string, format uint8, content []byte) {
+		if len(content) > 64<<10 || strings.Contains(name, "/") || fs.ValidatePath("d/"+name) != nil {
+			return
+		}
+		ctx := context.Background()
+		must(t, e.root.Mkdir(ctx, "d", 0))
+		defer func() { must(t, removeAll(ctx, e.root, "d")) }()
+		packed := compressors[int(format)%len(compressors)].pack(t, content)
+		if err := e.root.Create(ctx, "d/"+name, bytes.NewReader(packed), int64(len(packed)), 0); err != nil {
+			return // a name the test's file system cannot store
+		}
+		if len(content) >= 512 && tarHeader((*[512]byte)(content)) {
+			return
+		}
+		e.n++
+		staging, err := e.root.CreateStaging(ctx, fmt.Sprintf("extract-%d", e.n))
+		must(t, err)
+		res, err := Extract(ctx, e.root, "d/"+name, "d/out dir", staging, fuzzLimits, nil)
+		if err != nil {
+			e.cleanup(t, staging)
+			if errors.Is(err, ErrLimit) {
+				return // too long a name or too good a ratio
+			}
+			t.Fatalf("%q: %v", name, err)
+		}
+		if got := e.content(t, "d/out dir/"+singleName(name)); got != string(content) || res.Entries != 1 {
+			t.Fatalf("%q: %d bytes for %d", name, len(got), len(content))
+		}
+	})
+}
+
+// FuzzMergeArchive (SPEC-0003 AC-53, S-12): whatever an archive holds, a
+// merge writes only inside its destination, never through a link, and leaves
+// everything in conflict and everything denied as it is.
+// AC: SPEC-0003 AC-53
+func FuzzMergeArchive(f *testing.F) {
+	entries := []tarEntry{regular("file", "new"), regular("dir/file", "new"), regular("link/x", "new"), regular("linked", "new"), regular("no.jar", "new"), regular("fresh/x", "new")}
+	f.Add(makeTar(f, entries...))
+	f.Add(gzipped(f, makeTar(f, entries[2:]...)))
+	f.Add(xzed(f, []byte("one file")))
+	f.Add(zstded(f, makeTar(f, entries...)))
+	f.Add(makeZip(f, zipEntry{name: "link", data: "x"}, zipEntry{name: "dir", data: "x"}, zipEntry{name: "in", data: "x"}, zipEntry{name: "linked/y/z", data: "x"}))
+	e := fuzzEnv(f)
+	list, err := fs.CompileDenylist([]string{"*.jar"})
+	if err != nil {
+		f.Fatal(err)
+	}
+	e.src.Set(list)
+	outside := f.TempDir()
+	must(f, os.WriteFile(filepath.Join(outside, "x"), []byte("outside"), 0o600))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 || len(data) == 0 {
+			return
+		}
+		ctx := context.Background()
+		must(t, e.root.MkdirAll(ctx, "dest/dir", 0))
+		defer func() { must(t, removeAll(ctx, e.root, "dest")) }()
+		e.put(t, "dest/file", []byte("old"))
+		e.put(t, "dest/linked", []byte("linked"))
+		e.put(t, "dest/in", data)
+		must(t, os.Link(filepath.Join(e.dir, "dest/linked"), filepath.Join(e.dir, "dest/alias")))
+		must(t, os.Symlink(outside, filepath.Join(e.dir, "dest/link")))
+		before := topLevel(t, e.dir)
+		res, err := e.mergeWith(t, ctx, "dest/in", "dest", fuzzLimits, func() error { return nil }, nil)
+		if err != nil && res.Published != 0 {
+			t.Fatalf("a refused archive was published in part: %+v, %v", res, err)
+		}
+		if after := topLevel(t, e.dir); after != before {
+			t.Fatalf("the merge wrote outside its destination: %q → %q", before, after)
+		}
+		if got := files(t, outside); got != "./\nx=outside" {
+			t.Fatalf("the merge followed a link: %s", got)
+		}
+		if e.content(t, "dest/in") != string(data) || e.content(t, "dest/linked") != "linked" || e.content(t, "dest/alias") != "linked" {
+			t.Fatal("the merge changed the archive or a multiply linked file")
+		}
+		if target, err := os.Readlink(filepath.Join(e.dir, "dest/link")); err != nil || target != outside {
+			t.Fatalf("the merge replaced a link: %v", err)
+		}
+		if info, err := os.Lstat(filepath.Join(e.dir, "dest/dir")); err != nil || !info.IsDir() {
+			t.Fatalf("the merge replaced a directory: %v", err)
+		}
+		if jars, _ := filepath.Glob(filepath.Join(e.dir, "dest/*.jar")); len(jars) != 0 {
+			t.Fatalf("the merge created denied files: %q", jars)
+		}
+		if area, _ := os.ReadDir(e.area); len(area) != 0 || e.m.len() != 0 {
+			t.Fatalf("recovery area not clean: %v", area)
+		}
 	})
 }
