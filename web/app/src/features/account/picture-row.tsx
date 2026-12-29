@@ -163,7 +163,7 @@ export function PictureRow({
       {(enabled || uploaded) && (
         <p id={`${id}-hint`} className="text-sm break-words text-muted-foreground">
           {enabled
-            ? t`PNG, JPEG, WebP or GIF, at most ${size} and 4 megapixels. Admins and people who share a server with you see it as a circle cut from the middle.`
+            ? t`PNG, JPEG, WebP or GIF, at most ${size} and 4 megapixels. It is shown as a circle cut from the middle. Admins who can view users see it, and so do people who share a server with you, once you have signed in after you were added to it.`
             : t`Uploads of pictures are turned off on this panel, so nobody sees the one you uploaded. The panel still stores it until you remove it.`}
         </p>
       )}

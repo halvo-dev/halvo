@@ -114,16 +114,18 @@ test.describe("areas", () => {
   });
 
   // Task: TASK-0598 AC-03
-  test("a panel without the integrations does not show them", async ({ page }) => {
+  test("a panel shows only the integrations it has", async ({ page }) => {
     await page.goto("/admin/settings?mock=servers#integrations");
     const nav = page.getByRole("navigation", { name: "Settings sections" });
-    await expect(nav.getByRole("link", { name: "General" })).toHaveAttribute(
+    await expect(nav.getByRole("link", { name: "Integrations" })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await expect(nav.getByRole("link", { name: "Integrations" })).toHaveCount(0);
+    // Task: TASK-0548 AC-01 AC-03. Paste and telemetry are still to come.
+    await expect(page.getByLabel("Source of the pictures")).toBeVisible();
+    await expect(page.locator("[data-settings-section]")).toHaveCount(1);
     await page.goto("/admin/settings?mock=servers#sign-in");
-    await expect(page.getByLabel("Captcha", { exact: true }).locator("option")).toHaveCount(3);
+    await expect(page.getByLabel("Captcha", { exact: true }).locator("option")).toHaveCount(4);
     await page.goto("/admin/identity-providers/new?mock=servers");
     await expect(page.getByLabel("Kind").locator("option")).toHaveCount(4);
   });

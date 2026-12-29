@@ -117,6 +117,20 @@ SELECT username, password_hash, auth_version FROM auth.users WHERE id = $1;
 SELECT auth_version, root_admin, (suspended_at IS NOT NULL)::boolean AS suspended
 FROM auth.users WHERE id = $1 FOR SHARE;
 
+-- name: LockUserForSignIn :one
+-- LockUserForShare for a transaction that signs the user in. It writes
+-- last_sign_in_at (SetLastSignIn), so it takes the lock of that update at
+-- once: two sign-ins of one user that both held the row FOR SHARE would wait
+-- for each other. The foreign keys of other tables (FOR KEY SHARE) do not wait
+-- for it.
+SELECT auth_version, root_admin, (suspended_at IS NOT NULL)::boolean AS suspended
+FROM auth.users WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: SetLastSignIn :exec
+-- Called only by auth.Service.establish for an authenticated session; the
+-- transaction holds LockUserForSignIn or a stronger lock.
+UPDATE auth.users SET last_sign_in_at = sqlc.arg(now)::timestamptz WHERE id = sqlc.arg(id);
+
 -- name: LockUserForUpdate :one
 -- The password change locks the user row exclusively (D28, § Behavior 6.1).
 SELECT auth_version FROM auth.users WHERE id = $1 FOR UPDATE;

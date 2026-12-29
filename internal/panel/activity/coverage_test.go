@@ -23,14 +23,9 @@ import (
 // each with the decision that defers it. The list is closed: an entry that
 // gains an assertion fails the check, so it cannot go stale.
 var noCodePath = map[genactivity.Name]string{
-	genactivity.AdminIntegrationDisable:    "TASK-0543 (SPEC-0010 D56)",
-	genactivity.AdminIntegrationEnable:     "TASK-0543 (SPEC-0010 D56)",
 	genactivity.AdminLogsUpload:            "TASK-0543 (SPEC-0010 D57)",
 	genactivity.AdminNodeDiagnosticsUpload: "TASK-0543 (SPEC-0010 D58)",
 	genactivity.AdminTelemetrySend:         "TASK-0543 (SPEC-0010 D59)",
-	genactivity.AccountAvatarDelete:        "TASK-0548 (SPEC-0009 D102)",
-	genactivity.AccountAvatarUpdate:        "TASK-0548 (SPEC-0009 D102)",
-	genactivity.AdminUserAvatarDelete:      "TASK-0548 (SPEC-0009 D102)",
 	// SPEC-0012 (TASK-0111, D47(5)): TASK-0114 and TASK-0116 removed
 	// their update, egg index and setup events.
 	// SPEC-0014 (TASK-0128, D64): the daemon's copy and pull events
@@ -41,9 +36,12 @@ var noCodePath = map[genactivity.Name]string{
 
 // codeElsewhere lists the events that another package records than their
 // emitted_by names: the node operations of TASK-0581 are part of panel/infra,
-// like the other node events. Their assertion must be there. The list goes
-// once the catalog names that package.
+// like the other node events, and a switch of an outside service is a setting
+// (TASK-0548). Their assertion must be there. The list goes once the catalog
+// names that package.
 var codeElsewhere = map[genactivity.Name]string{
+	genactivity.AdminIntegrationDisable:      "panel/settings",
+	genactivity.AdminIntegrationEnable:       "panel/settings",
 	genactivity.AdminNodeDiagnosticsCreate:   "panel/infra",
 	genactivity.AdminNodeDiagnosticsDownload: "panel/infra",
 	genactivity.AdminNodeImagePrune:          "panel/infra",
@@ -365,6 +363,9 @@ func TestCatalogCoverage(t *testing.T) {
 	for _, name := range genactivity.All() {
 		d, _ := genactivity.Describe(name)
 		emitters[d.EmittedBy] = true
+	}
+	for _, emitter := range codeElsewhere {
+		emitters[emitter] = true
 	}
 	for emitter := range emitters {
 		switch {

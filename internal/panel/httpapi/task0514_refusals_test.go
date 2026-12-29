@@ -3,7 +3,6 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,80 +10,66 @@ import (
 
 	genactivity "github.com/halvo/halvo/gen/activity"
 	apierrors "github.com/halvo/halvo/gen/errors"
-	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/gen/permissions"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/settings"
 )
 
-// The panel cannot act on the avatar settings and on reCAPTCHA yet: every value
-// for their keys and the captcha kind recaptcha are 422 with one field error
-// per key, and nothing of the update is saved. Only null, which clears a key,
-// is accepted. The root-only rule still comes first, and the other captcha
-// kinds stay available.
+// The avatar settings and the keys of reCAPTCHA are root-only: a change needs a
+// human root session with sudo, an application key of the root admin is refused.
+// The secret key is never read back.
 //
-// Task: TASK-0514 AC-03 AC-05
-func TestTASK0514SettingsAreRefused(t *testing.T) {
+// Task: TASK-0548 AC-01 AC-03, TASK-0514 AC-05
+func TestTASK0548SettingsAreRootOnly(t *testing.T) {
 	p := paneltest.New(t, paneltest.Options{})
 	root := p.CreateUser("root", true)
 	cookie, sudo := p.Login(root), p.SudoLogin(root)
-	patch := func(cookie string, values map[string]any) paneltest.Response {
-		return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: cookie, Body: map[string]any{"values": values}})
+	patch := func(cookie string, headers map[string]string, values map[string]any) paneltest.Response {
+		return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/settings", Cookie: cookie, Headers: headers, Body: map[string]any{"values": values}})
 	}
-	list := func() paneltest.Response {
-		return p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/application/settings", Cookie: cookie})
-	}
-	before := list()
-
-	// Values of each key, in the order of the field errors.
+	_, key := applicationKey(t, p, root, permissions.AdminSettingsManage)
 	const secretValue = "planted-recaptcha-secret"
-	set := []struct {
-		key    string
-		values []any
-	}{
-		{"app.avatars.provider", []any{"initials", "gravatar", "uiavatars"}},
-		{"app.avatars.upload", []any{true, false}},
-		{"auth.captcha", []any{"recaptcha"}},
-		{"auth.recaptcha.secret_key", []any{secretValue, ""}},
-		{"auth.recaptcha.site_key", []any{"site-key", ""}},
-	}
-	all, pointers := map[string]any{}, []string(nil)
-	for _, s := range set {
-		pointer := "/values/" + s.key
-		all[s.key], pointers = s.values[0], append(pointers, pointer)
-		if got := patch(cookie, map[string]any{s.key: s.values[0]}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
-			t.Errorf("%s without sudo: %d %s, want sudo_required", s.key, got.Status, got.Body)
+	values := map[string]any{"app.avatars.provider": "gravatar", "app.avatars.upload": true, "auth.recaptcha.secret_key": secretValue, "auth.recaptcha.site_key": "site-key"}
+	for name, value := range values {
+		if got := patch(cookie, nil, map[string]any{name: value}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.SudoRequired) {
+			t.Errorf("%s without sudo: %d %s, want sudo_required", name, got.Status, got.Body)
 		}
-		for _, value := range s.values {
-			for name, values := range map[string]map[string]any{"alone": {s.key: value}, "with another": {s.key: value, "app.name": "Renamed"}} {
-				got := patch(sudo, values)
-				if !refusesField(got, pointer) {
-					t.Errorf("%s = %v %s: %d %s, want 422 validation_failed for the key", s.key, value, name, got.Status, got.Body)
-				}
-				if bytes.Contains(got.Body, []byte(secretValue)) {
-					t.Errorf("%s: the answer repeats the secret", s.key)
-				}
-			}
+		if got := patch("", key, map[string]any{name: value}); got.Status != http.StatusForbidden || got.Code() != string(apierrors.RootSessionRequired) {
+			t.Errorf("%s with an API key: %d %s, want root_session_required", name, got.Status, got.Body)
 		}
 	}
-	if got := patch(sudo, all); !refusesField(got, pointers...) {
-		t.Errorf("all: %d %s, want one field error per key", got.Status, got.Body)
+	if got := patch(sudo, nil, map[string]any{"auth.captcha": "recaptcha"}); got.Status != http.StatusUnprocessableEntity || got.Code() != string(apierrors.IntegrationNotConfigured) {
+		t.Errorf("reCAPTCHA without its keys: %d %s, want integration_not_configured", got.Status, got.Body)
 	}
-	if got := patch(sudo, map[string]any{"app.avatars.upload": nil, "auth.recaptcha.site_key": "site-key"}); !refusesField(got, "/values/auth.recaptcha.site_key") {
-		t.Errorf("clearing one key and setting another: %d %s, want 422 for the second", got.Status, got.Body)
+	values["auth.captcha"] = "recaptcha"
+	got := patch(sudo, nil, values)
+	if got.Status != http.StatusOK || bytes.Contains(got.Body, []byte(secretValue)) || strings.Contains(p.Logs.String(), secretValue) {
+		t.Fatalf("all settings: %d %s, want 200 without the secret key, in the log neither", got.Status, got.Body)
 	}
-	if after := list(); after.Status != http.StatusOK || !bytes.Equal(before.Body, after.Body) {
-		t.Errorf("a refused update changed the settings:\nbefore %s\nafter  %s", before.Body, after.Body)
+	var list struct {
+		Data []struct {
+			Key    string `json:"key"`
+			Value  any    `json:"value"`
+			Source string `json:"source"`
+		} `json:"data"`
 	}
-	for _, kind := range []any{"pow", "off", nil} {
-		if got := patch(sudo, map[string]any{"auth.captcha": kind}); got.Status != http.StatusOK {
-			t.Errorf("auth.captcha = %v: %d %s, want 200", kind, got.Status, got.Body)
+	got.JSON(t, &list)
+	want := map[string]any{"app.avatars.provider": "gravatar", "app.avatars.upload": true, "auth.captcha": "recaptcha", "auth.recaptcha.secret_key": nil, "auth.recaptcha.site_key": "site-key"}
+	for _, s := range list.Data {
+		if v, ok := want[s.Key]; ok && (s.Value != v || s.Source != "database") {
+			t.Errorf("%s = %v from %s, want %v from database", s.Key, s.Value, s.Source, v)
 		}
+		delete(want, s.Key)
+	}
+	if len(want) != 0 {
+		t.Errorf("settings not listed: %v", want)
 	}
 }
 
 // What a newer version stored can be cleared after a rollback, so that no
 // secret stays behind that nobody can remove. That includes the integrations
-// of TASK-0512; only their telemetry switch is refused with null too.
+// of TASK-0512, whose values are still refused; only their telemetry switch is
+// refused with null too.
 //
 // Task: TASK-0514 AC-03 AC-05
 func TestTASK0514LeftoversCanBeCleared(t *testing.T) {
@@ -143,52 +128,8 @@ func TestTASK0514LeftoversCanBeCleared(t *testing.T) {
 	}
 }
 
-// A panel that starts with a stored captcha kind of a newer version keeps
-// asking for a captcha: a proof of work, which needs no key and no third party.
-// It says so once in its log, without the value of a secret.
-//
-// Task: TASK-0514 AC-03 AC-05
-func TestTASK0514StoredRecaptchaAsksForAProofOfWork(t *testing.T) {
-	url := paneltest.DatabaseURL(t)
-	if _, err := paneltest.PoolFor(t, url).Exec(context.Background(), `INSERT INTO platform.settings (key, value, updated_at)
-		VALUES ('auth.captcha', '"recaptcha"', now()), ('auth.captcha.pow_difficulty', '16', now()), ('auth.recaptcha.site_key', '"planted-site-key"', now())`); err != nil {
-		t.Fatal(err)
-	}
-	p := paneltest.New(t, paneltest.Options{DBURL: url})
-	if log := p.Logs.String(); strings.Count(log, "sign-in asks for a proof of work instead") != 1 || strings.Count(log, `"setting":"auth.captcha"`) != 1 || strings.Contains(log, "planted") {
-		t.Errorf("start log, want one warning about auth.captcha without a key:\n%s", log)
-	}
-
-	user := p.CreateUser("player", false)
-	login := func(captcha map[string]any) paneltest.Response {
-		body := map[string]any{"identifier": user.Username, "password": user.Password}
-		if captcha != nil {
-			body["captcha"] = captcha
-		}
-		return p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/client/auth/login", Body: body})
-	}
-	if got := login(nil); got.Status != http.StatusUnprocessableEntity || got.Code() != string(apierrors.CaptchaFailed) || sessionCookie(got) != "" {
-		t.Errorf("login without a captcha: %d %s, want 422 captcha_failed", got.Status, got.Body)
-	}
-	var challenge struct {
-		Kind       string `json:"kind"`
-		Challenge  string `json:"challenge"`
-		Difficulty int    `json:"difficulty"`
-	}
-	p.Do(paneltest.Request{Method: http.MethodGet, Path: "/api/client/auth/captcha?purpose=login"}).JSON(t, &challenge)
-	raw, err := base64.RawURLEncoding.DecodeString(challenge.Challenge)
-	if err != nil || challenge.Kind != "pow" || len(raw) < auth.PowChallengeLen {
-		t.Fatalf("challenge %+v: %v", challenge, err)
-	}
-	nonce := base64.RawURLEncoding.EncodeToString(auth.SolvePow(raw[:auth.PowChallengeLen], challenge.Difficulty))
-	if got := login(map[string]any{"kind": "pow", "challenge": challenge.Challenge, "nonce": nonce}); got.Status != http.StatusOK || sessionCookie(got) == "" {
-		t.Errorf("login with a proof of work: %d %s, want 200", got.Status, got.Body)
-	}
-}
-
 // The new provider kinds are stored disabled (TASK-0547), so no login page
-// offers them; a captcha solution of the new kind is refused before the password
-// is looked at.
+// offers them.
 //
 // Task: TASK-0514 AC-03, TASK-0547 AC-01
 func TestTASK0514Kinds(t *testing.T) {
@@ -226,12 +167,5 @@ func TestTASK0514Kinds(t *testing.T) {
 	}
 	if got := create("github"); got.Status != http.StatusCreated {
 		t.Errorf("github: %d %s, want 201", got.Status, got.Body)
-	}
-
-	login := p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/client/auth/login", Body: map[string]any{
-		"identifier": root.Username, "password": root.Password, "captcha": map[string]any{"kind": "recaptcha", "token": "token"},
-	}})
-	if !refusesField(login, "/captcha/kind") || sessionCookie(login) != "" {
-		t.Errorf("login with a reCAPTCHA token: %d %s, want 422 validation_failed at /captcha/kind", login.Status, login.Body)
 	}
 }

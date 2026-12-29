@@ -616,7 +616,7 @@ func (s *Service) oauthLogin(ctx context.Context, st stateRow, p providerRow, ex
 // for that row would create a session of the new auth_version with a login
 // method that is gone (S-03).
 func lockIdentity(ctx context.Context, q *store.Queries, idpID string, ext externalIdentity, found store.FindIdentityRow) error {
-	if _, err := q.LockUserForShare(ctx, found.UserID); db.IsNoRows(err) {
+	if _, err := q.LockUserForSignIn(ctx, found.UserID); db.IsNoRows(err) {
 		return flowErr("account deleted during the flow")
 	} else if err != nil {
 		return err

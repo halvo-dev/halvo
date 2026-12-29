@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -126,6 +128,8 @@ func TestCaptchaRoutes(t *testing.T) {
 		map[string]any{"kind": "magic"},
 		map[string]any{"kind": "turnstile", "token": strings.Repeat("a", auth.TurnstileMaxToken+1)},
 		map[string]any{"kind": "turnstile", "token": "with space"},
+		map[string]any{"kind": "recaptcha", "token": strings.Repeat("a", auth.RecaptchaMaxToken+1)},
+		map[string]any{"kind": "recaptcha", "token": "with space"},
 		"pow",
 	} {
 		r := post(p, "/api/client/auth/login", map[string]any{"identifier": u.Username, "password": u.Password, "captcha": bad}, "")
@@ -203,5 +207,69 @@ func TestCaptchaChallengeRateLimit(t *testing.T) {
 	res, _ := getChallenge(t, p, "login", "")
 	if res.Status != http.StatusTooManyRequests || res.Code() != "rate_limited" || res.Header.Get("Retry-After") == "" {
 		t.Fatalf("11th: %d %s", res.Status, res.Body)
+	}
+}
+
+// siteverifyStub answers every siteverify request with body.
+type siteverifyStub struct{ body string }
+
+func (s siteverifyStub) Do(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(s.body))}, nil
+}
+
+// With reCAPTCHA selected in the settings the challenge is the site key alone,
+// and all three forms need a token that Google accepts. A refused one answers
+// like Turnstile's: captcha_failed after the time a wrong password takes.
+//
+// Task: TASK-0548 AC-01
+func TestRecaptchaRoutes(t *testing.T) {
+	p := paneltest.New(t, paneltest.Options{})
+	_, m := authfake.Install(p)
+	m.SetConfigured(true)
+	u := p.CreateUser("captcha", false)
+	const siteKey, secretKey = "6LeAAAAA-site", "6LeAAAAA-secret-value"
+	setCaptcha(t, p, map[string]any{"auth.captcha": "recaptcha", "auth.recaptcha.site_key": siteKey, "auth.recaptcha.secret_key": secretKey})
+
+	res, body := getChallenge(t, p, "login", "")
+	if res.Status != http.StatusOK || body.Kind != "recaptcha" || body.SiteKey == nil || *body.SiteKey != siteKey || body.Challenge != nil ||
+		strings.Contains(string(res.Body), secretKey) || captchaCookie(res) != nil {
+		t.Fatalf("challenge: %d %s, want the site key alone", res.Status, res.Body)
+	}
+	forms := []struct {
+		path string
+		body map[string]any
+		ok   int
+	}{
+		{"/api/client/auth/login", map[string]any{"identifier": u.Username, "password": u.Password}, http.StatusOK},
+		{"/api/client/auth/password-reset", map[string]any{"email": u.Email}, http.StatusAccepted},
+		{"/api/client/auth/account-setup/resend", map[string]any{"email": u.Email}, http.StatusAccepted},
+	}
+	for _, form := range forms {
+		send := func(captcha any) paneltest.Response {
+			body := maps.Clone(form.body)
+			if captcha != nil {
+				body["captcha"] = captcha
+			}
+			_ = p.Waits.Take()
+			return post(p, form.path, body, "")
+		}
+		p.App.Auth.SetCaptchaClient(siteverifyStub{`{"success": false, "error-codes": ["timeout-or-duplicate"]}`})
+		for name, captcha := range map[string]any{
+			"none": nil, "no token": map[string]any{"kind": "recaptcha"}, "a refused token": map[string]any{"kind": "recaptcha", "token": "token"},
+		} {
+			if got := send(captcha); got.Status != http.StatusUnprocessableEntity || got.Code() != "captcha_failed" {
+				t.Errorf("%s with %s: %d %s, want captcha_failed", form.path, name, got.Status, got.Body)
+			}
+			if waits := p.Waits.Take(); len(waits) != 1 || waits[0] != auth.ResponseFloor {
+				t.Errorf("%s with %s waited %v, want %s", form.path, name, waits, auth.ResponseFloor)
+			}
+		}
+		p.App.Auth.SetCaptchaClient(siteverifyStub{`{"success": true, "challenge_ts": "2026-12-27T18:55:39Z", "hostname": "127.0.0.1"}`})
+		if got := send(map[string]any{"kind": "recaptcha", "token": strings.Repeat("t", auth.RecaptchaMaxToken)}); got.Status != form.ok {
+			t.Errorf("%s with an accepted token: %d %s, want %d", form.path, got.Status, got.Body, form.ok)
+		}
+	}
+	if strings.Contains(p.Logs.String(), secretKey) {
+		t.Error("the secret key was logged")
 	}
 }

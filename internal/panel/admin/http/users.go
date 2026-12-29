@@ -68,7 +68,7 @@ func (h *Handlers) ListUsers(w http.ResponseWriter, r *http.Request, params open
 		roles := roleRefs(u.Roles)
 		out.Data = append(out.Data, openapi.UserDirectoryEntry{
 			Id: u.ID, Username: u.Username, Email: u.Email, RootAdmin: u.RootAdmin, SetupPending: u.SetupPending,
-			CreatedAt: u.CreatedAt.UTC(), Suspended: &suspended, Roles: &roles,
+			CreatedAt: u.CreatedAt.UTC(), Suspended: &suspended, Roles: &roles, AvatarUrl: avatarURL(u.AvatarURL),
 		})
 	}
 	jsonbody.Write(w, http.StatusOK, out)
@@ -182,6 +182,14 @@ func (h *Handlers) DeleteAdminUser(w http.ResponseWriter, r *http.Request, userI
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// DeleteAdminUserAvatar implements DELETE
+// /api/application/users/{user_id}/avatar (auth.Admin.RemoveAvatar).
+func (h *Handlers) DeleteAdminUserAvatar(w http.ResponseWriter, r *http.Request, userID openapi.AdminUserID) {
+	h.userAction(w, r, http.StatusNoContent, func(svc *admin.Users, actor auth.AdminActor, subj authz.Subject) error {
+		return svc.DeleteAvatar(r.Context(), actor, subj, userID)
+	})
 }
 
 // ResetAdminUserMfa implements POST /api/application/users/{user_id}/mfa/reset
@@ -355,5 +363,14 @@ func adminUserJSON(u admin.User) openapi.AdminUser {
 		ExternalId: u.ExternalID, IsManagedExternally: &u.IsManagedExternally, FirstName: &u.FirstName, LastName: &u.LastName,
 		Suspended: u.SuspendedAt != nil, SuspendedAt: suspendedAt, SetupPending: u.SetupPending, HasPassword: u.HasPassword,
 		MfaEnabled: u.MFAEnabled, Roles: roleRefs(u.Roles), CreatedAt: u.CreatedAt.UTC(),
+		AvatarUrl: avatarURL(u.AvatarURL), HasUploadedAvatar: u.HasUploadedAvatar,
 	}
+}
+
+// avatarURL is the avatar_url of a user, nil without a picture.
+func avatarURL(address string) *openapi.AvatarUrl {
+	if address == "" {
+		return nil
+	}
+	return &address
 }

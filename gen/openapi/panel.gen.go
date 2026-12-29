@@ -89,6 +89,21 @@ func (e AccountExportTruncated) Valid() bool {
 	}
 }
 
+// Defines values for AccountExportAvatarContentType.
+const (
+	AccountExportAvatarPng AccountExportAvatarContentType = "image/png"
+)
+
+// Valid indicates whether the value is a known member of the AccountExportAvatarContentType enum.
+func (e AccountExportAvatarContentType) Valid() bool {
+	switch e {
+	case AccountExportAvatarPng:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountExportServerRole.
 const (
 	AccountExportServerRoleOwner   AccountExportServerRole = "owner"
@@ -6984,12 +6999,15 @@ type AccountDelete struct {
 
 // AccountExport The account data of the user being exported (FT-P1). Both exportAccount and exportAdminUser use the same schema and the same bounds. The data follows what the account read routes show to that user, with IP fields redacted for administrative exports without admin.activity.ips.
 type AccountExport struct {
-	Account    Account             `json:"account"`
-	Activity   []ActivityEvent     `json:"activity"`
-	ApiKeys    []ApiKey            `json:"api_keys"`
-	ExportedAt time.Time           `json:"exported_at"`
-	Format     AccountExportFormat `json:"format"`
-	Identities []Identity          `json:"identities"`
+	Account  Account         `json:"account"`
+	Activity []ActivityEvent `json:"activity"`
+	ApiKeys  []ApiKey        `json:"api_keys"`
+
+	// Avatar The picture the user uploaded (SPEC-0009 D102, D104), also while uploads are off and another picture shows. Omitted without one. The picture of Gravatar or UI Avatars is not stored and not part of the export.
+	Avatar     *AccountExportAvatar `json:"avatar,omitempty"`
+	ExportedAt time.Time            `json:"exported_at"`
+	Format     AccountExportFormat  `json:"format"`
+	Identities []Identity           `json:"identities"`
 
 	// IpRedacted Present and true when the administrative export redacts IP fields because the caller lacks admin.activity.ips. The fields sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. API-key allowlists are marked with allowed_ips_redacted. Activity event properties, including allocation addresses, retain their catalog values. Omitted for the target user's original IP projection.
 	IpRedacted *AccountExportIpRedacted `json:"ip_redacted,omitempty"`
@@ -7011,6 +7029,20 @@ type AccountExportIpRedacted bool
 
 // AccountExportTruncated defines model for AccountExport.Truncated.
 type AccountExportTruncated string
+
+// AccountExportAvatar The picture the user uploaded (SPEC-0009 D102, D104), also while uploads are off and another picture shows. Omitted without one. The picture of Gravatar or UI Avatars is not stored and not part of the export.
+type AccountExportAvatar struct {
+	ContentType AccountExportAvatarContentType `json:"content_type"`
+
+	// Data The picture as stored, base64; at most 1048576 bytes, so ceil(1048576 / 3) × 4 = 1398104 characters.
+	Data      openapi_types.File `json:"data"`
+	Height    int                `json:"height"`
+	UpdatedAt time.Time          `json:"updated_at"`
+	Width     int                `json:"width"`
+}
+
+// AccountExportAvatarContentType defines model for AccountExportAvatar.ContentType.
+type AccountExportAvatarContentType string
 
 // AccountExportServer One server the caller owns or is a subuser of.
 type AccountExportServer struct {

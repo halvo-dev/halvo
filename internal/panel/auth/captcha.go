@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -16,12 +17,16 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	apierrors "github.com/halvo/halvo/gen/errors"
 	"github.com/halvo/halvo/internal/panel/auth/store"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	"github.com/halvo/halvo/internal/shared/secret"
@@ -32,8 +37,9 @@ import (
 // S-09).
 //
 // auth.captcha selects the kind: off (the product default, D59), pow (the
-// built-in proof of work, no third party) or turnstile (Cloudflare,
-// opt-in). Nothing contacts Cloudflare unless the kind is turnstile.
+// built-in proof of work, no third party), turnstile (Cloudflare, opt-in) or
+// recaptcha (Google reCAPTCHA v2, opt-in; D101). Nothing contacts Cloudflare
+// or Google unless its kind is selected.
 //
 // Proof of work, format v1 (D48), byte-exact:
 //
@@ -60,13 +66,20 @@ import (
 // the IP limit is checked first and a refused IP touches no browser
 // counter (rv0152 F2).
 //
-// Turnstile (D15, D78): the widget token is verified with one POST to
-// siteverify through the safehttp public client of app.go (TurnstileDoer,
-// a RoundTripper adapter over Client.Unary()) with a 10 s timeout, no
-// redirects and at most 64 KiB read; the answer counts only with
-// success = true, the hostname of the public URL and the action of the
-// redeeming operation (TurnstileAction: login, reset, setup; rv0152 F1). The secret key is
-// sent only in the form body and never logged or returned.
+// Turnstile and reCAPTCHA (D15, D78, D101): the widget token is verified with
+// one POST to the provider's siteverify through the safehttp public client of
+// app.go (CaptchaDoer, a RoundTripper adapter over Client.Unary()) with a 10 s
+// timeout, no redirects and at most 64 KiB read; the answer counts only with
+// success = true and the hostname of the public URL. Turnstile must also name
+// the action of the redeeming operation (TurnstileAction: login, reset, setup;
+// rv0152 F1); reCAPTCHA v2 has no action. The secret key is sent only in the
+// form body and never logged or returned, and the visitor's address is not
+// sent. Refused tokens are limited per client IP, checked before the request,
+// for all three operations together (S-09): nobody can use up the operator's
+// quota at the provider or hold connections to it. They count neither for an
+// account nor for the lockouts of the password. A failure of the provider or
+// of the configuration refuses the request, too, but does not count: it says
+// nothing about the visitor.
 //
 // Every failure answers the one neutral 422 captcha_failed; the handlers
 // keep their response floors (D15: the same delay as a wrong password).
@@ -79,6 +92,7 @@ const (
 	CaptchaOff       CaptchaKind = "off"
 	CaptchaPow       CaptchaKind = "pow"
 	CaptchaTurnstile CaptchaKind = "turnstile"
+	CaptchaRecaptcha CaptchaKind = "recaptcha"
 )
 
 // CaptchaPurpose is the operation a challenge is bound to (D48, D94).
@@ -129,13 +143,22 @@ const (
 	CaptchaIssuesPerBrowser   = 30
 	CaptchaIssueBrowserWindow = time.Hour
 
-	// TurnstileVerifyURL is Cloudflare's siteverify endpoint.
+	// Refused tokens of Turnstile and reCAPTCHA per client IP (/64).
+	CaptchaRefusalsPerIP    = 30
+	CaptchaRefusalsIPWindow = 15 * time.Minute
+
+	// TurnstileVerifyURL and RecaptchaVerifyURL are the siteverify endpoints of
+	// Cloudflare and Google. They are not settings: another address could
+	// accept every token (D101).
 	TurnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
-	// TurnstileTimeout bounds one verification; TurnstileMaxResponse the
-	// bytes read of its answer; TurnstileMaxToken the widget token.
-	TurnstileTimeout     = 10 * time.Second
-	TurnstileMaxResponse = 64 << 10
-	TurnstileMaxToken    = 2048
+	RecaptchaVerifyURL = "https://www.google.com/recaptcha/api/siteverify"
+	// SiteverifyTimeout bounds one verification, SiteverifyMaxResponse the
+	// bytes read of its answer.
+	SiteverifyTimeout     = 10 * time.Second
+	SiteverifyMaxResponse = 64 << 10
+	// TurnstileMaxToken and RecaptchaMaxToken bound the widget token.
+	TurnstileMaxToken = 2048
+	RecaptchaMaxToken = 4096
 )
 
 // ErrCaptchaFailed is the one answer for a missing, malformed, wrong,
@@ -290,22 +313,23 @@ type CaptchaConfig struct {
 // in app.go).
 type CaptchaSource func(ctx context.Context) (CaptchaConfig, error)
 
-// TurnstileDoer sends the siteverify request: the safehttp public client's
+// CaptchaDoer sends the siteverify request: the safehttp public client's
 // Unary() sender in production (app.go, D78), a fake-web client in tests.
-type TurnstileDoer interface {
+type CaptchaDoer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
 type captchaFields struct {
 	source         atomic.Pointer[CaptchaSource]
-	turnstile      atomic.Pointer[turnstileClient]
+	siteverify     atomic.Pointer[siteverifyClient]
 	turnstileURL   string
+	recaptchaURL   string
 	captchaIP      *ratelimit.Limiter
 	captchaBrowser *ratelimit.Limiter
 	observeCaptcha func(CaptchaWork)
 }
 
-type turnstileClient struct{ c *http.Client }
+type siteverifyClient struct{ c *http.Client }
 
 // CaptchaWork is the work of one captcha verification (the T-B13 flood
 // seam, SetCaptchaObserver).
@@ -327,18 +351,18 @@ func (s *Service) SetCaptchaSource(fn CaptchaSource) {
 	s.captcha.source.Store(&fn)
 }
 
-// SetCaptchaClient wires the Turnstile sender (app.go: safehttp.NewPublic
-// with no redirects, D78). The service wraps it in an http.Client with
-// TurnstileTimeout and no redirects; nil leaves Turnstile unverifiable
-// (every Turnstile captcha fails).
-func (s *Service) SetCaptchaClient(d TurnstileDoer) {
+// SetCaptchaClient wires the sender of the siteverify requests (app.go:
+// safehttp.NewPublic with no redirects, D78). The service wraps it in an
+// http.Client with SiteverifyTimeout and no redirects; nil leaves the tokens of
+// Turnstile and reCAPTCHA unverifiable (every one fails).
+func (s *Service) SetCaptchaClient(d CaptchaDoer) {
 	if d == nil {
-		s.captcha.turnstile.Store(nil)
+		s.captcha.siteverify.Store(nil)
 		return
 	}
-	s.captcha.turnstile.Store(&turnstileClient{c: &http.Client{
+	s.captcha.siteverify.Store(&siteverifyClient{c: &http.Client{
 		Transport: doerTransport{d: d},
-		Timeout:   TurnstileTimeout,
+		Timeout:   SiteverifyTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errors.New("auth: siteverify redirect refused")
 		},
@@ -350,7 +374,7 @@ func (s *Service) SetCaptchaClient(d TurnstileDoer) {
 func (s *Service) SetCaptchaObserver(fn func(CaptchaWork)) { s.captcha.observeCaptcha = fn }
 
 // doerTransport is the RoundTripper adapter over the safehttp sender (D78).
-type doerTransport struct{ d TurnstileDoer }
+type doerTransport struct{ d CaptchaDoer }
 
 func (t doerTransport) RoundTrip(req *http.Request) (*http.Response, error) { return t.d.Do(req) }
 
@@ -368,8 +392,8 @@ func (s *Service) CaptchaConfig(ctx context.Context) (CaptchaConfig, error) {
 	return c, nil
 }
 
-// CaptchaProvider is the current auth.captcha value: TASK-0086 adds the
-// Turnstile CSP sources only while it is CaptchaTurnstile (D94).
+// CaptchaProvider is the current auth.captcha value: the CSP allows the
+// sources of Turnstile or reCAPTCHA only while it is that kind (D94, D101).
 func (s *Service) CaptchaProvider(ctx context.Context) (CaptchaKind, error) {
 	c, err := s.CaptchaConfig(ctx)
 	return c.Kind, err
@@ -379,7 +403,7 @@ func (s *Service) CaptchaProvider(ctx context.Context) (CaptchaKind, error) {
 type CaptchaChallenge struct {
 	Kind CaptchaKind
 	// Challenge, Difficulty and ExpiresAt are set for pow only, SiteKey for
-	// turnstile only.
+	// turnstile and recaptcha only.
 	Challenge  string
 	Difficulty int
 	ExpiresAt  time.Time
@@ -390,9 +414,9 @@ type CaptchaChallenge struct {
 // issuance limit of the client IP first and, only when the IP is admitted,
 // the limit of the browser (browser returns the request's well-formed
 // __Host-halvo_captcha value, minting one if needed; it is called for pow
-// only and never for a refused IP); off and turnstile charge nothing and
-// issue nothing (turnstile answers only the public site key, no Cloudflare
-// contact).
+// only and never for a refused IP); the other kinds charge nothing and issue
+// nothing (turnstile and recaptcha answer only the public site key, without
+// contacting the provider).
 func (s *Service) IssueCaptcha(ctx context.Context, purpose CaptchaPurpose, ip netip.Addr, browser func() secret.Secret) (CaptchaChallenge, error) {
 	if purpose < PurposeLogin || purpose > PurposeSetup {
 		return CaptchaChallenge{}, errors.New("auth: unknown captcha purpose")
@@ -402,8 +426,8 @@ func (s *Service) IssueCaptcha(ctx context.Context, purpose CaptchaPurpose, ip n
 		return CaptchaChallenge{}, err
 	}
 	switch cfg.Kind {
-	case CaptchaTurnstile:
-		return CaptchaChallenge{Kind: CaptchaTurnstile, SiteKey: cfg.SiteKey}, nil
+	case CaptchaTurnstile, CaptchaRecaptcha:
+		return CaptchaChallenge{Kind: cfg.Kind, SiteKey: cfg.SiteKey}, nil
 	case CaptchaPow:
 	default:
 		return CaptchaChallenge{Kind: CaptchaOff}, nil
@@ -454,15 +478,16 @@ type CaptchaSolution struct {
 	Kind      CaptchaKind
 	Challenge string
 	Nonce     string
-	// Token is the Turnstile widget token.
+	// Token is the widget token of turnstile or recaptcha.
 	Token secret.Secret
 }
 
 // VerifyCaptcha checks sol for purpose under the current auth.captcha: off
-// accepts everything (a sent captcha is ignored), pow and turnstile refuse
-// every failure with ErrCaptchaFailed. Callers run it before any other
-// work of the request (D48).
-func (s *Service) VerifyCaptcha(ctx context.Context, purpose CaptchaPurpose, sol CaptchaSolution) error {
+// accepts everything (a sent captcha is ignored), the other kinds refuse
+// every failure with ErrCaptchaFailed, and an ip with too many refused tokens
+// with rate_limited. Callers run it before any other work of the request
+// (D48).
+func (s *Service) VerifyCaptcha(ctx context.Context, purpose CaptchaPurpose, sol CaptchaSolution, ip netip.Addr) error {
 	cfg, err := s.CaptchaConfig(ctx)
 	if err != nil {
 		return err
@@ -481,11 +506,11 @@ func (s *Service) VerifyCaptcha(ctx context.Context, purpose CaptchaPurpose, sol
 			return ErrCaptchaFailed
 		}
 		return s.verifyPow(ctx, cfg, purpose, sol, &w)
-	case CaptchaTurnstile:
-		if sol.Kind != CaptchaTurnstile {
+	case CaptchaTurnstile, CaptchaRecaptcha:
+		if sol.Kind != cfg.Kind {
 			return ErrCaptchaFailed
 		}
-		return s.verifyTurnstile(ctx, cfg, purpose, sol, &w)
+		return s.verifyToken(ctx, cfg, purpose, sol, ip, &w)
 	default:
 		s.logger.ErrorContext(ctx, "unknown captcha kind; refusing", "kind", string(cfg.Kind))
 		return ErrCaptchaFailed
@@ -536,12 +561,25 @@ func (s *Service) checkPowPolicy(c PowChallenge, cfg CaptchaConfig, purpose Capt
 	return nil
 }
 
-// siteverifyAnswer is the part of Cloudflare's answer the panel reads.
+// siteverifyAnswer is the part of a siteverify answer the panel reads; only
+// Turnstile sends an action.
 type siteverifyAnswer struct {
-	Success  bool   `json:"success"`
-	Hostname string `json:"hostname"`
-	Action   string `json:"action"`
+	Success    bool     `json:"success"`
+	Hostname   string   `json:"hostname"`
+	Action     string   `json:"action"`
+	ErrorCodes []string `json:"error-codes"`
 }
+
+// noVerdictCodes are the error codes of a siteverify answer that say nothing
+// about the token: the secret key is missing or wrong, or Turnstile failed.
+// Google names a wrong secret key in its documentation only; its answer of
+// 2026-12-28 for one was invalid-input-response, like for a wrong token.
+var noVerdictCodes = []string{"missing-input-secret", "invalid-input-secret", "internal-error"}
+
+// errSiteverifyRejected is a siteverify request that the provider rejected
+// with a 4xx status. The token is the only part of it that a visitor chooses,
+// so it counts as refused.
+var errSiteverifyRejected = errors.New("siteverify rejected the request")
 
 // TurnstileAction is the widget action of purpose (rv0152 F1): the web
 // widget renders with it and siteverify must answer it.
@@ -557,29 +595,35 @@ func TurnstileAction(purpose CaptchaPurpose) (string, bool) {
 	return "", false
 }
 
-func (s *Service) verifyTurnstile(ctx context.Context, cfg CaptchaConfig, purpose CaptchaPurpose, sol CaptchaSolution, w *CaptchaWork) error {
+// verifyToken asks the provider of cfg.Kind (Turnstile or reCAPTCHA) whether
+// the widget token of sol is valid.
+func (s *Service) verifyToken(ctx context.Context, cfg CaptchaConfig, purpose CaptchaPurpose, sol CaptchaSolution, ip netip.Addr, w *CaptchaWork) error {
 	action, ok := TurnstileAction(purpose)
 	if !ok {
 		return ErrCaptchaFailed
 	}
+	endpoint, maxToken := cmp.Or(s.captcha.turnstileURL, TurnstileVerifyURL), TurnstileMaxToken
+	if cfg.Kind == CaptchaRecaptcha {
+		endpoint, maxToken = cmp.Or(s.captcha.recaptchaURL, RecaptchaVerifyURL), RecaptchaMaxToken
+	}
 	tok := sol.Token.Reveal()
-	if len(tok) < 1 || len(tok) > TurnstileMaxToken || strings.IndexFunc(tok, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
+	if len(tok) < 1 || len(tok) > maxToken || strings.IndexFunc(tok, func(r rune) bool { return r < '!' || r > '~' }) >= 0 {
 		return ErrCaptchaFailed
 	}
 	pub := s.currentPublicURL()
-	client := s.captcha.turnstile.Load()
+	client := s.captcha.siteverify.Load()
 	if cfg.SecretKey.IsZero() || pub == nil || pub.Hostname() == "" || client == nil {
-		s.logger.WarnContext(ctx, "turnstile is not configured (secret key, public URL or client missing); refusing")
+		s.logger.WarnContext(ctx, "captcha is not configured (secret key, public URL or client missing); refusing", "kind", string(cfg.Kind))
 		return ErrCaptchaFailed
 	}
-	endpoint := s.captcha.turnstileURL
-	if endpoint == "" {
-		endpoint = TurnstileVerifyURL
+	window, err := s.countCaptchaRefusal(ctx, ip)
+	if err != nil {
+		return err
 	}
 	form := url.Values{"secret": {cfg.SecretKey.Reveal()}, "response": {tok}}
-	ctx, cancel := context.WithTimeout(ctx, TurnstileTimeout)
+	callCtx, cancel := context.WithTimeout(ctx, SiteverifyTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(callCtx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
 		return fmt.Errorf("auth: siteverify request: %w", err)
 	}
@@ -589,33 +633,115 @@ func (s *Service) verifyTurnstile(ctx context.Context, cfg CaptchaConfig, purpos
 	if err != nil {
 		// The error names the fixed endpoint at most; the secret is in the
 		// body only.
-		s.logger.WarnContext(ctx, "turnstile verification failed; refusing", "reason", err.Error())
+		s.logger.WarnContext(ctx, "captcha verification failed; refusing", "kind", string(cfg.Kind), "reason", err.Error())
+		// Without a verdict about the token it does not count, unless the
+		// visitor left: closing the connection early must not be a way around
+		// the limit.
+		if ctx.Err() == nil && !errors.Is(err, errSiteverifyRejected) {
+			if err := s.takeBackCaptchaRefusal(ctx, ip, window); err != nil {
+				return err
+			}
+		}
 		return ErrCaptchaFailed
 	}
-	// rv0152 F1: the token must also carry the action of the operation the
-	// server selected (a token of another widget on the same site key and
-	// hostname is refused); a missing action fails closed.
-	if !ans.Success || !strings.EqualFold(ans.Hostname, pub.Hostname()) || ans.Action != action {
-		s.logger.DebugContext(ctx, "turnstile token refused", "success", ans.Success, "action_matches", ans.Action == action)
+	// rv0152 F1: a Turnstile token must also carry the action of the operation
+	// the server selected (a token of another widget on the same site key and
+	// hostname is refused); a missing action fails closed. reCAPTCHA v2 has no
+	// action: its token counts once, for whichever form it is sent with.
+	actionMatches := cfg.Kind == CaptchaRecaptcha || ans.Action == action
+	if !ans.Success || !strings.EqualFold(ans.Hostname, pub.Hostname()) || !actionMatches {
+		s.logger.DebugContext(ctx, "captcha token refused", "kind", string(cfg.Kind), "success", ans.Success, "action_matches", actionMatches)
 		return ErrCaptchaFailed
+	}
+	return s.takeBackCaptchaRefusal(ctx, ip, window)
+}
+
+// captchaIPKey is the key of ip's refused tokens. The counter is a row of
+// auth.mfa_counters, the attempt counters with a fixed window; its own key
+// keeps it apart from those of the second factor.
+func captchaIPKey(ip netip.Addr) []byte { return counterKey("captcha_ip", ipSubject(ip)) }
+
+// countCaptchaRefusal counts a token of ip as refused before the provider is
+// asked, so that many tokens at the same time cannot exceed the limit either.
+// An ip that has reached it gets rate_limited and changes nothing. It returns
+// the window for takeBackCaptchaRefusal.
+func (s *Service) countCaptchaRefusal(ctx context.Context, ip netip.Addr) (time.Time, error) {
+	var window time.Time
+	var limited error
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		now := s.clock.Now().Truncate(time.Microsecond) // as PostgreSQL keeps it
+		q, key := store.New(tx), captchaIPKey(ip)
+		row, err := lockCounter(ctx, q, key, "ip", now)
+		if err != nil {
+			return err
+		}
+		n := row.Failures
+		if window = row.WindowStart; now.Sub(window) >= CaptchaRefusalsIPWindow {
+			window, n = now, 0
+		}
+		if n >= CaptchaRefusalsPerIP {
+			limited = problem.RateLimited(window.Add(CaptchaRefusalsIPWindow).Sub(now))
+			return nil
+		}
+		return q.SetMfaCounter(ctx, store.SetMfaCounterParams{Key: key, Failures: n + 1, WindowStart: window, LastFailure: now})
+	})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("auth: captcha refusals: %w", err)
+	}
+	return window, limited
+}
+
+// takeBackCaptchaRefusal takes back what countCaptchaRefusal counted, for a
+// token that the provider accepted or did not judge. A window that ended since
+// then is gone with everything in it.
+func (s *Service) takeBackCaptchaRefusal(ctx context.Context, ip netip.Addr, window time.Time) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q, key := store.New(tx), captchaIPKey(ip)
+		row, err := q.LockMfaCounter(ctx, key)
+		if db.IsNoRows(err) || err == nil && (row.Failures == 0 || !row.WindowStart.Equal(window)) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return q.SetMfaCounter(ctx, store.SetMfaCounterParams{Key: key, Failures: row.Failures - 1, WindowStart: window, LastFailure: row.LastFailure})
+	})
+	if err != nil {
+		return fmt.Errorf("auth: captcha refusals: %w", err)
 	}
 	return nil
 }
 
+// siteverify sends req and returns the provider's verdict about the token. An
+// error is no verdict, or errSiteverifyRejected. Cloudflare answers a wrong
+// secret key with status 400 and the error code, so the body of a 4xx is read,
+// too.
 func siteverify(c *http.Client, req *http.Request) (siteverifyAnswer, error) {
 	resp, err := c.Do(req)
 	if err != nil {
 		return siteverifyAnswer{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
+	rejected := resp.StatusCode >= 400 && resp.StatusCode < 500 && resp.StatusCode != http.StatusTooManyRequests
+	if resp.StatusCode != http.StatusOK && !rejected {
 		return siteverifyAnswer{}, fmt.Errorf("siteverify status %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, TurnstileMaxResponse+1))
+	ans, err := readSiteverify(resp.Body)
+	if i := slices.IndexFunc(noVerdictCodes, func(code string) bool { return slices.Contains(ans.ErrorCodes, code) }); i >= 0 {
+		return siteverifyAnswer{}, fmt.Errorf("siteverify answered %s", noVerdictCodes[i])
+	}
+	if rejected {
+		return siteverifyAnswer{}, fmt.Errorf("%w: status %d", errSiteverifyRejected, resp.StatusCode)
+	}
+	return ans, err
+}
+
+func readSiteverify(r io.Reader) (siteverifyAnswer, error) {
+	body, err := io.ReadAll(io.LimitReader(r, SiteverifyMaxResponse+1))
 	if err != nil {
 		return siteverifyAnswer{}, fmt.Errorf("siteverify read: %w", err)
 	}
-	if len(body) > TurnstileMaxResponse {
+	if len(body) > SiteverifyMaxResponse {
 		return siteverifyAnswer{}, errors.New("siteverify answer too large")
 	}
 	var ans siteverifyAnswer

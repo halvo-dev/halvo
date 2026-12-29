@@ -283,7 +283,7 @@ test.describe("admin captcha setting (D15, D59)", () => {
     // The choices are explained behind a disclosure (density rule 5).
     await section.getByText("What the choices mean").click();
     await expect(section.getByText(/no third party is involved/)).toBeVisible();
-    await section.getByLabel("Captcha").selectOption("turnstile");
+    await section.getByLabel("Captcha", { exact: true }).selectOption("turnstile");
     await expect(section.locator("[data-warning=captcha-turnstile]")).toBeVisible();
     await expectNoAxeViolations(page);
   });
@@ -292,7 +292,7 @@ test.describe("admin captcha setting (D15, D59)", () => {
   test("saves the root-only captcha setting through the sudo dialog (D49)", async ({ page }) => {
     await page.goto("/admin/settings?mock=servers#sign-in");
     const section = page.getByRole("region", { name: "Sign-in protection" });
-    await section.getByLabel("Captcha").selectOption("pow");
+    await section.getByLabel("Captcha", { exact: true }).selectOption("pow");
     await page
       .getByRole("region", { name: "Unsaved changes" })
       .getByRole("button", { name: "Save" })

@@ -51,7 +51,7 @@ func testCSPSourceStalledDatabase(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > httpapi.CSPReloadTimeout+time.Second {
 		t.Fatalf("the stalled lookup held the response for %s", elapsed)
 	}
-	if got != httpapi.ContentSecurityPolicyWith(nil, false) {
+	if got != httpapi.ContentSecurityPolicyWith(nil, "") {
 		t.Fatalf("fallback policy %q", got)
 	}
 	before := origins.calls.Load()
@@ -74,11 +74,11 @@ func TestCSPSourceRefresh(t *testing.T) {
 	var captchaCalls atomic.Int32
 	captcha := func(context.Context) (string, error) { captchaCalls.Add(1); return "turnstile", nil }
 	src := httpapi.NewCSPSource(o, captcha, func() time.Time { return now }, nil)
-	good := httpapi.ContentSecurityPolicyWith([]string{"https://node.example"}, true)
+	good := httpapi.ContentSecurityPolicyWith([]string{"https://node.example"}, "turnstile")
 	if got := src.Policy(context.Background(), true); got != good {
 		t.Fatalf("policy %q", got)
 	}
-	if got := src.Policy(context.Background(), false); got != httpapi.ContentSecurityPolicyWith([]string{"https://node.example"}, false) {
+	if got := src.Policy(context.Background(), false); got != httpapi.ContentSecurityPolicyWith([]string{"https://node.example"}, "") {
 		t.Fatalf("API policy %q", got)
 	}
 	if o.calls.Load() != 1 || captchaCalls.Load() != 1 {

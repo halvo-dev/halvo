@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -16,13 +17,49 @@ import (
 
 // Subusers (SPEC-0005 § Behavior 4) and the user directory (D23).
 
-// SubuserJSON renders a membership: never a user ID (D52, T-B15).
+// SubuserJSON renders a membership without the picture: never a user ID (D52,
+// T-B15).
 func SubuserJSON(s authz.Subuser) openapi.Subuser {
 	perms := make([]openapi.Permission, 0, len(s.Permissions))
 	for _, p := range s.Permissions {
 		perms = append(perms, openapi.Permission(p))
 	}
 	return openapi.Subuser{Id: s.ID, Email: s.Email, Permissions: perms, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC()}
+}
+
+// subusersJSON renders memberships of one server with the pictures viewer may
+// see.
+func (h *Handlers) subusersJSON(ctx context.Context, viewer authz.Subject, serverID string, list ...authz.Subuser) ([]openapi.Subuser, error) {
+	addresses := map[string]string{}
+	if h.avatars != nil {
+		userIDs := make([]string, 0, len(list))
+		for _, s := range list {
+			userIDs = append(userIDs, s.UserID)
+		}
+		var err error
+		if addresses, err = h.avatars(ctx, viewer, serverID, userIDs); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]openapi.Subuser, 0, len(list))
+	for _, s := range list {
+		j := SubuserJSON(s)
+		if a, ok := addresses[s.UserID]; ok {
+			j.AvatarUrl = &a
+		}
+		out = append(out, j)
+	}
+	return out, nil
+}
+
+// writeSubuser answers with one membership as viewer sees it.
+func (h *Handlers) writeSubuser(w http.ResponseWriter, r *http.Request, viewer authz.Subject, serverID string, s authz.Subuser) {
+	list, err := h.subusersJSON(r.Context(), viewer, serverID, s)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
+	jsonbody.Write(w, http.StatusOK, list[0])
 }
 
 // parsePermissions reads the permissions member: an array of at most 64
@@ -71,26 +108,29 @@ func ParseSubuserUpdate(obj jsonbody.Object) ([]string, error) {
 
 // ListSubusers implements GET /api/client/servers/{server_id}/subusers.
 func (h *Handlers) ListSubusers(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID) {
-	list, err := h.svc.ListSubusers(r.Context(), authz.SubjectFrom(r.Context()), serverID)
+	subj := authz.SubjectFrom(r.Context())
+	list, err := h.svc.ListSubusers(r.Context(), subj, serverID)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	out := openapi.SubuserList{Data: make([]openapi.Subuser, 0, len(list))}
-	for _, s := range list {
-		out.Data = append(out.Data, SubuserJSON(s))
+	data, err := h.subusersJSON(r.Context(), subj, serverID, list...)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
 	}
-	jsonbody.Write(w, http.StatusOK, out)
+	jsonbody.Write(w, http.StatusOK, openapi.SubuserList{Data: data})
 }
 
 // GetSubuser returns one membership of the requested server.
 func (h *Handlers) GetSubuser(w http.ResponseWriter, r *http.Request, serverID openapi.ServerID, subuserID openapi.SubuserID) {
-	sub, err := h.svc.GetSubuser(r.Context(), authz.SubjectFrom(r.Context()), serverID, subuserID)
+	subj := authz.SubjectFrom(r.Context())
+	sub, err := h.svc.GetSubuser(r.Context(), subj, serverID, subuserID)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	jsonbody.Write(w, http.StatusOK, SubuserJSON(sub))
+	h.writeSubuser(w, r, subj, serverID, sub)
 }
 
 // CreateSubuser implements POST /api/client/servers/{server_id}/subusers.
@@ -124,6 +164,8 @@ func (h *Handlers) CreateSubuser(w http.ResponseWriter, r *http.Request, serverI
 		problem.Write(w, r, h.logger, err)
 		return
 	}
+	// Without the picture, for an admin too: the answer must not depend on
+	// whether the account existed (D52).
 	res, err := h.svc.CreateSubuser(ctx, subj, srv, in, params.IdempotencyKey, func(s authz.Subuser) ([]byte, error) {
 		return json.Marshal(SubuserJSON(s))
 	})
@@ -147,12 +189,13 @@ func (h *Handlers) UpdateSubuser(w http.ResponseWriter, r *http.Request, serverI
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	sub, err := h.svc.UpdateSubuser(r.Context(), authz.SubjectFrom(r.Context()), serverID, subuserID, perms)
+	subj := authz.SubjectFrom(r.Context())
+	sub, err := h.svc.UpdateSubuser(r.Context(), subj, serverID, subuserID, perms)
 	if err != nil {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	jsonbody.Write(w, http.StatusOK, SubuserJSON(sub))
+	h.writeSubuser(w, r, subj, serverID, sub)
 }
 
 // DeleteSubuser implements DELETE /api/client/servers/{server_id}/subusers/{subuser_id}.

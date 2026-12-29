@@ -266,17 +266,21 @@ describe("mail transports", () => {
   });
 });
 
-describe("on a panel that does not implement the integrations yet", () => {
-  // Task: TASK-0598 AC-03
-  it("offers no integrations area, not by its links either", async () => {
+describe("on a panel that does not implement every integration yet", () => {
+  // Task: TASK-0598 AC-03, TASK-0548 AC-02
+  it("offers the profile pictures and nothing of the others, not by their links either", async () => {
     signIn();
     serveSettings();
     renderApp("/admin/settings#integrations");
-    expect(await screen.findByRole("region", { name: "General" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Integrations" })).not.toBeInTheDocument();
-    for (const prefix of ["integrations.", "app.avatars.", "auth.recaptcha."]) {
-      expect(document.querySelector(`[data-setting^="${prefix}"]`)).toBeNull();
+    expect(await screen.findByRole("region", { name: "Profile pictures" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Integrations" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    for (const key of ["app.avatars.provider", "app.avatars.upload"]) {
+      expect(document.querySelector(`[data-setting="${key}"]`)).not.toBeNull();
     }
+    expect(document.querySelector('[data-setting^="integrations."]')).toBeNull();
   });
 });
 

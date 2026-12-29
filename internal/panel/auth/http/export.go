@@ -15,7 +15,7 @@ import (
 )
 
 // ExportSources are the sections of an account export that other modules
-// own. Both are required: without them the export fails closed (500)
+// own. All are required: without them the export fails closed (500)
 // instead of returning an incomplete copy.
 type ExportSources struct {
 	// Servers returns at most limit of the user's owned servers and
@@ -25,10 +25,12 @@ type ExportSources struct {
 	// Activity returns at most limit of sub's account activity in the
 	// listAccountActivity projection, newest first, and whether more exist.
 	Activity func(ctx context.Context, sub authz.Subject, limit int) ([]openapi.ActivityEvent, bool, error)
+	// Avatar returns the picture the user uploaded, nil without one.
+	Avatar func(ctx context.Context, userID string) (*openapi.AccountExportAvatar, error)
 }
 
 func (s ExportSources) wired() bool {
-	return s.Servers != nil && s.Activity != nil
+	return s.Servers != nil && s.Activity != nil && s.Avatar != nil
 }
 
 // WithExportSources wires the module sections of the account export.
@@ -150,7 +152,12 @@ func (h *Handlers) buildAccountExport(ctx context.Context, sub authz.Subject, cu
 	if err != nil {
 		return out, err
 	}
-	out.Account = accountOut(d.Account)
+	if out.Account, err = h.accountOut(ctx, d.Account); err != nil {
+		return out, err
+	}
+	if out.Avatar, err = h.export.Avatar(ctx, sub.UserID); err != nil {
+		return out, err
+	}
 	st := d.Mfa
 	out.Mfa = openapi.MfaStatus{
 		Factors: factorKinds(st.Factors), Passkeys: st.Passkeys, RecoveryCodesRemaining: st.RecoveryCodesRemaining,

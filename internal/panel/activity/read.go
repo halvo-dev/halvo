@@ -39,6 +39,25 @@ type Reader struct {
 	Authz *authz.Authorizer
 	// Setting reads activity.show_admin_on_servers.
 	Setting BoolSetting
+	// Avatars returns the address of the picture of every user that has one
+	// and whom viewer may see, in the list of one server with its serverID
+	// (avatars.Service, SPEC-0009 D102); nil shows none.
+	Avatars func(ctx context.Context, viewer authz.Subject, serverID string, userIDs []string) (map[string]string, error)
+}
+
+// avatars returns the addresses of the pictures of the users who acted in rows
+// and for whom shown is true.
+func (rd *Reader) avatars(ctx context.Context, viewer authz.Subject, serverID string, rows []row, shown func(userID string) bool) (map[string]string, error) {
+	if rd.Avatars == nil {
+		return map[string]string{}, nil
+	}
+	actors := map[string]bool{}
+	for _, r := range rows {
+		if r.ActorKind == string(genactivity.UserActor) && r.ActorID != nil && shown(*r.ActorID) {
+			actors[*r.ActorID] = true
+		}
+	}
+	return rd.Avatars(ctx, viewer, serverID, keys(actors))
 }
 
 // Query is the paging and filter input shared by the reads.
@@ -372,6 +391,12 @@ func (rd *Reader) Server(ctx context.Context, sub authz.Subject, serverID string
 		}
 		return nil, nameOf(n.users, userID)
 	}
+	// The owner and current subusers only: of everybody else a server shows
+	// just the name (D4).
+	avatars, err := rd.avatars(ctx, sub, serverID, rows, func(userID string) bool { return userID == owner || members[userID] != "" })
+	if err != nil {
+		return openapi.ServerActivityList{}, err
+	}
 	ips := rd.seesIPs(ctx, sub)
 	out := openapi.ServerActivityList{Data: make([]openapi.ServerActivityEvent, 0, len(rows)), NextCursor: next}
 	for _, r := range rows {
@@ -391,6 +416,7 @@ func (rd *Reader) Server(ctx context.Context, sub authz.Subject, serverID string
 		switch {
 		case r.ActorKind == string(genactivity.UserActor) && r.ActorID != nil:
 			ev.Actor.Id, ev.Actor.Name = identity(*r.ActorID)
+			ev.Actor.AvatarUrl = nameOf(avatars, *r.ActorID)
 		case r.ActorID != nil:
 			ev.Actor.Id = r.ActorID
 		}
@@ -425,10 +451,14 @@ func trim(rows []row, limit int) ([]row, *string) {
 	return rows, encodeCursor(last.OccurredAt, last.ID)
 }
 
-// globalList renders account and admin activity with global IDs (D4).
-func (rd *Reader) globalList(ctx context.Context, q *store.Queries, rows []row, limit int, showIP func(row) bool) (openapi.ActivityList, error) {
+// globalList renders account and admin activity with global IDs (D4) for sub.
+func (rd *Reader) globalList(ctx context.Context, sub authz.Subject, q *store.Queries, rows []row, limit int, showIP func(row) bool) (openapi.ActivityList, error) {
 	rows, next := trim(rows, limit)
 	n, err := rd.names(ctx, q, rows)
+	if err != nil {
+		return openapi.ActivityList{}, err
+	}
+	avatars, err := rd.avatars(ctx, sub, "", rows, func(string) bool { return true })
 	if err != nil {
 		return openapi.ActivityList{}, err
 	}
@@ -449,6 +479,7 @@ func (rd *Reader) globalList(ctx context.Context, q *store.Queries, rows []row, 
 		}
 		if r.ActorKind == string(genactivity.UserActor) && r.ActorID != nil {
 			ev.Actor.Name = nameOf(n.users, *r.ActorID)
+			ev.Actor.AvatarUrl = nameOf(avatars, *r.ActorID)
 		}
 		for _, s := range subs {
 			as := openapi.ActivitySubject{Type: openapi.ActivitySubjectType(s.Type), Id: s.ID}
@@ -510,7 +541,7 @@ func (rd *Reader) Account(ctx context.Context, sub authz.Subject, in AccountQuer
 		rows[i] = row(r)
 	}
 	ips := rd.seesIPs(ctx, sub)
-	return rd.globalList(ctx, q, rows, pg.limit, func(r row) bool {
+	return rd.globalList(ctx, sub, q, rows, pg.limit, func(r row) bool {
 		return ips || (r.ActorKind == string(genactivity.UserActor) && r.ActorID != nil && *r.ActorID == sub.UserID)
 	})
 }
@@ -592,7 +623,7 @@ func (rd *Reader) Admin(ctx context.Context, sub authz.Subject, in AdminQuery) (
 		rows[i] = row(r)
 	}
 	ips := rd.seesIPs(ctx, sub)
-	return rd.globalList(ctx, q, rows, pg.limit, func(row) bool { return ips })
+	return rd.globalList(ctx, sub, q, rows, pg.limit, func(row) bool { return ips })
 }
 
 // validGlobalID is ActivityGlobalID: any prefix of lowercase letters and a

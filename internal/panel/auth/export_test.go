@@ -116,6 +116,10 @@ func KeyGrants(creator AdminGrants, scopes []string) AdminGrants { return keyGra
 // (TASK-0152; production: TurnstileVerifyURL).
 func SetTurnstileURL(s *Service, u string) { s.captcha.turnstileURL = u }
 
+// SetRecaptchaURL is SetTurnstileURL for reCAPTCHA (TASK-0548; production:
+// RecaptchaVerifyURL).
+func SetRecaptchaURL(s *Service, u string) { s.captcha.recaptchaURL = u }
+
 // PowKey is the proof-of-work HMAC key derived from the master key
 // (format vectors and forged-field tests).
 func PowKey(s *Service) []byte {

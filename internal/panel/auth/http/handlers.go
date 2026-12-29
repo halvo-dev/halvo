@@ -31,6 +31,8 @@ type Handlers struct {
 	logger *slog.Logger
 	// export are the module sections of the account export (export.go).
 	export ExportSources
+	// avatars fills the avatar fields of Account (SPEC-0009 D102).
+	avatars Avatars
 }
 
 // New returns the auth handlers.
@@ -46,6 +48,19 @@ func New(svc *auth.Service, logger *slog.Logger) *Handlers {
 // 403.
 func (h *Handlers) WithAuthorizer(a *authz.Authorizer) *Handlers {
 	h.authz = a
+	return h
+}
+
+// Avatars is what an account shows about the own picture (avatars.Service).
+type Avatars interface {
+	Addresses(ctx context.Context, viewer authz.Subject, serverID string, userIDs []string) (map[string]string, error)
+	Uploaded(ctx context.Context, userIDs ...string) (map[string]bool, error)
+	UploadEnabled(ctx context.Context) (bool, error)
+}
+
+// WithAvatars wires the avatar fields of Account. Without it they are absent.
+func (h *Handlers) WithAvatars(a Avatars) *Handlers {
+	h.avatars = a
 	return h
 }
 

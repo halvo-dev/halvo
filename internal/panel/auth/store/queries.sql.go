@@ -3595,6 +3595,29 @@ func (q *Queries) LockUserForShare(ctx context.Context, id string) (LockUserForS
 	return i, err
 }
 
+const lockUserForSignIn = `-- name: LockUserForSignIn :one
+SELECT auth_version, root_admin, (suspended_at IS NOT NULL)::boolean AS suspended
+FROM auth.users WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockUserForSignInRow struct {
+	AuthVersion int64
+	RootAdmin   bool
+	Suspended   bool
+}
+
+// LockUserForShare for a transaction that signs the user in. It writes
+// last_sign_in_at (SetLastSignIn), so it takes the lock of that update at
+// once: two sign-ins of one user that both held the row FOR SHARE would wait
+// for each other. The foreign keys of other tables (FOR KEY SHARE) do not wait
+// for it.
+func (q *Queries) LockUserForSignIn(ctx context.Context, id string) (LockUserForSignInRow, error) {
+	row := q.db.QueryRow(ctx, lockUserForSignIn, id)
+	var i LockUserForSignInRow
+	err := row.Scan(&i.AuthVersion, &i.RootAdmin, &i.Suspended)
+	return i, err
+}
+
 const lockUserForToken = `-- name: LockUserForToken :one
 SELECT auth_version, email, setup_pending FROM auth.users WHERE id = $1 FOR UPDATE
 `
@@ -4201,6 +4224,22 @@ type SetDashboardVisitParams struct {
 
 func (q *Queries) SetDashboardVisit(ctx context.Context, arg SetDashboardVisitParams) error {
 	_, err := q.db.Exec(ctx, setDashboardVisit, arg.LastVisitAt, arg.DashboardSeenAt, arg.ID)
+	return err
+}
+
+const setLastSignIn = `-- name: SetLastSignIn :exec
+UPDATE auth.users SET last_sign_in_at = $1::timestamptz WHERE id = $2
+`
+
+type SetLastSignInParams struct {
+	Now time.Time
+	ID  string
+}
+
+// Called only by auth.Service.establish for an authenticated session; the
+// transaction holds LockUserForSignIn or a stronger lock.
+func (q *Queries) SetLastSignIn(ctx context.Context, arg SetLastSignInParams) error {
+	_, err := q.db.Exec(ctx, setLastSignIn, arg.Now, arg.ID)
 	return err
 }
 

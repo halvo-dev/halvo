@@ -29,7 +29,7 @@ export function UserPictureSection({ target }: { target: AdminUser }) {
       {uploaded && (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 flex-1 basis-64 text-sm break-words">
-            {t`The user has uploaded a picture. Remove it if it does not belong here; the user can upload another one.`}
+            {t`The user has uploaded a picture. Remove it if it does not belong here. While uploads are turned on, the user can upload another one.`}
           </p>
           <Button variant="destructive" onClick={() => setRemoving(true)}>
             {t`Remove the picture`}

@@ -321,7 +321,7 @@ func TestAttackPowConcurrentRedemption(t *testing.T) {
 	for range n {
 		wg.Go(func() {
 			<-start
-			err := w.p.App.Auth.VerifyCaptcha(context.Background(), auth.PurposeLogin, sol)
+			err := w.p.App.Auth.VerifyCaptcha(context.Background(), auth.PurposeLogin, sol, testClient.IP)
 			switch {
 			case err == nil:
 				ok.Add(1)
@@ -424,7 +424,7 @@ func TestAttackPowFloodBound(t *testing.T) {
 		case 3: // the right challenge, a nonce that misses the difficulty
 			s = auth.CaptchaSolution{Kind: auth.CaptchaPow, Challenge: valid.Challenge, Nonce: base64.RawURLEncoding.EncodeToString(nonMatching(t, raw[:auth.PowChallengeLen]))}
 		}
-		if err := w.p.App.Auth.VerifyCaptcha(context.Background(), auth.PurposeLogin, s); problemCode(err) != apierrors.CaptchaFailed {
+		if err := w.p.App.Auth.VerifyCaptcha(context.Background(), auth.PurposeLogin, s, testClient.IP); problemCode(err) != apierrors.CaptchaFailed {
 			t.Fatalf("flood %d: %v", i, err)
 		}
 	}
@@ -444,7 +444,7 @@ func TestAttackPowFloodBound(t *testing.T) {
 		t.Fatalf("the flood redeemed %d rows", n)
 	}
 	// The valid proof is still redeemable once, with one redemption.
-	if err := w.p.App.Auth.VerifyCaptcha(context.Background(), auth.PurposeLogin, valid); err != nil {
+	if err := w.p.App.Auth.VerifyCaptcha(context.Background(), auth.PurposeLogin, valid, testClient.IP); err != nil {
 		t.Fatal(err)
 	}
 	if work := w.takeWork(); len(work) != 1 || work[0].MACs != 1 || work[0].Hashes != 1 || work[0].Redemptions != 1 {
@@ -464,29 +464,31 @@ func nonMatching(t *testing.T, challenge []byte) []byte {
 	return nil
 }
 
-// turnstileWeb is a fake siteverify behind safehttp's public client
-// (paneltest.FakeWeb: fake resolver and dialer, its own CA, D78).
-type turnstileWeb struct {
+// siteverifyWeb is a fake siteverify of Turnstile and reCAPTCHA behind
+// safehttp's public client (paneltest.FakeWeb: fake resolver and dialer, its
+// own CA, D78).
+type siteverifyWeb struct {
 	web   *paneltest.FakeWeb
 	calls atomic.Int64
 	mu    sync.Mutex
 	// answer writes the response of the next calls.
 	answer func(w http.ResponseWriter, r *http.Request)
 	forms  []string
+	paths  []string
 }
 
 const turnstileSecret = "0x4AAAAAAA-secret-never-logged" //nolint:gosec // a fake test value
 
-func newTurnstileWeb(t *testing.T, w *captchaWorld) *turnstileWeb {
+func newSiteverifyWeb(t *testing.T, w *captchaWorld) *siteverifyWeb {
 	t.Helper()
-	tw := &turnstileWeb{}
+	tw := &siteverifyWeb{}
 	tw.answer = func(rw http.ResponseWriter, _ *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(rw, `{"success":true,"hostname":"127.0.0.1","action":"login","error-codes":[]}`)
 	}
 	tw.web = paneltest.NewFakeWeb(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		tw.calls.Add(1)
-		if r.Method != http.MethodPost || r.URL.Path != "/turnstile/v0/siteverify" || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
+		if r.Method != http.MethodPost || (r.URL.Path != "/turnstile/v0/siteverify" && r.URL.Path != "/recaptcha/api/siteverify") || r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" {
 			http.Error(rw, "bad request", http.StatusBadRequest)
 			return
 		}
@@ -495,7 +497,7 @@ func newTurnstileWeb(t *testing.T, w *captchaWorld) *turnstileWeb {
 			return
 		}
 		tw.mu.Lock()
-		tw.forms = append(tw.forms, r.PostForm.Encode())
+		tw.forms, tw.paths = append(tw.forms, r.PostForm.Encode()), append(tw.paths, r.URL.Path)
 		answer := tw.answer
 		tw.mu.Unlock()
 		answer(rw, r)
@@ -507,13 +509,21 @@ func newTurnstileWeb(t *testing.T, w *captchaWorld) *turnstileWeb {
 	}
 	w.p.App.Auth.SetCaptchaClient(client.Unary())
 	auth.SetTurnstileURL(w.p.App.Auth, "https://"+host+"/turnstile/v0/siteverify")
+	auth.SetRecaptchaURL(w.p.App.Auth, "https://"+host+"/recaptcha/api/siteverify")
 	return tw
 }
 
-func (tw *turnstileWeb) set(fn func(w http.ResponseWriter, r *http.Request)) {
+func (tw *siteverifyWeb) set(fn func(w http.ResponseWriter, r *http.Request)) {
 	tw.mu.Lock()
 	defer tw.mu.Unlock()
 	tw.answer = fn
+}
+
+// last is the path and the form of the last request.
+func (tw *siteverifyWeb) last() (path, form string) {
+	tw.mu.Lock()
+	defer tw.mu.Unlock()
+	return tw.paths[len(tw.paths)-1], tw.forms[len(tw.forms)-1]
 }
 
 func turnstileSolution(tok string) auth.CaptchaSolution {
@@ -524,10 +534,10 @@ func turnstileSolution(tok string) auth.CaptchaSolution {
 func TestAttackTurnstile(t *testing.T) {
 	w := newCaptchaWorld(t, auth.CaptchaOff, 18)
 	u := w.p.CreateUser("tsuser", false)
-	tw := newTurnstileWeb(t, w)
+	tw := newSiteverifyWeb(t, w)
 	ctx := context.Background()
 
-	// D59: while off (and while pow) nothing contacts Cloudflare: no
+	// D59: while off (and while pow) nothing contacts Cloudflare or Google: no
 	// challenge, login, reset or setup request dials.
 	for _, k := range []auth.CaptchaKind{auth.CaptchaOff, auth.CaptchaPow} {
 		w.set(auth.CaptchaConfig{Kind: k, Difficulty: auth.PowMinDifficulty, SiteKey: "site", SecretKey: secret.New(turnstileSecret)})
@@ -535,11 +545,12 @@ func TestAttackTurnstile(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = w.login(u, turnstileSolution("tok"))
+		_ = w.login(u, recaptchaSolution("tok"))
 		_ = w.p.App.Auth.RequestPasswordReset(ctx, u.Email, turnstileSolution("tok"), testClient)
 		_ = w.p.App.Auth.ResendAccountSetup(ctx, u.Email, turnstileSolution("tok"), testClient)
 	}
 	if tw.calls.Load() != 0 || len(tw.web.Dials()) != 0 {
-		t.Fatalf("contacted siteverify while not turnstile (%d calls, dials %v)", tw.calls.Load(), tw.web.Dials())
+		t.Fatalf("contacted siteverify while off and pow (%d calls, dials %v)", tw.calls.Load(), tw.web.Dials())
 	}
 
 	w.set(auth.CaptchaConfig{Kind: auth.CaptchaTurnstile, Difficulty: 18, SiteKey: "site", SecretKey: secret.New(turnstileSecret)})
@@ -548,11 +559,8 @@ func TestAttackTurnstile(t *testing.T) {
 	if err := w.login(u, turnstileSolution("good-token")); err != nil {
 		t.Fatalf("turnstile login: %v", err)
 	}
-	tw.mu.Lock()
-	form := tw.forms[len(tw.forms)-1]
-	tw.mu.Unlock()
-	if form != (url.Values{"response": {"good-token"}, "secret": {turnstileSecret}}).Encode() {
-		t.Fatalf("form %q", form)
+	if path, form := tw.last(); path != "/turnstile/v0/siteverify" || form != (url.Values{"response": {"good-token"}, "secret": {turnstileSecret}}).Encode() {
+		t.Fatalf("request to %s with %q", path, form)
 	}
 	// A pow solution or none is refused without a call.
 	calls := tw.calls.Load()
@@ -587,7 +595,7 @@ func TestAttackTurnstile(t *testing.T) {
 			http.Redirect(rw, r, "https://example.com/turnstile/v0/siteverify", http.StatusTemporaryRedirect)
 		},
 		"oversize": func(rw http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(rw, `{"success":true,"hostname":"127.0.0.1","action":"login","cdata":"`+strings.Repeat("x", auth.TurnstileMaxResponse)+`"}`)
+			_, _ = io.WriteString(rw, `{"success":true,"hostname":"127.0.0.1","action":"login","cdata":"`+strings.Repeat("x", auth.SiteverifyMaxResponse)+`"}`)
 		},
 	}
 	for name, fn := range refusals {
@@ -626,7 +634,7 @@ func (w *captchaWorld) solvedPowAnyway(t *testing.T) auth.CaptchaSolution {
 // AC: SPEC-0009 AC-26
 func TestCaptchaProvider(t *testing.T) {
 	w := newCaptchaWorld(t, auth.CaptchaOff, 18)
-	for _, k := range []auth.CaptchaKind{auth.CaptchaOff, auth.CaptchaPow, auth.CaptchaTurnstile} {
+	for _, k := range []auth.CaptchaKind{auth.CaptchaOff, auth.CaptchaPow, auth.CaptchaTurnstile, auth.CaptchaRecaptcha} {
 		w.set(auth.CaptchaConfig{Kind: k, Difficulty: 18})
 		if got, err := w.p.App.Auth.CaptchaProvider(context.Background()); err != nil || got != k {
 			t.Fatalf("%s: %s %v", k, got, err)
@@ -690,7 +698,7 @@ func TestPowMigrationRoundtrip(t *testing.T) {
 func TestAttackTurnstileActionBinding(t *testing.T) {
 	w := newCaptchaWorld(t, auth.CaptchaTurnstile, 18)
 	w.set(auth.CaptchaConfig{Kind: auth.CaptchaTurnstile, Difficulty: 18, SiteKey: "site", SecretKey: secret.New(turnstileSecret)})
-	tw := newTurnstileWeb(t, w)
+	tw := newSiteverifyWeb(t, w)
 	u := w.p.CreateUser("actionuser", false)
 	ctx := context.Background()
 	ops := map[string]func(auth.CaptchaSolution) error{

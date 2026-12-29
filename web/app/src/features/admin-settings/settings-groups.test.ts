@@ -20,10 +20,6 @@ import { catalogEntry } from "@/features/admin-settings/settings-model";
 
 /** Named one by one, so that a new key below a hidden prefix is not hidden unnoticed. */
 const NOT_SHOWN_YET: readonly SettingKey[] = [
-  "app.avatars.provider",
-  "app.avatars.upload",
-  "auth.recaptcha.secret_key",
-  "auth.recaptcha.site_key",
   "daemon.connect_timeout",
   "daemon.request_timeout",
   "files.editor_max_bytes",
@@ -61,8 +57,12 @@ describe("settings sections", () => {
       "servers",
       "network",
       "data",
+      "integrations",
     ]);
-    expect(areaOfHash("integrations")).toBe("general");
+    // Task: TASK-0548 AC-02
+    expect(shownAreas().at(-1)?.sections).toEqual(["avatars"]);
+    expect(areaOfHash("integrations")).toBe("integrations");
+    expect(areaOfHash("settings-avatars")).toBe("integrations");
     expect(areaOfHash("settings-telemetry")).toBe("general");
     expect(shownAreas().find((area) => area.id === "network")?.sections).toEqual([
       "proxies",
@@ -92,8 +92,12 @@ describe("settings sections", () => {
     });
 
     // Task: TASK-0598 AC-03
-    it("offer the captcha kind recaptcha together with its keys, not before", () => {
-      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, "integrations.");
+    // Task: TASK-0548 AC-01
+    it("offer the captcha kind recaptcha together with its keys, never without them", () => {
+      HIDDEN_PREFIXES.push("auth.recaptcha.");
+      expect(offeredValues(catalogEntry("auth.captcha"))).toEqual(["off", "pow", "turnstile"]);
+      expect(captchaKeys("recaptcha").used).toEqual(["auth.captcha"]);
+      HIDDEN_PREFIXES.splice(0, HIDDEN_PREFIXES.length, ...hidden);
       expect(offeredValues(catalogEntry("auth.captcha"))).toContain("recaptcha");
       expect(captchaKeys("recaptcha")).toEqual({
         used: ["auth.captcha", "auth.recaptcha.site_key", "auth.recaptcha.secret_key"],
@@ -106,10 +110,10 @@ describe("settings sections", () => {
     });
   });
 
-  // Task: TASK-0514 AC-03
-  it("offer every captcha kind but recaptcha, and every choice of another setting", () => {
+  // Task: TASK-0514 AC-03, TASK-0548 AC-01
+  it("offer every captcha kind, and every choice of another setting", () => {
     const values = (key: SettingKey) => offeredValues(catalogEntry(key));
-    expect(values("auth.captcha")).toEqual(["off", "pow", "turnstile"]);
+    expect(values("auth.captcha")).toEqual(["off", "pow", "turnstile", "recaptcha"]);
     expect(values("auth.mfa_required")).toEqual(["none", "admins", "all"]);
   });
 
@@ -169,6 +173,8 @@ describe("settings sections", () => {
         "auth.captcha.pow_difficulty",
         "auth.turnstile.site_key",
         "auth.turnstile.secret_key",
+        "auth.recaptcha.site_key",
+        "auth.recaptcha.secret_key",
       ],
     });
     expect(captchaKeys("pow").used).toEqual(["auth.captcha", "auth.captcha.pow_difficulty"]);

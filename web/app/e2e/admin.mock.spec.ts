@@ -475,8 +475,11 @@ test.describe("a role holder who is not root (mock settings-admin: admin.setting
   }) => {
     await page.goto("/admin/settings?mock=settings-admin#sign-in");
     const captcha = page.getByRole("region", { name: "Sign-in protection" });
-    await expect(captcha.getByLabel("Captcha")).toHaveAttribute("aria-disabled", "true");
-    await expect(captcha.getByLabel("Captcha")).toHaveAccessibleDescription(
+    await expect(captcha.getByLabel("Captcha", { exact: true })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(captcha.getByLabel("Captcha", { exact: true })).toHaveAccessibleDescription(
       /Only a root admin can change this setting/,
     );
     // Task: TASK-0305 AC-01

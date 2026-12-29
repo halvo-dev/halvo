@@ -134,7 +134,7 @@ describe("error messages (TASK-0101 AC-1)", () => {
 
 describe("/admin/settings captcha (SPEC-0009 D15, D49, D59; TASK-0154)", () => {
   // AC: SPEC-0008 AC-14
-  it("explains off, pow and Turnstile and warns that Turnstile sends visitor data to Cloudflare", async () => {
+  it("explains every kind and warns that Turnstile and reCAPTCHA send visitor data to a third party", async () => {
     signIn();
     serveSettings();
     const { user } = renderApp("/admin/settings#sign-in");
@@ -149,6 +149,7 @@ describe("/admin/settings captcha (SPEC-0009 D15, D49, D59; TASK-0154)", () => {
       "Off",
       "Proof of work (recommended, runs locally)",
       "Cloudflare Turnstile (sends visitor data to Cloudflare)",
+      "Google reCAPTCHA (sends visitor data to Google)",
     ]);
     // Task: TASK-0305 AC-01
     // The explanation of the choices sits behind a disclosure (density rule 5).
@@ -162,9 +163,21 @@ describe("/admin/settings captcha (SPEC-0009 D15, D49, D59; TASK-0154)", () => {
     expect(within(captcha).getByLabelText("Turnstile secret key")).not.toBeVisible();
     await user.selectOptions(select, "turnstile");
     expect(within(captcha).getByLabelText("Turnstile secret key")).toBeVisible();
-    expect(within(captcha).getByText("No value is stored.")).toBeVisible();
+    const turnstileSecret = captcha.querySelector<HTMLElement>(
+      '[data-setting="auth.turnstile.secret_key"]',
+    );
+    expect(turnstileSecret).not.toBeNull();
+    expect(within(turnstileSecret ?? captcha).getByText("No value is stored.")).toBeVisible();
     expect(captcha.querySelector("[data-warning=captcha-turnstile]")).toHaveTextContent(
       /Mention this in your privacy policy/,
+    );
+    // Task: TASK-0548 AC-01
+    expect(within(captcha).getByLabelText("reCAPTCHA secret key")).not.toBeVisible();
+    await user.selectOptions(select, "recaptcha");
+    expect(within(captcha).getByLabelText("reCAPTCHA secret key")).toBeVisible();
+    expect(within(captcha).getByLabelText("Turnstile secret key")).not.toBeVisible();
+    expect(captcha.querySelector("[data-warning=captcha-recaptcha]")).toHaveTextContent(
+      /Google receives data about them/,
     );
   });
 
@@ -313,6 +326,7 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
       "Servers",
       "Network and API",
       "Backups and logs",
+      "Integrations",
       "Mail",
       "Banners",
     ]);

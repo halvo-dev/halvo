@@ -92,8 +92,6 @@ const RULES: readonly [prefix: string, section: SettingsSection][] = [
 export const NOT_SHOWN_YET: string[] = [
   "integrations.paste.", // TASK-0543
   "integrations.telemetry.", // TASK-0543
-  "app.avatars.", // TASK-0548
-  "auth.recaptcha.", // TASK-0548, with the captcha kind recaptcha
   "files.editor_max_bytes", // TASK-0578: stored, but the nodes use a fixed limit
   "daemon.", // stored, but no code reads them: the nodes connect to the panel, not the other way
 ];

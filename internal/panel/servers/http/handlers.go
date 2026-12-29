@@ -2,6 +2,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -30,6 +31,14 @@ type Handlers struct {
 	logger *slog.Logger
 	// notify serves the SPEC-0013 notifications and banners (TASK-0123).
 	notify Notifications
+	// avatars returns the addresses of the pictures a viewer may see in the
+	// lists of one server (avatars.Service, SPEC-0009 D102); nil shows none.
+	avatars func(ctx context.Context, viewer authz.Subject, serverID string, userIDs []string) (map[string]string, error)
+}
+
+// SetAvatars wires the pictures of the subusers.
+func (h *Handlers) SetAvatars(addresses func(ctx context.Context, viewer authz.Subject, serverID string, userIDs []string) (map[string]string, error)) {
+	h.avatars = addresses
 }
 
 // New returns the server handlers.

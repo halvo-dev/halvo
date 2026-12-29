@@ -3533,7 +3533,7 @@ export interface paths {
         };
         /**
          * Export the own account data
-         * @description TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). After authentication and sudo, each attempt that reaches the limiter counts against the caller before account data is read. Failures after admission still count. Records account:data.export.
+         * @description TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the uploaded picture, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). After authentication and sudo, each attempt that reaches the limiter counts against the caller before account data is read. Failures after admission still count. Records account:data.export.
          */
         get: operations["exportAccount"];
         put?: never;
@@ -9939,6 +9939,7 @@ export interface components {
             ssh_keys: components["schemas"]["SshKey"][];
             servers: components["schemas"]["AccountExportServer"][];
             activity: components["schemas"]["ActivityEvent"][];
+            avatar?: components["schemas"]["AccountExportAvatar"];
             /**
              * @description Present and true when the administrative export redacts IP fields because the caller lacks admin.activity.ips. The fields sessions[].ip, activity[].ip (actor/request IP) and api_keys[].last_used_ip are null. API-key allowlists are marked with allowed_ips_redacted. Activity event properties, including allocation addresses, retain their catalog values. Omitted for the target user's original IP projection.
              * @enum {boolean}
@@ -9946,6 +9947,17 @@ export interface components {
             ip_redacted?: true;
             /** @description The sections cut at their bound (newest entries kept). */
             truncated: ("sessions" | "servers" | "activity")[];
+        };
+        /** @description The picture the user uploaded (SPEC-0009 D102, D104), also while uploads are off and another picture shows. Omitted without one. The picture of Gravatar or UI Avatars is not stored and not part of the export. */
+        AccountExportAvatar: {
+            /** @enum {string} */
+            content_type: "image/png";
+            width: number;
+            height: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The picture as stored, base64; at most 1048576 bytes, so ceil(1048576 / 3) × 4 = 1398104 characters. */
+            data: string;
         };
         /** @description One live session as listAccountSessions shows it, with the stored user agent. */
         AccountExportSession: {

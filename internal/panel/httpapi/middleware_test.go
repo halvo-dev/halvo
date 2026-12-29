@@ -160,24 +160,25 @@ func TestContentSecurityPolicyFiltersOrigins(t *testing.T) {
 	}
 }
 
-// Audit WEB-07 (TASK-0230): every policy, with and without Turnstile, makes
-// the browser refuse strings at the DOM XSS sinks; only the SPA's policy
+// Audit WEB-07 (TASK-0230): every policy, with and without a captcha service,
+// makes the browser refuse strings at the DOM XSS sinks; only the SPA's policy
 // "halvo" (web/app/src/lib/trusted-types.ts) may create the values, and a
-// second policy of that name is refused.
+// second policy of that name is refused. Only while the captcha is reCAPTCHA
+// the names that Google's script needs are allowed too (TASK-0548).
 func TestContentSecurityPolicyRequiresTrustedTypes(t *testing.T) {
 	t.Parallel()
-	for _, turnstile := range []bool{false, true} {
-		csp := httpapi.ContentSecurityPolicyWith([]string{"https://a.example:8443"}, turnstile)
+	for captcha, policies := range map[string]string{"": "halvo", "off": "halvo", "pow": "halvo", "turnstile": "halvo", "recaptcha": "halvo default goog#html"} {
+		csp := httpapi.ContentSecurityPolicyWith([]string{"https://a.example:8443"}, captcha)
 		directives := map[string]string{}
 		for d := range strings.SplitSeq(csp, ";") {
 			name, value, _ := strings.Cut(strings.TrimSpace(d), " ")
 			directives[name] = value
 		}
 		if got := directives["require-trusted-types-for"]; got != "'script'" {
-			t.Errorf("turnstile=%v: require-trusted-types-for %q in %q", turnstile, got, csp)
+			t.Errorf("%s: require-trusted-types-for %q in %q", captcha, got, csp)
 		}
-		if got := directives["trusted-types"]; got != "halvo" {
-			t.Errorf("turnstile=%v: trusted-types %q in %q", turnstile, got, csp)
+		if got := directives["trusted-types"]; got != policies {
+			t.Errorf("%s: trusted-types %q in %q", captcha, got, csp)
 		}
 	}
 }

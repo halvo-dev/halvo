@@ -56,6 +56,8 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/ratelimit"
 	platformstore "github.com/halvo/halvo/internal/panel/platform/store"
 	"github.com/halvo/halvo/internal/panel/platform/updates"
+	"github.com/halvo/halvo/internal/panel/profile/avatars"
+	profilehttp "github.com/halvo/halvo/internal/panel/profile/http"
 	"github.com/halvo/halvo/internal/panel/schedules"
 	scheduleshttp "github.com/halvo/halvo/internal/panel/schedules/http"
 	"github.com/halvo/halvo/internal/panel/servers"
@@ -150,6 +152,7 @@ type App struct {
 	Roles *authz.Roles
 	// AdminUsers and Branding are the SPEC-0010 admin module (TASK-0092).
 	AdminUsers *admin.Users
+	Avatars    *avatars.Service
 	Branding   *admin.Branding
 	Infra      *infra.Service
 	Servers    *servers.Service
@@ -327,12 +330,12 @@ func New(o Options) (*App, error) {
 	} else if residual != "" {
 		o.Logger.Warn(migrations.ResidualWarning(residual))
 	}
-	// After a rollback the database may hold a captcha kind of the newer
-	// version (SPEC-0009 D101): say what sign-in uses instead.
-	if captcha, err := a.Settings.Get(startup, nil, gensettings.AuthCaptcha); err != nil {
+	// SPEC-0009 D101: an update of the settings refuses reCAPTCHA without its
+	// keys, the environment does not.
+	if missing, err := a.Settings.MissingRecaptchaKeys(startup, nil); err != nil {
 		return nil, err
-	} else if captcha.Replaced {
-		o.Logger.Warn("This version of Halvo has no reCAPTCHA; sign-in asks for a proof of work instead", "setting", string(captcha.Key), "used", captcha.Value)
+	} else if len(missing) > 0 {
+		o.Logger.Warn("reCAPTCHA is selected without its keys: the panel refuses every password sign-in until they are set or auth.captcha has another value", "missing", missing)
 	}
 	if a.Auth, err = auth.NewService(o.Pool, o.Clock, o.Hasher, o.Logger); err != nil {
 		return nil, err
@@ -403,9 +406,9 @@ func New(o Options) (*App, error) {
 		return a.guardPublicOrigin(ctx, tx, base, values, initialURL, o.Dev)
 	})
 	// SPEC-0009 D15, D48, D59, D71, D78 (TASK-0152): the captcha settings,
-	// read on every request (the secret key only while auth.captcha is
-	// turnstile), and the Turnstile sender: a safehttp public client
-	// without redirects, contacted only while auth.captcha is turnstile.
+	// read on every request (the keys of Turnstile and reCAPTCHA only while
+	// auth.captcha is that kind, D101), and the sender of their siteverify
+	// requests: a safehttp public client without redirects, used only then.
 	// The proof-of-work key is derived from the master key (SetMasterKey).
 	a.Auth.SetCaptchaSource(func(ctx context.Context) (auth.CaptchaConfig, error) {
 		kind, err := a.Settings.String(ctx, nil, gensettings.AuthCaptcha)
@@ -417,21 +420,28 @@ func New(o Options) (*App, error) {
 			return auth.CaptchaConfig{}, err
 		}
 		c := auth.CaptchaConfig{Kind: auth.CaptchaKind(kind), Difficulty: int(difficulty)}
-		if c.Kind == auth.CaptchaTurnstile {
-			if c.SiteKey, err = a.Settings.String(ctx, nil, gensettings.AuthTurnstileSiteKey); err != nil {
-				return auth.CaptchaConfig{}, err
-			}
-			if c.SecretKey, err = a.Settings.Secret(ctx, nil, gensettings.AuthTurnstileSecretKey); err != nil {
-				return auth.CaptchaConfig{}, err
-			}
+		var siteKey, secretKey gensettings.Key
+		switch c.Kind {
+		case auth.CaptchaTurnstile:
+			siteKey, secretKey = gensettings.AuthTurnstileSiteKey, gensettings.AuthTurnstileSecretKey
+		case auth.CaptchaRecaptcha:
+			siteKey, secretKey = gensettings.AuthRecaptchaSiteKey, gensettings.AuthRecaptchaSecretKey
+		default:
+			return c, nil
+		}
+		if c.SiteKey, err = a.Settings.String(ctx, nil, siteKey); err != nil {
+			return auth.CaptchaConfig{}, err
+		}
+		if c.SecretKey, err = a.Settings.Secret(ctx, nil, secretKey); err != nil {
+			return auth.CaptchaConfig{}, err
 		}
 		return c, nil
 	})
-	turnstile, err := safehttp.NewPublic(safehttp.PublicConfig{})
+	siteverify, err := safehttp.NewPublic(safehttp.PublicConfig{})
 	if err != nil {
 		return nil, err
 	}
-	a.Auth.SetCaptchaClient(turnstile.Unary())
+	a.Auth.SetCaptchaClient(siteverify.Unary())
 	grants := o.Grants
 	if grants == nil {
 		grants = authz.NewGrants(o.Pool).WithLogger(o.Logger)
@@ -543,6 +553,11 @@ func New(o Options) (*App, error) {
 		Inserter: inserter, Sender: o.Registry, Signer: signer, Eggs: a.Eggs, Resolver: o.Resolver, Wait: o.Wait,
 		Recorder: a.Recorder, Icons: icons,
 	}); err != nil {
+		return nil, err
+	}
+	// SPEC-0009 D102 (TASK-0548): the avatars share the icons' processor.
+	if a.Avatars, err = avatars.New(avatars.Config{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Auth: a.Auth, Authz: a.Authz, Settings: a.Settings,
+		Icons: icons, Public: o.EggFetch}); err != nil {
 		return nil, err
 	}
 	a.Eggs.SetServers(a.Servers)
@@ -730,9 +745,9 @@ func New(o Options) (*App, error) {
 	// SPEC-0010 (TASK-0092): admin user management over the auth owner's
 	// services and the branding images.
 	a.AdminUsers = &admin.Users{Pool: o.Pool, Auth: a.Auth, Roles: a.Roles, Authz: a.Authz, Logger: o.Logger,
-		Accounts: adminAccounts{admin: a.Auth.Admin()}, Servers: a.Servers}
+		Accounts: adminAccounts{admin: a.Auth.Admin()}, Servers: a.Servers, Avatars: a.Avatars}
 	a.Branding = &admin.Branding{Pool: o.Pool, Clock: o.Clock, Logger: o.Logger, Recorder: a.Recorder, Decoder: admin.NewDecoder()}
-	activityReader := &activity.Reader{Pool: o.Pool, Authz: a.Authz, Setting: func(ctx context.Context, k gensettings.Key) (bool, error) {
+	activityReader := &activity.Reader{Pool: o.Pool, Authz: a.Authz, Avatars: a.Avatars.Addresses, Setting: func(ctx context.Context, k gensettings.Key) (bool, error) {
 		return a.Settings.Bool(ctx, nil, k)
 	}}
 	adminOps, err := a.adminHandlers(o)
@@ -772,13 +787,14 @@ func New(o Options) (*App, error) {
 	nodesHTTP.SetResources(a.Servers)
 	a.Handler, err = httpapi.New(httpapi.Config{
 		Logger: o.Logger, PublicURL: o.PublicURL, Version: version.Version,
-		Auth:      authhttp.New(a.Auth, o.Logger).WithAuthorizer(a.Authz).WithExportSources(a.exportSources(o.Pool, activityReader)),
+		Auth:      authhttp.New(a.Auth, o.Logger).WithAuthorizer(a.Authz).WithExportSources(a.exportSources(o.Pool, activityReader)).WithAvatars(a.Avatars),
 		Infra:     nodesHTTP,
 		Servers:   a.serversHandlers(o), // SPEC-0013 notifications (TASK-0123)
 		Eggs:      eggshttp.New(a.Eggs, o.Logger),
 		Backups:   backupshttp.New(o.Logger).WithService(a.Backups),
 		Schedules: scheduleshttp.New(o.Logger).WithService(a.Schedules),
 		Databases: databaseshttp.New(o.Logger).WithService(a.Databases),
+		Avatars:   profilehttp.New(a.Avatars, o.Logger),
 		Activity:  activityhttp.New(o.Logger).WithService(activityReader, a.Settings, a.Authz).WithClock(a.Auth.Now),
 		Mail:      mailhttp.New(o.Logger).WithService(a.MailDelivery, a.Authz, o.Pool, o.Clock).WithNotifications(a.Notifications),
 		Webhooks:  webhookshttp.New(o.Logger).WithService(a.Webhooks),

@@ -9,9 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	gensettings "github.com/halvo/halvo/gen/settings"
-	panelsettings "github.com/halvo/halvo/internal/panel/settings"
 )
 
 // keyPattern is a Halvo configuration variable name.
@@ -287,17 +284,8 @@ func settingsTable(s *source, literals map[string][]keyUse) (string, error) {
 		seen[env] = true
 		var notes []string
 		vals := s.fieldStrings(c, "Values")
-		unavailable := panelsettings.NotImplemented(gensettings.Key(c.Value), nil)
-		if unavailable {
-			notes = append(notes, "not available yet: the panel does not start while it is set")
-		}
 		if len(vals) > 0 {
 			notes = append(notes, "one of "+strings.Join(quoteAll(vals), ", "))
-		}
-		for _, v := range vals {
-			if !unavailable && panelsettings.NotImplemented(gensettings.Key(c.Value), v) {
-				notes = append(notes, code(v)+" is not available yet: the panel does not start with it")
-			}
 		}
 		if mn, mx := s.fieldString(c, "Min"), s.fieldString(c, "Max"); mx != "" && mx != "0" {
 			notes = append(notes, "range "+mn+"–"+mx)
