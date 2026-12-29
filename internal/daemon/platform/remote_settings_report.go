@@ -14,6 +14,7 @@ import (
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/doctor"
+	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/platform/config"
 	"github.com/halvo/halvo/internal/shared/daemonsettings"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -51,6 +52,31 @@ func (r *remoteSettings) nodeRuntime(stored func(context.Context) (*daemonv1.Nod
 			report.DaemonSettings = append(report.DaemonSettings, nodeSettingRows(settings)...)
 		}
 		report.DaemonSettings = boundedRows(report.DaemonSettings)
+		return report
+	}
+}
+
+// withBridgeMTU puts the MTU that the halvo network has into the reports of next,
+// in place of the one in the node settings: a network in use keeps its former MTU
+// (TASK-0675). Without a network that servers can use, and before the first check
+// of it, there is no row.
+func withBridgeMTU(bridge func() (network.BridgeStatus, bool), next func(context.Context) *daemonv1.NodeRuntimeReport) func(context.Context) *daemonv1.NodeRuntimeReport {
+	return func(ctx context.Context) *daemonv1.NodeRuntimeReport {
+		report := next(ctx)
+		i := slices.IndexFunc(report.GetDaemonSettings(), func(r *daemonv1.EffectiveDaemonSetting) bool { return r.GetKey() == "bridge_mtu" })
+		if i < 0 {
+			return report
+		}
+		s, ok := bridge()
+		if !ok || s.State == network.BridgeUnusable {
+			report.DaemonSettings = slices.Delete(report.DaemonSettings, i, i+1)
+			return report
+		}
+		source := daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_DEFAULT
+		if s.MTU != 0 && (s.Want != 0 || s.State != network.BridgeCurrent) { // else Docker chose it
+			source = daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE
+		}
+		report.DaemonSettings[i] = row("bridge_mtu", strconv.FormatUint(uint64(s.MTU), 10), source)
 		return report
 	}
 }

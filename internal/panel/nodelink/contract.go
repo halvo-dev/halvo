@@ -194,7 +194,9 @@ func gatedValue(gate map[protoreflect.FullName][]protoreflect.EnumNumber, enum p
 
 // ForContract returns msg as a node on contract may receive it. A v1.10
 // node gets a copy with v1.11 defaults resolved to the legacy wire format.
-// The v1.12 upload and SFTP fields are stripped for v1.11 and v1.10.
+// The v1.12 upload and SFTP fields are stripped for v1.11 and v1.10, and the
+// MTU for every version below v1.13: such a daemon knows the field, but
+// refuses every start while its network has another MTU (TASK-0675).
 // Strip node overrides from every snapshot. Only unsupported server
 // overrides or an unknown contract version refuse the message. v1.13
 // fields (TASK-0510 to TASK-0513) are stripped where they keep the legacy
@@ -217,15 +219,21 @@ func ForContract[M proto.Message](msg M, contract string) (M, bool) {
 		}
 		return msg, true
 	case infra.UploadSFTPContractVersion:
-		return msg, true
+		if nodeSettingsIn(msg).GetBridgeMtu() == 0 {
+			return msg, true
+		}
+		out := proto.CloneOf(msg)
+		nodeSettingsIn(out).BridgeMtu = 0
+		return out, true
 	case ContractVersion:
 		settings := nodeSettingsIn(msg)
 		if settings == nil || settings.UploadLimitMib == nil && settings.SftpMaxSessionsPerUserServer == nil &&
-			settings.SftpMaxAuthenticatingConnectionsPerIp == nil && settings.SftpKeyOnly == nil {
+			settings.SftpMaxAuthenticatingConnectionsPerIp == nil && settings.SftpKeyOnly == nil && settings.BridgeMtu == 0 {
 			return msg, true
 		}
 		out := proto.CloneOf(msg)
 		settings = nodeSettingsIn(out)
+		settings.BridgeMtu = 0
 		settings.UploadLimitMib = nil
 		settings.SftpMaxSessionsPerUserServer = nil
 		settings.SftpMaxAuthenticatingConnectionsPerIp = nil

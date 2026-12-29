@@ -568,8 +568,9 @@ func (p *portRuntime) BridgeAddrs(context.Context, string) (netip.Addr, netip.Ad
 
 type fakeNet struct{}
 
-func (fakeNet) Require() error               { return nil }
-func (fakeNet) Gateway() (netip.Addr, error) { return netip.MustParseAddr("10.42.0.1"), nil }
+func (fakeNet) Require() error                             { return nil }
+func (fakeNet) Gateway() (netip.Addr, error)               { return netip.MustParseAddr("10.42.0.1"), nil }
+func (fakeNet) BeginStart(context.Context) (func(), error) { return func() {}, nil }
 
 type egressLog struct {
 	mu  sync.Mutex

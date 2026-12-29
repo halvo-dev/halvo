@@ -357,9 +357,6 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	for _, addr := range dns {
 		validated.DnsServers = append(validated.DnsServers, addr.String())
 	}
-	if validated.GetBridgeMtu() != previous.GetBridgeMtu() {
-		c.guard.SuspendSettings()
-	}
 	if err = c.db.SetNodeSettings(ctx, validated); err != nil {
 		_ = c.guard.SetContainerAccess(ctx, nil, c.ports())
 		return c.applied, err

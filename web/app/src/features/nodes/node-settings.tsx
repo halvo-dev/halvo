@@ -87,6 +87,11 @@ export function NodeSettings({ node }: { node: Node }) {
           <SettingsPanel>
             <NodeContainerForm node={node} group="containers" />
           </SettingsPanel>
+          <section aria-label={t`Server network`} className="min-w-0">
+            <SettingsPanel>
+              <NodeContainerForm node={node} group="network" />
+            </SettingsPanel>
+          </section>
           <section aria-label={t`Console limits`} className="min-w-0">
             <SettingsPanel>
               <NodeContainerForm node={node} group="console" />

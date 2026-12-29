@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -82,14 +83,16 @@ func RequireDocker(version string) error {
 }
 
 // HostRoutes lists the host's IPv4 and IPv6 routes (overlap check of D14),
-// without default routes.
-func HostRoutes() ([]netip.Prefix, error) {
+// without default routes and the ones of the interface except.
+func HostRoutes(except string) ([]netip.Prefix, error) { return hostRoutes("/proc/net", except) }
+
+func hostRoutes(dir, except string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
-	if f, err := os.Open("/proc/net/route"); err == nil {
+	if f, err := os.Open(filepath.Join(dir, "route")); err == nil { //nolint:gosec // the kernel's files
 		s := bufio.NewScanner(f)
 		for s.Scan() {
 			fields := strings.Fields(s.Text())
-			if len(fields) < 8 || fields[0] == "Iface" {
+			if len(fields) < 8 || fields[0] == "Iface" || fields[0] == except {
 				continue
 			}
 			dst, e1 := hex.DecodeString(fields[1])
@@ -111,11 +114,11 @@ func HostRoutes() ([]netip.Prefix, error) {
 		}
 		_ = f.Close()
 	}
-	if f, err := os.Open("/proc/net/ipv6_route"); err == nil {
+	if f, err := os.Open(filepath.Join(dir, "ipv6_route")); err == nil { //nolint:gosec // the kernel's files
 		s := bufio.NewScanner(f)
 		for s.Scan() {
 			fields := strings.Fields(s.Text())
-			if len(fields) < 2 {
+			if len(fields) < 10 || fields[9] == except {
 				continue
 			}
 			dst, e1 := hex.DecodeString(fields[0])

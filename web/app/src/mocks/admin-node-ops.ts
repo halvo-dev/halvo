@@ -11,6 +11,7 @@
 // - console address with port 9999: the node loses its connection and takes the
 //   change back; with port 9998 it comes back and the change is in force
 // - log level "error" in force: the next removal of images stops midway
+// The MTU of the server network (TASK-0675) waits while a server of the node runs.
 import { getResponse, HttpHandler, type HttpResponse, type WebSocketHandler } from "msw";
 import { parseAddresses } from "@/features/nodes/node-addresses-form";
 import {
@@ -135,6 +136,8 @@ interface NodeOps {
   status: Settings["status"];
   rejected: Settings["rejected_fields"];
   open: Settings["open_listeners"];
+  /** The MTU the server network has (0: Docker's default). */
+  mtu: number;
   /** The node is gone for this many reads of it. */
   gone: number;
   advertised: string[];
@@ -198,6 +201,17 @@ function effectiveRows(values: DaemonValues): DaemonRow[] {
   return [...rows, ...LOCAL_ROWS];
 }
 
+function mtuRow(mtu: number): DaemonRow {
+  return {
+    name: "bridge_mtu",
+    value: String(mtu),
+    source: mtu === 0 ? "default" : "remote",
+    scope: "panel",
+    locked: false,
+    env_key: null,
+  };
+}
+
 export function createNodeOpsHandlers(
   ctx: CoreOpsContext,
   all: () => readonly (HttpHandler | WebSocketHandler)[],
@@ -226,6 +240,7 @@ export function createNodeOpsHandlers(
         status: "applied",
         rejected: [],
         open: [],
+        mtu: node.settings?.bridge_mtu ?? 0,
         gone: 0,
         advertised: node.advertised_ips ?? [],
       };
@@ -500,6 +515,10 @@ export function createNodeOpsHandlers(
       const { refusal, node, ops } = access(params.node_id, "admin.nodes.read");
       if (refusal !== undefined) return refusal;
       if (ops.status === "pending" && ops.gone === 0 && ends(ops, "settings")) settle(ops);
+      const inUse = ctx
+        .servers()
+        .some((server) => server.node_id === node.id && server.runtime_state !== "offline");
+      if (node.status === "online" && !inUse) ops.mtu = node.settings?.bridge_mtu ?? 0;
       return json(settingsOf(node, ops));
     }),
     onPatch("/api/application/nodes/{node_id}/daemon-settings", async ({ params, request }) => {
@@ -547,7 +566,7 @@ export function createNodeOpsHandlers(
   function settingsOf(node: Node, ops: NodeOps): Settings {
     return {
       configured: ops.configured,
-      effective: outdated(node) ? null : effectiveRows(ops.inForce),
+      effective: outdated(node) ? null : [...effectiveRows(ops.inForce), mtuRow(ops.mtu)],
       status: ops.status,
       rejected_fields: ops.rejected,
       open_listeners: ops.open,

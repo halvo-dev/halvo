@@ -1,12 +1,14 @@
 package nodesettings_test
 
 import (
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
 	"testing"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
+	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/activity/activitytest"
@@ -18,7 +20,7 @@ import (
 // containerDefaults are the values of a node nobody configured.
 func containerDefaults() map[string]any {
 	return map[string]any{"tmpfs_size_mib": 100.0, "tmpfs_exec": false, "pids": 512.0, "dns_servers": []any{},
-		"chown_on_start": false, "console_lines_per_second": 2000.0, "console_backlog_lines": 500.0}
+		"bridge_mtu": 0.0, "chown_on_start": false, "console_lines_per_second": 2000.0, "console_backlog_lines": 500.0}
 }
 
 func containerView(t *testing.T, res paneltest.Response, want map[string]any) {
@@ -46,6 +48,7 @@ func noContainerOverrides(s *daemonv1.NodeSettings) bool {
 		s.GetBridgeMtu() == 0 && !s.GetChownOnStart() && s.GetConsoleLinesPerSecond() == 0 && s.GetConsoleBacklogLines() == 0
 }
 
+// containerFields are the fields of v1.11; TestBridgeMTU covers bridge_mtu.
 var containerFields = []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "chown_on_start",
 	"console_lines_per_second", "console_backlog_lines"}
 
@@ -199,7 +202,8 @@ func TestContainerDefaultsRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, values := range map[string][]any{
-		"tmpfs_size_mib": {0, 4097, 1.5, "1"}, "tmpfs_exec": {"true", 1}, "pids": {0, -1, 32769}, "bridge_mtu": {1400},
+		"tmpfs_size_mib": {0, 4097, 1.5, "1"}, "tmpfs_exec": {"true", 1}, "pids": {0, -1, 32769},
+		"bridge_mtu":     {-1, 1, 1279, 65536, 1400.5, "1400", true},
 		"chown_on_start": {"false"}, "console_lines_per_second": {0, 20001}, "console_backlog_lines": {0, 5001},
 		"dns_servers": {"192.0.2.53", []any{53}, []any{nil}, []string{"192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4"},
 			[]string{"192.0.2.53", "192.0.2.53"}, []string{"2001:db8::1", "2001:DB8:0::1"}, []string{""}, []string{"dns.example.test"}, []string{"192.0.2.53:53"},
@@ -231,4 +235,135 @@ func TestContainerDefaultsRefusals(t *testing.T) {
 	refuse(admin, map[string]any{"pids": 100, "chown_on_start": true}, http.StatusServiceUnavailable, "feature_unavailable")
 	want["pids"] = 100.0
 	containerView(t, uploadSFTPPatch(p, d.NodeID, admin, map[string]any{"pids": 100, "chown_on_start": false}), want)
+}
+
+// The MTU of the server network goes to a v1.13 node and back to Docker's
+// default. The panel shows it as saved, next to the MTU the network has.
+//
+// Task: TASK-0675 AC-01, AC-02
+func TestBridgeMTU(t *testing.T) {
+	n := newDaemonNode(t)
+	mtu := func(want float64) map[string]any { return with(containerDefaults(), "bridge_mtu", want) }
+	patch := func(value any) paneltest.Response {
+		return uploadSFTPPatch(n.p, n.d.NodeID, n.admin, map[string]any{"bridge_mtu": value})
+	}
+	wantWire := func(when string, want uint32) {
+		t.Helper()
+		if got := n.command().GetApplyNodeSettings().GetNodeSettings(); got.GetBridgeMtu() != want {
+			t.Errorf("%s: the node receives %v, want the MTU %d", when, got, want)
+		}
+		if got := n.hello(8443, 2022).GetNodeSettings(); got.GetBridgeMtu() != want {
+			t.Errorf("%s: Hello carries %v, want the MTU %d", when, got, want)
+		}
+	}
+	for _, value := range []uint32{1280, 65535, 1400} {
+		containerView(t, patch(value), mtu(float64(value)))
+		wantWire("set", value)
+	}
+	activitytest.AssertRecorded(t, n.p.Pool, genactivity.AdminNodeUpdate, activitytest.Prop("changed", []string{"bridge_mtu"}))
+
+	// Servers keep the network in use, so the node reports its MTU until then.
+	n.report(&daemonv1.NodeRuntimeReport{DaemonSettings: []*daemonv1.EffectiveDaemonSetting{
+		{Key: "bridge_mtu", Value: new("1500"), Source: daemonv1.DaemonSettingSource_DAEMON_SETTING_SOURCE_REMOTE}}})
+	effective := n.get().Effective
+	if effective == nil || len(*effective) != 1 || (*effective)[0].Name != "bridge_mtu" || (*effective)[0].Value == nil || *(*effective)[0].Value != "1500" {
+		t.Errorf("values in force: %v, want the MTU 1500 of the network", effective)
+	}
+
+	// Null and the stored value change nothing.
+	before := revision(t, n.p, n.d.NodeID)
+	for _, value := range []any{nil, 1400} {
+		containerView(t, uploadSFTPPatch(n.p, n.d.NodeID, n.admin, map[string]any{"bridge_mtu": value, "pids": 512}), mtu(1400))
+	}
+	if got := revision(t, n.p, n.d.NodeID); got != before {
+		t.Errorf("null and the stored value raised the revision from %d to %d", before, got)
+	}
+	containerView(t, patch(0), mtu(0))
+	wantWire("reset", 0)
+
+	if res := uploadSFTPPatch(n.p, n.d.NodeID, n.p.Login(n.p.CreateUser("mtu-user", false)), map[string]any{"bridge_mtu": 1400}); res.Status != http.StatusForbidden {
+		t.Errorf("a regular user: %d %s", res.Status, res.Body)
+	}
+}
+
+// with returns a copy of m with one other value.
+func with(m map[string]any, name string, value any) map[string]any {
+	out := maps.Clone(m)
+	out[name] = value
+	return out
+}
+
+// A daemon below v1.13 refuses every start while its network has another MTU
+// than the settings. So a value needs v1.13, a node that goes back to an
+// earlier version no longer receives it, and the panel says so. Docker's
+// default is accepted for every node.
+//
+// Task: TASK-0675 AC-02
+func TestBridgeMTUNeedsV113(t *testing.T) {
+	n := newDaemonNode(t)
+	set := func(fields map[string]any) paneltest.Response {
+		return uploadSFTPPatch(n.p, n.d.NodeID, n.admin, fields)
+	}
+	refused := func(when, reason string, fields map[string]any) {
+		t.Helper()
+		before := revision(t, n.p, n.d.NodeID)
+		res := set(fields)
+		var body struct{ Code, Reason string }
+		res.JSON(t, &body)
+		if res.Status != http.StatusServiceUnavailable || body.Code != string(apierrors.FeatureUnavailable) || body.Reason != reason {
+			t.Errorf("%s: %d %s, want feature_unavailable with %s", when, res.Status, res.Body, reason)
+		}
+		if got := revision(t, n.p, n.d.NodeID); got != before {
+			t.Errorf("%s: a refused change raised the revision", when)
+		}
+	}
+	unapplied := func(when string, want ...openapi.UnappliedNodeSetting) {
+		t.Helper()
+		var node openapi.Node
+		getNode(n.p, n.d.NodeID, n.admin).JSON(t, &node)
+		var got []openapi.UnappliedNodeSetting
+		if node.Settings.UnappliedFields != nil {
+			got = *node.Settings.UnappliedFields
+		}
+		if !slices.Equal(got, want) || node.Settings.BridgeMtu == nil || *node.Settings.BridgeMtu != 1400 {
+			t.Errorf("%s: unapplied %v, MTU %v; want %v and the saved 1400", when, got, node.Settings.BridgeMtu, want)
+		}
+	}
+	containerView(t, set(map[string]any{"bridge_mtu": 1400}), with(containerDefaults(), "bridge_mtu", 1400.0))
+	unapplied("v1.13")
+
+	node, err := n.p.App.Infra.GetNode(t.Context(), nil, n.d.NodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := n.p.App.Registry.(*nodelink.MemRegistry) //nolint:forcetypeassert // checked in attach
+	registry.SetUnsupportedNodeSettings(n.conn, node.HelloSession, []string{"bridge_mtu"})
+	refused("a build without the setting", "feature_unavailable", map[string]any{"bridge_mtu": 1450})
+	unapplied("a build without the setting", openapi.UnappliedNodeSetting{Field: openapi.UnappliedBridgeMtu, Reason: openapi.UnappliedFeatureUnavailable})
+	// The gate of the MTU does not let another setting pass.
+	registry.SetUnsupportedNodeSettings(n.conn, node.HelloSession, []string{"pids"})
+	refused("next to a default that the build lacks", "feature_unavailable", map[string]any{"bridge_mtu": 1450, "pids": 100})
+	registry.SetUnsupportedNodeSettings(n.conn, node.HelloSession, nil)
+
+	outdated := openapi.UnappliedNodeSetting{Field: openapi.UnappliedBridgeMtu, Reason: openapi.UnappliedNodeOutdated}
+	for _, version := range []string{infra.UploadSFTPContractVersion, infra.ContractVersion, infra.PreviousContractVersion} {
+		n.d.Contract = version
+		if s := n.hello(8443, 2022).GetNodeSettings(); s == nil || s.GetBridgeMtu() != 0 {
+			t.Errorf("a %s node receives %v", version, s)
+		}
+		unapplied(version, outdated)
+		refused(version, "node_outdated", map[string]any{"bridge_mtu": 1450})
+	}
+	// The version of the other defaults is not enough, and a value that both
+	// miss is refused as a whole.
+	n.d.Contract = infra.ContractVersion
+	n.hello(8443, 2022)
+	refused("next to another default", "node_outdated", map[string]any{"pids": 100, "bridge_mtu": 1450})
+	containerView(t, set(map[string]any{"pids": 100}), with(with(containerDefaults(), "bridge_mtu", 1400.0), "pids", 100.0))
+	containerView(t, set(map[string]any{"pids": 512, "bridge_mtu": 0}), containerDefaults())
+
+	// A node that never said Hello.
+	n.d = n.p.EnrollNode("new")
+	refused("before the first Hello", "node_outdated", map[string]any{"bridge_mtu": 1400})
+	containerView(t, set(map[string]any{"bridge_mtu": 0}), containerDefaults())
 }

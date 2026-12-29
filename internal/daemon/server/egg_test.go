@@ -21,6 +21,7 @@ import (
 	"github.com/halvo/halvo/internal/daemon/fs"
 	"github.com/halvo/halvo/internal/daemon/idmap"
 	"github.com/halvo/halvo/internal/daemon/install"
+	"github.com/halvo/halvo/internal/daemon/network"
 	"github.com/halvo/halvo/internal/daemon/resources"
 	"github.com/halvo/halvo/internal/daemon/runtime"
 	"github.com/halvo/halvo/internal/daemon/store"
@@ -91,7 +92,11 @@ func (f *fakeImages) Ensure(ctx context.Context, _, ref string) (string, string,
 	return ref, "", nil
 }
 
-type fakeNetwork struct{ down atomic.Bool }
+// fakeNetwork has the gate of the real guard.
+type fakeNetwork struct {
+	down atomic.Bool
+	gate network.StartGate
+}
 
 func (n *fakeNetwork) Require() error {
 	if n.down.Load() {
@@ -100,6 +105,17 @@ func (n *fakeNetwork) Require() error {
 	return nil
 }
 func (n *fakeNetwork) Gateway() (netip.Addr, error) { return netip.MustParseAddr("172.29.0.1"), nil }
+func (n *fakeNetwork) BeginStart(ctx context.Context) (func(), error) {
+	end, err := n.gate.Enter(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = n.Require(); err != nil {
+		end()
+		return nil, err
+	}
+	return end, nil
+}
 
 // fakeTask is an installer or fixup container.
 type fakeTask struct {

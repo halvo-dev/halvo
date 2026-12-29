@@ -23,11 +23,19 @@ const (
 
 // NetworkInfo is the observed Docker network.
 type NetworkInfo struct {
-	Driver             string
-	BridgeName         string
-	IPv4, IPv6         netip.Prefix
-	GatewayIPv4        netip.Addr
-	MTU                uint32
+	ID string
+	// Own reports a network that halvod created.
+	Own bool
+	// Containers is the number of containers connected right now.
+	Containers  int
+	Driver      string
+	BridgeName  string
+	IPv4, IPv6  netip.Prefix
+	GatewayIPv4 netip.Addr
+	// MTU is the MTU option of the network, MTUSetting the setting it was created
+	// for; 0 is Docker's default. They differ when Docker itself adds an MTU to
+	// networks without one (default-network-opts).
+	MTU, MTUSetting    uint32
 	IPv6Enabled        bool
 	ICC, IPMasquerade  bool
 	Internal, Attached bool
@@ -38,6 +46,9 @@ type Docker interface {
 	// Network returns the network by name, or nil if absent.
 	Network(ctx context.Context, name string) (*NetworkInfo, error)
 	CreateNetwork(ctx context.Context, name string, c Config) error
+	// RemoveNetwork removes the network with this ID. Docker refuses it while a
+	// container is connected.
+	RemoveNetwork(ctx context.Context, id string) error
 	// Subnets lists the subnets of every other Docker network.
 	Subnets(ctx context.Context, except string) ([]netip.Prefix, error)
 	// Disconnect force-disconnects every container from the network and
@@ -63,16 +74,20 @@ var errCheckpoint = errors.New("network: firewall checkpoint failed")
 
 // Guard keeps the bridge and the table verified.
 type Guard struct {
-	Docker  Docker
-	NFT     NFT
-	Config  Config
-	Routes  func() ([]netip.Prefix, error) // host routes, for overlap checks
+	Docker Docker
+	NFT    NFT
+	Config Config
+	// Routes lists the host routes for overlap checks, without the ones of the
+	// interface except.
+	Routes  func(except string) ([]netip.Prefix, error)
 	Resolve func(ctx context.Context) ([]netip.Addr, error)
 	Logger  *slog.Logger
 	// OnApplied persists the verified snapshot under the table writer lock.
 	OnApplied      func(string) error
 	OnAccessStatus func(error)
 	accessStatus   error
+	// OnBridge reports every change of the state of the MTU, and the first one.
+	OnBridge func(BridgeStatus)
 	// RequireSettings gates starts until authenticated settings are applied.
 	RequireSettings bool
 	settingsReady   bool
@@ -104,8 +119,18 @@ type Guard struct {
 	started   bool   // Start ran; egress changes apply at once
 	expected  string // canonical listing after the last apply
 	verified  bool
-	fenced    bool // containers were quarantined and not verified since
+	fenced    bool // no container is on the bridge (quarantined, or the network is gone) and not verified since
 	gateway   netip.Addr
+	// starts holds container starts back while the network is recreated.
+	starts StartGate
+	// networkLock is held while the network is created or recreated. It guards
+	// replacing: halvod removed the network and has no new one yet.
+	networkLock chan struct{}
+	networkOnce sync.Once
+	replacing   bool
+	bridge      BridgeStatus
+	bridgeKnown bool
+	mtuFailed   mtuFailure
 }
 
 func (g *Guard) logger() *slog.Logger {
@@ -162,16 +187,12 @@ func (g *Guard) State() string {
 	return g.expected
 }
 
-// SetBridgeMTU supplies the desired MTU for a missing bridge. An existing
-// bridge is checked at settings acknowledgement and is never replaced here.
+// SetBridgeMTU sets the desired MTU of the bridge. An existing bridge keeps the
+// one it has, and servers go on with it, until Run can recreate the network.
 func (g *Guard) SetBridgeMTU(mtu uint32) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.Config.MTU != mtu {
-		g.Config.MTU = mtu
-		g.settingsReady = false
-		g.notifyLocked()
-	}
+	g.Config.MTU = mtu
 }
 
 // Require gates container creation, starts and installs: network_unavailable
@@ -210,47 +231,72 @@ func (g *Guard) Require() error {
 	}
 }
 
-func overlaps(a, b netip.Prefix) bool { return a.Overlaps(b) }
-
-// ensureNetwork creates the network or verifies an existing one; any
-// difference fails closed and is never adopted or recreated (D-DOCK-05).
+// ensureNetwork creates the network or verifies an existing one. Any difference
+// but the MTU fails closed and is never adopted or recreated (D-DOCK-05).
 func (g *Guard) ensureNetwork(ctx context.Context) (*NetworkInfo, error) {
-	g.mu.Lock()
-	config := g.Config
-	config.PanelAddrs = slices.Clone(config.PanelAddrs)
-	g.mu.Unlock()
+	unlock, err := g.lockNetwork(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	config := g.config()
 	n, err := g.Docker.Network(ctx, NetworkName)
 	if err != nil {
 		return nil, err
 	}
 	if n == nil {
-		others, err := g.Docker.Subnets(ctx, NetworkName)
-		if err != nil {
-			return nil, err
+		// The way back to a network that halvod itself removed stays open.
+		if !g.replacing {
+			err = g.checkSubnets(ctx, config, "")
 		}
-		if g.Routes != nil {
-			routes, err := g.Routes()
-			if err != nil {
-				return nil, err
-			}
-			others = append(others, routes...)
-		}
-		for _, o := range others {
-			if overlaps(o, config.IPv4) || overlaps(o, config.IPv6) {
-				return nil, errors.New("network: the halvo subnets overlap a host route or another Docker network")
-			}
-		}
-		if err = g.Docker.CreateNetwork(ctx, NetworkName, config); err != nil {
-			return nil, err
-		}
-		if n, err = g.Docker.Network(ctx, NetworkName); err != nil || n == nil {
-			return nil, errors.New("network: created network not found")
+		if err == nil {
+			c := config
+			c.MTU = g.creationMTU(config.MTU)
+			n, err = g.create(ctx, c, 0)
 		}
 	}
-	if n.Driver != "bridge" || n.BridgeName != config.Bridge || n.IPv4 != config.IPv4 || n.IPv6 != config.IPv6 || !n.IPv6Enabled || !n.ICC || !n.IPMasquerade || n.Internal || !n.GatewayIPv4.IsValid() || !config.IPv4.Contains(n.GatewayIPv4) {
-		return nil, errors.New("network: an existing Docker network halvo has other settings; fix or remove it (halvod never adopts or recreates it)")
+	if err == nil {
+		err = n.verify(config)
 	}
+	if err != nil {
+		if ctx.Err() == nil {
+			g.bridgeUnusable(err)
+		}
+		return nil, err
+	}
+	g.setBridge(n)
 	return n, nil
+}
+
+// checkSubnets refuses subnets that another Docker network has or a host route
+// covers. The routes of the interface own do not count.
+func (g *Guard) checkSubnets(ctx context.Context, config Config, own string) error {
+	others, err := g.Docker.Subnets(ctx, NetworkName)
+	if err != nil {
+		return err
+	}
+	var routes []netip.Prefix
+	if g.Routes != nil {
+		if routes, err = g.Routes(own); err != nil {
+			return err
+		}
+	}
+	overlaps := func(o netip.Prefix) bool { return o.Overlaps(config.IPv4) || o.Overlaps(config.IPv6) }
+	if i := slices.IndexFunc(others, overlaps); i >= 0 {
+		return fmt.Errorf("network: the subnets of the halvo network overlap %s of another Docker network", others[i])
+	}
+	if i := slices.IndexFunc(routes, overlaps); i >= 0 {
+		return fmt.Errorf("network: the subnets of the halvo network overlap the host route %s", routes[i])
+	}
+	return nil
+}
+
+// verify compares everything but the MTU with the configuration.
+func (n *NetworkInfo) verify(config Config) error {
+	if n.Driver != "bridge" || n.BridgeName != config.Bridge || n.IPv4 != config.IPv4 || n.IPv6 != config.IPv6 || !n.IPv6Enabled || !n.ICC || !n.IPMasquerade || n.Internal || !n.GatewayIPv4.IsValid() || !config.IPv4.Contains(n.GatewayIPv4) {
+		return errors.New("network: an existing Docker network halvo has other settings; fix or remove it (halvod never adopts or recreates it)")
+	}
+	return nil
 }
 
 // check verifies the network and the table against the expected state.
@@ -258,6 +304,11 @@ func (g *Guard) check(ctx context.Context) error {
 	if _, err := g.ensureNetwork(ctx); err != nil {
 		return err
 	}
+	return g.checkTable(ctx)
+}
+
+// checkTable compares the table with the expected state.
+func (g *Guard) checkTable(ctx context.Context) error {
 	g.applyMu.Lock()
 	defer g.applyMu.Unlock()
 	listing, err := g.NFT.List(ctx)
@@ -562,8 +613,13 @@ func (g *Guard) Start(ctx context.Context, previous string) (state string, quara
 		}
 		return "", quarantined, err
 	}
+	// Before the servers of a node that just booted take the network.
+	g.followMTU(ctx)
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if !g.verified {
+		return "", quarantined, ErrUnavailable
+	}
 	return g.expected, quarantined, nil
 }
 
@@ -731,7 +787,8 @@ func interrupted(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout())
 }
 
-// Run ticks every CheckInterval and re-resolves the panel hourly.
+// Run ticks every CheckInterval, re-resolves the panel hourly and recreates the
+// network for another MTU once no container uses it.
 func (g *Guard) Run(ctx context.Context) {
 	ticker := time.NewTicker(CheckInterval)
 	defer ticker.Stop()
@@ -746,6 +803,7 @@ func (g *Guard) Run(ctx context.Context) {
 				last = now
 			}
 			g.Tick(ctx, resolve)
+			g.followMTU(ctx)
 		}
 	}
 }

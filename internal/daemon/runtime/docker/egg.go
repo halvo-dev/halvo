@@ -206,7 +206,11 @@ func (r *Runtime) Network(ctx context.Context, name string) (*network.NetworkInf
 		return nil, nil
 	}
 	mtu, _ := strconv.ParseUint(n.Options["com.docker.network.driver.mtu"], 10, 32)
-	info := &network.NetworkInfo{Driver: n.Driver, BridgeName: n.Options["com.docker.network.bridge.name"], IPv6Enabled: n.EnableIPv6, Internal: n.Internal, MTU: uint32(mtu),
+	setting, err := strconv.ParseUint(n.Labels[mtuLabel], 10, 32)
+	if err != nil {
+		setting = mtu // created before the label, or not by halvod
+	}
+	info := &network.NetworkInfo{ID: n.ID, Own: n.Labels[networkLabel] == "bridge", Containers: len(n.Containers), MTUSetting: uint32(setting), Driver: n.Driver, BridgeName: n.Options["com.docker.network.bridge.name"], IPv6Enabled: n.EnableIPv6, Internal: n.Internal, MTU: uint32(mtu),
 		ICC: n.Options["com.docker.network.bridge.enable_icc"] != "false", IPMasquerade: n.Options["com.docker.network.bridge.enable_ip_masquerade"] != "false"}
 	for _, c := range n.IPAM.Config {
 		switch {
@@ -222,6 +226,21 @@ func (r *Runtime) Network(ctx context.Context, name string) (*network.NetworkInf
 	return info, nil
 }
 
+// Labels of the Halvo bridge: who created it, and for which MTU setting.
+const (
+	networkLabel = "halvo.network"
+	mtuLabel     = "halvo.network.mtu"
+)
+
+// RemoveNetwork removes a network by ID (network.Docker).
+func (r *Runtime) RemoveNetwork(ctx context.Context, id string) error {
+	_, err := r.client.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
+	if isNotFound(err) {
+		return nil
+	}
+	return err
+}
+
 // CreateNetwork creates the Halvo bridge exactly as D14 defines it.
 func (r *Runtime) CreateNetwork(ctx context.Context, name string, c network.Config) error {
 	yes := true
@@ -233,7 +252,7 @@ func (r *Runtime) CreateNetwork(ctx context.Context, name string, c network.Conf
 		Driver: "bridge", EnableIPv4: &yes, EnableIPv6: &yes,
 		IPAM:    &dockernetwork.IPAM{Driver: "default", Config: []dockernetwork.IPAMConfig{{Subnet: c.IPv4, Gateway: c.IPv4.Addr().Next()}, {Subnet: c.IPv6}}},
 		Options: options,
-		Labels:  map[string]string{"halvo.network": "bridge"},
+		Labels:  map[string]string{networkLabel: "bridge", mtuLabel: strconv.FormatUint(uint64(c.MTU), 10)},
 	})
 	return err
 }

@@ -24,6 +24,7 @@ func (d originRootDocker) Network(context.Context, string) (*network.NetworkInfo
 	return &network.NetworkInfo{Driver: "bridge", BridgeName: d.config.Bridge, IPv4: d.config.IPv4, IPv6: d.config.IPv6, GatewayIPv4: d.config.IPv4.Addr().Next(), IPv6Enabled: true, ICC: true, IPMasquerade: true}, nil
 }
 func (originRootDocker) CreateNetwork(context.Context, string, network.Config) error { return nil }
+func (originRootDocker) RemoveNetwork(context.Context, string) error                 { return nil }
 func (originRootDocker) Subnets(context.Context, string) ([]netip.Prefix, error)     { return nil, nil }
 func (originRootDocker) Disconnect(context.Context, string) (int, error)             { return 0, nil }
 

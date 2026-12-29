@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -176,6 +177,12 @@ type fakeDocker struct {
 	others       []netip.Prefix
 	disconnected int
 	creates      int
+	// For the recreation of the network (bridge_test.go).
+	created  []uint32 // the MTU of every creation
+	removed  []string
+	events   []string
+	onCreate func(ctx context.Context, c Config) error
+	onRemove func(ctx context.Context) error
 }
 
 func (d *fakeDocker) Network(context.Context, string) (*NetworkInfo, error) {
@@ -187,11 +194,37 @@ func (d *fakeDocker) Network(context.Context, string) (*NetworkInfo, error) {
 	n := *d.network
 	return &n, nil
 }
-func (d *fakeDocker) CreateNetwork(_ context.Context, _ string, c Config) error {
+func (d *fakeDocker) RemoveNetwork(ctx context.Context, id string) error {
+	if d.onRemove != nil {
+		if err := d.onRemove(ctx); err != nil {
+			return err
+		}
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.network == nil || d.network.ID != id || d.network.Containers > 0 {
+		return errors.New("network has active endpoints")
+	}
+	d.removed = append(d.removed, id)
+	d.events = append(d.events, "remove")
+	d.network = nil
+	return nil
+}
+func (d *fakeDocker) CreateNetwork(ctx context.Context, _ string, c Config) error {
+	if d.onCreate != nil {
+		if err := d.onCreate(ctx, c); err != nil {
+			return err
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.network != nil {
+		return errors.New("network with name halvo already exists")
+	}
 	d.creates++
-	d.network = &NetworkInfo{Driver: "bridge", BridgeName: c.Bridge, IPv4: c.IPv4, IPv6: c.IPv6, GatewayIPv4: c.IPv4.Addr().Next(), IPv6Enabled: true, ICC: true, IPMasquerade: true}
+	d.created = append(d.created, c.MTU)
+	d.events = append(d.events, "create")
+	d.network = &NetworkInfo{ID: fmt.Sprintf("network-%d", d.creates), Own: true, MTU: c.MTU, MTUSetting: c.MTU, Driver: "bridge", BridgeName: c.Bridge, IPv4: c.IPv4, IPv6: c.IPv6, GatewayIPv4: c.IPv4.Addr().Next(), IPv6Enabled: true, ICC: true, IPMasquerade: true}
 	return nil
 }
 func (d *fakeDocker) Subnets(context.Context, string) ([]netip.Prefix, error) { return d.others, nil }
@@ -246,7 +279,7 @@ func TestNetworkFailClosed(t *testing.T) {
 		t.Fatalf("created an overlapping network: %v", err)
 	}
 	g3, d3, _, _ := guard()
-	g3.Routes = func() ([]netip.Prefix, error) {
+	g3.Routes = func(string) ([]netip.Prefix, error) {
 		return []netip.Prefix{netip.MustParsePrefix("fd48:616c:766f::/48")}, nil
 	}
 	if _, _, err := g3.Start(context.Background(), ""); err == nil || d3.creates != 0 {

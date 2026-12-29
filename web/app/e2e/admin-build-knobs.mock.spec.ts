@@ -2,6 +2,8 @@
 // edit, validate and show the defaults, from the keyboard. AC-02: a running
 // server asks for a restart after the change. Reflow at 320 CSS px in German
 // and axe in both colour schemes, with screenshots for the task's Results.
+// TASK-0675 AC-04: the MTU of a node's server network, which waits for the node
+// to recreate the network.
 // TASK-0682 AC-01: the defaults that a node keeps at its own values.
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
@@ -110,6 +112,41 @@ test.describe("keyboard and flows", () => {
     await expect(limits).toContainText("Allowed");
   });
 
+  // Task: TASK-0675 AC-04
+  test("the MTU of the server network waits, and goes back to Docker's default", async ({
+    page,
+  }) => {
+    await page.goto(NODE);
+    const section = page.locator("[data-node-containers=network]");
+    const waiting = section.locator("[data-mtu-state=waiting]");
+    const mtu = section.getByLabel("MTU of the server network");
+    await expect(mtu).toHaveValue("");
+    await expect(waiting).toHaveCount(0);
+    await mtu.fill("1400");
+    await page.keyboard.press("Enter");
+    await expect(section.getByText("The settings were saved.")).toBeVisible();
+    await expect(waiting).toContainText("Waits for the network to be recreated");
+    await expect(waiting).toContainText("keep Docker's default MTU");
+    await waiting.getByText("How to have it sooner").focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      waiting.getByText(/^To have the new value sooner, stop all servers/),
+    ).toBeVisible();
+
+    // The browser reads "e" as an empty field; it must not become the default.
+    await mtu.press("ControlOrMeta+a");
+    await mtu.pressSequentially("e");
+    await page.keyboard.press("Enter");
+    await expect(mtu).toBeFocused();
+    await expect(mtu).toHaveAttribute("aria-invalid", "true");
+    await expect(section.getByText(/^Enter a whole number from 1,280 to 65,535/)).toBeVisible();
+
+    await mtu.fill("");
+    await section.getByRole("button", { name: "Save MTU" }).click();
+    await expect(waiting).toHaveCount(0);
+    await expect(mtu).toHaveAttribute("aria-invalid", "false");
+  });
+
   // Task: TASK-0682 AC-01
   test("a node keeps its locked defaults and takes the others", async ({ page }) => {
     await page.goto(LOCKED_NODE);
@@ -201,6 +238,19 @@ const STATES = [
       await console.getByLabel("Konsolenzeilen pro Sekunde").fill("4000");
       await console.getByRole("button", { name: "Konsolenlimits speichern" }).click();
       await expect(console.getByRole("alert")).toBeVisible();
+    },
+  },
+  {
+    name: "node-mtu",
+    path: NODE,
+    ready: async (page: Page) => {
+      const section = page.locator("[data-node-containers=network]");
+      await section.getByLabel("MTU des Servernetzwerks").fill("1400");
+      await section.getByRole("button", { name: "MTU speichern" }).click();
+      const waiting = section.locator("[data-mtu-state=waiting]");
+      await expect(waiting).toContainText("Wartet, bis das Netzwerk neu angelegt wird");
+      await waiting.getByText("So gilt der Wert früher").click();
+      await expect(waiting.getByText(/^Damit der neue Wert früher gilt/)).toBeVisible();
     },
   },
   {

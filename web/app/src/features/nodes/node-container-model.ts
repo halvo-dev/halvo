@@ -2,24 +2,59 @@
 // (NodeSettings, TASK-0508). Early feedback only; the panel checks every value
 // again and knows more addresses it must refuse (S-15).
 import { canonicalIp } from "@/features/allocations/ports";
+import type { DaemonSettings } from "@/features/nodes/node-ops-queries";
 import type { NodeSettings, Schemas } from "@/lib/api";
 
 export const CONTAINER_LIMITS = {
   pids: { min: 1, max: 32_768 },
   tmpfs_size_mib: { min: 1, max: 4096 },
+  bridge_mtu: { min: 1280, max: 65_535 },
   console_lines_per_second: { min: 1, max: 20_000 },
   console_backlog_lines: { min: 1, max: 5000 },
 } as const;
 export type ContainerNumberField = keyof typeof CONTAINER_LIMITS;
 export type ContainerSwitchField = "tmpfs_exec" | "chown_on_start";
 
-/** The contract defaults of the numeric fields. */
+/** The contract defaults of the numeric fields. An MTU of 0 is Docker's default. */
 export const CONTAINER_DEFAULTS: Record<ContainerNumberField, number> = {
   pids: 512,
   tmpfs_size_mib: 100,
+  bridge_mtu: 0,
   console_lines_per_second: 2000,
   console_backlog_lines: 500,
 };
+
+/** A stored number as the text of its input: Docker's default MTU is an empty field. */
+export function numberText(field: ContainerNumberField, value: number): string {
+  return field === "bridge_mtu" && value === 0 ? "" : String(value);
+}
+
+/** The number an input stands for, or undefined outside its bounds. */
+export function parseNumber(field: ContainerNumberField, text: string): number | undefined {
+  if (field === "bridge_mtu" && text === "") return 0;
+  const { min, max } = CONTAINER_LIMITS[field];
+  const value = Number(text);
+  return /^\d+$/.test(text) && value >= min && value <= max ? value : undefined;
+}
+
+/**
+ * The MTU the server network of a node has while the saved one is not in force
+ * (0: Docker's default), otherwise undefined. The node reports it with its
+ * values in force; a value it does not know or refused is not on its way.
+ */
+export function outdatedMtu(
+  settings: NodeSettings | undefined,
+  reported: DaemonSettings | undefined,
+): number | undefined {
+  const value = reported?.effective?.find(({ name }) => name === "bridge_mtu")?.value;
+  if (value === undefined || value === null || !/^\d+$/.test(value)) return undefined;
+  if (unappliedReason(settings, "bridge_mtu") !== undefined) return undefined;
+  if (reported?.rejected_fields.some(({ field }) => field === "bridge_mtu") === true) {
+    return undefined;
+  }
+  const inForce = Number(value);
+  return inForce === (settings?.bridge_mtu ?? 0) ? undefined : inForce;
+}
 
 export const DNS_SERVERS_MAX = 3;
 

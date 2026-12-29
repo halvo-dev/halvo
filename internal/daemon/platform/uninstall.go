@@ -59,7 +59,7 @@ const holderImageLabel = "halvo.netns_holder.sha256"
 // operator may point it at a shared directory (review H1).
 var daemonStateEntries = []string{
 	"node.json", "node.key", "node.key.pending", "daemon.db", "daemon.db-wal", "daemon.db-shm", store.EnrollmentFile, HostKeyName,
-	"macvlan.json", "container-access.status", "firewall.state", "panel-addrs", mountNamespaceFile,
+	"macvlan.json", "container-access.status", bridgeStatus, "firewall.state", "panel-addrs", mountNamespaceFile,
 	"migration", "install-scripts", "config-staging",
 	// D9 accounts, the status files and the D52 ACME cache.
 	"etc", "machine-id", orphansStatus, remoteSettingsStatus, limitsState, doctor.ScratchStateFile, "acme",
