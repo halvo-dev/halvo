@@ -542,14 +542,15 @@ func (r *remoteSettings) ignored(p *daemonv1.DaemonSettings) []string {
 }
 
 // apply processes the block of a snapshot. The answer is stored; only a failure
-// of the daemon itself is an error.
-func (r *remoteSettings) apply(ctx context.Context, s *daemonv1.NodeSettings) error {
+// of the daemon itself is an error. With anyRevision the block counts although
+// its revision is lower than that of the last one.
+func (r *remoteSettings) apply(ctx context.Context, s *daemonv1.NodeSettings, anyRevision bool) error {
 	if !r.on() {
 		return nil
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if s.GetSettingsRevision() < r.state.Revision {
+	if !anyRevision && s.GetSettingsRevision() < r.state.Revision {
 		return nil // an earlier change that arrives late
 	}
 	want := daemonsettings.FromProto(s.GetDaemon()).Merge(daemonsettings.Settings{}, r.locked)

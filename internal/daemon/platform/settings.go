@@ -297,7 +297,9 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	// SPEC-0017 D9: the daemon block and the fields outside it do not hold
 	// back each other. The block comes first, because its listeners decide
 	// which ports a container never reaches.
-	if err := c.remote.apply(ctx, s); err != nil {
+	// Without a stored revision the settings of the panel count here, too: it was
+	// restored, or enrolled the node again (store.PanelRestored).
+	if err := c.remote.apply(ctx, s, previous.GetSettingsRevision() == 0); err != nil {
 		c.log().Error("daemon settings of the panel not processed", "settings_revision", s.GetSettingsRevision(), "error", err.Error())
 	}
 	if !api.ValidPanelOrigins(s.GetPanelOrigins()) {

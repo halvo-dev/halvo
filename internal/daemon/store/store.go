@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/egg/configfile"
 	"github.com/halvo/halvo/internal/daemon/runtime"
@@ -229,6 +230,12 @@ func (c *Command) Result() *daemonv1.CommandResult {
 		}
 	}
 	r := &daemonv1.CommandResult{CommandId: c.ID, Outcome: c.Outcome, ErrorCode: c.ErrorCode, CompletedAt: timestamppb.New(c.CompletedAt)}
+	if c.NodeSettingsRevision != nil && *c.NodeSettingsRevision == 0 && c.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		// No settings are in force: those of the command are older than the stored
+		// ones. The panel refuses revision 0, and every Hello with it.
+		r.Outcome, r.ErrorCode = daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED, string(apierrors.NetworkUnavailable)
+		return r
+	}
 	if c.NodeSettingsRevision != nil && c.Outcome == daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
 		r.NodeSettings = &daemonv1.NodeSettingsOutcome{SettingsRevision: *c.NodeSettingsRevision}
 		var outcome daemonv1.NodeSettingsOutcome

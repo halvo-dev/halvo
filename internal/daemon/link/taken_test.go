@@ -22,11 +22,12 @@ import (
 // panelState is what a dump of the panel holds of a node: the last event it has,
 // and the revocation log with the versions.
 type panelState struct {
-	events  uint64
-	head    uint64
-	log     map[uint64]*daemonv1.RevocationEntry
-	users   map[string]uint64
-	servers map[string]uint64
+	events   uint64
+	revision uint64 // the revision of the node settings
+	head     uint64
+	log      map[uint64]*daemonv1.RevocationEntry
+	users    map[string]uint64
+	servers  map[string]uint64
 }
 
 func (s panelState) dump() panelState {
@@ -45,6 +46,8 @@ type testPanel struct {
 	stop      context.CancelFunc
 	snapshots int
 	got       []*daemonv1.ServerStateChanged
+	// held are the revisions of the stored settings when those of a Hello come.
+	held []uint64
 }
 
 // newTestPanel has a node with one server that is up, or without one.
@@ -52,17 +55,23 @@ func newTestPanel(t *testing.T, withServer bool) *testPanel {
 	t.Helper()
 	p := &testPanel{linkHarness: newLinkHarness(t), server: ids.New(ids.Server)}
 	p.authority = withAuthority(t, p.linkHarness)
-	p.panelState = panelState{log: map[uint64]*daemonv1.RevocationEntry{}, users: map[string]uint64{}, servers: map[string]uint64{p.server: 1}}
+	p.panelState = panelState{revision: 7, log: map[uint64]*daemonv1.RevocationEntry{}, users: map[string]uint64{}, servers: map[string]uint64{p.server: 1}}
 	observations := []*daemonv1.ServerObservation{}
 	if withServer {
 		p.addServer(t)
 		observations = nil
 	}
 	p.client.Backend = testBackend{observations: observations}
+	p.client.HelloSettings = func(ctx context.Context, s *daemonv1.NodeSettings) error {
+		stored, err := p.store.NodeSettings(ctx)
+		p.held = append(p.held, stored.GetSettingsRevision())
+		return errors.Join(err, p.store.SetNodeSettings(ctx, s))
+	}
 	answer := p.hello
 	p.hello = func(req *daemonv1.HelloRequest) (*daemonv1.HelloResponse, error) {
 		res, err := answer(req)
 		cursor := req.GetRevocationCursor()
+		res.NodeSettings = &daemonv1.NodeSettings{SettingsRevision: p.revision}
 		res.AckedEventSeq, res.RevocationHead, res.SnapshotRequired = p.events, p.head, cursor > p.head
 		for seq := cursor + 1; seq <= p.head; seq++ {
 			if p.log[seq] != nil {
@@ -235,6 +244,9 @@ func TestQuietNodeNoticesARestoredPanel(t *testing.T) {
 				if p.snapshots != 1 || !p.stale(t) {
 					t.Errorf("%d snapshots, the spec is marked: %t", p.snapshots, p.stale(t))
 				}
+				if last := len(p.held) - 1; p.held[last] != 0 {
+					t.Error("the node settings of the restored panel do not count whatever their revision is:", p.held)
+				}
 				p.disconnect(t)
 
 				// The next connection finds nothing any more.
@@ -367,4 +379,47 @@ func TestNodeWithoutAServerTakesTheVersionsAgain(t *testing.T) {
 		}
 		p.disconnect(t)
 	})
+}
+
+// Only the settings of the node changed after the dump. The panel never lowers
+// their revision, so an older one in a Hello shows the restore, also on a node
+// without a server. The next connection finds nothing any more, and settings
+// that arrive while the Hello is on its way are no restore.
+//
+// Task: TASK-0717 AC-01, AC-03
+func TestOlderNodeSettingsShowARestore(t *testing.T) {
+	for name, withServer := range map[string]bool{"a server": true, "no server": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newTestPanel(t, withServer)
+				defer p.close()
+				if !withServer {
+					clear(p.servers)
+				}
+				p.connect(t)
+				p.disconnect(t)
+				answer := p.hello
+				p.hello = func(req *daemonv1.HelloRequest) (*daemonv1.HelloResponse, error) {
+					res, err := answer(req)
+					p.revision++
+					return res, errors.Join(err, p.store.SetNodeSettings(t.Context(), &daemonv1.NodeSettings{SettingsRevision: p.revision}))
+				}
+				p.connect(t)
+				p.disconnect(t)
+				p.hello = answer
+				if stored, err := p.store.NodeSettings(t.Context()); err != nil || stored.GetSettingsRevision() != 8 || p.snapshots != 0 || withServer && p.stale(t) {
+					t.Fatalf("settings during the Hello: %v, %d snapshots, %v", stored, p.snapshots, err)
+				}
+
+				p.revision = 5
+				for range 2 {
+					p.connect(t)
+					p.disconnect(t)
+					if stored, err := p.store.NodeSettings(t.Context()); err != nil || stored.GetSettingsRevision() != 5 || p.snapshots != 1 || withServer && !p.stale(t) {
+						t.Fatalf("settings of the restored panel: %v, %d snapshots, %v", stored, p.snapshots, err)
+					}
+				}
+			})
+		})
+	}
 }

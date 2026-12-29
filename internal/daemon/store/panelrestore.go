@@ -17,7 +17,8 @@ import (
 //
 // What the node took and still has then is the spec of each server. It can be
 // from after the dump, and the panel gives its generation again to another one.
-// So the specs are marked, and each server asks the panel once.
+// So the specs are marked, and each server asks the panel once. The settings of
+// the node can have a higher revision than those of the panel: they lose it.
 
 // EventAfter makes sure that an event above seq is on its way to the panel. If
 // there is none yet, it stores one with the present state of a server, which
@@ -89,8 +90,9 @@ func (s *Store) SpecStale(server *Server) bool {
 	return len(server.Spec) > 0 && (server.SpecStale || server.restores < s.Restores())
 }
 
-// PanelRestored marks the spec of every server. A server that is just being
-// changed keeps the mark with its next commit.
+// PanelRestored marks the spec of every server and lets the next settings of the
+// node count. A server that is just being changed keeps the mark with its next
+// commit.
 func (s *Store) PanelRestored(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -102,11 +104,26 @@ func (s *Store) PanelRestored(ctx context.Context) error {
 	if err = s.markSpecs(ctx, tx); err != nil {
 		return err
 	}
+	if err = forgetSettingsRevision(ctx, tx); err != nil {
+		return err
+	}
 	if err = tx.Commit(); err != nil {
 		return err
 	}
 	s.restores++
 	return nil
+}
+
+// forgetSettingsRevision takes the revision from the stored settings of the
+// node: the next ones of the panel count, whatever their revision is. Until then
+// the stored values stay in force.
+func forgetSettingsRevision(ctx context.Context, tx *sql.Tx) error {
+	settings, err := readNodeSettings(ctx, tx)
+	if err != nil || settings.GetSettingsRevision() == 0 {
+		return err
+	}
+	settings.SettingsRevision = 0
+	return writeNodeSettings(ctx, tx, settings)
 }
 
 func (s *Store) markSpecs(ctx context.Context, tx *sql.Tx) error {

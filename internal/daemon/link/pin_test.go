@@ -21,6 +21,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/halvo/halvo/gen/proto/halvo/daemon/v1/daemonv1connect"
 	"github.com/halvo/halvo/internal/daemon/enroll"
+	"github.com/halvo/halvo/internal/daemon/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 	"github.com/halvo/halvo/internal/shared/secret"
 )
@@ -131,6 +132,10 @@ func TestLinkReportsAChangedPanelCertificate(t *testing.T) {
 	rec := &recordingHandler{stop: cancel, want: newFP}
 	c.Logger = slog.New(rec)
 	c.Backend = testBackend{}
+	if c.Store, err = store.Open(ctx, t.TempDir(), 1); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Store.Close() }()
 	c.Jitter = func(time.Duration) time.Duration { return time.Millisecond }
 	_ = c.Run(ctx)
 	rec.mu.Lock()

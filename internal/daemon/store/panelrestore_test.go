@@ -187,3 +187,70 @@ func TestANewEnrollmentMarksTheSpecs(t *testing.T) {
 		t.Fatal("not marked by a new enrollment")
 	}
 }
+
+// After a restore of the panel, and with a new enrollment, the next settings of
+// the node count although their revision is lower. The stored values stay until
+// then. Without either, and after the next ones, older settings are ignored.
+//
+// Task: TASK-0717 AC-02
+func TestSettingsCountAgain(t *testing.T) {
+	settings := func(revision uint64, reserve uint32) *daemonv1.NodeSettings {
+		return &daemonv1.NodeSettings{SettingsRevision: revision, MemoryReserveMib: reserve}
+	}
+	for name, again := range map[string]func(*testing.T, *Store, string) *Store{
+		"a restore": func(t *testing.T, s *Store, _ string) *Store {
+			if err := s.PanelRestored(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		},
+		"a new enrollment": func(t *testing.T, s *Store, dir string) *Store {
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			return enrolled(t, dir, "another key", 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := enrolled(t, dir, "key", 1)
+			give := func(revision uint64, reserve uint32) {
+				t.Helper()
+				if err := s.SetNodeSettings(t.Context(), settings(revision, reserve)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := func(what string, revision uint64, reserve uint32) {
+				t.Helper()
+				if got, err := s.NodeSettings(t.Context()); err != nil || !proto.Equal(got, settings(revision, reserve)) {
+					t.Fatalf("%s: %v %v", what, got, err)
+				}
+			}
+			give(7, 700)
+			give(5, 500)
+			want("nothing was restored", 7, 700)
+			s = again(t, s, dir)
+			want("before the settings of the panel", 0, 700)
+			give(5, 500)
+			want("the settings of the panel", 5, 500)
+			give(4, 400)
+			want("older ones", 5, 500)
+		})
+	}
+}
+
+// A delivery that leaves the node without settings in force has revision 0. The
+// panel refuses that answer and every Hello with it, so it goes out as a failure,
+// also one that halvod up to 1.0.0-beta.2 has stored.
+//
+// Task: TASK-0717
+func TestStoredAnswerWithoutARevision(t *testing.T) {
+	c := &Command{ID: ids.New(ids.Command), Action: "node-settings", Outcome: daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED, NodeSettingsRevision: new(uint64(0))}
+	if r := c.Result(); r.GetNodeSettings() != nil || r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_FAILED || r.GetErrorCode() != "network_unavailable" {
+		t.Fatal(r)
+	}
+	c.NodeSettingsRevision = new(uint64(3))
+	if r := c.Result(); r.GetNodeSettings().GetSettingsRevision() != 3 || r.GetOutcome() != daemonv1.CommandOutcome_COMMAND_OUTCOME_SUCCEEDED {
+		t.Fatal(r)
+	}
+}

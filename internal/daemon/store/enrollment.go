@@ -219,7 +219,8 @@ func allEqual(stored []uint64, epoch uint64) bool {
 // startAgain makes the store that of a new enrollment. The panel starts with the
 // events, the operations and the activity at 0. Its revocation log may be another
 // one, or go on from an older dump: until its versions are applied, nobody gets
-// in (RestartRevocations), and every server asks for its spec once. What the node
+// in (RestartRevocations), every server asks for its spec once, and the next
+// settings of the node count, whatever their revision is. What the node
 // has stays: servers, commands, and the used tokens, which must not be used again.
 func (s *Store) startAgain(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -242,6 +243,9 @@ func (s *Store) startAgain(ctx context.Context) error {
 	}
 	// The panel may have been restored before it enrolled the node again.
 	if err = s.markSpecs(ctx, tx); err != nil {
+		return err
+	}
+	if err = forgetSettingsRevision(ctx, tx); err != nil {
 		return err
 	}
 	return tx.Commit()

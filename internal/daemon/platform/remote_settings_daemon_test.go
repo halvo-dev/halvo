@@ -320,7 +320,7 @@ func (h *remoteTest) deliver(raw string) *daemonv1.NodeSettingsOutcome {
 
 func (h *remoteTest) send(s *daemonv1.NodeSettings) *daemonv1.NodeSettingsOutcome {
 	h.t.Helper()
-	if err := h.apply(h.t.Context(), s); err != nil {
+	if err := h.apply(h.t.Context(), s, false); err != nil {
 		h.t.Fatal(err)
 	}
 	return h.answer(s.GetSettingsRevision())
@@ -938,7 +938,7 @@ func TestAFailedChangeLeavesTheListeners(t *testing.T) {
 	var unblock func()
 	failed := func(h *remoteTest, message string) {
 		h.revision++
-		if err := h.apply(h.t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(h.t, both))}); err == nil {
+		if err := h.apply(h.t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(h.t, both))}, false); err == nil {
 			h.t.Fatal(message)
 		}
 		// The panel keeps the change as pending.
@@ -1000,7 +1000,7 @@ func TestLostListenerEndsTheDaemon(t *testing.T) {
 		"the change cannot be stored": {bound: true, change: func(h *remoteTest) {
 			h.blockState()
 			h.revision++
-			if err := h.apply(t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, `{"listen":"203.0.113.5:8443"}`))}); !errors.Is(err, errListenerLost) {
+			if err := h.apply(t.Context(), &daemonv1.NodeSettings{SettingsRevision: h.revision, Daemon: block(parseSettings(t, `{"listen":"203.0.113.5:8443"}`))}, false); !errors.Is(err, errListenerLost) {
 				t.Errorf("change: %v", err)
 			}
 		}},

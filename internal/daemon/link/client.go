@@ -355,6 +355,11 @@ func (c *Client) session(ctx context.Context) (err error) {
 	c.sessionMu.Lock()
 	c.cancelSession = cancelSession
 	c.sessionMu.Unlock()
+	// Before the Hello: a GetServer answer that arrives meanwhile can be newer.
+	settings, err := c.Store.NodeSettings(ctx)
+	if err != nil {
+		return connect.NewError(connect.CodeUnavailable, "node settings not read").WithCause(err)
+	}
 	request, err := c.Backend.HelloSnapshot(ctx)
 	if err != nil {
 		return err
@@ -407,7 +412,7 @@ func (c *Client) session(ctx context.Context) (err error) {
 			return connect.NewError(connect.CodeUnauthenticated, "node_auth_failed")
 		}
 	}
-	restored, err := c.restored(ctx, hello)
+	restored, err := c.restored(ctx, hello, settings.GetSettingsRevision())
 	if err == nil && !restored {
 		restored, err = c.forgetVersions(ctx, request)
 	}
