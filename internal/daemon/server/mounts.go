@@ -48,6 +48,16 @@ func (a *actor) prepareMounts(points *mountPoints) ([]runtime.Mount, []store.Ski
 	return binds, out
 }
 
+// skippedMounts is the list for the panel; it is as long as the mounts of the
+// spec at most.
+func skippedMounts(list []store.SkippedMount) []*daemonv1.SkippedMount {
+	var out []*daemonv1.SkippedMount
+	for _, m := range list {
+		out = append(out, &daemonv1.SkippedMount{MountId: m.MountID, Reason: m.Reason})
+	}
+	return out
+}
+
 // releaseMounts drops the server's staging mounts; a failure is logged and
 // retried by the next Prepare or the daemon start's reconciliation.
 func (a *actor) releaseMounts() {

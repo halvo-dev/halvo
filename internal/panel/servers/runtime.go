@@ -133,6 +133,9 @@ func (s *Service) ApplyServerRuntime(ctx context.Context, tx pgx.Tx, nodeID stri
 	// ResourceReport sample beyond the skew bound.
 	if ts := r.GetLastCrashAt(); ts != nil && ts.AsTime().After(s.Clock.Now().Add(MaxRuntimeSkew)) {
 		s.Logger.WarnContext(ctx, "ServerRuntimeReport with a crash time in the future dropped", "node_id", nodeID, "server_id", id)
+		if err := s.applySkippedMounts(ctx, tx, nodeID, id, fromReport, r.GetSkippedMounts()); err != nil {
+			return err
+		}
 		if r.GetPendingStart() == nil {
 			// Its end is news that no later report has to bring again.
 			return dbErr2("clear pending start", store.New(tx).ClearPendingStart(ctx, store.ClearPendingStartParams{ID: id, NodeID: nodeID}))
@@ -171,8 +174,9 @@ WHERE id = $1 AND node_id = $2`, id, nodeID, r.GetCrashLocked(), r.GetConsoleDet
 	}
 	if tag.RowsAffected() == 0 {
 		s.Logger.WarnContext(ctx, "ServerRuntimeReport for a server of another node dropped", "node_id", nodeID, "server_id", id)
+		return nil
 	}
-	return nil
+	return s.applySkippedMounts(ctx, tx, nodeID, id, fromReport, r.GetSkippedMounts())
 }
 
 // ForgetPendingStarts clears the waiting starts of the servers of a node that

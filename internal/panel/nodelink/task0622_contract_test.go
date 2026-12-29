@@ -37,16 +37,16 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // builtShapes are the v1.13 fields with a feature: DeleteServerFiles and its
 // outcome (TASK-0622), the tree_id of a backup and of a listed snapshot
 // (TASK-0550), the host facts of the reports (TASK-0580), the crash lock window
-// and excerpt, and the autostart (TASK-0557), the time zone (TASK-0535,
-// TASK-0558), the node operations with their outcomes and the text of a bundle
-// (TASK-0581), the resumable backup downloads (TASK-0551), the daemon settings,
-// their outcome and the values in force (TASK-0539), the startup mode, the
-// installer's rootfs and its scratch budget (TASK-0555), the native stop and
-// the signals SIGABRT and SIGKILL (TASK-0556), the node settings for the backup
-// exports (TASK-0637), the link tokens (TASK-0615), the waiting start
-// (TASK-0653), and the consent of the operator, the network modes host and
-// custom and the network name (TASK-0535; the daemon side of the consent to
-// mount targets in the data directory is TASK-0558).
+// and excerpt, and the autostart (TASK-0557), the time zone (TASK-0535), the
+// node operations with their outcomes and the text of a bundle (TASK-0581), the
+// resumable backup downloads (TASK-0551), the daemon settings, their outcome
+// and the values in force (TASK-0539), the startup mode, the installer's rootfs
+// and its scratch budget (TASK-0555), the native stop and the signals SIGABRT
+// and SIGKILL (TASK-0556), the node settings for the backup exports
+// (TASK-0637), the link tokens (TASK-0615), the waiting start (TASK-0653), the
+// network modes host and custom with their consent and the network name
+// (TASK-0535), the consent to mount targets in the data directory (TASK-0558),
+// and the mounts that the last start left out (TASK-0677).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -70,14 +70,14 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.StopMethod.native", "halvo.daemon.v1.STOP_SIGNAL_SIGABRT", "halvo.daemon.v1.STOP_SIGNAL_SIGKILL",
 	"halvo.daemon.v1.NodeSettings.pull_private_allowlist", "halvo.daemon.v1.NodeSettings.pull_plain_http", "halvo.daemon.v1.NodeSettings.pull_max_redirects",
 	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
-	"halvo.daemon.v1.ServerRuntimeReport.pending_start",
+	"halvo.daemon.v1.ServerRuntimeReport.pending_start", "halvo.daemon.v1.ServerRuntimeReport.skipped_mounts",
 }
 
 // Once v1.13 is negotiated, the built shapes reach and leave a v1.13 node
 // unchanged. Every other v1.13 shape stays refused or stripped for it, at
 // every path, and older nodes still get none of them.
 //
-// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0558 AC-02 AC-03, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0615 AC-01
+// Task: TASK-0622 AC-04, TASK-0550 AC-01, TASK-0555 AC-01 AC-04, TASK-0556 AC-01, TASK-0557 AC-01 AC-02, TASK-0558 AC-02 AC-03, TASK-0580 AC-01, TASK-0581 AC-01, TASK-0551 AC-01, TASK-0535 AC-02, TASK-0539 AC-01, TASK-0637 AC-01 AC-03, TASK-0677 AC-01, TASK-0615 AC-01
 func TestTASK0622OnlyBuiltFieldsPassForV113(t *testing.T) {
 	negotiateV113(t)
 	shapes, unbuilt := v113Shapes(), v113Shapes()
@@ -146,7 +146,7 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
 		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 35, 36},
 		"halvo.daemon.v1.ServerNetwork": {4}, "halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}, "halvo.daemon.v1.StopMethod": {3},
-		"halvo.daemon.v1.ServerRuntimeReport": {9}}
+		"halvo.daemon.v1.ServerRuntimeReport": {9, 10}}
 	if len(v113Built) != len(want) {
 		t.Fatalf("v113Built = %v", v113Built)
 	}

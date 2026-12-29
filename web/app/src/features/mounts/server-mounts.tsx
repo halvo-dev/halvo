@@ -7,9 +7,10 @@
 
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { HardDriveIcon } from "lucide-react";
+import { HardDriveIcon, TriangleAlertIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Callout } from "@/components/ui/callout";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Badge, QueryFrame } from "@/features/account/account-ui";
 import { PreviewSection } from "@/features/eggs/egg-preview";
@@ -71,6 +72,40 @@ function MountLine({ mount, nameId }: { mount: ServerMount; nameId?: string }) {
   );
 }
 
+/**
+ * TASK-0677: the server last started without this enabled mount. The panel gets
+ * only a code from the node. An admin reads what to do about it, everybody else
+ * whom to ask.
+ */
+function SkippedMountNote({
+  mount,
+  id,
+  admin,
+}: {
+  mount: ServerMount;
+  id: string;
+  admin: boolean;
+}) {
+  const { t } = useLingui();
+  const reason = mount.skipped_reason;
+  if (reason === undefined) return null;
+  const text = {
+    mount_invalid: t`The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details.`,
+    mount_not_allowed: t`The path is among the files of the server. The operator of the node does not allow that.`,
+    mount_shares_filesystem: t`The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only.`,
+  };
+  return (
+    <Callout
+      id={id}
+      variant="warning"
+      icon={<TriangleAlertIcon aria-hidden="true" />}
+      title={t`The server last started without this mount`}
+      description={admin ? text[reason] : t`Ask an admin if the server needs it.`}
+      data-skipped-mount={reason}
+    />
+  );
+}
+
 /** The admin server page section: the fitting mounts, enabled ones checked. */
 export function AdminServerMounts({
   admin,
@@ -85,6 +120,7 @@ export function AdminServerMounts({
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const failureFor = useMountFailureText();
+  const noteId = useId();
   const server = admin.server;
   const query = useQuery(adminServerMountsQueryOptions(server.id));
   // admin.mounts.manage is node-independent (D42); the server must be readable.
@@ -154,12 +190,17 @@ export function AdminServerMounts({
                 <legend className="sr-only">{t`Enabled mounts`}</legend>
                 <ul className="flex min-w-0 flex-col gap-3">
                   {list.data.map((mount) => (
-                    <li key={mount.mount_id} className="min-w-0">
+                    <li key={mount.mount_id} className="flex min-w-0 flex-col gap-2">
                       <label className="flex min-w-0 items-start gap-2 text-sm">
                         <input
                           type="checkbox"
                           className={`${checkboxClass} mt-0.5`}
                           checked={selected.has(mount.mount_id)}
+                          aria-describedby={
+                            mount.skipped_reason !== undefined
+                              ? `${noteId}-${mount.mount_id}`
+                              : undefined
+                          }
                           onChange={(event) => {
                             const next = new Set(selected);
                             if (event.currentTarget.checked) next.add(mount.mount_id);
@@ -169,6 +210,7 @@ export function AdminServerMounts({
                         />
                         <MountLine mount={mount} />
                       </label>
+                      <SkippedMountNote mount={mount} id={`${noteId}-${mount.mount_id}`} admin />
                     </li>
                   ))}
                 </ul>
@@ -285,8 +327,8 @@ export function ServerMountsSection({ server }: { server: Server }) {
         aboutLabel={t`About mounts`}
         about={
           <Trans>
-            Directories of the node that an admin shares with servers. They appear below /mnt/ in
-            the server.
+            Directories of the node that an admin shares with servers. Each one appears in the
+            server at the path below its name.
           </Trans>
         }
       />
@@ -330,7 +372,14 @@ export function ServerMountsSection({ server }: { server: Server }) {
                             aria-disabled={pendingId !== undefined}
                             aria-busy={pendingId === mount.mount_id}
                             aria-labelledby={`${reasonId}-name ${reasonId}-label`}
-                            aria-describedby={!toggleable ? reasonId : undefined}
+                            aria-describedby={
+                              [
+                                !toggleable && reasonId,
+                                mount.skipped_reason !== undefined && `${reasonId}-skipped`,
+                              ]
+                                .filter(Boolean)
+                                .join(" ") || undefined
+                            }
                             onChange={(event) => void toggle(mount, event.currentTarget.checked)}
                           />
                           {/* Named "<mount> Enabled": the checked state says whether it is. */}
@@ -357,6 +406,9 @@ export function ServerMountsSection({ server }: { server: Server }) {
                             {failure.text}
                           </p>
                         )}
+                      </div>
+                      <div className="min-w-0 empty:hidden sm:col-span-2">
+                        <SkippedMountNote mount={mount} id={`${reasonId}-skipped`} admin={false} />
                       </div>
                     </li>
                   );

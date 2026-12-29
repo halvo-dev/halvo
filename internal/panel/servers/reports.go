@@ -372,6 +372,9 @@ func (s *Service) applyStartOutcome(ctx context.Context, tx pgx.Tx, nodeID strin
 		s.Logger.InfoContext(ctx, "start outcome older than the stored one ignored", "server_id", cmd.ServerID, "command_id", cmd.ID)
 		return nil
 	}
+	if err := s.applySkippedMounts(ctx, tx, nodeID, cmd.ServerID, fromStart, o.GetSkippedMounts()); err != nil {
+		return err
+	}
 	createdAt := cmd.CreatedAt
 	if keepArgv {
 		// SPEC-0005 D60: the Hello cut the start-outcome argv; the stored

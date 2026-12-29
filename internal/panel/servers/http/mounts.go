@@ -26,10 +26,16 @@ func MountJSON(m infra.Mount) openapi.Mount {
 	return out
 }
 
-// ServerMountJSON renders a mount as a server sees it: never its host path.
+// ServerMountJSON renders a mount as a server sees it: never its host path, and
+// of the reason why the node left it out only the code.
 func ServerMountJSON(sm servers.ServerMount) openapi.ServerMount {
-	return openapi.ServerMount{MountId: sm.Mount.ID, Name: sm.Mount.Name, Description: sm.Mount.Description,
+	out := openapi.ServerMount{MountId: sm.Mount.ID, Name: sm.Mount.Name, Description: sm.Mount.Description,
 		TargetPath: sm.Mount.TargetPath, ReadOnly: sm.Mount.ReadOnly, UserMountable: sm.Mount.UserMountable, Enabled: sm.Enabled}
+	if sm.SkippedReason != "" {
+		reason := openapi.MountSkippedReason(sm.SkippedReason)
+		out.SkippedReason = &reason
+	}
+	return out
 }
 
 func serverMountList(list []servers.ServerMount) openapi.ServerMountList {

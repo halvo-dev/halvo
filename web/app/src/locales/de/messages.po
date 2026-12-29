@@ -4791,6 +4791,10 @@ msgstr "Stand: <0>{when}</0>"
 msgid "As set for this panel"
 msgstr "Wie für dieses Panel eingestellt"
 
+#: src/features/mounts/server-mounts.tsx
+msgid "Ask an admin if the server needs it."
+msgstr "Bitten Sie einen Admin um Hilfe, wenn der Server ihn braucht."
+
 #: src/features/servers/servers-rail.tsx
 msgid "Ask the owner of a server for more rights if an action you need is missing."
 msgstr "Fehlt Ihnen eine Aktion, bitten Sie den Besitzer des Servers um weitere Rechte."
@@ -8235,8 +8239,8 @@ msgid "Did your browser warn about the certificate?"
 msgstr "Hat Ihr Browser vor dem Zertifikat gewarnt?"
 
 #: src/features/mounts/server-mounts.tsx
-msgid "Directories of the node that an admin shares with servers. They appear below /mnt/ in the server."
-msgstr "Verzeichnisse des Knotens, die ein Admin für Server freigibt. Sie erscheinen im Server unterhalb von /mnt/."
+msgid "Directories of the node that an admin shares with servers. Each one appears in the server at the path below its name."
+msgstr "Verzeichnisse des Knotens, die ein Admin für Server freigibt. Jedes erscheint im Server an dem Pfad, der unter seinem Namen steht."
 
 #: src/features/nodes/node-daemon-text.ts
 #: src/features/nodes/node-redactions.ts
@@ -11129,8 +11133,8 @@ msgid "Host default"
 msgstr "Standard des Hosts"
 
 #: src/features/mounts/mount-pages.tsx
-msgid "Host directories that servers see below /mnt/, for example shared maps or plugins."
-msgstr "Host-Verzeichnisse, die Server unterhalb von /mnt/ sehen, zum Beispiel gemeinsame Karten oder Plugins."
+msgid "Host directories that servers see in their container, for example shared maps or plugins."
+msgstr "Host-Verzeichnisse, die Server in ihrem Container sehen, zum Beispiel gemeinsame Karten oder Plugins."
 
 #: src/features/mounts/mount-editor.tsx
 msgid "Host directory"
@@ -23357,6 +23361,10 @@ msgstr "Der Host konnte nicht gelöscht werden. Versuchen Sie es erneut."
 msgid "The host could not be saved. Check your connection and try again."
 msgstr "Der Host konnte nicht gespeichert werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."
 
+#: src/features/mounts/server-mounts.tsx
+msgid "The host directory or the path in the container breaks a rule of the node, or the directory does not exist there. The daemon log on the node has the details."
+msgstr "Das Host-Verzeichnis oder der Pfad im Container verstößt gegen eine Regel des Knotens, oder das Verzeichnis fehlt dort. Die Details stehen im Daemon-Log auf dem Knoten."
+
 #: src/features/databases/database-hosts-page.tsx
 msgid "The host is removed from the panel. Nothing on the database server changes."
 msgstr "Der Host wird aus dem Panel entfernt. Auf dem Datenbankserver ändert sich nichts."
@@ -23809,9 +23817,13 @@ msgstr "Der Mount konnte nicht gespeichert werden. Versuchen Sie es erneut."
 msgid "The mount is removed from every server. Running servers keep it until their next start. The host directory and its files stay on the nodes."
 msgstr "Der Mount wird von jedem Server entfernt. Laufende Server behalten ihn bis zu ihrem nächsten Start. Das Host-Verzeichnis und seine Dateien bleiben auf den Knoten."
 
+#: src/features/mounts/server-mounts.tsx
+msgid "The mount is writable and on the same filesystem as the server data or backups. Move the host directory to a filesystem of its own, or make the mount read-only."
+msgstr "Der Mount ist beschreibbar und liegt im selben Dateisystem wie die Serverdaten oder Backups. Verschieben Sie das Host-Verzeichnis in ein eigenes Dateisystem, oder stellen Sie den Mount auf „Schreibgeschützt“."
+
 #: src/lib/problem-messages.ts
-msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts, the container path must be below /mnt/, and mounts of one server must not overlap."
-msgstr "Die Mount-Pfade sind ungültig: Beide müssen absolut sein und dürfen keine leeren, \".\"- oder \"..\"-Teile enthalten, der Pfad im Container muss unterhalb von /mnt/ liegen, und die Mounts eines Servers dürfen sich nicht überschneiden."
+msgid "The mount paths are not valid: both must be absolute without empty, \".\" or \"..\" parts. The container path must not be /, /etc, /home or /home/container, must not be in /proc, /sys, /dev or /tmp, and must not be one of the files that Halvo provides in /etc. Mounts of one server must not overlap."
+msgstr "Die Mount-Pfade sind ungültig: Beide müssen absolut sein und dürfen keine leeren, \".\"- oder \"..\"-Teile enthalten. Der Pfad im Container darf nicht /, /etc, /home oder /home/container sein, nicht in /proc, /sys, /dev oder /tmp liegen und keine der Dateien sein, die Halvo in /etc bereitstellt. Die Mounts eines Servers dürfen sich nicht überschneiden."
 
 #: src/features/mounts/mount-pages.tsx
 msgid "The mount was saved. Servers apply it at their next start."
@@ -24830,6 +24842,10 @@ msgstr "Das Passwort ist nicht korrekt."
 msgid "The passwords do not match."
 msgstr "Die Passwörter stimmen nicht überein."
 
+#: src/features/mounts/server-mounts.tsx
+msgid "The path is among the files of the server. The operator of the node does not allow that."
+msgstr "Der Pfad liegt zwischen den Dateien des Servers. Das erlaubt der Betreiber des Knotens nicht."
+
 #: src/features/mounts/mount-editor.tsx
 msgid "The path may have at most 4096 bytes."
 msgstr "Der Pfad darf höchstens 4096 Byte haben."
@@ -25708,6 +25724,10 @@ msgstr "Der Server wartet darauf, dass sein Betreiber sich bei Hytale anmeldet. 
 #: src/features/resources/server-resources.tsx
 msgid "The server keeps its previous values."
 msgstr "Der Server behält seine bisherigen Werte."
+
+#: src/features/mounts/server-mounts.tsx
+msgid "The server last started without this mount"
+msgstr "Der Server ist zuletzt ohne diesen Mount gestartet"
 
 #: src/features/servers/server-list.tsx
 msgid "The server list is back after the update"

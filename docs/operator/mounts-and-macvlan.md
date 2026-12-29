@@ -33,7 +33,7 @@ HALVOD_MOUNT_ROOT=/srv/halvo/mounts
 - A **writable** mount whose root is on the same filesystem as `--servers-dir`, `--backups-dir` or `--state-dir` is refused (`mount_shares_filesystem`). Put writable mounts on their own filesystem and size it yourself: what a server writes there is outside its disk quota (S-06 residual, threat T-C05).
 - Mounts are `nosuid` and `nodev`; writable mounts are also `noexec`; read-only mounts are read-only in the kernel.
 
-A mount that fails a rule is skipped and the server starts without it. The console names it, for example `[halvo] mount /mnt/maps skipped: mount_invalid`, the start reports it in `skipped_mounts`, and the daemon log has the reason (`mount skipped`, field `detail`).
+A mount that fails a rule is skipped and the server starts without it. The console names it, for example `[halvo] mount /mnt/maps skipped: mount_invalid`, the start reports it in `skipped_mounts`, and the daemon log has the reason (`mount skipped`, field `detail`). In the panel, the server's **Mounts** page shows the mount with a note and the reason until a start has all mounts. A node with NodeLink v1.13 or newer reports this for every start, an older one only for starts that the panel ordered.
 
 `halvod` must run in the host's mount namespace so Docker sees its staging mounts (`/run/halvo/mounts`, `--mount-staging-dir`). The packaged unit does; do not add `PrivateMounts=`, `ProtectSystem=` or `ReadWritePaths=` to it. `halvod doctor` checks this (`mount_namespace`, failed when mount roots are configured).
 

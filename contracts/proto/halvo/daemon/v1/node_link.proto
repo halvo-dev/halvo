@@ -251,6 +251,9 @@ message ServerObservation {
 // TASK-0653 amends the reserved v1.13 additively: ServerRuntimeReport 9. From
 // a node below v1.13 the panel strips it (informative only) and shows no
 // waiting start there.
+// TASK-0677 amends the reserved v1.13 additively: ServerRuntimeReport 10. From
+// a node below v1.13 the panel strips it and reads StartOutcome.skipped_mounts
+// instead, which covers only the starts that the panel ordered.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -1329,6 +1332,12 @@ message ServerRuntimeReport {
   // going to start it by itself; unset in the next report after that ended,
   // because the process runs, or the start was refused or canceled.
   PendingStart pending_start = 9;
+  // TASK-0677 (v1.13): the mounts that the last start left out, also when the
+  // daemon started the server by itself; empty: none. ≤ 32. The panel believes
+  // only the node that the server is on, ignores entries beyond the bound and
+  // mounts that the server does not have, and reads an unknown reason as
+  // mount_invalid. It never refuses the report for them.
+  repeated SkippedMount skipped_mounts = 10;
 }
 
 // SPEC-0014 D2 (v1.10): a container with the Halvo labels whose server the
