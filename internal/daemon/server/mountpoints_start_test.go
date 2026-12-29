@@ -262,9 +262,16 @@ func TestMountPointBehindAFence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = p.gate.AcquireFence(t.Context(), "op", root); err != nil {
+		defer func() {
+			if err := root.Close(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}()
+		fence, err := p.gate.AcquireFence(t.Context(), "op", root)
+		if err != nil {
 			t.Fatal(err)
 		}
+		defer fence.Release()
 		begun := time.Now()
 		want(t, p.result(t, p.begin(t)), "done", "server_busy")
 		if time.Since(begun) >= time.Second || consoleHas(t, p.harness, gateBusyLine) || !consoleHas(t, p.harness, "[halvo] start failed: a restore or a transfer has locked the files of this server. Start it again when that is done") {
