@@ -332,6 +332,19 @@ describe("/admin/settings (D20, P-BASE-04)", () => {
     expect(publicURL).toHaveAccessibleDescription(/HALVO_PUBLIC_URL/);
   });
 
+  // Task: TASK-0691 AC-04
+  it("shows the size limit of the editor with its bounds", async () => {
+    signIn();
+    serveSettings(
+      makeSettings({ "files.editor_max_bytes": { value: 8_388_608, source: "database" } }),
+    );
+    renderApp("/admin/settings#servers");
+    const field = await screen.findByLabelText("Maximum file editor size (bytes)");
+    expect(field).toHaveValue("8388608");
+    expect(field).toHaveAccessibleDescription(/From 1 to 16,777,216\./);
+    expect(field).toHaveAccessibleDescription(/older version of Halvo keep 4,194,304 bytes/);
+  });
+
   // TASK-0305 round 2: the catalog in areas, one at a time, each a deep link.
   // Task: TASK-0305 AC-01
   it("shows one area at a time, marks its tab and asks before leaving unsaved changes", async () => {

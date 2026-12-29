@@ -4032,6 +4032,8 @@ func (x *ServerObservation) GetState() ServerState {
 // TASK-0677 amends the reserved v1.13 additively: ServerRuntimeReport 10. From
 // a node below v1.13 the panel strips it and reads StartOutcome.skipped_mounts
 // instead, which covers only the starts that the panel ordered.
+// TASK-0691 amends the reserved v1.13 additively: NodeSettings 35. For a node
+// below v1.13 the panel strips it; such a node keeps the fixed limit of 4 MiB.
 // The whole HelloRequest is at most 1 MiB (SPEC-0005
 // D60): servers, applied_resources, migrations and applied_ports are never
 // truncated and total at most 512 KiB; the truncatable sections are the
@@ -11856,9 +11858,16 @@ type NodeSettings struct {
 	BackupArchiveDigest BackupArchiveDigest `protobuf:"varint,33,opt,name=backup_archive_digest,json=backupArchiveDigest,proto3,enum=halvo.daemon.v1.BackupArchiveDigest" json:"backup_archive_digest,omitempty"` // UNSPECIFIED = on download.
 	// SPEC-0017 D9 (TASK-0512, v1.13): the panel-editable daemon settings. Unset
 	// is the same as an empty block: every row has its local value or default.
-	Daemon        *DaemonSettings `protobuf:"bytes,34,opt,name=daemon,proto3" json:"daemon,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Daemon *DaemonSettings `protobuf:"bytes,34,opt,name=daemon,proto3" json:"daemon,omitempty"`
+	// TASK-0691 (v1.13): the largest file readContent returns, the instance
+	// setting files.editor_max_bytes. The panel derives it for every node and
+	// bumps settings_revision in the transaction that changes the setting, as
+	// with pull_disabled. 1–16777216 bytes; absent: 4 MiB. The daemon never reads
+	// more than 16 MiB. It is not a setting of the node, so it is never a locked
+	// field.
+	EditorMaxBytes *uint32 `protobuf:"varint,35,opt,name=editor_max_bytes,json=editorMaxBytes,proto3,oneof" json:"editor_max_bytes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *NodeSettings) Reset() {
@@ -12113,6 +12122,13 @@ func (x *NodeSettings) GetDaemon() *DaemonSettings {
 		return x.Daemon
 	}
 	return nil
+}
+
+func (x *NodeSettings) GetEditorMaxBytes() uint32 {
+	if x != nil && x.EditorMaxBytes != nil {
+		return *x.EditorMaxBytes
+	}
+	return 0
 }
 
 // SPEC-0017 D9 (TASK-0512, v1.13): the remote rows of the daemon settings
@@ -19278,7 +19294,7 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\aservers\x18\x04 \x03(\v2 .halvo.daemon.v1.ServerResourcesR\aservers\x12@\n" +
 	"\n" +
 	"migrations\x18\x05 \x03(\v2 .halvo.daemon.v1.MigrationStatusR\n" +
-	"migrations\"\x97\x0f\n" +
+	"migrations\"\xdb\x0f\n" +
 	"\fNodeSettings\x12>\n" +
 	"\x1bdisk_overallocation_percent\x18\x01 \x01(\rR\x19diskOverallocationPercent\x12B\n" +
 	"\x1dmemory_overallocation_percent\x18\x02 \x01(\rR\x1bmemoryOverallocationPercent\x122\n" +
@@ -19315,13 +19331,15 @@ const file_halvo_daemon_v1_node_link_proto_rawDesc = "" +
 	"\x12pull_max_redirects\x18\x1f \x01(\rH\x04R\x10pullMaxRedirects\x88\x01\x01\x12:\n" +
 	"\x17backup_export_max_bytes\x18  \x01(\x04H\x05R\x14backupExportMaxBytes\x88\x01\x01\x12X\n" +
 	"\x15backup_archive_digest\x18! \x01(\x0e2$.halvo.daemon.v1.BackupArchiveDigestR\x13backupArchiveDigest\x127\n" +
-	"\x06daemon\x18\" \x01(\v2\x1f.halvo.daemon.v1.DaemonSettingsR\x06daemonB\x13\n" +
+	"\x06daemon\x18\" \x01(\v2\x1f.halvo.daemon.v1.DaemonSettingsR\x06daemon\x12-\n" +
+	"\x10editor_max_bytes\x18# \x01(\rH\x06R\x0eeditorMaxBytes\x88\x01\x01B\x13\n" +
 	"\x11_upload_limit_mibB$\n" +
 	"\"_sftp_max_sessions_per_user_serverB-\n" +
 	"+_sftp_max_authenticating_connections_per_ipB\x10\n" +
 	"\x0e_sftp_key_onlyB\x15\n" +
 	"\x13_pull_max_redirectsB\x1a\n" +
-	"\x18_backup_export_max_bytesJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"\x18_backup_export_max_bytesB\x13\n" +
+	"\x11_editor_max_bytesJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"\"\x8a\a\n" +
 	"\x0eDaemonSettings\x12\x1b\n" +
 	"\x06listen\x18\x01 \x01(\tH\x00R\x06listen\x88\x01\x01\x12$\n" +

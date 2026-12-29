@@ -147,11 +147,24 @@ func uploadLimit(db *store.Store) func(context.Context) (int64, error) {
 	}
 }
 
+// editorMaxBytes is the panel's editor limit in force (TASK-0691); 0 without
+// one or when the store cannot be read, which is the daemon's default.
+func editorMaxBytes(ctx context.Context, db *store.Store) func() uint32 {
+	return func() uint32 {
+		s, err := db.NodeSettings(ctx)
+		if err != nil {
+			return 0
+		}
+		return s.GetEditorMaxBytes()
+	}
+}
+
 // lockedFields are the operator-tunable NodeSettings fields
 // --no-remote-settings keeps at their local values (SPEC-0014 D59), in
 // NodeRuntimeReport.locked_fields. container_access, protected_tuples,
 // sftp_read_only and pull_disabled are never locked: they are always
-// applied (fail closed, or they only restrict; TASK-0128 review m1).
+// applied (fail closed, or they only restrict; TASK-0128 review m1). Nor is
+// editor_max_bytes, a setting of the instance and not of the node (TASK-0691).
 var lockedFields = []string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "macvlan"}
 
 // lockedSinceV113 are the fields --no-remote-settings locks in addition since

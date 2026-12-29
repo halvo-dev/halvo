@@ -1451,7 +1451,7 @@ type ServerInterface interface {
 	// CreateArchive Compress entries into a new archive (file operation)
 	// (POST /api/servers/{server_id}/fs/archives)
 	CreateArchive(w http.ResponseWriter, r *http.Request, serverId ServerID)
-	// ReadContent Read a regular file of at most 4 MiB (editor)
+	// ReadContent Read a regular file up to the editor limit
 	// (GET /api/servers/{server_id}/fs/content)
 	ReadContent(w http.ResponseWriter, r *http.Request, serverId ServerID, params ReadContentParams)
 	// WriteContent Create or replace a file
@@ -4592,7 +4592,7 @@ type StrictServerInterface interface {
 	// CreateArchive Compress entries into a new archive (file operation)
 	// (POST /api/servers/{server_id}/fs/archives)
 	CreateArchive(ctx context.Context, request CreateArchiveRequestObject) (CreateArchiveResponseObject, error)
-	// ReadContent Read a regular file of at most 4 MiB (editor)
+	// ReadContent Read a regular file up to the editor limit
 	// (GET /api/servers/{server_id}/fs/content)
 	ReadContent(ctx context.Context, request ReadContentRequestObject) (ReadContentResponseObject, error)
 	// WriteContent Create or replace a file

@@ -29,7 +29,7 @@ var newerFields = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
 	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
 	"halvo.daemon.v1.ServerNetwork":         {4},
-	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34},
+	"halvo.daemon.v1.NodeSettings":          {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
 	"halvo.daemon.v1.NodeRuntimeReport":     {9, 10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
@@ -105,13 +105,14 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // TASK-0653: the waiting start of the server runtime report. TASK-0677: the
 // mounts that the last start left out. TASK-0558: the time zone of a server, and
 // that the node allows mount targets below the data directory.
+// TASK-0691: the editor limit; an older node keeps 4 MiB.
 var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.Command":               {48, 52, 53, 54, 55, 56},
 	"halvo.daemon.v1.CommandResult":         {20, 24, 25, 26},
 	"halvo.daemon.v1.ConnectRequest":        {27},
 	"halvo.daemon.v1.BackupOutcome":         {11},
 	"halvo.daemon.v1.SnapshotInfo":          {5},
-	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
+	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34, 35},
 	"halvo.daemon.v1.NodeSettingsOutcome":   {2, 3},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.NodeResources":         {10, 11, 12, 13, 14, 15},
@@ -146,7 +147,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 // by its crash policy, and the panel refuses to store another value for a
 // server on such a node.
 var v113Dropped = map[protoreflect.FullName][]protoreflect.FieldNumber{
-	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34},
+	"halvo.daemon.v1.NodeSettings":          {29, 30, 31, 32, 33, 34, 35},
 	"halvo.daemon.v1.NodeRuntimeReport":     {10, 11, 12, 13, 14, 15, 16},
 	"halvo.daemon.v1.ServerRuntimeReport":   {9, 10},
 	"halvo.daemon.v1.ServerSpec":            {35, 36},

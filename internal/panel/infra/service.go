@@ -210,6 +210,16 @@ func (n Node) KnowsBackupExports() bool {
 	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
 }
 
+// EditorLimitContractVersion is the first minor with the editor limit of the
+// panel (TASK-0691). It is not negotiated yet either.
+const EditorLimitContractVersion = "v1.13"
+
+// SupportsEditorLimit reports whether the current enrollment negotiated a minor
+// that carries files.editor_max_bytes. Any other node reads up to 4 MiB.
+func (n Node) SupportsEditorLimit() bool {
+	return n.LastSeenAt != nil && n.knowsContract(EditorLimitContractVersion)
+}
+
 func (n Node) knowsContract(minimum string) bool {
 	if n.ContractVersion == nil {
 		return false
