@@ -66,7 +66,7 @@ func e2eUpdateNode(ctx context.Context, stateDir, updateDir, releaseURL, e2eDir 
 	if err != nil {
 		return err
 	}
-	db, err := store.Open(ctx, stateDir, state.Epoch)
+	db, err := openStore(ctx, stateDir, state)
 	if err != nil {
 		return err
 	}

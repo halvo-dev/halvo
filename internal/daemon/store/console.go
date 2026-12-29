@@ -10,10 +10,13 @@ import (
 )
 
 const consoleAliasesSchema = `CREATE TABLE IF NOT EXISTS console_aliases (alias_id TEXT PRIMARY KEY,canonical_id TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS console_aliases_canonical ON console_aliases(canonical_id);
-INSERT OR IGNORE INTO console_aliases(alias_id,canonical_id)
-SELECT id,json_extract(data,'$.Console.AliasOf') FROM commands
-WHERE CASE WHEN json_valid(data) THEN coalesce(json_extract(data,'$.Console.AliasOf'),'')<>'' ELSE 0 END;`
+CREATE INDEX IF NOT EXISTS console_aliases_canonical ON console_aliases(canonical_id);`
+
+// missingAliases are the commands of an older halvod that are an alias without
+// a row in console_aliases.
+const missingAliases = ` FROM commands
+WHERE CASE WHEN json_valid(data) THEN coalesce(json_extract(data,'$.Console.AliasOf'),'')<>'' ELSE 0 END
+AND id NOT IN (SELECT alias_id FROM console_aliases)`
 
 // ConsoleWrite journals only effect identity and outcome, never console text.
 // Phase writing is durable before stdin; written is durable after a full write.

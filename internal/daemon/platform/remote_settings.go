@@ -64,9 +64,11 @@ type refusedSetting struct {
 
 // remoteState is what the daemon remembers of the panel's block.
 type remoteState struct {
-	// Node and Epoch are the enrollment the block belongs to (S-04).
+	// Node, Epoch and Key, the fingerprint of the node's key, are the
+	// enrollment the block belongs to (S-04). An older halvod knows no Key.
 	Node  string `json:"node"`
 	Epoch uint64 `json:"epoch"`
+	Key   string `json:"key,omitempty"`
 	// Revision is the last processed settings revision with its answer:
 	// Refused are fields of the block, Outside other fields of NodeSettings.
 	Revision uint64                      `json:"revision"`
@@ -147,12 +149,12 @@ func newRetry() retry { return retry{Backoff: backoff.New(retryFirst, retryMost)
 func (r *retry) failed() { r.at = time.Now().Add(r.Next()) }
 
 // newRemoteSettings loads the block that was in force before the restart.
-func newRemoteSettings(c config.Config, contract, node string, epoch uint64, logger *slog.Logger) *remoteSettings {
+func newRemoteSettings(c config.Config, contract, node string, enrollment store.Enrollment, logger *slog.Logger) *remoteSettings {
 	listen := new(net.ListenConfig).Listen
 	r := &remoteSettings{local: c, locked: lockedDaemonSettings(c), enabled: speaksDaemonSettings(contract), logger: logger,
 		onChange: func(liveSettings) {}, report: func() {}, hello: func() {},
 		interval: make(chan struct{}, 1), wake: make(chan struct{}, 1), lost: make(chan error, 1), listenAgain: newRetry(), saveAgain: newRetry(),
-		state: remoteState{Node: node, Epoch: epoch}, data: newService(daemonsettings.Listen, listen), sftp: newService(daemonsettings.SFTPListen, listen)}
+		state: remoteState{Node: node, Epoch: enrollment.Epoch, Key: enrollment.Fingerprint()}, data: newService(daemonsettings.Listen, listen), sftp: newService(daemonsettings.SFTPListen, listen)}
 	if r.enabled {
 		stored, err := readRemoteState(c.StateDir)
 		switch {
@@ -160,7 +162,8 @@ func newRemoteSettings(c config.Config, contract, node string, epoch uint64, log
 			// The panel delivers its block again with the next Hello.
 			r.state.Waiting = true
 			logger.Error("stored daemon settings not readable; a listener that is not set on this node stays closed until the panel sends its settings", "error", err.Error())
-		case stored.Node == node && stored.Epoch == epoch:
+		case stored.Node == node && stored.Epoch == r.state.Epoch && (stored.Key == "" || stored.Key == r.state.Key):
+			stored.Key = r.state.Key
 			r.state = r.unlocked(stored)
 		default:
 			// Of another enrollment (S-04), or there is none.
