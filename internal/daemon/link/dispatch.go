@@ -70,13 +70,16 @@ func (d *dispatcher) logOutcome(id, action string, message *daemonv1.ConnectRequ
 }
 
 func (d *dispatcher) submit(command *daemonv1.Command) {
-	id, action, _, err := server.ValidateCommand(command)
+	id, action, err := validateCommand(command)
 	if err != nil {
 		d.logger().Warn("command rejected", "command_id", command.GetCommandId(), "error_code", runtime.Code(err))
 		d.send(commandFailure(command, err))
 		return
 	}
 	d.logger().Info("command received", "command_id", command.GetCommandId(), "server_id", id, "action", action)
+	if action == actionLinkToken {
+		id = actionLinkToken + ":" + id // a queue of its own
+	}
 	d.mu.Lock()
 	if d.slots == nil {
 		d.slots = map[string]*dispatchSlots{}
@@ -88,8 +91,11 @@ func (d *dispatcher) submit(command *daemonv1.Command) {
 	}
 	isStop := server.Reserved(action)
 	full := (!isStop && (slots.normal >= 4 || d.normal >= 256)) || (isStop && (slots.stop >= 2 || d.stop >= 128))
-	if action == "node-settings" {
+	switch action {
+	case "node-settings":
 		full = slots.normal >= 4
+	case actionLinkToken:
+		full = slots.normal >= linkTokenSlots
 	}
 	if full {
 		d.mu.Unlock()
@@ -103,7 +109,7 @@ func (d *dispatcher) submit(command *daemonv1.Command) {
 		d.stop++
 	} else {
 		slots.normal++
-		if action != "node-settings" {
+		if countsForNode(action) {
 			d.normal++
 		}
 	}
@@ -119,6 +125,12 @@ func (d *dispatcher) submit(command *daemonv1.Command) {
 	if fresh {
 		go d.run(id, slots)
 	}
+}
+
+// countsForNode reports whether a command counts toward the node's limit of
+// normal commands. The others have a queue and a limit of their own.
+func countsForNode(action string) bool {
+	return action != "node-settings" && action != actionLinkToken
 }
 
 func (d *dispatcher) run(id string, slots *dispatchSlots) {
@@ -159,7 +171,7 @@ func (d *dispatcher) run(id string, slots *dispatchSlots) {
 			d.stop--
 		} else {
 			slots.normal--
-			if job.action != "node-settings" {
+			if countsForNode(job.action) {
 				d.normal--
 			}
 		}

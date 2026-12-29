@@ -44,6 +44,12 @@ func (s *Service) lockIssuer(ctx context.Context, tx pgx.Tx, userID string) (int
 // this order after the node (lock order, internal/panel/doc.go). Only an
 // encrypted token is stored; exp and jti come from the unchanged signer.
 func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server, backup string) (openapi.BackupDownloadGrant, error) {
+	return s.createDownload(ctx, sub, server, backup, false)
+}
+
+// createDownload is CreateDownload; stream asks the node to stream the backup
+// also when it could build an export of it (CreateLinkDownload).
+func (s *Service) createDownload(ctx context.Context, sub authz.Subject, server, backup string, stream bool) (openapi.BackupDownloadGrant, error) {
 	var out openapi.BackupDownloadGrant
 	if err := s.CheckClient(ctx, sub, server, permissions.ServerBackupsDownload); err != nil {
 		return out, err
@@ -137,7 +143,7 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 			return err
 		}
 		var resumable *bool
-		if !exports {
+		if stream || !exports {
 			resumable = new(bool)
 		}
 		id := ids.New(ids.BackupDownload)
@@ -156,6 +162,45 @@ func (s *Service) CreateDownload(ctx context.Context, sub authz.Subject, server,
 		return s.recordBackup(ctx, tx, sub, server, v.owner, backup, genactivity.ServerBackupDownload, map[string]any{})
 	})
 	return out, err
+}
+
+// LinkDownload is a prepared download as a link to it needs it (SPEC-0016 D27).
+type LinkDownload struct {
+	Ready bool
+	// TokenJTI names the prepared download on the node; its token is never
+	// shown.
+	TokenJTI                     string
+	AuthVersion, GrantGeneration int64
+	ExpiresAt                    time.Time
+}
+
+// CreateLinkDownload is CreateDownload for a single-use link: a link works
+// once, so the node streams the backup and builds no export for a resumed
+// download. It returns the id of the download.
+func (s *Service) CreateLinkDownload(ctx context.Context, sub authz.Subject, server, backup string) (string, error) {
+	grant, err := s.createDownload(ctx, sub, server, backup, true)
+	return grant.DownloadId, err
+}
+
+// LinkDownload returns the download id of CreateLinkDownload, not Ready while
+// the node prepares it, and the reason when it ended.
+func (s *Service) LinkDownload(ctx context.Context, id string) (LinkDownload, error) {
+	var d LinkDownload
+	var state string
+	var code *string
+	if err := s.Pool.QueryRow(ctx, `SELECT state,error_code,token_jti,issued_auth_version,issued_grant_generation,expires_at FROM backups.downloads WHERE id=$1`, id).Scan(&state, &code, &d.TokenJTI, &d.AuthVersion, &d.GrantGeneration, &d.ExpiresAt); err != nil {
+		return LinkDownload{}, domainError(err)
+	}
+	switch {
+	case state == "preparing":
+		return LinkDownload{}, nil
+	case state == "ready" && s.Clock.Now().Before(d.ExpiresAt):
+		d.Ready = true
+		return d, nil
+	case code != nil:
+		return LinkDownload{}, problem.New(apierrors.Code(*code), "The node could not prepare the download.")
+	}
+	return LinkDownload{}, unavailable()
 }
 
 // Download reveals a ready token only to the issuing, still authorized user.

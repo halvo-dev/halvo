@@ -419,7 +419,8 @@ func Run(ctx context.Context, c config.Config) error {
 		return monitor.Report(ctx, diskFields(dirs), host.nodeResources(nodeResources(dirs, db)))
 	}
 	defer manager.Close()
-	client.Backend = manager
+	// SPEC-0016 D27 (TASK-0615): the state of link tokens.
+	client.Backend = link.WithLinkTokens(manager, &link.LinkTokens{Store: db, NodeID: state.NodeID, Logger: logger})
 	verifier, err := tokens.NewDataPathVerifier(state.NodeID, state.SigningKeys, nil)
 	if err != nil {
 		return err
@@ -547,6 +548,10 @@ func Run(ctx context.Context, c config.Config) error {
 	files.Backups, files.Exports = manager, manager
 	files.Console = manager
 	files.Activity = recorder
+	files.Links = &api.Links{Store: db, NodeID: state.NodeID, UploadLimit: func(ctx context.Context) (int64, error) {
+		s, e := db.NodeSettings(ctx)
+		return int64(s.GetUploadLimitMib()) << 20, e
+	}}
 	files.WriteFenced = registry.FenceWrites
 	files.TransferFenced = transfers.Fenced
 	files.Transfers = transfers

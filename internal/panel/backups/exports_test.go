@@ -8,12 +8,17 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
+	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/backups"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/platform/db"
+	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/shared/ids"
+	"github.com/halvo/halvo/internal/shared/secret"
 	"github.com/halvo/halvo/internal/shared/tokens"
 
 	"github.com/jackc/pgx/v5"
@@ -285,6 +290,49 @@ func TestResumableDownloadStreamedByTheNode(t *testing.T) {
 				t.Fatal("the stream has no lease", n)
 			}
 		})
+	}
+}
+
+// The download of a single-use link streams also from a node that builds
+// exports, and names the prepared download only once the node has it.
+//
+// Task: TASK-0615 AC-03
+func TestLinkDownloadIsAStream(t *testing.T) {
+	w := newExportWorld(t)
+	sess, _, err := w.p.App.Auth.Authenticate(t.Context(), secret.New(w.cookie))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := auth.WithSession(t.Context(), sess)
+	id, err := w.s.CreateLinkDownload(ctx, w.subj, w.server, w.backup.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := w.s.LinkDownload(ctx, id); err != nil || d != (backups.LinkDownload{}) {
+		t.Fatalf("before the node answered: %+v, %v", d, err)
+	}
+	first := w.deliver(t, id)
+	p := first.GetPrepareBackupDownload()
+	if p.GetResumableExport() {
+		t.Fatal("the node was asked for an export")
+	}
+	w.result(t, first.CommandId, "")
+	d, err := w.s.LinkDownload(ctx, id)
+	if err != nil || !d.Ready || d.TokenJTI != p.GetTokenJti() || !d.ExpiresAt.Equal(p.GetExpiresAt().AsTime()) || d.AuthVersion < 1 || d.GrantGeneration < 1 {
+		t.Fatalf("%+v, %v; prepared %v", d, err, p)
+	}
+	w.p.Clock.Advance(tokens.DataPathLifetime)
+	if d, err := w.s.LinkDownload(ctx, id); err == nil || d.Ready {
+		t.Fatalf("an expired download: %+v, %v", d, err)
+	}
+
+	id, err = w.s.CreateLinkDownload(ctx, w.subj, w.server, w.backup.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.result(t, w.deliver(t, id).CommandId, "backup_interrupted")
+	if _, err := w.s.LinkDownload(ctx, id); problem.CodeOf(err) != apierrors.BackupInterrupted {
+		t.Fatalf("a refused download: %v", err)
 	}
 }
 

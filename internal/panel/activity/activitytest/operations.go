@@ -232,6 +232,7 @@ var DaemonOperationEvents = map[string][]genactivity.Name{
 	"extractArchive":  {genactivity.ServerFileDecompress},
 	"moveEntries":     {genactivity.ServerFileRename},
 	"writeContent":    {genactivity.ServerFileWrite},
+	"linkUploadFiles": {genactivity.ServerFileWrite}, // TASK-0615
 
 	// SPEC-0014 (TASK-0128, D64): the final entries of the copy, pull and
 	// archive download (TASK-0133, still 501 stubs); the archive download

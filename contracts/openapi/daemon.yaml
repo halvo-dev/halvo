@@ -27,6 +27,12 @@
 # server yet; gen/datapath lists it in PeerEndpoints, not in Endpoints (the
 # browser File API).
 #
+# SPEC-0016 D27 (TASK-0615): the routes below /api/links/ are the only ones
+# with a token in the URL, for integrations that need an address they can open.
+# A link token (security scheme linkToken) opens one of them once and is
+# refused everywhere else, and no data-path token opens a link route.
+# gen/datapath lists them in LinkEndpoints, not in Endpoints.
+#
 # SPEC-0014 (TASK-0128): copyFile, searchFiles, createPull, the download
 # sessions (D34, D61), downloadArchive (D47) and getInstallLog (scope
 # install.read, the only route of that scope, D60). createDownloadSession and
@@ -1094,6 +1100,134 @@ paths:
               $ref: '#/components/headers/ContentRange'
         default:
           $ref: '#/components/responses/Problem'
+  /api/links/servers/{server_id}/files/download:
+    get:
+      operationId: linkDownloadFile
+      tags: [links]
+      security:
+        - linkToken: []
+      summary: Download the file of a link
+      description: >-
+        SPEC-0016 D27 (TASK-0615). Streams the one file the link was made for,
+        as downloadFile does; no Range. The token opens this route once and
+        within 15 minutes. It is used up by the first request that passes the
+        checks of the token, the state of the server and the download limits,
+        also when that request fails afterwards. An unknown, used or expired
+        token, one made for another server or operation, and one whose user
+        lost access since (S-03) answer the same 401 token_invalid without a
+        reason; session_revoked is for a user who loses access while the
+        request runs. A query with a missing, repeated or malformed token answers 400
+        bad_request before any lookup. HEAD answers 405 and uses up nothing.
+        The Origin header is ignored, because the link is the only credential
+        and no cookie is read; only a panel origin may read the answer in a
+        browser. Every answer carries Referrer-Policy no-referrer and
+        Cache-Control no-store, and the query is never logged. Records
+        server:file.download.
+      x-halvo-scope: files.read
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [authorization_unavailable, bad_request, file_denied, file_type_unsupported, internal, not_found, rate_limited, server_deleting, server_not_ready, session_revoked, storage_failed, storage_migration_required, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+      responses:
+        '200':
+          description: The file as an attachment.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/links/servers/{server_id}/files/upload:
+    post:
+      operationId: linkUploadFiles
+      tags: [links]
+      security:
+        - linkToken: []
+      summary: Upload files with a link
+      description: >-
+        SPEC-0016 D27 (TASK-0615). One request with 1 to 100 parts named files
+        (multipart/form-data, each with a file name; up to 100 other parts are
+        ignored and hold at most 64 KiB each). The token follows the rules of
+        linkDownloadFile. The link was made for one directory; directory names
+        it or a directory below it, and any other one is refused with
+        token_invalid before the token is used up. Missing directories are
+        created. Of a file name only the last segment counts. An existing file
+        is replaced only when the user of the link may update files; otherwise
+        the answer is 409 file_exists. Content-Length is required (missing or
+        chunked: 400 bad_request); a request above the effective node
+        upload_limit_mib answers 413 file_too_large before the body is read.
+        The parts are written one after another through the checks of
+        writeContent (quota, disk reserve, file denylist). The first failure
+        ends the request; files written before it stay, and the failed one
+        leaves nothing behind. Records server:file.write with the written
+        paths.
+      x-halvo-scope: files.write
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [authorization_unavailable, bad_request, disk_reserve_exceeded, disk_usage_unknown, file_denied, file_exists, file_operation_timeout, file_too_large, file_type_unsupported, internal, not_found, quota_exceeded, rate_limited, server_busy, server_deleting, server_not_ready, server_restoring, server_transferring, session_revoked, storage_failed, storage_migration_required, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - $ref: '#/components/parameters/LinkDirectory'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LinkUploadForm'
+      responses:
+        '200':
+          description: Every file was written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkUpload'
+        default:
+          $ref: '#/components/responses/Problem'
+  /api/links/servers/{server_id}/backups/{backup_id}/download:
+    get:
+      operationId: linkDownloadBackup
+      tags: [links]
+      security:
+        - linkToken: []
+      summary: Download the backup of a link
+      description: >-
+        SPEC-0016 D27 (TASK-0615). Streams the backup as gzip tar, as
+        downloadBackup does without a resumable export; no Range. The token
+        follows the rules of linkDownloadFile and expires with the prepared
+        download it opens; the limit of running backup downloads counts only
+        after the token is used up (429 rate_limited). A prepared download does
+        not survive a restart of the node (404 not_found). The panel recorded server:backup.download when it
+        made the link.
+      x-halvo-scope: backup.download
+      x-halvo-data-perms: []
+      x-halvo-route-class: transfer
+      x-halvo-errors: [authorization_unavailable, bad_request, internal, not_found, rate_limited, server_not_ready, session_revoked, token_invalid, validation_failed]
+      parameters:
+        - $ref: '#/components/parameters/ServerID'
+        - name: backup_id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^bkp_[0-9a-z]{26}$'
+      responses:
+        '200':
+          description: Gzipped tar stream; no Range.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Problem'
   /api/transfers/{transfer_id}/stream:
     post:
       operationId: streamTransfer
@@ -1194,6 +1328,16 @@ components:
       type: apiKey
       in: cookie
       name: __Secure-halvo_dl
+    linkToken:
+      description: >-
+        SPEC-0016 D27 (TASK-0615): a link token, halvo_link_ with 256 random
+        bits and a checksum. The panel makes it for one user, server and
+        operation and one path or backup, and sends its state to the node
+        (NodeLink GrantLinkToken); both keep only its SHA-256. Accepted once,
+        for at most 15 minutes, and only by the operations tagged links.
+      type: apiKey
+      in: query
+      name: token
     dataPathToken:
       description: A files token (scope files.read or files.write) from POST /api/client/servers/{server_id}/files-token, or, for streamTransfer only, a panel-signed transfer token (scope transfer, SPEC-0011 D4) that the source node presents.
       type: http
@@ -1321,6 +1465,17 @@ components:
         type: string
         minLength: 1
         maxLength: 256
+    LinkDirectory:
+      name: directory
+      in: query
+      required: false
+      description: >-
+        The directory to upload into, relative to the server's root or with one
+        leading slash; the directory of the link when it is missing.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 4096
     WriteMode:
       name: mode
       in: query
@@ -1706,6 +1861,29 @@ components:
           type: boolean
         usage:
           $ref: '#/components/schemas/Usage'
+    LinkUploadForm:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: binary
+    LinkUpload:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files:
+          description: The written files, in the order of the request.
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Entry'
     DownloadForm:
       type: object
       additionalProperties: false
