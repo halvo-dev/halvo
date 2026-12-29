@@ -171,6 +171,39 @@ func TestAnEarlierEnrollmentDoesNotTakeTheStore(t *testing.T) {
 	}
 }
 
+// The enrollments from before the update are in no file, so their node.json and
+// node.key look like those of a new one: the store starts again, and the present
+// files are then the earlier ones. A new enrollment is the way out, as the error
+// and the operator page say.
+//
+// Task: TASK-0715 AC-03
+func TestAnEnrollmentFromBeforeTheUpdate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	_ = openTest(t, dir, 5).Close() // the older halvod with enrollment a
+	s := openTest(t, dir, 6)        // and with b
+	use(t, s)
+	_ = s.Close()
+	for range 2 {
+		s = enrolled(t, dir, "b", 6)
+		if got := state(t, s); got != "used" {
+			t.Fatal("after the update the store is", got)
+		}
+		_ = s.Close()
+	}
+	s = enrolled(t, dir, "a", 5)
+	if got := state(t, s); got != "new" {
+		t.Fatal("with the files from before the update the store is", got)
+	}
+	_ = s.Close()
+	if _, err := OpenEnrolled(t.Context(), dir, Enrollment{6, []byte("b")}, slog.New(slog.DiscardHandler)); !errors.Is(err, ErrEarlierEnrollment) || !strings.Contains(err.Error(), "halvod enroll --force") {
+		t.Fatal("the present files:", err)
+	}
+	if got := state(t, enrolled(t, dir, "c", 7)); got != "new" {
+		t.Fatal("after a new enrollment the store is", got)
+	}
+}
+
 // An older halvod does not know the file: it goes by the number, and writes the
 // store as before. When a newer one runs again, the file speaks of an enrollment
 // that the store has left.

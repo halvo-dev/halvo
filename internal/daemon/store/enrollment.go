@@ -34,8 +34,10 @@ type Enrollment struct {
 	Key []byte
 }
 
-// ErrEarlierEnrollment: the store has been that of a later enrollment since.
-var ErrEarlierEnrollment = errors.New("store: node.json and node.key are from an earlier enrollment of this node; put the current files back or enroll the node again (halvod enroll --force)")
+// ErrEarlierEnrollment: the store has been that of another enrollment since.
+// That can be an even older one that EnrollmentFile does not name, so the files
+// may be the current ones all the same.
+var ErrEarlierEnrollment = errors.New("store: node.json and node.key are from an earlier enrollment of this node; put the current files back, or, if these are the current ones, enroll the node again (halvod enroll --force)")
 
 // ErrInUse: another halvod runs with this state directory.
 var ErrInUse = errors.New("store: another halvod runs with this state directory")
@@ -57,6 +59,8 @@ type owner struct {
 	// in the store, an older halvod has enrolled it since.
 	Epoch uint64 `json:"epoch"`
 	// Earlier are the enrollments the store belonged to before, oldest first.
+	// Those from before the first start of a halvod that writes this file are
+	// never in it: to this halvod they look like new ones.
 	Earlier []string `json:"earlier,omitempty"`
 }
 
