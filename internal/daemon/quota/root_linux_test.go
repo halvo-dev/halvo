@@ -391,6 +391,90 @@ func snapshot(t *testing.T, m *Manager, id string) string {
 	return fmt.Sprintf("%+v %+v %d:%d:%o:%v", a, q, st.Uid, st.Gid, st.Mode, st.Mtim)
 }
 
+// unmountBound is how long another process may keep the projid file busy. Such a
+// use took at most a few milliseconds in the measurements (TASK-0732).
+const unmountBound = 10 * time.Second
+
+// unmountProjid unmounts the projid file. It fails at once if this process still
+// has the file open, because that is a fault of the code under test. Any other
+// process of the host that looks at the file or at all mounts, like df, makes the
+// unmount busy for a moment, also from another mount namespace, so EBUSY is tried
+// again until the bound is over.
+func unmountProjid(t *testing.T, target string) {
+	t.Helper()
+	if open := openIn("self", target); len(open) > 0 {
+		t.Fatalf("%s is still open in this process: %v", target, open)
+	}
+	bound := time.After(unmountBound)
+	again := time.NewTicker(time.Millisecond)
+	defer again.Stop()
+	for {
+		err := unix.Unmount(target, 0)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, unix.EBUSY) {
+			t.Fatal(err)
+		}
+		select {
+		case <-again.C:
+		case <-bound:
+			t.Fatalf("%s: %v for %v; held by %v", target, err, unmountBound, holders(target))
+		}
+	}
+}
+
+// openIn lists the descriptors and mappings that the process has of the file.
+func openIn(pid, target string) []string {
+	var open, links []string
+	for _, dir := range []string{"fd", "map_files"} {
+		entries, _ := os.ReadDir(filepath.Join("/proc", pid, dir)) // a process may have ended
+		for _, e := range entries {
+			links = append(links, filepath.Join("/proc", pid, dir, e.Name()))
+		}
+	}
+	for _, link := range links {
+		if name, err := os.Readlink(link); err == nil && name == target {
+			open = append(open, link)
+		}
+	}
+	return open
+}
+
+// holders names the processes that have the file open, and one process of every
+// other mount namespace that has a copy of the mount.
+func holders(target string) []string {
+	var found []string
+	own, _ := os.Readlink("/proc/self/ns/mnt")
+	seen := map[string]bool{own: true}
+	proc, err := os.OpenRoot("/proc")
+	if err != nil {
+		return []string{err.Error()}
+	}
+	defer func() { _ = proc.Close() }()
+	entries, _ := os.ReadDir("/proc")
+	for _, e := range entries {
+		pid := e.Name()
+		if _, err := strconv.Atoi(pid); err != nil {
+			continue
+		}
+		command, _ := proc.ReadFile(filepath.Join(pid, "comm"))
+		name := strings.TrimSpace(string(command)) + "(" + pid + ")"
+		for _, link := range openIn(pid, target) {
+			found = append(found, name+" "+link)
+		}
+		namespace, err := os.Readlink(filepath.Join("/proc", pid, "ns/mnt"))
+		if err != nil || seen[namespace] {
+			continue
+		}
+		seen[namespace] = true
+		if mounts, _ := proc.ReadFile(filepath.Join(pid, "mountinfo")); strings.Contains(string(mounts), " "+target+" ") {
+			found = append(found, "mount namespace of "+name)
+		}
+	}
+	return found
+}
+
 func TestKernelProbeConflictAndReadOnlyProjid(t *testing.T) {
 	for _, kind := range []string{"xfs", "ext4"} {
 		t.Run(kind, func(t *testing.T) {
@@ -418,9 +502,7 @@ func TestKernelProbeConflictAndReadOnlyProjid(t *testing.T) {
 				if err != nil || string(data) != body {
 					t.Fatal("projid changed", err)
 				}
-				if err = unix.Unmount(c.ProjidPath, 0); err != nil {
-					t.Fatal(err)
-				}
+				unmountProjid(t, c.ProjidPath)
 			}
 			if err := os.WriteFile(c.ProjidPath, nil, 0600); err != nil {
 				t.Fatal(err)
