@@ -134,10 +134,9 @@ type Files struct {
 	// (NodeSettings.upload_limit_mib, TASK-0578); an error refuses the write.
 	// Nil is no limit.
 	UploadLimit func(context.Context) (int64, error)
-	// PullHTTP reports whether a pull URL may use plain http now: with the
-	// node's setting (D78) or the test origins of a halvo_e2e build (D76).
-	// The pull client checks every request again; nil refuses http.
-	PullHTTP func(context.Context) bool
+	// PullHTTP admits plain http pull URLs: only halvo_e2e builds with
+	// test origins set it (D76).
+	PullHTTP bool
 	// InstallLogDir is --install-log-dir (SPEC-0014 D19: getInstallLog).
 	InstallLogDir string
 	// SearchSkip returns --search-skip (SPEC-0014 D11) or the value of the

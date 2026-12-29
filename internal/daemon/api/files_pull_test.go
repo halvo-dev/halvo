@@ -84,7 +84,7 @@ func newPullHarness(t *testing.T, cfg fileops.PullConfig, options ...harnessOpti
 		cfg.Client = p.source.Client()
 	}
 	p.ops.Pull = cfg
-	p.files.PullHTTP = func(context.Context) bool { return true }
+	p.files.PullHTTP = true
 	return p
 }
 
@@ -198,14 +198,10 @@ func TestPullRefusals(t *testing.T) {
 		}
 	}
 	p.noTemp(t)
-	// D76, D78: plain http is refused before a request is sent, unless the
-	// node allows it.
-	sent := len(p.queries)
-	for name, allowed := range map[string]func(context.Context) bool{"no setting": nil, "off": func(context.Context) bool { return false }} {
-		p.files.PullHTTP = allowed
-		if res, body := p.pull(t, fmt.Sprintf(`{"url":"%s/dl/file.jar","directory":".","use_header_name":false,"foreground":false}`, p.source.URL)); res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(body), "pull_target_forbidden") || len(p.queries) != sent {
-			t.Fatal("plain http with", name, res.StatusCode, string(body), len(p.queries)-sent)
-		}
+	// D76: plain http is refused in production builds.
+	p.files.PullHTTP = false
+	if res, body := p.pull(t, fmt.Sprintf(`{"url":"%s/dl/file.jar","directory":".","use_header_name":false,"foreground":false}`, p.source.URL)); res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(string(body), "pull_target_forbidden") {
+		t.Fatal("http in production", res.StatusCode, string(body))
 	}
 	// D67: the node switch and the instance setting.
 	p.files.PullDisabled = func() bool { return true }

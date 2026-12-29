@@ -14,6 +14,7 @@ import { SudoProvider } from "@/features/auth/sudo";
 import { api, unwrap } from "@/lib/api";
 import { json, onDelete, onGet, onPost, problem } from "@/mocks/http";
 import { makeAuthState, serveAuthState, serveSudo } from "@/test/auth";
+import { deferred } from "@/test/deferred";
 import { server } from "@/test/msw";
 import { renderWithProviders } from "@/test/render";
 
@@ -170,5 +171,59 @@ describe("SudoConfirmDialog dismiss text", () => {
     expect(dialog).toBeInTheDocument();
     finish();
     await closed();
+  });
+});
+
+/** Reads its text again before it says why nothing was sent. */
+function StaleHarness({ send, read }: { send: () => void; read: Promise<void> }) {
+  const [reading, setReading] = useState(false);
+  return (
+    <SudoConfirmDialog
+      open
+      onOpenChange={() => undefined}
+      title="Send the text?"
+      description="The panel sends exactly this text."
+      confirmLabel="Send"
+      pendingLabel="Sending…"
+      confirmDisabled={reading}
+      onConfirm={async () => {
+        send();
+        setReading(true);
+        await read;
+        setReading(false);
+        throw new Error("stale");
+      }}
+    />
+  );
+}
+
+describe("SudoConfirmDialog whose confirmation turns off while it waits", () => {
+  // Task: TASK-0758 AC-01
+  it("keeps the focus on the button, so Enter works again after the failure", async () => {
+    serveAuthState(makeAuthState());
+    const read = deferred();
+    let sent = 0;
+    renderWithProviders(
+      <SudoProvider>
+        <StaleHarness send={() => (sent += 1)} read={read.promise} />
+      </SudoProvider>,
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("alertdialog");
+    const button = within(dialog).getByRole("button", { name: "Send" });
+    button.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(button).toHaveTextContent("Sending…"));
+    // jsdom leaves the focus on a disabled button, a browser does not.
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter}");
+    expect(sent).toBe(1);
+
+    read.resolve();
+    await within(dialog).findByRole("alert");
+    expect(button).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(sent).toBe(2);
   });
 });

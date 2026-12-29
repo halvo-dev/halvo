@@ -20,7 +20,6 @@ import { NODE_DAEMON_SECTION, NodeDaemonSettings } from "@/features/nodes/node-d
 import { NodeDecommissionSection } from "@/features/nodes/node-decommission";
 import { NodeGeneralForm } from "@/features/nodes/node-general-form";
 import { NodeMaintenanceSection } from "@/features/nodes/node-maintenance";
-import { NodePullForm } from "@/features/nodes/node-pull-form";
 import { NodeTagsForm } from "@/features/nodes/node-remainder";
 import { NodeServerDefaultsForm } from "@/features/nodes/node-server-defaults-form";
 import { NodeSettingsForm } from "@/features/nodes/node-settings-form";
@@ -41,7 +40,6 @@ export function NodeSettings({ node }: { node: Node }) {
     { id: "node-containers", title: t`Container defaults` },
     ...(lifecycle ? [{ id: "node-server-defaults", title: t`Server defaults` }] : []),
     { id: "node-sftp", title: t`SFTP and uploads` },
-    { id: "node-pulls", title: t`Downloads from a URL` },
     { id: NODE_DAEMON_SECTION, title: t`Daemon` },
     { id: "node-backups", title: t`Backups` },
     ...(mayEnroll ? [{ id: "node-panel-address", title: t`Panel address` }] : []),
@@ -111,9 +109,6 @@ export function NodeSettings({ node }: { node: Node }) {
         )}
         <SettingsSection id="node-sftp" title={t`SFTP and uploads`}>
           <NodeSftpForm node={node} />
-        </SettingsSection>
-        <SettingsSection id="node-pulls" title={t`Downloads from a URL`}>
-          <NodePullForm node={node} />
         </SettingsSection>
         <NodeDaemonSettings node={node} />
         <NodeBackups node={node} />

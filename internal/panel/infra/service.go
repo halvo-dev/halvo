@@ -134,10 +134,6 @@ const DeleteFilesContractVersion = "v1.13"
 // either.
 const DaemonSettingsContractVersion = "v1.13"
 
-// PullSettingsContractVersion is the first minor with the settings for remote
-// pulls (TASK-0511, TASK-0692). It is not negotiated yet either.
-const PullSettingsContractVersion = "v1.13"
-
 // SupportedContractVersions lists the negotiated minors from newest to oldest.
 var SupportedContractVersions = []string{UploadSFTPContractVersion, ContractVersion, PreviousContractVersion}
 
@@ -180,12 +176,6 @@ func (n Node) SupportsDaemonSettings() bool {
 // (TASK-0675).
 func (n Node) SupportsBridgeMTU() bool {
 	return n.LastSeenAt != nil && n.knowsContract(nodesettings.BridgeMTUContractVersion)
-}
-
-// SupportsPullSettings reports whether the current enrollment negotiated a
-// minor with the settings for remote pulls (SPEC-0014 D78).
-func (n Node) SupportsPullSettings() bool {
-	return n.LastSeenAt != nil && n.knowsContract(PullSettingsContractVersion)
 }
 
 // SupportsBackupExports reports whether the node said in the last Hello of its

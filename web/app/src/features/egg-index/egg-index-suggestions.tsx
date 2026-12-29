@@ -228,7 +228,7 @@ function SuggestionCard({
           <Button
             variant="outline"
             aria-busy={busy}
-            disabled={busy}
+            aria-disabled={busy}
             aria-label={t`Import ${egg.name}`}
             onClick={onImport}
           >

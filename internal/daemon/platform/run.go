@@ -449,8 +449,8 @@ func Run(ctx context.Context, c config.Config) error {
 	job.Registry = registry
 	operations := &fileops.Manager{Store: db, Manifest: db.Manifest(), Roots: registry, Authority: authority, Limits: archive.DefaultLimits(), Logger: logger}
 	operations.Fenced = registry.FenceWrites
-	// SPEC-0014 D13, D39, D76, D78: pulls from a URL.
-	pulls, pullHTTP, err := pullClient(newPulls(remote, db.NodeSettings, rt, panelHost))
+	// SPEC-0014 D13, D39, D76: pulls from a URL.
+	pulls, pullHTTP, err := pullClient(remote.ownPorts, db.NodeSettings)
 	if err != nil {
 		return err
 	}

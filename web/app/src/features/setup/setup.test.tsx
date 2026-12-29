@@ -21,6 +21,7 @@ import {
 } from "@/mocks/update-fixtures";
 import { renderApp, serializedQueryCache } from "@/test/app";
 import { makeAuthState, serveAuthState } from "@/test/auth";
+import { deferred } from "@/test/deferred";
 import { server as network } from "@/test/msw";
 
 const TOKEN = "handover-token-0123456789abcdefABCDEF";
@@ -380,6 +381,43 @@ describe("setup wizard", () => {
     answer();
     await waitFor(() => expect(screen.queryByText("Eggs")).toBeNull());
     expect(router.state.location.pathname).not.toBe("/setup");
+  });
+
+  // Task: TASK-0758 AC-04
+  it("keeps the reason of a refused finish on the missing step until that step is done", async () => {
+    let state = makeSetupState(null);
+    const read = deferred();
+    network.use(
+      onGet("/api/setup/state", async () => {
+        if (state.current_step !== null) await read.promise;
+        return json(state);
+      }),
+      onPost("/api/setup/complete", () => {
+        state = makeSetupState("instance");
+        return problem("conflict");
+      }),
+      onPut("/api/setup/steps/{step}", () => {
+        state = makeSetupState(null);
+        return json(state);
+      }),
+    );
+    const { user } = renderApp("/setup");
+    await user.click(await screen.findByRole("button", { name: "Finish the setup" }));
+    const text = "A required step is not done yet. The setup shows it again.";
+    const reason = await screen.findByText(text);
+
+    read.resolve();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2 })).toHaveFocus());
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Name and address");
+    // The same element in one live region: a screen reader says it once.
+    expect(screen.getByText(text)).toBe(reason);
+    expect(reason).toBeVisible();
+    expect(reason.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("button", { name: "Finish the setup" })).toBeVisible();
+    expect(screen.queryByText(text)).toBeNull();
   });
 
   // AC: SPEC-0012 AC-08

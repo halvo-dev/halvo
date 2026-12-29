@@ -155,9 +155,8 @@ func uploadLimit(db *store.Store) func(context.Context) (int64, error) {
 var lockedFields = []string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "macvlan"}
 
 // lockedSinceV113 are the fields --no-remote-settings locks in addition since
-// v1.13 (SPEC-0017 D9.2, SPEC-0014 D78). The three of a pull have flags, which
-// give their local value (pullRules). The others have none, so their local value
-// is the one that was in force when the switch was turned on.
+// v1.13 (SPEC-0017 D9.2, SPEC-0014 D78). No flag of halvod sets one of them, so
+// their local value is the one that was in force when the switch was turned on.
 var lockedSinceV113 = []string{"tmpfs_size_mib", "tmpfs_exec", "pids", "dns_servers", "bridge_mtu", "chown_on_start", "console_lines_per_second", "console_backlog_lines", "upload_limit_mib", "pull_private_allowlist", "pull_plain_http", "pull_max_redirects"}
 
 // lockedNodeSettings are the NodeSettings fields --no-remote-settings locks on
@@ -330,7 +329,6 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	revision := s.GetSettingsRevision()
 	notApplied := c.remote.ignored(s.GetDaemon())
 	var refused []refusedSetting // fields outside the block
-	sent := s
 	if c.locked {
 		// SPEC-0014 D59: the snapshot is applied, persisted and
 		// acknowledged with the local values of the locked fields; the
@@ -342,11 +340,6 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 		}
 		notApplied = slices.Concat(overriddenFields(names, s, local), notApplied)
 		s = local
-	}
-	for _, name := range c.remote.ignoredPulls(sent) {
-		if !slices.Contains(notApplied, name) {
-			notApplied = append(notApplied, name)
-		}
 	}
 	if c.locked || c.remote.on() {
 		c.notice(revision, notApplied)
@@ -384,9 +377,6 @@ func (c *nodeSettingsController) apply(ctx context.Context, s *daemonv1.NodeSett
 	validated.DnsServers = nil
 	for _, addr := range dns {
 		validated.DnsServers = append(validated.DnsServers, addr.String())
-	}
-	for _, name := range c.remote.dropInvalidPulls(validated) {
-		refused = refuse(refused, name, apierrors.DaemonSettingOutOfRange)
 	}
 	if err = c.db.SetNodeSettings(ctx, validated); err != nil {
 		_ = c.guard.SetContainerAccess(ctx, nil, c.ports())

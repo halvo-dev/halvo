@@ -156,7 +156,9 @@ it("exposes sending as busy and clears it after a failed login", async () => {
   await submit("admin", "fixture password");
   const button = screen.getByRole("button", { name: "Signing in…" });
   try {
-    expect(button).toBeDisabled();
+    // Not natively disabled: it would lose the focus (TASK-0758).
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAttribute("aria-busy", "true");
   } finally {
     release();

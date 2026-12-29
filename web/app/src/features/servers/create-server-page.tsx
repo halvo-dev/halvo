@@ -1174,8 +1174,10 @@ function CreateServerForm({
                       type="button"
                       variant="outline"
                       aria-busy={free.isFetching}
-                      disabled={free.isFetching}
-                      onClick={() => void free.refetch()}
+                      aria-disabled={free.isFetching}
+                      onClick={() => {
+                        if (!free.isFetching) void free.refetch();
+                      }}
                     >
                       <Trans>Refresh ports</Trans>
                     </Button>

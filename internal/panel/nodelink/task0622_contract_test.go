@@ -68,7 +68,6 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.NodeRuntimeReport.data_mount_targets_allowed",
 	"halvo.daemon.v1.NETWORK_MODE_HOST", "halvo.daemon.v1.NETWORK_MODE_CUSTOM", "halvo.daemon.v1.ServerNetwork.network_name",
 	"halvo.daemon.v1.StopMethod.native", "halvo.daemon.v1.STOP_SIGNAL_SIGABRT", "halvo.daemon.v1.STOP_SIGNAL_SIGKILL",
-	"halvo.daemon.v1.NodeSettings.pull_private_allowlist", "halvo.daemon.v1.NodeSettings.pull_plain_http", "halvo.daemon.v1.NodeSettings.pull_max_redirects",
 	"halvo.daemon.v1.NodeSettings.backup_export_max_bytes", "halvo.daemon.v1.NodeSettings.backup_archive_digest",
 	"halvo.daemon.v1.ServerRuntimeReport.pending_start",
 }
@@ -141,7 +140,7 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 	want := map[protoreflect.FullName][]protoreflect.FieldNumber{"halvo.daemon.v1.Command": {48, 52, 53, 54, 55, 56},
 		"halvo.daemon.v1.CommandResult": {20, 24, 25, 26}, "halvo.daemon.v1.ConnectRequest": {27},
 		"halvo.daemon.v1.BackupOutcome": {11}, "halvo.daemon.v1.SnapshotInfo": {5},
-		"halvo.daemon.v1.NodeSettings": {29, 30, 31, 32, 33, 34}, "halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
+		"halvo.daemon.v1.NodeSettings": {32, 33, 34}, "halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
 		"halvo.daemon.v1.NodeRuntimeReport": {10, 11, 12, 13, 14, 15, 16}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
 		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 35, 36},
