@@ -7,7 +7,7 @@
 // HALVO_SHOTS=<dir> also writes screenshots (1280 and 390 px, light and dark).
 import { expect, type Page, test } from "@playwright/test";
 import { expectNoAxeViolations, expectNoHorizontalScroll, waitForAnimations } from "./axe";
-import { MOCK_PASSWORD } from "./helpers";
+import { MOCK_PASSWORD, openAllDetails } from "./helpers";
 
 const MAIL = "/admin/settings/mail?mock=servers";
 const SERVERS = "/admin/settings?mock=servers#servers";
@@ -219,9 +219,7 @@ test.describe("German at 320 CSS px", () => {
       await page.goto(path);
       const first = page.locator("[data-settings-section], form").first();
       await expect(first).toBeVisible();
-      const closed = page.locator("main details:not([open]) > summary");
-      for (let left = await closed.count(); left > 0; left -= 1) await closed.first().click();
-      await expect(closed).toHaveCount(0);
+      await openAllDetails(page.locator("main"));
       await expectNoHorizontalScroll(page);
       await expect(page.locator("main")).not.toContainText(/\b(du|dein|deine|dich|dir)\b/i);
       if (SHOTS !== undefined) await shoot(page, `de-${name}-light`);
