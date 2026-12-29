@@ -332,9 +332,13 @@ describe("/admin/database-hosts/orphaned (D43, D54, D55)", () => {
     expect(card).toHaveTextContent("Altes-Hub-Netzwerk-aus-der-Beta-Phase");
     expect(card).toHaveTextContent("The panel could not connect to the database host");
     const busy = screen.getByRole("article", { name: "s7x9w2k4p_busy" });
-    expect(
-      within(busy).getByRole("button", { name: "Retry cleanup: s7x9w2k4p_busy" }),
-    ).toBeDisabled();
+    // A cleanup that runs keeps the focus on its button and starts no second one (TASK-0758).
+    const running = within(busy).getByRole("button", { name: "Retry cleanup: s7x9w2k4p_busy" });
+    expect(running).toBeEnabled();
+    expect(running).toHaveAttribute("aria-disabled", "true");
+    expect(running).toHaveAccessibleDescription();
+    await user.click(running);
+    expect(cleaned).toBe("");
     expect(within(busy).getByRole("button", { name: "Forget: s7x9w2k4p_busy" })).toBeDisabled();
     await user.click(
       within(card).getByRole("button", {

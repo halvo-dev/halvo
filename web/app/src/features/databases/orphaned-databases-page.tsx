@@ -150,12 +150,13 @@ function OrphanCard({
   const [error, setError] = useState<string | undefined>(undefined);
   const name = orphan.schema;
   const busy = orphan.current_operation_id !== null;
+  const waiting = pending || busy;
   const n = (value: number) => new Intl.NumberFormat(i18n.locale).format(value);
   const code =
     orphan.last_error_type !== null ? problemCodeFromType(orphan.last_error_type) : undefined;
 
   async function cleanup() {
-    if (pending) return;
+    if (waiting) return;
     setPending(true);
     setError(undefined);
     try {
@@ -202,9 +203,8 @@ function OrphanCard({
               <Button
                 variant="outline"
                 className="keeps-label"
-                aria-busy={busy}
-                disabled={busy}
-                aria-disabled={pending}
+                aria-busy={waiting}
+                aria-disabled={waiting}
                 aria-label={`${cleanupText}: ${name}`}
                 {...(busy ? { "aria-describedby": busyId } : {})}
                 onClick={() => void cleanup()}
