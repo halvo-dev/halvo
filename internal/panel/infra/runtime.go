@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"slices"
 	"time"
@@ -98,6 +99,201 @@ func (s *Service) SetCrashDefaults(ctx context.Context, tx pgx.Tx, nodeID string
 crash_default_lock_seconds = $4, crash_default_excerpt_lines = $5 WHERE id = $1`,
 		nodeID, p.Enabled, p.CleanExitIsCrash, p.LockSeconds, p.ExcerptLines); err != nil {
 		return fmt.Errorf("infra: set crash defaults: %w", err)
+	}
+	return nil
+}
+
+// Network modes of a server and of NodeSettings.default_network (SPEC-0013 D1,
+// SPEC-0017 D3 to D5).
+const (
+	NetworkBridge  = "bridge"
+	NetworkMacvlan = "macvlan"
+	NetworkHost    = "host"
+	NetworkCustom  = "custom"
+)
+
+// DefaultNetwork is the network mode of a new server on a node whose request
+// names none; Name is the Docker network of NetworkCustom, else "".
+type DefaultNetwork struct {
+	Mode string
+	Name string
+}
+
+// DefaultNetworkOf returns NodeSettings.default_network. The node never gets
+// it, only the mode of each server.
+func (s *Service) DefaultNetworkOf(ctx context.Context, dbtx db.DBTX, nodeID string) (DefaultNetwork, error) {
+	var d DefaultNetwork
+	err := dbtx.QueryRow(ctx, `SELECT default_network_mode, coalesce(default_network_name, '') FROM infra.nodes WHERE id = $1`, nodeID).Scan(&d.Mode, &d.Name)
+	if db.IsNoRows(err) {
+		return DefaultNetwork{}, ErrNodeNotFound
+	}
+	if err != nil {
+		return DefaultNetwork{}, fmt.Errorf("infra: default network: %w", err)
+	}
+	return d, nil
+}
+
+// SetDefaultNetwork stores the default network; the caller holds the node row.
+func (s *Service) SetDefaultNetwork(ctx context.Context, tx pgx.Tx, nodeID string, d DefaultNetwork) error {
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET default_network_mode = $2, default_network_name = nullif($3, '') WHERE id = $1`, nodeID, d.Mode, d.Name); err != nil {
+		return fmt.Errorf("infra: set default network: %w", err)
+	}
+	return nil
+}
+
+// maxCustomNetworks bounds NodeRuntimeReport.custom_networks (S-07).
+const maxCustomNetworks = 32
+
+// customNetworkName is CustomNetworkName. The daemon never allows the names in
+// reservedNetworks: they are Docker's and Halvo's own.
+var (
+	customNetworkName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+	reservedNetworks  = []string{"host", "none", "halvo", "halvo-macvlan"}
+)
+
+// ValidCustomNetworkName reports whether name can be the network of a server
+// in custom mode (S-12). It is only ever compared with the names a node
+// reported.
+func ValidCustomNetworkName(name string) bool {
+	return customNetworkName.MatchString(name) && !slices.Contains(reservedNetworks, name)
+}
+
+// customDrivers are the drivers of NodeCustomNetwork.
+var customDrivers = map[daemonv1.CustomNetworkDriver]string{
+	daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_BRIDGE:  "bridge",
+	daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_MACVLAN: "macvlan",
+	daemonv1.CustomNetworkDriver_CUSTOM_NETWORK_DRIVER_IPVLAN:  "ipvlan",
+}
+
+// CustomNetwork is a Docker network that the node's operator allows for
+// servers in custom mode. The addresses are empty for the driver bridge.
+type CustomNetwork struct {
+	Name    string `json:"name"`
+	Driver  string `json:"driver"`
+	Subnet  string `json:"subnet,omitempty"`
+	Gateway string `json:"gateway,omitempty"`
+	IPRange string `json:"ip_range,omitempty"`
+}
+
+// Pool is where the panel takes the address of each server from; nil for the
+// driver bridge, whose servers have port allocations.
+func (n CustomNetwork) Pool() *MacvlanPool {
+	if n.Driver == "bridge" {
+		return nil
+	}
+	return &MacvlanPool{Subnet: n.Subnet, Gateway: n.Gateway, IPRange: n.IPRange}
+}
+
+// valid checks a reported network. Unlike the node's own pool, ip_range may
+// be the whole subnet, gateway included: it is Docker's when the operator
+// configured none.
+func (n CustomNetwork) valid() bool {
+	if !ValidCustomNetworkName(n.Name) {
+		return false
+	}
+	switch n.Driver {
+	case "":
+		return false
+	case "bridge":
+		return n.Subnet == "" && n.Gateway == "" && n.IPRange == ""
+	}
+	subnet, ipRange, gateway, ok := n.Pool().Prefixes()
+	if !ok || !subnet.Addr().Is4() || !ipRange.Addr().Is4() || !gateway.Is4() || specialPurpose(subnet) {
+		return false
+	}
+	canonical := func(p netip.Prefix, s string) bool { return p.Masked() == p && p.String() == s }
+	return canonical(subnet, n.Subnet) && canonical(ipRange, n.IPRange) && gateway.String() == n.Gateway &&
+		subnet.Contains(gateway) && ipRange.Bits() >= subnet.Bits() && subnet.Contains(ipRange.Addr())
+}
+
+// NodeConsent is what the node's operator allows with local flags of the
+// daemon (SPEC-0017 D3, D4, D6). The panel cannot change it, and the daemon
+// checks it again at every start. The zero value allows nothing.
+type NodeConsent struct {
+	// Reported is false until a node with NodeLink v1.13 reported it, and
+	// again once the node runs an older daemon.
+	Reported         bool
+	HostNetwork      bool
+	CustomNetworks   []CustomNetwork
+	DataMountTargets bool
+}
+
+// Network returns the allowed custom network name.
+func (c NodeConsent) Network(name string) (CustomNetwork, bool) {
+	i := slices.IndexFunc(c.CustomNetworks, func(n CustomNetwork) bool { return n.Name == name })
+	if i < 0 {
+		return CustomNetwork{}, false
+	}
+	return c.CustomNetworks[i], true
+}
+
+// SupportsNetworkModes reports whether the node knows the network modes host
+// and custom and mount targets outside /mnt/ (v1.13, TASK-0558, TASK-0559).
+func (n Node) SupportsNetworkModes() bool {
+	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
+}
+
+// Consent returns the stored consent of the operator of n.
+func (s *Service) Consent(ctx context.Context, dbtx db.DBTX, n Node) (NodeConsent, error) {
+	if dbtx == nil {
+		dbtx = s.pool
+	}
+	var host, targets *bool
+	var networks []byte
+	err := dbtx.QueryRow(ctx, `SELECT host_network_allowed, custom_networks, data_mount_targets_allowed FROM infra.nodes WHERE id = $1`, n.ID).Scan(&host, &networks, &targets)
+	if db.IsNoRows(err) {
+		return NodeConsent{}, ErrNodeNotFound
+	}
+	if err != nil {
+		return NodeConsent{}, fmt.Errorf("infra: node consent: %w", err)
+	}
+	if !n.SupportsNetworkModes() || host == nil || targets == nil {
+		return NodeConsent{}, nil
+	}
+	out := NodeConsent{Reported: true, HostNetwork: *host, DataMountTargets: *targets, CustomNetworks: []CustomNetwork{}}
+	if err := json.Unmarshal(networks, &out.CustomNetworks); err != nil {
+		return NodeConsent{}, fmt.Errorf("infra: node custom networks: %w", err)
+	}
+	return out, nil
+}
+
+// customNetworksOf returns the valid networks of a report. An invalid or
+// repeated one is left out and counted: no server can use it, and the rest of
+// the report still counts.
+func customNetworksOf(r *daemonv1.NodeRuntimeReport) (networks []CustomNetwork, left int) {
+	networks = []CustomNetwork{}
+	for _, n := range r.GetCustomNetworks() {
+		c := CustomNetwork{Name: n.GetName(), Driver: customDrivers[n.GetDriver()], Subnet: n.GetSubnet(), Gateway: n.GetGateway(), IPRange: n.GetIpRange()}
+		if len(networks) >= maxCustomNetworks || !c.valid() || slices.ContainsFunc(networks, func(o CustomNetwork) bool { return o.Name == c.Name }) {
+			left++
+			continue
+		}
+		networks = append(networks, c)
+	}
+	return networks, left
+}
+
+// setConsentTx stores the consent fields of a report. A node below v1.13
+// cannot send them (nodelink.ForContract strips them), so its report clears
+// them: after its upgrade nothing counts as reported until it reports again.
+func (s *Service) setConsentTx(ctx context.Context, tx pgx.Tx, nodeID string, r *daemonv1.NodeRuntimeReport) error {
+	n, err := s.GetNode(ctx, tx, nodeID)
+	if err != nil {
+		return err
+	}
+	if !n.SupportsNetworkModes() {
+		if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET host_network_allowed = NULL, custom_networks = NULL, data_mount_targets_allowed = NULL WHERE id = $1`, nodeID); err != nil {
+			return fmt.Errorf("infra: clear node consent: %w", err)
+		}
+		return nil
+	}
+	networks, left := customNetworksOf(r)
+	if left > 0 {
+		s.logger.WarnContext(ctx, "custom networks of a node left out: name, driver or addresses are invalid", "node_id", nodeID, "count", left)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET host_network_allowed = $2, custom_networks = $3, data_mount_targets_allowed = $4 WHERE id = $1`,
+		nodeID, r.GetHostNetworkAllowed(), encodeJSON(networks), r.GetDataMountTargetsAllowed()); err != nil {
+		return fmt.Errorf("infra: node consent: %w", err)
 	}
 	return nil
 }
@@ -395,6 +591,9 @@ func (s *Service) SetNodeRuntimeTx(ctx context.Context, tx pgx.Tx, nodeID string
 remote_settings_locked_fields = $5, io_weight_supported = $6, interface_addresses = $7, swap_accounting = $8 WHERE id = $1`,
 		nodeID, s.clock.Now(), raw, r.GetRemoteSettingsDisabled(), legacy, r.GetIoWeightSupported(), addresses, swap); err != nil {
 		return fmt.Errorf("infra: node runtime: %w", err)
+	}
+	if err := s.setConsentTx(ctx, tx, nodeID, r); err != nil {
+		return err
 	}
 	return s.setAdvisoriesTx(ctx, tx, nodeID, advisoriesOf(r))
 }

@@ -136,7 +136,7 @@ func TestStartup(t *testing.T) {
 	res = admin(map[string]any{"startup_label": "Verbose", "variables": map[string]string{"SECRET_TOKEN": "rotated-" + hiddenMarker, "HALVO_TEST_GREETING": "hey"}})
 	okStatus(t, "admin startup", res, http.StatusOK)
 	// SPEC-0013 D1 (TASK-0123): plus the network mode.
-	wantJSONKeys(t, "StartupUpdateResult", res, "generation", "egg_id", "image_label", "custom_image", "startup_label", "startup_command", "skip_install", "reinstall_command_id", "network_mode")
+	wantJSONKeys(t, "StartupUpdateResult", res, "generation", "egg_id", "image_label", "custom_image", "startup_label", "startup_command", "skip_install", "reinstall_command_id", "network_mode", "network_name")
 	noHidden(t, "admin startup", res, hiddenMarker)
 	activitytest.AssertOne(t, w.p.Pool, genactivity.AdminServerStartup, activitytest.Server(srv), activitytest.Actor(genactivity.UserActor, w.root.ID),
 		activitytest.Props(map[string]any{"changed": []string{"startup_label", "variables"}}))
