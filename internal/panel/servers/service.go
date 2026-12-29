@@ -329,6 +329,9 @@ type Deps struct {
 	TransferBackups     TransferBackups
 	TransferConcurrency func(ctx context.Context, q db.DBTX) (int, error)
 	Master              secret.Secret
+	// EditorMaxBytes reads the setting files.editor_max_bytes for the files
+	// token (TASK-0691); nil leaves the limit out of it.
+	EditorMaxBytes func(ctx context.Context, q db.DBTX) (int64, error)
 }
 
 // SetScheduleCount wires the schedules module's count (set once at startup).

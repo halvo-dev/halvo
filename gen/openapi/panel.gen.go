@@ -10283,8 +10283,11 @@ type FilesToken struct {
 	Access FilesAccess `json:"access"`
 
 	// BaseUrl <node public_url>/api/servers/{server_id}/fs
-	BaseUrl   string    `json:"base_url"`
-	ExpiresAt time.Time `json:"expires_at"`
+	BaseUrl string `json:"base_url"`
+
+	// EditorMaxBytes The largest file in bytes that readContent returns on this node, the setting files.editor_max_bytes. An editor uses it as its limit for opening and saving; the daemon enforces it only for readContent, because writeContent also takes uploads. Absent for a node below NodeLink v1.13, which keeps 4 MiB.
+	EditorMaxBytes *int      `json:"editor_max_bytes,omitempty"`
+	ExpiresAt      time.Time `json:"expires_at"`
 
 	// Perms The held file permissions allowed for the token's scope; read only files.read_content.
 	Perms []FilePermission `json:"perms"`

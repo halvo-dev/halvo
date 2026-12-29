@@ -566,6 +566,7 @@ func Run(ctx context.Context, c config.Config) error {
 		s, e := db.NodeSettings(ctx)
 		return e != nil || s.GetPullDisabled()
 	}
+	files.EditorMaxBytes = editorMaxBytes(ctx, db)
 	httpServer, err := httpserver.New(httpserver.Config{Handler: api.RealIP(proxyConfig{remote}, logger, api.Handler(console, files)), TLSConfig: tlsConfig, Dev: c.Dev})
 	if err != nil {
 		return err

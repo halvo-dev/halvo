@@ -27,6 +27,14 @@ const (
 	CommandLifetime = 30 * time.Second
 )
 
+// DefaultEditorMaxBytes is what a node reads for the editor without
+// NodeSettings.editor_max_bytes, and MaxEditorMaxBytes the most it accepts
+// (TASK-0691).
+const (
+	DefaultEditorMaxBytes = 4 << 20
+	MaxEditorMaxBytes     = 16 << 20
+)
+
 // Snapshot binds every field to the same persisted per-node revision.
 type Snapshot struct {
 	Revision int64
@@ -49,6 +57,10 @@ type Service struct {
 	// transaction (SPEC-0014 D67(1), TASK-0136): NodeSettings.pull_disabled
 	// is its negation for every node; nil reads true.
 	PullEnabled func(context.Context, db.DBTX) (bool, error)
+	// EditorMaxBytes reads the setting files.editor_max_bytes in the same
+	// transaction (TASK-0691): NodeSettings.editor_max_bytes of every node; nil
+	// reads DefaultEditorMaxBytes.
+	EditorMaxBytes func(context.Context, db.DBTX) (int64, error)
 }
 
 // LockNodesTx establishes one stable order before validation acquires node
@@ -232,7 +244,9 @@ func (s *Service) WireSnapshotForEpoch(ctx context.Context, node string, epoch i
 
 // readSnapshot is readSnapshotOf with the setting files.pull_enabled
 // (SPEC-0014 D67(1)): pull_disabled is a v1.10 field that ForContract never
-// sends to a v1.9 node; it only restricts, so it is never a locked field.
+// sends to a v1.9 node; it only restricts, so it is never a locked field. The
+// setting files.editor_max_bytes (TASK-0691) is a v1.13 field; its default stays
+// off the wire like the other defaults.
 func (s *Service) readSnapshot(ctx context.Context, tx pgx.Tx, node string) (Snapshot, error) {
 	out, err := readSnapshot(ctx, tx, node)
 	if err != nil {
@@ -244,6 +258,15 @@ func (s *Service) readSnapshot(ctx context.Context, tx pgx.Tx, node string) (Sna
 			return out, err
 		}
 		out.Settings.PullDisabled = !enabled
+	}
+	if s.EditorMaxBytes != nil {
+		limit, err := s.EditorMaxBytes(ctx, tx)
+		if err != nil {
+			return out, err
+		}
+		if limit != DefaultEditorMaxBytes {
+			out.Settings.EditorMaxBytes = proto.Uint32(uint32(min(max(limit, 1), MaxEditorMaxBytes)))
+		}
 	}
 	var capable bool
 	if err := tx.QueryRow(ctx, `SELECT supports_panel_origins FROM infra.nodes WHERE id=$1`, node).Scan(&capable); err != nil {
@@ -502,7 +525,8 @@ func (s *Service) ApplyStatusTx(ctx context.Context, tx pgx.Tx, node string, epo
 
 // BumpAllTx bumps the settings revision of every node in tx (a change of a
 // panel setting that every node's snapshot carries, such as
-// files.pull_enabled, SPEC-0014 D67(1)); the periodic Sync delivers it.
+// files.pull_enabled, SPEC-0014 D67(1), and files.editor_max_bytes, TASK-0691);
+// the periodic Sync delivers it.
 func BumpAllTx(ctx context.Context, tx pgx.Tx) error {
 	var nodes []string
 	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(id ORDER BY id),'{}'::text[]) FROM infra.nodes`).Scan(&nodes); err != nil {
