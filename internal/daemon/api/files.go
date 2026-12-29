@@ -128,6 +128,10 @@ type Files struct {
 	// PullDisabled reports --no-remote-download or NodeSettings.pull_disabled
 	// (SPEC-0014 D13, D67); nil never disables.
 	PullDisabled func() bool
+	// UploadLimit is the node's limit for one written file in bytes, 0 for none
+	// (NodeSettings.upload_limit_mib, TASK-0578); an error refuses the write.
+	// Nil is no limit.
+	UploadLimit func(context.Context) (int64, error)
 	// PullHTTP admits plain http pull URLs: only halvo_e2e builds with
 	// test origins set it (D76).
 	PullHTTP bool

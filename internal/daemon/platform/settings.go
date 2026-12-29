@@ -136,6 +136,17 @@ func lockedBackupLimits(db *store.Store) func(context.Context) (upload, download
 	}
 }
 
+// uploadLimit is the limit in force for one file written through the File API,
+// in bytes; 0 is none (NodeSettings.upload_limit_mib, TASK-0578). The stored
+// snapshot has the local value of a locked field already, and an absent limit
+// is none, as from a panel below v1.12.
+func uploadLimit(db *store.Store) func(context.Context) (int64, error) {
+	return func(ctx context.Context) (int64, error) {
+		stored, err := db.NodeSettings(ctx)
+		return int64(stored.GetUploadLimitMib()) << 20, err
+	}
+}
+
 // lockedFields are the operator-tunable NodeSettings fields
 // --no-remote-settings keeps at their local values (SPEC-0014 D59), in
 // NodeRuntimeReport.locked_fields. container_access, protected_tuples,

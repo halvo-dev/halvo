@@ -551,6 +551,7 @@ func Run(ctx context.Context, c config.Config) error {
 	files.TransferFenced = transfers.Fenced
 	files.Transfers = transfers
 	files.SearchSkip, files.InstallLogDir, files.PullHTTP = remote.searchSkip, c.InstallLogDir, pullHTTP
+	files.UploadLimit = uploadLimit(db)
 	files.PullDisabled = func() bool {
 		if c.NoRemoteDownload {
 			return true

@@ -381,6 +381,18 @@ func (f *Files) writeContent(req *request) {
 		f.problem(req.w, req.r, apierrors.BadRequest, nil, true)
 		return
 	}
+	if f.UploadLimit != nil {
+		limit, err := f.UploadLimit(req.ctx)
+		if err != nil {
+			f.logger().Error("upload limit not read", "server_id", req.serverID, "error", err.Error())
+			f.problem(req.w, req.r, apierrors.Internal, nil, true)
+			return
+		}
+		if limit > 0 && req.r.ContentLength > limit {
+			f.problem(req.w, req.r, apierrors.FileTooLarge, nil, true)
+			return
+		}
+	}
 	release, ok := f.slot(f.writes, &f.writesAll, req.serverID, WritesPerServer, WritesPerNode)
 	if !ok {
 		req.w.Header().Set("Retry-After", "1")
@@ -620,7 +632,7 @@ func (f *Files) deleteEntries(req *request) {
 	var removed []string
 	for _, p := range body.Paths {
 		r := daemonapi.DeleteResult{Path: p}
-		count, err := root.RemoveTree(ctx, p, fs.RemoveOptions{Step: step})
+		count, err := root.RemoveTree(ctx, p, fs.RemoveOptions{Step: step, KeepDenied: true})
 		deleted := count.Deleted
 		r.DeletedEntries = deleted
 		if err != nil {
@@ -632,7 +644,12 @@ func (f *Files) deleteEntries(req *request) {
 				code, r.Partial = apierrors.FileLimitExceeded, true
 			} else {
 				code, _ = fsCode(err)
-				r.Partial = deleted > 0
+				r.Partial = deleted > 0 || count.Kept > 0
+			}
+			if code == apierrors.FileDenied || count.Kept > 0 {
+				// SPEC-0014 D77. A tree that lost nothing to the denylist
+				// answers without the count, as before.
+				r.KeptEntries = &count.Kept
 			}
 			s := string(code)
 			r.Error = &s

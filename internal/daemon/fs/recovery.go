@@ -627,7 +627,7 @@ func (r *Root) RemoveRecovery(ctx context.Context, rec TempRecord) (bool, error)
 		return gateCtx.Err()
 	}
 	remaining := r.cfg.Limits.RemoveEntries
-	err = r.removeAt(stop, r.tmp, rec.Name, true, 0, &remaining)
+	err = r.removeAt(stop, r.tmp, rec.Name, nil, true, 0, &remaining)
 	r.rememberDirectory(int(r.tmp.Fd()), block)
 	switch {
 	case err == nil:

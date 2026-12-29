@@ -246,7 +246,8 @@ func (r *Root) removeUnnamed(ctx context.Context, dir, name string) (bool, error
 		return false, failure("remove", dir, err)
 	}
 	defer func() { _ = parent.Close() }()
-	if err = r.denyUnnamed(ctx, parent, dir, name); err != nil {
+	guard, err := r.denyUnnamed(ctx, parent, dir, name)
+	if err != nil {
 		return false, failure("remove", dir, err)
 	}
 	token, err := r.reserve(ctx, 0, false)
@@ -254,8 +255,11 @@ func (r *Root) removeUnnamed(ctx context.Context, dir, name string) (bool, error
 		return false, failure("remove", dir, err)
 	}
 	defer token.release()
+	if r.onRemove != nil {
+		r.onRemove()
+	}
 	remaining := r.cfg.Limits.RemoveEntries
-	err = r.removeAt(ctx.Err, parent, name, true, strings.Count(dir, "/")+2, &remaining)
+	err = r.removeAt(ctx.Err, parent, name, guard, true, strings.Count(dir, "/")+2, &remaining)
 	if errors.Is(err, ErrLimitExceeded) && remaining <= 0 {
 		return false, nil
 	}
@@ -263,41 +267,42 @@ func (r *Root) removeUnnamed(ctx context.Context, dir, name string) (bool, error
 }
 
 // denyUnnamed is ErrDenied when the live list denies the entry name of the
-// open directory parent (in-root name dir) or anything below it.
-func (r *Root) denyUnnamed(ctx context.Context, parent *os.File, dir, name string) error {
+// open directory parent (in-root name dir) or anything below it. It returns
+// the list's state at dir for the removal (removeAt), nil without a list.
+func (r *Root) denyUnnamed(ctx context.Context, parent *os.File, dir, name string) (*denyCursor, error) {
 	list, err := r.activeDenylist(ctx)
 	if err != nil || list == nil {
-		return err
+		return nil, err
 	}
 	if err = deny(list, dir, true); err != nil {
-		return err
+		return nil, err
 	}
 	var st unix.Stat_t
 	if err = unix.Fstatat(int(parent.Fd()), name, &st, unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return err
+		return nil, err
 	}
 	isDir := st.Mode&unix.S_IFMT == unix.S_IFDIR
 	at := list.cursorOf(dir)
 	if at == nil {
-		return ErrDenied // over budget: fail closed
+		return nil, ErrDenied // over budget: fail closed
 	}
 	cursor, denied := at.child(name, isDir)
 	if denied {
-		return ErrDenied
+		return nil, ErrDenied
 	}
 	if !isDir {
-		return nil
+		return at, nil
 	}
 	sub, err := openAt(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = sub.Close() }()
 	remaining := r.cfg.Limits.WalkEntries
 	if err = r.deniedBelow(ctx, sub, []*denyCursor{cursor}, nil, 0, &remaining); errors.Is(err, ErrLimitExceeded) {
-		return ErrDenied // not checked completely: keep
+		return nil, ErrDenied // not checked completely: keep
 	}
-	return err
+	return at, err
 }
 
 // lstatRetry is Lstat, repeated once after an error that may be transient.

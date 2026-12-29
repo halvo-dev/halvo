@@ -4,7 +4,9 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
@@ -153,6 +155,7 @@ func TestConsoleLimitsFollowNodeSettings(t *testing.T) {
 	p := console.NewLimitedPipeline(nil, c.console)
 	apply := func(revision uint64, backlog uint32) int {
 		t.Helper()
+		revision++
 		s := &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 512, ConsoleBacklogLines: backlog}
 		if _, err := c.Apply(t.Context(), s); err != nil {
 			t.Fatal(err)
@@ -170,5 +173,39 @@ func TestConsoleLimitsFollowNodeSettings(t *testing.T) {
 	}
 	if got := apply(3, 0); got != console.DefaultBacklogLines {
 		t.Fatalf("backlog = %d lines, want the default", got)
+	}
+}
+
+// The limit of the File API is the value of the last applied snapshot, in
+// bytes; without one there is no limit, and a store that cannot be read is an
+// error, so that the write is refused.
+//
+// Task: TASK-0578 AC-02
+func TestUploadLimitFollowsNodeSettings(t *testing.T) {
+	c, _, db := settingsHarness(t)
+	limit := uploadLimit(db)
+	revision := uint64(0)
+	for _, tt := range []struct {
+		mib  *uint32
+		want int64
+	}{{nil, 0}, {new(uint32(1)), 1 << 20}, {new(uint32(1048576)), 1 << 40}, {new(uint32(0)), 0}, {new(uint32(7)), 7 << 20}, {nil, 0}} {
+		revision++
+		s := &daemonv1.NodeSettings{SettingsRevision: revision, ReservedSharedCores: 1, MemoryReserveMib: 512, UploadLimitMib: tt.mib}
+		if err := c.Snapshot(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := limit(t.Context()); err != nil || got != tt.want {
+			t.Fatalf("limit %v: %d %v, want %d", tt.mib, got, err, tt.want)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := limit(t.Context()); err == nil {
+		t.Fatal("no error from a closed store")
+	}
+	b, err := os.ReadFile("run.go")
+	if err != nil || !strings.Contains(string(b), "files.UploadLimit = uploadLimit(db)") {
+		t.Fatal("Run does not install the limit:", err)
 	}
 }
