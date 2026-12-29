@@ -422,7 +422,7 @@ func (s *Service) mfaStep(ctx context.Context, sess Session, need FactorKind, sa
 	var res *LoginResult
 	err := s.inTxKeeping(ctx, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		locked, err := q.LockUserForShare(ctx, sess.User.ID)
+		locked, err := q.LockUserForSignIn(ctx, sess.User.ID)
 		if db.IsNoRows(err) {
 			return ErrUnauthorized
 		}

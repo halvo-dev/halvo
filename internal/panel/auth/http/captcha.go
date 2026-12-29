@@ -27,7 +27,7 @@ const captchaCookieMaxAge = 24 * 60 * 60
 var (
 	powChallengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{94}$`)
 	powNoncePattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
-	turnstileToken      = regexp.MustCompile(`^[!-~]+$`)
+	captchaTokenPattern = regexp.MustCompile(`^[!-~]+$`)
 )
 
 // captchaBrowser returns the request's __Host-halvo_captcha value; a
@@ -48,7 +48,7 @@ func captchaBrowser(w http.ResponseWriter, r *http.Request) secret.Secret {
 
 // GetCaptchaChallenge implements GET /api/client/auth/captcha: kind off,
 // a proof-of-work challenge bound to purpose (issuance limits per IP and
-// browser) or the Turnstile site key (never the secret key).
+// browser) or the site key of Turnstile or reCAPTCHA (never the secret key).
 func (h *Handlers) GetCaptchaChallenge(w http.ResponseWriter, r *http.Request, params openapi.GetCaptchaChallengeParams) {
 	if h.refuseKey(w, r) {
 		return
@@ -68,7 +68,7 @@ func (h *Handlers) GetCaptchaChallenge(w http.ResponseWriter, r *http.Request, p
 	case auth.CaptchaPow:
 		ch, d, exp := c.Challenge, c.Difficulty, c.ExpiresAt
 		out.Challenge, out.Difficulty, out.ExpiresAt = &ch, &d, &exp
-	case auth.CaptchaTurnstile:
+	case auth.CaptchaTurnstile, auth.CaptchaRecaptcha:
 		sk := c.SiteKey
 		out.SiteKey = &sk
 	}
@@ -76,8 +76,9 @@ func (h *Handlers) GetCaptchaChallenge(w http.ResponseWriter, r *http.Request, p
 }
 
 // captchaField reads the optional captcha member of obj strictly
-// (CaptchaSolution): only kind (pow or turnstile), challenge (94
-// base64url characters), nonce (11) and token (1–2048 printable ASCII).
+// (CaptchaSolution): only kind (pow, turnstile or recaptcha), challenge (94
+// base64url characters), nonce (11) and token (printable ASCII, at most 2048
+// characters, for recaptcha 4096).
 // Whether a captcha is required, and whether it fits, is the service's.
 func captchaField(f *jsonbody.Fields, obj jsonbody.Object) auth.CaptchaSolution {
 	if _, ok := obj["captcha"]; !ok {
@@ -92,7 +93,7 @@ func captchaField(f *jsonbody.Fields, obj jsonbody.Object) auth.CaptchaSolution 
 	var sol auth.CaptchaSolution
 	if kind, ok := f.String(p, o, "kind", true); ok {
 		switch auth.CaptchaKind(kind) {
-		case auth.CaptchaPow, auth.CaptchaTurnstile:
+		case auth.CaptchaPow, auth.CaptchaTurnstile, auth.CaptchaRecaptcha:
 			sol.Kind = auth.CaptchaKind(kind)
 		default:
 			f.Add(p+"/kind", apierrors.ValidationFailed)
@@ -111,7 +112,11 @@ func captchaField(f *jsonbody.Fields, obj jsonbody.Object) auth.CaptchaSolution 
 		sol.Nonce = s
 	}
 	if s, ok := f.String(p, o, "token", false); ok {
-		if len(s) > auth.TurnstileMaxToken || !turnstileToken.MatchString(s) {
+		limit := auth.TurnstileMaxToken
+		if sol.Kind == auth.CaptchaRecaptcha {
+			limit = auth.RecaptchaMaxToken
+		}
+		if len(s) > limit || !captchaTokenPattern.MatchString(s) {
 			f.Add(p+"/token", apierrors.ValidationFailed)
 		}
 		sol.Token = secret.New(s)

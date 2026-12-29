@@ -78,7 +78,18 @@ type Users struct {
 	Authz    *authz.Authorizer
 	Accounts Accounts
 	Servers  OwnedServers
-	Logger   *slog.Logger
+	// Avatars are the pictures of the users (SPEC-0009 D102); nil shows none.
+	Avatars Avatars
+	Logger  *slog.Logger
+}
+
+// Avatars are the pictures of the users (avatars.Service): the addresses subj
+// may see, who has an uploaded picture, and its removal inside a transaction
+// that already decided.
+type Avatars interface {
+	Addresses(ctx context.Context, viewer authz.Subject, serverID string, userIDs []string) (map[string]string, error)
+	Uploaded(ctx context.Context, userIDs ...string) (map[string]bool, error)
+	Remove(ctx context.Context, tx pgx.Tx, userID string) (bool, error)
 }
 
 // User is the AdminUser view (never a credential, factor secret or token).
@@ -98,6 +109,10 @@ type User struct {
 	MFAEnabled          bool
 	Roles               []authz.RoleRef
 	CreatedAt           time.Time
+	// AvatarURL is the address of the picture; empty without one and for an
+	// admin who may not see it. HasUploadedAvatar is nil without Avatars.
+	AvatarURL         string
+	HasUploadedAvatar *bool
 }
 
 // ListEntry is one user directory entry (UserDirectoryEntry).
@@ -110,6 +125,7 @@ type ListEntry struct {
 	Suspended    bool
 	Roles        []authz.RoleRef
 	CreatedAt    time.Time
+	AvatarURL    string // List only
 }
 
 // ListFilter is the listUsers query (D8, SPEC-0005 D23).
@@ -158,7 +174,22 @@ func (u *Users) List(ctx context.Context, subj authz.Subject, f ListFilter) ([]L
 	if err := u.requireRead(ctx, subj); err != nil {
 		return nil, nil, err
 	}
-	return u.list(ctx, f)
+	out, next, err := u.list(ctx, f)
+	if err != nil || u.Avatars == nil {
+		return out, next, err
+	}
+	userIDs := make([]string, 0, len(out))
+	for _, e := range out {
+		userIDs = append(userIDs, e.ID)
+	}
+	addresses, err := u.Avatars.Addresses(ctx, subj, "", userIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range out {
+		out[i].AvatarURL = addresses[out[i].ID]
+	}
+	return out, next, nil
 }
 
 // SystemList is List for the local CLI (`halvo user list`, D15, D41):
@@ -255,10 +286,38 @@ func (u *Users) Get(ctx context.Context, subj authz.Subject, userID string) (Use
 	if err := u.requireRead(ctx, subj); err != nil {
 		return User{}, err
 	}
-	return u.view(ctx, userID)
+	return u.show(ctx, subj, userID)
 }
 
-// view reads the AdminUser view of userID (404 if absent).
+// show is view with the picture as subj sees it, the answer of every
+// operation.
+func (u *Users) show(ctx context.Context, subj authz.Subject, userID string) (User, error) {
+	user, err := u.view(ctx, userID)
+	if err != nil {
+		return User{}, err
+	}
+	return u.withAvatar(ctx, subj, user)
+}
+
+func (u *Users) withAvatar(ctx context.Context, subj authz.Subject, user User) (User, error) {
+	if u.Avatars == nil {
+		return user, nil
+	}
+	addresses, err := u.Avatars.Addresses(ctx, subj, "", []string{user.ID})
+	if err != nil {
+		return User{}, err
+	}
+	uploaded, err := u.Avatars.Uploaded(ctx, user.ID)
+	if err != nil {
+		return User{}, err
+	}
+	has := uploaded[user.ID]
+	user.AvatarURL, user.HasUploadedAvatar = addresses[user.ID], &has
+	return user, nil
+}
+
+// view reads the AdminUser view of userID (404 if absent), without the
+// picture.
 func (u *Users) view(ctx context.Context, userID string) (User, error) {
 	if !ids.Valid(ids.User, userID) {
 		return User{}, auth.ErrNoSuchUser
@@ -274,7 +333,11 @@ func (u *Users) GetByExternalID(ctx context.Context, subj authz.Subject, externa
 	if !auth.ValidUserExternalID(externalID) {
 		return User{}, problem.Validation(problem.Field("/external_id", apierrors.ValidationFailed))
 	}
-	return u.findUser(ctx, store.GetAdminUserParams{ExternalID: &externalID})
+	user, err := u.findUser(ctx, store.GetAdminUserParams{ExternalID: &externalID})
+	if err != nil {
+		return User{}, err
+	}
+	return u.withAvatar(ctx, subj, user)
 }
 
 func (u *Users) findUser(ctx context.Context, params store.GetAdminUserParams) (User, error) {
@@ -335,7 +398,7 @@ func (u *Users) Create(ctx context.Context, actor auth.AdminActor, subj authz.Su
 	if err != nil {
 		return User{}, err
 	}
-	return u.view(ctx, created.ID)
+	return u.show(ctx, subj, created.ID)
 }
 
 // Update is one updateAdminUser body; nil fields are absent.
@@ -427,7 +490,7 @@ func (u *Users) Update(ctx context.Context, actor auth.AdminActor, subj authz.Su
 			return User{}, err
 		}
 	}
-	return u.view(ctx, userID)
+	return u.show(ctx, subj, userID)
 }
 
 // precheckUpdate applies, before the first service, every refusal of
@@ -644,6 +707,18 @@ func (u *Users) Delete(ctx context.Context, actor auth.AdminActor, subj authz.Su
 	return u.Auth.Admin().Delete(ctx, actor, userID)
 }
 
+// DeleteAvatar serves deleteAdminUserAvatar: the uploaded picture goes, whether
+// or not uploads are on (auth.Admin.RemoveAvatar: the dominance rule).
+func (u *Users) DeleteAvatar(ctx context.Context, actor auth.AdminActor, subj authz.Subject, userID string) error {
+	if u.Avatars == nil {
+		return ErrNotImplemented
+	}
+	if err := u.requireManage(ctx, subj); err != nil {
+		return err
+	}
+	return u.Auth.Admin().RemoveAvatar(ctx, actor, userID, u.Avatars.Remove)
+}
+
 // ResetMFA serves resetAdminUserMfa (auth.Admin.ResetMFA: sessions in sudo
 // mode only; an application key is 403 api_key_not_allowed).
 func (u *Users) ResetMFA(ctx context.Context, actor auth.AdminActor, subj authz.Subject, userID string) error {
@@ -661,5 +736,5 @@ func (u *Users) SetRoot(ctx context.Context, actor auth.AdminActor, subj authz.S
 	if _, err := u.Auth.Admin().SetRoot(ctx, actor, userID, root); err != nil {
 		return User{}, err
 	}
-	return u.view(ctx, userID)
+	return u.show(ctx, subj, userID)
 }

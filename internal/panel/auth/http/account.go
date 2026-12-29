@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	apierrors "github.com/halvo/halvo/gen/errors"
 	openapi "github.com/halvo/halvo/gen/openapi"
 	"github.com/halvo/halvo/internal/panel/auth"
+	"github.com/halvo/halvo/internal/panel/authz"
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/profile"
@@ -137,8 +139,33 @@ func intMember(f *jsonbody.Fields, prefix string, obj jsonbody.Object, name stri
 	return &v
 }
 
-// accountOut is the Account schema of a.
-func accountOut(a auth.Account) openapi.Account {
+// accountOut is the Account schema of a, with the picture as its user sees it.
+func (h *Handlers) accountOut(ctx context.Context, a auth.Account) (openapi.Account, error) {
+	out := accountJSON(a)
+	if h.avatars == nil {
+		return out, nil
+	}
+	addresses, err := h.avatars.Addresses(ctx, authz.Subject{UserID: a.ID}, "", []string{a.ID})
+	if err != nil {
+		return out, err
+	}
+	uploaded, err := h.avatars.Uploaded(ctx, a.ID)
+	if err != nil {
+		return out, err
+	}
+	enabled, err := h.avatars.UploadEnabled(ctx)
+	if err != nil {
+		return out, err
+	}
+	if address, ok := addresses[a.ID]; ok {
+		out.AvatarUrl = &address
+	}
+	has := uploaded[a.ID]
+	out.HasUploadedAvatar, out.AvatarUploadEnabled = &has, &enabled
+	return out, nil
+}
+
+func accountJSON(a auth.Account) openapi.Account {
 	width := openapi.AccountPreferencesContentWidth(a.Preferences.ContentWidth)
 	layout := openapi.AccountPreferencesDashboardLayout(a.Preferences.DashboardLayout)
 	p := openapi.AccountPreferences{
@@ -171,9 +198,14 @@ func accountOut(a auth.Account) openapi.Account {
 	}
 }
 
-func (h *Handlers) writeAccount(w http.ResponseWriter, a auth.Account) {
+func (h *Handlers) writeAccount(w http.ResponseWriter, r *http.Request, a auth.Account) {
+	out, err := h.accountOut(r.Context(), a)
+	if err != nil {
+		problem.Write(w, r, h.logger, err)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	jsonbody.Write(w, http.StatusOK, accountOut(a))
+	jsonbody.Write(w, http.StatusOK, out)
 }
 
 // GetAccount implements GET /api/client/account (D25).
@@ -188,7 +220,7 @@ func (h *Handlers) GetAccount(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	h.writeAccount(w, a)
+	h.writeAccount(w, r, a)
 }
 
 // UpdateAccount implements PATCH /api/client/account (D9, D25): an
@@ -214,7 +246,7 @@ func (h *Handlers) UpdateAccount(w http.ResponseWriter, r *http.Request) {
 		problem.Write(w, r, h.logger, err)
 		return
 	}
-	h.writeAccount(w, a)
+	h.writeAccount(w, r, a)
 }
 
 // GetAccountConsoleFont serves the request's own font with its detected type.

@@ -122,7 +122,7 @@ func (s *Service) ResendAccountSetup(ctx context.Context, email string, captcha 
 }
 
 func (s *Service) mailRequest(ctx context.Context, r mailRequest, email string, captcha CaptchaSolution, c Client) error {
-	if err := s.VerifyCaptcha(ctx, r.purpose, captcha); err != nil {
+	if err := s.VerifyCaptcha(ctx, r.purpose, captcha, c.IP); err != nil {
 		return err
 	}
 	email, err := validEmail(email)

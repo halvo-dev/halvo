@@ -6906,7 +6906,7 @@ paths:
       security:
         - session: []
       summary: "Export the own account data"
-      description: "TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). After authentication and sudo, each attempt that reaches the limiter counts against the caller before account data is read. Failures after admission still count. Records account:data.export."
+      description: "TASK-0148 FT-P1 (PRIV-NC, §4.8 access and portability). A JSON copy of the caller's own data as an attachment (Content-Disposition, Cache-Control no-store): profile and preferences, the uploaded picture, the MFA status, passkeys, identities, live sessions (device label, IP, user agent, created, last seen), account API keys, SSH keys, server memberships (owned servers and subuser memberships with their permissions) and the caller's account activity as listAccountActivity projects it. Never contains a secret: no password hash, TOTP secret, recovery code, passkey public key, API key or its hash, session token or SSH public key body. There is no user parameter: another user's data is never returned. Needs sudo mode (a sudo ticket of the last 15 min, D9); otherwise 403 sudo_required. Bounded: at most 1000 sessions, 1000 server memberships and 5000 activity events, newest first; a cut section is named in truncated. Each caller has a single budget of five attempts per fixed one-hour window across exportAccount and exportAdminUser (429 rate_limited with Retry-After). After authentication and sudo, each attempt that reaches the limiter counts against the caller before account data is read. Failures after admission still count. Records account:data.export."
       x-halvo-permission: none
       x-halvo-access: account_mutation
       x-halvo-transfer: allowed
@@ -20764,6 +20764,8 @@ components:
           maxItems: 5000
           items:
             $ref: '#/components/schemas/ActivityEvent'
+        avatar:
+          $ref: '#/components/schemas/AccountExportAvatar'
         ip_redacted:
           description: >-
             Present and true when the administrative export redacts IP fields
@@ -20783,6 +20785,37 @@ components:
             type: string
             enum: [sessions, servers, activity]
             x-enum-varnames: [AccountExportTruncatedSessions, AccountExportTruncatedServers, AccountExportTruncatedActivity]
+    AccountExportAvatar:
+      description: >-
+        The picture the user uploaded (SPEC-0009 D102, D104), also while
+        uploads are off and another picture shows. Omitted without one. The
+        picture of Gravatar or UI Avatars is not stored and not part of the
+        export.
+      type: object
+      additionalProperties: false
+      required: [content_type, width, height, updated_at, data]
+      properties:
+        content_type:
+          type: string
+          enum: [image/png]
+          x-enum-varnames: [AccountExportAvatarPng]
+        width:
+          type: integer
+          minimum: 1
+          maximum: 512
+        height:
+          type: integer
+          minimum: 1
+          maximum: 512
+        updated_at:
+          type: string
+          format: date-time
+        data:
+          description: The picture as stored, base64; at most 1048576 bytes, so ceil(1048576 / 3) × 4 = 1398104 characters.
+          type: string
+          contentMediaType: image/png
+          contentEncoding: base64
+          maxLength: 1398104
     AccountExportSession:
       description: One live session as listAccountSessions shows it, with the stored user agent.
       type: object

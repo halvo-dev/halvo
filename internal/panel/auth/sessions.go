@@ -142,15 +142,16 @@ type EstablishInput struct {
 }
 
 // EstablishSession is the only function that creates a session (D39),
-// inside the caller's transaction: it locks the user row FOR SHARE and
-// applies D1 and D40: with a second factor and the second factor not yet
-// satisfied → mfa_pending; MFA required (auth.mfa_required covers the user)
-// but no factor → mfa_setup_required; else authenticated. A pending
-// session lives PendingLifetime absolute. The result carries the new
+// inside the caller's transaction: it locks the user row for a sign-in
+// (LockUserForSignIn; a caller that locks it before must not take a weaker
+// lock) and applies D1 and D40: with a second factor and the second factor
+// not yet satisfied → mfa_pending; MFA required (auth.mfa_required covers
+// the user) but no factor → mfa_setup_required; else authenticated. A
+// pending session lives PendingLifetime absolute. The result carries the new
 // session and its cookie token. The caller records its own event.
 func (s *Service) EstablishSession(ctx context.Context, tx pgx.Tx, in EstablishInput) (*LoginResult, error) {
 	q := store.New(tx)
-	locked, err := q.LockUserForShare(ctx, in.User.ID)
+	locked, err := q.LockUserForSignIn(ctx, in.User.ID)
 	if db.IsNoRows(err) {
 		return nil, ErrUnauthorized
 	}
@@ -237,6 +238,8 @@ type sessionRow struct {
 // deletes the session replacing, if not zero, in the same transaction:
 // EstablishSession and its transition path (D1: the session ID is rotated
 // at every state change, and the transition drops sudo with the old row).
+// An authenticated session completes a sign-in, whatever its method: it sets
+// last_sign_in_at. A rotated session (rotateSession) does not.
 func (s *Service) establish(ctx context.Context, tx pgx.Tx, row sessionRow, replacing int64) (*LoginResult, error) {
 	q := store.New(tx)
 	if replacing != 0 {
@@ -269,6 +272,11 @@ func (s *Service) establish(ctx context.Context, tx pgx.Tx, row sessionRow, repl
 	if err != nil {
 		return nil, fmt.Errorf("auth: insert session: %w", err)
 	}
+	if row.state == StateAuthenticated {
+		if err := q.SetLastSignIn(ctx, store.SetLastSignInParams{Now: now, ID: row.user.ID}); err != nil {
+			return nil, fmt.Errorf("auth: last sign-in: %w", err)
+		}
+	}
 	return &LoginResult{Token: token, Session: Session{
 		ID: id, AuthVersion: row.authVersion, PublicID: row.publicID, User: row.user, State: row.state,
 		Factors: row.factors, Method: row.method, Remember: row.remember, PolicyVersion: row.policyVersion,
@@ -285,7 +293,7 @@ func (s *Service) establish(ctx context.Context, tx pgx.Tx, row sessionRow, repl
 // another auth_version is ErrUnauthorized.
 func (s *Service) CompleteFactor(ctx context.Context, tx pgx.Tx, sess Session, factor string) (*LoginResult, error) {
 	q := store.New(tx)
-	locked, err := q.LockUserForShare(ctx, sess.User.ID)
+	locked, err := q.LockUserForSignIn(ctx, sess.User.ID)
 	if db.IsNoRows(err) {
 		return nil, ErrUnauthorized
 	}

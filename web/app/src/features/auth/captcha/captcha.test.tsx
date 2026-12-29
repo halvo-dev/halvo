@@ -42,6 +42,10 @@ vi.mock("@/features/auth/captcha/pow-solver", () => ({
   },
 }));
 
+const reloadPage = vi.hoisted(() => vi.fn());
+
+vi.mock("@/features/auth/captcha/reload-page", () => ({ reloadPage }));
+
 const PASSWORD = "correct horse battery staple";
 
 /** The mock panel's captcha (real v1 challenges, real proof check) with a low difficulty. */
@@ -80,7 +84,11 @@ function googleScripts() {
 
 afterEach(() => {
   solver.fail = false;
-  for (const script of [...turnstileScripts(), ...googleScripts()]) script.remove();
+  // A script that still loads would keep the next test from adding its own.
+  for (const script of [...turnstileScripts(), ...googleScripts()]) {
+    act(() => script.dispatchEvent(new Event("error")));
+    script.remove();
+  }
 });
 
 describe("captcha off (D59)", () => {
@@ -335,6 +343,41 @@ describe("Turnstile (D59)", () => {
     const check = await screen.findByRole("group", { name: "Sicherheitsprüfung" });
     expect(await within(check).findByText(/Cloudflare Turnstile/)).toBeVisible();
     expect(check.textContent ?? "").not.toMatch(/\b(du|dein|deine|dich|dir)\b/i);
+  });
+});
+
+// A page that was open before an admin switched the check on has a CSP that blocks
+// the script, so only a reload helps, not Try again. Task: TASK-0548 AC-01
+describe("a script that the page may not load", () => {
+  for (const [kind, scripts] of [
+    ["turnstile", turnstileScripts],
+    ["recaptcha", googleScripts],
+  ] as const) {
+    it(`offers to reload the page (${kind})`, async () => {
+      reloadPage.mockClear();
+      serveCaptcha(kind);
+      const { user } = renderApp("/login");
+      const check = await screen.findByRole("group", { name: "Security check" });
+      await waitFor(() => expect(scripts()).toHaveLength(1));
+      expect(within(check).queryByRole("button", { name: "Reload the page" })).toBeNull();
+      act(() => scripts()[0]?.dispatchEvent(new Event("error")));
+      await waitFor(() =>
+        expect(within(check).getByRole("status")).toHaveTextContent(/Try again or reload the page/),
+      );
+      expect(
+        within(check).getByRole("button", { name: "Try the security check again" }),
+      ).toBeVisible();
+      await user.click(within(check).getByRole("button", { name: "Reload the page" }));
+      expect(reloadPage).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it("does not offer it when the panel gave no challenge", async () => {
+    server.use(onGet("/api/client/auth/captcha", () => problem("rate_limited")));
+    renderApp("/login");
+    const check = await screen.findByRole("group", { name: "Security check" });
+    await within(check).findByRole("button", { name: "Try the security check again" });
+    expect(within(check).queryByRole("button", { name: "Reload the page" })).toBeNull();
   });
 });
 

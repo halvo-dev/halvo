@@ -95,8 +95,9 @@ const (
 	maxPublicKey       = 2048
 )
 
-// HookWebAuthnVerified runs after an assertion verified and before the sign
-// count's compare-and-set (race tests, AC-08).
+// HookWebAuthnVerified runs after the assertion of a sign-in verified and
+// before the transaction that takes the user row and stores the sign count
+// with a compare-and-set (race tests, AC-08).
 const HookWebAuthnVerified = "auth.webauthn.verified"
 
 // Challenge purposes of auth.webauthn_challenges (D47).
@@ -531,7 +532,6 @@ func CounterAccepted(stored int64, count uint32) bool {
 // usePasskey stores the verified assertion's count with the compare-and-set
 // of D47 inside tx; a lost compare-and-set is ErrChallengeInvalid.
 func (s *Service) usePasskey(ctx context.Context, tx pgx.Tx, a verifiedAssertion) error {
-	s.Hooks.Run(ctx, HookWebAuthnVerified)
 	n, err := store.New(tx).UsePasskey(ctx, store.UsePasskeyParams{
 		NewCount: int64(a.count), BackupState: a.backupState && a.passkey.BackupEligible, Now: s.clock.Now(),
 		ID: a.passkey.ID, StoredCount: a.passkey.SignCount,
@@ -708,10 +708,11 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, in PasskeyLoginInput) 
 	if err != nil {
 		return nil, s.suspectErr(ctx, err, acct.ID, in.Client)
 	}
+	s.Hooks.Run(ctx, HookWebAuthnVerified)
 	var res *LoginResult
 	user := User{ID: acct.ID, Username: acct.Username, Email: acct.Email, RootAdmin: acct.RootAdmin}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		locked, err := store.New(tx).LockUserForShare(ctx, acct.ID)
+		locked, err := store.New(tx).LockUserForSignIn(ctx, acct.ID)
 		if db.IsNoRows(err) || (err == nil && locked.AuthVersion != acct.AuthVersion) {
 			return errVersionRace
 		}

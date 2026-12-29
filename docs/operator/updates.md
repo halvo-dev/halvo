@@ -95,6 +95,13 @@ With `--restore-database` the panel is older than its nodes. The nodes go on wit
 
 If the automatic rollback itself fails, the run is `rollback_failed`: maintenance mode **stays on**, and the update page and `halvo doctor` (check `update`) print the manual steps. Repair, then run `halvo update resolve`.
 
+### Back to a release without reCAPTCHA
+
+1.0.0-beta.1 and 1.0.0-beta.2 know neither reCAPTCHA nor profile pictures. If you use one of them and go back to such a release:
+
+- **Before the rollback**, look into `halvo.env` (with Compose: the environment of the panel). Change `HALVO_AUTH_CAPTCHA=recaptcha` to `HALVO_AUTH_CAPTCHA=pow` and remove the lines that start with `HALVO_AUTH_RECAPTCHA_` or `HALVO_APP_AVATARS_`. The older release does not start with a value or a key it does not know, so the rollback would fail its health check.
+- **After the rollback**, check the captcha under **System → Settings**. The older release refuses the newer database schema, so this rollback restores the dump and with it the settings from before the update. If the captcha was off then, it is off again, also when you selected reCAPTCHA or proof of work in the meantime. Choose **Proof of work** (**Proof of Work**) if you want one.
+
 ### A failed stability watch
 
 During the stability watch maintenance mode is already off: admins, users and nodes may have changed data (servers, backups, sessions, the activity log). Halvo never throws those changes away by itself, so a failed watch, or a helper that was stopped during the watch, ends in one of two ways:
@@ -173,5 +180,7 @@ docker compose up -d
 `halvo_owner` is the login of `migrate` only; the panel does not use it. The grant can stay, also for later updates.
 
 ### Roll back
+
+Going back to 1.0.0-beta.1 or 1.0.0-beta.2 needs a look at the captcha first: [Back to a release without reCAPTCHA](#back-to-a-release-without-recaptcha).
 
 To roll back, set the previous `HALVO_IMAGE` and run `docker compose up -d`; that is usually enough because migrations are expand-only. If `migrate` refuses with `schema_too_new`, or the update broke the data, restore the dump the failed update wrote, as shown step by step in [`deploy/compose/README.md`](../../deploy/compose/README.md#rollback).

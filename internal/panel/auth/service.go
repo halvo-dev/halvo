@@ -365,7 +365,7 @@ type LoginInput struct {
 // then the password, and creates a new session on success (SPEC-0001
 // § Behavior 2).
 func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResult, error) {
-	if err := s.VerifyCaptcha(ctx, PurposeLogin, in.Captcha); err != nil {
+	if err := s.VerifyCaptcha(ctx, PurposeLogin, in.Captcha, in.ClientIP); err != nil {
 		return nil, err
 	}
 	ident := NormalizeIdentifier(in.Identifier)
@@ -415,7 +415,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResult, error
 		// with a second factor (break-glass) log in with a password; for
 		// everyone else the right password answers as a wrong one. The
 		// check runs under the user row lock EstablishSession takes again.
-		locked, err := tq.LockUserForShare(ctx, user.ID)
+		locked, err := tq.LockUserForSignIn(ctx, user.ID)
 		if db.IsNoRows(err) || (err == nil && locked.AuthVersion != user.AuthVersion) {
 			return ErrInvalidCredentials
 		}

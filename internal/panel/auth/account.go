@@ -348,28 +348,41 @@ func (s *Service) DeleteAccountConsoleFont(ctx context.Context, sess Session) er
 	})
 }
 
-// Take the same user row lock as UpdateAccount before changing the font.
 func (s *Service) changeAccountConsoleFont(ctx context.Context, sess Session, change func(*store.Queries, time.Time) error) error {
+	return s.ChangeOwnAccount(ctx, sess, Client{}, func(tx pgx.Tx, now time.Time) (activity.Name, error) {
+		if err := change(store.New(tx), now); err != nil {
+			return "", fmt.Errorf("auth: change console font: %w", err)
+		}
+		return "", nil
+	})
+}
+
+// ChangeOwnAccount runs change in one transaction that holds the row of the
+// session's user, like UpdateAccount, after it validated the session again
+// (else ErrUnauthorized), and records the event change names, if any, as the
+// user's own. A module that keeps a part of the account outside the auth
+// schema changes it with this (the avatar, TASK-0548).
+func (s *Service) ChangeOwnAccount(ctx context.Context, sess Session, c Client, change func(tx pgx.Tx, now time.Time) (activity.Name, error)) error {
 	if sess.ID == 0 || sess.User.ID == "" {
 		return ErrUnauthorized
 	}
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		q := store.New(tx)
-		version, err := q.LockUserForUpdate(ctx, sess.User.ID)
+		version, err := store.New(tx).LockUserForUpdate(ctx, sess.User.ID)
 		if db.IsNoRows(err) {
 			return ErrUnauthorized
 		}
 		if err != nil {
-			return fmt.Errorf("auth: lock console font owner: %w", err)
+			return fmt.Errorf("auth: lock the own account: %w", err)
 		}
 		now := s.clock.Now()
 		if err := s.requireSession(ctx, tx, sess, version, now); err != nil {
 			return err
 		}
-		if err := change(q, now); err != nil {
-			return fmt.Errorf("auth: change console font: %w", err)
+		event, err := change(tx, now)
+		if err != nil || event == "" {
+			return err
 		}
-		return nil
+		return s.recordUser(ctx, tx, event, sess.User.ID, sess.User.RootAdmin, c, nil)
 	})
 }
 

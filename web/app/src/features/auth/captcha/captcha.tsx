@@ -30,6 +30,7 @@ import {
 } from "@/features/auth/captcha/captcha-session";
 import { solvePow } from "@/features/auth/captcha/pow-solver";
 import { loadRecaptcha } from "@/features/auth/captcha/recaptcha";
+import { reloadPage } from "@/features/auth/captcha/reload-page";
 import { loadTurnstile } from "@/features/auth/captcha/turnstile";
 import { Progress } from "@/features/resources/resource-ui";
 import { api, unwrap } from "@/lib/api";
@@ -224,9 +225,9 @@ export function CaptchaCheck({ captcha }: { captcha: Captcha }) {
           : view.reason === "unsupported"
             ? t`This browser could not run the security check. Try again, or use a current browser.`
             : view.kind === "turnstile"
-              ? t`The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again; if it keeps failing, contact an administrator of this panel.`
+              ? t`The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel.`
               : view.kind === "recaptcha"
-                ? t`The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel.`
+                ? t`The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel.`
                 : t`The security check could not be prepared. Check your connection and try again.`;
       status = (
         <StatusLine
@@ -307,19 +308,27 @@ export function CaptchaCheck({ captcha }: { captcha: Captcha }) {
           />
         )}
         {(view.status === "failed" || challenge) && (
-          <Button
-            size="wrap"
-            type="button"
-            variant="outline"
-            className="self-start"
-            data-captcha-retry
-            // Until the panel's Retry-After has passed, a new request would only be refused.
-            aria-disabled={(view.status === "failed" && view.retryBlocked === true) || undefined}
-            onClick={() => captcha.retry()}
-          >
-            <RotateCwIcon aria-hidden="true" />
-            {t`Try the security check again`}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="wrap"
+              type="button"
+              variant="outline"
+              data-captcha-retry
+              // Until the panel's Retry-After has passed, a new request would only be refused.
+              aria-disabled={(view.status === "failed" && view.retryBlocked === true) || undefined}
+              onClick={() => captcha.retry()}
+            >
+              <RotateCwIcon aria-hidden="true" />
+              {t`Try the security check again`}
+            </Button>
+            {/* A page opened before an admin switched the check on still has the
+                policy (CSP) that blocks the script; only a new page gets the new one. */}
+            {view.status === "failed" && (kind === "turnstile" || kind === "recaptcha") && (
+              <Button size="wrap" type="button" variant="outline" onClick={reloadPage}>
+                {t`Reload the page`}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </fieldset>

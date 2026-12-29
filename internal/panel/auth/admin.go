@@ -632,6 +632,21 @@ func (a Admin) RevokeSessions(ctx context.Context, actor AdminActor, targetID st
 	})
 }
 
+// RemoveAvatar removes a user's uploaded picture (deleteAdminUserAvatar,
+// SPEC-0009 D102) under the rules of updateAdminUser. remove deletes it in the
+// module that keeps it and reports whether there was one; without one nothing
+// is recorded. No session ends: a picture is no credential.
+func (a Admin) RemoveAvatar(ctx context.Context, actor AdminActor, targetID string, remove func(ctx context.Context, tx pgx.Tx, userID string) (bool, error)) error {
+	r := adminRule{op: permissions.AdminUsersManage, class: ClassCredentials}
+	return a.run(ctx, actor, targetID, r, false, func(c *adminTx) error {
+		removed, err := remove(ctx, c.tx, c.target.ID)
+		if err != nil || !removed {
+			return err
+		}
+		return a.s.record(ctx, c.tx, c.event(activity.AdminUserAvatarDelete, nil, actor.Client))
+	})
+}
+
 // Delete deletes a user (D8, D26; the account deletion of SPEC-0009 D26
 // run by an admin): refused for the last usable root admin (409
 // last_root_admin) and for an owner of servers (409 account_owns_servers);

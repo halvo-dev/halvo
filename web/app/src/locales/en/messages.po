@@ -16962,8 +16962,8 @@ msgid "PNG, at most {size} and {pixels} × {pixels} pixels."
 msgstr "PNG, at most {size} and {pixels} × {pixels} pixels."
 
 #: src/features/account/picture-row.tsx
-msgid "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. Admins and people who share a server with you see it as a circle cut from the middle."
-msgstr "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. Admins and people who share a server with you see it as a circle cut from the middle."
+msgid "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. It is shown as a circle cut from the middle. Admins who can view users see it, and so do people who share a server with you, once you have signed in after you were added to it."
+msgstr "PNG, JPEG, WebP or GIF, at most {size} and 4 megapixels. It is shown as a circle cut from the middle. Admins who can view users see it, and so do people who share a server with you, once you have signed in after you were added to it."
 
 #: src/features/icons/picture-field.tsx
 msgid "PNG, JPEG, WebP or GIF, at most {size}. Lists show a square cut from the middle."
@@ -17661,6 +17661,10 @@ msgstr "Reload"
 #: src/features/eggs/egg-page.tsx
 msgid "Reload egg"
 msgstr "Reload egg"
+
+#: src/features/auth/captcha/captcha.tsx
+msgid "Reload the page"
+msgstr "Reload the page"
 
 #: src/features/api-docs/api-docs-page.tsx
 msgid "Reload the page. After an update of the panel the open page can be out of date."
@@ -22162,8 +22166,8 @@ msgid "The client address decides every per-address limit and the addresses in t
 msgstr "The client address decides every per-address limit and the addresses in the activity log. Only root admins can change these settings, after confirming their identity."
 
 #: src/features/auth/captcha/captcha.tsx
-msgid "The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again; if it keeps failing, contact an administrator of this panel."
-msgstr "The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again; if it keeps failing, contact an administrator of this panel."
+msgid "The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel."
+msgstr "The Cloudflare security check could not be loaded. Your browser, an extension or the network may block challenges.cloudflare.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel."
 
 #: src/lib/problem-messages.ts
 msgid "The code is not correct."
@@ -23150,8 +23154,8 @@ msgid "The gateway must not be inside the address range for servers."
 msgstr "The gateway must not be inside the address range for servers."
 
 #: src/features/auth/captcha/captcha.tsx
-msgid "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel."
-msgstr "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again; if it keeps failing, contact an administrator of this panel."
+msgid "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel."
+msgstr "The Google security check could not be loaded. Your browser, an extension or the network may block www.google.com or www.gstatic.com. Try again or reload the page; if it keeps failing, contact an administrator of this panel."
 
 #: src/features/eggs/egg-list-page.tsx
 msgid "The Halvo egg index is signed. Eggs from other sources are marked as unsigned; check them in the preview."
@@ -26355,8 +26359,8 @@ msgid "The user has not chosen a password yet. A new mail replaces the link of t
 msgstr "The user has not chosen a password yet. A new mail replaces the link of the previous one."
 
 #: src/features/admin-users/user-picture-section.tsx
-msgid "The user has uploaded a picture. Remove it if it does not belong here; the user can upload another one."
-msgstr "The user has uploaded a picture. Remove it if it does not belong here; the user can upload another one."
+msgid "The user has uploaded a picture. Remove it if it does not belong here. While uploads are turned on, the user can upload another one."
+msgstr "The user has uploaded a picture. Remove it if it does not belong here. While uploads are turned on, the user can upload another one."
 
 #: src/features/admin-users/user-page.tsx
 msgid "The user is a root admin. Only a root admin can change this, after confirming their identity."

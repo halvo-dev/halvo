@@ -89,6 +89,7 @@ func TestOwnAccountExportSources(t *testing.T) {
 		Activity: func(context.Context, authz.Subject, int) ([]openapi.ActivityEvent, bool, error) {
 			return nil, false, nil
 		},
+		Avatar: func(context.Context, string) (*openapi.AccountExportAvatar, error) { return nil, nil },
 	}
 	h := authhttp.New(p.App.Auth, nil)
 	serve := func(sources authhttp.ExportSources) *httptest.ResponseRecorder {
@@ -96,7 +97,7 @@ func TestOwnAccountExportSources(t *testing.T) {
 		h.WithExportSources(sources).ExportAccount(w, req)
 		return w
 	}
-	for _, missing := range []authhttp.ExportSources{{Servers: src.Servers}, {Activity: src.Activity}} {
+	for _, missing := range []authhttp.ExportSources{{Activity: src.Activity, Avatar: src.Avatar}, {Servers: src.Servers, Avatar: src.Avatar}, {Servers: src.Servers, Activity: src.Activity}} {
 		if w := serve(missing); w.Code != http.StatusInternalServerError {
 			t.Fatalf("unwired export returned %d, want 500", w.Code)
 		}
@@ -207,7 +208,8 @@ func TestAccountExportHTTP(t *testing.T) {
 	for _, e := range b.Activity {
 		events[e.Event] = true
 	}
-	if !events["account:api-key.create"] || !events["account:ssh-key.create"] {
+	// The sign-ins stand for auth.users.last_sign_in_at (TASK-0548).
+	if !events["account:api-key.create"] || !events["account:ssh-key.create"] || !events["auth:login"] {
 		t.Fatalf("export activity: %+v", b.Activity)
 	}
 

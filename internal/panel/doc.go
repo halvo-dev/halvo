@@ -269,8 +269,9 @@
 //     tokens, SFTP grants; FOR UPDATE for a backup download, for the
 //     memberships of an account deletion and in authz.RevokeServer before its
 //     grant_generation bump);
-//  2. auth.users (FOR SHARE for issuing, also for a login; FOR UPDATE for the
-//     password change and the account deletion);
+//  2. auth.users (FOR SHARE for issuing; FOR NO KEY UPDATE for a sign-in, which
+//     writes last_sign_in_at; FOR UPDATE for the password change and the
+//     account deletion);
 //  3. auth.sessions (re-validated by a plain read; the password change
 //     deletes and inserts them) and auth.api_keys;
 //  4. authz.revocation_log_head (FOR UPDATE, held until commit: seq order

@@ -105,6 +105,16 @@ func (s *Service) Upload(ctx context.Context, userID string, b []byte) (Icon, er
 	return s.process(ctx, b)
 }
 
+// Reencode processes a picture the panel fetched on its own, without a limit
+// per caller: the avatar of a service the admin turned on (SPEC-0009 D102). It
+// shares the decode slots of the panel. It runs outside any transaction.
+func (s *Service) Reencode(ctx context.Context, b []byte) (Icon, error) {
+	if s == nil {
+		return Icon{}, errNotWired
+	}
+	return s.process(ctx, b)
+}
+
 // process is Processor.Process with the current time as UpdatedAt, in the
 // precision the database keeps: every answer names the same instant.
 func (s *Service) process(ctx context.Context, b []byte) (Icon, error) {
@@ -137,9 +147,9 @@ func (s *Service) Fetch(ctx context.Context, userID, raw string) (Icon, error) {
 // errOwnAddress refuses an address of the panel or a node.
 var errOwnAddress = errors.New("icon: an address of the panel or a node")
 
-// failure names why a request got no answer, for the log only. It never
+// Failure names why a request got no answer, for the log only. It never
 // quotes err: that holds the URL.
-func failure(err error) string {
+func Failure(err error) string {
 	var timeout net.Error
 	if _, dns := errors.AsType[*net.DNSError](err); dns {
 		return "DNS lookup"
@@ -191,7 +201,7 @@ func (s *Service) get(ctx context.Context, raw string) (body []byte, reason stri
 	req.Header.Set("Referer", "https://"+u.Host+"/")
 	res, err := client.Unary().Do(req)
 	if err != nil {
-		return nil, failure(err)
+		return nil, Failure(err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {

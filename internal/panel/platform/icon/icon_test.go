@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -297,6 +298,28 @@ func TestAttackIconDecoderPanic(t *testing.T) {
 			t.Errorf("the next picture: %d wide, %v", i.Width, err)
 		}
 	})
+}
+
+// A picture whose address changes with it stays in the browser for the given
+// time; everything else is as in Serve.
+//
+// Task: TASK-0548 AC-02
+func TestServeVersioned(t *testing.T) {
+	i, err := process(t, icontest.PNG(t, icontest.Solid(32, 32, red)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/avatar?v=1", nil)
+	versioned, plain := httptest.NewRecorder(), httptest.NewRecorder()
+	ServeVersioned(versioned, r, i, time.Hour)
+	Serve(plain, r, i)
+	if got := versioned.Header().Get("Cache-Control"); got != "private, max-age=3600" {
+		t.Errorf("Cache-Control %q", got)
+	}
+	versioned.Header().Set("Cache-Control", plain.Header().Get("Cache-Control"))
+	if !reflect.DeepEqual(versioned.Header(), plain.Header()) || !bytes.Equal(versioned.Body.Bytes(), plain.Body.Bytes()) {
+		t.Errorf("%v, want %v", versioned.Header(), plain.Header())
+	}
 }
 
 // Task: TASK-0571

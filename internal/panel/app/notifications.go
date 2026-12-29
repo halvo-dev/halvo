@@ -82,6 +82,7 @@ func (a *App) registerInAppJobs(workers *river.Workers, periodic *[]*river.Perio
 // notification operations wired.
 func (a *App) serversHandlers(o Options) *servershttp.Handlers {
 	h := servershttp.New(a.Servers, a.Authz, o.Logger)
+	h.SetAvatars(a.Avatars.Addresses)
 	h.SetNotifications(notificationshttp.New(a.InApp, a.Authz, a.Recorder, o.Logger))
 	return h
 }

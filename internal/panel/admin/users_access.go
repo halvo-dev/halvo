@@ -33,7 +33,7 @@ func (u *Users) SetPreferences(ctx context.Context, actor auth.AdminActor, subj 
 	if err := u.Auth.Admin().SetPreferences(ctx, actor, userID, in); err != nil {
 		return User{}, err
 	}
-	return u.view(ctx, userID)
+	return u.show(ctx, subj, userID)
 }
 
 // APIKeys serves listAdminUserApiKeys: at most limit keys after the ID after.

@@ -81,3 +81,9 @@ sql:
       go:
         <<: *gen
         out: admin/store
+  - <<: *module
+    queries: profile/avatars/store/queries.sql
+    gen:
+      go:
+        <<: *gen
+        out: profile/avatars/store

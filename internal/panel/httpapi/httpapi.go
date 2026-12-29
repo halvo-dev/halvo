@@ -53,6 +53,7 @@ import (
 	"github.com/halvo/halvo/internal/panel/platform/jsonbody"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
 	"github.com/halvo/halvo/internal/panel/profile"
+	profilehttp "github.com/halvo/halvo/internal/panel/profile/http"
 	scheduleshttp "github.com/halvo/halvo/internal/panel/schedules/http"
 	servershttp "github.com/halvo/halvo/internal/panel/servers/http"
 	webhookshttp "github.com/halvo/halvo/internal/panel/webhooks/http"
@@ -84,6 +85,7 @@ type Config struct {
 	Schedules *scheduleshttp.Handlers
 	Databases *databaseshttp.Handlers
 	Activity  *activityhttp.Handlers
+	Avatars   *profilehttp.Handlers
 	Mail      *mailhttp.Handlers
 	Webhooks  *webhookshttp.Handlers
 	Origins   Origins
@@ -158,6 +160,7 @@ func (t *routeTable) maintenance(next http.Handler) http.Handler {
 // Aliases give the embedded module handlers distinct field names.
 type (
 	activityOps  = activityhttp.Handlers
+	avatarsOps   = profilehttp.Handlers
 	mailOps      = mailhttp.Handlers
 	webhooksOps  = webhookshttp.Handlers
 	authOps      = authhttp.Handlers
@@ -176,6 +179,7 @@ type (
 // handlers; a missing operation is a compile error.
 type operations struct {
 	*activityOps
+	*avatarsOps
 	*mailOps
 	*webhooksOps
 	*authOps
@@ -202,7 +206,7 @@ func (o *operations) GetHealth(w http.ResponseWriter, _ *http.Request) {
 
 // New returns the panel's root handler.
 func New(cfg Config) (http.Handler, error) {
-	if cfg.Auth == nil || cfg.Infra == nil || cfg.Servers == nil || cfg.Eggs == nil || cfg.Origins == nil || cfg.PublicURL == nil {
+	if cfg.Auth == nil || cfg.Infra == nil || cfg.Servers == nil || cfg.Eggs == nil || cfg.Origins == nil || cfg.PublicURL == nil || cfg.Avatars == nil {
 		return nil, errors.New("httpapi: missing dependency")
 	}
 	if cfg.Logger == nil {
@@ -235,7 +239,7 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Platform == nil {
 		cfg.Platform = platformhttp.New(cfg.Logger)
 	}
-	ops := &operations{activityOps: cfg.Activity, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, permOps: permcatalog.New(), wowStubs: &wowStubs{logger: cfg.Logger}, version: cfg.Version}
+	ops := &operations{activityOps: cfg.Activity, avatarsOps: cfg.Avatars, mailOps: cfg.Mail, webhooksOps: cfg.Webhooks, authOps: cfg.Auth, infraOps: cfg.Infra, serversOps: cfg.Servers, eggsOps: cfg.Eggs, backupsOps: cfg.Backups, schedulesOps: cfg.Schedules, databasesOps: cfg.Databases, adminOps: cfg.Admin, platformOps: cfg.Platform, permOps: permcatalog.New(), wowStubs: &wowStubs{logger: cfg.Logger}, version: cfg.Version}
 
 	api := http.NewServeMux()
 	table, err := newRouteTable(api, cfg.Auth, cfg.SessionLimit, cfg.Logger)
@@ -451,7 +455,7 @@ func BodyLimit(operationID string) int64 {
 		return IdentityProviderBodyLimit
 	case "uploadBrandingAsset":
 		return BrandingBodyLimit
-	case "uploadEggIcon", "uploadServerIcon":
+	case "uploadAccountAvatar", "uploadEggIcon", "uploadServerIcon":
 		return icon.MaxSourceBytes
 	case "uploadAccountConsoleFont":
 		return profile.ConsoleFontLimit
@@ -493,19 +497,34 @@ var safeOrigin = regexp.MustCompile(`^https?://[A-Za-z0-9.\-\[\]:]+$`)
 // (SPEC-0009 D15, D94).
 const TurnstileOrigin = "https://challenges.cloudflare.com"
 
+// Sources of reCAPTCHA v2 (SPEC-0009 D101): the one script the SPA adds, the
+// releases that script loads the rest from, and the frame of the widget.
+// Google's FAQ (developers.google.com/recaptcha/docs/faq, read 2026-12-28)
+// allows scripts from everything below /recaptcha/ on both hosts; the panel
+// names only the two paths in use, so that no other script there can run in
+// its pages. The FAQ also lists recaptcha.google.com for frames and
+// www.google.com for connect-src; they stay out, because the token arrives
+// without them.
+const (
+	RecaptchaScript   = "https://www.google.com/recaptcha/api.js"
+	RecaptchaReleases = "https://www.gstatic.com/recaptcha/releases/"
+	RecaptchaFrame    = "https://www.google.com/recaptcha/"
+)
+
 // ContentSecurityPolicy returns the CSP for the given enrolled node URLs:
 // connect-src gets each node origin and its WebSocket origin (console, File
 // API), form-action each node origin (the File API download form posts to
 // <base_url>/download, SPEC-0003 D8, § 3.4).
 func ContentSecurityPolicy(nodeURLs []string) string {
-	return ContentSecurityPolicyWith(nodeURLs, false)
+	return ContentSecurityPolicyWith(nodeURLs, "")
 }
 
-// ContentSecurityPolicyWith is ContentSecurityPolicy; with turnstile
-// (auth.captcha = turnstile, SPEC-0009 D94) script-src and frame-src also
-// allow TurnstileOrigin, and only then: nothing reaches Cloudflare while
-// the captcha is off or pow (D59).
-func ContentSecurityPolicyWith(nodeURLs []string, turnstile bool) string {
+// ContentSecurityPolicyWith is ContentSecurityPolicy with the sources of the
+// captcha kind (the value of auth.captcha, SPEC-0009 D94, D101): turnstile
+// allows TurnstileOrigin, recaptcha the sources of Google and the Trusted
+// Types policies its script needs. Every other value adds nothing: no page
+// reaches Cloudflare or Google while its kind is not selected (D59).
+func ContentSecurityPolicyWith(nodeURLs []string, captcha string) string {
 	connect := []string{"'self'"}
 	forms := []string{"'self'"}
 	seen := map[string]bool{}
@@ -521,15 +540,20 @@ func ContentSecurityPolicyWith(nodeURLs []string, turnstile bool) string {
 		connect = append(connect, u, ws)
 		forms = append(forms, u)
 	}
-	script, frame := "script-src 'self'; ", ""
-	if turnstile {
+	script, frame, types := "script-src 'self'; ", "", trustedTypes
+	switch captcha {
+	case "turnstile":
 		script = "script-src 'self' " + TurnstileOrigin + "; "
 		frame = "frame-src 'self' " + TurnstileOrigin + "; "
+	case "recaptcha":
+		script = "script-src 'self' " + RecaptchaScript + " " + RecaptchaReleases + "; "
+		frame = "frame-src 'self' " + RecaptchaFrame + "; "
+		types = recaptchaTrustedTypes
 	}
 	return "default-src 'self'; " + script + "style-src 'self'; img-src 'self' data:; font-src 'self'; " +
 		"connect-src " + strings.Join(connect, " ") + "; " + frame +
 		"frame-ancestors 'none'; base-uri 'none'; form-action " + strings.Join(forms, " ") + "; " +
-		trustedTypes + "object-src 'none'"
+		types + "object-src 'none'"
 }
 
 // trustedTypes enforces Trusted Types (05 §Security, audit WEB-07): the
@@ -540,6 +564,13 @@ func ContentSecurityPolicyWith(nodeURLs []string, turnstile bool) string {
 // injected script cannot obtain one.
 const trustedTypes = "require-trusted-types-for 'script'; trusted-types halvo; "
 
+// recaptchaTrustedTypes is trustedTypes while auth.captcha is recaptcha.
+// Google's script creates its own policy goog#html and assigns the address of
+// its second script as a plain string, which only a policy named default can
+// turn into a trusted value. The SPA defines that policy before it loads the
+// script and lets it accept nothing but that address (TASK-0601).
+const recaptchaTrustedTypes = "require-trusted-types-for 'script'; trusted-types halvo default goog#html; "
+
 // PermissionsPolicy turns off powerful browser features the panel never
 // uses, for the page and every frame in it (audit WEB-18). WebAuthn keeps
 // its default (allowed for the panel's own origin).
@@ -548,7 +579,7 @@ const PermissionsPolicy = "camera=(), microphone=(), geolocation=(), usb=(), ser
 
 func securityHeaders(next http.Handler, csp *CSPSource, hsts bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The Turnstile widget loads only in the SPA document, so only
+		// A captcha widget loads only in the SPA document, so only
 		// responses outside /api/ (and NodeLink) may allow it; API
 		// responses keep the stricter base policy.
 		document := !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/halvo.daemon.")

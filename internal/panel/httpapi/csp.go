@@ -19,8 +19,7 @@ const CSPRefresh = 5 * time.Second
 const CSPReloadTimeout = time.Second
 
 // CSPSource is the published snapshot of the CSP inputs (TASK-0228,
-// PANEL-06): the enrolled nodes' origins and whether the captcha is
-// Turnstile. Requests read the snapshot; only a missing, invalidated or
+// PANEL-06): the enrolled nodes' origins and the captcha kind. Requests read the snapshot; only a missing, invalidated or
 // stale one is reloaded, by one request at a time within CSPReloadTimeout.
 // A failed reload keeps the last good inputs (none: the base policy) until
 // the next refresh, so a stalled database never holds every response.
@@ -37,9 +36,10 @@ type CSPSource struct {
 }
 
 type cspSnapshot struct {
-	urls      []string
-	turnstile bool
-	loadedAt  time.Time
+	urls []string
+	// captcha is the value of auth.captcha, "" when it is not known.
+	captcha  string
+	loadedAt time.Time
 }
 
 // NewCSPSource returns the snapshot over origins and captcha (nil: off);
@@ -61,10 +61,13 @@ func (c *CSPSource) Invalidate() {
 }
 
 // Policy is the Content-Security-Policy of a response; document is false
-// for API and NodeLink responses, which never allow Turnstile.
+// for API and NodeLink responses, which never allow a captcha service.
 func (c *CSPSource) Policy(ctx context.Context, document bool) string {
 	s := c.current(ctx)
-	return ContentSecurityPolicyWith(s.urls, document && s.turnstile)
+	if !document {
+		s.captcha = ""
+	}
+	return ContentSecurityPolicyWith(s.urls, s.captcha)
 }
 
 func (c *CSPSource) current(ctx context.Context) cspSnapshot {
@@ -91,13 +94,13 @@ func (c *CSPSource) current(ctx context.Context) cspSnapshot {
 }
 
 // load reads both inputs; an input that fails keeps its value of prev
-// (nil prev: no node origins, no Turnstile — the fail-closed base policy).
+// (nil prev: no node origins, no captcha service — the fail-closed base policy).
 func (c *CSPSource) load(ctx context.Context, prev *cspSnapshot) cspSnapshot {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), CSPReloadTimeout)
 	defer cancel()
 	next := cspSnapshot{loadedAt: c.now()}
 	if prev != nil {
-		next.urls, next.turnstile = prev.urls, prev.turnstile
+		next.urls, next.captcha = prev.urls, prev.captcha
 	}
 	if c.origins != nil {
 		urls, err := c.origins.EnrolledOrigins(ctx)
@@ -112,10 +115,10 @@ func (c *CSPSource) load(ctx context.Context, prev *cspSnapshot) cspSnapshot {
 		if err != nil {
 			// Fail closed: without the setting the CSP allows no
 			// third-party script.
-			c.logger.WarnContext(ctx, "CSP captcha setting unavailable; Turnstile is not allowed", "error", err.Error())
-			next.turnstile = false
+			c.logger.WarnContext(ctx, "CSP captcha setting unavailable; no captcha service is allowed", "error", err.Error())
+			next.captcha = ""
 		} else {
-			next.turnstile = kind == "turnstile"
+			next.captcha = kind
 		}
 	}
 	return next

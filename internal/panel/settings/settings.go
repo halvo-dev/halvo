@@ -27,7 +27,6 @@ import (
 	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/activity"
 	"github.com/halvo/halvo/internal/panel/platform/clock"
-	"github.com/halvo/halvo/internal/panel/platform/config"
 	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/platform/keys"
 	"github.com/halvo/halvo/internal/panel/platform/problem"
@@ -54,9 +53,6 @@ type Value struct {
 	HasValue bool
 	Source   string
 	Locked   bool
-	// Replaced is set when the database holds a value of a newer version that
-	// this one cannot use, and Value is what it uses instead (usable).
-	Replaced bool
 }
 
 // Service reads and writes settings.
@@ -160,15 +156,6 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 		if d.Env == "" || raw == "" {
 			continue
 		}
-		if NotImplemented(k, raw) {
-			name := d.Env
-			// config.ResolveSecretFiles answers the variable with the content of
-			// the file: name the one that is set.
-			if d.Secret && env(d.Env+config.FileSuffix) != "" {
-				name += config.FileSuffix
-			}
-			return nil, fmt.Errorf("settings: %s: this version of Halvo cannot use this setting or value yet; remove the variable", name)
-		}
 		if d.Secret {
 			s.envSecret[k] = secret.New(raw)
 			continue
@@ -180,32 +167,6 @@ func New(pool *pgxpool.Pool, clk clock.Clock, master secret.Secret, env Env, rec
 		s.env[k] = v
 	}
 	return s, nil
-}
-
-// NotImplemented reports whether this version cannot act on value for k, or on
-// any value of k (SPEC-0009 D101, D102): the avatar settings and reCAPTCHA are
-// in the catalog before TASK-0548 implements them. No request may store such a
-// value and the environment may not set it; clearing a key is always possible.
-// A stored one, left by a newer version, is read through usable.
-func NotImplemented(k gensettings.Key, value any) bool {
-	if k == gensettings.AuthCaptcha {
-		return value == "recaptcha"
-	}
-	return strings.HasPrefix(string(k), "app.avatars.") || strings.HasPrefix(string(k), "auth.recaptcha.")
-}
-
-// usable returns what this version uses for the stored value v of k, and false
-// for the default. A captcha kind it does not know becomes pow, which needs no
-// key and no third party: with the default, off, a login that needed a captcha
-// before a rollback would need none after it.
-func usable(k gensettings.Key, v any) (any, bool) {
-	switch {
-	case !NotImplemented(k, v):
-		return v, true
-	case k == gensettings.AuthCaptcha:
-		return "pow", true
-	}
-	return nil, false
 }
 
 func parseEnv(d gensettings.Definition, raw string) (any, error) {
@@ -377,9 +338,7 @@ func (s *Service) effective(k gensettings.Key, raw []byte, secretSet, stored boo
 		v.Value, v.Source, v.Locked = env, SourceEnvironment, true
 	} else if stored {
 		if typed, ok := decodeStored(d, raw); ok {
-			if use, ok := usable(k, typed); ok {
-				v.Value, v.Source, v.Replaced = use, SourceDatabase, use != typed
-			}
+			v.Value, v.Source = typed, SourceDatabase
 		}
 	}
 	v.HasValue = v.Value != ""
@@ -589,7 +548,8 @@ func (s *Service) prepare(changes map[string]Change) ([]prepared, error) {
 
 // Update applies changes in one transaction and records
 // admin:settings.update with the names of the keys whose stored value
-// changed, never their values (D3, D20). base carries the actor, IP and
+// changed, never their values (D3, D20), and an event for every outside service
+// it turns on or off (SPEC-0010 OI-7). base carries the actor, IP and
 // user agent of the event; its actor ID is stored as updated_by. It returns
 // the new list.
 func (s *Service) Update(ctx context.Context, base genactivity.Event, changes map[string]Change) ([]Value, error) {
@@ -639,7 +599,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, base *genactivity.Event,
 	for i, p := range list {
 		names[i] = string(p.key)
 	}
-	rows, err := q.LockSettings(ctx, names)
+	rows, err := q.LockSettings(ctx, lockedWith(names))
 	if err != nil {
 		return fmt.Errorf("settings: lock: %w", err)
 	}
@@ -652,7 +612,7 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, base *genactivity.Event,
 	if updatedBy != "" {
 		by = &updatedBy
 	}
-	changed := []string{}
+	changed, switches := []string{}, []genactivity.Event{}
 	for _, p := range list {
 		prev, had := old[string(p.key)]
 		switch {
@@ -682,9 +642,13 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, base *genactivity.Event,
 			}
 		}
 		changed = append(changed, string(p.key))
+		switches = append(switches, switchEvents(p, prev.Value)...)
 	}
 	if len(changed) == 0 {
 		return nil
+	}
+	if err := s.checkConfigured(ctx, tx, changed); err != nil {
+		return err
 	}
 	if fn := s.onChange.Load(); fn != nil {
 		if err := (*fn)(ctx, tx, changed); err != nil {
@@ -698,9 +662,14 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, base *genactivity.Event,
 	if err != nil {
 		return err
 	}
-	ev := *base
-	ev.Name, ev.Properties = genactivity.AdminSettingsUpdate, props
-	return s.recorder.Record(ctx, tx, ev)
+	for _, e := range append([]genactivity.Event{{Name: genactivity.AdminSettingsUpdate, Properties: props}}, switches...) {
+		ev := *base
+		ev.Name, ev.Properties = e.Name, e.Properties
+		if err := s.recorder.Record(ctx, tx, ev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ApplyInTx validates and writes changes inside the caller's transaction tx

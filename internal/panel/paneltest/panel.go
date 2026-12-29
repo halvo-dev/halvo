@@ -133,6 +133,9 @@ type Options struct {
 	// check of the setup routes (nil: only TLS requests).
 	EggIndexChecker eggindex.Checker
 	SetupTLS        func(*http.Request) bool
+	// Env is the panel's environment for the settings (app.Options.Env); nil
+	// sets nothing.
+	Env func(string) string
 	// Updates configures the SPEC-0012 self-update (TASK-0114); empty
 	// Paths use fresh temporary directories, never the fixed system ones.
 	Updates app.UpdateOptions
@@ -284,7 +287,7 @@ func New(t testing.TB, o Options) *Panel {
 		Hasher: o.Hasher, Grants: o.Grants, Registry: o.Registry, Workers: o.Workers, Heartbeat: o.Heartbeat,
 		EggFetch: o.EggFetch, Resolver: o.Resolver, Wait: o.Wait, SessionRate: o.SessionRate,
 		Admin:           app.AdminOptions{LogFiles: p.LogFiles, Redactor: p.Redactor, DataDir: filepath.Dir(p.KeyPath), Statfs: o.Statfs, LiveLimit: liveLimit(o.LiveLimit)},
-		EggIndexChecker: o.EggIndexChecker, SetupTLS: o.SetupTLS, Updates: upd,
+		EggIndexChecker: o.EggIndexChecker, SetupTLS: o.SetupTLS, Updates: upd, Env: o.Env,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	genactivity "github.com/halvo/halvo/gen/activity"
+	gensettings "github.com/halvo/halvo/gen/settings"
 	"github.com/halvo/halvo/internal/panel/httpapi"
 	"github.com/halvo/halvo/internal/panel/paneltest"
 	"github.com/halvo/halvo/internal/panel/settings"
@@ -50,6 +51,58 @@ func TestTurnstileCSP(t *testing.T) {
 	set("pow")
 	if c := csp(); strings.Contains(c, "cloudflare") {
 		t.Fatalf("pow CSP %q", c)
+	}
+}
+
+// The document's CSP for every captcha kind, each from the next page on after the
+// change. Only reCAPTCHA adds the two Trusted Types policies its script needs,
+// and no kind adds a source to connect-src: the requests Google's script sends
+// from the page are not needed for the token. An API response keeps the base
+// policy.
+//
+// Task: TASK-0548 AC-01
+func TestCaptchaKindCSP(t *testing.T) {
+	parallelPanelTest(t)
+	p := paneltest.New(t, paneltest.Options{})
+	csp := func(path string) string {
+		t.Helper()
+		return p.Do(paneltest.Request{Method: http.MethodGet, Path: path}).Header.Get("Content-Security-Policy")
+	}
+	set := func(values map[string]settings.Change) {
+		t.Helper()
+		if _, err := p.App.Settings.Update(context.Background(), genactivity.Event{Actor: genactivity.Actor{Kind: genactivity.SystemActor}}, values); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy := func(script, frame, types string) string {
+		return "default-src 'self'; script-src 'self'" + script + "; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; " + frame +
+			"frame-ancestors 'none'; base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types " + types + "; object-src 'none'"
+	}
+	base := policy("", "", "halvo")
+	// With stored keys, which alone change nothing.
+	set(map[string]settings.Change{"auth.recaptcha.site_key": {Value: "site"}, "auth.recaptcha.secret_key": {Value: "secret"}})
+	want := map[string]string{
+		"off":       base,
+		"pow":       base,
+		"turnstile": policy(" https://challenges.cloudflare.com", "frame-src 'self' https://challenges.cloudflare.com; ", "halvo"),
+		"recaptcha": policy(" https://www.google.com/recaptcha/api.js https://www.gstatic.com/recaptcha/releases/", "frame-src 'self' https://www.google.com/recaptcha/; ",
+			"halvo default goog#html"),
+	}
+	def, _ := gensettings.Describe(gensettings.AuthCaptcha)
+	if len(def.Values) != len(want) {
+		t.Errorf("the kinds are %v, this test has %d", def.Values, len(want))
+	}
+	if got := csp("/login"); got != base {
+		t.Errorf("out of the box: %q, want %q", got, base)
+	}
+	for _, kind := range []string{"recaptcha", "pow", "turnstile", "recaptcha", "turnstile", "off", "recaptcha", "off"} {
+		set(map[string]settings.Change{"auth.captcha": {Value: kind}})
+		if got := csp("/login"); got != want[kind] {
+			t.Errorf("%s: %q, want %q", kind, got, want[kind])
+		}
+		if got := csp("/api/client/health"); got != base {
+			t.Errorf("%s, API: %q, want %q", kind, got, base)
+		}
 	}
 }
 

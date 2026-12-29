@@ -114,9 +114,10 @@ The SPA is served via `go:embed` from the same binary; `index.html` with a nonce
 | Passkeys | `github.com/go-webauthn/webauthn` ([pkg.go.dev](https://pkg.go.dev/github.com/go-webauthn/webauthn)); discoverable credentials, login without username possible (P-AUTH-06). |
 | TOTP | RFC 6238, 10 recovery codes (hashed), replay protection via the last used time step (P-AUTH-03). |
 | Email MFA | One-time code, valid for 10 min, rate limit, only as a second factor (P-AUTH-04). |
-| OAuth/OIDC | `golang.org/x/oauth2` + `github.com/coreos/go-oidc/v3`, always with PKCE, `state` and `nonce`. Built-in providers: generic OIDC plus Discord, GitHub, Google. **Note on Steam:** uses OpenID 2.0, not OAuth – its own small adapter. Linking by email only with a verified email (P-AUTH-07). |
+| OAuth/OIDC | `golang.org/x/oauth2` + `github.com/coreos/go-oidc/v3`, always with PKCE, `state` and `nonce`. Built-in providers: generic OIDC plus Discord, GitHub, Google, Facebook, X, Bitbucket. **Note on Steam:** uses OpenID 2.0, not OAuth – its own small adapter. Linking by email only with a verified email (P-AUTH-07). |
 | API keys | Format `halvo_<type>_<random>_<checksum>` (recognizable for secret scanners), only SHA-256 stored, constant-time comparison, IP/CIDR allowlist, permissions ⊆ the owner's permissions (P-AUTH-10, P-API-02, D1). |
-| Captcha | Turnstile built in, hostname check, on login and password reset; interface for further providers (P-AUTH-08). |
+| Captcha | Off, the built-in proof of work, Turnstile or reCAPTCHA v2; the last two with a hostname check, on login and password reset (P-AUTH-08). |
+| Avatars | The picture a user uploads (`app.avatars.upload`), or the one of Gravatar or UI Avatars (`app.avatars.provider`); both off by default. The panel fetches it through `safehttp`, encodes it again and serves it under a random avatar ID to those who may see the user. A browser never contacts the service, and the service never gets an email address or a name. |
 | Lockout | Exponential delay per account and per IP instead of a hard lock (prevents attackers from locking accounts out). |
 
 ## 7. Permission model (RBAC)
