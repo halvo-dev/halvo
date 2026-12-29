@@ -13,6 +13,7 @@ import {
   daemonDirs,
   loopsUnderRoot,
   mountpoints,
+  NODE_DEPLOYMENT,
   NODE_HALVOD,
   NODE_IMAGE,
   nodeContainerArgv,
@@ -101,6 +102,15 @@ describe("node container", () => {
     assert.ok(argv.includes("type=bind,src=/var/lib/docker,dst=/var/lib/docker,readonly"));
     assert.ok(argv.includes("type=bind,src=/repo/bin/linux-arm64,dst=/opt/halvo,readonly"));
     assert.ok(argv.includes("type=volume,src=halvo-e2e-disk-ab12cd34,dst=/disk"));
+  });
+
+  // Task: TASK-0584 AC-01
+  it("says that the container stands for the host of halvod", () => {
+    assert.equal(NODE_DEPLOYMENT, "HALVOD_DEPLOYMENT=test-host");
+    assert.deepEqual(argv.slice(argv.indexOf("--env"), argv.indexOf("--env") + 2), [
+      "--env",
+      NODE_DEPLOYMENT,
+    ]);
   });
 
   it("creates the missing loop device nodes first, then puts the run's root on its own ext4 (D35)", () => {
@@ -206,6 +216,7 @@ describe("second node in docker:dind", async () => {
     ]);
     assert.ok(!argv.includes("host"), "own network namespace (nft table, halvo network)");
     assert.ok(!argv.some((a) => a.includes("docker.sock")), "its own dockerd, not the host's");
+    assert.equal(argv[argv.indexOf(NODE_DEPLOYMENT) - 1], "--env");
     assert.ok(argv.includes("type=bind,src=/repo/bin/linux-amd64,dst=/opt/halvo,readonly"));
     assert.equal(argv.at(-1), "halvo/e2e-node2:local");
   });

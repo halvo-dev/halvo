@@ -198,6 +198,12 @@ Every flag of `halvod enroll|run|doctor|uninstall` has an environment form: `HAL
 | `HALVOD_USERNS_REMAP_USER` | `--userns-remap-user` | `dockremap` | run, doctor, uninstall | Docker userns-remap user in /etc/subuid and /etc/subgid |
 | `HALVOD_VOLUME_DIR` | `--volume-dir` | `/var/lib/halvod/volumes` | run, doctor, uninstall | deprecated: SPEC-0002 loop volume images, only read by the automatic migration |
 
+Other names the daemon code declares:
+
+| Variable | Declared as | Description |
+|---|---|---|
+| `HALVOD_DEPLOYMENT` | `DeploymentKey` (`internal/daemon/platform/config/env.go`) | DeploymentKey says how halvod is installed (SPEC-0017 D14). The Docker image sets it to "image"; without it halvod is the service of its host. It describes the process and is no setting: it has no flag, and an env file with it is refused like one with any unknown key. |
+
 ## Test builds and test helpers
 
 Read only by test builds (build tag `halvo_e2e`) or test helper packages. Production builds ignore or refuse them; never set them on a production host.

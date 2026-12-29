@@ -144,7 +144,14 @@ type Config struct {
 	// DataTargets is --allow-data-mount-targets: the operator accepts targets
 	// below the data directory of a server (SPEC-0017 D6).
 	DataTargets bool
-	Logger      *slog.Logger
+	// DockerPID is set when halvod runs in its Docker image (SPEC-0017 D14)
+	// and so in a mount namespace of its own: a process of dockerd's mount
+	// namespace. The staging directory must be a mount shared with it (Shared)
+	// and stays shared, or dockerd does not see the staging points, and every
+	// root must receive the mounts of the host (Receives). 0: halvod is in the
+	// host's mount namespace, and the staging directory is private.
+	DockerPID int
+	Logger    *slog.Logger
 }
 
 // Stager prepares and releases the staging mounts of server containers.
@@ -166,6 +173,12 @@ type kernel interface {
 	verifyIn(serverID, rootDir string, binds []runtime.Mount) []string
 }
 
+// The refusals of Shared and Receives.
+var (
+	ErrNotShared   = errors.New("not shared with the host")
+	ErrNotReceived = errors.New("the mounts of the host do not reach it")
+)
+
 // errShares marks the D34 refusal, errNotAllowed a target below the data
 // directory without the operator's consent.
 var (
@@ -181,6 +194,9 @@ func New(cfg Config) (*Stager, error) {
 	}
 	if err := ValidateRoots(cfg.Roots, cfg.Forbidden); err != nil {
 		return nil, err
+	}
+	if cfg.DockerPID < 0 {
+		return nil, errors.New("mounts: invalid Docker process")
 	}
 	for _, uid := range cfg.Owners {
 		if cfg.Container.uid(uid) {

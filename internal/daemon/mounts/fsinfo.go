@@ -48,6 +48,13 @@ type fsMount struct {
 	MajorMin string // superblock st_dev (shared by btrfs subvolumes)
 	Type     string
 	Source   string
+	// Shared is the peer group of a shared mount, "" without one. The kernel
+	// numbers the groups for the whole host: mounts of one group pass their
+	// submounts on to each other, also between mount namespaces.
+	Shared string
+	// Master is the peer group a slave mount receives submounts from, ""
+	// without one. It passes none of its own on to that group.
+	Master string
 }
 
 // maxMountInfo bounds the mountinfo read (S-07).
@@ -81,7 +88,16 @@ func parseMountLine(line string) (fsMount, bool) {
 	if err != nil {
 		return fsMount{}, false
 	}
-	return fsMount{ID: id, MajorMin: fields[2], Type: fields[sep+1], Source: fields[sep+2]}, true
+	m := fsMount{ID: id, MajorMin: fields[2], Type: fields[sep+1], Source: fields[sep+2]}
+	for _, tag := range fields[6:sep] {
+		if group, ok := strings.CutPrefix(tag, "shared:"); ok {
+			m.Shared = group
+		}
+		if group, ok := strings.CutPrefix(tag, "master:"); ok {
+			m.Master = group
+		}
+	}
+	return m, true
 }
 
 // sameFilesystem reports whether two mounts share storage (D34, review

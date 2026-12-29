@@ -149,7 +149,12 @@ func Detect(ctx context.Context, c Config) (*Manager, Report, error) {
 func (m *Manager) Mode() Mode { return m.mode }
 
 // Close releases the pinned data filesystem descriptor after daemon shutdown.
-func (m *Manager) Close() error { return m.dir.Close() }
+func (m *Manager) Close() error {
+	if k, ok := m.k.(io.Closer); ok {
+		_ = k.Close()
+	}
+	return m.dir.Close()
+}
 func (m *Manager) Dir(id string) string {
 	if !m.validRootID(id) {
 		return ""

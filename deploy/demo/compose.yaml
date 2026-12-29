@@ -15,6 +15,8 @@ services:
     privileged: true
     environment:
       DOCKER_TLS_CERTDIR: ""
+      # This container stands for the host of halvod (test/e2e/README.md).
+      HALVOD_DEPLOYMENT: test-host
     entrypoint: ["/bin/sh", "/demo-scripts/node-start.sh"]
     ports:
       - "127.0.0.1:28480:28480"
