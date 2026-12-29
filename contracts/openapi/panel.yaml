@@ -18317,7 +18317,7 @@ components:
       properties:
         data:
           type: "array"
-          maxItems: 64
+          maxItems: 128
           items:
             $ref: "#/components/schemas/Setting"
     SettingsUpdate:
