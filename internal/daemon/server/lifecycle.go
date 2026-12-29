@@ -142,8 +142,8 @@ func (a *actor) pullSpec(generation uint64) error {
 		for _, c := range a.pending {
 			c.Generation = min(c.Generation, s.GetGeneration())
 		}
-		if a.manager.options.ForgetDenylist != nil {
-			a.manager.options.ForgetDenylist(a.record.ID)
+		if a.manager.options.TakeNextDenylist != nil {
+			a.manager.options.TakeNextDenylist(a.record.ID)
 		}
 	}
 	a.spec = s

@@ -10,7 +10,10 @@ import (
 	"connectrpc.com/connect/v2"
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/daemon/activity"
+	"github.com/halvo/halvo/internal/daemon/backup"
+	"github.com/halvo/halvo/internal/daemon/runtime"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // restoredPanel is a node with one server of generation 7, whose panel has
@@ -259,8 +262,8 @@ func TestHostRestartAfterARestore(t *testing.T) {
 	})
 }
 
-// The denylist of a lower generation counts after a restore, and only then the
-// old one is dropped.
+// The denylist of a lower generation counts after a restore, and only then
+// whatever its generation is.
 //
 // Task: TASK-0717 AC-02
 func TestDenylistOfARestoredPanel(t *testing.T) {
@@ -268,7 +271,7 @@ func TestDenylistOfARestoredPanel(t *testing.T) {
 		p := newRestoredPanel(t, nil)
 		defer p.close()
 		var calls []string
-		p.o.ForgetDenylist = func(string) { calls = append(calls, "forget") }
+		p.o.TakeNextDenylist = func(string) { calls = append(calls, "take next") }
 		p.o.Denylist = func(_ string, _ uint64, patterns []string) { calls = append(calls, patterns...) }
 		p.restartDaemon(t)
 		p.spec.FileDenylist = []string{"later.yml"}
@@ -278,8 +281,47 @@ func TestDenylistOfARestoredPanel(t *testing.T) {
 		p.spec.FileDenylist = []string{"secret.yml"}
 		p.mustDo(t, "stop", 6)
 		p.mustDo(t, "start", 6)
-		if want := []string{"later.yml", "forget", "secret.yml"}; !slices.Equal(calls, want) {
+		if want := []string{"later.yml", "take next", "secret.yml"}; !slices.Equal(calls, want) {
 			t.Errorf("%q, want %q", calls, want)
+		}
+	})
+}
+
+// A backup and an update of the resources ask for the spec, too, and take the
+// lower generation.
+//
+// Task: TASK-0717 AC-02
+func TestBackupAndUpdateTakeTheSpecOfARestoredPanel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newRestoredPanel(t, nil)
+		defer p.close()
+		p.restore(t, 5)
+		id := p.spec.GetServerId()
+		p.m.options.Backups = new(backup.Service)
+		p.m.mu.Lock()
+		a := p.m.actors[id]
+		p.m.mu.Unlock()
+		reply := make(chan response, 1)
+		if err := a.call(t.Context(), func() error {
+			a.record.VolumeReady, a.record.DataDir = true, true
+			return a.acceptBackup(request{ctx: t.Context(), command: &daemonv1.Command{Action: &daemonv1.Command_BackupServer{BackupServer: &daemonv1.BackupServer{ServerId: id, Generation: 5}}}, reply: reply}, 5)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := (<-reply).err; runtime.Code(err) != "validation_failed" {
+			t.Fatal("setup: a backup that names no archive:", err)
+		}
+		if p.asked != 1 {
+			t.Errorf("a backup asked %d times", p.asked)
+		}
+		p.m.options.Backups = nil
+
+		p.restore(t, 4)
+		update := &daemonv1.Command{CommandId: lifecycleCommand(id, "start", 4).GetCommandId(), ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)),
+			Action: &daemonv1.Command_UpdateResources{UpdateResources: &daemonv1.UpdateResources{ServerId: id, BaseGeneration: 4, NewGeneration: 5, Limits: p.spec.GetLimits(), Cpu: &daemonv1.CpuPlacement{Mode: daemonv1.CpuMode_CPU_MODE_SHARED}}}}
+		p.submit(t, update)
+		if r := p.result(t, update); r.Phase != "done" || r.ErrorCode != "" || p.asked != 2 || p.serverRecord(t).SpecStale {
+			t.Errorf("an update: %s %q, asked %d times, marked %t", r.Phase, r.ErrorCode, p.asked, p.serverRecord(t).SpecStale)
 		}
 	})
 }

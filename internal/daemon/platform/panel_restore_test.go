@@ -2,6 +2,7 @@ package platform
 
 import (
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
@@ -127,5 +128,21 @@ func TestSettingsAfterARestoreOfThePanel(t *testing.T) {
 			hello(settings(7, 1700, true, "debug"))
 			inForce("a late block", 7, 1700, true, "error")
 		})
+	}
+}
+
+// Run gives the server manager both ways to the denylists of the file sessions:
+// without TakeNext a list of a lower generation is ignored after a restore.
+//
+// Task: TASK-0717 AC-02
+func TestRunWiresTheDenylists(t *testing.T) {
+	b, err := os.ReadFile("run.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, option := range []string{" Denylist: denylists.Set,", " TakeNextDenylist: denylists.TakeNext,", "roots.Config{Denylists: denylists,"} {
+		if !strings.Contains(string(b), option) {
+			t.Errorf("%q is missing", option)
+		}
 	}
 }
