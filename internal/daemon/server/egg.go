@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net/netip"
 	"slices"
@@ -842,6 +843,10 @@ func (a *actor) heap() int64 {
 func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 	ctx := template.NewContext(a.spec, gateway, a.heap())
 	render := func(text string) (string, error) { return template.Render(text, ctx) }
+	denied, err := fs.CompileDenylist(a.spec.GetFileDenylist())
+	if err != nil {
+		return nil, runtime.Failure("validation_failed")
+	}
 	var out []configfile.Target
 	for _, f := range a.spec.GetConfigFiles() {
 		parser, ok := runtime.ConfigParser(f.GetParser())
@@ -860,6 +865,7 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 			if err := t.RenderPath(render); err != nil {
 				return nil, runtime.Failure(template.Code)
 			}
+			t.RefuseDenied(denied)
 		}
 		for _, e := range f.GetEdits() {
 			value, err := render(e.GetValue())
@@ -867,8 +873,8 @@ func (a *actor) targets(gateway string) ([]configfile.Target, error) {
 				return nil, runtime.Failure(template.Code)
 			}
 			vt, _ := runtime.ConfigValueType(e.GetType())
-			edit := configfile.Edit{Key: e.GetKey(), Value: value, Type: vt, When: e.WhenCurrentEquals}
-			if configfile.IsRegexCondition(parser, e.WhenCurrentEquals) {
+			edit := configfile.Edit{Key: e.GetKey(), Value: value, Type: vt, When: e.WhenCurrentEquals, Matches: e.WhenCurrentMatches}
+			if e.WhenCurrentMatches != nil {
 				// The whole template has passed Render and its limits above.
 				edit.Replacement, err = configfile.RenderReplacement(e.GetValue(), render)
 				if err != nil {
@@ -931,6 +937,7 @@ func (a *actor) startConfigure(c *store.Command) error {
 	}
 	staging := a.stagingDir(c.ID)
 	logger := a.manager.options.Logger
+	console := a.pipeline
 	id := a.record.ID
 	limit := resources.DiskLimit(a.spec)
 	a.async(c, c.ConfigDeadline, func(ctx context.Context) (any, error) {
@@ -968,6 +975,10 @@ func (a *actor) startConfigure(c *store.Command) error {
 			// Only the validated relative path and the egg key path, never
 			// file content (§ Behavior 8).
 			logger.Warn("config patch failed", "server_id", id, "path", w.Path, "key", w.Key, "error_code", w.Code)
+			if w.Denied {
+				// The value of a variable decides this, so its owner sees it too.
+				console.DaemonLine(fmt.Sprintf("[halvo] config file %q was not changed: the egg denies access to the file that this name stands for", w.Path))
+			}
 		})
 		if err != nil {
 			logConfigFailure(logger, id, err)

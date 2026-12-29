@@ -1,9 +1,10 @@
 package importer
 
 import (
-	"regexp"
+	"errors"
 	"strings"
 
+	"github.com/halvo/halvo/internal/panel/eggs/format"
 	"github.com/halvo/halvo/internal/shared/units"
 )
 
@@ -58,9 +59,15 @@ func isAlnum(c byte) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }
 
+// tooCostly is why a pattern beyond format.MaxPatternCost is dropped.
+const tooCostly = "too complex, or too much together with the other patterns of the egg"
+
 // TranslateRegex translates a delimited PCRE pattern (/p/flags) into an RE2
 // pattern that compiles with Go regexp and is at most 1 KiB.
-func TranslateRegex(src string) (string, error) {
+func TranslateRegex(src string) (string, error) { return translateRegex(src, &format.Patterns{}) }
+
+// translateRegex is TranslateRegex for one of the patterns of an egg.
+func translateRegex(src string, patterns *format.Patterns) (string, error) {
 	body, flags, err := splitDelimited(src)
 	if err != nil {
 		return "", err
@@ -89,7 +96,10 @@ func TranslateRegex(src string) (string, error) {
 	if len(out) > MaxPatternBytes {
 		return "", untranslatable("longer than " + units.Bound(MaxPatternBytes))
 	}
-	if _, err := regexp.Compile(out); err != nil {
+	switch err := patterns.Check(out); {
+	case errors.Is(err, format.ErrPatternCost):
+		return "", untranslatable(tooCostly)
+	case err != nil:
 		return "", untranslatable("does not compile as RE2")
 	}
 	return out, nil

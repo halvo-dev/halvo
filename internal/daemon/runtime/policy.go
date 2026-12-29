@@ -94,7 +94,9 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	if w := s.GetIoWeight(); w != 0 && (w < 10 || w > 1000) {
 		return Failure("validation_failed")
 	}
-	if err := validateStarted(s); err != nil {
+	// S-07: one bound for all patterns of the egg.
+	var patterns configfile.Patterns
+	if err := validateStarted(s, &patterns); err != nil {
 		return err
 	}
 	switch method := s.GetStop().GetMethod().(type) {
@@ -113,7 +115,7 @@ func (p Policy) Validate(s *daemonv1.ServerSpec) error {
 	default:
 		return Failure("validation_failed")
 	}
-	if err := validateConfigFiles(s); err != nil {
+	if err := validateConfigFiles(s, &patterns); err != nil {
 		return err
 	}
 	return p.validateInstall(s)
@@ -356,7 +358,7 @@ func validatePorts(s *daemonv1.ServerSpec) error {
 	return err
 }
 
-func validateStarted(s *daemonv1.ServerSpec) error {
+func validateStarted(s *daemonv1.ServerSpec, patterns *configfile.Patterns) error {
 	d := s.GetStarted()
 	if d == nil || s.GetStartedPattern() != "" {
 		return Failure("validation_failed")
@@ -373,7 +375,7 @@ func validateStarted(s *daemonv1.ServerSpec) error {
 		if len(re) < 1 || len(re) > 1024 || !utf8.ValidString(re) {
 			return Failure("validation_failed")
 		}
-		if _, err := regexp.Compile(re); err != nil {
+		if patterns.Check(re) != nil {
 			return Failure("validation_failed")
 		}
 	}
@@ -435,7 +437,7 @@ func ConfigValueType(t daemonv1.ConfigValueType) (configfile.ValueType, bool) {
 	return 0, false
 }
 
-func validateConfigFiles(s *daemonv1.ServerSpec) error {
+func validateConfigFiles(s *daemonv1.ServerSpec, patterns *configfile.Patterns) error {
 	files := s.GetConfigFiles()
 	if len(files) > MaxConfigFiles {
 		return Failure("validation_failed")
@@ -463,6 +465,9 @@ func validateConfigFiles(s *daemonv1.ServerSpec) error {
 				validKey = e.GetKey() != "" && len(e.GetKey()) <= 255
 			}
 			if _, ok := ConfigValueType(e.GetType()); !ok || !validKey || !utf8.ValidString(e.GetKey()) || (e.WhenCurrentEquals != nil && (len(e.GetWhenCurrentEquals()) > 4096 || !utf8.ValidString(e.GetWhenCurrentEquals()))) {
+				return Failure("validation_failed")
+			}
+			if e.WhenCurrentMatches != nil && (e.WhenCurrentEquals != nil || patterns.CheckEdit(e.GetWhenCurrentMatches()) != nil) {
 				return Failure("validation_failed")
 			}
 			if err := template.Validate(e.GetValue(), s.GetEnvironment()); err != nil {

@@ -67,9 +67,9 @@ const (
 	// (the daemon's compile bound, internal/daemon/fs; TASK-0130 note):
 	// the panel refuses a longer list, so a node never receives one.
 	MaxDenylistSegments = 4096
-	// MaxXMLDepth bounds an xml edit key's element path (SPEC-0014 D17,
-	// D35: XML depth 64).
-	MaxXMLDepth = 64
+	// MaxEditKeyDepth bounds the segments of an edit key that is a dot path
+	// (SPEC-0014 D17, D35; the daemon's depth of a config file).
+	MaxEditKeyDepth = 64
 	// MaxSafeInteger is 2^53 − 1, the bound of every integer of the format.
 	MaxSafeInteger = 1<<53 - 1
 )
@@ -77,8 +77,8 @@ const (
 // Enumerations of the format.
 var (
 	Features      = []string{"eula", "java_version", "gsl_token", "pid_limit", "steam_disk_space"}
-	StopKinds     = []string{"signal", "command"}
-	StopSignals   = []string{"SIGTERM", "SIGINT"}
+	StopKinds     = []string{StopSignal, StopCommand, StopNative}
+	StopSignals   = []string{"SIGTERM", "SIGINT", "SIGABRT", "SIGKILL"}
 	Parsers       = []string{"properties", "file", "json", "yaml", "ini", "xml", "toml"} // ini, xml, toml: SPEC-0014 D17, D35
 	EditTypes     = []string{"string", "integer", "boolean", "auto"}
 	Shells        = []string{"bash", "ash", "sh"}
@@ -86,6 +86,14 @@ var (
 	Rootfses      = []string{RootfsReadOnly, RootfsWritable}    // D68
 	UserAccess    = []string{"hidden", "read", "write"}
 	VariableTypes = []string{"string", "integer", "boolean", "enum"}
+)
+
+// Stop kinds. StopNative is the container runtime's own stop: the signal the
+// image asks for, SIGTERM by default.
+const (
+	StopSignal  = "signal"
+	StopCommand = "command"
+	StopNative  = "native"
 )
 
 // Definition is an EggDefinition. The field order is the schema order and
@@ -163,7 +171,8 @@ type StartupCommand struct {
 	Argv  []string `json:"argv"`
 }
 
-// Stop is a signal or a stdin command.
+// Stop is a signal, a stdin command or the runtime's own stop, which has
+// neither.
 type Stop struct {
 	Kind    string  `json:"kind"`
 	Signal  *string `json:"signal"`
@@ -179,10 +188,13 @@ type Started struct {
 
 // ConfigFile is one config file patched before every start.
 type ConfigFile struct {
-	Path   string       `json:"path"`
-	Parser string       `json:"parser"`
-	Create bool         `json:"create"`
-	Edits  []ConfigEdit `json:"edits"`
+	Path   string `json:"path"`
+	Parser string `json:"parser"`
+	Create bool   `json:"create"`
+	// PathTemplate makes Path a template (location config_path). The canonical
+	// form has it only when it is true.
+	PathTemplate bool         `json:"path_template,omitempty"`
+	Edits        []ConfigEdit `json:"edits"`
 }
 
 // ConfigEdit is one edit of a config file.
@@ -191,6 +203,11 @@ type ConfigEdit struct {
 	Value             string  `json:"value"`
 	Type              string  `json:"type"`
 	WhenCurrentEquals *string `json:"when_current_equals"`
+	// WhenCurrentMatches is a regular expression instead of WhenCurrentEquals:
+	// every match in the current value is replaced by Value, in which $1, ${1}
+	// and ${name} are its groups. The canonical form has it only when it is
+	// set.
+	WhenCurrentMatches *string `json:"when_current_matches,omitempty"`
 }
 
 // Install is the install script.

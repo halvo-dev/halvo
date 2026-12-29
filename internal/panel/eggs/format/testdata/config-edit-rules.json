@@ -1,0 +1,22 @@
+{
+  "comment": "The rules for config edits and patterns that the panel (internal/panel/eggs/format) and the daemon (internal/daemon/egg/configfile) share. Both test their own copy against this file: what one of them refuses would make every server of the egg fail.",
+  "ini_keys": {
+    "valid": ["key", "section.key", "server.a[0]", "a b.c d", "a\\.b.c", "/Script/Engine\\.GameSession.MaxPlayers", "a\\\\.b", "a:b.c", "a=b.c", "é.ü", "[a.b", "0.1"],
+    "invalid": ["", ".", "a.", ".a", "a..b", "a.b.c", "/Script/Engine.GameSession.MaxPlayers", "server.*", "*.a", "*", "\\*.a", "server.\\*", "server.a=b", "a=b", "server.a\\[0\\]", "a\\", "a\\b", "a].b", "server.[a", "[a", ";a", "a.#b", " a.b", "a.b ", "a .b", "a. b", "a.b\n"]
+  },
+  "pattern_costs": [
+    { "prefix": "", "repeat": "a", "count": 10, "suffix": "", "cost": 32 },
+    { "prefix": "^", "repeat": "[a-z]", "count": 1, "suffix": "{1,100}$", "cost": 434 },
+    { "prefix": "[", "repeat": "\\pL", "count": 100, "suffix": "]", "cost": 100606 },
+    { "prefix": "(?i)[", "repeat": "\\PL", "count": 330, "suffix": "]", "cost": 341954 },
+    { "prefix": "(?i)[", "repeat": "a-z", "count": 100, "suffix": "]", "cost": 9774 },
+    { "prefix": "(?i)[", "repeat": "B-𞥃", "count": 10, "suffix": "]", "cost": 627044 },
+    { "prefix": "(?i)[", "repeat": "B-\\x{1E943}", "count": 10, "suffix": "]", "cost": 627644 },
+    { "prefix": "", "repeat": "x{0,1000}", "count": 111, "suffix": "", "cost": 557000 }
+  ],
+  "patterns_too_costly": [
+    { "prefix": "(?i)[", "repeat": "B-𞥃", "count": 170, "suffix": "]" },
+    { "prefix": "(?s-i)[", "repeat": "B-\\x{1E943}", "count": 80, "suffix": "]" },
+    { "prefix": "(?:", "repeat": "a?", "count": 500, "suffix": "){1000}" }
+  ]
+}

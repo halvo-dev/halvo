@@ -34,6 +34,10 @@ func ValidValueText(s string) bool {
 // CheckValue checks a variable value per § Variable semantics. Patterns are
 // RE2 and matched unanchored (they compiled at validation).
 func CheckValue(r Rules, value string) error {
+	return checkValue(r, value, func(pattern string) (bool, error) { return regexp.MatchString(pattern, value) })
+}
+
+func checkValue(r Rules, value string, matches func(pattern string) (bool, error)) error {
 	if !ValidValueText(value) {
 		return ErrValueInvalid
 	}
@@ -50,8 +54,7 @@ func CheckValue(r Rules, value string) error {
 			return ErrValueRule
 		}
 		for _, p := range r.Patterns {
-			re, err := regexp.Compile(p)
-			if err != nil || !re.MatchString(value) {
+			if ok, err := matches(p); err != nil || !ok {
 				return ErrValueRule
 			}
 		}
