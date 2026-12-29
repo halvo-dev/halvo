@@ -62,9 +62,7 @@ var MigrationPhases = map[daemonv1.MigrationPhase]string{
 }
 
 // exitReasons maps the ExitReason values that servers.last_exit_reason can
-// store. EXIT_REASON_PORT_CONFLICT is not one of them yet: its CHECK has no
-// port_conflict, and no negotiated contract has the value (nodelink.ForContract
-// clears it).
+// store.
 var exitReasons = map[daemonv1.ExitReason]string{
 	daemonv1.ExitReason_EXIT_REASON_EXITED:               "exited",
 	daemonv1.ExitReason_EXIT_REASON_OOM_KILLED:           "out_of_memory",
@@ -74,6 +72,8 @@ var exitReasons = map[daemonv1.ExitReason]string{
 	daemonv1.ExitReason_EXIT_REASON_DISK_RESERVE_REACHED: "disk_reserve_reached",
 	// SPEC-0013 D6, D32(1): a macvlan server stopped by the guard quarantine.
 	daemonv1.ExitReason_EXIT_REASON_NETWORK_GUARD_FAILED: "network_guard_failed",
+	// SPEC-0017 D3: a host server that held a port of the daemon itself.
+	daemonv1.ExitReason_EXIT_REASON_PORT_CONFLICT: "port_conflict",
 }
 
 func validTS(ts interface{ IsValid() bool }, set bool) bool { return !set || ts.IsValid() }

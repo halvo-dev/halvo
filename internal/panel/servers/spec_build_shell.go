@@ -18,14 +18,14 @@ import (
 // v1.13 knows neither setting, so every action that would run such an egg
 // there is refused, and the egg never runs in another mode.
 
-// addEggMode sets the startup mode and the installer's root file system. An
-// argv egg with a read-only installer leaves both unset, so its spec is the
-// same as before v1.13.
+// addEggMode sets the startup mode and, for a spec with an installer, its
+// root file system. An argv egg with a read-only installer leaves both unset,
+// so its spec is the same as before v1.13.
 func addEggMode(spec *daemonv1.ServerSpec, def format.Definition) {
 	if def.Shell() {
 		spec.StartupMode = daemonv1.StartupMode_STARTUP_MODE_SHELL
 	}
-	if def.WritableInstaller() {
+	if def.WritableInstaller() && spec.Install != nil {
 		spec.Install.Rootfs = daemonv1.InstallRootfs_INSTALL_ROOTFS_WRITABLE
 	}
 }

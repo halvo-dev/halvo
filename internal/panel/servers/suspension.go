@@ -54,7 +54,7 @@ func (s *Service) SetSuspension(ctx context.Context, subj authz.Subject, serverI
 			return err
 		}
 		if !change {
-			out = SuspensionResult{Suspended: suspended, Generation: cur.Generation}
+			out = SuspensionResult{Suspended: suspended, Generation: cur.ConfigGeneration}
 			return nil
 		}
 		if out, err = s.writeSuspension(ctx, tx, subj, cur, suspended); err != nil {
@@ -85,7 +85,7 @@ func (s *Service) checkSuspension(ctx context.Context, tx pgx.Tx, cur Server, su
 	}
 	// The generation bump would make an open resource update's success
 	// outdated (as an egg update, SPEC-0004 D88).
-	if open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
+	if _, open, err := s.openUpdate(ctx, tx, cur.ID); err != nil {
 		return false, err
 	} else if open {
 		return false, problem.New(apierrors.ServerBusy, "A resource update of this server is still open; retry when it has finished.")
@@ -108,13 +108,13 @@ func (s *Service) writeSuspension(ctx context.Context, tx pgx.Tx, subj authz.Sub
 	if err != nil {
 		return SuspensionResult{}, dbErr("set suspended", err)
 	}
-	out := SuspensionResult{Suspended: suspended, Generation: gen}
+	out := SuspensionResult{Suspended: suspended, Generation: gen.ConfigGeneration}
 	if !suspended {
 		return out, s.recordAdmin(ctx, tx, subj, cur.ID, genactivity.AdminServerUnsuspend, map[string]any{}, serverSubject(cur.ID))
 	}
 	if cur.RuntimeState != "offline" {
 		cmdID := ids.New(ids.Command)
-		cur.Generation = gen
+		cur.Generation = gen.Generation
 		if err := s.insertCommand(ctx, tx, cmdID, cur, ActionStop, now.Add(PowerExpiry), now); err != nil {
 			return SuspensionResult{}, err
 		}

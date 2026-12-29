@@ -3,6 +3,7 @@ package servers_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
@@ -572,9 +573,13 @@ func TestTransferPrepareExpectedBytes(t *testing.T) {
 // deliver runs the command's delivery and returns what the node received.
 func (w *tw) deliver(s *paneltest.Stream, cmdID string) *daemonv1.Command {
 	w.t.Helper()
-	if _, err := w.p.App.Servers.Deliver(context.Background(), cmdID); err != nil {
-		w.t.Fatal(err)
-	}
+	// The panel may not have registered the stream yet, and then sends nothing.
+	paneltest.Eventually(w.t, 10*time.Second, "the delivery", func() bool {
+		if _, err := w.p.App.Servers.Deliver(context.Background(), cmdID); err != nil {
+			w.t.Fatal(err)
+		}
+		return w.str(`SELECT status FROM servers.commands WHERE id=$1`, cmdID) == servers.StatusSent
+	})
 	for {
 		m, err := s.Next(w.t)
 		if err != nil {
@@ -595,10 +600,15 @@ func TestTransferCommitFailedAndRevert(t *testing.T) {
 	w := newTW(t)
 	id := w.mustStart()
 	w.toVerified(id)
+	shown := configGeneration(t, w.p, w.srv)
 	w.advance(id)
 	w.result(w.dst, w.cmd(id, "commit_command_id"), "not_found", nil)
 	w.advance(id)
 	w.wantState("commit_failed", id, servers.TransferCommitFailed)
+	// The node and the allocations changed: forms of before are outdated.
+	if got := configGeneration(t, w.p, w.srv); got != shown+1 {
+		t.Errorf("shown generation %d after the move, want %d", got, shown+1)
+	}
 	activitytest.AssertOne(t, w.p.Pool, genactivity.AdminServerTransferFail, activitytest.HasSubject("transfer", id), activitytest.Prop("commit_failed", true))
 	// D36: the source's primary allocation cannot be assigned meanwhile.
 	res := w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/servers", Cookie: w.admin,
@@ -615,12 +625,20 @@ func TestTransferCommitFailedAndRevert(t *testing.T) {
 	if w.nodeOf(w.srv) != w.dst.NodeID {
 		t.Fatal("reverted before the target answered (D37)")
 	}
+	gen := w.n(`SELECT generation FROM servers.servers WHERE id=$1`, w.srv)
 	w.result(w.dst, w.cleanupCmd(id, w.dst.NodeID), "", cancelState(daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_PUBLISHED))
 	w.advance(id)
 	w.sourceReleased(id)
 	w.wantState("reverted", id, servers.TransferReverted)
 	if w.nodeOf(w.srv) != w.src.NodeID {
 		t.Fatal("not reverted to the source")
+	}
+	// SPEC-0017 D2: the crash defaults of the source may have changed.
+	if got := w.n(`SELECT generation FROM servers.servers WHERE id=$1`, w.srv); got <= gen {
+		t.Errorf("generation %d after %d: the source starts the server with its old spec", got, gen)
+	}
+	if got := configGeneration(t, w.p, w.srv); got != shown+2 {
+		t.Errorf("shown generation %d after the revert, want %d", got, shown+2)
 	}
 	if w.str(`SELECT server_id FROM infra.allocations WHERE id=$1`, w.srcAlloc) != w.srv || w.str(`SELECT primary_allocation_id FROM servers.servers WHERE id=$1`, w.srv) != w.srcAlloc {
 		t.Fatal("source allocation not restored as desired primary")
@@ -801,4 +819,54 @@ func TestTransferTargetChecks(t *testing.T) {
 // autoAny is an AutoAllocationRequest without bounds and without count.
 func autoAny() map[string]any {
 	return map[string]any{"ip": nil, "port_start": nil, "port_end": nil, "dedicated_ip": false}
+}
+
+// An accepted resource update whose result is still missing survives a
+// transfer: at the commit and at the revert the server keeps the generation
+// that the update started from, and the node gets the spec afterwards.
+//
+// Task: TASK-0535 AC-02
+func TestTransferKeepsAnOpenUpdate(t *testing.T) {
+	t.Parallel()
+	for _, revert := range []bool{false, true} {
+		t.Run(fmt.Sprintf("revert %v", revert), func(t *testing.T) {
+			t.Parallel()
+			w := newTW(t)
+			w.exec(`UPDATE servers.servers SET runtime_state = 'running', observed_generation = generation WHERE id = $1`, w.srv)
+			gen, shown := w.n(`SELECT generation FROM servers.servers WHERE id = $1`, w.srv), configGeneration(t, w.p, w.srv)
+			res := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + w.srv + "/resources", Cookie: w.admin, Body: map[string]any{
+				"expected_generation": shown, "limits": limits(600, 50, 1024), "cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false}})
+			wantStatus(t, "update", res, http.StatusAccepted, "")
+			cmd := commandID(t, res)
+			w.mustAs(w.src, paneltest.Accepted(cmd, w.p.Clock.Now().Add(time.Second)))
+			w.p.Clock.Advance(2 * time.Minute)
+			if err := w.p.App.Servers.Sweep(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			w.exec(`UPDATE infra.nodes SET last_seen_at = $1`, w.p.Clock.Now())
+			id, node, moves := w.mustStart(), w.dst.NodeID, int64(1)
+			w.toVerified(id)
+			w.advance(id)
+			if revert {
+				node, moves = w.src.NodeID, 2
+				w.result(w.dst, w.cmd(id, "commit_command_id"), "not_found", nil)
+				w.advance(id)
+				w.exec(`UPDATE servers.servers SET spec_sync_pending = false WHERE id = $1`, w.srv)
+				wantStatus(t, "revert", w.p.Do(paneltest.Request{Method: http.MethodPost, Path: "/api/application/servers/" + w.srv + "/transfer/revert", Cookie: w.admin}), http.StatusAccepted, "")
+				w.advance(id)
+				w.result(w.dst, w.cleanupCmd(id, w.dst.NodeID), "", cancelState(daemonv1.CancelTransferState_CANCEL_TRANSFER_STATE_PUBLISHED))
+				w.advance(id)
+			}
+			if n := w.n(`SELECT count(*) FROM servers.servers WHERE id = $1 AND node_id = $2 AND generation = $3 AND spec_sync_pending`, w.srv, node, gen); n != 1 {
+				t.Errorf("on %s with generation %d after %d; or the node does not get the spec", w.nodeOf(w.srv), w.n(`SELECT generation FROM servers.servers WHERE id = $1`, w.srv), gen)
+			}
+			if got := configGeneration(t, w.p, w.srv); got != shown+moves {
+				t.Errorf("shown generation %d after %d moves, want %d", got, moves, shown+moves)
+			}
+			w.mustAs(w.src, outcome(cmd, "", nil))
+			if got := w.n(`SELECT memory_mib FROM servers.servers WHERE id = $1`, w.srv); got != 600 {
+				t.Errorf("the update is lost: %d MiB", got)
+			}
+		})
+	}
 }

@@ -648,8 +648,8 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 			return dbErr("release source allocation", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE servers.servers SET node_id=$2, runtime_state='unknown', pending_start=NULL, pending_start_at=NULL WHERE id=$1`, srv.ID, t.TargetNodeID); err != nil {
-		return err
+	if err := q.MoveServer(ctx, store.MoveServerParams{ID: srv.ID, NodeID: t.TargetNodeID}); err != nil {
+		return dbErr("move server", err)
 	}
 	// Review M1: the revert restores exactly this primary.
 	if _, err := tx.Exec(ctx, `UPDATE servers.transfers SET source_primary_id=$2 WHERE id=$1`, t.ID, srv.PrimaryAllocationID); err != nil {
@@ -861,6 +861,9 @@ func (s *Service) completed(ctx context.Context, tx pgx.Tx, t *Transfer, now tim
 			infra.DeleteFilesContractVersion+" or later", "server_id", srv.ID)
 		return nil
 	}
+	if srv, err = s.raiseForStart(ctx, tx, srv, ActionStart); err != nil {
+		return err
+	}
 	cmdID := ids.New(ids.Command)
 	if err := s.insertCommand(ctx, tx, cmdID, srv, ActionStart, now.Add(PowerExpiry), now); err != nil {
 		return err
@@ -978,8 +981,8 @@ func (s *Service) revert(ctx context.Context, tx pgx.Tx, t *Transfer, now time.T
 			return dbErr("release target allocation", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE servers.servers SET node_id=$2, runtime_state='unknown', pending_start=NULL, pending_start_at=NULL WHERE id=$1`, srv.ID, t.SourceNodeID); err != nil {
-		return err
+	if err := q.MoveServer(ctx, store.MoveServerParams{ID: srv.ID, NodeID: t.SourceNodeID}); err != nil {
+		return dbErr("move server back", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM servers.dedicated_cores WHERE node_id=$1 AND server_id=$2 AND transfer_role IS NULL`, t.TargetNodeID, srv.ID); err != nil {
 		return err
@@ -1369,7 +1372,7 @@ func (s *Service) prepareMessage(ctx context.Context, t Transfer) (*daemonv1.Pre
 		if spec, err = BuildSpec(srv, def, values); err != nil {
 			return err
 		}
-		if err := addRuntimeSpec(ctx, tx, spec, srv.ID); err != nil {
+		if err := s.addRuntimeSpec(ctx, tx, spec, srv); err != nil {
 			return err
 		}
 		r, err := s.Infra.NodeResources(ctx, tx, t.TargetNodeID)

@@ -11,6 +11,7 @@ import (
 	daemonv1 "github.com/halvo/halvo/gen/proto/halvo/daemon/v1"
 	"github.com/halvo/halvo/internal/panel/infra"
 	"github.com/halvo/halvo/internal/panel/nodesettings"
+	"github.com/halvo/halvo/internal/panel/platform/db"
 	"github.com/halvo/halvo/internal/panel/servers/store"
 	"github.com/halvo/halvo/internal/shared/ids"
 )
@@ -53,16 +54,6 @@ const (
 	MaxIOWeight     = 1000
 	DefaultIOWeight = 500
 )
-
-// CrashPolicy is a server's crash policy (SPEC-0014 D1, D38); both default
-// true.
-type CrashPolicy struct {
-	Enabled          bool
-	CleanExitIsCrash bool
-}
-
-// DefaultCrashPolicy is the policy of a new server.
-func DefaultCrashPolicy() CrashPolicy { return CrashPolicy{Enabled: true, CleanExitIsCrash: true} }
 
 // Crash is Server.last_crash.
 type Crash struct {
@@ -207,11 +198,18 @@ func (s *Service) shownPendingStart(srv *Server, node infra.Node) *PendingStart 
 // runtimeColumns are the servers.servers columns of runtimeFacts.scan, in
 // order.
 const runtimeColumns = `crash_policy_enabled, crash_clean_exit_is_crash, io_weight, crash_locked, console_detached, io_weight_state,
-last_crash_at, last_crash_exit_code, last_crash_oom, last_crash_decision, pending_start, pending_start_at`
+last_crash_at, last_crash_exit_code, last_crash_oom, last_crash_decision, pending_start, pending_start_at,
+crash_enabled_own, crash_clean_exit_own, crash_lock_seconds, crash_excerpt_lines, oom_killer, timezone, autostart`
 
 // runtimeFacts are the scan targets of runtimeColumns.
 type runtimeFacts struct {
-	p        CrashPolicy
+	life    Lifecycle
+	enabled bool
+	clean   bool
+	// enabledOwn and cleanOwn mark a true of enabled and clean as the server's
+	// own; false always is.
+	enabledOwn, cleanOwn bool
+
 	w        int32
 	rt       Runtime
 	at       *time.Time
@@ -224,11 +222,18 @@ type runtimeFacts struct {
 }
 
 func (f *runtimeFacts) targets() []any {
-	return []any{&f.p.Enabled, &f.p.CleanExitIsCrash, &f.w, &f.rt.CrashLocked, &f.rt.ConsoleDetached, &f.ioState, &f.at, &f.code, &f.oom, &f.decision, &f.pending, &f.start}
+	return []any{&f.enabled, &f.clean, &f.w, &f.rt.CrashLocked, &f.rt.ConsoleDetached, &f.ioState, &f.at, &f.code, &f.oom, &f.decision, &f.pending, &f.start,
+		&f.enabledOwn, &f.cleanOwn, &f.life.Crash.LockSeconds, &f.life.Crash.ExcerptLines, &f.life.OOMKiller, &f.life.Timezone, &f.life.Autostart}
 }
 
-func (f *runtimeFacts) values() (CrashPolicy, int32, Runtime) {
-	rt := f.rt
+func (f *runtimeFacts) values() (Lifecycle, int32, Runtime) {
+	life, rt := f.life, f.rt
+	if f.enabledOwn || !f.enabled {
+		life.Crash.Enabled = &f.enabled
+	}
+	if f.cleanOwn || !f.clean {
+		life.Crash.CleanExitIsCrash = &f.clean
+	}
 	if f.ioState != nil {
 		rt.IOWeightState = *f.ioState
 	}
@@ -238,19 +243,19 @@ func (f *runtimeFacts) values() (CrashPolicy, int32, Runtime) {
 	if f.pending != nil {
 		rt.PendingStart = &PendingStart{Reason: *f.pending, At: f.start}
 	}
-	return f.p, f.w, rt
+	return life, f.w, rt
 }
 
-// runtimeOf reads a server's crash policy, IO weight and runtime state.
+// runtimeOf reads a server's lifecycle settings, IO weight and runtime state.
 func runtimeOf(ctx context.Context, dbtx interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, serverID string) (CrashPolicy, int32, Runtime, error) {
+}, serverID string) (Lifecycle, int32, Runtime, error) {
 	var f runtimeFacts
 	if err := dbtx.QueryRow(ctx, `SELECT `+runtimeColumns+` FROM servers.servers WHERE id = $1`, serverID).Scan(f.targets()...); err != nil {
-		return CrashPolicy{}, 0, Runtime{}, err
+		return Lifecycle{}, 0, Runtime{}, err
 	}
-	p, w, rt := f.values()
-	return p, w, rt, nil
+	l, w, rt := f.values()
+	return l, w, rt, nil
 }
 
 // NodeOutdated is the SPEC-0014 D56 indicator for clients that gate file
@@ -260,17 +265,25 @@ func NodeOutdated(node infra.Node) bool {
 	return node.ContractVersion != nil && *node.ContractVersion == "v1.9"
 }
 
-// addRuntimeSpec sets the server's crash policy and IO weight in spec
-// (SPEC-0014 D1, D23; ServerSpec.crash_policy = 27, io_weight = 28).
-func addRuntimeSpec(ctx context.Context, dbtx interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}, spec *daemonv1.ServerSpec, serverID string) error {
-	p, w, _, err := runtimeOf(ctx, dbtx, serverID)
+// addRuntimeSpec sets the server's crash policy, IO weight, time zone and
+// autostart in spec (SPEC-0014 D1, D23, SPEC-0017 D2; ServerSpec.crash_policy =
+// 27, io_weight = 28, timezone = 35, autostart = 36). The crash policy is the
+// complete policy in force on srv.NodeID, for a transfer the target. The OOM
+// setting is panel data and has no field (SPEC-0017 D1).
+func (s *Service) addRuntimeSpec(ctx context.Context, dbtx db.DBTX, spec *daemonv1.ServerSpec, srv Server) error {
+	l, w, _, err := runtimeOf(ctx, dbtx, srv.ID)
 	if err != nil {
 		return dbErr("server runtime", err)
 	}
-	spec.CrashPolicy = &daemonv1.CrashPolicy{Enabled: p.Enabled, CleanExitIsCrash: p.CleanExitIsCrash}
+	defaults, err := s.Infra.CrashDefaults(ctx, dbtx, srv.NodeID)
+	if err != nil {
+		return err
+	}
+	p := l.Crash.Resolve(defaults)
+	spec.CrashPolicy = &daemonv1.CrashPolicy{Enabled: p.Enabled, CleanExitIsCrash: p.CleanExitIsCrash,
+		LockSeconds: ptr(uint32(p.LockSeconds)), ExcerptLines: ptr(uint32(p.ExcerptLines))} //nolint:gosec // 0..3600 and 0..50 (check constraints)
 	spec.IoWeight = uint32(w) //nolint:gosec // 10..1000 (check constraint)
+	spec.Timezone, spec.Autostart = l.Timezone, ptr(l.Autostart)
 	return nil
 }
 

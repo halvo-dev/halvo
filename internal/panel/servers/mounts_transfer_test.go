@@ -113,8 +113,9 @@ func TestMountsAcrossTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := mountIDs(res.GetServer()); !slices.Equal(got, []string{both}) || res.GetServer().GetGeneration() != uint64(gen) { //nolint:gosec // ≥ 1
-		t.Fatalf("target spec mounts %v at generation %d, want [%s] at %d", got, res.GetServer().GetGeneration(), both, gen)
+	// The commit raises the generation once more (TASK-0535).
+	if got := mountIDs(res.GetServer()); !slices.Equal(got, []string{both}) || res.GetServer().GetGeneration() != uint64(gen)+1 { //nolint:gosec // ≥ 1
+		t.Fatalf("target spec mounts %v at generation %d, want [%s] at %d", got, res.GetServer().GetGeneration(), both, gen+1)
 	}
 
 	// An overlapping mount on the target, then a widening of the pruned

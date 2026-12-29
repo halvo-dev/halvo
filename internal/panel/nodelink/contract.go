@@ -84,7 +84,7 @@ var v113Fields = map[protoreflect.FullName]map[protoreflect.FieldNumber]protoref
 // builds another feature adds its fields here. TASK-0622: DeleteServerFiles and
 // its outcome. TASK-0550: the tree_id of a backup and of a listed snapshot.
 // TASK-0557: the crash lock window and excerpt, and the autostart after a host
-// restart.
+// restart. TASK-0535: the time zone of a server.
 // TASK-0539: the daemon settings, the node's answer to them and the values in
 // force.
 // TASK-0580: the swap accounting and the interface addresses of the runtime
@@ -112,7 +112,7 @@ var v113Built = map[protoreflect.FullName][]protoreflect.FieldNumber{
 	"halvo.daemon.v1.PrepareBackupDownload": {10},
 	"halvo.daemon.v1.OperationEvent":        {5, 6},
 	"halvo.daemon.v1.CrashPolicy":           {3, 4},
-	"halvo.daemon.v1.ServerSpec":            {33, 36},
+	"halvo.daemon.v1.ServerSpec":            {33, 35, 36},
 	"halvo.daemon.v1.InstallSpec":           {5},
 	"halvo.daemon.v1.SystemInfo":            {19},
 	"halvo.daemon.v1.StopMethod":            {3},

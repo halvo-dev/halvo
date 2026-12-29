@@ -22,45 +22,87 @@ import (
 
 // DeployInput is ServerCreateRequest.deploy: the node must carry every tag
 // (AND); the server gets one free allocation, on an address no other server
-// uses when DedicatedIP, inside PortStart–PortEnd when given.
+// uses when DedicatedIP, inside PortStart–PortEnd or, never both, in one of
+// PortRanges when given.
 type DeployInput struct {
-	Tags        []string `json:"tags"`
-	DedicatedIP bool     `json:"dedicated_ip"`
-	PortStart   *int32   `json:"port_start"`
-	PortEnd     *int32   `json:"port_end"`
+	Tags        []string    `json:"tags"`
+	DedicatedIP bool        `json:"dedicated_ip"`
+	PortStart   *int32      `json:"port_start"`
+	PortEnd     *int32      `json:"port_end"`
+	PortRanges  []PortRange `json:"port_ranges,omitempty"`
+}
+
+// PortRange is DeployPortRange: Start ≤ End.
+type PortRange struct {
+	Start int32 `json:"start"`
+	End   int32 `json:"end"`
+}
+
+// MaxPortRanges bounds ServerDeploy.port_ranges (SPEC-0017 D8, S-11). A range
+// has no limit of its own: it only selects among the allocations of a node.
+const MaxPortRanges = 16
+
+// mergePortRanges returns the ranges in ascending order; overlapping and
+// adjacent ones are one range.
+func mergePortRanges(ranges []PortRange) []PortRange {
+	sorted := slices.Clone(ranges)
+	slices.SortFunc(sorted, func(a, b PortRange) int { return cmp.Compare(a.Start, b.Start) })
+	var out []PortRange
+	for _, r := range sorted {
+		if n := len(out); n > 0 && r.Start <= out[n-1].End+1 {
+			out[n-1].End = max(out[n-1].End, r.End)
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// createPermissions are the admin permissions a create needs on the server's
+// node: an unlimited flag and the server's own startup line have their own
+// (S-01, D40).
+func createPermissions(in CreateInput) []permissions.Permission {
+	need := []permissions.Permission{permissions.AdminServersCreate}
+	if in.Limits.UnlimitedDisk || in.Limits.UnlimitedCPU {
+		need = append(need, permissions.AdminServersUnlimited)
+	}
+	if in.StartupCommand != nil {
+		need = append(need, permissions.AdminServersStartup)
+	}
+	return need
 }
 
 // deployScope is the caller's candidate scope (D65): the nodes on which it
-// holds admin.servers.create, and admin.servers.unlimited as well for an
-// unlimited flag (S-01, D40); ErrDenied without any.
-func (s *Service) deployScope(ctx context.Context, subj authz.Subject, unlimited bool) (authz.NodeScope, error) {
-	scope, err := nodescope.Scope(ctx, s.Authz, subj, permissions.AdminServersCreate)
-	if err != nil {
-		return authz.NodeScope{}, denied(nodeScopeDenied(err))
+// holds every permission of need (S-01); ErrDenied without any.
+func (s *Service) deployScope(ctx context.Context, subj authz.Subject, need ...permissions.Permission) (authz.NodeScope, error) {
+	scope := authz.AllNodes()
+	for _, p := range need {
+		held, err := nodescope.Scope(ctx, s.Authz, subj, p)
+		if err != nil {
+			return authz.NodeScope{}, denied(nodeScopeDenied(err))
+		}
+		if scope = intersect(scope, held); scope.Empty() {
+			return authz.NodeScope{}, denied(authz.ErrDenied)
+		}
 	}
-	if !unlimited {
-		return scope, nil
-	}
-	extra, err := nodescope.Scope(ctx, s.Authz, subj, permissions.AdminServersUnlimited)
-	if err != nil {
-		return authz.NodeScope{}, denied(nodeScopeDenied(err))
-	}
+	return scope, nil
+}
+
+// intersect returns the nodes both scopes cover.
+func intersect(a, b authz.NodeScope) authz.NodeScope {
 	switch {
-	case extra.All:
-		return scope, nil
-	case scope.All:
-		return extra, nil
+	case a.All:
+		return b
+	case b.All:
+		return a
 	}
 	var both []string
-	for _, id := range scope.NodeIDs {
-		if extra.Covers(id) {
+	for _, id := range a.NodeIDs {
+		if b.Covers(id) {
 			both = append(both, id)
 		}
 	}
-	if len(both) == 0 {
-		return authz.NodeScope{}, denied(authz.ErrDenied)
-	}
-	return authz.OnNodes(both...), nil
+	return authz.OnNodes(both...)
 }
 
 func nodeScopeDenied(err error) error {
@@ -113,18 +155,18 @@ func (s *Service) placeDeploy(ctx context.Context, tx pgx.Tx, subj authz.Subject
 	if err != nil {
 		return err
 	}
-	auto := AutoSelection{PortStart: d.PortStart, PortEnd: d.PortEnd, Dedicated: d.DedicatedIP, Count: 1}
+	auto := AutoSelection{PortStart: d.PortStart, PortEnd: d.PortEnd, Ranges: mergePortRanges(d.PortRanges), Dedicated: d.DedicatedIP, Count: 1}
 	var best *deployCandidate
 	rejections := []problem.DeployRejection{}
 	var outdated error
 	for _, id := range nodes {
-		// A node that cannot run the server's container settings or egg is no
-		// candidate; the contract has no rejection reason for it.
+		// A node that cannot run the server's settings or egg is no candidate; the contract has no rejection reason for it.
 		node, err := s.Infra.GetNode(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def)); err != nil && node.Online(s.Clock.Now()) {
+		if err := cmp.Or(requireContainerSupport(node, srv), requireEggSupport(node, def),
+			requireLifecycleSupport(node, DefaultLifecycle(), srv.Lifecycle)); err != nil && node.Online(s.Clock.Now()) {
 			outdated = err
 			continue
 		}
@@ -206,7 +248,7 @@ func (s *Service) probeNode(ctx context.Context, tx pgx.Tx, node infra.Node, in 
 		return 0, "", err
 	}
 	defer func() { _ = sp.Rollback(ctx) }()
-	if _, err := s.pickAuto(ctx, sp, nodeID, r, auto); err != nil {
+	if _, err := s.pickIDs(ctx, sp, nodeID, r, auto); err != nil {
 		return rejection(err, apierrors.AllocationUnavailable)
 	}
 	return free, "", nil

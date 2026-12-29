@@ -143,10 +143,11 @@ SET memory_mib = $1, cpu_percent = $2, disk_mib = $3,
     unlimited_disk = $4, unlimited_cpu = $5, cpu_mode = $6,
     dedicated_cores = $7, jvm_mode = $8, jvm_profile = $9,
     jvm_extra_flags = $10, generation = $11,
-    restart_required = $12, restart_required_fields = $13,
-    restart_required_generation = $14,
-    swap_mib = $15, pids = $16, container_settings = $17
-WHERE id = $18
+    config_generation = config_generation + CASE WHEN $12::boolean THEN 0 ELSE 1 END,
+    restart_required = $13, restart_required_fields = $14,
+    restart_required_generation = $15,
+    swap_mib = $16, pids = $17, container_settings = $18
+WHERE id = $19
 `
 
 type ApplyResourcesParams struct {
@@ -161,6 +162,7 @@ type ApplyResourcesParams struct {
 	JvmProfile                *string
 	JvmExtraFlags             []byte
 	Generation                int64
+	SpecSync                  bool
 	RestartRequired           bool
 	RestartRequiredFields     []string
 	RestartRequiredGeneration *int64
@@ -171,7 +173,8 @@ type ApplyResourcesParams struct {
 }
 
 // An applied resource update (§ Behavior 17): the new values become the
-// desired resources with the new generation.
+// desired resources with the new generation. A spec sync applies the values the
+// server has, so it is no change of its configuration.
 func (q *Queries) ApplyResources(ctx context.Context, arg ApplyResourcesParams) error {
 	_, err := q.db.Exec(ctx, applyResources,
 		arg.MemoryMib,
@@ -185,6 +188,7 @@ func (q *Queries) ApplyResources(ctx context.Context, arg ApplyResourcesParams) 
 		arg.JvmProfile,
 		arg.JvmExtraFlags,
 		arg.Generation,
+		arg.SpecSync,
 		arg.RestartRequired,
 		arg.RestartRequiredFields,
 		arg.RestartRequiredGeneration,
@@ -196,15 +200,34 @@ func (q *Queries) ApplyResources(ctx context.Context, arg ApplyResourcesParams) 
 	return err
 }
 
-const bumpGeneration = `-- name: BumpGeneration :one
-UPDATE servers.servers SET generation = generation + 1 WHERE id = $1 RETURNING generation
+const bumpConfigGeneration = `-- name: BumpConfigGeneration :exec
+UPDATE servers.servers SET config_generation = config_generation + 1 WHERE id = $1
 `
 
-func (q *Queries) BumpGeneration(ctx context.Context, id string) (int64, error) {
+// A change made on the server that its node does not need, or not yet.
+func (q *Queries) BumpConfigGeneration(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, bumpConfigGeneration, id)
+	return err
+}
+
+const bumpGeneration = `-- name: BumpGeneration :one
+UPDATE servers.servers SET generation = generation + 1, config_generation = config_generation + 1
+WHERE id = $1 RETURNING generation, config_generation
+`
+
+type BumpGenerationRow struct {
+	Generation       int64
+	ConfigGeneration int64
+}
+
+// A change made on the server that its node must see. generation makes the node
+// load the spec again, config_generation refuses the forms that were opened
+// before the change.
+func (q *Queries) BumpGeneration(ctx context.Context, id string) (BumpGenerationRow, error) {
 	row := q.db.QueryRow(ctx, bumpGeneration, id)
-	var generation int64
-	err := row.Scan(&generation)
-	return generation, err
+	var i BumpGenerationRow
+	err := row.Scan(&i.Generation, &i.ConfigGeneration)
+	return i, err
 }
 
 const bumpGenerationOfInheritedPids = `-- name: BumpGenerationOfInheritedPids :exec
@@ -232,7 +255,8 @@ func (q *Queries) BumpGenerationOfInheritedPids(ctx context.Context, nodeID stri
 }
 
 const bumpGenerations = `-- name: BumpGenerations :exec
-UPDATE servers.servers SET generation = generation + 1 WHERE id = ANY ($1::text[])
+UPDATE servers.servers SET generation = generation + 1, config_generation = config_generation + 1
+WHERE id = ANY ($1::text[])
 `
 
 func (q *Queries) BumpGenerations(ctx context.Context, ids []string) error {
@@ -256,6 +280,19 @@ func (q *Queries) BumpGrantGeneration(ctx context.Context, id string) (BumpGrant
 	var i BumpGrantGenerationRow
 	err := row.Scan(&i.NodeID, &i.GrantGeneration)
 	return i, err
+}
+
+const bumpNodeGeneration = `-- name: BumpNodeGeneration :one
+UPDATE servers.servers SET generation = generation + 1 WHERE id = $1 RETURNING generation
+`
+
+// The node must load the spec again, for a change that was made elsewhere or
+// that is counted already.
+func (q *Queries) BumpNodeGeneration(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpNodeGeneration, id)
+	var generation int64
+	err := row.Scan(&generation)
+	return generation, err
 }
 
 const clearAcknowledgement = `-- name: ClearAcknowledgement :exec
@@ -431,23 +468,23 @@ const completionStartCurrent = `-- name: CompletionStartCurrent :one
 SELECT EXISTS (
     SELECT 1 FROM servers.servers
     WHERE id = $1 AND node_id = $2
-      AND generation = $3
+      AND config_generation = $3
       AND last_command_id IS NOT DISTINCT FROM $4::text
 )
 `
 
 type CompletionStartCurrentParams struct {
-	ServerID      string
-	NodeID        string
-	Generation    int64
-	LastCommandID *string
+	ServerID         string
+	NodeID           string
+	ConfigGeneration int64
+	LastCommandID    *string
 }
 
 func (q *Queries) CompletionStartCurrent(ctx context.Context, arg CompletionStartCurrentParams) (bool, error) {
 	row := q.db.QueryRow(ctx, completionStartCurrent,
 		arg.ServerID,
 		arg.NodeID,
-		arg.Generation,
+		arg.ConfigGeneration,
 		arg.LastCommandID,
 	)
 	var exists bool
@@ -464,7 +501,7 @@ WHERE s.id = $1 AND s.start_on_completion
     SELECT 1 FROM backups.restores r
     WHERE r.id = $3 AND r.id = s.restore_id
       AND r.server_id = s.id AND r.backup_id = s.from_backup_id))
-RETURNING s.node_id, s.generation, s.last_command_id, s.provisioning
+RETURNING s.node_id, s.config_generation, s.last_command_id, s.provisioning
 `
 
 type ConsumeStartOnCompletionParams struct {
@@ -474,10 +511,10 @@ type ConsumeStartOnCompletionParams struct {
 }
 
 type ConsumeStartOnCompletionRow struct {
-	NodeID        string
-	Generation    int64
-	LastCommandID *string
-	Provisioning  string
+	NodeID           string
+	ConfigGeneration int64
+	LastCommandID    *string
+	Provisioning     string
 }
 
 func (q *Queries) ConsumeStartOnCompletion(ctx context.Context, arg ConsumeStartOnCompletionParams) (ConsumeStartOnCompletionRow, error) {
@@ -485,7 +522,7 @@ func (q *Queries) ConsumeStartOnCompletion(ctx context.Context, arg ConsumeStart
 	var i ConsumeStartOnCompletionRow
 	err := row.Scan(
 		&i.NodeID,
-		&i.Generation,
+		&i.ConfigGeneration,
 		&i.LastCommandID,
 		&i.Provisioning,
 	)
@@ -700,6 +737,95 @@ func (q *Queries) DeletionCandidates(ctx context.Context, arg DeletionCandidates
 	return items, nil
 }
 
+const dropOldSpecSyncs = `-- name: DropOldSpecSyncs :exec
+WITH old AS (
+    SELECT u.command_id FROM servers.resource_updates u
+    WHERE u.server_id = $1 AND u.spec_sync AND u.state = 'failed'
+    ORDER BY u.new_generation DESC OFFSET $2::integer
+), free AS (
+    SELECT c.id FROM servers.commands c JOIN old o ON o.command_id = c.id FOR UPDATE OF c SKIP LOCKED
+), dropped AS (
+    DELETE FROM servers.resource_updates WHERE command_id IN (SELECT id FROM free) RETURNING command_id
+)
+DELETE FROM servers.commands WHERE id IN (SELECT command_id FROM dropped)
+`
+
+type DropOldSpecSyncsParams struct {
+	ServerID string
+	Keep     int32
+}
+
+// A sync that keeps failing leaves only its latest failures. The caller holds
+// the server, which comes after the commands in the lock order (doc.go): a late
+// result of a node that the server has left can hold one of these commands and
+// wait for the server. So this waits for no command. One that is locked stays
+// until the next change or sync drops it, and until then it can only make the
+// pause of DueSpecSyncs one step longer.
+func (q *Queries) DropOldSpecSyncs(ctx context.Context, arg DropOldSpecSyncsParams) error {
+	_, err := q.db.Exec(ctx, dropOldSpecSyncs, arg.ServerID, arg.Keep)
+	return err
+}
+
+const dueSpecSyncs = `-- name: DueSpecSyncs :many
+SELECT s.id FROM servers.servers s
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n, max(u.finished_at) AS last FROM servers.resource_updates u
+    WHERE u.server_id = s.id AND u.spec_sync AND u.state = 'failed'
+      AND NOT EXISTS (SELECT 1 FROM servers.resource_updates a WHERE a.server_id = s.id
+                      AND a.spec_sync AND a.state = 'applied' AND a.new_generation > u.new_generation)
+) f ON true
+WHERE s.node_id = $1 AND s.spec_sync_pending AND s.deletion_state IS NULL
+  AND ($2::text IS NULL OR s.id = $2::text)
+  AND s.provisioning = 'ready' AND s.runtime_state <> 'unknown' AND s.suspended_at IS NULL
+  AND s.install_state NOT IN ('pending', 'running') AND coalesce(s.restore_state, '') NOT IN ('pending', 'running')
+  AND (f.n = 0
+       OR f.last + least(interval '5 minutes' * power(2, least(f.n, 10) - 1), interval '6 hours') <= $3::timestamptz)
+  AND NOT EXISTS (SELECT 1 FROM servers.resource_updates u WHERE u.server_id = s.id AND u.state IN ('pending', 'uncertain'))
+  AND NOT EXISTS (SELECT 1 FROM servers.commands c WHERE c.server_id = s.id
+                  AND c.action IN ('start', 'restart') AND c.status IN ('pending', 'sent', 'accepted'))
+  AND NOT EXISTS (SELECT 1 FROM servers.transfers t WHERE t.server_id = s.id
+                  AND t.state NOT IN ('done', 'failed', 'canceled', 'reverted', 'committed', 'source_cleaned'))
+ORDER BY s.runtime_state IN ('offline', 'stopping'), s.id LIMIT $4
+`
+
+type DueSpecSyncsParams struct {
+	NodeID string
+	ID     *string
+	Now    time.Time
+	Max    int32
+}
+
+// The servers of a node whose spec sync can go on (with id: only that one),
+// those with a container first. One with an open update or start waits, because
+// the node works on an older generation then. So does one that is suspended,
+// installed, restored or moved, and one that the node did not report. After n
+// failures since the last success the pause is 5 minutes, doubled n - 1 times,
+// at most 6 hours. The transfer states are those outside transferstate.Settled.
+func (q *Queries) DueSpecSyncs(ctx context.Context, arg DueSpecSyncsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, dueSpecSyncs,
+		arg.NodeID,
+		arg.ID,
+		arg.Now,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expirableCommands = `-- name: ExpirableCommands :many
 SELECT id FROM servers.commands
 WHERE status IN ('pending', 'sent') AND expires_at <= $1 AND id > $2
@@ -807,6 +933,61 @@ func (q *Queries) FilterVisibleServerIDs(ctx context.Context, arg FilterVisibleS
 	return items, nil
 }
 
+const freeAllocationsInRanges = `-- name: FreeAllocationsInRanges :many
+SELECT a.id FROM infra.allocations a
+WHERE a.node_id = $1 AND a.server_id IS NULL AND a.hold_state IS NULL AND a.kind = 'port'
+  AND ($2::boolean OR NOT a.ipv6)
+  AND EXISTS (SELECT 1 FROM generate_subscripts($3::integer[], 1) i
+              WHERE a.port BETWEEN ($3::integer[])[i] AND ($4::integer[])[i])
+  AND (NOT $5::boolean
+       OR a.ip IN (SELECT o.ip FROM infra.allocations o WHERE o.node_id = $1 AND o.kind = 'port'
+                   GROUP BY o.ip HAVING bool_and(o.server_id IS NULL AND o.hold_state IS NULL)))
+ORDER BY a.ip::inet, a.port
+LIMIT $6
+`
+
+type FreeAllocationsInRangesParams struct {
+	NodeID      string
+	Ipv6Allowed bool
+	PortStarts  []int32
+	PortEnds    []int32
+	Dedicated   bool
+	Max         int32
+}
+
+// SPEC-0017 D8: the free allocations of a node, as infra.FreeAllocations
+// selects them, whose port is in one of the ranges, lowest (ip, port) first.
+// dedicated: only on an address without any holder or hold (SPEC-0005 D46).
+// The addresses are grouped once, as infra.DedicatedAddresses does. A lookup
+// per port reads the whole table for each of them right after the ports were
+// added, when there are no statistics yet.
+func (q *Queries) FreeAllocationsInRanges(ctx context.Context, arg FreeAllocationsInRangesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, freeAllocationsInRanges,
+		arg.NodeID,
+		arg.Ipv6Allowed,
+		arg.PortStarts,
+		arg.PortEnds,
+		arg.Dedicated,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getApplied = `-- name: GetApplied :one
 SELECT applied_resources FROM servers.servers WHERE id = $1 AND node_id = $2
 `
@@ -891,7 +1072,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 const getResourceUpdate = `-- name: GetResourceUpdate :one
 SELECT command_id, server_id, node_id, state, outdated, base_generation, new_generation, memory_mib, cpu_percent,
        disk_mib, unlimited_disk, unlimited_cpu, cpu_mode, dedicated_cores, jvm_mode, jvm_profile, jvm_extra_flags,
-       error_code, requested_at, finished_at, swap_mib, pids, container_settings
+       error_code, requested_at, finished_at, swap_mib, pids, container_settings, spec_sync
 FROM servers.resource_updates WHERE command_id = $1
 `
 
@@ -919,6 +1100,7 @@ type GetResourceUpdateRow struct {
 	SwapMib           *int32
 	Pids              *int32
 	ContainerSettings []byte
+	SpecSync          bool
 }
 
 func (q *Queries) GetResourceUpdate(ctx context.Context, commandID string) (GetResourceUpdateRow, error) {
@@ -948,6 +1130,7 @@ func (q *Queries) GetResourceUpdate(ctx context.Context, commandID string) (GetR
 		&i.SwapMib,
 		&i.Pids,
 		&i.ContainerSettings,
+		&i.SpecSync,
 	)
 	return i, err
 }
@@ -966,7 +1149,8 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = $1
@@ -1037,6 +1221,9 @@ type GetServerRow struct {
 	SwapMib                   int32
 	Pids                      *int32
 	ContainerSettings         []byte
+	StartupCommand            *string
+	SkipInstall               bool
+	ConfigGeneration          int64
 }
 
 func (q *Queries) GetServer(ctx context.Context, id string) (GetServerRow, error) {
@@ -1107,6 +1294,9 @@ func (q *Queries) GetServer(ctx context.Context, id string) (GetServerRow, error
 		&i.SwapMib,
 		&i.Pids,
 		&i.ContainerSettings,
+		&i.StartupCommand,
+		&i.SkipInstall,
+		&i.ConfigGeneration,
 	)
 	return i, err
 }
@@ -1151,7 +1341,8 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.id = ANY ($1::text[])
@@ -1223,6 +1414,9 @@ type GetServersByIDsRow struct {
 	SwapMib                   int32
 	Pids                      *int32
 	ContainerSettings         []byte
+	StartupCommand            *string
+	SkipInstall               bool
+	ConfigGeneration          int64
 }
 
 // TASK-0228 (PANEL-05): GetServer for one page of IDs (the member servers
@@ -1301,6 +1495,9 @@ func (q *Queries) GetServersByIDs(ctx context.Context, ids []string) ([]GetServe
 			&i.SwapMib,
 			&i.Pids,
 			&i.ContainerSettings,
+			&i.StartupCommand,
+			&i.SkipInstall,
+			&i.ConfigGeneration,
 		); err != nil {
 			return nil, err
 		}
@@ -1544,7 +1741,7 @@ func (q *Queries) InsertServerVariable(ctx context.Context, arg InsertServerVari
 }
 
 const latestResourceUpdates = `-- name: LatestResourceUpdates :many
-SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at
+SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at, spec_sync
 FROM servers.resource_updates WHERE server_id = ANY ($1::text[])
 ORDER BY server_id, requested_at DESC, command_id DESC
 `
@@ -1557,9 +1754,10 @@ type LatestResourceUpdatesRow struct {
 	ErrorCode   *string
 	RequestedAt time.Time
 	FinishedAt  *time.Time
+	SpecSync    bool
 }
 
-// The latest update of each server (API: pending_resource_update).
+// The latest update of each server, also a spec sync.
 func (q *Queries) LatestResourceUpdates(ctx context.Context, ids []string) ([]LatestResourceUpdatesRow, error) {
 	rows, err := q.db.Query(ctx, latestResourceUpdates, ids)
 	if err != nil {
@@ -1577,6 +1775,7 @@ func (q *Queries) LatestResourceUpdates(ctx context.Context, ids []string) ([]La
 			&i.ErrorCode,
 			&i.RequestedAt,
 			&i.FinishedAt,
+			&i.SpecSync,
 		); err != nil {
 			return nil, err
 		}
@@ -1602,7 +1801,8 @@ SELECT s.id, s.name, s.node_id, s.owner_id, s.egg, s.memory_mib, s.cpu_percent, 
        s.quota_repair_pending, s.storage_migration,
        s.primary_allocation_id, s.allocation_limit, s.force_outgoing_ip, s.suspended_at, s.deletion_state,
        s.description, s.external_id, s.custom_image, s.deletion_error_code, s.deletion_attempts, s.deletion_retry_at,
-       s.network_mode, s.swap_mib, s.pids, s.container_settings
+       s.network_mode, s.swap_mib, s.pids, s.container_settings, s.startup_command, s.skip_install,
+       s.config_generation
 FROM servers.servers s
 LEFT JOIN servers.commands c ON c.id = s.last_command_id
 WHERE s.owner_id = $1 AND s.id > $2
@@ -1681,6 +1881,9 @@ type ListServersByOwnerRow struct {
 	SwapMib                   int32
 	Pids                      *int32
 	ContainerSettings         []byte
+	StartupCommand            *string
+	SkipInstall               bool
+	ConfigGeneration          int64
 }
 
 func (q *Queries) ListServersByOwner(ctx context.Context, arg ListServersByOwnerParams) ([]ListServersByOwnerRow, error) {
@@ -1757,6 +1960,9 @@ func (q *Queries) ListServersByOwner(ctx context.Context, arg ListServersByOwner
 			&i.SwapMib,
 			&i.Pids,
 			&i.ContainerSettings,
+			&i.StartupCommand,
+			&i.SkipInstall,
+			&i.ConfigGeneration,
 		); err != nil {
 			return nil, err
 		}
@@ -1956,6 +2162,29 @@ func (q *Queries) LockServerOfNode(ctx context.Context, arg LockServerOfNodePara
 	return id, err
 }
 
+const lockServersOfNodeDefaults = `-- name: LockServersOfNodeDefaults :exec
+SELECT id FROM servers.servers
+WHERE node_id = $1
+  AND ($2::boolean AND pids IS NULL
+       OR $3::boolean AND deletion_state IS NULL
+          AND (crash_policy_enabled AND NOT crash_enabled_own OR crash_clean_exit_is_crash AND NOT crash_clean_exit_own
+               OR crash_lock_seconds IS NULL OR crash_excerpt_lines IS NULL))
+ORDER BY id FOR UPDATE
+`
+
+type LockServersOfNodeDefaultsParams struct {
+	NodeID string
+	Pids   bool
+	Crash  bool
+}
+
+// Every server that a change of the node's PID limit or of its crash defaults
+// can reach, at once and in ID order, before the first update (doc.go).
+func (q *Queries) LockServersOfNodeDefaults(ctx context.Context, arg LockServersOfNodeDefaultsParams) error {
+	_, err := q.db.Exec(ctx, lockServersOfNodeDefaults, arg.NodeID, arg.Pids, arg.Crash)
+	return err
+}
+
 const lostCandidates = `-- name: LostCandidates :many
 SELECT id, node_id, open_hello_session FROM servers.commands
 WHERE status = 'accepted' AND execution_deadline IS NOT NULL AND execution_deadline <= $1
@@ -2042,6 +2271,41 @@ func (q *Queries) MarkCommandSent(ctx context.Context, arg MarkCommandSentParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const markSpecSync = `-- name: MarkSpecSync :exec
+UPDATE servers.resource_updates SET spec_sync = true WHERE command_id = $1
+`
+
+func (q *Queries) MarkSpecSync(ctx context.Context, commandID string) error {
+	_, err := q.db.Exec(ctx, markSpecSync, commandID)
+	return err
+}
+
+const moveServer = `-- name: MoveServer :exec
+UPDATE servers.servers s
+SET node_id = $1, runtime_state = 'unknown', pending_start = NULL, pending_start_at = NULL,
+    generation = s.generation + CASE WHEN u.open THEN 0 ELSE 1 END, config_generation = s.config_generation + 1,
+    spec_sync_pending = s.spec_sync_pending OR u.open
+FROM (SELECT EXISTS (SELECT 1 FROM servers.resource_updates r WHERE r.server_id = $2
+                     AND r.state IN ('pending', 'uncertain') AND NOT r.spec_sync) AS open) u
+WHERE s.id = $2
+`
+
+type MoveServerParams struct {
+	NodeID string
+	ID     string
+}
+
+// The server goes to the other node of its transfer. That node has the spec of
+// an earlier moment, and the new generation makes the next start load it again
+// with the crash defaults of the node by now. An open resource update that
+// somebody asked for may still succeed on the node before and needs the
+// generation it started from, so a spec sync after it brings the spec. The
+// node and the allocations change, so forms of before are outdated in any case.
+func (q *Queries) MoveServer(ctx context.Context, arg MoveServerParams) error {
+	_, err := q.db.Exec(ctx, moveServer, arg.NodeID, arg.ID)
+	return err
 }
 
 const nodeClaims = `-- name: NodeClaims :many
@@ -2275,6 +2539,18 @@ func (q *Queries) OpenServerCommand(ctx context.Context, arg OpenServerCommandPa
 	return id, err
 }
 
+const openSpecSyncsOfNode = `-- name: OpenSpecSyncsOfNode :one
+SELECT count(*)::bigint FROM servers.resource_updates
+WHERE node_id = $1 AND spec_sync AND state IN ('pending', 'uncertain')
+`
+
+func (q *Queries) OpenSpecSyncsOfNode(ctx context.Context, nodeID string) (int64, error) {
+	row := q.db.QueryRow(ctx, openSpecSyncsOfNode, nodeID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const openStartCommands = `-- name: OpenStartCommands :one
 SELECT count(*)::bigint FROM servers.commands
 WHERE server_id = $1 AND action IN ('start', 'restart') AND status IN ('pending', 'sent', 'accepted')
@@ -2290,11 +2566,12 @@ func (q *Queries) OpenStartCommands(ctx context.Context, serverID string) (int64
 
 const openUpdatesOfEgg = `-- name: OpenUpdatesOfEgg :one
 SELECT count(*)::bigint FROM servers.resource_updates u JOIN servers.servers s ON s.id = u.server_id
-WHERE s.egg_id = $1 AND u.state IN ('pending', 'uncertain')
+WHERE s.egg_id = $1 AND u.state IN ('pending', 'uncertain') AND NOT u.spec_sync
 `
 
 // Servers of an egg with a pending or uncertain resource update (review M2:
-// a generation bump would make the update's success outdated).
+// a generation bump would make the update's success outdated). A spec sync
+// does not count: nobody sees it, and an outdated one is requested again.
 func (q *Queries) OpenUpdatesOfEgg(ctx context.Context, eggID *string) (int64, error) {
 	row := q.db.QueryRow(ctx, openUpdatesOfEgg, eggID)
 	var column_1 int64
@@ -2317,6 +2594,81 @@ type OverrideInstallStateParams struct {
 func (q *Queries) OverrideInstallState(ctx context.Context, arg OverrideInstallStateParams) error {
 	_, err := q.db.Exec(ctx, overrideInstallState, arg.InstallState, arg.InstallErrorCode, arg.ID)
 	return err
+}
+
+const ownSpecSyncs = `-- name: OwnSpecSyncs :many
+SELECT u.server_id FROM servers.resource_updates u JOIN servers.servers s ON s.id = u.server_id
+WHERE u.server_id = ANY ($1::text[]) AND u.spec_sync
+  AND (u.base_generation = s.generation OR u.new_generation = s.generation AND u.state = 'applied' AND NOT u.outdated)
+`
+
+// The servers whose generation was last raised by a spec sync: what the node
+// lacks is the panel's own doing. The node keeps reporting the base generation
+// after a success, because that is the spec it loaded.
+func (q *Queries) OwnSpecSyncs(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, ownSpecSyncs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var server_id string
+		if err := rows.Scan(&server_id); err != nil {
+			return nil, err
+		}
+		items = append(items, server_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingResourceUpdates = `-- name: PendingResourceUpdates :many
+SELECT DISTINCT ON (server_id) command_id, server_id, state, outdated, error_code, requested_at, finished_at
+FROM servers.resource_updates WHERE server_id = ANY ($1::text[]) AND NOT spec_sync
+ORDER BY server_id, requested_at DESC, command_id DESC
+`
+
+type PendingResourceUpdatesRow struct {
+	CommandID   string
+	ServerID    string
+	State       string
+	Outdated    bool
+	ErrorCode   *string
+	RequestedAt time.Time
+	FinishedAt  *time.Time
+}
+
+// The latest update of each server that somebody asked for (API:
+// pending_resource_update).
+func (q *Queries) PendingResourceUpdates(ctx context.Context, ids []string) ([]PendingResourceUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, pendingResourceUpdates, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingResourceUpdatesRow{}
+	for rows.Next() {
+		var i PendingResourceUpdatesRow
+		if err := rows.Scan(
+			&i.CommandID,
+			&i.ServerID,
+			&i.State,
+			&i.Outdated,
+			&i.ErrorCode,
+			&i.RequestedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pruneIdempotencyKeys = `-- name: PruneIdempotencyKeys :execrows
@@ -2390,6 +2742,60 @@ func (q *Queries) ReportSampleBaselines(ctx context.Context, arg ReportSampleBas
 	return items, nil
 }
 
+const requestSpecSync = `-- name: RequestSpecSync :exec
+UPDATE servers.servers SET spec_sync_pending = true WHERE id = $1
+`
+
+// The node has to get the current spec of the server.
+func (q *Queries) RequestSpecSync(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, requestSpecSync, id)
+	return err
+}
+
+const requestSpecSyncOfCrashDefaults = `-- name: RequestSpecSyncOfCrashDefaults :exec
+WITH inheriting AS (
+    SELECT l.id FROM servers.servers l
+    WHERE l.node_id = $1 AND l.deletion_state IS NULL
+      AND ($2::boolean AND l.crash_policy_enabled AND NOT l.crash_enabled_own
+           OR $3::boolean AND l.crash_clean_exit_is_crash AND NOT l.crash_clean_exit_own
+           OR $4::boolean AND l.crash_lock_seconds IS NULL
+           OR $5::boolean AND l.crash_excerpt_lines IS NULL)
+    ORDER BY l.id FOR UPDATE
+)
+UPDATE servers.servers s SET spec_sync_pending = true FROM inheriting i WHERE s.id = i.id
+`
+
+type RequestSpecSyncOfCrashDefaultsParams struct {
+	NodeID       string
+	Enabled      bool
+	CleanExit    bool
+	LockSeconds  bool
+	ExcerptLines bool
+}
+
+// The servers that follow a changed crash default of their node. The caller
+// holds their rows (LockServersOfNodeDefaults); the order here is the same.
+func (q *Queries) RequestSpecSyncOfCrashDefaults(ctx context.Context, arg RequestSpecSyncOfCrashDefaultsParams) error {
+	_, err := q.db.Exec(ctx, requestSpecSyncOfCrashDefaults,
+		arg.NodeID,
+		arg.Enabled,
+		arg.CleanExit,
+		arg.LockSeconds,
+		arg.ExcerptLines,
+	)
+	return err
+}
+
+const requireRestart = `-- name: RequireRestart :exec
+UPDATE servers.servers SET restart_required = true, restart_required_generation = generation + 1 WHERE id = $1
+`
+
+// A change that waits for the open update of a running server.
+func (q *Queries) RequireRestart(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, requireRestart, id)
+	return err
+}
+
 const resourceHistory = `-- name: ResourceHistory :many
 SELECT minute, cpu_percent, memory_bytes, disk_bytes, rx_bytes_per_s, tx_bytes_per_s
 FROM servers.resource_history
@@ -2437,6 +2843,21 @@ func (q *Queries) ResourceHistory(ctx context.Context, arg ResourceHistoryParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const retrySpecSync = `-- name: RetrySpecSync :execrows
+UPDATE servers.servers s SET spec_sync_pending = true
+FROM servers.resource_updates u
+WHERE u.command_id = $1 AND u.spec_sync AND s.id = u.server_id
+`
+
+// A sync that did not reach the container is requested again.
+func (q *Queries) RetrySpecSync(ctx context.Context, commandID string) (int64, error) {
+	result, err := q.db.Exec(ctx, retrySpecSync, commandID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const samples = `-- name: Samples :many
@@ -2663,6 +3084,17 @@ func (q *Queries) ServerNodeIDs(ctx context.Context, arg ServerNodeIDsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const serverSkipsInstall = `-- name: ServerSkipsInstall :one
+SELECT skip_install FROM servers.servers WHERE id = $1
+`
+
+func (q *Queries) ServerSkipsInstall(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, serverSkipsInstall, id)
+	var skip_install bool
+	err := row.Scan(&skip_install)
+	return skip_install, err
 }
 
 const serverVariables = `-- name: ServerVariables :many
@@ -3215,7 +3647,7 @@ func (q *Queries) SetServerDetails(ctx context.Context, arg SetServerDetailsPara
 
 const setServerLabels = `-- name: SetServerLabels :exec
 UPDATE servers.servers SET image_label = $1, startup_label = $2,
-    generation = generation + 1
+    generation = generation + 1, config_generation = config_generation + 1
 WHERE id = $3
 `
 
@@ -3227,6 +3659,46 @@ type SetServerLabelsParams struct {
 
 func (q *Queries) SetServerLabels(ctx context.Context, arg SetServerLabelsParams) error {
 	_, err := q.db.Exec(ctx, setServerLabels, arg.ImageLabel, arg.StartupLabel, arg.ID)
+	return err
+}
+
+const setServerLifecycle = `-- name: SetServerLifecycle :exec
+UPDATE servers.servers
+SET crash_policy_enabled = $1, crash_enabled_own = $2,
+    crash_clean_exit_is_crash = $3, crash_clean_exit_own = $4,
+    crash_lock_seconds = $5, crash_excerpt_lines = $6,
+    oom_killer = $7, timezone = $8, autostart = $9
+WHERE id = $10
+`
+
+type SetServerLifecycleParams struct {
+	CrashPolicyEnabled    bool
+	CrashEnabledOwn       bool
+	CrashCleanExitIsCrash bool
+	CrashCleanExitOwn     bool
+	CrashLockSeconds      *int32
+	CrashExcerptLines     *int32
+	OomKiller             bool
+	Timezone              *string
+	Autostart             bool
+	ID                    string
+}
+
+// The lifecycle settings of SPEC-0017 D1 and D2. A crash value without its
+// own mark, or NULL, follows the node.
+func (q *Queries) SetServerLifecycle(ctx context.Context, arg SetServerLifecycleParams) error {
+	_, err := q.db.Exec(ctx, setServerLifecycle,
+		arg.CrashPolicyEnabled,
+		arg.CrashEnabledOwn,
+		arg.CrashCleanExitIsCrash,
+		arg.CrashCleanExitOwn,
+		arg.CrashLockSeconds,
+		arg.CrashExcerptLines,
+		arg.OomKiller,
+		arg.Timezone,
+		arg.Autostart,
+		arg.ID,
+	)
 	return err
 }
 
@@ -3275,6 +3747,26 @@ func (q *Queries) SetServerStartup(ctx context.Context, arg SetServerStartupPara
 	return err
 }
 
+const setServerStartupSettings = `-- name: SetServerStartupSettings :exec
+
+UPDATE servers.servers SET startup_command = $1, skip_install = $2
+WHERE id = $3
+`
+
+type SetServerStartupSettingsParams struct {
+	StartupCommand *string
+	SkipInstall    bool
+	ID             string
+}
+
+// TASK-0535
+// The server's own startup line (NULL: the egg's) and the install switch;
+// the caller bumps the generation.
+func (q *Queries) SetServerStartupSettings(ctx context.Context, arg SetServerStartupSettingsParams) error {
+	_, err := q.db.Exec(ctx, setServerStartupSettings, arg.StartupCommand, arg.SkipInstall, arg.ID)
+	return err
+}
+
 const setStartOnCompletion = `-- name: SetStartOnCompletion :exec
 UPDATE servers.servers SET start_on_completion = true WHERE id = $1
 `
@@ -3305,8 +3797,9 @@ func (q *Queries) SetStorageMigration(ctx context.Context, arg SetStorageMigrati
 }
 
 const setSuspended = `-- name: SetSuspended :one
-UPDATE servers.servers SET suspended_at = $1, generation = generation + 1
-WHERE id = $2 RETURNING generation
+UPDATE servers.servers
+SET suspended_at = $1, generation = generation + 1, config_generation = config_generation + 1
+WHERE id = $2 RETURNING generation, config_generation
 `
 
 type SetSuspendedParams struct {
@@ -3314,14 +3807,19 @@ type SetSuspendedParams struct {
 	ID          string
 }
 
-// D30: suspend (now) or unsuspend (NULL); both bump the generation, neither
+type SetSuspendedRow struct {
+	Generation       int64
+	ConfigGeneration int64
+}
+
+// D30: suspend (now) or unsuspend (NULL); both bump the generations, neither
 // touches install_state (D29). A waiting start stays stored and is not shown
 // meanwhile: after an unsuspension the node may have nothing new to report.
-func (q *Queries) SetSuspended(ctx context.Context, arg SetSuspendedParams) (int64, error) {
+func (q *Queries) SetSuspended(ctx context.Context, arg SetSuspendedParams) (SetSuspendedRow, error) {
 	row := q.db.QueryRow(ctx, setSuspended, arg.SuspendedAt, arg.ID)
-	var generation int64
-	err := row.Scan(&generation)
-	return generation, err
+	var i SetSuspendedRow
+	err := row.Scan(&i.Generation, &i.ConfigGeneration)
+	return i, err
 }
 
 const setUnknownExcept = `-- name: SetUnknownExcept :execrows
@@ -3341,6 +3839,100 @@ func (q *Queries) SetUnknownExcept(ctx context.Context, arg SetUnknownExceptPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const specSyncNodes = `-- name: SpecSyncNodes :many
+SELECT DISTINCT node_id FROM servers.servers
+WHERE spec_sync_pending AND node_id > $1 ORDER BY node_id LIMIT $2
+`
+
+type SpecSyncNodesParams struct {
+	After string
+	Max   int32
+}
+
+func (q *Queries) SpecSyncNodes(ctx context.Context, arg SpecSyncNodesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, specSyncNodes, arg.After, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var node_id string
+		if err := rows.Scan(&node_id); err != nil {
+			return nil, err
+		}
+		items = append(items, node_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const startupCommandsOfEgg = `-- name: StartupCommandsOfEgg :many
+SELECT id, startup_command::text AS startup_command FROM servers.servers
+WHERE egg_id = $1 AND startup_command IS NOT NULL ORDER BY id
+`
+
+type StartupCommandsOfEggRow struct {
+	ID             string
+	StartupCommand string
+}
+
+// The servers of an egg with their own startup line, for an egg update that
+// holds the rows.
+func (q *Queries) StartupCommandsOfEgg(ctx context.Context, eggID *string) ([]StartupCommandsOfEggRow, error) {
+	rows, err := q.db.Query(ctx, startupCommandsOfEgg, eggID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StartupCommandsOfEggRow{}
+	for rows.Next() {
+		var i StartupCommandsOfEggRow
+		if err := rows.Scan(&i.ID, &i.StartupCommand); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takeSpecSync = `-- name: TakeSpecSync :one
+WITH next AS (
+    SELECT greatest(l.generation, l.observed_generation,
+                    (SELECT max(u.new_generation) FROM servers.resource_updates u WHERE u.server_id = l.id)) + 1 AS generation
+    FROM servers.servers l WHERE l.id = $3
+)
+UPDATE servers.servers s
+SET spec_sync_pending = $1::boolean, generation = next.generation,
+    restart_required = s.restart_required OR $2::boolean,
+    restart_required_generation = CASE WHEN $2::boolean THEN next.generation ELSE s.restart_required_generation END
+FROM next WHERE s.id = $3 AND s.spec_sync_pending RETURNING s.generation
+`
+
+type TakeSpecSyncParams struct {
+	Keep           bool
+	RestartPending bool
+	ID             string
+}
+
+// Raises the generation of a marked server, so that the node loads the current
+// spec. The new generation is above everything the node can hold: a
+// sync that expired here may have run there, and after a restore of the
+// panel's database the node is ahead. The update that follows takes the hint
+// away that a restart was already needed, so restart_pending keeps it. keep:
+// the request stays.
+func (q *Queries) TakeSpecSync(ctx context.Context, arg TakeSpecSyncParams) (int64, error) {
+	row := q.db.QueryRow(ctx, takeSpecSync, arg.Keep, arg.RestartPending, arg.ID)
+	var generation int64
+	err := row.Scan(&generation)
+	return generation, err
 }
 
 const uncertainUpdatesOfNode = `-- name: UncertainUpdatesOfNode :many

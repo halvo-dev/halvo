@@ -39,19 +39,10 @@ func setPool(t *testing.T, p *paneltest.Panel, admin, node string, pl any) {
 	}
 }
 
-func generation(t *testing.T, p *paneltest.Panel, serverID string) int64 {
-	t.Helper()
-	var g int64
-	if err := p.Pool.QueryRow(context.Background(), `SELECT generation FROM servers.servers WHERE id=$1`, serverID).Scan(&g); err != nil {
-		t.Fatal(err)
-	}
-	return g
-}
-
 func switchMode(t *testing.T, p *paneltest.Panel, admin, serverID, mode string) paneltest.Response {
 	t.Helper()
 	return p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + serverID + "/startup", Cookie: admin,
-		Body: map[string]any{"expected_generation": generation(t, p, serverID), "network_mode": mode}})
+		Body: map[string]any{"expected_generation": configGeneration(t, p, serverID), "network_mode": mode}})
 }
 
 func mustSwitch(t *testing.T, p *paneltest.Panel, admin, serverID, mode string) {
@@ -284,7 +275,7 @@ func TestMacvlanSwitchRefusals(t *testing.T) {
 	wantCode(t, "running", switchMode(t, w.p, w.admin, a, servers.NetworkMacvlan), http.StatusConflict, "server_must_be_offline")
 	w.exec(`UPDATE servers.servers SET runtime_state='offline' WHERE id=$1`, a)
 	if res := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + a + "/startup", Cookie: w.admin,
-		Body: map[string]any{"expected_generation": w.gen(a), "network_mode": "ipvlan"}}); res.Status != http.StatusUnprocessableEntity {
+		Body: map[string]any{"expected_generation": w.config(a), "network_mode": "ipvlan"}}); res.Status != http.StatusUnprocessableEntity {
 		t.Fatalf("unknown mode: %d %s", res.Status, res.Body)
 	}
 	w.exec(`UPDATE infra.nodes SET contract_version='v1.8' WHERE id=$1`, w.d.NodeID)
@@ -362,7 +353,7 @@ func TestMacvlanConcurrentAllocation(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make([]paneltest.Response, len(srvs))
 	for i, s := range srvs {
-		gen := w.gen(s)
+		gen := w.config(s)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -591,7 +582,7 @@ func TestMacvlanMixedWritersRace(t *testing.T) {
 		// room for exactly one more taker.
 		other := w.server(w.dst.NodeID, w.allocID(w.dst.NodeID, 30001))
 		mustSwitch(t, w.p, w.admin, other, servers.NetworkMacvlan)
-		gen := generation(t, w.p, local)
+		gen := configGeneration(t, w.p, local)
 		var wg sync.WaitGroup
 		var sw, tr, shrink paneltest.Response
 		wg.Add(3)

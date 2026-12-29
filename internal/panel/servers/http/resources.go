@@ -101,7 +101,7 @@ func addResources(out *openapi.Server, s servers.Server) {
 	if len(s.RestoreProgress) > 0 {
 		_ = json.Unmarshal(s.RestoreProgress, &out.RestoreProgress)
 	}
-	gen := int(s.Generation)
+	gen := int(s.ConfigGeneration)
 	out.Generation = &gen
 	unl := openapi.ServerUnlimited{Disk: s.Limits.UnlimitedDisk, Cpu: s.Limits.UnlimitedCPU}
 	out.Limits.Unlimited = &unl

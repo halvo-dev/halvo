@@ -326,7 +326,7 @@ func TestMountsAfterEggChange(t *testing.T) {
 	all := w.mount(map[string]any{"name": "all", "target_path": "/mnt/all"})
 	wantStatus(t, "assign", w.setMounts(srv, eggA, all), http.StatusOK, "")
 	wantStatus(t, "egg change", w.do(w.admin, http.MethodPatch, w.adminPath(srv, "/startup"),
-		map[string]any{"expected_generation": w.gen(srv), "egg_id": w.eggB}), http.StatusOK, "")
+		map[string]any{"expected_generation": w.config(srv), "egg_id": w.eggB}), http.StatusOK, "")
 	if got := w.enabled(srv); !slices.Equal(got, []string{all}) {
 		t.Fatalf("after the egg change: %v", got)
 	}

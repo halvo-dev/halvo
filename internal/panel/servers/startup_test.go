@@ -1,7 +1,9 @@
 package servers_test
 
 import (
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,6 +94,33 @@ func TestNetworkGuardFailedExit(t *testing.T) {
 	srv := w.server(id)
 	if le, _ := srv["last_exit"].(map[string]any); le == nil || le["reason"] != "network_guard_failed" || le["exit_code"] != float64(137) {
 		t.Fatalf("last_exit: %v", srv["last_exit"])
+	}
+}
+
+// Every exit reason of the contract is stored and shown under its own name.
+//
+// Task: TASK-0535 AC-02
+func TestEveryExitReasonIsShown(t *testing.T) {
+	w := newLifecycleWorld(t)
+	srv := w.ownedServer(nil)
+	seq := uint64(0)
+	for _, n := range slices.Sorted(maps.Keys(daemonv1.ExitReason_name)) {
+		reason := daemonv1.ExitReason(n)
+		if reason == daemonv1.ExitReason_EXIT_REASON_UNSPECIFIED {
+			continue
+		}
+		want := strings.ToLower(strings.TrimPrefix(reason.String(), "EXIT_REASON_"))
+		if reason == daemonv1.ExitReason_EXIT_REASON_OOM_KILLED {
+			want = "out_of_memory"
+		}
+		seq++
+		if err := w.process(stopped(w.d.Epoch, seq, srv, &reason)); err != nil {
+			t.Errorf("%s: %v", reason, err)
+			continue
+		}
+		if exit, _ := w.server(srv)["last_exit"].(map[string]any); exit["reason"] != want {
+			t.Errorf("%s is shown as %v, want %s", reason, exit["reason"], want)
+		}
 	}
 }
 

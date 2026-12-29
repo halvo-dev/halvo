@@ -306,7 +306,7 @@ func TestContainerSettingsAreAdminOnly(t *testing.T) {
 	id := w.ownedServer(nil)
 	member, session := w.user("member")
 	w.member(id, member, "control.console", "startup.update", "settings.rename")
-	body := map[string]any{"expected_generation": w.gen(id), "limits": nil, "cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false,
+	body := map[string]any{"expected_generation": w.config(id), "limits": nil, "cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false,
 		"container_settings": map[string]any{"tmpfs_exec": true}}
 	create := map[string]any{"name": "s", "node_id": w.d.NodeID, "egg": "halvo-test-server",
 		"limits": with(limits(512, 50, 1024), map[string]any{"swap_mib": -1})}
@@ -500,7 +500,7 @@ func TestTransferTargetMustSupportTheOpenUpdate(t *testing.T) {
 	w.dst.MustHello(t)
 	up := w.p.Do(paneltest.Request{Method: http.MethodPatch, Path: "/api/application/servers/" + w.srv + "/resources", Cookie: w.admin,
 		Body: map[string]any{"cpu": nil, "jvm": nil, "confirm_unlimited_cpu_contention": false,
-			"expected_generation": w.n(`SELECT generation FROM servers.servers WHERE id = $1`, w.srv), "limits": with(limits(1024, 100, 1024), map[string]any{"swap_mib": 64})}})
+			"expected_generation": w.n(`SELECT config_generation FROM servers.servers WHERE id = $1`, w.srv), "limits": with(limits(1024, 100, 1024), map[string]any{"swap_mib": 64})}})
 	wantStatus(t, "update", up, http.StatusAccepted, "")
 	wantStatus(t, "older target", w.start(w.srv, nil), http.StatusServiceUnavailable, "transfer_target_unavailable")
 	w.dst.Contract = "v1.11"

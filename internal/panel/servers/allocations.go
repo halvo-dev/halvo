@@ -197,6 +197,9 @@ type AutoSelection struct {
 	PortEnd   *int32  `json:"port_end"`
 	Dedicated bool    `json:"dedicated_ip"`
 	Count     int     `json:"count"`
+	// Ranges are the merged port ranges of a deployment, which has neither an
+	// IP nor PortStart and PortEnd then.
+	Ranges []PortRange `json:"-"`
 }
 
 // selectForCreate locks and returns the allocations of a new server, the
@@ -207,12 +210,9 @@ func (s *Service) selectForCreate(ctx context.Context, tx pgx.Tx, srvID, nodeID 
 	}
 	var want []string
 	if sel.Auto != nil {
-		picked, err := s.pickAuto(ctx, tx, nodeID, r, *sel.Auto)
-		if err != nil {
+		var err error
+		if want, err = s.pickIDs(ctx, tx, nodeID, r, *sel.Auto); err != nil {
 			return nil, err
-		}
-		for _, a := range picked {
-			want = append(want, a.ID)
 		}
 	} else {
 		want = append([]string{sel.PrimaryID}, sel.AdditionalIDs...)
@@ -299,6 +299,33 @@ func (s *Service) pickAuto(ctx context.Context, tx pgx.Tx, nodeID string, r infr
 		}
 	}
 	return nil, errAutoUnavailable
+}
+
+// pickIDs is pickAuto for a new server, also from several port ranges
+// (SPEC-0017 D8), and returns the IDs.
+func (s *Service) pickIDs(ctx context.Context, tx pgx.Tx, nodeID string, r infra.Resources, a AutoSelection) ([]string, error) {
+	if len(a.Ranges) == 0 {
+		picked, err := s.pickAuto(ctx, tx, nodeID, r, a)
+		out := make([]string, 0, len(picked))
+		for _, p := range picked {
+			out = append(out, p.ID)
+		}
+		return out, err
+	}
+	count := max(a.Count, 1)
+	starts, ends := make([]int32, len(a.Ranges)), make([]int32, len(a.Ranges))
+	for i, p := range a.Ranges {
+		starts[i], ends[i] = p.Start, p.End
+	}
+	out, err := store.New(tx).FreeAllocationsInRanges(ctx, store.FreeAllocationsInRangesParams{NodeID: nodeID, Ipv6Allowed: r.IPv6(),
+		PortStarts: starts, PortEnds: ends, Dedicated: a.Dedicated, Max: int32(count)}) //nolint:gosec // 1 for a deployment
+	if err != nil {
+		return nil, dbErr("free allocations in ranges", err)
+	}
+	if len(out) < count {
+		return nil, errAutoUnavailable
+	}
+	return out, nil
 }
 
 // assignForCreate stores the allocations of a new server in the D45 order:
@@ -391,7 +418,7 @@ func (s *Service) UpdateAllocations(ctx context.Context, subj authz.Subject, ser
 		if srv.DeletionState != nil {
 			return problem.New(apierrors.ServerDeleting, "The server is being deleted.")
 		}
-		if srv.Generation != in.ExpectedGeneration {
+		if srv.ConfigGeneration != in.ExpectedGeneration {
 			return problem.New(apierrors.Conflict, "The server changed; reload it and retry.")
 		}
 		// SPEC-0013 D3, D31(1), D32(3): a macvlan server keeps its one
@@ -461,11 +488,12 @@ func (s *Service) UpdateAllocations(ctx context.Context, subj authz.Subject, ser
 		if err := q.SetServerNetwork(ctx, store.SetServerNetworkParams{ID: srv.ID, AllocationLimit: limit, ForceOutgoingIp: force}); err != nil {
 			return dbErr("set network", err)
 		}
-		gen := srv.Generation
 		if portsChanged || force != srv.ForceOutgoingIP {
-			if gen, err = q.BumpGeneration(ctx, srv.ID); err != nil {
+			gen, err := q.BumpGeneration(ctx, srv.ID)
+			if err != nil {
 				return dbErr("bump generation", err)
 			}
+			srv.Generation, srv.ConfigGeneration = gen.Generation, gen.ConfigGeneration
 		}
 		changed := activity.Changed(activity.Field("allocations", len(in.AddIDs) > 0 || len(in.RemoveIDs) > 0),
 			activity.Field("primary_allocation_id", !eqPtr(primary, srv.PrimaryAllocationID)),
@@ -479,12 +507,12 @@ func (s *Service) UpdateAllocations(ctx context.Context, subj authz.Subject, ser
 				return err
 			}
 		}
-		srv.Generation, srv.PrimaryAllocationID, srv.AllocationLimit, srv.ForceOutgoingIP = gen, primary, limit, force
+		srv.PrimaryAllocationID, srv.AllocationLimit, srv.ForceOutgoingIP = primary, limit, force
 		now, err := s.Infra.ServerAllocations(ctx, tx, srv.ID)
 		if err != nil {
 			return err
 		}
-		out = AllocationsResult{Generation: gen, Limit: limit, Force: force, Allocations: views(srv, now)}
+		out = AllocationsResult{Generation: srv.ConfigGeneration, Limit: limit, Force: force, Allocations: views(srv, now)}
 		return s.runBeforeCommit(ctx, tx)
 	})
 	return out, err
@@ -1426,9 +1454,11 @@ func (s *Service) DeleteNodeAllocations(ctx context.Context, subj authz.Subject,
 	return deleted, err
 }
 
-// ConfigPendingRestart is Server.config_pending_restart (D7).
+// ConfigPendingRestart is Server.config_pending_restart (D7). A spec sync
+// brings its change without a restart; one that was needed before it is in
+// restart_required.
 func ConfigPendingRestart(srv Server) bool {
-	return (srv.RuntimeState == "starting" || srv.RuntimeState == "running") && srv.ObservedGeneration < srv.Generation
+	return runningState(srv.RuntimeState) && srv.ObservedGeneration < srv.Generation && !srv.specSyncOnly
 }
 
 // CanonicalIP parses and canonicalizes an address filter or body member.

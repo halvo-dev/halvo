@@ -654,7 +654,12 @@ func (s *Service) admitTransfer(ctx context.Context, tx pgx.Tx, subj authz.Subje
 	if err != nil {
 		return Transfer{}, err
 	}
-	if !containerSupported(node, srv) || !containerSupported(node, next) || !eggSupported(node, def) {
+	life, err := lifecycleOf(ctx, tx, srv.ID)
+	if err != nil {
+		return Transfer{}, err
+	}
+	if !containerSupported(node, srv) || !containerSupported(node, next) || !eggSupported(node, def) ||
+		requireLifecycleSupport(node, DefaultLifecycle(), life) != nil {
 		return Transfer{}, errTargetUnavailable
 	}
 	// Review L6: the caller was authorized on the node it read without a

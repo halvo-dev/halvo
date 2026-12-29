@@ -17,12 +17,17 @@ import (
 
 // CompletionStartArgs binds the start to the server state when the initial
 // provisioning finished. The stored command ID survives a worker restart.
+//
+// ConfigGeneration counts the changes made on the server. The number for the
+// node would not do: the panel raises it on its own to bring a changed node
+// setting there, and the server would stay offline. Its JSON name is the one of
+// the jobs that an older panel queued, and both numbers start out equal.
 type CompletionStartArgs struct {
-	ServerID      string  `json:"server_id"`
-	NodeID        string  `json:"node_id"`
-	Generation    int64   `json:"generation"`
-	LastCommandID *string `json:"last_command_id"`
-	StartID       string  `json:"start_id"`
+	ServerID         string  `json:"server_id"`
+	NodeID           string  `json:"node_id"`
+	ConfigGeneration int64   `json:"generation"`
+	LastCommandID    *string `json:"last_command_id"`
+	StartID          string  `json:"start_id"`
 }
 
 func (CompletionStartArgs) Kind() string { return "servers.start_on_completion" }
@@ -49,7 +54,7 @@ func settleCompletionStartTx(ctx context.Context, tx pgx.Tx, outbox Inserter, se
 	// The completion transaction already holds the server row. The job
 	// takes the normal node, allocation and server locks in that order.
 	return outbox.InsertTx(ctx, tx, CompletionStartArgs{ServerID: serverID, NodeID: row.NodeID,
-		Generation: row.Generation, LastCommandID: row.LastCommandID, StartID: ids.New(ids.Command)}, nil)
+		ConfigGeneration: row.ConfigGeneration, LastCommandID: row.LastCommandID, StartID: ids.New(ids.Command)}, nil)
 }
 
 var errCompletionClosed = errors.New("initial provisioning no longer requires a start")
@@ -58,7 +63,7 @@ var errCompletionClosed = errors.New("initial provisioning no longer requires a 
 func (s *Service) StartOnCompletion(ctx context.Context, args CompletionStartArgs) error {
 	_, err := s.power(ctx, authz.Subject{}, args.ServerID, ActionStart, args.StartID, func(tx pgx.Tx) error {
 		current, err := store.New(tx).CompletionStartCurrent(ctx, store.CompletionStartCurrentParams{
-			ServerID: args.ServerID, NodeID: args.NodeID, Generation: args.Generation, LastCommandID: args.LastCommandID,
+			ServerID: args.ServerID, NodeID: args.NodeID, ConfigGeneration: args.ConfigGeneration, LastCommandID: args.LastCommandID,
 		})
 		if err != nil {
 			return dbErr("check initial start state", err)

@@ -113,6 +113,9 @@ func withView(out *openapi.Node, v servers.NodeView) {
 	out.Settings.SftpMaxAuthenticatingConnectionsPerIp = &sftpPreAuth
 	out.Settings.SftpKeyOnly = &v.UploadSFTP.SFTPKeyOnly
 	withContainer(out.Settings, v.Container)
+	cd := v.CrashDefaults
+	out.Settings.CrashDefaults = &openapi.NodeCrashDefaults{Enabled: cd.Enabled, CleanExitIsCrash: cd.CleanExitIsCrash,
+		LockSeconds: int(cd.LockSeconds), ExcerptLines: int(cd.ExcerptLines)}
 	// Absent while the node uses its own default (SPEC-0006 D124).
 	out.Settings.BackupExportMaxBytes = v.BackupExports.MaxBytes
 	digest := openapi.BackupArchiveDigest(v.BackupExports.ArchiveDigest)
@@ -332,7 +335,7 @@ func parseBackupExports(f *jsonbody.Fields, obj jsonbody.Object) nodesettings.Ba
 func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	var f jsonbody.Fields
 	f.Only("", obj, append([]string{"disk_overallocation_percent", "memory_overallocation_percent", "reserved_shared_cores", "memory_reserve_mib", "auto_allocation", "backup_upload_limit_kib", "backup_download_limit_kib", "backup_local_max_bytes", "sftp_read_only", "macvlan", "maintenance_mode",
-		"tags", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
+		"tags", "crash_defaults", nodesettings.UploadLimitField, nodesettings.SFTPUserSessionsField, nodesettings.SFTPPreAuthField, nodesettings.SFTPKeyOnlyField,
 		nodesettings.TmpfsSizeField, nodesettings.TmpfsExecField, nodesettings.PidsField, nodesettings.DNSServersField,
 		nodesettings.BridgeMTUField, nodesettings.ChownOnStartField, nodesettings.ConsoleLinesField, nodesettings.ConsoleBacklogField, nodesettings.BackupExportMaxBytesField, nodesettings.BackupArchiveDigestField, infra.AdvertisedIPsField}, profileFields...)...)
 	u := servers.SettingsUpdate{
@@ -406,6 +409,9 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 			f.Add("/maintenance_mode", apierrors.ValidationFailed)
 		}
 	}
+	if obj["crash_defaults"] != nil {
+		u.CrashDefaults = parseCrashDefaults(&f, obj)
+	}
 	// SPEC-0013 D1, D28 (TASK-0123): absent keeps the pool.
 	if _, present := obj["macvlan"]; present {
 		u.Macvlan = parseMacvlanChange(&f, obj)
@@ -416,6 +422,7 @@ func ParseNodeSettings(obj jsonbody.Object) (servers.SettingsUpdate, error) {
 	}
 	if u.DiskOverallocationPercent == nil && u.MemoryOverallocationPercent == nil && u.ReservedSharedCores == nil && u.MemoryReserveMiB == nil &&
 		u.Macvlan == nil && obj["macvlan"] == nil && u.MaintenanceMode == nil && obj["maintenance_mode"] == nil && u.Tags == nil && obj["tags"] == nil &&
+		u.CrashDefaults == nil && obj["crash_defaults"] == nil &&
 		u.AutoAllocation == nil && u.SftpReadOnly == nil && obj["sftp_read_only"] == nil && u.BackupUploadLimitKiB == nil && u.BackupDownloadLimitKiB == nil && u.BackupLocalMaxBytes == nil && obj["disk_overallocation_percent"] == nil && obj["memory_overallocation_percent"] == nil &&
 		obj["reserved_shared_cores"] == nil && obj["memory_reserve_mib"] == nil && obj["auto_allocation"] == nil &&
 		u.UploadSFTP == (nodesettings.UploadSFTPUpdate{}) && u.Container == (nodesettings.ContainerUpdate{}) && u.BackupExports == (nodesettings.BackupExportsUpdate{}) && u.Profile == (infra.NodeProfileUpdate{}) {
@@ -459,6 +466,28 @@ func (h *Handlers) UpdateNodeSettings(w http.ResponseWriter, r *http.Request, no
 		return
 	}
 	jsonbody.Write(w, http.StatusOK, out)
+}
+
+// parseCrashDefaults reads NodeSettingsUpdate.crash_defaults (SPEC-0017 D2);
+// every member is required.
+func parseCrashDefaults(f *jsonbody.Fields, obj jsonbody.Object) *infra.CrashPolicy {
+	c, ok := f.Object("", obj, "crash_defaults")
+	if !ok {
+		return nil
+	}
+	const p = "/crash_defaults"
+	f.Only(p, c, "enabled", "clean_exit_is_crash", "lock_seconds", "excerpt_lines")
+	flag := func(name string) bool {
+		b, ok := c[name].(bool)
+		if !ok {
+			f.Add(p+"/"+name, apierrors.ValidationFailed)
+		}
+		return b
+	}
+	lock, _ := f.Int(p, c, "lock_seconds", 0, servers.MaxCrashLockSeconds)
+	lines, _ := f.Int(p, c, "excerpt_lines", 0, servers.MaxCrashExcerptLines)
+	return &infra.CrashPolicy{Enabled: flag("enabled"), CleanExitIsCrash: flag("clean_exit_is_crash"),
+		LockSeconds: int32(lock), ExcerptLines: int32(lines)} //nolint:gosec // range-checked
 }
 
 // parseTags reads NodeSettingsUpdate.tags: at most 16 distinct node tags

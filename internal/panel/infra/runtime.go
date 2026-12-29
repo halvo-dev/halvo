@@ -52,6 +52,56 @@ var lockable = slices.Concat(LockedFields, daemonsettings.Fields())
 // ErrInvalidRuntimeReport is a NodeRuntimeReport outside its bounds.
 var ErrInvalidRuntimeReport = errors.New("infra: invalid node runtime report")
 
+// SupportsLifecycleSettings reports whether the node carries out a server's
+// time zone, autostart false, and a crash policy with another lock window or
+// excerpt than the defaults (v1.13, TASK-0557, TASK-0558). The panel refuses
+// such a value for an older node instead of storing it without effect.
+func (n Node) SupportsLifecycleSettings() bool {
+	return n.LastSeenAt != nil && n.knowsContract(DeleteFilesContractVersion)
+}
+
+// The crash policy that every node applies without a v1.13 field.
+const (
+	DefaultCrashLockSeconds  = 60
+	DefaultCrashExcerptLines = 2
+)
+
+// CrashPolicy is a complete crash policy (SPEC-0014 D1, SPEC-0017 D2).
+type CrashPolicy struct {
+	Enabled          bool
+	CleanExitIsCrash bool
+	// LockSeconds is the lock window; 0: the server is never locked.
+	LockSeconds int32
+	// ExcerptLines are the last console lines the node keeps with a crash.
+	ExcerptLines int32
+}
+
+// CrashDefaults returns NodeSettings.crash_defaults: the crash policy of every
+// server of the node without its own value. The node never gets it, only the
+// resolved policy of each server.
+func (s *Service) CrashDefaults(ctx context.Context, dbtx db.DBTX, nodeID string) (CrashPolicy, error) {
+	var p CrashPolicy
+	err := dbtx.QueryRow(ctx, `SELECT crash_default_enabled, crash_default_clean_exit, crash_default_lock_seconds, crash_default_excerpt_lines
+FROM infra.nodes WHERE id = $1`, nodeID).Scan(&p.Enabled, &p.CleanExitIsCrash, &p.LockSeconds, &p.ExcerptLines)
+	if db.IsNoRows(err) {
+		return CrashPolicy{}, ErrNodeNotFound
+	}
+	if err != nil {
+		return CrashPolicy{}, fmt.Errorf("infra: crash defaults: %w", err)
+	}
+	return p, nil
+}
+
+// SetCrashDefaults stores the crash defaults; the caller holds the node row.
+func (s *Service) SetCrashDefaults(ctx context.Context, tx pgx.Tx, nodeID string, p CrashPolicy) error {
+	if _, err := tx.Exec(ctx, `UPDATE infra.nodes SET crash_default_enabled = $2, crash_default_clean_exit = $3,
+crash_default_lock_seconds = $4, crash_default_excerpt_lines = $5 WHERE id = $1`,
+		nodeID, p.Enabled, p.CleanExitIsCrash, p.LockSeconds, p.ExcerptLines); err != nil {
+		return fmt.Errorf("infra: set crash defaults: %w", err)
+	}
+	return nil
+}
+
 // OrphanContainer is a container with the Halvo labels whose server the
 // node does not know (D2); Halvo never touches it.
 type OrphanContainer struct {

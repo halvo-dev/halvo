@@ -37,12 +37,13 @@ func TestTASK0622V113IsNotNegotiated(t *testing.T) {
 // builtShapes are the v1.13 fields with a feature: DeleteServerFiles and its
 // outcome (TASK-0622), the tree_id of a backup and of a listed snapshot
 // (TASK-0550), the host facts of the reports (TASK-0580), the crash lock window
-// and excerpt, and the autostart (TASK-0557), the node operations with their
-// outcomes and the text of a bundle (TASK-0581), the resumable backup downloads
-// (TASK-0551), the daemon settings, their outcome and the values in force
-// (TASK-0539), the startup mode, the installer's rootfs and its scratch budget
-// (TASK-0555), the native stop (TASK-0556), the node settings for the backup
-// exports (TASK-0637), and the waiting start (TASK-0653).
+// and excerpt, and the autostart (TASK-0557), the time zone (TASK-0535), the
+// node operations with their outcomes and the text of a bundle (TASK-0581), the
+// resumable backup downloads (TASK-0551), the daemon settings, their outcome
+// and the values in force (TASK-0539), the startup mode, the installer's rootfs
+// and its scratch budget (TASK-0555), the native stop (TASK-0556), the node
+// settings for the backup exports (TASK-0637), and the waiting start
+// (TASK-0653).
 var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.Command.delete_server_files", "halvo.daemon.v1.CommandResult.delete_server_files",
 	"halvo.daemon.v1.BackupOutcome.tree_id", "halvo.daemon.v1.SnapshotInfo.tree_id",
@@ -52,6 +53,7 @@ var builtShapes = []protoreflect.FullName{
 	"halvo.daemon.v1.NodeSettings.daemon", "halvo.daemon.v1.NodeSettingsOutcome.status", "halvo.daemon.v1.NodeSettingsOutcome.rejected_fields",
 	"halvo.daemon.v1.NodeRuntimeReport.daemon_settings", "halvo.daemon.v1.NodeRuntimeReport.node_settings_outcome",
 	"halvo.daemon.v1.CrashPolicy.lock_seconds", "halvo.daemon.v1.CrashPolicy.excerpt_lines", "halvo.daemon.v1.ServerSpec.autostart",
+	"halvo.daemon.v1.ServerSpec.timezone",
 	"halvo.daemon.v1.ServerSpec.startup_mode", "halvo.daemon.v1.InstallSpec.rootfs", "halvo.daemon.v1.SystemInfo.installer_scratch",
 	"halvo.daemon.v1.Command.read_docker_disk_usage", "halvo.daemon.v1.CommandResult.read_docker_disk_usage",
 	"halvo.daemon.v1.Command.prune_images", "halvo.daemon.v1.CommandResult.prune_images",
@@ -140,7 +142,7 @@ func TestTASK0622BuiltFieldsAreV113Fields(t *testing.T) {
 		"halvo.daemon.v1.NodeSettings": {32, 33, 34}, "halvo.daemon.v1.NodeSettingsOutcome": {2, 3},
 		"halvo.daemon.v1.NodeRuntimeReport": {10, 11, 12, 13}, "halvo.daemon.v1.NodeResources": {10, 11, 12, 13, 14, 15},
 		"halvo.daemon.v1.HelloRequest": {17}, "halvo.daemon.v1.PrepareBackupDownload": {10}, "halvo.daemon.v1.OperationEvent": {5, 6},
-		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 36},
+		"halvo.daemon.v1.CrashPolicy": {3, 4}, "halvo.daemon.v1.ServerSpec": {33, 35, 36},
 		"halvo.daemon.v1.InstallSpec": {5}, "halvo.daemon.v1.SystemInfo": {19}, "halvo.daemon.v1.StopMethod": {3},
 		"halvo.daemon.v1.ServerRuntimeReport": {9}}
 	if len(v113Built) != len(want) {

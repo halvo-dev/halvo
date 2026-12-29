@@ -188,12 +188,11 @@ var installShells = map[string]daemonv1.InstallShell{
 // spec, started detection and the container port. Templates are passed
 // through unrendered (D2), the one line of a shell-mode egg too (D65).
 func BuildSpec(srv Server, def format.Definition, values map[string]string) (*daemonv1.ServerSpec, error) {
-	startup := startupOf(def, srv.StartupLabel)
 	spec := &daemonv1.ServerSpec{
 		ServerId:              srv.ID,
 		Generation:            uint64(srv.Generation), //nolint:gosec // generation >= 1 (check constraint)
 		Image:                 specImage(def, srv),
-		StartupArgv:           slices.Clone(startup.Argv),
+		StartupArgv:           startupArgv(def, srv),
 		Environment:           map[string]string{},
 		Limits:                protoLimits(srv.Limits),
 		StopTimeoutSeconds:    uint32(def.StopTimeoutSeconds),    //nolint:gosec // 1..600 (validated)
@@ -224,7 +223,7 @@ func BuildSpec(srv Server, def format.Definition, values map[string]string) (*da
 		}
 		spec.ConfigFiles = append(spec.ConfigFiles, cf)
 	}
-	if in := def.Install; in != nil {
+	if in := def.Install; in != nil && !srv.SkipInstall {
 		spec.Install = &daemonv1.InstallSpec{Image: in.Image, Shell: installShells[in.Shell], Script: in.Script,
 			TimeoutSeconds: uint32(in.TimeoutSeconds)} //nolint:gosec // 60..3600 (validated)
 	}
@@ -263,8 +262,10 @@ func (s *Service) CountServers(ctx context.Context, dbtx db.DBTX, eggIDs []strin
 // ApplyEggUpdate implements eggs.ServerHooks (D17): every server of the egg
 // is locked; a stored value that no longer validates refuses the update
 // with egg_update_incompatible, a server on a node that cannot run the new
-// definition with feature_unavailable (D72); removed labels fall back to the
-// first entry; new variables get their default; every generation increments.
+// definition with feature_unavailable (D72); a server's own startup line that
+// the new definition does not allow refuses it too (TASK-0535); removed labels
+// fall back to the first entry; new variables get their default; every
+// generation increments.
 func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, def format.Definition) error {
 	q := store.New(tx)
 	rows, err := q.ServersOfEggForUpdate(ctx, &eggID)
@@ -286,6 +287,9 @@ func (s *Service) ApplyEggUpdate(ctx context.Context, tx pgx.Tx, eggID string, d
 	} else if n > 0 {
 		// SPEC-0004 D88: the contract declares server_busy for this case.
 		return problem.New(apierrors.ServerBusy, "A resource update of a server of this egg is still open; retry when it has finished.")
+	}
+	if err := checkOwnStartupLines(ctx, tx, eggID, def); err != nil {
+		return err
 	}
 	vals, err := q.VariablesOfEgg(ctx, eggID)
 	if err != nil {
@@ -418,6 +422,7 @@ func (s *Service) resolveEgg(ctx context.Context, tx pgx.Tx, in CreateInput, srv
 		}
 		srv.StartupLabel = *in.StartupLabel
 	}
+	f = append(f, checkStartupCommand(def, in.StartupCommand)...)
 	srv.ContainerPort = int32(def.DefaultPort) //nolint:gosec // 1024..65535 (validated)
 	if in.ContainerPort != nil {
 		srv.ContainerPort = *in.ContainerPort

@@ -333,8 +333,8 @@ func TestStateChangeWithAnUnknownExitReason(t *testing.T) {
 		}
 		wantMalformed(t, w.p, "ServerStateChanged", "exit_reason")
 	})
-	// The contract has this value, but no negotiated version of it: the gate of
-	// the stream clears it before. It must not depend on that gate.
+	// The gate of the stream clears this value for a node whose contract does
+	// not have it. The panel can store it, so it is no malformed one.
 	t.Run("port conflict", func(t *testing.T) {
 		t.Parallel()
 		w := newServersWorld(t, 1)
@@ -346,9 +346,11 @@ func TestStateChangeWithAnUnknownExitReason(t *testing.T) {
 				t.Fatalf("event %d closes the stream: %v", i+1, err)
 			}
 		}
-		if got := w.text(t, lastExit, w.srvs[0]); got != "offline, none" {
-			t.Errorf("server is %s, want offline, none", got)
+		if got := w.text(t, lastExit, w.srvs[0]); got != "offline, port_conflict" {
+			t.Errorf("server is %s, want offline, port_conflict", got)
 		}
-		wantMalformed(t, w.p, "ServerStateChanged", "exit_reason")
+		if got := malformedWarnings(t, w.p); len(got) != 0 {
+			t.Errorf("summaries %+v, want none", got)
+		}
 	})
 }
