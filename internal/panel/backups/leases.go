@@ -249,6 +249,13 @@ func (s *Service) ApplyLeaseEventTx(ctx context.Context, tx pgx.Tx, node string,
 	if err := tx.QueryRow(ctx, `SELECT id FROM backups.repositories WHERE id=$1 FOR UPDATE`, repo).Scan(&locked); err != nil {
 		return err
 	}
+	// The event refers to the lease, which the sweep may have removed meanwhile.
+	if err := tx.QueryRow(ctx, `SELECT id FROM backups.repository_leases WHERE id=$1 FOR KEY SHARE`, id).Scan(&locked); err != nil {
+		if db.IsNoRows(err) {
+			return nil
+		}
+		return err
+	}
 	name := ""
 	switch e.GetKind() {
 	case daemonv1.LeaseEventKind_LEASE_EVENT_KIND_STARTED:
