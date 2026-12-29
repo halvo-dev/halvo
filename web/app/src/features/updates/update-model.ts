@@ -96,7 +96,7 @@ export const HELD_KEEP_COMMAND = "sudo halvo update resolve";
 export const HELD_RESTORE_COMMAND = "sudo halvo update rollback --restore-database";
 /** The operator guide's section on a held run (docs/operator/updates.md). */
 export const HELD_DOCS_URL =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/updates.md#a-failed-stability-watch";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/updates.md#a-failed-stability-watch";
 
 export function runBadge(run: Pick<UpdateRun, "target" | "state" | "step" | "failed_step">): {
   label: MessageDescriptor;
@@ -260,7 +260,7 @@ export function nodeSelfUpdateOff(node: Pick<NodeUpdateState, "run">): boolean {
 
 /** The operator guide's steps for a node with self-update turned off (docs/operator/updates.md). */
 export const NODE_MANUAL_UPDATE_URL =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/updates.md#a-node-with-self-update-turned-off";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/updates.md#a-node-with-self-update-turned-off";
 
 /** The panel's open run, if any (newest first in `runs`). */
 export function openPanelRun(overview: UpdateOverview): UpdateRun | undefined {

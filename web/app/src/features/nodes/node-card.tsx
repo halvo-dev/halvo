@@ -67,7 +67,7 @@ import { cn } from "@/lib/utils";
 
 /** The operator guide's node section (docs/operator/troubleshooting.md). */
 export const NODE_TROUBLESHOOTING_URL =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/troubleshooting.md#nodes-and-servers";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/troubleshooting.md#nodes-and-servers";
 
 /** The sparkline's window: the panel keeps one hour of samples. */
 const SPARK_WINDOW_MS = 3_600_000;

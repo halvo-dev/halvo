@@ -11,7 +11,7 @@ import type { Node } from "@/lib/api";
 
 /** The operator guide's section on hard quotas (docs/operator/nodes.md). */
 export const NODE_HARD_QUOTA_URL =
-  "https://github.com/halvo/halvo/blob/main/docs/operator/nodes.md#getting-hard-quotas";
+  "https://github.com/halvo-dev/halvo/blob/main/docs/operator/nodes.md#getting-hard-quotas";
 
 const DOCTOR_PROBE = "sudo halvod doctor --probe";
 

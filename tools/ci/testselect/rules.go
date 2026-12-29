@@ -228,6 +228,7 @@ var outsideReads = []outsideRead{
 	{Package: "test/install/freshvm", Reads: globs{"test/install/**", "web/app/src/features/nodes/install-command.ts"}, Why: "runs the scripts and the install command of the SPA"},
 	{Package: "test/upgrade", Reads: globs{"test/upgrade/**"}, Why: "runs the upgrade scripts"},
 
+	{Package: "deploy/compose", Reads: globs{"deploy/compose/**", "packaging/image/**", "LICENSE"}, Builds: []string{"cmd/halvo"}, Why: "starts the Compose recipe with a built panel image"},
 	{Package: "internal/panel/platform/updates/helper", Builds: []string{"cmd/halvo"}, Why: "installs a built panel"},
 	{Package: "internal/daemon/selfupdate", Builds: []string{"cmd/halvod"}, Why: "installs a built daemon"},
 	{Package: "internal/panel/backups/gatewayctl", Builds: []string{"cmd/halvo"}, Why: "runs a built gateway"},
