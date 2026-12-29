@@ -159,4 +159,17 @@ docker compose pull && docker compose up -d
 
 Every start runs `halvo migrate --backup-dir /var/lib/halvo/backups/db`, which writes a `pg_dump -Fc` (`halvo-<schema version>-<time>.dump`) before migrating and refuses a database whose schema is newer than the image (`schema_too_new`), so an older image never runs on a newer schema.
 
+### `migrate` fails with `pg_dump failed`
+
+With the panel image 1.0.0-beta.1, every `docker compose up -d` after the first one stops at the `migrate` service. Its log (`docker compose logs migrate`) ends with `migrate: pg_dump failed` and `events_id_seq` or `permission denied for table events_p…`: the login that writes the dump may not read the activity log. No data is lost; the panel only does not start. Let the login read it, once, and start again:
+
+```sh
+docker compose exec postgres psql -U postgres -d halvo -c "GRANT pg_read_all_data TO halvo_owner WITH INHERIT TRUE"
+docker compose up -d
+```
+
+`halvo_owner` is the login of `migrate` only; the panel does not use it. The grant can stay, also for later updates.
+
+### Roll back
+
 To roll back, set the previous `HALVO_IMAGE` and run `docker compose up -d`; that is usually enough because migrations are expand-only. If `migrate` refuses with `schema_too_new`, or the update broke the data, restore the dump the failed update wrote, as shown step by step in [`deploy/compose/README.md`](../../deploy/compose/README.md#rollback).
